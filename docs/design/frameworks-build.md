@@ -168,20 +168,19 @@ contents (compared by an ordered export), not the dump's bytes, which carry
 
 The command refuses a `FRAMEWORKS_SOURCE_DIR` or `FRAMEWORKS_WORK_DIR` whose
 real path lies under a third-party sync folder. The
-[shared output rule](frameworks-ocr-freeze.md#shared-output-and-signing) governs
-whether errors may be printed. The refused prefixes include
-`~/Library/Mobile Documents/` (iCloud Drive), `~/Library/CloudStorage/`
-(Dropbox, Google Drive, OneDrive and other File Provider services),
-`~/Dropbox/`, `~/Google Drive/`, `~/OneDrive` and its variants, and `~/Desktop/`
-and `~/Documents/` (synced when iCloud Desktop and Documents is on). The
-prefixes are a first guard; the command also refuses a path under any sync root
-the installed clients report (the `path` entries of `~/.dropbox/info.json`) and
-a path with an ancestor directory holding a `.dropbox` marker, which covers sync
-roots on external drives. The real path is resolved from the value as given,
-symlinks before any `..`, and the check applies to every directory the command
-reads or writes (source, work, `<rel>`, step and temporary directories), each
-checked when first used; all reads and writes then go through the checked real
-path, never the original value.
+[shared output rule](frameworks-ocr-output.md) governs whether errors may be
+printed. The refused prefixes include `~/Library/Mobile Documents/` (iCloud
+Drive), `~/Library/CloudStorage/` (Dropbox, Google Drive, OneDrive and other
+File Provider services), `~/Dropbox/`, `~/Google Drive/`, `~/OneDrive` and its
+variants, and `~/Desktop/` and `~/Documents/` (synced when iCloud Desktop and
+Documents is on). The prefixes are a first guard; the command also refuses a
+path under any sync root the installed clients report (the `path` entries of
+`~/.dropbox/info.json`) and a path with an ancestor directory holding a
+`.dropbox` marker, which covers sync roots on external drives. The real path is
+resolved from the value as given, symlinks before any `..`, and the check
+applies to every directory the command reads or writes (source, work, `<rel>`,
+step and temporary directories), each checked when first used; all reads and
+writes then go through the checked real path, never the original value.
 
 One command runs per `<rel>`: it holds an exclusive lock file
 `FRAMEWORKS_WORK_DIR/<rel>/.lock` for the whole run. Under the lock it first
