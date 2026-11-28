@@ -216,7 +216,7 @@ func TestReadOwnText_ContainedChildOnce(t *testing.T) {
 		{ID: 1, Identity: Identity{DocumentKey: "vn:1", Anchor: "a"}, Kind: "khoan", Text: "Condition:\nFirst duty.\nClosing."},
 		{ID: 2, ParentID: &parent, Identity: Identity{DocumentKey: "vn:1", Anchor: "b"}, Kind: "diem", Text: "First duty."},
 	}
-	text, gaps := readOwnText(nodes, nodes[0])
+	text, gaps := OwnText(nodes, nodes[0])
 	if text != "Condition:\n\nClosing." || len(gaps) != 0 {
 		t.Fatalf("own text: %q %+v", text, gaps)
 	}

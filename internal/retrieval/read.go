@@ -88,6 +88,10 @@ func (e *Engine) Read(ctx context.Context, req ReadRequest) (ReadResult, error) 
 	return result, nil
 }
 
+func ValidReadHandle(handle string) bool {
+	return validReadItem(ReadItem{Handle: handle})
+}
+
 func validReadItem(item ReadItem) bool {
 	if !validReadText(item.Handle, ReadHandleMax) || !validReadText(item.From, ReadHandleMax) || !validReadText(item.To, ReadHandleMax) || !validReadText(item.Number, ReadNumberMax) {
 		return false

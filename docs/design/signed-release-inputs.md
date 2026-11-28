@@ -166,7 +166,9 @@ extension names and versions. Use `CORPUS_PG_RESTORE` and the law TOC rules from
 [corpus activation](corpus-release-activation.md#steps) with
 `--no-owner --no-privileges --exit-on-error`. Check the restored catalog before
 reading data. The signature is the trust boundary for SQL execution. The TOC and
-catalog checks limit what the reader accepts.
+catalog checks limit what the reader accepts. These checks catch an accidentally
+altered template or dump; they do not guard against a superuser or an extension
+owner, who can change the scratch database directly during the run.
 [PostgreSQL 18 pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 
 For tools that need a path, provide a run-private checked copy or a stable open
