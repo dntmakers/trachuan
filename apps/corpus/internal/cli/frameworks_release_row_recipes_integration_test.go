@@ -14,6 +14,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 )
@@ -161,6 +162,10 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 		t.Fatal(err)
 	}
 	edge := frameworksEdgeRecipe(t, vectors["encoding_edges"].Input)
+	parseRecipe, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
 	hash := strings.Repeat("a", 64)
 	if _, err = conn.Exec(ctx, `INSERT INTO release(
  singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
@@ -170,7 +175,7 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
  VALUES(true,'frameworks',$1,1,'{}',$2::text::jsonb,'{}','{}',
  $3::text::jsonb,$4::text::jsonb,$5::text::jsonb,$6::text::jsonb,
  $7,$7,$7,$7,$7,0,0,0,now(),$8::text::jsonb,$9::text::jsonb)`,
-		rel, string(vectors["step_chunk"].Input), string(vectors["step_snapshot"].Input), string(vectors["step_parse"].Input),
+		rel, string(vectors["step_chunk"].Input), string(vectors["step_snapshot"].Input), string(parseRecipe),
 		string(vectors["step_relate"].Input), string(vectors["step_embed"].Input), hash, edge, string(vectors["negative_zero"].Input)); err != nil {
 		t.Fatal(err)
 	}
@@ -193,8 +198,12 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 	expected := map[string]string{"edge_recipe": build.RecipeSHA256(json.RawMessage(edge)), "negative_zero_recipe": build.RecipeSHA256(map[string]any{"value": 0})}
 	report := map[string]string{"build": vectors["step_build"].SHA256, "evaluate": vectors["step_evaluate"].SHA256}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		expected[step+"_recipe"] = vectors["step_"+step].SHA256
-		report[step] = vectors["step_"+step].SHA256
+		hash := vectors["step_"+step].SHA256
+		if step == "parse" {
+			hash = build.RecipeSHA256(json.RawMessage(parseRecipe))
+		}
+		expected[step+"_recipe"] = hash
+		report[step] = hash
 	}
 	if expected["negative_zero_recipe"] == vectors["negative_zero"].SHA256 {
 		t.Fatal("negative zero fixture does not distinguish the round trip")

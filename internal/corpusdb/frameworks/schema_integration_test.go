@@ -32,7 +32,7 @@ func schemaDB(t *testing.T) *pgx.Conn {
 func seedUnsealed(t *testing.T, conn *pgx.Conn) {
 	t.Helper()
 	//nolint:misspell // Match the registry field names.
-	_, err := conn.Exec(context.Background(), releaseFixtureSQL+`
+	_, err := conn.Exec(context.Background(), releaseFixtureSQL(t)+`
  INSERT INTO framework(id,code,name,publisher,aliases) VALUES
  (1,'fw-alpha','Framework Alpha','Invented publisher','{alpha}'),(2,'fw-beta','Framework Beta','Invented publisher','{beta}');
  INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES

@@ -3,6 +3,8 @@ package registry
 import (
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestParseSourceSelection(t *testing.T) {
@@ -38,7 +40,7 @@ func TestPDFSourceSelection(t *testing.T) {
 		{"no selector", "", "text", "pdf", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			v := Framework{Parser: "iso27002-2022-pdf", ParseSource: tc.source, Files: []File{{Path: "chosen.pdf", Role: tc.role, Format: tc.format}}}
+			v := Framework{Parser: "iso27002-2022-pdf", ParseSource: tc.source, Files: []File{{Path: "chosen.pdf", Role: tc.role, Format: tc.format, SHA256: parse.Default()["iso27002-2022-pdf"].SourceSHA}}}
 			_, err := v.SelectedSource()
 			if (err == nil) != tc.ok {
 				t.Fatalf("SelectedSource error = %v, want success %v", err, tc.ok)

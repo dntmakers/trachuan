@@ -14,11 +14,11 @@ import (
 )
 
 func TestParseSource_PDFRequiresExtractor(t *testing.T) {
-	v := testPDFVersion("iso27002-2022-pdf", []byte("invented"), 3)
-	_, err := ParseSource(context.Background(), v, []byte("invented"), nil)
+	v := testPDFVersion("invented-pdf", []byte("invented"), 3)
+	_, err := ParseSourceWithTable(context.Background(), v, []byte("invented"), nil, inventedTable())
 	require.ErrorContains(t, err, "PDF extractor")
 	var typedNil *recordingExtractor
-	_, err = ParseSource(context.Background(), v, []byte("invented"), typedNil)
+	_, err = ParseSourceWithTable(context.Background(), v, []byte("invented"), typedNil, inventedTable())
 	require.ErrorContains(t, err, "PDF extractor")
 }
 
@@ -40,12 +40,12 @@ func (r *recordingExtractor) Extract(_ context.Context, data []byte, layout, bbo
 
 func TestParseSource_UsesExtractorAndHidesFailures(t *testing.T) {
 	extractor := &recordingExtractor{}
-	v := testPDFVersion("iso27002-2022-pdf", []byte("invented"), 3)
-	_, err := ParseSource(context.Background(), v, []byte("invented"), extractor)
-	require.Error(t, err)
+	v := testPDFVersion("invented-pdf", []byte("invented"), 3)
+	_, err := ParseSourceWithTable(context.Background(), v, []byte("invented"), extractor, inventedTable())
+	require.NoError(t, err)
 	require.Equal(t, 1, extractor.calls)
 	extractor.fail = true
-	_, err = ParseSource(context.Background(), v, []byte("invented"), extractor)
+	_, err = ParseSourceWithTable(context.Background(), v, []byte("invented"), extractor, inventedTable())
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "private detail")
 }
@@ -165,4 +165,119 @@ func TestLazyPDFRuntime_CancelledSetup(t *testing.T) {
 	runtime := NewLazyPDFRuntime(ctx)
 	_, err := runtime.Extract(ctx, []byte("invented"), true, false)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+type replacementExtractor struct{ ordinary, replacement int }
+
+func (e *replacementExtractor) Extract(context.Context, []byte, bool, bool) (parse.PDFInputs, error) {
+	e.ordinary++
+	return parse.PDFInputs{}, nil
+}
+func (e *replacementExtractor) ExtractWithReplacement(_ context.Context, _ []byte, _, _ bool, r rune) (parse.PDFInputs, error) {
+	e.replacement++
+	return parse.PDFInputs{Replacements: int(r)}, nil
+}
+
+func TestParseSource_ReplacementRequiresDeclarationAndFingerprint(t *testing.T) {
+	data := []byte("invented")
+	v := testPDFVersion("invented-pdf", data, 1)
+	table := inventedTable()
+	p := table["invented-pdf"]
+	p.Layout, p.BBox = true, true
+	p.Parse = func(in parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
+		return &parse.Result{Nodes: []parse.Node{{Ordinal: in.Replacements}}}, nil
+	}
+	table["invented-pdf"] = p
+	e := &replacementExtractor{}
+	_, err := ParseSourceWithTable(context.Background(), v, data, e, table)
+	require.NoError(t, err)
+	require.Equal(t, 1, e.ordinary)
+	require.Zero(t, e.replacement)
+	p.Replacement, p.SourceSHA, p.ReplacementCount = '\a', digest(data), 7
+	table["invented-pdf"] = p
+	result, err := ParseSourceWithTable(context.Background(), v, data, e, table)
+	require.NoError(t, err)
+	require.Equal(t, 7, result.Nodes[0].Ordinal)
+	require.Equal(t, 1, e.replacement)
+	p.SourceSHA = strings.Repeat("a", 64)
+	table["invented-pdf"] = p
+	_, err = ParseSourceWithTable(context.Background(), v, data, e, table)
+	require.Error(t, err)
+	require.Equal(t, 1, e.replacement)
+}
+
+func TestPDFRecipe_BindsReplacement(t *testing.T) {
+	data := []byte("invented")
+	v := testPDFVersion("invented-pdf", data, 1)
+	reg := &registry.Registry{Frameworks: []registry.Framework{v}}
+	table := inventedTable()
+	p := table["invented-pdf"]
+	p.BBox = true
+	table["invented-pdf"] = p
+	a, err := pdfParseRecipe(reg, strings.Repeat("a", 64), table)
+	require.NoError(t, err)
+	p.Replacement, p.SourceSHA, p.ReplacementCount = '\a', digest(data), 7
+	table["invented-pdf"] = p
+	b, err := pdfParseRecipe(reg, strings.Repeat("a", 64), table)
+	require.NoError(t, err)
+	require.NotEqual(t, a.Parameters["parsers"], b.Parameters["parsers"])
+}
+
+func TestParserRecipe_BindingMatchesParseRecipe(t *testing.T) {
+	table := inventedTable()
+	binding, hash, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.Len(t, hash, 64)
+	v := testPDFVersion("invented-pdf", []byte("invented"), 1)
+	r, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{v}}, strings.Repeat("a", 64), table)
+	require.NoError(t, err)
+	require.Equal(t, binding, r.Parameters["parsers"].([]map[string]any)[0])
+	p := table["invented-pdf"]
+	p.BBox, p.Replacement, p.SourceSHA, p.ReplacementCount = true, '\a', digest([]byte("invented")), 7
+	table["invented-pdf"] = p
+	_, changed, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.NotEqual(t, hash, changed)
+}
+
+func TestParseSource_RejectsWrongPinnedPDFBeforeExtraction(t *testing.T) {
+	data := []byte("invented amendment")
+	v := testPDFVersion("iso27001-2022-pdf", data, 1)
+	extractor := &recordingExtractor{}
+	_, err := ParseSource(context.Background(), v, data, extractor)
+	require.Error(t, err)
+	require.Zero(t, extractor.calls)
+}
+
+func TestParserRecipe_RevisionCannotAliasReplacement(t *testing.T) {
+	table := inventedTable()
+	p := table["invented-pdf"]
+	p.BBox, p.Replacement, p.SourceSHA, p.ReplacementCount = true, '\a', digest([]byte("invented")), 7
+	table["invented-pdf"] = p
+	a, _, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	p.Revision = a["revision"].(string)
+	p.Replacement, p.ReplacementCount = 0, 0
+	table["invented-pdf"] = p
+	b, _, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.NotEqual(t, a, b)
+}
+
+func TestParserRecipe_BindsRuntimeAndReplacementCount(t *testing.T) {
+	table := inventedTable()
+	p := table["invented-pdf"]
+	p.BBox, p.Replacement, p.ReplacementCount = true, '\a', 7
+	table["invented-pdf"] = p
+	a, hashA, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	b, hashB, err := ParserRecipe("invented-pdf", table, strings.Repeat("b", 64))
+	require.NoError(t, err)
+	require.Equal(t, a, b)
+	require.NotEqual(t, hashA, hashB)
+	p.ReplacementCount++
+	table["invented-pdf"] = p
+	_, hashC, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.NotEqual(t, hashA, hashC)
 }

@@ -7,7 +7,7 @@ import (
 )
 
 func parseISO27018Pages(pages []string, sourceSHA string, expected *int) (*Result, error) {
-	if sourceSHA != "83e63bb508e90238d101d964d6b0d00eabe1e564e32a697181a7dc230ccf7cdf" {
+	if sourceSHA != iso27018SHA {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	const maxPageBytes = 50_000_000

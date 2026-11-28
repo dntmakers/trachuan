@@ -57,6 +57,10 @@ func (r *LazyPDFRuntime) VerifyRuntime(ctx context.Context) error {
 }
 
 func (r *LazyPDFRuntime) Extract(ctx context.Context, data []byte, layout, bbox bool) (parse.PDFInputs, error) {
+	return r.ExtractWithReplacement(ctx, data, layout, bbox, 0)
+}
+
+func (r *LazyPDFRuntime) ExtractWithReplacement(ctx context.Context, data []byte, layout, bbox bool, replacement rune) (parse.PDFInputs, error) {
 	if err := ctx.Err(); err != nil {
 		return parse.PDFInputs{}, err
 	}
@@ -80,7 +84,11 @@ func (r *LazyPDFRuntime) Extract(ctx context.Context, data []byte, layout, bbox 
 		}
 	}
 	if bbox {
-		inputs.BBox, err = doc.BBox()
+		if replacement != 0 {
+			inputs.BBox, inputs.Replacements, err = doc.BBoxWithReplacement(replacement)
+		} else {
+			inputs.BBox, err = doc.BBox()
+		}
 	}
 	return inputs, err
 }
@@ -121,12 +129,29 @@ func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte
 	if extractor == nil || (reflect.ValueOf(extractor).Kind() == reflect.Pointer && reflect.ValueOf(extractor).IsNil()) {
 		return nil, fmt.Errorf("PDF extractor configuration error")
 	}
-	inputs, err := extractor.Extract(ctx, data, entry.Layout, entry.BBox)
+	var inputs parse.PDFInputs
+	if entry.Replacement != 0 {
+		if fmt.Sprintf("%x", sum) != entry.SourceSHA {
+			return nil, fmt.Errorf("source fingerprint mismatch")
+		}
+		replacer, ok := extractor.(interface {
+			ExtractWithReplacement(context.Context, []byte, bool, bool, rune) (parse.PDFInputs, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("PDF extractor configuration error")
+		}
+		inputs, err = replacer.ExtractWithReplacement(ctx, data, entry.Layout, entry.BBox, entry.Replacement)
+	} else {
+		inputs, err = extractor.Extract(ctx, data, entry.Layout, entry.BBox)
+	}
 	if errors.Is(err, pdftext.ErrConfiguration) {
 		return nil, fmt.Errorf("PDF extractor configuration error")
 	}
 	if err != nil {
 		return nil, hide("PDF extraction failed", err)
+	}
+	if entry.Replacement != 0 && inputs.Replacements != entry.ReplacementCount {
+		return nil, fmt.Errorf("replacement count mismatch")
 	}
 	result, err := table.ParsePDF(v.Parser, inputs, fmt.Sprintf("%x", sum), &callbackExpected)
 	if err != nil {

@@ -2,6 +2,8 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -9,6 +11,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type PDFRuntime interface {
@@ -28,6 +31,31 @@ func availablePDFRuntime(runtime PDFRuntime) bool {
 	default:
 		return true
 	}
+}
+
+func parserBinding(id string, entry parse.PDFParser) steprecipe.Binding {
+	return steprecipe.Binding{ID: id, Revision: entry.Revision, Layout: entry.Layout, BBox: entry.BBox, SourceSHA: entry.SourceSHA, Replacement: int(entry.Replacement), ReplacementCount: entry.ReplacementCount}
+}
+
+func ParserRecipe(id string, table parse.Table, identity string) (map[string]any, string, error) {
+	entry, ok := table.Requirements(id)
+	if !ok {
+		return nil, "", fmt.Errorf("invalid parser configuration")
+	}
+	if entry.Parse != nil && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
+		return nil, "", fmt.Errorf("PDF runtime identity required")
+	}
+	binding := parserBinding(id, entry).Map()
+	hashInput := map[string]any{"parser": binding, "pdf_runtime_sha256": identity}
+	if entry.Parse != nil {
+		hashInput["parse_recipe"] = stepRecipe("parse")
+	}
+	data, err := json.Marshal(hashInput)
+	if err != nil {
+		return nil, "", fmt.Errorf("encode parser recipe: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	return binding, fmt.Sprintf("%x", sum), nil
 }
 
 func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Table) (recipe, error) {
@@ -51,21 +79,20 @@ func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Tab
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	parsers := make([]map[string]any, 0, len(ids))
+	parsers := make([]steprecipe.Binding, 0, len(ids))
 	for _, id := range ids {
-		entry := selected[id]
-		parsers = append(parsers, map[string]any{"id": id, "revision": entry.Revision, "layout": entry.Layout, "bbox": entry.BBox})
+		parsers = append(parsers, parserBinding(id, selected[id]))
 	}
-	r.Parameters["parsers"] = parsers
-	if !needed {
-		return r, nil
+	if needed {
+		if identity == "" {
+			return recipe{}, fmt.Errorf("PDF runtime identity required")
+		}
+		if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
+			return recipe{}, fmt.Errorf("invalid PDF runtime identity")
+		}
+	} else {
+		identity = ""
 	}
-	if identity == "" {
-		return recipe{}, fmt.Errorf("PDF runtime identity required")
-	}
-	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
-		return recipe{}, fmt.Errorf("invalid PDF runtime identity")
-	}
-	r.Parameters["pdf_runtime_sha256"] = identity
+	r.Parameters = steprecipe.NewParseParameters(parsers, identity).Map()
 	return r, nil
 }

@@ -8,6 +8,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -72,7 +73,7 @@ func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {
 
 func SupportsStepVersion(name string, version int) bool {
 	accepted := map[string][]int{
-		"chunk": {1}, "snapshot": {2}, "parse": {1, 2, 3, 4}, "relate": {4}, "embed": {1},
+		"chunk": {1}, "snapshot": {2}, "parse": {steprecipe.ParseVersion}, "relate": {4}, "embed": {1},
 	}
 	for _, supported := range accepted[name] {
 		if version == supported {
@@ -84,22 +85,29 @@ func SupportsStepVersion(name string, version int) bool {
 
 func validStep(raw []byte, name string) bool {
 	var step struct {
-		Name       string                     `json:"name"`
-		Version    int                        `json:"version"`
-		Parameters map[string]json.RawMessage `json:"parameters"`
+		Name       string          `json:"name"`
+		Version    int             `json:"version"`
+		Parameters json.RawMessage `json:"parameters"`
 	}
-	if decodeRecipe(raw, &step) != nil || step.Name != name || step.Parameters == nil {
+	if decodeRecipe(raw, &step) != nil || step.Name != name || len(step.Parameters) == 0 || string(step.Parameters) == "null" {
+		return false
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(step.Parameters, &params) != nil || params == nil {
 		return false
 	}
 	if !SupportsStepVersion(name, step.Version) {
 		return false
 	}
+	if name == "parse" {
+		return steprecipe.ValidateParseRecipe(raw) == nil
+	}
 	if name == "chunk" {
 		var schemaName string
 		var limit, prefix int
-		return json.Unmarshal(step.Parameters["schema"], &schemaName) == nil && schemaName == "chunks/1" &&
-			json.Unmarshal(step.Parameters["limit"], &limit) == nil && limit == 512 &&
-			json.Unmarshal(step.Parameters["prefix_format_version"], &prefix) == nil && prefix == 1
+		return json.Unmarshal(params["schema"], &schemaName) == nil && schemaName == "chunks/1" &&
+			json.Unmarshal(params["limit"], &limit) == nil && limit == 512 &&
+			json.Unmarshal(params["prefix_format_version"], &prefix) == nil && prefix == 1
 	}
 	return true
 }

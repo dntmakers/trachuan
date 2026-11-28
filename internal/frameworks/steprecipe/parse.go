@@ -1,0 +1,197 @@
+package steprecipe
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"reflect"
+	"regexp"
+	"strings"
+
+	"danny.vn/trachuan/internal/pdftext"
+)
+
+const ParseVersion = 5
+
+type Binding struct {
+	ID               string `json:"id"`
+	Revision         string `json:"revision"`
+	Layout           bool   `json:"layout"`
+	BBox             bool   `json:"bbox"`
+	SourceSHA        string `json:"source_sha256"`
+	Replacement      int    `json:"replacement"`
+	ReplacementCount int    `json:"replacement_count"`
+}
+
+type ParseParameters struct {
+	Schema           string    `json:"schema"`
+	Normalization    string    `json:"csa_normalization"`
+	ExtractorVersion string    `json:"pdf_extractor_version"`
+	LayoutFlags      []string  `json:"pdf_layout_flags"`
+	BBoxFlags        []string  `json:"pdf_bbox_flags"`
+	Parsers          []Binding `json:"parsers"`
+	RuntimeSHA       string    `json:"pdf_runtime_sha256,omitempty"`
+}
+
+type ParseRecipe struct {
+	Name       string          `json:"name"`
+	Version    int             `json:"version"`
+	Parameters ParseParameters `json:"parameters"`
+}
+
+func NewParseParameters(bindings []Binding, identity string) ParseParameters {
+	if bindings == nil {
+		bindings = []Binding{}
+	}
+	return ParseParameters{Schema: "controls/1", Normalization: "trim-replace-linebreaks/1", ExtractorVersion: pdftext.Version, LayoutFlags: pdftext.LayoutFlags(), BBoxFlags: pdftext.BBoxFlags(), Parsers: bindings, RuntimeSHA: identity}
+}
+func NewParseRecipe(bindings []Binding, identity string) ParseRecipe {
+	return ParseRecipe{Name: "parse", Version: ParseVersion, Parameters: NewParseParameters(bindings, identity)}
+}
+func structMap(value any) map[string]any {
+	v := reflect.ValueOf(value)
+	t := v.Type()
+	out := make(map[string]any, v.NumField())
+	for i := 0; i < v.NumField(); i++ {
+		tag := strings.Split(t.Field(i).Tag.Get("json"), ",")
+		field := v.Field(i)
+		if len(tag) > 1 && tag[1] == "omitempty" && field.IsZero() {
+			continue
+		}
+		if bindings, ok := field.Interface().([]Binding); ok {
+			values := make([]map[string]any, 0, len(bindings))
+			for _, b := range bindings {
+				values = append(values, structMap(b))
+			}
+			out[tag[0]] = values
+		} else {
+			out[tag[0]] = field.Interface()
+		}
+	}
+	return out
+}
+func (b Binding) Map() map[string]any { return structMap(b) }
+func (p ParseParameters) BaseMap() map[string]any {
+	m := structMap(p)
+	delete(m, "parsers")
+	delete(m, "pdf_runtime_sha256")
+	return m
+}
+func (p ParseParameters) Map() map[string]any { return structMap(p) }
+func requiredStruct(raw map[string]json.RawMessage, value any) bool {
+	t := reflect.TypeOf(value)
+	for i := 0; i < t.NumField(); i++ {
+		tag := strings.Split(t.Field(i).Tag.Get("json"), ",")
+		if len(tag) > 1 && tag[1] == "omitempty" {
+			continue
+		}
+		if !required(raw, tag[0]) {
+			return false
+		}
+	}
+	return true
+}
+func required(raw map[string]json.RawMessage, keys ...string) bool {
+	for _, k := range keys {
+		v, ok := raw[k]
+		if !ok || bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			return false
+		}
+	}
+	return true
+}
+func ValidateParseParameters(raw []byte) error {
+	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
+	canonical, err := CanonicalJSON(raw)
+	if err != nil {
+		return invalid()
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || !requiredStruct(fields, ParseParameters{}) {
+		return invalid()
+	}
+	var p ParseParameters
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF {
+		return invalid()
+	}
+	want := NewParseParameters(nil, "")
+	if p.Schema != want.Schema || p.Normalization != want.Normalization || p.ExtractorVersion != want.ExtractorVersion || !reflect.DeepEqual(p.LayoutFlags, want.LayoutFlags) || !reflect.DeepEqual(p.BBoxFlags, want.BBoxFlags) {
+		return invalid()
+	}
+	var rawBindings []map[string]json.RawMessage
+	if json.Unmarshal(fields["parsers"], &rawBindings) != nil || len(rawBindings) == 0 || len(rawBindings) != len(p.Parsers) {
+		return invalid()
+	}
+	hash := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	pdf := false
+	sources := make(map[string]bool)
+	previous := ""
+	for i, b := range p.Parsers {
+		if !requiredStruct(rawBindings[i], Binding{}) || b.ID == "" || b.ID <= previous || b.Revision == "" {
+			return invalid()
+		}
+		previous = b.ID
+		if b.Layout || b.BBox {
+			pdf = true
+			if !hash.MatchString(b.SourceSHA) || sources[b.SourceSHA] {
+				return invalid()
+			}
+			sources[b.SourceSHA] = true
+		} else if b.SourceSHA != "" {
+			return invalid()
+		}
+		if b.Replacement == 0 {
+			if b.ReplacementCount != 0 {
+				return invalid()
+			}
+		} else if b.Replacement != 7 || !b.BBox || b.ReplacementCount <= 0 {
+			return invalid()
+		}
+	}
+	_, present := fields["pdf_runtime_sha256"]
+	if pdf {
+		if !required(fields, "pdf_runtime_sha256") || !hash.MatchString(p.RuntimeSHA) {
+			return invalid()
+		}
+	} else if present {
+		return invalid()
+	}
+	encoded, err := json.Marshal(p.Map())
+	if err != nil || !bytes.Equal(canonical, encoded) {
+		return invalid()
+	}
+	return nil
+}
+
+func ValidateParseRecipe(raw []byte) error {
+	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
+	canonical, err := CanonicalJSON(raw)
+	if err != nil {
+		return invalid()
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || !requiredStruct(fields, ParseRecipe{}) {
+		return invalid()
+	}
+	var p ParseRecipe
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF || p.Name != "parse" || p.Version != ParseVersion {
+		return invalid()
+	}
+	if ValidateParseParameters(fields["parameters"]) != nil {
+		return invalid()
+	}
+	encoded, err := json.Marshal(p)
+	if err != nil {
+		return invalid()
+	}
+	encoded, err = CanonicalJSON(encoded)
+	if err != nil || !bytes.Equal(canonical, encoded) {
+		return invalid()
+	}
+	return nil
+}

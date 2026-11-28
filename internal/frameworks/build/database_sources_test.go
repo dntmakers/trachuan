@@ -69,7 +69,7 @@ func TestLoadSourceFiles_OnlyConsumedRoles(t *testing.T) {
 }
 
 func TestLoadSourceFiles_InventedPDFParser(t *testing.T) {
-	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf"}, {Path: "other.pdf", Role: "text", Format: "pdf"}}}
+	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf"}}}
 	db := &sourceFileCapture{}
 	err := loadSourceFiles(context.Background(), db, databaseInputs{versions: []registry.Framework{v}, parserTable: inventedTable()}, databaseIDs{versions: map[string]int64{"invented:1": 1}})
 	require.NoError(t, err)

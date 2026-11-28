@@ -14,7 +14,7 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"danny.vn/trachuan/internal/pdftext"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"golang.org/x/sys/unix"
 )
 
@@ -117,12 +117,8 @@ func stepRecipe(step string) recipe {
 		version = 2
 		params = databaseRecipe()
 	case "parse":
-		version = 4
-		params["pdf_extractor_version"] = pdftext.Version
-		params["pdf_layout_flags"] = pdftext.LayoutFlags()
-		params["pdf_bbox_flags"] = pdftext.BBoxFlags()
-		params["schema"] = "controls/1"
-		params["csa_normalization"] = "trim-replace-linebreaks/1"
+		version = steprecipe.ParseVersion
+		params = steprecipe.NewParseParameters(nil, "").BaseMap()
 	case "relate":
 		version = 4
 		params["schema"] = "edges/1"
