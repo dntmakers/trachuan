@@ -41,7 +41,7 @@ func NewClient(terms map[string]registry.OCRTerms) (*Client, error) {
 	if key == "" {
 		return nil, errors.New("ANTHROPIC_API_KEY is required")
 	}
-	return &Client{terms: terms, profiles: LoadProfiles, credentials: func() ([]byte, error) { return os.ReadFile(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken}, nil
+	return &Client{terms: terms, profiles: LoadProfiles, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken}, nil
 }
 func (c *Client) validTerms() error {
 	if err := registry.ValidateOCRTerms(c.terms); err != nil {
@@ -66,11 +66,20 @@ func (c *Client) checkLocal() (identitySnapshot, error) {
 	if err != nil {
 		return identitySnapshot{}, err
 	}
+	googleProfile := profiles["google-vision-trachuan"]
+	claudeProfile := profiles["claude-commercial-standard"]
 	creds, err := c.credentials()
 	if err != nil {
 		return identitySnapshot{}, errors.New("cannot read Google credentials")
 	}
-	snapshot := identitySnapshot{google: profiles["google-vision-trachuan"], claude: profiles["claude-commercial-standard"], credentials: bytes.Clone(creds), credentialsDigest: sha256.Sum256(creds)}
+	latestProfiles, err := c.profiles()
+	if err != nil {
+		return identitySnapshot{}, err
+	}
+	if googleProfile != latestProfiles["google-vision-trachuan"] || claudeProfile != latestProfiles["claude-commercial-standard"] {
+		return identitySnapshot{}, errors.New("OCR profiles changed during credential read")
+	}
+	snapshot := identitySnapshot{google: googleProfile, claude: claudeProfile, credentials: bytes.Clone(creds), credentialsDigest: sha256.Sum256(creds)}
 	if err := snapshot.google.MatchGoogle(snapshot.credentials); err != nil {
 		return identitySnapshot{}, err
 	}
@@ -110,7 +119,8 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	if checkErr := c.validTerms(); checkErr != nil {
 		return identitySnapshot{}, checkErr
 	}
-	resp, err := c.http.Do(req)
+	resp, cancel, err := c.send(req)
+	defer cancel()
 	if err != nil {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}

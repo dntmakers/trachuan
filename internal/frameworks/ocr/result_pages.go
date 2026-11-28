@@ -40,12 +40,13 @@ func validateMessagePages(data []byte) error {
 		return errors.New("invalid checker response")
 	}
 	var message struct {
-		Content []struct {
+		StopReason string `json:"stop_reason"`
+		Content    []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
 	}
-	if json.Unmarshal(data, &message) != nil {
+	if json.Unmarshal(data, &message) != nil || message.StopReason != "end_turn" {
 		return errors.New("invalid checker response")
 	}
 	text := ""

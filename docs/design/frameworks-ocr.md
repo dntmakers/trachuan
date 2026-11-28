@@ -124,17 +124,21 @@ private file store independent of workshop state and law batches.
    [Vision feature reference](https://docs.cloud.google.com/vision/docs/reference/rest/v1/Feature).
 4. Hold one MacBook preparation lock from root validation through usage
    reconciliation. The fixed OS-account directory
-   `~/Library/Application Support/trachuan/frameworks-ocr/` holds only that lock
-   and an owner-set pointer to the canonical checked `FRAMEWORKS_WORK_DIR`.
-   Refuse links, overrides, a different work root and missing or damaged state.
-   Never rebind the pointer or reset the ledger on resume. The ledger under that
-   root's `ocr/` keeps actual costs and debits by edition and PDF hash across
-   recipes and terms. Sync debits before each send, including Vision retries and
-   uncertain attempts. Owner approval is required above 48 requests. Disable
-   hidden client retries. Keep call evidence in the checked work root. Use
-   `0700` directories, `0600` files and sync-and-rename for complete bundles.
-   Verify all hashes on reuse, including rerendered images. Retain Vision
-   bundles across checker failures.
+   `~/Library/Application Support/trachuan/frameworks-ocr/` holds only that
+   lock, an owner-set pointer to the canonical checked `FRAMEWORKS_WORK_DIR` and
+   the ledger checkpoint. Refuse links, overrides, a different work root and
+   missing or damaged state. Never rebind the pointer or reset the ledger on
+   resume. The ledger under that root's `ocr/` keeps actual costs and debits by
+   edition and PDF hash across recipes and terms. Sync debits before each send,
+   including Vision retries and uncertain attempts. Owner approval is required
+   above 48 requests. Disable hidden client retries. Keep call evidence in the
+   checked work root. Use `0700` directories, `0600` files and sync-and-rename
+   for complete bundles. Verify all hashes on reuse, including rerendered
+   images. Retain Vision bundles across checker failures. A Vision run writes
+   each page's reading durably as it arrives, keyed by the bundle key and the
+   page's image SHA-256; a resumed run reuses every durable page after verifying
+   both and sends only the missing pages, each a new debit. An attempt without a
+   durable result keeps its debit.
 5. Use `count_tokens` to estimate fit and cost. The estimate cannot enforce a
    hard cap. Reserve a conservative upper bound on billable input plus the
    request's output limit at the approved rates against cumulative `--max-usd`
@@ -149,13 +153,25 @@ private file store independent of workshop state and law batches.
 
 Ledger state and operator actions:
 
-- `corpus frameworks ocr init --work-root <dir>` creates the pointer and the
-  ledger once. The pointer `work-root.json` is canonical JSON
-  `{"version": 1, "work_root": <absolute path>, "ledger_id": <32 lower-case hex>, "created_at": <UTC>}`,
-  mode `0600`. The ledger's first record carries the same `ledger_id`. Init
-  refuses an existing pointer. Every later run requires the pointer, the ledger
-  and equal IDs; a missing or different ledger is damaged state, never a first
-  use, and nothing recreates it.
+- `corpus frameworks ocr init --work-root <dir>` creates the ledger, the
+  checkpoint and the pointer once, in that order, each synced before the next.
+  The ledger's genesis record carries a new `ledger_id` (32 lower-case hex) and
+  the absolute work root. The pointer `work-root.json` is canonical JSON
+  `{"version": 1, "work_root": <absolute path>, "ledger_id": <id>, "created_at": <UTC>}`,
+  mode `0600`, published last by sync-and-rename. Init refuses an existing
+  pointer. Without a pointer it resumes under the lock only when the ledger
+  holds the genesis record alone, for the same work root, and any checkpoint
+  names that record; any other state is refused.
+- Each ledger record carries its sequence number and the SHA-256 of the previous
+  record. The checkpoint `ledger-checkpoint.json` (mode `0600`) holds the
+  `ledger_id`, the last sequence number and that record's SHA-256; under the
+  lock, a run syncs a record to the ledger, then advances the checkpoint by
+  sync-and-rename. Every open validates the whole chain and requires the
+  pointer, the ledger and the checkpoint to carry the same `ledger_id`. A ledger
+  whose chain ends at the checkpoint, or extends it with valid records after a
+  crash, is accepted and the checkpoint advanced; a ledger behind the checkpoint
+  (a restored older copy), a missing ledger or a broken chain is damaged state,
+  never a first use, and nothing recreates it.
 - Caps live in the registry next to the terms records, per edition and source
   SHA-256: `vision_requests`, `claude_usd` and `approved_on`. The first record
   holds 48 and USD 4.64 (2026-11-28). A raise is a reviewed registry change

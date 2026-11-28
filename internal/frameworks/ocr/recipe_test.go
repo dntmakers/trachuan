@@ -7,8 +7,15 @@ import (
 	"testing"
 )
 
+func TestResultPageNumbers_RejectsRefusal(t *testing.T) {
+	data := `{"stop_reason":"refusal","content":[{"type":"text","text":"{\"coverage\":[{\"page\":1}],\"findings\":[]}"}]}`
+	if err := validateMessagePages([]byte(data)); err == nil {
+		t.Fatal("accepted refusal")
+	}
+}
+
 func TestResultPageNumbers_AllowsThinkingBlock(t *testing.T) {
-	data := `{"content":[{"type":"thinking"},{"type":"text","text":"{\"coverage\":[{\"page\":1}],\"findings\":[]}"}]}`
+	data := `{"stop_reason":"end_turn","content":[{"type":"thinking"},{"type":"text","text":"{\"coverage\":[{\"page\":1}],\"findings\":[]}"}]}`
 	if err := validateMessagePages([]byte(data)); err != nil {
 		t.Fatal(err)
 	}

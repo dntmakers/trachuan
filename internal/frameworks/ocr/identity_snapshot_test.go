@@ -12,6 +12,57 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+func TestPreflight_RefusesBodyAfterApprovalExpiry(t *testing.T) {
+	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
+	var sent int
+	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
+	}, credentials: func() ([]byte, error) {
+		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
+	}, now: func() time.Time { return now }, http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		deadline, ok := r.Context().Deadline()
+		if !ok || !deadline.Equal(time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)) {
+			t.Error("approval deadline missing")
+		}
+		now = now.Add(2 * time.Second)
+		data, readErr := io.ReadAll(r.Body)
+		sent += len(data)
+		return nil, readErr
+	})}}
+	if err := c.Preflight(context.Background()); err == nil || sent != 0 {
+		t.Fatalf("sent=%d error=%v", sent, err)
+	}
+}
+
+func TestPreflight_RefusesProfileChangeDuringCredentialRead(t *testing.T) {
+	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles := map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}
+	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
+		return profiles, nil
+	}, credentials: func() ([]byte, error) {
+		profiles["google-vision-trachuan"] = Profile{ClientEmail: "b", ProjectID: "p"}
+		return []byte(`{"type":"service_account","client_email":"b","project_id":"p"}`), nil
+	}, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }}
+	if _, err := c.checkLocal(); err == nil {
+		t.Fatal("accepted profile changed during credential read")
+	}
+}
+
 func TestPreflight_RefusesIdentityChanges(t *testing.T) {
 	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {

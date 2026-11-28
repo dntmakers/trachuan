@@ -85,7 +85,8 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if checkErr := c.validTerms(); checkErr != nil {
 		return "", checkErr
 	}
-	resp, err := c.http.Do(req)
+	resp, cancel, err := c.send(req)
+	defer cancel()
 	if err != nil {
 		return "", errors.New("vision request failed")
 	}
