@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/internal/pgrestore"
 )
 
 func filterRestoreList(list string) (string, error) {
@@ -18,37 +20,7 @@ func filterRestoreList(list string) (string, error) {
 }
 
 func filterRestoreListAllowing(list string, functions map[string]bool) (string, error) {
-	var result strings.Builder
-	for _, line := range strings.SplitAfter(list, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, ";") {
-			result.WriteString(line)
-			continue
-		}
-		fields := strings.Fields(trimmed)
-		if len(fields) < 4 || !strings.HasSuffix(fields[0], ";") {
-			return "", fmt.Errorf("invalid restore list entry")
-		}
-		switch fields[3] {
-		case "EXTENSION":
-			if len(fields) < 6 || (fields[5] != "vector" && fields[5] != "ltree") {
-				return "", fmt.Errorf("unexpected extension in restore list")
-			}
-			continue
-		case "FUNCTION":
-			if len(fields) != 7 || fields[4] != "public" || !functions[fields[5]] {
-				return "", fmt.Errorf("function in restore list")
-			}
-		case "PROCEDURE":
-			return "", fmt.Errorf("function in restore list")
-		case "EVENT":
-			if len(fields) > 4 && fields[4] == "TRIGGER" {
-				return "", fmt.Errorf("event trigger in restore list")
-			}
-		}
-		result.WriteString(line)
-	}
-	return result.String(), nil
+	return pgrestore.FilterList(list, functions)
 }
 
 func pgRestore(ctx context.Context, cfg Config, dbName, dumpPath string) error {
@@ -60,6 +32,10 @@ func pgRestoreFiltered(ctx context.Context, cfg Config, dbName, dumpPath string,
 }
 
 func RestoreFrameworksChecked(ctx context.Context, cfg Config, name, path, expected string) error {
+	return restoreChecked(ctx, cfg, name, path, expected, -1, filterFrameworksRestoreList)
+}
+
+func restoreChecked(ctx context.Context, cfg Config, name, path, expected string, size int64, filter func(string) (string, error)) error {
 	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(name) || cfg.PgRestore == "" || path == "" || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(expected) {
 		return fmt.Errorf("invalid restore configuration")
 	}
@@ -74,19 +50,20 @@ func RestoreFrameworksChecked(ctx context.Context, cfg Config, name, path, expec
 		}
 		defer func() { _ = f.Close() }()
 		info, err = f.Stat()
-		if err != nil || !info.Mode().IsRegular() {
+		if err != nil || !info.Mode().IsRegular() || (size >= 0 && info.Size() != size) {
 			return fmt.Errorf("dump changed")
 		}
 		sum := sha256.New()
-		if _, err = io.Copy(sum, f); err != nil {
+		count, err := io.Copy(sum, f)
+		if err != nil {
 			return fmt.Errorf("read dump: %w", err)
 		}
-		if fmt.Sprintf("%x", sum.Sum(nil)) != expected {
+		if (size >= 0 && count != size) || fmt.Sprintf("%x", sum.Sum(nil)) != expected {
 			return fmt.Errorf("dump changed")
 		}
 		return nil
 	}
-	return pgRestoreFilteredChecked(ctx, cfg, name, path, filterFrameworksRestoreList, check)
+	return pgRestoreFilteredChecked(ctx, cfg, name, path, filter, check)
 }
 
 func pgRestoreFilteredChecked(ctx context.Context, cfg Config, dbName, dumpPath string, filter func(string) (string, error), check func() error) error {

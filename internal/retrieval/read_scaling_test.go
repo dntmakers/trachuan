@@ -94,7 +94,7 @@ func TestReadTree_MatchesExistingRendering(t *testing.T) {
 				t.Fatal(err)
 			}
 			for i, p := range nodes {
-				want, wantGaps := readOwnText(nodes, p)
+				want, wantGaps := OwnText(nodes, p)
 				if err = tree.render(t.Context(), i); err != nil {
 					t.Fatal(err)
 				}

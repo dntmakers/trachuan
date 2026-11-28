@@ -182,6 +182,24 @@ func readTextUnit(kind string, p Provision, ancestors []Provision, text string) 
 	return Unit{Kind: kind, Locator: p.Locator, Anchor: p.Identity.Anchor, Citation: citation(ancestors), Label: p.Label, Heading: p.Heading, Text: text}
 }
 
+func OwnText(nodes []Provision, p Provision) (string, []Gap) {
+	tree, err := newReadTree(context.Background(), nodes)
+	if err != nil {
+		return "", []Gap{readAmbiguity(p)}
+	}
+	index, ok := tree.byID[p.ID]
+	if !ok {
+		return "", []Gap{readAmbiguity(p)}
+	}
+	if err = tree.render(context.Background(), index); err != nil {
+		return "", []Gap{readAmbiguity(p)}
+	}
+	if tree.nodes[index].ambiguous {
+		return tree.nodes[index].own, []Gap{readAmbiguity(p)}
+	}
+	return tree.nodes[index].own, nil
+}
+
 func readOwnText(nodes []Provision, p Provision) (string, []Gap) {
 	raw := strings.TrimSpace(p.Text)
 	if renderTree(readDescendants(nodes, p.ID), p.ID).ambiguous {
