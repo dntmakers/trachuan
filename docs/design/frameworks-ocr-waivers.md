@@ -5,6 +5,13 @@ findings and the review queue in the checked OCR work directory. For a real
 structural discrepancy, prepare a new reading under a new recipe revision and
 check it again. Keep earlier evidence and snapshots for replay.
 
+Preparation writes the review queue for each check manifest to
+`FRAMEWORKS_WORK_DIR/ocr/review/<check manifest SHA-256>.json` (mode `0600`):
+canonical JSON with the edition code, version, PDF SHA-256 and check manifest
+digest, and one entry per blocking finding with its finding digest, page and
+kind, sorted by page and digest. It holds no provider text beyond the validated
+finding fields, and it is the input for writing waivers.
+
 ## File and finding identity
 
 The optional file is `FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`. The

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 
@@ -44,6 +45,7 @@ type Framework struct {
 	Parser           string   `yaml:"parser"`
 	ParseSource      string   `yaml:"parse_source"`
 	ExpectedControls *int     `yaml:"expected_controls"`
+	OCR              *OCR     `yaml:"ocr,omitempty"`
 }
 type File struct {
 	Path   string `yaml:"path"`
@@ -61,12 +63,24 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read registry: %w", err)
 	}
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("registry must be UTF-8")
+	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("decode registry: %w", err)
 	}
-	if hasMerge(&node) {
-		return nil, fmt.Errorf("registry merge keys are not supported")
+	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", string(rune(0x85)), "\n", string(rune(0x2028)), "\n", string(rune(0x2029)), "\n").Replace(text), "\n")
+	source := make([][]rune, len(lines))
+	for i, line := range lines {
+		source[i] = []rune(line)
+	}
+	if err := validateYAMLSyntax(&node, source); err != nil {
+		return nil, err
+	}
+	if err := validateOCRNodes(&node); err != nil {
+		return nil, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -182,6 +196,9 @@ func (r *Registry) ValidateWithTable(table parse.Table) error {
 			paths[file.Path] = true
 			hashes[file.SHA256] = true
 		}
+		if err := f.validateOCR(table); err != nil {
+			return fmt.Errorf("invalid OCR for %s: %w", f.Code, err)
+		}
 		if entry, required := table.Requirements(f.Parser); f.ParseSource != "" || (required && !entry.Legacy) {
 			if _, err := f.SelectedSourceWithTable(table); err != nil {
 				return fmt.Errorf("invalid parse source for %s", f.Code)
@@ -202,14 +219,15 @@ func openLicence(s string) bool {
 	return false
 }
 
-func hasMerge(node *yaml.Node) bool {
-	if node.Tag == "!!merge" {
-		return true
+func validateYAMLSyntax(node *yaml.Node, source [][]rune) error {
+	explicitTag := node.Line > 0 && node.Line <= len(source) && node.Column > 0 && node.Column <= len(source[node.Line-1]) && source[node.Line-1][node.Column-1] == '!'
+	if explicitTag || node.Tag == "!!merge" || node.Kind == yaml.AliasNode || node.Anchor != "" || node.Style&yaml.TaggedStyle != 0 {
+		return fmt.Errorf("registry tags, anchors, aliases and merge keys are not supported")
 	}
 	for _, child := range node.Content {
-		if hasMerge(child) {
-			return true
+		if err := validateYAMLSyntax(child, source); err != nil {
+			return err
 		}
 	}
-	return false
+	return nil
 }

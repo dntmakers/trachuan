@@ -65,6 +65,7 @@ type PDFParser struct {
 	Format           string
 	Layout           bool
 	BBox             bool
+	OCRPages         bool
 	Replacement      rune
 	SourceSHA        string
 	EditionCode      string
@@ -158,10 +159,10 @@ func (p PDFParser) Validate() error {
 		return fmt.Errorf("invalid parser configuration")
 	}
 	if p.Parse != nil {
-		if p.Legacy || p.Role != "text" || p.Format != "pdf" || (!p.Layout && !p.BBox) {
+		if p.Legacy || p.Role != "text" || p.Format != "pdf" || (!p.Layout && !p.BBox && !p.OCRPages) || (p.OCRPages && (p.Layout || p.BBox)) {
 			return fmt.Errorf("invalid parser configuration")
 		}
-	} else if p.Layout || p.BBox || p.Role != "catalog" || (p.Legacy && p.Format != "") || (!p.Legacy && p.Format == "") {
+	} else if p.Layout || p.BBox || p.OCRPages || p.Role != "catalog" || (p.Legacy && p.Format != "") || (!p.Legacy && p.Format == "") {
 		return fmt.Errorf("invalid parser configuration")
 	}
 	return nil
@@ -195,7 +196,7 @@ func (t Table) Requirements(name string) (PDFParser, bool) {
 
 func (t Table) NeedsPDF(name string) bool {
 	p, ok := t.Requirements(name)
-	return ok && p.Parse != nil
+	return ok && p.Parse != nil && (p.Layout || p.BBox)
 }
 
 func (t Table) ParseCatalog(name string, data []byte, code, version string, expected *int) (*Result, error) {
