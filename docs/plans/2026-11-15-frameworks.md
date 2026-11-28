@@ -22,15 +22,15 @@
 - Finish the features before the licence review: every held edition with a parser enters releases whatever its licence; the kind is served only to entitled accounts (`SERVER_FRAMEWORKS=entitled`) until the review; the coding agents on the MacBook may read licensed sources for parser acceptance and title drafting (ADR 0016 decision 10 and History, frameworks-access.md "Rollout"). Private runs use `FRAMEWORKS_SOURCE_DIR=/Users/danny/src/dannyota/compliary-private`.
 
 ## 15.3 Licensed frameworks and scans (corpus)
-- [ ] CSA CCM v4.1: parser landed (#518); left: private acceptance against the registered workbook, `expected_controls`, `parser` set in the registry, private baseline.
+- [x] CSA CCM v4.1 enabled (224); left: its pinned source SHA-256 in the parser table and the recipe v5 baseline refresh, with CIS.
 - [ ] Titles: commands landed (#519); left: import compliary's `control_title.csv` into `FRAMEWORKS_SOURCE_DIR/trachuan/titles.csv` for each enabled edition and pass `check-titles`, again whenever an edition is enabled.
-- [ ] CIS Controls v8.1 back in releases: draft and review its 171 paraphrased titles (no seed row exists), then restore `parser`.
-- [ ] PDF parsers, one PR each in the order of frameworks-parsers.md: the sandboxed `pdftotext` adapter with ISO/IEC 27002:2022, then ISO/IEC 27017:2015, AICPA criteria, COBIT 2019, ISO/IEC 27001:2022, its Amd 1, ISO/IEC 27018:2019, TCVN 11930:2017, PCI DSS v4.0.1; each with private acceptance and `expected_controls`.
+- [ ] CIS Controls v8.1 enabled (171); left: review of its 171 drafted titles (no seed row exists), its pinned source SHA-256 and a private baseline.
+- [ ] PDF parsers: eight editions enabled with private acceptance (#606: ISO/IEC 27001:2022, 27002:2022, 27017:2015, 27018:2019, AICPA 2017, PCI DSS v4.0.1, COBIT 2019, TCVN 11930:2017); left: ISO/IEC 27001:2022 Amd 1 as its own registry edition (amends 2022) with its parser entry.
 - [ ] OCR path for `tcvn-14423-2025.pdf` (design `docs/design/frameworks-ocr.md`, Astra four rounds, S-01 to S-12): record both providers' data-use terms in the registry first (else gap `ocr_blocked`); Vision OCR, cross-check, flags; waivers under `FRAMEWORKS_SOURCE_DIR`, never in `sources/`; report cost before running.
 
 ## 15.4 Serving (server and web)
 - [x] Results contract, engine, invariant suite, `/api/v1/frameworks`, OpenAPI, pages and corpus switch. Landed in #341, #345, #363, #366, #382, #396, #399, #400, #428 and #430.
-- [ ] `SERVER_FRAMEWORKS=entitled` (frameworks-access.md "Rollout"): server config value, the entitled check in the access set function, `tools/list`, `guide`, shared tools and routes as with the flag off for a caller who is not entitled; host `server.env` and its test still say `false`. Adversarial pass.
+- [x] `SERVER_FRAMEWORKS=entitled` server side: implemented and audited surface by surface against frameworks-access.md "Rollout" (tools/list, guide, shared tools, mappings, six web routes, per-IP gate before the entitlement read); host `server.env` stays `false` until 15.5.
 
 ## 15.5 Release (deploy, primary)
 - [x] Manifest, per-kind pointer and journal, bootstrap, release-check, signing (#402, #403, #407, #412, #414, #434); image B with the `frameworks` policy block, key mount and flag off (#506), live since the images after it.
