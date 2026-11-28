@@ -89,7 +89,7 @@ func Default() Table {
 			nodes, err := parseCSF(data, code, version)
 			return finish(nodes, err, expected)
 		}},
-		"cis-controls-8-xlsx": {Revision: "1", Legacy: true, Role: "catalog", Catalog: func(data []byte, code, version string, expected *int) (*Result, error) {
+		"cis-controls-8-xlsx": {Revision: "1", Legacy: true, SourceSHA: "56ee1b73be5d80fa933332f9c5810da35b9d279e7e5ea1c8d67c9faed8a7ef5d", Role: "catalog", Catalog: func(data []byte, code, version string, expected *int) (*Result, error) {
 			nodes, err := parseCIS(data)
 			return finish(nodes, err, expected)
 		}},
@@ -111,7 +111,7 @@ func Default() Table {
 		"iso27002-2022-pdf": {Revision: "1", SourceSHA: iso27002SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27002Pages(in.Layout, sha, expected, iso27002Layout{sourceSHA: iso27002SHA, annexColumn: 49, tables: []isoTableRange{{page: 21, first: 31, last: 35}}})
 		}},
-		"csa-ccm-4-1-xlsx": {Revision: "2", Role: "catalog", Format: "xlsx", Catalog: func(data []byte, _, _ string, expected *int) (*Result, error) {
+		"csa-ccm-4-1-xlsx": {Revision: "2", SourceSHA: csaSHA, Role: "catalog", Format: "xlsx", Catalog: func(data []byte, _, _ string, expected *int) (*Result, error) {
 			nodes, err := parseCSA(data)
 			return finish(nodes, err, expected)
 		}},
@@ -130,11 +130,7 @@ func (t Table) Clone() Table {
 }
 
 func (p PDFParser) Validate() error {
-	if p.Parse != nil {
-		if len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "" {
-			return fmt.Errorf("invalid parser configuration")
-		}
-	} else if p.SourceSHA != "" {
+	if (p.Parse != nil || !p.Legacy || p.SourceSHA != "") && (len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "") {
 		return fmt.Errorf("invalid parser configuration")
 	}
 	if p.Replacement == 0 {

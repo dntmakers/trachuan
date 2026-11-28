@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/pdftext"
 )
 
@@ -102,6 +103,10 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 	return true
 }
 func ValidateParseParameters(raw []byte) error {
+	return validateParseParameters(raw, nil)
+}
+
+func validateParseParameters(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	canonical, err := CanonicalJSON(raw)
 	if err != nil {
@@ -134,14 +139,18 @@ func ValidateParseParameters(raw []byte) error {
 			return invalid()
 		}
 		previous = b.ID
-		if b.Layout || b.BBox {
-			pdf = true
+		entry, ok := table.Requirements(b.ID)
+		if !ok || b.SourceSHA != entry.SourceSHA {
+			return invalid()
+		}
+		if b.SourceSHA != "" {
 			if !hash.MatchString(b.SourceSHA) || sources[b.SourceSHA] {
 				return invalid()
 			}
 			sources[b.SourceSHA] = true
-		} else if b.SourceSHA != "" {
-			return invalid()
+		}
+		if b.Layout || b.BBox {
+			pdf = true
 		}
 		if b.Replacement == 0 {
 			if b.ReplacementCount != 0 {

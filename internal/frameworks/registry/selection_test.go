@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseSourceSelection(t *testing.T) {
-	base := strings.NewReplacer("role: text", "role: catalog", "format: txt", "format: xlsx", "parser: \"\"", "parser: csa-ccm-4-1-xlsx").Replace(validRegistry())
+	base := strings.NewReplacer("role: text", "role: catalog", "format: txt", "format: xlsx", "parser: \"\"", "parser: csa-ccm-4-1-xlsx", strings.Repeat("a", 64), parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA).Replace(validRegistry())
 	for _, tc := range []struct {
 		name, source string
 		ok           bool
@@ -24,6 +24,36 @@ func TestParseSourceSelection(t *testing.T) {
 				t.Fatalf("Parse success = %v, want %v", err == nil, tc.ok)
 			}
 		})
+	}
+}
+
+func TestCSASourceSelectionRequiresPinnedSHA(t *testing.T) {
+	entry := parse.Default()["csa-ccm-4-1-xlsx"]
+	if len(entry.SourceSHA) != 64 {
+		t.Fatal("CSA source fingerprint is not pinned")
+	}
+	v := Framework{Parser: "csa-ccm-4-1-xlsx", ParseSource: "chosen.xlsx", Files: []File{{Path: "chosen.xlsx", Role: "catalog", Format: "xlsx", SHA256: entry.SourceSHA}}}
+	if _, err := v.SelectedSource(); err != nil {
+		t.Fatal(err)
+	}
+	v.Files[0].SHA256 = strings.Repeat("a", 64)
+	if _, err := v.SelectedSource(); err == nil {
+		t.Fatal("unmatched source fingerprint accepted")
+	}
+}
+
+func TestCISSourceSelectionRequiresPinnedSHA(t *testing.T) {
+	entry := parse.Default()["cis-controls-8-xlsx"]
+	if len(entry.SourceSHA) != 64 {
+		t.Fatal("CIS source fingerprint is not pinned")
+	}
+	v := Framework{Parser: "cis-controls-8-xlsx", Files: []File{{Path: "chosen.xlsx", Role: "catalog", SHA256: entry.SourceSHA}}}
+	if _, err := v.SelectedSource(); err != nil {
+		t.Fatal(err)
+	}
+	v.Files[0].SHA256 = strings.Repeat("a", 64)
+	if _, err := v.SelectedSource(); err == nil {
+		t.Fatal("unmatched source fingerprint accepted")
 	}
 }
 

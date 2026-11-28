@@ -46,16 +46,21 @@ func ParserRecipe(id string, table parse.Table, identity string) (map[string]any
 		return nil, "", fmt.Errorf("PDF runtime identity required")
 	}
 	binding := parserBinding(id, entry).Map()
-	hashInput := map[string]any{"parser": binding, "pdf_runtime_sha256": identity}
-	if entry.Parse != nil {
-		hashInput["parse_recipe"] = stepRecipe("parse")
+	if entry.Parse == nil {
+		identity = ""
 	}
+	hash, err := parserRecipeHash(binding, identity, stepRecipe("parse"))
+	return binding, hash, err
+}
+
+func parserRecipeHash(binding map[string]any, identity string, step recipe) (string, error) {
+	hashInput := map[string]any{"parser": binding, "pdf_runtime_sha256": identity, "parse_recipe": step}
 	data, err := json.Marshal(hashInput)
 	if err != nil {
-		return nil, "", fmt.Errorf("encode parser recipe: %w", err)
+		return "", fmt.Errorf("encode parser recipe: %w", err)
 	}
 	sum := sha256.Sum256(data)
-	return binding, fmt.Sprintf("%x", sum), nil
+	return fmt.Sprintf("%x", sum), nil
 }
 
 func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Table) (recipe, error) {

@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,9 +25,10 @@ type runState struct {
 }
 
 type RunOptions struct {
-	state       *runState
-	PDFRuntime  PDFRuntime
-	ParserTable parse.Table
+	state                 *runState
+	PDFRuntime            PDFRuntime
+	ParserTable           parse.Table
+	validateReleaseRecipe bool
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
@@ -82,6 +84,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 		return hide("create run id", err)
 	}
 	options.state = &runState{}
+	options.validateReleaseRecipe = true
 	request := DatabaseRequest{WorkDir: work, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		if err := ctx.Err(); err != nil {
@@ -207,6 +210,12 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		r, err = pdfParseRecipe(reg, pdfIdentity, options.ParserTable)
 		if err != nil {
 			return err
+		}
+		if options.validateReleaseRecipe {
+			raw, marshalErr := json.Marshal(r.Parameters)
+			if marshalErr != nil || steprecipe.ValidateParseParameters(raw) != nil {
+				return fmt.Errorf("invalid parse recipe")
+			}
 		}
 		_, pdfRequired = r.Parameters["pdf_runtime_sha256"]
 		if pdfRequired {

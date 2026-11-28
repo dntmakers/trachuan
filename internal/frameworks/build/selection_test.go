@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
@@ -40,7 +41,11 @@ func TestParseVersionUsesSelectedSource(t *testing.T) {
 	output := filepath.Join(dir, "parse")
 	require.NoError(t, os.Mkdir(output, 0700))
 	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"chosen.xlsx": buf.Bytes(), "other.xlsx": []byte("not selected")}}
-	require.NoError(t, parseStepWith(context.Background(), dir, output, nil, nil, frozen))
+	table := parse.Default()
+	entry := table[v.Parser]
+	entry.SourceSHA = digest(buf.Bytes())
+	table[v.Parser] = entry
+	require.NoError(t, parseStepWith(context.Background(), dir, output, nil, table, frozen))
 	catalogs := readRows[catalog](t, filepath.Join(output, "catalogs.jsonl"))
 	require.Len(t, catalogs, 1)
 	require.Len(t, catalogs[0].Nodes, 2)
