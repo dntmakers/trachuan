@@ -19,6 +19,6 @@
 - The Bash tool runs zsh: `$var` does not word-split; `"$sha:refs/heads/main"` is a history modifier, write `"${sha}:refs/heads/main"`.
 - GNU tools come first on PATH: `sed -i`, not `sed -i ''`. Use `/usr/bin/grep` when `grep` is aliased to ugrep and a pattern fails with a complexity error.
 - `gh` holds several accounts; for repository writes use `GH_TOKEN=$(gh auth token -u dannyota)`, and push with `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`, since the default helper answers as another account (403).
-- Integration tests in a worktree: `ln -s ../trachuan/.env .env` (gitignored), run `make test-integration` (it loads `.env`), then remove the link; a bare `go test -tags integration` misses the database settings.
+- Integration tests in a worktree: `ln -s /Users/danny/src/dntmakers/trachuan/.env .env` (gitignored; worktrees live under `../trachuan-worktrees/`, where a relative `../trachuan/.env` dangles), run `make test-integration` (it loads `.env`), then remove the link; a bare `go test -tags integration` misses the database settings.
 - Edited Markdown under `docs/` (not plans) must pass Prettier: run `make docs-fmt` or `npx prettier --write <file>` before `make pre-push`.
 - For a reviewer diff that includes new files: `git add -N . && git diff > <scratchpad>/x.diff`.
