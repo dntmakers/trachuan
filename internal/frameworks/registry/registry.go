@@ -22,7 +22,9 @@ var (
 )
 
 type Registry struct {
-	Frameworks []Framework `yaml:"frameworks"`
+	Frameworks       []Framework         `yaml:"frameworks"`
+	OCRProviderTerms map[string]OCRTerms `yaml:"ocr_provider_terms"`
+	OCRCaps          []OCRCap            `yaml:"ocr_caps"`
 }
 type Framework struct {
 	Code             string   `yaml:"code"`
@@ -90,6 +92,12 @@ func normalized(s string) string { return cases.Fold().String(strings.Join(strin
 func (r *Registry) Validate() error { return r.ValidateWithTable(nil) }
 
 func (r *Registry) ValidateWithTable(table parse.Table) error {
+	if err := ValidateOCRTerms(r.OCRProviderTerms); err != nil {
+		return err
+	}
+	if err := r.validateOCRCaps(); err != nil {
+		return err
+	}
 	versions := map[string]bool{}
 	paths := map[string]bool{}
 	hashes := map[string]bool{}

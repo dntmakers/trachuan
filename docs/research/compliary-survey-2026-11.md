@@ -56,25 +56,26 @@ in the compliary repository.
 rule: official publisher sources only, internal use, never mirrored to a public
 repository, bucket or unauthenticated endpoint.
 
-Text layer, measured with `pdftotext` on 2026-11-15:
+Text layer, checked with `pdftotext` on 2026-11-15. The text-layer character
+counts of licensed editions are kept in the private framework work directory.
 
-| PDF                                             | Pages | Characters | Text layer |
-| ----------------------------------------------- | ----- | ---------- | ---------- |
-| aicpa-tsc-2017-points-of-focus-2022             | 75    | 142,969    | yes        |
-| cis-controls-guide-v8.1.2                       | 146   | 230,339    | yes        |
-| csa-ccm-v4.1-implementation-guidelines          | 421   | 979,400    | yes        |
-| csa (four smaller guides)                       | 93    | 170,424    | yes        |
-| cobit-2019 governance and management objectives | 302   | 656,125    | yes        |
-| cobit-2019 introduction and methodology         | 64    | 125,717    | yes        |
-| iso-iec-27001-2022 and Amd 1:2024               | 32    | 52,555     | yes        |
-| iso-iec-27002-2022                              | 164   | 378,943    | yes        |
-| iso-iec-27017-2015, 27018-2019                  | 78    | 177,351    | yes        |
-| iso-22301-2019 Amd 1:2024                       | 6     | 3,540      | yes        |
-| nist-csf-2.0                                    | 32    | 58,878     | yes        |
-| nist-sp-800-53r5                                | 492   | 1,351,530  | yes        |
-| pci-dss-v4.0.1                                  | 397   | 679,928    | yes        |
-| tcvn-11930-2017                                 | 73    | 99,301     | yes        |
-| tcvn-14423-2025                                 | 48    | 0          | no: a scan |
+| PDF                                             | Pages | Has text layer |
+| ----------------------------------------------- | ----- | -------------- |
+| aicpa-tsc-2017-points-of-focus-2022             | 75    | yes            |
+| cis-controls-guide-v8.1.2                       | 146   | yes            |
+| csa-ccm-v4.1-implementation-guidelines          | 421   | yes            |
+| csa (four smaller guides)                       | 93    | yes            |
+| cobit-2019 governance and management objectives | 302   | yes            |
+| cobit-2019 introduction and methodology         | 64    | yes            |
+| iso-iec-27001-2022 and Amd 1:2024               | 32    | yes            |
+| iso-iec-27002-2022                              | 164   | yes            |
+| iso-iec-27017-2015, 27018-2019                  | 78    | yes            |
+| iso-22301-2019 Amd 1:2024                       | 6     | yes            |
+| nist-csf-2.0                                    | 32    | yes            |
+| nist-sp-800-53r5                                | 492   | yes            |
+| pci-dss-v4.0.1                                  | 397   | yes            |
+| tcvn-11930-2017                                 | 73    | yes            |
+| tcvn-14423-2025                                 | 48    | no             |
 
 One PDF needs OCR. A hand-made text file sits beside it. The ISO 22301:2019 base
 text was removed from the repository earlier as a scan.

@@ -1,0 +1,112 @@
+package ocr
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+)
+
+const maxLedgerBytes int64 = 32 * 1024 * 1024
+const attemptLedgerReserve int64 = 16 * 1024
+const freeSendReserve int64 = 2048
+
+func validateRecordBounds(record ledgerRecord) error {
+	v := reflect.ValueOf(record)
+	typ := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Kind() != reflect.String {
+			continue
+		}
+		limit := 256
+		if typ.Field(i).Name == "WorkRoot" {
+			limit = 4096
+		}
+		if len(v.Field(i).String()) > limit {
+			return errors.New("OCR ledger field exceeds bound")
+		}
+	}
+	return nil
+}
+
+func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
+	remaining := map[string]int64{}
+	freeSends := map[string]bool{}
+	sendOwners := map[string]string{}
+	for _, record := range records {
+		if err := validateRecordBounds(record); err != nil {
+			return 0, err
+		}
+		if record.Kind == "vision" || record.Kind == "claude" {
+			remaining[record.ID] = attemptLedgerReserve
+			continue
+		}
+		if record.Kind == "send" && record.Parent == "" && (record.Operation == "preflight" || record.Operation == "count") {
+			freeSends[record.ID] = true
+			continue
+		}
+		if (record.Kind == "body_approved" || record.Kind == "not_sent") && freeSends[record.Parent] {
+			delete(freeSends, record.Parent)
+			continue
+		}
+		owner := ""
+		switch record.Kind {
+		case "send":
+			if _, ok := remaining[record.Parent]; ok {
+				owner = record.Parent
+				sendOwners[record.ID] = owner
+			}
+		case "body_approved":
+			owner = sendOwners[record.Parent]
+		case "page_evidence", "page", "evidence", "complete", "not_sent", "uncertain", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
+			owner = record.ID
+		}
+		if owner == "" {
+			continue
+		}
+		reserved, ok := remaining[owner]
+		if !ok {
+			continue
+		}
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			return 0, errors.New("cannot calculate OCR ledger reservation")
+		}
+		reserved -= int64(len(encoded) + 1)
+		if reserved < 0 {
+			return 0, errors.New("OCR ledger reservation exhausted")
+		}
+		switch record.Kind {
+		case "page", "complete", "not_sent", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
+			delete(remaining, owner)
+		default:
+			remaining[owner] = reserved
+		}
+	}
+	total := int64(len(freeSends)) * freeSendReserve
+	for _, size := range remaining {
+		total += size
+	}
+	return total, nil
+}
+
+func (l *ledger) checkCapacity(record ledgerRecord, records []ledgerRecord, length int) error {
+	if err := validateRecordBounds(record); err != nil {
+		return err
+	}
+	reserved, err := reservedLedgerBytes(records)
+	if err != nil {
+		return err
+	}
+	info, err := l.file.Stat()
+	if err != nil {
+		return errors.New("cannot inspect OCR ledger size")
+	}
+	limit := l.sizeLimit
+	if limit <= 0 || limit > maxLedgerBytes {
+		limit = maxLedgerBytes
+	}
+	if info.Size() > limit || int64(length) > limit-info.Size() || reserved > limit-info.Size()-int64(length) {
+		return errors.New("OCR ledger capacity exhausted")
+	}
+	return nil
+}

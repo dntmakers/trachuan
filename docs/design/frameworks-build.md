@@ -23,10 +23,10 @@ material and stays in the places of
 
 **Inputs.** `snapshot` copies into the run, and hashes, everything later steps
 consume: the registry, the source files of the versions in the release (through
-the hash-checking reader), our paraphrased titles, machine OCR evidence for
-scans, the reviewed waivers (`FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`,
-its hash in the snapshot manifest), the golden cases with their review file, the
-public floors (`sources/frameworks-floors.yaml`) and the private floors
+the hash-checking reader), our paraphrased titles, the
+[OCR selection and verified evidence](frameworks-ocr-freeze.md#capture-and-replay),
+the golden cases with their review file, the public floors
+(`sources/frameworks-floors.yaml`) and the private floors
 ([evaluation](frameworks-evaluation.md)) and the gap kind table. It also freezes
 the [admitted edge inputs](frameworks-links.md#public-edge-inputs),
 [reviewed law inputs](frameworks-links.md#reviewed-control-to-law-entries) and
@@ -60,9 +60,10 @@ text is public. A control of a `licensed` version without a row has no title and
 records a `title_missing` gap; its public-field record then carries citation and
 kind only.
 
-**Parse** runs each version's parser ([frameworks](frameworks.md#pipeline)).
-Parse errors, a control-count mismatch, an invalid or duplicate citation and an
-invalid lineage fail the step; they are not gaps.
+**Parse** applies the
+[OCR gate](frameworks-ocr-freeze.md#parse-gate-and-gap-propagation) where
+enabled, then runs the admitted parsers. Parse errors, a control-count mismatch,
+an invalid or duplicate citation and an invalid lineage fail the step.
 
 See [licensed parsers](frameworks-parsers.md) for selection, extraction and
 title rules, and [parser profiles](frameworks-parser-profiles.md) for edition
@@ -166,7 +167,9 @@ contents (compared by an ordered export), not the dump's bytes, which carry
 ## Runs, resume and failure
 
 The command refuses a `FRAMEWORKS_SOURCE_DIR` or `FRAMEWORKS_WORK_DIR` whose
-real path lies under a third-party sync folder, naming the folder in its error:
+real path lies under a third-party sync folder. The
+[shared output rule](frameworks-ocr-freeze.md#shared-output-and-signing) governs
+whether errors may be printed. The refused prefixes include
 `~/Library/Mobile Documents/` (iCloud Drive), `~/Library/CloudStorage/`
 (Dropbox, Google Drive, OneDrive and other File Provider services),
 `~/Dropbox/`, `~/Google Drive/`, `~/OneDrive` and its variants, and `~/Desktop/`
@@ -187,13 +190,13 @@ into `FRAMEWORKS_WORK_DIR/<rel>/.tmp-<step>-<run id>` on the same filesystem,
 syncs its files and the directory, then renames it to `<step>`. A step directory
 is therefore whole or absent, and never modified afterwards.
 
-A rerun validates each existing step directory (manifest present, output hashes
-match, recorded inputs and recipe equal to the current ones) and skips it. A
-directory that fails validation, or whose inputs or recipe changed, stops the
-run with the step named; the operator removes that directory and every later
-one, or starts a new `<rel>`. A failed step, including disk full, leaves only
-its temporary directory, removed on the next run, so the rerun starts at that
-step.
+A rerun validates and skips each existing step directory. It checks its
+manifest, output hashes and recorded inputs against the selected recipes. A run
+with a sealed snapshot uses its supported recipe versions under the
+[OCR recipe rollout](frameworks-ocr-freeze.md#recipe-rollout). If a directory
+fails validation, the operator removes that directory and every later one, or
+starts a new `<rel>`. A failed step, including disk full, leaves only its
+temporary directory, removed on the next run, so the rerun starts at that step.
 
 Once `snapshot` exists, verify each frozen law manifest and bundle through the
 shared verifier and check the hashes of the frozen inputs. A retry may omit

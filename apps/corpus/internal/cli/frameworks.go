@@ -10,6 +10,9 @@ import (
 )
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
+	if len(args) > 0 && args[0] == "ocr" {
+		return runFrameworksOCR(args[1:], errout)
+	}
 	runtime := build.NewLazyPDFRuntime(ctx)
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
 		var err error

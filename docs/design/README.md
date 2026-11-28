@@ -60,6 +60,11 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [parser profiles](frameworks-parser-profiles.md)                                       | Layout rules for CSA CCM and the ISO editions                                                                    |
 | [parser profiles: table and Vietnamese editions](frameworks-parser-profiles-tables.md) | Layout rules for AICPA, COBIT, TCVN 11930 and PCI DSS                                                            |
 | [control frameworks: OCR](frameworks-ocr.md)                                           | Scan preparation, provider terms, frozen evidence, waivers and the TCVN 14423 profile                            |
+| [control frameworks: OCR provider terms](frameworks-ocr-terms.md)                      | The provider data-use and retention terms behind the OCR terms records                                           |
+| [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | Private review gate before enabling the edition's parser                                                         |
+| [control frameworks: OCR ledger](frameworks-ocr-ledger.md)                             | The framework OCR attempt ledger, checkpoint, caps and operator actions                                          |
+| [control frameworks: freeze OCR evidence](frameworks-ocr-freeze.md)                    | Scan opt-in, bundle formats, frozen selection, parse gate and shared output                                      |
+| [control frameworks: OCR review and waivers](frameworks-ocr-waivers.md)                | Finding digests, private waiver file and exact coverage                                                          |
 | [account mail](account-mail.md)                                                        | Mail outbox: classes, sender, content                                                                            |
 | [web API](web-api.md)                                                                  | Google login flow, web sessions, CSRF, `/api/v1` routes, OpenAPI contract                                        |
 | [OAuth](oauth.md)                                                                      | MCP authorization server: clients, consent, codes, tokens, aboutme import gaps                                   |
