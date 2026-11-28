@@ -277,7 +277,10 @@ files. See
 [licensed material](frameworks-access.md#licensed-material-and-where-it-may-be)
 for the metadata boundary. Apply the same output rule to early setup and
 validation errors. Keep command diagnostics in memory until a private work path
-has been checked.
+has been checked, then write them to
+`FRAMEWORKS_WORK_DIR/diagnostics/<UTC time>-<32 lower-case hex>.log` (mode
+`0600`, checked like the OCR root); without a checked path they are dropped at
+exit.
 
 `ocr --dry-run` verifies local roots, registry metadata, the PDF size and hash,
 and scan eligibility only. Make no provider call, including OAuth, identity
