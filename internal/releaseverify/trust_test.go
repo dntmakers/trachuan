@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -26,6 +27,9 @@ func TestEmbeddedTrust_MatchesSources(t *testing.T) {
 }
 
 func TestExecutable_RejectsUnpinned(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("executable ACL inspection requires macOS")
+	}
 	path := filepath.Join(t.TempDir(), "cosign")
 	if err := os.WriteFile(path, []byte("not cosign"), 0700); err != nil {
 		t.Fatal(err)

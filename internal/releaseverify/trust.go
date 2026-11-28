@@ -64,19 +64,24 @@ func stagePinned(path, destination, pin string) error {
 }
 func openExecutable(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
-		return nil, errors.New("invalid cosign path")
+		return nil, errors.New("invalid executable path")
 	}
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, errors.New("cannot inspect cosign path")
+		return nil, errors.New("cannot inspect executable path")
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	for i, part := range parts {
+		sticky, ancestorErr := checkAncestor(fd)
+		if ancestorErr != nil {
+			_ = unix.Close(fd)
+			return nil, errors.New("unsafe executable ancestor")
+		}
 		var st unix.Stat_t
 		err = unix.Fstatat(fd, ".git", &st, unix.AT_SYMLINK_NOFOLLOW)
 		if err == nil || !errors.Is(err, unix.ENOENT) {
 			_ = unix.Close(fd)
-			return nil, errors.New("cosign path is in or near a worktree")
+			return nil, errors.New("executable path is in or near a worktree")
 		}
 		flags := unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
 		if i < len(parts)-1 {
@@ -85,15 +90,28 @@ func openExecutable(path string) (*os.File, error) {
 		next, openErr := unix.Openat(fd, part, flags, 0)
 		_ = unix.Close(fd)
 		if openErr != nil {
-			return nil, errors.New("cannot open cosign path")
+			return nil, errors.New("cannot open executable path")
+		}
+		if sticky {
+			var child unix.Stat_t
+			if err = unix.Fstat(next, &child); err != nil || checkStickyChild(true, child.Uid, uint32(os.Getuid())) != nil {
+				_ = unix.Close(next)
+				return nil, errors.New("unsafe executable ancestor")
+			}
 		}
 		fd = next
 	}
-	f := os.NewFile(uintptr(fd), "cosign")
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+	f := os.NewFile(uintptr(fd), "executable")
+	var st unix.Stat_t
+	if err = unix.Fstat(fd, &st); err != nil || executableMode(st.Uid, uint32(st.Mode), uint32(os.Getuid())) != nil || denyOnlyACL(fd) != nil {
 		_ = f.Close()
-		return nil, errors.New("invalid cosign executable")
+		return nil, errors.New("unsafe executable")
 	}
 	return f, nil
+}
+func executableMode(owner, mode, current uint32) error {
+	if (owner != 0 && owner != current) || mode&unix.S_IFMT != unix.S_IFREG || mode&0111 == 0 || mode&0022 != 0 {
+		return errors.New("unsafe executable")
+	}
+	return nil
 }

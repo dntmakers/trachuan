@@ -12,9 +12,13 @@ import (
 )
 
 type policy struct {
-	repositories   []string
-	corpusIdentity map[string]string
-	issuer         string
+	repositories     []string
+	corpusIdentity   map[string]string
+	issuer           string
+	corpusRepository string
+	releaseBucket    string
+	releaseNamespace string
+	region           string
 }
 
 func parsePolicy(data []byte) (policy, error) {
@@ -110,6 +114,10 @@ func parsePolicy(data []byte) (policy, error) {
 			}
 		}
 	}
+	result.corpusRepository = m["corpus_repository"].(string)
+	result.releaseBucket = m["release_bucket"].(string)
+	result.releaseNamespace = m["release_namespace"].(string)
+	result.region = m["region"].(string)
 	result.issuer, ok = m["issuer"].(string)
 	workflow, workflowOK := m["workflow_path"].(string)
 	if !ok || result.issuer == "" || !workflowOK || workflow == "" {
