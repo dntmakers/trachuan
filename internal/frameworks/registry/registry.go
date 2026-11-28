@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 
@@ -62,11 +63,20 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read registry: %w", err)
 	}
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("registry must be UTF-8")
+	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("decode registry: %w", err)
 	}
-	if err := validateYAMLSyntax(&node); err != nil {
+	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", string(rune(0x85)), "\n", string(rune(0x2028)), "\n", string(rune(0x2029)), "\n").Replace(text), "\n")
+	source := make([][]rune, len(lines))
+	for i, line := range lines {
+		source[i] = []rune(line)
+	}
+	if err := validateYAMLSyntax(&node, source); err != nil {
 		return nil, err
 	}
 	if err := validateOCRNodes(&node); err != nil {
@@ -209,12 +219,13 @@ func openLicence(s string) bool {
 	return false
 }
 
-func validateYAMLSyntax(node *yaml.Node) error {
-	if node.Tag == "!!merge" || node.Kind == yaml.AliasNode || node.Anchor != "" || node.Style&yaml.TaggedStyle != 0 {
+func validateYAMLSyntax(node *yaml.Node, source [][]rune) error {
+	explicitTag := node.Line > 0 && node.Line <= len(source) && node.Column > 0 && node.Column <= len(source[node.Line-1]) && source[node.Line-1][node.Column-1] == '!'
+	if explicitTag || node.Tag == "!!merge" || node.Kind == yaml.AliasNode || node.Anchor != "" || node.Style&yaml.TaggedStyle != 0 {
 		return fmt.Errorf("registry tags, anchors, aliases and merge keys are not supported")
 	}
 	for _, child := range node.Content {
-		if err := validateYAMLSyntax(child); err != nil {
+		if err := validateYAMLSyntax(child, source); err != nil {
 			return err
 		}
 	}

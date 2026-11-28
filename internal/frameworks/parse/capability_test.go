@@ -56,4 +56,12 @@ func TestPDFParser_RejectsInvalidOCRCapabilities(t *testing.T) {
 			}
 		})
 	}
+	catalog := PDFParser{Revision: "1", Legacy: true, Role: "catalog", Catalog: func([]byte, string, string, *int) (*Result, error) { return nil, nil }}
+	if err := catalog.Validate(); err != nil {
+		t.Fatalf("catalog parser invalid: %v", err)
+	}
+	catalog.OCRPages = true
+	if err := catalog.Validate(); err == nil {
+		t.Fatal("catalog parser with OCR capability accepted")
+	}
 }
