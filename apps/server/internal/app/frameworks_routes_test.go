@@ -185,6 +185,38 @@ func TestFrameworkRoutes_BoundsUnknownSessionLookups(t *testing.T) {
 	}
 }
 
+func TestFrameworkRoutes_IPLimitSkipsEntitlement(t *testing.T) {
+	clock := func() time.Time { return time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC) }
+	checks := 0
+	build := func(enabled bool) http.Handler {
+		sessions := &websession.Manager{Store: routeSessionStore{}, PublicURL: "http://localhost"}
+		tools := mcpapi.Config{Frameworks: enabled, Limiter: &routeLimiter{}}
+		if enabled {
+			tools.FrameworkEntitled = func(context.Context, int64) bool { checks++; return false }
+		}
+		return newWebMux(webDeps{store: routeAccountStore{}, sessions: sessions, login: &weblogin.Handler{}, tools: tools, loginLimit: newLoginLimiter(clock, nil), publicURL: sessions.PublicURL})
+	}
+	dynamic, off := build(true), build(false)
+	request := func(h http.Handler) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/v1/frameworks", nil)
+		r.AddCookie(&http.Cookie{Name: "__Host-session", Value: strings.Repeat("A", 43)})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for range 120 {
+		request(dynamic)
+		request(off)
+	}
+	require.Equal(t, 120, checks)
+	got, want := request(dynamic), request(off)
+	require.Equal(t, http.StatusNotFound, got.Code)
+	require.Equal(t, want.Code, got.Code)
+	require.Equal(t, want.Body.String(), got.Body.String())
+	require.Equal(t, want.Header(), got.Header())
+	require.Equal(t, 120, checks)
+}
+
 func TestFrameworkRoutes_EntitledMatchesModes(t *testing.T) {
 	allowed := false
 	build := func(enabled bool, check func(context.Context, int64) bool) http.Handler {
