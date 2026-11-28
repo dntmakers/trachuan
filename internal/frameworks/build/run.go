@@ -110,10 +110,8 @@ func stepRecipe(step string) recipe {
 	version := 1
 	switch step {
 	case "snapshot":
-		version = 2
-		params["gap_kinds"] = gapKinds()
-		params["public_floors"] = "sources/frameworks-floors.yaml"
-		params["previous_report"] = "trachuan/previous-report.json"
+		snapshot := steprecipe.NewSnapshotRecipe()
+		version, params = snapshot.Version, snapshot.Parameters
 	case "evaluate":
 		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
 	case "build":
@@ -188,6 +186,24 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	if parseInputs != nil {
 		parseInputs.state = options.state
 	}
+	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
+		frozenParse, captureErr := options.state.capture(base, "parse")
+		if captureErr != nil {
+			return captureErr
+		}
+		if !steprecipe.ValidPair(parseInputs.manifest.Recipe.Version, frozenParse.manifest.Recipe.Version) {
+			return fmt.Errorf("inputs or recipe changed")
+		}
+		var wire struct {
+			Recipe json.RawMessage `json:"recipe"`
+		}
+		if _, canonicalErr := steprecipe.CanonicalJSON(frozenParse.raw); canonicalErr != nil {
+			return fmt.Errorf("inputs or recipe changed")
+		}
+		if json.Unmarshal(frozenParse.raw, &wire) != nil || steprecipe.ValidateParseRecipeWithTable(wire.Recipe, options.ParserTable) != nil {
+			return fmt.Errorf("inputs or recipe changed")
+		}
+	}
 	r := stepRecipe(step)
 	pdfIdentity := ""
 	pdfRequired := false
@@ -211,9 +227,18 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if err != nil {
 			return err
 		}
+		if parseInputs.manifest.Recipe.Version == 3 {
+			if !exists {
+				return fmt.Errorf("parse 6 writer unavailable")
+			}
+			r, err = parseRecipeSix(r, options.ParserTable)
+			if err != nil {
+				return err
+			}
+		}
 		if options.validateReleaseRecipe {
 			raw, marshalErr := json.Marshal(r.Parameters)
-			if marshalErr != nil || steprecipe.ValidateParseParameters(raw) != nil {
+			if marshalErr != nil || (r.Version == 5 && steprecipe.ValidateParseParameters(raw) != nil) {
 				return fmt.Errorf("invalid parse recipe")
 			}
 		}

@@ -1,0 +1,98 @@
+package build
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"github.com/stretchr/testify/require"
+)
+
+func inventedOCRTable() parse.Table {
+	table := inventedTable()
+	entry := table["invented-pdf"]
+	entry.Layout = false
+	entry.OCRPages = true
+	entry.Parse = func(parse.PDFInputs, string, *int) (*parse.Result, error) {
+		return nil, errors.New("parser must not run")
+	}
+	table["invented-pdf"] = entry
+	return table
+}
+
+func TestOCRParserRecipeDoesNotRequirePDFRuntime(t *testing.T) {
+	table := inventedOCRTable()
+	binding, noRuntime, err := ParserRecipe("invented-pdf", table, "")
+	require.NoError(t, err)
+	require.Equal(t, false, binding["layout"])
+	require.Equal(t, false, binding["bbox"])
+	_, suppliedRuntime, err := ParserRecipe("invented-pdf", table, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.Equal(t, noRuntime, suppliedRuntime)
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Parser: "invented-pdf"}}}
+	parseRecipe, err := pdfParseRecipe(reg, "", table)
+	require.NoError(t, err)
+	require.NotContains(t, parseRecipe.Parameters, "pdf_runtime_sha256")
+	parseRecipe, err = parseRecipeSix(parseRecipe, table)
+	require.NoError(t, err)
+	raw, err := json.Marshal(parseRecipe)
+	require.NoError(t, err)
+	require.NoError(t, steprecipe.ValidateParseRecipeWithTable(raw, table))
+}
+
+func TestOCRSealedRecipeReplayDoesNotInspectPDFRuntime(t *testing.T) {
+	work := fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	table := inventedOCRTable()
+	runtime := &fakePDFRuntime{}
+	opts := RunOptions{ParserTable: table, PDFRuntime: runtime}
+	request := DatabaseRequest{RunID: "invented"}
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")
+	raw, err := os.ReadFile(snapshotPath)
+	require.NoError(t, err)
+	var snapshot manifest
+	require.NoError(t, json.Unmarshal(raw, &snapshot))
+	snapshot.Recipe.Version = 3
+	snapshot.Recipe.Parameters["ocr_selection"] = 1
+	raw, err = json.Marshal(snapshot)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(snapshotPath, raw, 0600))
+	frozen, err := readSnapshotParseInputs(base, table)
+	require.NoError(t, err)
+	parseRecipe, err := pdfParseRecipe(frozen.registry, "", table)
+	require.NoError(t, err)
+	parseRecipe, err = parseRecipeSix(parseRecipe, table)
+	require.NoError(t, err)
+	require.NotContains(t, parseRecipe.Parameters, "pdf_runtime_sha256")
+	inputs, err := stepInputs(base, "parse", &frozen.manifestHash)
+	require.NoError(t, err)
+	tmp := filepath.Join(base, "parse-tmp")
+	require.NoError(t, os.Mkdir(tmp, 0700))
+	stage := newStagedOutputs(tmp)
+	require.NoError(t, writeFile(tmp, "invented", []byte("invented"), stage))
+	require.NoError(t, seal(tmp, filepath.Join(base, "parse"), parseRecipe, inputs, stage))
+	var out bytes.Buffer
+	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &out, nil, nil, opts))
+	require.Contains(t, out.String(), "parse skipped")
+	require.Zero(t, runtime.identityCalls)
+	require.Zero(t, runtime.calls)
+}

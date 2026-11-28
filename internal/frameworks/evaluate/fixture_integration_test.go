@@ -12,7 +12,7 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"danny.vn/trachuan/internal/testpg"
@@ -44,6 +44,7 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	require.NoError(t, schema.Apply(ctx, conn, 1024))
 	hash := strings.Repeat("a", 64)
 	req := EvaluationRequest{DatabaseRequest: build.DatabaseRequest{Rel: "20990101"}, RecipeHashes: map[string]string{}, InputHashes: map[string]string{}, CaseFileSHA256: hash}
+	snapshotRecipe, parseRecipe := testfixture.Recipes()
 	steps := map[string]any{}
 	for _, name := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		version := 1
@@ -57,8 +58,11 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 			parameters = map[string]any{"schema": "chunks/1", "limit": 512, "prefix_format_version": 1}
 		}
 		steps[name] = map[string]any{"name": name, "version": version, "parameters": parameters}
-		if name == "parse" {
-			steps[name] = steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+		switch name {
+		case "snapshot":
+			steps[name] = snapshotRecipe
+		case "parse":
+			steps[name] = parseRecipe
 		}
 		req.RecipeHashes[name] = build.RecipeSHA256(steps[name])
 		req.InputHashes[name] = hash

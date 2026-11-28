@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -42,4 +43,36 @@ func TestDatabaseInputs_ReadsStepRecipesAndInputHashes(t *testing.T) {
 			require.Equal(t, digest(canonical), provenance.InputHash)
 		})
 	}
+}
+
+func TestBuildStepRefusesVersionThreeRelease(t *testing.T) {
+	work := fixture(t)
+	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	base := filepath.Join(work, "20990101")
+	for _, step := range []string{"snapshot", "parse"} {
+		path := filepath.Join(base, step, "manifest.json")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var m manifest
+		require.NoError(t, json.Unmarshal(raw, &m))
+		if step == "snapshot" {
+			m.Recipe.Version = 3
+			m.Recipe.Parameters["ocr_selection"] = 1
+		} else {
+			m.Recipe.Version = 6
+			m.Recipe.Parameters["ocr_gate"], m.Recipe.Parameters["ocr_waivers"] = 1, 1
+			for _, rawBinding := range m.Recipe.Parameters["parsers"].([]any) {
+				rawBinding.(map[string]any)["ocr_pages"] = false
+			}
+		}
+		raw, err = json.Marshal(m)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, raw, 0600))
+	}
+	dir := t.TempDir()
+	db := &observingDatabase{}
+	err := buildStep(context.Background(), base, dir, DatabaseRequest{Rel: "20990101"}, fakeEmbedder{}, db, nil)
+	require.Error(t, err)
+	require.Empty(t, db.request.DumpPath)
+	require.NoFileExists(t, filepath.Join(dir, "frameworks.dump"))
 }

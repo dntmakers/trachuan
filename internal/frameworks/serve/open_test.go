@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"os"
 	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -161,4 +163,39 @@ func TestStep_RejectsNonObjectParameters(t *testing.T) {
 func TestStep_ParseRecipeRejectsCaseVariantEnvelope(t *testing.T) {
 	raw := `{"NAME":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
 	require.False(t, validStep([]byte(raw), "parse"))
+}
+
+func TestSnapshotVersionThree(t *testing.T) {
+	value := map[string]any{"name": "snapshot", "version": 3, "parameters": map[string]any{"gap_kinds": steprecipe.GapKinds(), "public_floors": "sources/frameworks-floors.yaml", "previous_report": "trachuan/previous-report.json", "ocr_selection": 1}}
+	raw, err := json.Marshal(value)
+	require.NoError(t, err)
+	require.True(t, validStep(raw, "snapshot"))
+	require.False(t, validStep([]byte(strings.Replace(string(raw), `"ocr_selection":1`, `"ocr_selection":2`, 1)), "snapshot"))
+	require.False(t, validStep([]byte(strings.Replace(string(raw), `,"ocr_selection":1`, ``, 1)), "snapshot"))
+	params := value["parameters"].(map[string]any)
+	params["gap_kinds"] = map[string]any{}
+	raw, err = json.Marshal(value)
+	require.NoError(t, err)
+	require.False(t, validStep(raw, "snapshot"))
+}
+
+func TestSharedRecipePairs(t *testing.T) {
+	data, err := os.ReadFile("../steprecipe/testdata/recipe-pairs.json")
+	require.NoError(t, err)
+	var cases []struct {
+		Snapshot json.RawMessage `json:"snapshot"`
+		Parse    json.RawMessage `json:"parse"`
+		Valid    bool            `json:"valid"`
+	}
+	require.NoError(t, json.Unmarshal(data, &cases))
+	for _, tc := range cases {
+		require.True(t, validStep(tc.Snapshot, "snapshot"))
+		require.True(t, validStep(tc.Parse, "parse"))
+		var s, p struct {
+			Version int `json:"version"`
+		}
+		require.NoError(t, json.Unmarshal(tc.Snapshot, &s))
+		require.NoError(t, json.Unmarshal(tc.Parse, &p))
+		require.Equal(t, tc.Valid, steprecipe.ValidPair(s.Version, p.Version))
+	}
 }

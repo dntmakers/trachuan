@@ -185,6 +185,10 @@ func validateParseParameters(raw []byte, table parse.Table) error {
 }
 
 func ValidateParseRecipe(raw []byte) error {
+	return ValidateParseRecipeWithTable(raw, nil)
+}
+
+func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	canonical, err := CanonicalJSON(raw)
 	if err != nil {
@@ -194,13 +198,26 @@ func ValidateParseRecipe(raw []byte) error {
 	if json.Unmarshal(raw, &fields) != nil || !requiredStruct(fields, ParseRecipe{}) {
 		return invalid()
 	}
+	var header struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+	}
+	if json.Unmarshal(raw, &header) != nil {
+		return invalid()
+	}
+	if header.Name == "parse" && header.Version == 6 {
+		if len(fields) != 3 {
+			return invalid()
+		}
+		return validateParse6(fields["parameters"], table)
+	}
 	var p ParseRecipe
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF || p.Name != "parse" || p.Version != ParseVersion {
 		return invalid()
 	}
-	if ValidateParseParameters(fields["parameters"]) != nil {
+	if validateParseParameters(fields["parameters"], table) != nil {
 		return invalid()
 	}
 	encoded, err := json.Marshal(p)
@@ -209,6 +226,55 @@ func ValidateParseRecipe(raw []byte) error {
 	}
 	encoded, err = CanonicalJSON(encoded)
 	if err != nil || !bytes.Equal(canonical, encoded) {
+		return invalid()
+	}
+	return nil
+}
+
+func validateParse6(raw []byte, table parse.Table) error {
+	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return invalid()
+	}
+	for _, name := range []string{"ocr_gate", "ocr_waivers"} {
+		if string(fields[name]) != "1" {
+			return invalid()
+		}
+		delete(fields, name)
+	}
+	var bindings []map[string]json.RawMessage
+	if json.Unmarshal(fields["parsers"], &bindings) != nil {
+		return invalid()
+	}
+	for _, binding := range bindings {
+		var id string
+		var ocr bool
+		v, ok := binding["ocr_pages"]
+		if !ok || (string(v) != "true" && string(v) != "false") || json.Unmarshal(v, &ocr) != nil || json.Unmarshal(binding["id"], &id) != nil {
+			return invalid()
+		}
+		entry, ok := table.Requirements(id)
+		if !ok || ocr != entry.OCRPages {
+			return invalid()
+		}
+		if ocr && (string(binding["layout"]) != "false" || string(binding["bbox"]) != "false") {
+			return invalid()
+		}
+		delete(binding, "ocr_pages")
+		encoded, marshalErr := json.Marshal(binding)
+		var actual Binding
+		if marshalErr != nil || json.Unmarshal(encoded, &actual) != nil || actual != BindingFor(id, entry) {
+			return invalid()
+		}
+	}
+	var err error
+	fields["parsers"], err = json.Marshal(bindings)
+	if err != nil {
+		return invalid()
+	}
+	normalized, err := json.Marshal(fields)
+	if err != nil || validateParseParameters(normalized, table) != nil {
 		return invalid()
 	}
 	return nil

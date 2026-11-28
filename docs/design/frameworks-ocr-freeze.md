@@ -209,12 +209,15 @@ uses sealed images and ignores current expiry.
 
 Deploy the readers for `snapshot` 2 with `parse` 5 and for `snapshot` 3 with
 `parse` 6 before publishing with the latter pair. Validate each pair against its
-own closed shapes. Version 3 adds `ocr_selection: 1` to the snapshot recipe.
-Version 6 adds `ocr_gate: 1` and `ocr_waivers: 1` to the parse recipe alongside
-the parser profile. To adopt OCR in a local run on snapshot 2, explicitly
-rebuild from `snapshot` or start a new release ID. Replay of a sealed run uses
-its recorded recipes. Use the same rebuild rule to pick up new evidence or
-waivers.
+own closed shapes; nothing else changes. Snapshot 3 adds
+`parameters.ocr_selection: 1` to the version 2 parameters. Parse 6 adds
+`parameters.ocr_gate: 1` and `parameters.ocr_waivers: 1`, each
+`parameters.parsers` binding gains a required boolean `ocr_pages` (true only for
+that capability, with `layout` and `bbox` false), and `pdf_runtime_sha256` is
+present exactly when a binding needs the PDF runtime. To adopt OCR in a local
+run on snapshot 2, explicitly rebuild from `snapshot` or start a new release ID.
+Replay of a sealed run uses its recorded recipes. Use the same rebuild rule to
+pick up new evidence or waivers.
 
 ### Capture failures
 
