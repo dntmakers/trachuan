@@ -57,6 +57,10 @@ func releaseVersions(reg *registry.Registry) []registry.Framework {
 		}
 		return a.Version < b.Version
 	})
+	ordered, err := orderedVersions(versions)
+	if err == nil {
+		return ordered
+	}
 	return versions
 }
 

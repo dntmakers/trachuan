@@ -27,6 +27,7 @@ type Registry struct {
 type Framework struct {
 	Code             string   `yaml:"code"`
 	Version          string   `yaml:"version"`
+	Amends           string   `yaml:"amends,omitempty"`
 	Name             string   `yaml:"name"`
 	Publisher        string   `yaml:"publisher"`
 	Language         string   `yaml:"language"`
@@ -121,6 +122,9 @@ func (r *Registry) ValidateWithTable(table parse.Table) error {
 		}
 		if f.ExpectedControls != nil && *f.ExpectedControls <= 0 {
 			return fmt.Errorf("invalid count for %s", f.Code)
+		}
+		if f.Amends != "" && f.Released == nil {
+			return fmt.Errorf("amendment release date missing")
 		}
 		date := ""
 		if f.Released != nil {

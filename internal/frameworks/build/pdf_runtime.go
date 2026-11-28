@@ -33,10 +33,6 @@ func availablePDFRuntime(runtime PDFRuntime) bool {
 	}
 }
 
-func parserBinding(id string, entry parse.PDFParser) steprecipe.Binding {
-	return steprecipe.Binding{ID: id, Revision: entry.Revision, Layout: entry.Layout, BBox: entry.BBox, SourceSHA: entry.SourceSHA, Replacement: int(entry.Replacement), ReplacementCount: entry.ReplacementCount}
-}
-
 func ParserRecipe(id string, table parse.Table, identity string) (map[string]any, string, error) {
 	entry, ok := table.Requirements(id)
 	if !ok {
@@ -45,7 +41,7 @@ func ParserRecipe(id string, table parse.Table, identity string) (map[string]any
 	if entry.Parse != nil && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
 		return nil, "", fmt.Errorf("PDF runtime identity required")
 	}
-	binding := parserBinding(id, entry).Map()
+	binding := steprecipe.BindingFor(id, entry).Map()
 	if entry.Parse == nil {
 		identity = ""
 	}
@@ -86,7 +82,7 @@ func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Tab
 	sort.Strings(ids)
 	parsers := make([]steprecipe.Binding, 0, len(ids))
 	for _, id := range ids {
-		parsers = append(parsers, parserBinding(id, selected[id]))
+		parsers = append(parsers, steprecipe.BindingFor(id, selected[id]))
 	}
 	if needed {
 		if identity == "" {

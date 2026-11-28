@@ -43,6 +43,9 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 	var catalogs []catalog
 	var gaps []Gap
 	versions := releaseVersions(reg)
+	if _, err := orderedVersions(versions); err != nil {
+		return err
+	}
 	titleCatalog := newTitleCatalog()
 	for _, v := range versions {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -75,6 +78,10 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		var rows []Control
 		for _, n := range result.Nodes {
 			row := Control{Code: v.Code, Version: v.Version, Citation: n.Citation, CitationNorm: n.CitationNorm, Kind: n.Kind, Ordinal: n.Ordinal, Status: n.Status, TitleOriginal: n.PublisherTitle, Body: n.Body, Notes: []string{}, Tables: []string{}}
+			if n.Kind == "amendment" {
+				citation := n.Citation
+				row.Amends = &citation
+			}
 			if n.Parent >= 0 {
 				parent := result.Nodes[n.Parent].Citation
 				row.Parent = &parent
@@ -94,6 +101,9 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i].CitationNorm < rows[j].CitationNorm })
 		controls = append(controls, rows...)
+	}
+	if err := validateAmendments(versions, controls, frozen.table); err != nil {
+		return err
 	}
 	if err := writeRows(dir, "controls.jsonl", controls, frozen.stage); err != nil {
 		return err

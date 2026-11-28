@@ -21,8 +21,16 @@ type Binding struct {
 	Layout           bool   `json:"layout"`
 	BBox             bool   `json:"bbox"`
 	SourceSHA        string `json:"source_sha256"`
+	EditionCode      string `json:"edition_code,omitempty"`
+	EditionVersion   string `json:"edition_version,omitempty"`
+	AmendsCode       string `json:"amends_code,omitempty"`
+	AmendsVersion    string `json:"amends_version,omitempty"`
 	Replacement      int    `json:"replacement"`
 	ReplacementCount int    `json:"replacement_count"`
+}
+
+func BindingFor(id string, entry parse.PDFParser) Binding {
+	return Binding{ID: id, Revision: entry.Revision, Layout: entry.Layout, BBox: entry.BBox, SourceSHA: entry.SourceSHA, EditionCode: entry.EditionCode, EditionVersion: entry.EditionVersion, AmendsCode: entry.AmendsCode, AmendsVersion: entry.AmendsVersion, Replacement: int(entry.Replacement), ReplacementCount: entry.ReplacementCount}
 }
 
 type ParseParameters struct {
@@ -140,7 +148,8 @@ func validateParseParameters(raw []byte, table parse.Table) error {
 		}
 		previous = b.ID
 		entry, ok := table.Requirements(b.ID)
-		if !ok || b.SourceSHA != entry.SourceSHA {
+		expected := BindingFor(b.ID, entry)
+		if !ok || b.SourceSHA != expected.SourceSHA || b.EditionCode != expected.EditionCode || b.EditionVersion != expected.EditionVersion || b.AmendsCode != expected.AmendsCode || b.AmendsVersion != expected.AmendsVersion {
 			return invalid()
 		}
 		if b.SourceSHA != "" {

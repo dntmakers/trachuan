@@ -98,3 +98,25 @@ func TestValidateParseParameters_RejectsDuplicatePDFSource(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, validateParseParameters(raw, table))
 }
+
+func TestValidateParseParameters_AmendmentEditionPins(t *testing.T) {
+	entry := parse.Default()["iso27001-2022-amd1-pdf"]
+	binding := BindingFor("iso27001-2022-amd1-pdf", entry)
+	check := func(b Binding) error {
+		raw, err := json.Marshal(NewParseParameters([]Binding{b}, strings.Repeat("b", 64)).Map())
+		require.NoError(t, err)
+		return ValidateParseParameters(raw)
+	}
+	require.NoError(t, check(binding))
+	for _, edit := range []func(*Binding){
+		func(b *Binding) { b.EditionCode = "other" },
+		func(b *Binding) { b.EditionVersion = "other" },
+		func(b *Binding) { b.AmendsCode = "other" },
+		func(b *Binding) { b.AmendsVersion = "other" },
+		func(b *Binding) { b.AmendsVersion = "" },
+	} {
+		changed := binding
+		edit(&changed)
+		require.Error(t, check(changed))
+	}
+}

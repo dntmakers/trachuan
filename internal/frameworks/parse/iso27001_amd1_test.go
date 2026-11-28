@@ -106,3 +106,12 @@ func TestISO27001Amd1Pages(t *testing.T) {
 	})
 
 }
+
+func TestISO27001Amd1_DefaultParser(t *testing.T) {
+	count := 2
+	page := "ISO/IEC 27001:2022/Amd. 1:2024(en)\n4.1\nAdd the following sentence at the end of each clause:\nInvented statement.\n4.2\nAdd the following note at the end of each clause:\nNOTE 2 Invented note.\n© ISO/IEC 2024 – All rights reserved\n1\n"
+	result, err := ParsePages("iso27001-2022-amd1-pdf", []string{page}, "alpha", "2", "9a17aec8d8a1d79839bbe0833cc48202b65ed71e478fee0c78e6ba4b2c6dc6a7", &count)
+	if err != nil || len(result.Nodes) != count {
+		t.Fatalf("default parser failed: %v", err)
+	}
+}

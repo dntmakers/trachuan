@@ -85,3 +85,18 @@ func TestPDFSourceSelectionRejectsDuplicatePaths(t *testing.T) {
 		t.Fatal("duplicate path accepted")
 	}
 }
+
+func TestPDFSourceSelection_RequiresEditionPins(t *testing.T) {
+	entry := parse.Default()["iso27001-2022-amd1-pdf"]
+	base := Framework{Code: "iso27001", Version: "2022-amd1-2024", Amends: "2022", Parser: "iso27001-2022-amd1-pdf", ParseSource: "chosen.pdf", Files: []File{{Path: "chosen.pdf", Role: "text", Format: "pdf", SHA256: entry.SourceSHA}}}
+	if _, err := base.SelectedSource(); err != nil {
+		t.Fatal(err)
+	}
+	for _, edit := range []func(*Framework){func(f *Framework) { f.Code = "invented" }, func(f *Framework) { f.Version = "other" }, func(f *Framework) { f.Amends = "other" }, func(f *Framework) { f.Amends = "" }} {
+		changed := base
+		edit(&changed)
+		if _, err := changed.SelectedSource(); err == nil {
+			t.Fatal("unmatched edition accepted")
+		}
+	}
+}

@@ -167,3 +167,27 @@ func TestValidate_MappingParser(t *testing.T) {
 	}
 	t.Fatal("no mapping workbook")
 }
+
+func TestParse_AmendmentVersion(t *testing.T) {
+	base := validRegistry()
+	amendment := strings.NewReplacer(`version: "1.0"`, `version: "2.0"`, "    ordinal: 1", "    ordinal: 2", "alpha.txt", "amendment.txt", strings.Repeat("a", 64), strings.Repeat("b", 64)).Replace(strings.TrimPrefix(base, "frameworks:\n"))
+	amendment = strings.Replace(amendment, `version: "2.0"`, "version: \"2.0\"\n    amends: \"1.0\"", 1)
+	reg, err := Parse(strings.NewReader(base + amendment))
+	if err != nil {
+		t.Fatalf("Parse amendment: %v", err)
+	}
+	if len(reg.Frameworks) != 2 {
+		t.Fatalf("got %d versions", len(reg.Frameworks))
+	}
+	if got := reg.Frameworks[1].Amends; got != "1.0" {
+		t.Fatalf("amends = %q, want 1.0", got)
+	}
+}
+
+func TestParse_AmendmentRequiresReleaseDate(t *testing.T) {
+	base := validRegistry()
+	amendment := strings.NewReplacer(`version: "1.0"`, "version: \"2.0\"\n    amends: \"1.0\"", "released: 2020-01-01", "released: null", "ordinal: 1", "ordinal: 2", "alpha.txt", "amendment.txt", strings.Repeat("a", 64), strings.Repeat("b", 64)).Replace(strings.TrimPrefix(base, "frameworks:\n"))
+	if _, err := Parse(strings.NewReader(base + amendment)); err == nil {
+		t.Fatal("amendment without release date accepted")
+	}
+}

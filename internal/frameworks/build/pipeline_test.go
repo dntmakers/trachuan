@@ -146,3 +146,104 @@ func TestValidateLineage_InvalidParents(t *testing.T) {
 		require.Error(t, validateLineage(nodes))
 	}
 }
+
+func TestRun_RejectsMissingAmendedVersion(t *testing.T) {
+	fixture(t)
+	editRegistry(t, func(reg *registry.Registry) {
+		date := "2024-01-01"
+		reg.Frameworks[0].Released = &date
+		reg.Frameworks[0].Amends = "missing"
+	})
+	err := testRun(context.Background(), "20990101", &bytes.Buffer{})
+	require.EqualError(t, err, "parse: amended version missing")
+}
+
+func TestOrderedVersions_Amendments(t *testing.T) {
+	base := registry.Framework{Code: "alpha", Version: "1"}
+	amendment := registry.Framework{Code: "alpha", Version: "2", Amends: "1"}
+	ordered, err := orderedVersions([]registry.Framework{amendment, base})
+	require.NoError(t, err)
+	require.Equal(t, []registry.Framework{base, amendment}, ordered)
+	for _, versions := range [][]registry.Framework{
+		{{Code: "alpha", Version: "1", Amends: "1"}},
+		{{Code: "alpha", Version: "1", Amends: "2"}, {Code: "alpha", Version: "2", Amends: "1"}},
+		{{Code: "alpha", Version: "2", Amends: "1"}, {Code: "beta", Version: "1"}},
+	} {
+		_, err := orderedVersions(versions)
+		require.Error(t, err)
+	}
+}
+
+func TestValidateAmendments_Controls(t *testing.T) {
+	versions := []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "alpha", Version: "2", Amends: "1"}}
+	target := "4.1"
+	controls := []Control{{Code: "alpha", Version: "1", Citation: target, Kind: "clause"}, {Code: "alpha", Version: "2", Citation: target, Kind: "amendment", Amends: &target}}
+	require.NoError(t, validateAmendments(versions, controls))
+	for _, edit := range []func([]Control){
+		func(c []Control) { c[1].Amends = nil },
+		func(c []Control) { wrong := "4.2"; c[1].Amends = &wrong },
+		func(c []Control) { c[0].Kind = "control" },
+		func(c []Control) { c[1].Supersedes = &target },
+	} {
+		cloned := append([]Control(nil), controls...)
+		edit(cloned)
+		require.Error(t, validateAmendments(versions, cloned))
+	}
+}
+
+func TestReleaseVersions_AmendmentFollowsBase(t *testing.T) {
+	earlier, later := "2020-01-01", "2022-01-01"
+	reg := &registry.Registry{Frameworks: []registry.Framework{
+		{Code: "alpha", Version: "1", Released: &later, Parser: "base"},
+		{Code: "alpha", Version: "2", Amends: "1", Released: &earlier, Parser: "amendment"},
+	}}
+	got := releaseVersions(reg)
+	require.Equal(t, "1", got[0].Version)
+	require.Equal(t, "2", got[1].Version)
+}
+
+func TestValidateAmendments_RejectsRedirectedParser(t *testing.T) {
+	versions := []registry.Framework{
+		{Code: "iso27001", Version: "2013"},
+		{Code: "iso27001", Version: "2022"},
+		{Code: "iso27001", Version: "2022-amd1-2024", Parser: "iso27001-2022-amd1-pdf", Amends: "2013"},
+	}
+	citation := "X"
+	controls := []Control{
+		{Code: "iso27001", Version: "2013", Citation: citation, Kind: "clause"},
+		{Code: "iso27001", Version: "2022", Citation: citation, Kind: "clause"},
+		{Code: "iso27001", Version: "2022-amd1-2024", Citation: citation, Kind: "amendment", Amends: &citation},
+	}
+	require.ErrorContains(t, validateAmendments(versions, controls), "amendment parser target mismatch")
+}
+
+func TestValidateAmendments_UsesSelectedParserTable(t *testing.T) {
+	entry := parse.Default()["iso27001-2022-amd1-pdf"]
+	entry.EditionCode, entry.EditionVersion = "alpha", "2"
+	entry.AmendsCode, entry.AmendsVersion = "alpha", "1"
+	table := parse.Table{"invented-amendment": entry}
+	versions := []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "alpha", Version: "2", Parser: "invented-amendment", Amends: "1"}}
+	citation := "X"
+	controls := []Control{{Code: "alpha", Version: "1", Citation: citation, Kind: "clause"}, {Code: "alpha", Version: "2", Citation: citation, Kind: "amendment", Amends: &citation}}
+	require.NoError(t, validateAmendments(versions, controls, table))
+	entry.AmendsVersion = "other"
+	table["invented-amendment"] = entry
+	require.ErrorContains(t, validateAmendments(versions, controls, table), "amendment parser target mismatch")
+}
+
+func TestValidateAmendments_RejectsInvalidParserDeclaration(t *testing.T) {
+	entry := parse.Default()["iso27001-2022-amd1-pdf"]
+	entry.AmendsVersion = ""
+	table := parse.Table{"invented-amendment": entry}
+	versions := []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "alpha", Version: "2", Parser: "invented-amendment", Amends: "1"}}
+	citation := "X"
+	controls := []Control{{Code: "alpha", Version: "1", Citation: citation, Kind: "clause"}, {Code: "alpha", Version: "2", Citation: citation, Kind: "amendment", Amends: &citation}}
+	require.Error(t, validateAmendments(versions, controls, table))
+}
+
+func TestValidateAmendments_RejectsRelabeledEdition(t *testing.T) {
+	versions := []registry.Framework{{Code: "iso27001", Version: "2022"}, {Code: "iso27001", Version: "wrong-label", Parser: "iso27001-2022-amd1-pdf", Amends: "2022"}}
+	citation := "X"
+	controls := []Control{{Code: "iso27001", Version: "2022", Citation: citation, Kind: "clause"}, {Code: "iso27001", Version: "wrong-label", Citation: citation, Kind: "amendment", Amends: &citation}}
+	require.Error(t, validateAmendments(versions, controls))
+}

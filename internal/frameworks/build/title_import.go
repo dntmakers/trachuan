@@ -42,6 +42,7 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 	}
 	catalog := newTitleCatalog()
 	versions := releaseVersions(reg)
+	var controls []Control
 	if len(versions) == 0 {
 		return nil, "", fmt.Errorf("no release versions")
 	}
@@ -71,6 +72,17 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 			return nil, "", err
 		}
 		catalog.add(v, result.Nodes)
+		for _, node := range result.Nodes {
+			c := Control{Code: v.Code, Version: v.Version, Citation: node.Citation, Kind: node.Kind}
+			if node.Kind == "amendment" {
+				citation := node.Citation
+				c.Amends = &citation
+			}
+			controls = append(controls, c)
+		}
+	}
+	if err := validateAmendments(versions, controls, table); err != nil {
+		return nil, "", err
 	}
 	return catalog, dir, nil
 }
