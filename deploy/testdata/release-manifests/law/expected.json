@@ -1,0 +1,290 @@
+{
+  "bad-extensions.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "bad-heading-version.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "dense-bad-hash.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "dense-missing-hash.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "depth-900.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "b7f53adcdaeed35182c6873dd5c76de20de0cf2b60e2be55995aef95d3b89baf"
+  },
+  "depth-901.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "duplicate-key.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "duplicate-nested.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "early-heading.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "early-projection.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "empty-chunk.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "empty-dense.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "empty-lexical.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "empty-retrieval.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "integer-4300.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "4d3b1d487669e6a4f830a1eeff7e25815fd785549f71f5908b6eb6a34629e365"
+  },
+  "integer-4301.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "missing-heading.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "missing-projection.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "negative-sequence.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "noncanonical-newline.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "noncanonical-space.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "nonfinite-infinity.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "nonfinite-nan.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "previous-impossible.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "previous-leading-zero.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "previous-year-zero.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "previous-zero-suffix.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "rel-impossible.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990230",
+    "sha256": ""
+  },
+  "rel-leading-zero.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990101_01",
+    "sha256": ""
+  },
+  "rel-year-zero.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "00000101",
+    "sha256": ""
+  },
+  "rel-zero-suffix.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990101_0",
+    "sha256": ""
+  },
+  "unknown-field.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "unlisted-repository.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "unsupported-schema.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "unsupported-version.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "valid-bare-names.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102",
+    "sha256": "51ddce77334f25b471f6313b5eb1d7d5143e816c4d7de7a9778bb7a9eb843c44"
+  },
+  "valid-json-scalars.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "59804f6e172bb2672b5b3354f34acc1289dd9512b0bdf794bd3ca4340508e93a"
+  },
+  "valid-optional.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "7fdf393bea28f17fe2cf2e293efba6f785d86187194c79d6337ee8c8d453fb8c"
+  },
+  "valid-previous-bare.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "0c5e0cc440be9dd5facb3f9f8dd2d22859c1a2be91f485ec1d68b08ad7fe2f6f"
+  },
+  "valid-rel-bare.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102",
+    "sha256": "506296b900c861cbb5643096aa65e9e79df35a006e2bec15a9bf55b4a31782cf"
+  },
+  "valid-schema-4.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "327238db7f58fd77ad5d5012b5bfe43a24cc108f5820c2d130f77fbc1d2cfbbc"
+  },
+  "valid-schema-5.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "6494a40571cc5dc7f4b6bc3eba0dab87cb8dc7f19ca49839c1a421e96a9def2f"
+  },
+  "valid-schema-6.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "e103812cfab716607743c3309f1bda6ea65e34bd49736c35acb37d2dd6120163"
+  },
+  "valid-schema-7.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "ae6748ea941731ac06c165f1a5bab909c24d67092a41fea00d74b54440d12417"
+  },
+  "valid-schema-8.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "c1f036af074947af04245f258fc3bdd26492704be90e6bcba360c15132334080"
+  },
+  "valid-schema-9.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "cbabc56f6c3061a3bdb2e570fc704cd6a289f122e0b113efc052d1427c63446f"
+  },
+  "wrong-kind.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "zero-sequence.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  }
+}

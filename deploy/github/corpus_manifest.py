@@ -1,13 +1,14 @@
 import argparse
 from collections import namedtuple
+from datetime import date
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
 
 from manifest import canonical, positive, require_match
 from repositories import require_listed, workflow
+from signing import strict_json, unique_object
 from corpus_build_schema import SUPPORTED_SCHEMA_VERSIONS, verified_schema
 from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review, validate_heading_review
@@ -24,19 +25,8 @@ from corpus_rules import DECISION_FIELDS, has_decision, older_shape_allowed, req
 from corpus_warning import validate_authorized
 
 
-def unique_object(pairs):
-    obj = {}
-    for key, value in pairs:
-        if key in obj:
-            raise ValueError('duplicate JSON field')
-        obj[key] = value
-    return obj
-
-
-def decode(data):
-    def invalid_constant(value):
-        raise ValueError('invalid JSON constant')
-    return json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+def decode(data, max_depth=None):
+    return strict_json(data, max_depth=max_depth)
 
 
 def sha256(path):
@@ -238,10 +228,15 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
 def validate_heading_evidence(value):
     if not isinstance(value, dict) or set(value) != {'projection', 'scan_sha256', 'exclusions_sha256'}:
         raise ValueError('invalid heading evidence fields')
-    if type(value['projection']) is not int:
+    if type(value['projection']) is not int or value['projection'] != 1:
         raise ValueError('invalid heading evidence projection')
     for field in ('scan_sha256', 'exclusions_sha256'):
         require_match(r'[0-9a-f]{64}', value[field], 'heading evidence ' + field)
+
+
+def release_name(value):
+    require_match(r'[0-9]{8}(?:_[1-9][0-9]*)?', value, 'release name')
+    date(int(value[:4]), int(value[4:6]), int(value[6:8]))
 
 
 def validate_manifest(obj):
@@ -258,9 +253,11 @@ def validate_manifest(obj):
     for key, value in dict(kind='trachuan.corpus-release', version=1).items():
         if type(obj[key]) is not type(value) or obj[key] != value:
             raise ValueError(f'invalid {key}')
-    identity(obj['country'], obj['rel'])
+    if obj['country'] != 'vn':
+        raise ValueError('invalid corpus country')
+    release_name(obj['rel'])
     require_match(r'[0-9a-f]{40}', obj['commit'], 'commit')
-    require_match(r'[0-9]{8}(?:_[0-9]+)?', obj['previous'], 'previous rel')
+    release_name(obj['previous'])
     positive(obj['sequence'], 'sequence')
     if type(obj['schema_version']) is not int or obj['schema_version'] not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError('unsupported schema version')
@@ -290,14 +287,17 @@ def validate_manifest(obj):
     require_match(r'[0-9a-f]{64}', report['sha256'], 'report hash')
     require_match(r'[0-9a-f]{64}', obj['build_artifact_sha256'], 'build artifact hash')
     extensions(obj['extensions'])
+    for version in obj['extensions'].values():
+        require_match(r'[0-9]+(?:\.[0-9]+)+', version, 'extension version')
     recipes = obj['recipes']
-    if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'} or any(not isinstance(value, dict) for value in recipes.values()):
+    if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'} or any(not isinstance(value, dict) or not value for value in recipes.values()):
         raise ValueError('invalid recipes')
+    require_match(r'[0-9a-f]{64}', recipes['dense'].get('query_hash'), 'dense query hash')
     return obj
 
 
 def read_manifest(data):
-    obj = validate_manifest(decode(data))
+    obj = validate_manifest(decode(data, max_depth=900))
     if canonical(obj) != data:
         raise ValueError('corpus manifest is not canonical JSON')
     return obj

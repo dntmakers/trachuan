@@ -47,11 +47,34 @@ class CorpusVerificationTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 v.manifest(canonical(dict(self.m, **change)), self.rules)
 
+    def test_bundle_shape_matches_published_layout(self):
+        path = Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/sigstore'
+        self.assertTrue(v.bundle_shape(json.loads((path / 'valid.json').read_bytes())))
+        self.assertTrue(v.bundle_shape(json.loads((path / 'proof-only.json').read_bytes())))
+        self.assertFalse(v.bundle_shape(json.loads((path / 'spoofed-legacy.json').read_bytes())))
+
+    def test_law_rejects_legacy_and_ambiguous_bundles_before_cosign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            path.joinpath('manifest.json').write_bytes(FIXTURE.read_bytes())
+            values = (('empty-object', b'{}'),
+                      ('legacy', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.2+json"}'),
+                      ('duplicate', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","mediaType":"bad"}'),
+                      ('nonfinite', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","nested":{"x":NaN}}'),
+                      ('utf16', '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}'.encode('utf-16')),
+                      ('oversized', b' ' * (2 * 1024 * 1024 + 1)))
+            for name, data in values:
+                path.joinpath('manifest.sigstore.json').write_bytes(data)
+                calls = []
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    v.verify(path, self.rules, lambda args: calls.append(args))
+                self.assertEqual(calls, [])
+
     def test_signature_binds_protected_main_identity_and_workflow_sha(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             path.joinpath('manifest.json').write_bytes(FIXTURE.read_bytes())
-            path.joinpath('manifest.sigstore.json').write_bytes(b'{}')
+            path.joinpath('manifest.sigstore.json').write_bytes((Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/sigstore/valid.json').read_bytes())
             calls = []
             v.verify(path, self.rules, lambda args: calls.append(args))
             args = calls[0]

@@ -291,7 +291,7 @@ class CorpusRepositoryTest(unittest.TestCase):
 
     def write(self, obj):
         (self.path / 'manifest.json').write_bytes(canonical(obj))
-        (self.path / 'manifest.sigstore.json').write_bytes(b'{}')
+        (self.path / 'manifest.sigstore.json').write_bytes((Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/sigstore/valid.json').read_bytes())
 
     def cases(self):
         return ((corpus, json.loads((FIXTURES / 'corpus-manifest.json').read_bytes()), 'corpus-release.yml'),

@@ -2,6 +2,7 @@ import copy
 from contextlib import nullcontext
 import hashlib
 import json
+from pathlib import Path
 import re
 from unittest import mock
 
@@ -277,7 +278,7 @@ class PhaseCase(fixture.ActivationFixture):
 
     def write_manifest(self):
         self.directory.joinpath('manifest.json').write_bytes(canonical(self.m))
-        self.directory.joinpath('manifest.sigstore.json').write_bytes(b'{}')
+        self.directory.joinpath('manifest.sigstore.json').write_bytes((Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/sigstore/valid.json').read_bytes())
         self.digest = hashlib.sha256(canonical(self.m)).hexdigest()
 
     @property

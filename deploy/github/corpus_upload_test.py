@@ -69,7 +69,7 @@ if name == 'oras':
     production = moved.read_bytes() if moved.exists() else manifest
     signed_path = build / 'signed-manifest.json'
     signed = signed_path.read_bytes() if signed_path.exists() else manifest
-    signature = b'synthetic bundle'
+    signature = b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","verificationMaterial":{"certificate":{},"timestampVerificationData":{"rfc3161Timestamps":[]},"tlogEntries":[{"canonicalizedBody":"","inclusionPromise":{},"inclusionProof":{},"integratedTime":"0","kindVersion":{},"logId":{},"logIndex":"0"}]},"messageSignature":{"messageDigest":{},"signature":""}}'
     if 'tags' in args:
         print(json.dumps(dict(tags=['vn-production', 'vn-20990101_1'] + (['vn-20990102_1'] if signed_path.exists() else []))))
     elif 'resolve' in args:

@@ -1,0 +1,160 @@
+package releaseverify
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+type policy struct {
+	repositories   []string
+	corpusIdentity map[string]string
+	issuer         string
+}
+
+func parsePolicy(data []byte) (policy, error) {
+	var result policy
+	bad := errors.New("invalid deploy policy")
+	if len(data) == 0 || len(data) > 1024*1024 || !utf8.Valid(data) {
+		return result, bad
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	v, err := readValue(d)
+	if err != nil {
+		return result, bad
+	}
+	if _, err = d.Token(); err != io.EOF {
+		return result, bad
+	}
+	m, ok := fields(v, "version repositories release_repository rollback_repository release_identity build_identity rollback_identity issuer workflow_path images upstream extensions sigstore_trust_root vault_id region secrets corpus_repository corpus_identity release_namespace release_bucket", "release_floor frameworks")
+	if !ok || m["version"] != json.Number("1") {
+		return result, bad
+	}
+	if floor, exists := m["release_floor"]; exists && !positive(floor) {
+		return result, bad
+	}
+	if !matches(m["vault_id"], `ocid1\.vault\.[A-Za-z0-9_.-]+`) || !matches(m["region"], `[a-z]+-[a-z]+-[0-9]+`) || m["sigstore_trust_root"] != "cosign-v3.1.4" {
+		return result, bad
+	}
+	if !stringSet(m["secrets"], []string{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret"}) {
+		return result, bad
+	}
+	raw, ok := m["repositories"].([]any)
+	if !ok || len(raw) < 1 || len(raw) > 2 {
+		return result, bad
+	}
+	seen := map[string]bool{}
+	for _, item := range raw {
+		s, isString := item.(string)
+		if !isString || !matches(s, `[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+`) || seen[s] {
+			return result, bad
+		}
+		seen[s] = true
+		result.repositories = append(result.repositories, s)
+	}
+	for _, name := range []string{"release_identity", "build_identity", "rollback_identity", "corpus_identity"} {
+		identities, valid := keyedIdentities(m[name], result.repositories)
+		if !valid {
+			return result, bad
+		}
+		if name == "corpus_identity" {
+			result.corpusIdentity = identities
+		}
+	}
+	images, ok := m["images"].(map[string]any)
+	if !ok || len(images) != len(result.repositories) {
+		return result, bad
+	}
+	for _, repo := range result.repositories {
+		block, valid := fields(images[repo], "server web queryembed postgres", "")
+		if !valid {
+			return result, bad
+		}
+		prefix := regexp.QuoteMeta(strings.Split(repo, "/")[0])
+		for _, image := range block {
+			if !matches(image, `ghcr\.io/`+prefix+`/[a-z0-9_./-]+`) {
+				return result, bad
+			}
+		}
+	}
+	upstream, ok := fields(m["upstream"], "caddy", "")
+	if !ok || !matches(upstream["caddy"], `[a-z0-9.-]+/[a-z0-9_./-]+`) {
+		return result, bad
+	}
+	for _, name := range []string{"release_repository", "rollback_repository", "corpus_repository"} {
+		if !matches(m[name], `ghcr\.io/[a-z0-9_./-]+`) {
+			return result, bad
+		}
+	}
+	if !matches(m["release_namespace"], `[a-z0-9]+`) || !matches(m["release_bucket"], `[a-z0-9][a-z0-9-]{0,62}`) || !stringSet(m["extensions"], []string{"vector", "ltree"}) {
+		return result, bad
+	}
+	if value, exists := m["frameworks"]; exists {
+		block, valid := fields(value, "repository identity namespace bucket min_release_floor", "")
+		if !valid || !matches(block["repository"], `ghcr\.io/[a-z0-9_./-]+`) || !matches(block["namespace"], `[a-z0-9]+`) || !matches(block["bucket"], `[a-z0-9][a-z0-9-]{0,62}`) || !positive(block["min_release_floor"]) {
+			return result, bad
+		}
+		identities, valid := keyedIdentities(block["identity"], result.repositories)
+		if !valid {
+			return result, bad
+		}
+		for repo, identity := range identities {
+			if identity == result.corpusIdentity[repo] {
+				return result, bad
+			}
+		}
+	}
+	result.issuer, ok = m["issuer"].(string)
+	workflow, workflowOK := m["workflow_path"].(string)
+	if !ok || result.issuer == "" || !workflowOK || workflow == "" {
+		return policy{}, bad
+	}
+	return result, nil
+}
+
+func keyedIdentities(value any, repos []string) (map[string]string, bool) {
+	m, ok := value.(map[string]any)
+	if !ok || len(m) != len(repos) {
+		return nil, false
+	}
+	out := map[string]string{}
+	for _, repo := range repos {
+		s, ok := m[repo].(string)
+		if !ok || !strings.HasPrefix(s, "^") || !strings.HasSuffix(s, "$") {
+			return nil, false
+		}
+		if _, err := regexp.Compile(s); err != nil {
+			return nil, false
+		}
+		out[repo] = s
+	}
+	return out, true
+}
+func stringSet(value any, expected []string) bool {
+	a, ok := value.([]any)
+	if !ok || len(a) != len(expected) {
+		return false
+	}
+	got := make([]string, 0, len(a))
+	for _, v := range a {
+		s, ok := v.(string)
+		if !ok {
+			return false
+		}
+		got = append(got, s)
+	}
+	sort.Strings(got)
+	sort.Strings(expected)
+	for i := range got {
+		if got[i] != expected[i] {
+			return false
+		}
+	}
+	return true
+}
