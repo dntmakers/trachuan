@@ -8,6 +8,8 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
+const cobitReplacementCount = 1994
+
 const cobitSHA = "8bbdf564a15a01a90feee58ac4a94307dd08b0ea26def4886d3864d23e6bfa01"
 const cobitWrappedTitles = "|APO01.02|APO01.03|APO01.10|APO01.11|APO02.02|APO04.04|APO05.03|APO07.05|APO08.02|APO11.03|APO13.01|APO13.02|APO13.03|APO14.01|APO14.03|BAI02.01|BAI03.11|BAI03.12|BAI04.01|BAI04.05|BAI08.01|DSS02.01|DSS04.04|DSS05.07|DSS06.01|DSS06.03|MEA04.01|MEA04.06|MEA04.07|"
 
@@ -28,7 +30,7 @@ const (
 )
 
 func parseCOBIT(layout []string, words []pdftext.Page, replacements int, sourceSHA string, expected *int) (*Result, error) {
-	if sourceSHA != cobitSHA || replacements != 1994 {
+	if sourceSHA != cobitSHA || replacements != cobitReplacementCount {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	total := 0

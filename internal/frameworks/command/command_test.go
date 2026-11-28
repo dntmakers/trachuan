@@ -145,7 +145,7 @@ func TestRun_InventedPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	table := parse.Default()
-	table["invented-pdf"] = parse.PDFParser{Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
+	table["invented-pdf"] = parse.PDFParser{Revision: "1", SourceSHA: fmt.Sprintf("%x", sum), Role: "text", Format: "pdf", Layout: true, Parse: func(in parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
 		if len(in.Layout) != 1 {
 			return nil, fmt.Errorf("missing layout")
 		}

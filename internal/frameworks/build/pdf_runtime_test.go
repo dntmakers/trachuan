@@ -42,7 +42,11 @@ func (f *fakePDFRuntime) Extract(_ context.Context, _ []byte, _, _ bool) (parse.
 
 func inventedTable() parse.Table {
 	table := parse.Default()
-	table["invented-pdf"] = parse.PDFParser{Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(inputs parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
+	source := []byte("invented")
+	if data, err := os.ReadFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "fw-alpha.json")); err == nil {
+		source = data
+	}
+	table["invented-pdf"] = parse.PDFParser{Revision: "1", SourceSHA: digest(source), Role: "text", Format: "pdf", Layout: true, Parse: func(inputs parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
 		if len(inputs.Layout) != 1 {
 			return nil, errors.New("missing layout")
 		}
@@ -63,7 +67,8 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.NoError(t, err)
 	sourceRegistry, err := os.ReadFile("sources/frameworks.yaml")
 	require.NoError(t, err)
-	sourceRegistry = pdfFixtureRegistry(sourceRegistry)
+	sourceRegistry = []byte(strings.Replace(string(pdfFixtureRegistry(sourceRegistry)), "iso27002-2022-pdf", "invented-pdf", 1))
+	table := inventedTable()
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", sourceRegistry, 0600))
 	source, _, err := prepare()
 	require.NoError(t, err)
@@ -71,15 +76,15 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	snapshotTemp := filepath.Join(base, "snapshot-tmp")
 	require.NoError(t, os.Mkdir(snapshotTemp, 0700))
 	snapshotStage := newStagedOutputs(snapshotTemp)
-	snapshotInput, err := snapshotWithStage(context.Background(), snapshotTemp, source, nil, snapshotStage)
+	snapshotInput, err := snapshotWithStage(context.Background(), snapshotTemp, source, table, snapshotStage)
 	require.NoError(t, err)
 	require.NoError(t, seal(snapshotTemp, snapshotDir, stepRecipe("snapshot"), snapshotInput, snapshotStage))
-	reg, err := readRegistry(filepath.Join(snapshotDir, "sources/frameworks.yaml"))
+	reg, err := readRegistry(filepath.Join(snapshotDir, "sources/frameworks.yaml"), table)
 	require.NoError(t, err)
 	identity := strings.Repeat("a", 64)
-	old, err := pdfParseRecipe(reg, identity)
+	old, err := pdfParseRecipe(reg, identity, table)
 	require.NoError(t, err)
-	frozen, err := readSnapshotParseInputs(base, nil)
+	frozen, err := readSnapshotParseInputs(base, table)
 	require.NoError(t, err)
 	inputs, err := stepInputs(base, "parse", &frozen.manifestHash)
 	require.NoError(t, err)
@@ -90,21 +95,21 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.NoError(t, seal(tmp, filepath.Join(base, "parse"), old, inputs, stage))
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table})
 	require.ErrorContains(t, err, "PDF runtime identity")
 	var nilRuntime *fakePDFRuntime
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{PDFRuntime: nilRuntime})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: nilRuntime})
 	require.ErrorContains(t, err, "PDF runtime identity")
 	cancelled, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cancelRuntime := &fakePDFRuntime{identity: identity, onVerify: func(int) { cancel() }}
-	err = runStep(cancelled, base, "parse", req, "", &out, nil, nil, RunOptions{PDFRuntime: cancelRuntime})
+	err = runStep(cancelled, base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: cancelRuntime})
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotContains(t, out.String(), "parse skipped")
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("b", 64)}})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("b", 64)}})
 	require.ErrorContains(t, err, "inputs or recipe changed")
 	verified := &fakePDFRuntime{identity: identity}
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{PDFRuntime: verified})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: verified})
 	require.NoError(t, err)
 	require.Equal(t, 1, verified.calls)
 	require.Contains(t, out.String(), "parse skipped")

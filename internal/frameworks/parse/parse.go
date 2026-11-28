@@ -7,6 +7,14 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
+const (
+	iso27001SHA  = "e270769945c630894a21f64fd018bcdc586a82281edcd4c29a5d864ddf371b54"
+	iso27017SHA  = "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a"
+	iso27018SHA  = "83e63bb508e90238d101d964d6b0d00eabe1e564e32a697181a7dc230ccf7cdf"
+	tcvn11930SHA = "9f46c1956803eb0c72c3709832c8442ea7df837c99ad5b8ce68804e583e93f71"
+	iso27002SHA  = "1da41b305cce13c7d9150e8ceb520eb13d082d8a80080f9768a5dc9f2900b7e2"
+)
+
 type Mapping struct {
 	TargetFramework string
 	TargetVersion   string
@@ -44,25 +52,35 @@ func Parse(name string, data []byte, code, version string, expected *int) (*Resu
 }
 
 type PDFInputs struct {
-	Layout []string
-	BBox   []pdftext.Page
+	Layout       []string
+	BBox         []pdftext.Page
+	Replacements int
 }
 
 type PDFParser struct {
-	Revision string
-	Legacy   bool
-	Catalog  func([]byte, string, string, *int) (*Result, error)
-	Role     string
-	Format   string
-	Layout   bool
-	BBox     bool
-	Parse    func(PDFInputs, string, *int) (*Result, error)
+	Revision         string
+	Legacy           bool
+	Catalog          func([]byte, string, string, *int) (*Result, error)
+	Role             string
+	Format           string
+	Layout           bool
+	BBox             bool
+	Replacement      rune
+	SourceSHA        string
+	ReplacementCount int
+	Parse            func(PDFInputs, string, *int) (*Result, error)
 }
 
 type Table map[string]PDFParser
 
 func Default() Table {
 	return Table{
+		"pci-dss-4-0-1-pdf": {Revision: "1", SourceSHA: pciSHA, Role: "text", Format: "pdf", BBox: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			return parsePCIDSS(in.BBox, sha, expected)
+		}},
+		"cobit-2019-pdf": {Revision: "1", SourceSHA: cobitSHA, Role: "text", Format: "pdf", Layout: true, BBox: true, Replacement: '\a', ReplacementCount: cobitReplacementCount, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			return parseCOBIT(in.Layout, in.BBox, in.Replacements, sha, expected)
+		}},
 		"nist-oscal-800-53": {Revision: "1", Legacy: true, Role: "catalog", Catalog: func(data []byte, code, version string, expected *int) (*Result, error) {
 			nodes, err := parseOSCAL(data, code, version)
 			return finish(nodes, err, expected)
@@ -75,23 +93,23 @@ func Default() Table {
 			nodes, err := parseCIS(data)
 			return finish(nodes, err, expected)
 		}},
-		"iso27018-2019-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+		"iso27018-2019-pdf": {Revision: "1", SourceSHA: iso27018SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27018Pages(in.Layout, sha, expected)
 		}},
-		"iso27017-2015-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+		"iso27017-2015-pdf": {Revision: "1", SourceSHA: iso27017SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27017Pages(in.Layout, sha, expected)
 		}},
-		"aicpa-tsc-2017-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+		"aicpa-tsc-2017-pdf": {Revision: "1", SourceSHA: aicpaSHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseAICPAPages(in.Layout, sha, expected)
 		}},
-		"iso27001-2022-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+		"iso27001-2022-pdf": {Revision: "1", SourceSHA: iso27001SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27001Pages(in.Layout, sha, expected)
 		}},
-		"tcvn11930-2017-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+		"tcvn11930-2017-pdf": {Revision: "1", SourceSHA: tcvn11930SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseTCVN11930Pages(in.Layout, sha, expected)
 		}},
-		"iso27002-2022-pdf": {Revision: "1", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
-			return parseISO27002Pages(in.Layout, sha, expected, iso27002Layout{sourceSHA: "1da41b305cce13c7d9150e8ceb520eb13d082d8a80080f9768a5dc9f2900b7e2", annexColumn: 49, tables: []isoTableRange{{page: 21, first: 31, last: 35}}})
+		"iso27002-2022-pdf": {Revision: "1", SourceSHA: iso27002SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			return parseISO27002Pages(in.Layout, sha, expected, iso27002Layout{sourceSHA: iso27002SHA, annexColumn: 49, tables: []isoTableRange{{page: 21, first: 31, last: 35}}})
 		}},
 		"csa-ccm-4-1-xlsx": {Revision: "2", Role: "catalog", Format: "xlsx", Catalog: func(data []byte, _, _ string, expected *int) (*Result, error) {
 			nodes, err := parseCSA(data)
@@ -112,6 +130,20 @@ func (t Table) Clone() Table {
 }
 
 func (p PDFParser) Validate() error {
+	if p.Parse != nil {
+		if len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "" {
+			return fmt.Errorf("invalid parser configuration")
+		}
+	} else if p.SourceSHA != "" {
+		return fmt.Errorf("invalid parser configuration")
+	}
+	if p.Replacement == 0 {
+		if p.ReplacementCount != 0 {
+			return fmt.Errorf("invalid parser configuration")
+		}
+	} else if p.Replacement != '\a' || !p.BBox || p.ReplacementCount <= 0 {
+		return fmt.Errorf("invalid parser configuration")
+	}
 	if p.Revision == "" || (p.Parse == nil) == (p.Catalog == nil) {
 		return fmt.Errorf("invalid parser configuration")
 	}

@@ -53,7 +53,7 @@ func (b *tcvnBody) add(line string) {
 }
 
 func parseTCVN11930Pages(pages []string, sourceSHA string, expected *int) (*Result, error) {
-	if sourceSHA != "9f46c1956803eb0c72c3709832c8442ea7df837c99ad5b8ce68804e583e93f71" {
+	if sourceSHA != tcvn11930SHA {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	total := 0

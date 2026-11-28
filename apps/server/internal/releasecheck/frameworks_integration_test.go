@@ -11,6 +11,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"danny.vn/trachuan/internal/testpg"
@@ -48,9 +49,9 @@ func frameworkSmokeFixture(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool, string) 
  snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at)
  VALUES(true,'frameworks','20990101',1,$1,'{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}',$2,$3,
- '{"name":"snapshot","version":2,"parameters":{}}','{"name":"parse","version":1,"parameters":{}}',
+ '{"name":"snapshot","version":2,"parameters":{}}',$4,
  '{"name":"relate","version":4,"parameters":{}}','{"name":"embed","version":1,"parameters":{}}',
- repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe))
+ repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")))
 	if err != nil {
 		t.Fatal(err)
 	}

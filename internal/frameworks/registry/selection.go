@@ -42,7 +42,7 @@ func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
 	if count != 1 {
 		return File{}, fmt.Errorf("parse source not registered uniquely")
 	}
-	if entry.Legacy || found.Role != role || found.Format != format {
+	if entry.Legacy || found.Role != role || found.Format != format || (entry.Parse != nil && found.SHA256 != entry.SourceSHA) {
 		return File{}, fmt.Errorf("invalid parse source type")
 	}
 	return found, nil

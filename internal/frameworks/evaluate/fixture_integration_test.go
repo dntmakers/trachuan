@@ -12,6 +12,7 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"danny.vn/trachuan/internal/testpg"
@@ -56,6 +57,9 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 			parameters = map[string]any{"schema": "chunks/1", "limit": 512, "prefix_format_version": 1}
 		}
 		steps[name] = map[string]any{"name": name, "version": version, "parameters": parameters}
+		if name == "parse" {
+			steps[name] = steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+		}
 		req.RecipeHashes[name] = build.RecipeSHA256(steps[name])
 		req.InputHashes[name] = hash
 	}

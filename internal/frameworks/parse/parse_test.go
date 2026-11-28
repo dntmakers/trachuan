@@ -173,3 +173,30 @@ func TestTable_RejectsInvalidParserEntries(t *testing.T) {
 		})
 	}
 }
+
+func TestTable_WordBoxParsers(t *testing.T) {
+	table := Default()
+	pci, ok := table.Requirements("pci-dss-4-0-1-pdf")
+	if !ok || !pci.BBox || pci.Layout {
+		t.Fatal("PCI word-box parser not registered")
+	}
+	cobit, ok := table.Requirements("cobit-2019-pdf")
+	if !ok || !cobit.Layout || !cobit.BBox {
+		t.Fatal("COBIT word-box parser not registered")
+	}
+}
+
+func TestTable_RejectsInvalidReplacement(t *testing.T) {
+	for _, mutate := range []func(*PDFParser){
+		func(p *PDFParser) { p.BBox = false },
+		func(p *PDFParser) { p.Replacement = 'x' },
+		func(p *PDFParser) { p.SourceSHA = "" },
+		func(p *PDFParser) { p.Replacement = 0 },
+	} {
+		p := Default()["cobit-2019-pdf"]
+		mutate(&p)
+		if p.Validate() == nil {
+			t.Fatal("invalid replacement configuration accepted")
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +18,11 @@ func TestDatabase_GoGapKindsInsertWithTheirClasses(t *testing.T) {
 	require.NoError(t, schema.ApplyTables(ctx, conn, 1024))
 	steps := map[string]stepProvenance{}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		steps[step] = stepProvenance{Recipe: stepRecipe(step), InputHash: stepInputHash(nil)}
+		r := stepRecipe(step)
+		if step == "parse" {
+			r.Parameters = steprecipe.NewParseParameters([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "").Map()
+		}
+		steps[step] = stepProvenance{Recipe: r, InputHash: stepInputHash(nil)}
 	}
 	require.NoError(t, initializeRelease(ctx, conn, "20990101", steps))
 	//nolint:misspell // Match the registry field names.
