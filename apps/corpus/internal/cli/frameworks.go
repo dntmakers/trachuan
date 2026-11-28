@@ -14,15 +14,31 @@ import (
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
 	isBuild := len(args) > 0 && args[0] == "build"
 	isOCR := len(args) > 0 && args[0] == "ocr"
-	gate := output.New(out, errout, isBuild)
+	gate, closeChild := output.OpenChild(out, errout)
+	isChild := gate != nil
+	if (isBuild || isOCR) && !isChild {
+		return runFrameworkIsolated(ctx, args, out, errout)
+	}
+	childErrout := errout
+	if isChild {
+		defer closeChild()
+	} else {
+		gate = output.New(out, errout, false)
+	}
 	restoreLogger := gate.InstallLogger()
 	defer func() {
 		gate.Close()
-		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+		if isChild {
+			_, _ = childErrout.Write(gate.Diagnostics())
+		} else {
+			_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+		}
 		restoreLogger()
 	}()
 	out, errout = gate.Stdout(), gate.Stderr()
-	if !isBuild && !isOCR {
+	if isOCR {
+		gate.Classify(true)
+	} else if !isBuild {
 		gate.Classify(false)
 	}
 	if isOCR {

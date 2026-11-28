@@ -18,6 +18,8 @@ type Gate struct {
 	classified bool
 	isPrivate  bool
 	announce   bool
+	forward    bool
+	report     func(bool)
 }
 
 type writer struct {
@@ -38,6 +40,12 @@ func (w writer) Write(p []byte) (int, error) {
 	g := w.gate
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.forward {
+		if w.stderr {
+			return g.errout.Write(p)
+		}
+		return g.out.Write(p)
+	}
 	if !g.classified {
 		if w.stderr {
 			return g.stderr.Write(p)
@@ -60,6 +68,12 @@ func (g *Gate) Classify(private bool) {
 		return
 	}
 	g.classified, g.isPrivate = true, private
+	if g.report != nil {
+		g.report(private)
+	}
+	if g.forward {
+		return
+	}
 	if private {
 		if g.announce {
 			_, _ = io.WriteString(g.out, "frameworks build started\n")

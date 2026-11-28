@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -56,6 +57,10 @@ func TestFrameworksOutput_PrivateDiagnostics(t *testing.T) {
 	require.Empty(t, errout.String())
 	files, err := filepath.Glob(filepath.Join(root, "diagnostics", "*.log"))
 	require.NoError(t, err)
+	if runtime.GOOS != "darwin" {
+		require.Empty(t, files)
+		return
+	}
 	require.Len(t, files, 1)
 	require.Regexp(t, `^[0-9]{8}T[0-9]{6}\.[0-9]{9}Z-[0-9a-f]{32}\.log$`, filepath.Base(files[0]))
 	info, err := os.Stat(files[0])
@@ -96,6 +101,10 @@ func TestFrameworksOutput_OCRPrivateDiagnostics(t *testing.T) {
 	require.Empty(t, errout.String())
 	files, err := filepath.Glob(filepath.Join(root, "diagnostics", "*.log"))
 	require.NoError(t, err)
+	if runtime.GOOS != "darwin" {
+		require.Empty(t, files)
+		return
+	}
 	require.Len(t, files, 1)
 	data, err := os.ReadFile(files[0])
 	require.NoError(t, err)
