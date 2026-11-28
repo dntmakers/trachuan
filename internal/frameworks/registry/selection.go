@@ -14,6 +14,9 @@ func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
 	if !required {
 		return File{}, fmt.Errorf("unknown parser")
 	}
+	if !entry.MatchesEdition(f.Code, f.Version, f.Amends) {
+		return File{}, fmt.Errorf("parser edition mismatch")
+	}
 	if f.ParseSource == "" {
 		if !entry.Legacy {
 			return File{}, fmt.Errorf("parse source required")

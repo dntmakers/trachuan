@@ -47,7 +47,16 @@ func loadControls(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databas
 			if citation == nil {
 				continue
 			}
-			id, err := requiredID(ids.controls, relate.Key{Code: c.Code, Version: c.Version, Citation: *citation})
+			version := c.Version
+			if i == 2 {
+				for _, v := range d.versions {
+					if v.Code == c.Code && v.Version == c.Version {
+						version = v.Amends
+						break
+					}
+				}
+			}
+			id, err := requiredID(ids.controls, relate.Key{Code: c.Code, Version: version, Citation: *citation})
 			if err != nil {
 				return err
 			}

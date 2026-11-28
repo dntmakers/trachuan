@@ -67,6 +67,10 @@ type PDFParser struct {
 	BBox             bool
 	Replacement      rune
 	SourceSHA        string
+	EditionCode      string
+	EditionVersion   string
+	AmendsCode       string
+	AmendsVersion    string
 	ReplacementCount int
 	Parse            func(PDFInputs, string, *int) (*Result, error)
 }
@@ -105,6 +109,9 @@ func Default() Table {
 		"iso27001-2022-pdf": {Revision: "1", SourceSHA: iso27001SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27001Pages(in.Layout, sha, expected)
 		}},
+		"iso27001-2022-amd1-pdf": {Revision: "1", SourceSHA: "9a17aec8d8a1d79839bbe0833cc48202b65ed71e478fee0c78e6ba4b2c6dc6a7", EditionCode: "iso27001", EditionVersion: "2022-amd1-2024", AmendsCode: "iso27001", AmendsVersion: "2022", Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			return parseISO27001Amd1Pages(in.Layout, sha, expected)
+		}},
 		"tcvn11930-2017-pdf": {Revision: "1", SourceSHA: tcvn11930SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseTCVN11930Pages(in.Layout, sha, expected)
 		}},
@@ -129,7 +136,14 @@ func (t Table) Clone() Table {
 	return copy
 }
 
+func (p PDFParser) MatchesEdition(code, version, amends string) bool {
+	return p.EditionCode == "" || (p.EditionCode == code && p.EditionVersion == version && ((p.AmendsCode == "" && amends == "") || (p.AmendsCode == code && p.AmendsVersion == amends)))
+}
+
 func (p PDFParser) Validate() error {
+	if (p.EditionCode == "") != (p.EditionVersion == "") || (p.AmendsCode == "") != (p.AmendsVersion == "") || (p.AmendsCode != "" && p.EditionCode == "") {
+		return fmt.Errorf("invalid parser configuration")
+	}
 	if (p.Parse != nil || !p.Legacy || p.SourceSHA != "") && (len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "") {
 		return fmt.Errorf("invalid parser configuration")
 	}

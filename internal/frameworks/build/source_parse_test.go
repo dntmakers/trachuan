@@ -281,3 +281,35 @@ func TestParserRecipe_BindsRuntimeAndReplacementCount(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, hashA, hashC)
 }
+
+func TestParserRecipe_AmendmentPinsChangeRecipeAndRejectResume(t *testing.T) {
+	table := inventedTable()
+	entry := table["invented-pdf"]
+	entry.EditionCode, entry.EditionVersion = "alpha", "2"
+	entry.AmendsCode, entry.AmendsVersion = "alpha", "1"
+	table["invented-pdf"] = entry
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "2", Parser: "invented-pdf"}}}
+	identity := strings.Repeat("a", 64)
+	old, err := pdfParseRecipe(reg, identity, table)
+	require.NoError(t, err)
+	_, oldHash, err := ParserRecipe("invented-pdf", table, identity)
+	require.NoError(t, err)
+	work := t.TempDir()
+	tmp, target := filepath.Join(work, "tmp"), filepath.Join(work, "parse")
+	require.NoError(t, os.Mkdir(tmp, 0700))
+	stage := newStagedOutputs(tmp)
+	require.NoError(t, writeFile(tmp, "artifact", []byte("invented"), stage))
+	inputs := map[string]*string{}
+	require.NoError(t, seal(tmp, target, old, inputs, stage))
+	for _, edit := range []func(*parse.PDFParser){func(p *parse.PDFParser) { p.EditionCode = "beta" }, func(p *parse.PDFParser) { p.EditionVersion = "3" }, func(p *parse.PDFParser) { p.AmendsCode = "beta" }, func(p *parse.PDFParser) { p.AmendsVersion = "3" }} {
+		changed := entry
+		edit(&changed)
+		table["invented-pdf"] = changed
+		_, hash, err := ParserRecipe("invented-pdf", table, identity)
+		require.NoError(t, err)
+		require.NotEqual(t, oldHash, hash)
+		next, err := pdfParseRecipe(reg, identity, table)
+		require.NoError(t, err)
+		require.ErrorContains(t, validate(target, next, inputs), "inputs or recipe changed")
+	}
+}

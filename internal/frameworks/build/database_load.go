@@ -16,6 +16,9 @@ type databaseIDs struct {
 }
 
 func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d databaseInputs, embedder Embedder) error {
+	if err := validateAmendments(d.versions, d.controls, d.parserTable); err != nil {
+		return err
+	}
 	if err := schema.ApplyTables(ctx, conn, embedding.DocumentRecipe1().Dimensions); err != nil {
 		return hide("apply frameworks tables", err)
 	}
