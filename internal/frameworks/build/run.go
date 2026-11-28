@@ -110,10 +110,8 @@ func stepRecipe(step string) recipe {
 	version := 1
 	switch step {
 	case "snapshot":
-		version = 2
-		params["gap_kinds"] = gapKinds()
-		params["public_floors"] = "sources/frameworks-floors.yaml"
-		params["previous_report"] = "trachuan/previous-report.json"
+		snapshot := steprecipe.NewSnapshotRecipe()
+		version, params = snapshot.Version, snapshot.Parameters
 	case "evaluate":
 		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
 	case "build":

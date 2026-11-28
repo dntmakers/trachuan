@@ -7,6 +7,20 @@ import (
 	"reflect"
 )
 
+type SnapshotRecipe struct {
+	Name       string         `json:"name"`
+	Version    int            `json:"version"`
+	Parameters map[string]any `json:"parameters"`
+}
+
+func NewSnapshotRecipe() SnapshotRecipe {
+	return SnapshotRecipe{Name: "snapshot", Version: 2, Parameters: map[string]any{
+		"gap_kinds":       GapKinds(),
+		"public_floors":   "sources/frameworks-floors.yaml",
+		"previous_report": "trachuan/previous-report.json",
+	}}
+}
+
 func ValidateSnapshotRecipe(raw []byte) error {
 	invalid := func() error { return fmt.Errorf("invalid snapshot recipe") }
 	if _, err := CanonicalJSON(raw); err != nil {
