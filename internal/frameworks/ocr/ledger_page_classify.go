@@ -10,7 +10,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func classifyPageFiles(work string, attempts map[string]ledgerAttempt, damaged map[string]bool) error {
+func classifyPageFiles(work string, attempts map[string]ledgerAttempt, damaged, files map[string]bool) error {
 	path := filepath.Join(work, "ocr", "pages")
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -44,11 +44,12 @@ func classifyPageFiles(work string, attempts map[string]ledgerAttempt, damaged m
 			continue
 		}
 		digest := strings.TrimSuffix(name, ".json")
-		if digest == name || !validHex(digest, 64) {
-			return errors.New("invalid OCR page filename")
+		id := ""
+		if digest != name && validHex(digest, 64) {
+			id = anchors[digest]
 		}
-		id := anchors[digest]
 		if id != "" {
+			files[id] = true
 			attempt := attempts[id]
 			if !attempt.superseded {
 				if _, err := readPage(work, digest, attempt.record); err != nil {
@@ -57,7 +58,7 @@ func classifyPageFiles(work string, attempts map[string]ledgerAttempt, damaged m
 			}
 			continue
 		}
-		data, err := releaseverify.ReadPrivateFile(filepath.Join(path, name), 50_000_000)
+		data, err := readOCRPrivateFile(filepath.Join(path, name), 50_000_000)
 		if err != nil {
 			return errors.New("unidentified OCR page")
 		}
@@ -69,6 +70,7 @@ func classifyPageFiles(work string, attempts map[string]ledgerAttempt, damaged m
 		if !ok || attempt.record.Kind != "vision" {
 			return errors.New("unidentified OCR page")
 		}
+		files[page.Attempt] = true
 		if !attempt.superseded {
 			damaged[page.Attempt] = true
 		}

@@ -22,9 +22,6 @@ func runCount(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Page,
 	if err := checkRetryPolicy(l, cap, key, retryFailed); err != nil {
 		return countReceipt{}, err
 	}
-	if err := l.markUncertain(clock()); err != nil {
-		return countReceipt{}, err
-	}
 	attempts, err := l.attempts()
 	if err != nil {
 		return countReceipt{}, err
@@ -80,8 +77,12 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if err := ctx.Err(); err != nil {
 		return nil, ClaudeUsage{}, err
 	}
-	if err := l.reconcilePublishedEvidence(clock()); err != nil {
+	limits, err := resolveDebitLimits(ctx, cap.VisionRequests, maxUSD)
+	if err != nil {
 		return nil, ClaudeUsage{}, err
+	}
+	if reconcileErr := l.reconcilePublishedEvidence(clock()); reconcileErr != nil {
+		return nil, ClaudeUsage{}, reconcileErr
 	}
 	keyDigest, err := key.digest()
 	if err != nil || key.Terms != termsDigest || termsID == "" {
@@ -111,7 +112,7 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 		if supersedeErr := supersedeDamagedChecker(l, cap, keyDigest, at); supersedeErr != nil {
 			return "", supersedeErr
 		}
-		id, beginErr := l.begin("claude", cap, termsID, termsDigest, at, maxUSD, pageIdentity{CheckKey: keyDigest, InputDigest: hex.EncodeToString(receipt.pagesHash[:]), PreflightID: scope.preflightID, RetryAllowed: retryFailed})
+		id, beginErr := l.begin("claude", cap, termsID, termsDigest, at, limits.maxUSD, pageIdentity{CheckKey: keyDigest, InputDigest: hex.EncodeToString(receipt.pagesHash[:]), PreflightID: scope.preflightID, RetryAllowed: retryFailed, MaxVision: limits.maxPages})
 		return id, beginErr
 	}
 	data, usage, sendErr := provider(scoped, snapshot)
@@ -142,7 +143,7 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	snapshotAfter, snapshotErr := makeCountReceipt(l, cap, snapshot, key, receipt.tokens)
 	originalAfter, originalErr := makeCountReceipt(l, cap, pages, key, receipt.tokens)
 	failure := ""
-	_, pricingErr := checkerCost(usage.Input, usage.Output)
+	pricedCost, pricingErr := checkerCost(usage.Input, usage.Output)
 	var validated *validatedCheck
 	switch {
 	case snapshotErr != nil || originalErr != nil || snapshotAfter != receipt || originalAfter != receipt:
@@ -172,6 +173,9 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	}
 	if completeErr := l.complete(id, usage.Input, usage.Output, clock()); completeErr != nil {
 		return nil, usage, completeErr
+	}
+	if pricedCost > claudeReservation {
+		return nil, usage, errors.New("checker usage exceeded reservation")
 	}
 	if failure != "" {
 		return nil, usage, errors.New("checker result rejected")

@@ -108,3 +108,16 @@ func (l *ledger) verifyLedgerFile(expectedHead string, expectedCount int) error 
 	}
 	return nil
 }
+
+func (l *ledger) verifyBeforeCleanup() error {
+	if l.lock == nil || l.file == nil || l.failed || len(l.records) == 0 {
+		return errors.New("invalid OCR ledger state")
+	}
+	if err := l.verifyState(l.head, len(l.records), l.head, uint64(len(l.records)-1)); err != nil {
+		return err
+	}
+	if err := inspectOCRRoot(l.work); err != nil {
+		return err
+	}
+	return inspectManagedEntries(l.lock)
+}

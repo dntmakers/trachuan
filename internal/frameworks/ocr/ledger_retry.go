@@ -17,24 +17,14 @@ func retryState(l *ledger, cap registry.OCRCap, key checkerKey) (string, bool, e
 	if err != nil {
 		return "", false, err
 	}
-	needed := false
-	for _, record := range l.records {
-		if record.Kind != "claude" || record.CheckKey != digest || record.Code != cap.Code || record.Version != cap.Version || record.PDF != cap.SourceSHA256 {
-			continue
-		}
-		attempt := attempts[record.ID]
-		switch attempt.state {
-		case stateInFlight, stateUncertain:
-			return "", false, errors.New("unresolved OCR attempt")
-		case stateFailed, stateAbandoned, stateUnpriced, stateOverrun, stateDamaged:
-			needed = true
-		case stateNotSent, stateSucceeded:
-			needed = false
-		}
+	identity := pageIdentity{CheckKey: digest}
+	decision, err := inspectAdmission(l.records, attempts, "claude", cap, identity, "", "")
+	if err != nil {
+		return "", false, err
 	}
-	token := cap.Code + "\x00" + cap.Version + "\x00" + cap.SourceSHA256 + "\x00" + digest
-	return token, needed, nil
+	return decision.token, decision.retry, nil
 }
+
 func checkRetryPolicy(l *ledger, cap registry.OCRCap, key checkerKey, retryFailed bool) error {
 	token, needed, err := retryState(l, cap, key)
 	if err != nil {
@@ -51,11 +41,13 @@ func supersedeDamagedChecker(l *ledger, cap registry.OCRCap, key string, now tim
 	if err != nil {
 		return err
 	}
-	for id, attempt := range attempts {
-		if attempt.record.Kind == "claude" && attempt.record.Code == cap.Code && attempt.record.Version == cap.Version && attempt.record.PDF == cap.SourceSHA256 && attempt.record.CheckKey == key && attempt.state == stateDamaged && !attempt.superseded {
-			if err := l.supersede(id, now); err != nil {
-				return err
-			}
+	decision, err := inspectAdmission(l.records, attempts, "claude", cap, pageIdentity{CheckKey: key}, "", "")
+	if err != nil {
+		return err
+	}
+	for _, id := range decision.damaged {
+		if err := l.supersede(id, now); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -69,33 +61,67 @@ func attemptRetryKey(kind string, cap registry.OCRCap, identity pageIdentity) st
 	return "vision\x00" + prefix + identity.Bundle + "\x00" + strconv.Itoa(identity.Page) + "\x00" + identity.Image
 }
 
-func debitRetryNeeded(l *ledger, attempts map[string]ledgerAttempt, kind string, cap registry.OCRCap, identity pageIdentity) (bool, error) {
-	var latest attemptState
-	for _, record := range l.records {
-		if record.Kind != kind || record.Code != cap.Code || record.Version != cap.Version || record.PDF != cap.SourceSHA256 {
+type admissionDecision struct {
+	token   string
+	retry   bool
+	success *ledgerAttempt
+	damaged []string
+}
+
+func inspectAdmission(records []ledgerRecord, attempts map[string]ledgerAttempt, kind string, cap registry.OCRCap, identity pageIdentity, termsID, termsDigest string) (admissionDecision, error) {
+	decision := admissionDecision{token: attemptRetryKey(kind, cap, identity)}
+	for _, record := range records {
+		if record.Kind != kind {
 			continue
 		}
-		if kind == "claude" && record.CheckKey != identity.CheckKey {
+		if kind == "vision" {
+			if record.Bundle != identity.Bundle || record.Page != identity.Page {
+				continue
+			}
+			if record.Code != cap.Code || record.Version != cap.Version || record.PDF != cap.SourceSHA256 || record.Image != identity.Image || record.TermsID != termsID || record.TermsDigest != termsDigest {
+				return decision, errors.New("OCR page identity mismatch")
+			}
+		} else if record.Code != cap.Code || record.Version != cap.Version || record.PDF != cap.SourceSHA256 || record.CheckKey != identity.CheckKey {
 			continue
 		}
-		if kind == "vision" && (record.Bundle != identity.Bundle || record.Page != identity.Page) {
+		attempt, ok := attempts[record.ID]
+		if !ok {
+			return decision, errors.New("missing OCR attempt")
+		}
+		switch attempt.state {
+		case stateNotSent:
 			continue
+		case stateInFlight, stateUncertain:
+			return decision, errors.New("unresolved OCR attempt")
+		case stateSucceeded:
+			if !attempt.superseded {
+				if decision.success != nil {
+					return decision, errors.New("duplicate OCR success")
+				}
+				copy := attempt
+				decision.success = &copy
+				decision.retry = false
+			}
+		case stateFailed, stateAbandoned, stateUnpriced, stateOverrun, stateDamaged:
+			decision.retry = true
+			if attempt.state == stateDamaged && !attempt.superseded {
+				decision.damaged = append(decision.damaged, record.ID)
+			}
 		}
-		attempt := attempts[record.ID]
-		if kind == "vision" && record.Image != identity.Image {
-			return false, errors.New("OCR page identity mismatch")
-		}
-		if attempt.state == stateDamaged && !attempt.superseded {
-			return false, errors.New("damaged OCR attempt requires supersession")
-		}
-		latest = attempt.state
 	}
-	switch latest {
-	case stateInFlight, stateUncertain, stateSucceeded:
+	return decision, nil
+}
+
+func debitRetryNeeded(l *ledger, attempts map[string]ledgerAttempt, kind string, cap registry.OCRCap, identity pageIdentity, termsID, termsDigest string) (bool, error) {
+	decision, err := inspectAdmission(l.records, attempts, kind, cap, identity, termsID, termsDigest)
+	if err != nil {
+		return false, err
+	}
+	if decision.success != nil {
 		return false, errors.New("OCR attempt must be resumed")
-	case stateFailed, stateAbandoned, stateUnpriced, stateOverrun, stateDamaged:
-		return true, nil
-	default:
-		return false, nil
 	}
+	if len(decision.damaged) != 0 {
+		return false, errors.New("damaged OCR attempt requires supersession")
+	}
+	return decision.retry, nil
 }

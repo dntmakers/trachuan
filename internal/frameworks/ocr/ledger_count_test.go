@@ -61,8 +61,8 @@ func TestCheckerLedger_RejectsChangedSnapshot(t *testing.T) {
 }
 
 func TestCountReceipt_RefusesDifferentCheckerKey(t *testing.T) {
-	l := &ledger{id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
-	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+	l := receiptTestLedger(t)
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
 	pages := []Page{{Image: []byte("invented"), Text: "invented"}}
 	key := fakeCheckerKey("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
 	receipt, err := makeCountReceipt(l, cap, pages, key, 123)
@@ -81,8 +81,8 @@ func TestCountReceipt_RefusesDifferentCheckerKey(t *testing.T) {
 }
 
 func TestCountReceipt_RejectsUnloggedCount(t *testing.T) {
-	l := &ledger{id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
-	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+	l := receiptTestLedger(t)
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
 	pages := []Page{{Image: []byte("invented"), Text: "invented"}}
 	_, err := runCount(context.Background(), l, cap, pages, fakeCheckerKey("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"), false, time.Now, func(context.Context, []Page) (int64, error) { return 123, nil })
 	if err == nil {
@@ -91,8 +91,8 @@ func TestCountReceipt_RejectsUnloggedCount(t *testing.T) {
 }
 
 func TestCountReceipt_RefusesChangedPages(t *testing.T) {
-	l := &ledger{id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
-	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+	l := receiptTestLedger(t)
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
 	pages := []Page{{Image: []byte("invented"), Text: "first"}}
 	receipt, err := makeCountReceipt(l, cap, pages, fakeCheckerKey("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"), 123)
 	if err != nil {
@@ -106,5 +106,38 @@ func TestCountReceipt_RefusesChangedPages(t *testing.T) {
 	})
 	if err == nil || called {
 		t.Fatal("accepted changed page after counting")
+	}
+}
+
+func receiptTestLedger(t *testing.T) *ledger {
+	t.Helper()
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err := openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	return l
+}
+
+func requireOCRFS(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
 	}
 }

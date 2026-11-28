@@ -120,7 +120,7 @@ func TestVisionLedger_GateRefusalReleasesUnit(t *testing.T) {
 	refuse := true
 	sent := 0
 	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
-		if refuse && len(l.records) > 0 && l.records[len(l.records)-1].Operation == "vision" {
+		if refuse && len(l.records) > 1 && l.records[len(l.records)-1].Kind == "body_approved" && l.records[len(l.records)-2].Operation == "vision" {
 			creds = []byte(`{"type":"service_account","client_email":"a","project_id":"p","private_key":"second"}`)
 		}
 		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil

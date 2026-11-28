@@ -1,6 +1,11 @@
 package ocr
 
 import (
+	"bytes"
+	"context"
+	"runtime"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +15,7 @@ import (
 )
 
 func TestLedgerInit_RefusesCheckpointWithoutLedgerBeforeWriting(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +49,7 @@ func TestLedgerInit_RefusesCheckpointWithoutLedgerBeforeWriting(t *testing.T) {
 }
 
 func TestLedgerInit_RefusesManagedDirectoryAsWorkRoot(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +64,7 @@ func TestLedgerInit_RefusesManagedDirectoryAsWorkRoot(t *testing.T) {
 }
 
 func TestLedgerCleanup_KeepsUnownedNamesAndHardlinks(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +91,11 @@ func TestLedgerCleanup_KeepsUnownedNamesAndHardlinks(t *testing.T) {
 	if err := os.Link(target, linked); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := openLedger(managed, work)
-	if l != nil {
-		_ = l.Close()
+	l, openErr := openLedger(managed, work)
+	if openErr != nil {
+		t.Fatal(openErr)
 	}
+	_ = l.Close()
 	for _, path := range []string{backup, linked, target} {
 		if _, err := os.Lstat(path); err != nil {
 			t.Fatalf("removed %s: %v", path, err)
@@ -95,6 +104,7 @@ func TestLedgerCleanup_KeepsUnownedNamesAndHardlinks(t *testing.T) {
 }
 
 func TestLedgerInit_InterruptedStagingDoesNotBlockInit(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -118,6 +128,7 @@ func TestLedgerInit_InterruptedStagingDoesNotBlockInit(t *testing.T) {
 }
 
 func TestLedgerOpen_DamagedStateDoesNotCleanTemporaryFiles(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +174,7 @@ func TestLedgerInit_InvalidWorkDoesNotCreateManagedDirectory(t *testing.T) {
 }
 
 func TestLedgerInit_FailedStageKeepsHardLinkedGenesis(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -195,5 +207,198 @@ func TestLedgerInit_FailedStageKeepsHardLinkedGenesis(t *testing.T) {
 		if _, statErr := os.Stat(path); statErr != nil {
 			t.Fatalf("removed linked genesis %s: %v", path, statErr)
 		}
+	}
+}
+
+func TestLedgerOpen_UnidentifiedEvidenceDoesNotCleanTemporaryFiles(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := initializeLedger(managed, work, time.Now()); testErr != nil {
+		t.Fatal(testErr)
+	}
+	temp := filepath.Join(managed, ".ocr-state-"+strings.Repeat("d", 32))
+	if testErr := os.WriteFile(temp, []byte("invented"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	dir := filepath.Join(work, "ocr", "calls")
+	if testErr := os.Mkdir(dir, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(dir, strings.Repeat("e", 32)+".json"), []byte("{}"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, openErr := openLedger(managed, work)
+	if openErr == nil {
+		_ = l.Close()
+		t.Fatal("accepted unidentified evidence")
+	}
+	if _, statErr := os.Stat(temp); statErr != nil {
+		t.Fatalf("removed temporary file before evidence validation: %v", statErr)
+	}
+}
+
+func TestLedgerLive_DamagedStateDoesNotCleanTemporaryFiles(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err := openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	dir := filepath.Join(work, "ocr", "calls")
+	if testErr := os.Mkdir(dir, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	temp := filepath.Join(dir, ".ocr-state-"+strings.Repeat("f", 32))
+	if testErr := os.WriteFile(temp, []byte("invented"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(work, "ocr", "ledger.jsonl"), []byte("damaged\n"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := l.reconcilePublishedEvidence(now); testErr == nil {
+		t.Fatal("accepted changed live ledger")
+	}
+	if _, statErr := os.Stat(temp); statErr != nil {
+		t.Fatalf("removed temporary file after ledger changed: %v", statErr)
+	}
+}
+
+func TestLedgerOpen_ValidatesWorkBeforeCheckpointAdvance(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	checkpoint := filepath.Join(managed, "ledger-checkpoint.json")
+	before, err := os.ReadFile(checkpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	ctx := withLedgerScope(context.Background(), l, cap, "")
+	if testErr := recordSend(ctx, "oauth", "", "", now, true); testErr != nil {
+		_ = l.Close()
+		t.Fatal(testErr)
+	}
+	if testErr := l.Close(); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(checkpoint, before, 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(work, "ocr", "unidentified.json"), []byte("{}"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	reopened, openErr := openLedgerAt(managed, work, now)
+	if openErr == nil {
+		_ = reopened.Close()
+		t.Fatal("accepted unidentified OCR file")
+	}
+	after, err := os.ReadFile(checkpoint)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("advanced checkpoint before validating work files")
+	}
+}
+
+func TestLedgerOpen_HardLinkedPageIsDamaged(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err := openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	digest, bundle := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	provider := func(ctx context.Context, _ []byte) (string, error) {
+		if testErr := recordSend(ctx, "oauth", "", "", now, true); testErr != nil {
+			return "", testErr
+		}
+		if testErr := testPaidSend(ctx, "vision", "terms", digest, now); testErr != nil {
+			return "", testErr
+		}
+		markDelivery(ctx, "vision")
+		return "invented", nil
+	}
+	if _, testErr := runVision(context.Background(), l, cap, 1, "terms", digest, bundle, [][]byte{[]byte("invented")}, func() time.Time { return now }, provider); testErr != nil {
+		t.Fatal(testErr)
+	}
+	attempts, err := l.attempts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id, reading string
+	for key, attempt := range attempts {
+		id, reading = key, attempt.reading
+	}
+	if testErr := l.Close(); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Link(filepath.Join(work, "ocr", "pages", reading+".json"), filepath.Join(root, "hardlink")); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err = openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	attempts, err = l.attempts()
+	if err != nil || attempts[id].state != stateDamaged {
+		t.Fatalf("linked page state=%s error=%v", attempts[id].state, err)
 	}
 }

@@ -42,7 +42,7 @@ func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
 		return approval, nil, err
 	}
 	_ = checked.Close()
-	data, err := releaseverify.ReadPrivateFile(filepath.Join(dir, "approval.json"), 16384)
+	data, err := readOCRPrivateFile(filepath.Join(dir, "approval.json"), 16384)
 	if err != nil || hashLine(data) != digest || !validJSONUnicode(data) {
 		return approval, nil, errors.New("invalid overrun approval")
 	}
@@ -55,7 +55,7 @@ func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
 	if err != nil || !bytes.Equal(encoded, data) || approval.SchemaVersion != 1 || approval.Code == "" || approval.Version == "" || !validHex(approval.PDF, 64) || !validHex(approval.Cap, 64) || !validHex(approval.Attempt, 32) {
 		return approval, nil, errors.New("invalid overrun approval")
 	}
-	capData, err := releaseverify.ReadPrivateFile(filepath.Join(dir, "cap.json"), 16384)
+	capData, err := readOCRPrivateFile(filepath.Join(dir, "cap.json"), 16384)
 	if err != nil || hashLine(capData) != approval.Cap || !validJSONUnicode(capData) {
 		return approval, nil, errors.New("invalid overrun cap")
 	}

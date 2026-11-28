@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 
 	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
@@ -60,4 +61,13 @@ func (m *managedLock) verify() error {
 		return errors.New("OCR lock changed")
 	}
 	return nil
+}
+
+func readOCRPrivateFile(path string, limit int64) ([]byte, error) {
+	dir, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	return readPrivateAt(dir, filepath.Base(path), limit)
 }

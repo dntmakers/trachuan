@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"errors"
 	"golang.org/x/sys/unix"
 	"os"
 
@@ -23,8 +24,12 @@ func syncPrivateAt(dir *os.File, name string) error {
 	}
 	file := os.NewFile(uintptr(fd), name)
 	defer func() { _ = file.Close() }()
+	var stat unix.Stat_t
 	if err := releaseverify.ValidatePrivateFile(file); err != nil {
 		return err
+	}
+	if err := unix.Fstat(fd, &stat); err != nil || stat.Nlink != 1 {
+		return errors.New("invalid OCR state link")
 	}
 	return syncFile(file)
 }

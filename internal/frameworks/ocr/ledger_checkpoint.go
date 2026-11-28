@@ -75,6 +75,9 @@ func publishStateAt(dir *os.File, name string, data []byte, replace bool) error 
 	if err = syncDirectory(dir); err != nil {
 		return errors.New("cannot sync OCR state directory")
 	}
+	if err = syncPrivateAt(dir, name); err != nil {
+		return errors.New("cannot flush OCR state volume")
+	}
 	return nil
 }
 func cleanManagedTemps(lock *managedLock) error {

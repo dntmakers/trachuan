@@ -64,6 +64,7 @@ func TestAttemptTransition(t *testing.T) {
 }
 
 func TestVisionAttempt_BecomesUncertainOnOpen(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +139,7 @@ func TestLedgerReplay_RequiresVisionResultAnchor(t *testing.T) {
 }
 
 func TestLedger_RefusesDebitWithoutTerminalSpace(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -159,6 +161,7 @@ func TestLedger_RefusesDebitWithoutTerminalSpace(t *testing.T) {
 	}
 	defer func() { _ = l.Close() }()
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	l.registry = testCapRegistry(cap)
 	ctx := withLedgerScope(context.Background(), l, cap, "")
 	if testErr := recordSend(ctx, "oauth", "", "", now, true); testErr != nil {
 		t.Fatal(testErr)
@@ -170,12 +173,13 @@ func TestLedger_RefusesDebitWithoutTerminalSpace(t *testing.T) {
 	l.sizeLimit = info.Size() + 2048
 	before := len(l.records)
 	_, err = l.begin("vision", cap, "terms", strings.Repeat("b", 64), now, 4_640_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
-	if err == nil || len(l.records) != before {
+	if err == nil || !strings.Contains(err.Error(), "capacity") || len(l.records) != before {
 		t.Fatal("admitted debit without space for terminal records")
 	}
 }
 
 func TestLedger_ProtectsReservedSpaceUntilTerminal(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +201,7 @@ func TestLedger_ProtectsReservedSpaceUntilTerminal(t *testing.T) {
 	}
 	defer func() { _ = l.Close() }()
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	l.registry = testCapRegistry(cap)
 	ctx := withLedgerScope(context.Background(), l, cap, "")
 	if opErr := recordSend(ctx, "oauth", "", "", now, true); opErr != nil {
 		t.Fatal(opErr)
@@ -233,6 +238,7 @@ func TestLedger_ProtectsReservedSpaceUntilTerminal(t *testing.T) {
 }
 
 func TestLedger_RefusesVisionWhenCheckerSpendingExceedsLowerCap(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -268,6 +274,7 @@ func TestLedger_RefusesVisionWhenCheckerSpendingExceedsLowerCap(t *testing.T) {
 }
 
 func TestLedgerOpen_RecoversUnapprovedPaidSendAsNotSent(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -314,6 +321,7 @@ func TestLedgerOpen_RecoversUnapprovedPaidSendAsNotSent(t *testing.T) {
 }
 
 func TestVisionRetry_AbandonedAttemptRequiresRetryFlag(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -372,6 +380,7 @@ func TestVisionRetry_AbandonedAttemptRequiresRetryFlag(t *testing.T) {
 }
 
 func TestVisionRetry_DamagedPageIsSuperseded(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +435,7 @@ func TestVisionRetry_DamagedPageIsSuperseded(t *testing.T) {
 	if opErr := l.Close(); opErr != nil {
 		t.Fatal(opErr)
 	}
-	if opErr := os.Remove(path); opErr != nil {
+	if opErr := os.Rename(path, filepath.Join(work, "ocr", "pages", "renamed.json")); opErr != nil {
 		t.Fatal(opErr)
 	}
 	l, err = openLedgerAt(managed, work, now)
@@ -466,6 +475,7 @@ func TestVisionRetry_DamagedPageIsSuperseded(t *testing.T) {
 }
 
 func TestLedger_RebuildsReservedSpaceForUncertainAttempt(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -486,6 +496,7 @@ func TestLedger_RebuildsReservedSpaceForUncertainAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	l.registry = testCapRegistry(cap)
 	ctx := withLedgerScope(context.Background(), l, cap, "")
 	if opErr := recordSend(ctx, "oauth", "", "", now, true); opErr != nil {
 		t.Fatal(opErr)
@@ -529,6 +540,7 @@ func TestLedger_RebuildsReservedSpaceForUncertainAttempt(t *testing.T) {
 }
 
 func TestVisionLedger_RecordsFailureOrUncertain(t *testing.T) {
+	requireOCRFS(t)
 	cases := []struct {
 		name    string
 		failure error
@@ -664,6 +676,7 @@ func TestLedgerReservation_CoversEscapedTerminalSequence(t *testing.T) {
 }
 
 func TestLedgerOpen_RecoversUnapprovedFreePreflightOnce(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

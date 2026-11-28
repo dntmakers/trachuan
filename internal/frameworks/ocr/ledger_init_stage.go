@@ -64,5 +64,8 @@ func prepareInitialLedger(workDir *os.File, work string, now time.Time) error {
 	if err = syncDirectory(workDir); err != nil {
 		return errors.New("cannot sync OCR work root")
 	}
+	if err = syncPrivateAt(dir, "ledger.jsonl"); err != nil {
+		return errors.New("cannot flush OCR work volume")
+	}
 	return nil
 }

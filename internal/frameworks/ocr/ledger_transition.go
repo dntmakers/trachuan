@@ -64,13 +64,18 @@ func (a *ledgerAttempt) advance(event string) error {
 }
 
 func (l *ledger) attempts() (map[string]ledgerAttempt, error) {
+	attempts, _, err := l.classifyAttempts()
+	return attempts, err
+}
+
+func (l *ledger) classifyAttempts() (map[string]ledgerAttempt, map[string]bool, error) {
 	attempts, err := replayLedger(l.records)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	damaged, err := classifyLedgerEvidence(l.work, l.records)
+	classification, err := classifyLedgerEvidence(l.work, l.records)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for id, attempt := range attempts {
 		if attempt.superseded {
@@ -82,10 +87,10 @@ func (l *ledger) attempts() (map[string]ledgerAttempt, error) {
 			attempts[id] = attempt
 		}
 	}
-	for id := range damaged {
+	for id := range classification.damaged {
 		attempt := attempts[id]
 		if err := attempt.advance("damage"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if attempt.cancelled {
 			attempt.cancelled = false
@@ -93,7 +98,7 @@ func (l *ledger) attempts() (map[string]ledgerAttempt, error) {
 		}
 		attempts[id] = attempt
 	}
-	return attempts, nil
+	return attempts, classification.files, nil
 }
 
 func (l *ledger) supersede(id string, now time.Time) error {

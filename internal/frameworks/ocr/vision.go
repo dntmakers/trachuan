@@ -84,6 +84,13 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if validateVisionResponseJSON(data) != nil {
 		return "", visionFailure{kind: "invalid_result"}
 	}
+	found, errorErr := visionHasProviderError(data)
+	if errorErr != nil {
+		return "", visionFailure{kind: "invalid_result"}
+	}
+	if found {
+		return "", visionFailure{kind: "provider_error"}
+	}
 	var result struct {
 		Responses []struct {
 			FullTextAnnotation struct {

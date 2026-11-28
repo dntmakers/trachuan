@@ -224,6 +224,7 @@ func (c *Client) checkScope(ctx context.Context) error {
 	if scope.ledger.lock == nil || scope.ledger.file == nil || scope.ledger.failed {
 		return errors.New("OCR send requires a locked ledger")
 	}
+	scope.ledger.registry = c.capRegistry
 	return nil
 }
 

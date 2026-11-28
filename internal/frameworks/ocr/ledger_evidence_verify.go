@@ -6,12 +6,17 @@ import (
 	"path/filepath"
 )
 
-func classifyLedgerEvidence(work string, records []ledgerRecord) (map[string]bool, error) {
+type evidenceClassification struct{ damaged, files map[string]bool }
+
+func classifyLedgerEvidence(work string, records []ledgerRecord) (evidenceClassification, error) {
 	attempts, err := replayLedger(records)
 	if err != nil {
-		return nil, err
+		return evidenceClassification{}, err
 	}
-	damaged := map[string]bool{}
+	damaged, files := map[string]bool{}, map[string]bool{}
+	if err := classifyCallFiles(work, attempts, damaged, files); err != nil {
+		return evidenceClassification{}, err
+	}
 	for id, attempt := range attempts {
 		if attempt.superseded {
 			continue
@@ -32,8 +37,9 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (map[string]boo
 				}
 				continue
 			} else if statErr != nil {
-				return nil, statErr
+				return evidenceClassification{}, statErr
 			}
+			files[id] = true
 			if attempt.abandoned {
 				damaged[id] = true
 				continue
@@ -49,8 +55,9 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (map[string]boo
 				}
 				continue
 			} else if statErr != nil {
-				return nil, statErr
+				return evidenceClassification{}, statErr
 			}
+			files[id] = true
 			if attempt.evidence == "" || attempt.abandoned {
 				damaged[id] = true
 				continue
@@ -72,11 +79,11 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (map[string]boo
 				}
 			}
 		default:
-			return nil, errors.New("invalid OCR attempt")
+			return evidenceClassification{}, errors.New("invalid OCR attempt")
 		}
 	}
-	if err := classifyPageFiles(work, attempts, damaged); err != nil {
-		return nil, err
+	if err := classifyPageFiles(work, attempts, damaged, files); err != nil {
+		return evidenceClassification{}, err
 	}
-	return damaged, nil
+	return evidenceClassification{damaged: damaged, files: files}, nil
 }

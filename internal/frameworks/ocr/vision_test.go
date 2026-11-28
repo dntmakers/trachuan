@@ -45,6 +45,9 @@ func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
 		response, kind string
 	}{
 		{http.StatusOK, `{"responses":[null]}`, "invalid_result"},
+		{http.StatusOK, `{"error":{"code":400}}`, "provider_error"},
+		{http.StatusOK, `{"error":{"code":400},"responses":[{"fullTextAnnotation":{"text":"invented"}}]}`, "provider_error"},
+		{http.StatusOK, `{"responses":[{"error":{"code":400},"fullTextAnnotation":{"text":"invented"}}]}`, "provider_error"},
 		{http.StatusOK, `{"responses":[{"error":{"code":400}}]}`, "provider_error"},
 		{http.StatusBadRequest, `{}`, "provider_error"},
 	} {
@@ -54,6 +57,10 @@ func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
 		if !errors.As(responseErr, &failure) || failure.kind != tc.kind {
 			t.Fatalf("failure=%v want=%s", responseErr, tc.kind)
 		}
+	}
+	status, response = http.StatusOK, `{"responses":[{}]}`
+	if empty, emptyErr := c.Recognize(context.Background(), []byte("invented jpeg")); emptyErr != nil || empty != "" {
+		t.Fatalf("empty page=%q error=%v", empty, emptyErr)
 	}
 	calls = 0
 	c.now = func() time.Time { return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) }

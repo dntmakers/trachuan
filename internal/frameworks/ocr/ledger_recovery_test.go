@@ -303,8 +303,8 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 		t.Fatal(testErr)
 	}
 	storeFailureEvidence(t, l, id, 1_000_001, 32_000)
-	if testErr := l.complete(id, 1_000_001, 32_000, now); testErr == nil {
-		t.Fatal("underestimated usage accepted")
+	if testErr := l.complete(id, 1_000_001, 32_000, now); testErr != nil {
+		t.Fatalf("overrun reconciliation failed: %v", testErr)
 	}
 	attempts, err := replayLedger(l.records)
 	if err != nil || !attempts[id].finished || attempts[id].cost != 4_640_004 {
@@ -343,7 +343,14 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if opErr := os.WriteFile(filepath.Join(approvalDir, "cap.json"), capData, 0600); opErr != nil {
 		t.Fatal(opErr)
 	}
-	newID, err := testBegin(l, "vision", cap, "terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
+	l.registry = testCapRegistry(cap)
+	lower := cap
+	lower.ClaudeUSD = "8.00"
+	oauthCtx := withLedgerScope(context.Background(), l, lower, "")
+	if testErr := recordSend(oauthCtx, "oauth", "", "", now, true); testErr != nil {
+		t.Fatal(testErr)
+	}
+	newID, err := l.begin("vision", lower, "terms", digest, now, 8_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,6 +361,16 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	cap.ClaudeUSD = "10.00"
 	if _, err := testBegin(l, "vision", cap, "terms", digest, now, 10_000_000, pageIdentity{Bundle: strings.Repeat("e", 64), Page: 2, Image: strings.Repeat("d", 64)}); err == nil {
 		t.Fatal("accepted approval for stale cap")
+	}
+	stale := cap
+	stale.ClaudeUSD = "9.28"
+	l.registry = testCapRegistry(cap)
+	staleCtx := withLedgerScope(context.Background(), l, stale, "")
+	if testErr := recordSend(staleCtx, "oauth", "", "", now, true); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if _, testErr := l.begin("vision", stale, "terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("e", 64), Page: 2, Image: strings.Repeat("d", 64)}); testErr == nil {
+		t.Fatal("matched approval against stale caller cap")
 	}
 	if opErr := l.Close(); opErr != nil {
 		t.Fatal(opErr)

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
-	"danny.vn/trachuan/internal/releaseverify"
 )
 
 type checkEvidence struct {
@@ -96,7 +95,7 @@ func persistCheckEvidence(l *ledger, attempt ledgerRecord, evidence checkEvidenc
 }
 func readCheckEvidence(work string, attempt ledgerRecord) (checkEvidence, string, error) {
 	path := filepath.Join(work, "ocr", "calls", attempt.ID+".json")
-	data, err := releaseverify.ReadPrivateFile(path, 16*1024*1024)
+	data, err := readOCRPrivateFile(path, 16*1024*1024)
 	if err != nil {
 		return checkEvidence{}, "", err
 	}

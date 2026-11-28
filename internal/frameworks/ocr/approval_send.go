@@ -39,29 +39,29 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 			b.gateErr = errors.New("OCR identity changed before send")
 			return
 		}
+		if checkErr := b.client.checkScope(b.ctx); checkErr != nil {
+			b.gateErr = checkErr
+			return
+		}
+		if checkErr := b.client.validTerms(); checkErr != nil {
+			b.gateErr = checkErr
+			return
+		}
+		if checkErr := b.client.recordBodyApproval(b.ctx); checkErr != nil {
+			b.gateErr = checkErr
+			return
+		}
+		if checkErr := b.client.validTerms(); checkErr != nil {
+			b.gateErr = checkErr
+			return
+		}
 		latest, err := b.client.checkLocal()
 		if err != nil {
 			b.gateErr = err
 			return
 		}
-		if err := b.client.checkScope(b.ctx); err != nil {
-			b.gateErr = err
-			return
-		}
 		if !b.expected.same(latest) {
 			b.gateErr = errors.New("OCR identity changed before body send")
-			return
-		}
-		if err := b.client.validTerms(); err != nil {
-			b.gateErr = err
-			return
-		}
-		if err := b.client.recordBodyApproval(b.ctx); err != nil {
-			b.gateErr = err
-			return
-		}
-		if err := b.client.validTerms(); err != nil {
-			b.gateErr = err
 		}
 	})
 	if b.gateErr != nil {

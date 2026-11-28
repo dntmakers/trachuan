@@ -61,17 +61,20 @@ func AbandonAttempt(work, id string) error {
 	if err != nil {
 		return err
 	}
-	return abandonForHome(home, work, id, time.Now())
+	return abandonForHomeWithClock(home, work, id, time.Now)
 }
 func abandonForHome(home, work, id string, now time.Time) error {
+	return abandonForHomeWithClock(home, work, id, func() time.Time { return now })
+}
+func abandonForHomeWithClock(home, work, id string, clock func() time.Time) error {
 	managed, err := managedForHome(home, false)
 	if err != nil {
 		return err
 	}
-	l, err := openLedgerAt(managed, work, now)
+	l, err := openLedgerWithClock(managed, work, clock)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = l.Close() }()
-	return l.abandon(id, now)
+	return l.abandon(id, clock())
 }

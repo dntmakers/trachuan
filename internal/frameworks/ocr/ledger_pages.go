@@ -32,7 +32,7 @@ func readPage(work, digest string, attempt ledgerRecord) (string, error) {
 		return "", errors.New("invalid OCR page digest")
 	}
 	path := filepath.Join(work, "ocr", "pages", digest+".json")
-	data, err := releaseverify.ReadPrivateFile(path, 50_000_000)
+	data, err := readOCRPrivateFile(path, 50_000_000)
 	if err != nil || hashLine(data) != digest {
 		return "", errors.New("invalid OCR page reading")
 	}
@@ -70,18 +70,21 @@ func savePage(l *ledger, attempt ledgerRecord, text string, now time.Time) error
 	return l.append(ledgerRecord{Kind: "page", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest})
 }
 func removePageTemporary(dir *os.File, name string) error {
+	if !strings.HasPrefix(name, ".ocr-state-") || !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) {
+		return nil
+	}
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return errors.New("invalid OCR temporary page")
+		return nil
 	}
 	file := os.NewFile(uintptr(fd), "OCR temporary page")
 	defer func() { _ = file.Close() }()
 	if err := releaseverify.ValidatePrivateFile(file); err != nil {
-		return err
+		return nil
 	}
 	var opened, entry unix.Stat_t
 	if unix.Fstat(fd, &opened) != nil || opened.Nlink != 1 || !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) || !strings.HasPrefix(name, ".ocr-state-") || unix.Fstatat(int(dir.Fd()), name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || opened.Dev != entry.Dev || opened.Ino != entry.Ino {
-		return errors.New("changed OCR temporary page")
+		return nil
 	}
 	if err := unix.Unlinkat(int(dir.Fd()), name, 0); err != nil {
 		return errors.New("cannot remove OCR temporary page")
@@ -93,80 +96,7 @@ func removePageTemporary(dir *os.File, name string) error {
 }
 
 func recoverPageFiles(l *ledger, clock func() time.Time) error {
-	path := filepath.Join(l.work, "ocr", "pages")
-	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return errors.New("cannot inspect OCR pages")
-	}
-	dir, err := releaseverify.OpenPrivateDirectory(path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	names, err := dir.Readdirnames(-1)
-	if err != nil || len(names) > 100_000 {
-		return errors.New("invalid OCR page directory")
-	}
-	attempts, err := l.attempts()
-	if err != nil {
-		return err
-	}
-	for _, name := range names {
-		if strings.HasPrefix(name, ".ocr-state-") {
-			if err := removePageTemporary(dir, name); err != nil {
-				return err
-			}
-			continue
-		}
-		if !strings.HasSuffix(name, ".json") || !validHex(strings.TrimSuffix(name, ".json"), 64) {
-			return errors.New("invalid OCR page filename")
-		}
-		digest := strings.TrimSuffix(name, ".json")
-		skip := false
-		for _, attempt := range attempts {
-			if attempt.pageEvidence == digest && (attempt.state == stateDamaged || attempt.superseded) {
-				skip = true
-				break
-			}
-		}
-		if skip {
-			continue
-		}
-		data, readErr := releaseverify.ReadPrivateFile(filepath.Join(path, name), 50_000_000)
-		if readErr != nil || hashLine(data) != digest {
-			return errors.New("invalid OCR page file")
-		}
-		var page pageReading
-		if json.Unmarshal(data, &page) != nil {
-			return errors.New("invalid OCR page file")
-		}
-		attempt, ok := attempts[page.Attempt]
-		if ok && (attempt.state == stateDamaged || attempt.superseded) {
-			continue
-		}
-		if !ok || attempt.record.Kind != "vision" || attempt.pageEvidence != digest {
-			return errors.New("OCR page has no debit")
-		}
-		if _, readErr = readPage(l.work, digest, attempt.record); readErr != nil {
-			return readErr
-		}
-		if attempt.finished {
-			if attempt.reading != digest {
-				return errors.New("conflicting OCR page reading")
-			}
-			continue
-		}
-		if err := syncDirectory(dir); err != nil {
-			return err
-		}
-		if err := l.append(ledgerRecord{Kind: "page", ID: page.Attempt, At: clock().UTC().Format(time.RFC3339Nano), Reading: digest}); err != nil {
-			return err
-		}
-		attempt.finished, attempt.reading, attempt.state = true, digest, stateSucceeded
-		attempts[page.Attempt] = attempt
-	}
-	return nil
+	return l.reconcilePublishedEvidence(clock())
 }
 
 func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images [][]byte, clock func() time.Time, provider func(context.Context, []byte) (string, error), retryFailed ...bool) ([]string, error) {
@@ -187,6 +117,10 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 	if err != nil {
 		return nil, err
 	}
+	limits, err := resolveDebitLimits(ctx, maxRequests, maxUSD)
+	if err != nil {
+		return nil, err
+	}
 	readings := make([]string, 0, len(images))
 	for i, original := range images {
 		if err := ctx.Err(); err != nil {
@@ -196,49 +130,24 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 			return nil, errors.New("invalid OCR page image")
 		}
 		image := bytes.Clone(original)
-		identity := pageIdentity{Bundle: bundle, Page: i + 1, Image: hashLine(image), MaxVision: maxRequests, RetryAllowed: allowRetry}
+		identity := pageIdentity{Bundle: bundle, Page: i + 1, Image: hashLine(image), MaxVision: limits.maxPages, RetryAllowed: allowRetry}
 		attempts, err := l.attempts()
 		if err != nil {
 			return nil, err
 		}
-		var found *ledgerAttempt
-		var latest attemptState
-		var damagedIDs []string
-		for _, record := range l.records {
-			if record.Kind != "vision" || record.Bundle != bundle || record.Page != identity.Page {
-				continue
-			}
-			attempt := attempts[record.ID]
-			if attempt.record.Image != identity.Image || attempt.record.Code != cap.Code || attempt.record.Version != cap.Version || attempt.record.PDF != cap.SourceSHA256 || attempt.record.TermsID != termsID || attempt.record.TermsDigest != termsDigest {
-				return nil, errors.New("OCR page identity mismatch")
-			}
-			latest = attempt.state
-			if attempt.state == stateDamaged && !attempt.superseded {
-				damagedIDs = append(damagedIDs, record.ID)
-			}
-			if attempt.state == stateSucceeded && !attempt.superseded {
-				if found != nil {
-					return nil, errors.New("duplicate OCR page reading")
-				}
-				copy := attempt
-				found = &copy
-			}
+		decision, err := inspectAdmission(l.records, attempts, "vision", cap, identity, termsID, termsDigest)
+		if err != nil {
+			return nil, err
 		}
-
-		if found != nil {
-			text, readErr := readPage(l.work, found.reading, found.record)
+		if decision.success != nil {
+			text, readErr := readPage(l.work, decision.success.reading, decision.success.record)
 			if readErr != nil {
 				return nil, readErr
 			}
 			readings = append(readings, text)
 			continue
 		}
-		if latest == stateInFlight || latest == stateUncertain {
-			return nil, errors.New("unresolved Vision attempt")
-		}
-		retryNeeded := latest == stateFailed || latest == stateAbandoned || latest == stateDamaged
-		retryKey := attemptRetryKey("vision", cap, identity)
-		if retryNeeded && (!allowRetry || l.retries[retryKey]) {
+		if decision.retry && (!allowRetry || l.retries[decision.token]) {
 			return nil, errors.New("vision retry requires explicit approval")
 		}
 		if provider == nil {
@@ -248,12 +157,12 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 		scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
 		scope.pageImage = identity.Image
 		scope.beginPaid = func(at time.Time) (string, error) {
-			for _, damagedID := range damagedIDs {
+			for _, damagedID := range decision.damaged {
 				if supersedeErr := l.supersede(damagedID, at); supersedeErr != nil {
 					return "", supersedeErr
 				}
 			}
-			id, beginErr := l.begin("vision", cap, termsID, termsDigest, at, maxUSD, identity)
+			id, beginErr := l.begin("vision", cap, termsID, termsDigest, at, limits.maxUSD, identity)
 			return id, beginErr
 		}
 		text, err := provider(scoped, image)

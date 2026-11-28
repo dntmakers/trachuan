@@ -26,6 +26,7 @@ func TestLedgerReplay_OAuthBeforeVisionDebit(t *testing.T) {
 }
 
 func TestCheckerLedger_PreparationFailureHasNoDebit(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +72,7 @@ func testBegin(l *ledger, kind string, cap registry.OCRCap, termsID, termsDigest
 	if len(identities) == 1 {
 		identities[0].RetryAllowed = true
 	}
+	l.registry = testCapRegistry(cap)
 	ctx := withLedgerScope(context.Background(), l, cap, "")
 	operation := "oauth"
 	if kind == "claude" {
@@ -155,9 +157,33 @@ func testRecordPreflight(ctx context.Context, termsID, termsDigest string, now t
 }
 
 func testPaidSend(ctx context.Context, operation, termsID, termsDigest string, now time.Time) error {
+	scope := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
+	if scope.ledger.registry == nil {
+		scope.ledger.registry = testCapRegistry(scope.cap)
+	}
 	if err := recordSend(ctx, operation, termsID, termsDigest, now, true); err != nil {
 		return err
 	}
 	client := &Client{requireAudit: true, now: func() time.Time { return now }}
 	return client.recordBodyApproval(ctx)
+}
+
+func TestLedgerReplay_RecoveryCannotContradictApproval(t *testing.T) {
+	run, other, at := strings.Repeat("a", 32), strings.Repeat("b", 32), "2026-12-01T00:00:00Z"
+	pdf, digest, key, input := strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64), strings.Repeat("f", 64)
+	preflight := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: pdf, TermsID: "terms", TermsDigest: digest, CheckKey: key, InputDigest: input, At: at}
+	approved := ledgerRecord{Kind: "body_approved", RunID: run, Parent: preflight.ID, TermsDigest: digest, At: at}
+	ok := ledgerRecord{Kind: "preflight_ok", RunID: run, Parent: preflight.ID, At: at}
+	cross := ledgerRecord{Kind: "not_sent", RunID: other, Parent: preflight.ID, At: at}
+	same := cross
+	same.RunID = run
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, approved, cross}); err == nil {
+		t.Fatal("cross-run recovery contradicted body approval")
+	}
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, approved, ok, same}); err == nil {
+		t.Fatal("closed a successful preflight")
+	}
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, cross}); err != nil {
+		t.Fatalf("rejected proven unsent recovery: %v", err)
+	}
 }
