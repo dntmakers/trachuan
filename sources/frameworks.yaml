@@ -1,3 +1,37 @@
+ocr_provider_terms:
+  google-vision-2026-11-28:
+    provider: google-vision
+    operations:
+      - {origin: 'https://vision.googleapis.com', method: POST, path: '/v1/images:annotate'}
+    account_profile: google-vision-trachuan
+    payload: Inline page JPEG images.
+    training_use: none
+    retention: Synchronous image data is processed in memory without disk persistence.
+    exceptions: Request metadata is temporarily logged for an unspecified period.
+    terms_urls:
+      - https://docs.cloud.google.com/vision/docs/data-usage
+      - https://docs.cloud.google.com/vision/docs/reference/rest/v1/images/annotate
+    read_on: '2026-11-28'
+    approved_on: '2026-11-28'
+    review_until: '2027-02-28'
+  claude-commercial-2026-11-28:
+    provider: claude
+    operations:
+      - {origin: 'https://api.anthropic.com', method: POST, path: /v1/messages}
+      - {origin: 'https://api.anthropic.com', method: POST, path: /v1/messages/count_tokens}
+    account_profile: claude-commercial-standard
+    payload: Page images, their Vision text and the fixed instruction.
+    training_use: none
+    retention: Inputs and outputs are deleted within 30 days under standard API retention.
+    exceptions: Flagged content may be kept for two years and classification scores for seven years; legal and feature terms may differ.
+    terms_urls:
+      - https://www.anthropic.com/legal/commercial-terms
+      - https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data
+      - https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+      - https://platform.claude.com/docs/en/build-with-claude/token-counting
+    read_on: '2026-11-28'
+    approved_on: '2026-11-28'
+    review_until: '2027-02-28'
 frameworks:
 - code: iso27001
   version: '2013'

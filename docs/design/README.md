@@ -60,6 +60,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [parser profiles](frameworks-parser-profiles.md)                                       | Layout rules for CSA CCM and the ISO editions                                                                    |
 | [parser profiles: table and Vietnamese editions](frameworks-parser-profiles-tables.md) | Layout rules for AICPA, COBIT, TCVN 11930 and PCI DSS                                                            |
 | [control frameworks: OCR](frameworks-ocr.md)                                           | Scan preparation, provider terms, frozen evidence, waivers and the TCVN 14423 profile                            |
+| [control frameworks: OCR provider terms](frameworks-ocr-terms.md)                      | The provider data-use and retention terms behind the OCR terms records                                           |
 | [account mail](account-mail.md)                                                        | Mail outbox: classes, sender, content                                                                            |
 | [web API](web-api.md)                                                                  | Google login flow, web sessions, CSRF, `/api/v1` routes, OpenAPI contract                                        |
 | [OAuth](oauth.md)                                                                      | MCP authorization server: clients, consent, codes, tokens, aboutme import gaps                                   |

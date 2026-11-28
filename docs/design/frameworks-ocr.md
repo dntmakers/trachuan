@@ -47,36 +47,20 @@ terms ID and digest in each durable attempt and bind that record into the
 completed evidence. A send cannot start after the approval window expires.
 [Go HTTP transport](https://pkg.go.dev/net/http#Transport).
 
-Public provider terms read 2026-11-28. These describe the services; the owner
-must verify the settings of the credentials selected for this purpose.
+A local profile file, `~/.config/trachuan/ocr-profiles.yaml` (mode `0600`,
+outside every worktree, under the release verifier's ancestor rules), maps each
+`account_profile` to the non-secret identity a send must match. Google: the
+`client_email` and `project_id` in the configured service account credentials
+file. Claude: the `anthropic-organization-id` and `anthropic-workspace-id`
+response headers of a preflight token count over the fixed instruction alone,
+before any page is sent. A missing profile, file, header or value refuses the
+send. The first records are `google-vision-trachuan` and
+`claude-commercial-standard`, read and approved 2026-11-28, with `review_until`
+2027-02-28.
+[Response headers](https://platform.claude.com/docs/en/api/overview).
 
-- **Google Cloud Vision**
-  `POST https://vision.googleapis.com/v1/images:annotate`. Google uses the
-  content only to provide Vision and does not train on it. Synchronous image
-  data is processed in memory without disk persistence. Google temporarily logs
-  request metadata, such as time and size, with no period stated in its FAQ. The
-  FAQ gives a few hours as a failsafe TTL for images in asynchronous operations;
-  this design uses synchronous requests with inline JPEGs and inline results.
-  [Data use](https://docs.cloud.google.com/vision/docs/data-usage) and
-  [endpoint](https://docs.cloud.google.com/vision/docs/reference/rest/v1/images/annotate).
-- **Claude API** direct commercial `POST https://api.anthropic.com/v1/messages`
-  and `/v1/messages/count_tokens`. The Commercial Terms prohibit training on
-  customer inputs and outputs. Under standard API retention, Anthropic deletes
-  inputs and outputs within 30 days of receipt or generation, subject to
-  different agreement or feature terms, Usage Policy enforcement and legal
-  requirements. Anthropic can keep flagged inputs and outputs up to two years
-  and trust and safety classification scores up to seven years. Under a
-  separately enabled Legacy Zero Data Retention agreement, eligible Messages and
-  Token Counting requests have no prompt or response storage at rest after the
-  response, subject to safety and legal exceptions. The fixed structured output
-  schema can be cached for up to 24 hours after last use and contains no source
-  content. Do not submit feedback with licensed material. Keep the request
-  inline, without caching, tools, batch, Files API or other stateful features.
-  [Commercial Terms § B](https://www.anthropic.com/legal/commercial-terms),
-  [commercial retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data),
-  [API retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention),
-  and
-  [token counting](https://platform.claude.com/docs/en/build-with-claude/token-counting).
+The provider terms as read are in
+[framework OCR provider terms](frameworks-ocr-terms.md).
 
 **Owner approval (2026-11-28).** The owner approved the Google and Claude
 profiles, their terms records and review dates, and the checker recipe below.

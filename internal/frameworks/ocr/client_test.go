@@ -1,0 +1,95 @@
+package ocr
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClient_DirectTransport(t *testing.T) {
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { proxied.Add(1); w.WriteHeader(http.StatusBadGateway) }))
+	defer proxy.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer server.Close()
+	t.Setenv("ANTHROPIC_API_KEY", "synthetic")
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	c, err := NewClient(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport, ok := c.http.Transport.(*http.Transport)
+	if !ok || transport.Proxy != nil {
+		t.Fatal("transport uses a proxy")
+	}
+	if c.http.CheckRedirect == nil || c.http.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
+		t.Fatal("redirects are not refused")
+	}
+	resp, err := c.http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent || proxied.Load() != 0 {
+		t.Fatal("request used proxy")
+	}
+}
+
+func TestClient_PreflightRefusesExpiredAndMismatchedIdentity(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Parse(strings.NewReader(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles := map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}
+	creds := []byte(`{"type":"service_account","client_email":"a@example.test","project_id":"p"}`)
+	count := 0
+	client := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) { return profiles, nil }, credentials: func() ([]byte, error) { return creds, nil }, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		count++
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), "scan sentinel") {
+			t.Fatal("preflight sent scan")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":1}`)), Request: r}, nil
+	})}, apiKey: "synthetic"}
+	if err := client.Preflight(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("got %d requests", count)
+	}
+	client.now = func() time.Time { return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) }
+	if err := client.Preflight(context.Background()); err == nil {
+		t.Fatal("accepted expired terms")
+	}
+	if count != 1 {
+		t.Fatal("sent after expiry")
+	}
+	client.now = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
+	profiles["claude-commercial-standard"] = Profile{OrganizationID: "other", WorkspaceID: "w"}
+	if err := client.Preflight(context.Background()); err == nil {
+		t.Fatal("accepted mismatched identity")
+	}
+	profiles["claude-commercial-standard"] = Profile{OrganizationID: "o", WorkspaceID: "w"}
+	delete(reg.OCRProviderTerms, googleTermsID)
+	if err := client.Preflight(context.Background()); err == nil || count != 2 {
+		t.Fatalf("missing terms: calls %d error %v", count, err)
+	}
+}

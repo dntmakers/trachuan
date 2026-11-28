@@ -4,12 +4,13 @@ package ocrvision
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
+
+	"danny.vn/trachuan/internal/ocrrequest"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/time/rate"
@@ -82,19 +83,6 @@ func (c *Client) Preflight(ctx context.Context) error {
 	return nil
 }
 
-type pageRequest struct {
-	Image struct {
-		Content string `json:"content"`
-	} `json:"image"`
-	Features     []feature `json:"features"`
-	ImageContext struct {
-		LanguageHints []string `json:"languageHints"`
-	} `json:"imageContext"`
-}
-type feature struct {
-	Type  string `json:"type"`
-	Model string `json:"model"`
-}
 type pageResponse struct {
 	FullTextAnnotation struct {
 		Text string `json:"text"`
@@ -144,12 +132,7 @@ func (c *Client) attempt(ctx context.Context, png []byte, b *budget) (string, er
 	if err != nil || token == nil || !token.Valid() {
 		return "", requestError{}
 	}
-	page := pageRequest{Features: []feature{{Type: "DOCUMENT_TEXT_DETECTION", Model: "builtin/latest"}}}
-	page.Image.Content = base64.StdEncoding.EncodeToString(png)
-	page.ImageContext.LanguageHints = []string{"vi"}
-	data, err := json.Marshal(struct {
-		Requests []pageRequest `json:"requests"`
-	}{[]pageRequest{page}})
+	data, err := ocrrequest.VisionBody(png)
 	if err != nil {
 		return "", requestError{}
 	}

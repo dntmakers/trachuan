@@ -1,0 +1,36 @@
+package registry
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestOCRTerms_RegistryRecords(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := Parse(strings.NewReader(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.OCRProviderTerms) != 2 {
+		t.Fatalf("got %d terms records, want 2", len(reg.OCRProviderTerms))
+	}
+	for _, tc := range []struct{ old, replacement string }{
+		{"training_use: none", "training_use: allowed"},
+		{"payload: Inline page JPEG images.", "payload: Different content."},
+		{"review_until: '2027-02-28'", "review_until: invalid"},
+		{"review_until: '2027-02-28'", "review_until: '2099-02-28'"},
+		{"account_profile: google-vision-trachuan", "account_profile: unknown"},
+	} {
+		changed := strings.Replace(string(data), tc.old, tc.replacement, 1)
+		if changed == string(data) {
+			t.Fatalf("missing fixture %q", tc.old)
+		}
+		if _, err := Parse(strings.NewReader(changed)); err == nil {
+			t.Errorf("accepted %s", tc.replacement)
+		}
+	}
+}

@@ -1,0 +1,74 @@
+package ocr
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestProfileFile_IgnoresHomeOverride(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	profileDir := filepath.Join(dir, ".config", "trachuan")
+	if makeErr := os.MkdirAll(profileDir, 0700); makeErr != nil {
+		t.Fatal(makeErr)
+	}
+	data := []byte("google-vision-trachuan:\n  client_email: fake@example.test\n  project_id: fake\nclaude-commercial-standard:\n  organization_id: fake\n  workspace_id: fake\n")
+	if writeErr := os.WriteFile(filepath.Join(profileDir, "ocr-profiles.yaml"), data, 0600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	t.Setenv("HOME", dir)
+	profiles, err := LoadProfiles()
+	if err == nil && profiles["google-vision-trachuan"].ClientEmail == "fake@example.test" {
+		t.Fatal("accepted HOME override")
+	}
+}
+
+func TestProfileFile_Read(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "profiles.yaml")
+	data := []byte("google-vision-trachuan:\n  client_email: service@example.test\n  project_id: project\nclaude-commercial-standard:\n  organization_id: org\n  workspace_id: workspace\n")
+	if writeErr := os.WriteFile(name, data, 0600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	profiles, err := readProfiles(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := profiles["google-vision-trachuan"].MatchGoogle([]byte(`{"type":"service_account","client_email":"service@example.test","project_id":"project"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(name, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProfiles(name); err == nil {
+		t.Fatal("accepted unsafe permissions")
+	}
+	if err := os.Chmod(name, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.yaml")
+	if err := os.Symlink(name, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProfiles(link); err == nil {
+		t.Fatal("accepted symlink")
+	}
+	for _, bad := range []string{
+		"google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
+		string(data) + "  unknown: value\n",
+		string(data) + "google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
+	} {
+		if err := os.WriteFile(name, []byte(bad), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readProfiles(name); err == nil {
+			t.Fatal("accepted invalid profile file")
+		}
+	}
+}

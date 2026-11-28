@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"fmt"
 
+	"danny.vn/trachuan/internal/ocrrequest"
+
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
 
@@ -32,9 +34,7 @@ func messageParams(r Request) anthropic.MessageNewParams {
 		}
 		content = finishContent(content, r.Text)
 	}
-	return anthropic.MessageNewParams{Model: anthropic.Model(r.Model), MaxTokens: maxOutputTokens,
-		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(content...)},
-		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(r.Effort), Format: anthropic.JSONOutputFormatParam{Schema: schema()}}}
+	return ocrrequest.ClaudeParams(r.Model, r.Effort, maxOutputTokens, content, schema())
 }
 
 func finishContent(content []anthropic.ContentBlockParamUnion, text []byte) []anthropic.ContentBlockParamUnion {
