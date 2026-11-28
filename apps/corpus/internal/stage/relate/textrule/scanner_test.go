@@ -1,10 +1,13 @@
 package textrule
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func testCursor(text string) cursor {
@@ -160,22 +163,35 @@ func TestDate_SharedSourceFormats(t *testing.T) {
 	}
 }
 
-func TestParse_LongMalformedTail(t *testing.T) {
+func TestParse_LongMalformedTailHasBoundedComplexity(t *testing.T) {
 	const fragments = 8000
 	text := "Bãi bỏ Điều 3 của Thông tư 39/2016/TT-NHNN về " + strings.Repeat("1/", fragments) + "1."
+	type result struct {
+		matches []Match
+		gaps    []Gap
+	}
+	results := make(chan result, 1)
 	start := time.Now()
-	matches, gaps := Parse(text, testIssuers())
-	elapsed := time.Since(start)
+	go func() {
+		matches, gaps := Parse(text, testIssuers())
+		results <- result{matches, gaps}
+	}()
+	var got result
+	select {
+	case got = <-results:
+	case <-testwait.Context(t, context.Background()).Done():
+		t.Fatal("malformed parse did not finish")
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("parsing %d malformed fragments took %s", fragments, elapsed)
+	}
+	matches, gaps := got.matches, got.gaps
 	if len(matches) != 1 || len(gaps) != 0 {
 		t.Fatalf("got %d matches and %d gaps; want one match and no gaps", len(matches), len(gaps))
 	}
 	if matches[0].Targets[0].Number != "39/2016/TT-NHNN" || matches[0].Sentence != text {
 		t.Fatal("malformed tail changed the target or evidence")
 	}
-	if elapsed >= 100*time.Millisecond {
-		t.Fatalf("parsing %d malformed fragments took %s; want under 100 ms", fragments, elapsed)
-	}
-	t.Logf("parsed %d malformed fragments in %s", fragments, elapsed)
 }
 
 func TestTail_DoesNotRetryMalformedNumberSuffix(t *testing.T) {

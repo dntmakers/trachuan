@@ -45,7 +45,11 @@ func TestPartialTreeMeasurement_Inventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	w := csv.NewWriter(file)
 	w.Comma = '\t'
 	if err = w.Write([]string{"document_key", "tree_chars", "transcription_chars", "decision", "lost_anchors"}); err != nil {

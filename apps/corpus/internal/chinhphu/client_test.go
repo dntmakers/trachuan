@@ -15,10 +15,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/lookup"
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -449,7 +451,7 @@ func TestClient_SearchWaitingCanBeCanceled(t *testing.T) {
 		if !errors.Is(e, context.Canceled) {
 			t.Error(e)
 		}
-	case <-time.After(50 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Error("canceled search waited for session")
 	}
 	close(release)
@@ -475,42 +477,48 @@ func (g *blockingGate) Clear(ctx context.Context, id int64, s, note string) erro
 }
 
 func TestClient_ChallengePausePrecedesNextAdmission(t *testing.T) {
-	g := &blockingGate{sourcegate.NewMemory(), make(chan struct{}), make(chan struct{})}
-	var n atomic.Int32
-	c, _ := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
-		if n.Add(1) > 1 {
-			w.WriteHeader(404)
-			return
+	synctest.Test(t, func(t *testing.T) {
+		g := &blockingGate{sourcegate.NewMemory(), make(chan struct{}), make(chan struct{})}
+		var n atomic.Int32
+		transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			status, body := http.StatusOK, "<html>captcha</html>"
+			if n.Add(1) > 1 {
+				status, body = http.StatusNotFound, ""
+			}
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})
+		c := New(WithBaseURLs("http://127.0.0.1:1234", "http://127.0.0.1:1234"), WithTransport(transport), WithGate(g), WithLimits(Limits{RequestsPerSecond: 100000, Burst: 2, InFlight: 1, Pages: 100, HTMLBytes: 5000000, FileBytes: 50000000, Redirects: 3}), WithBackoffs())
+		ctx := sourcegate.WithRunID(context.Background(), 9)
+		first := make(chan error, 1)
+		go func() { _, _, e := c.Detail(ctx, 1); first <- e }()
+		<-g.started
+		second := make(chan error, 1)
+		go func() { _, _, e := c.Detail(ctx, 2); second <- e }()
+		synctest.Wait()
+		var secondErr error
+		var early bool
+		select {
+		case secondErr = <-second:
+			early = true
+		default:
 		}
-		_, _ = io.WriteString(w, "<html>captcha</html>")
-	}, WithGate(g))
-	ctx := sourcegate.WithRunID(context.Background(), 9)
-	first := make(chan error, 1)
-	go func() { _, _, e := c.Detail(ctx, 1); first <- e }()
-	<-g.started
-	second := make(chan error, 1)
-	go func() { _, _, e := c.Detail(ctx, 2); second <- e }()
-	var early error
-	var wasEarly bool
-	select {
-	case early = <-second:
-		wasEarly = true
-		t.Error("second request passed pending pause")
-	case <-time.After(30 * time.Millisecond):
-	}
-	close(g.release)
-	if e := <-first; !errors.Is(e, sourcegate.ErrSourcePaused) {
-		t.Error(e)
-	}
-	if !wasEarly {
-		early = <-second
-	}
-	if !errors.Is(early, sourcegate.ErrSourcePaused) {
-		t.Error(early)
-	}
-	if n.Load() != 1 {
-		t.Fatalf("requests=%d", n.Load())
-	}
+		close(g.release)
+		if early {
+			t.Errorf("second request passed pending pause: %v", secondErr)
+		}
+		if e := <-first; !errors.Is(e, sourcegate.ErrSourcePaused) {
+			t.Error(e)
+		}
+		if !early {
+			secondErr = <-second
+		}
+		if !errors.Is(secondErr, sourcegate.ErrSourcePaused) {
+			t.Error(secondErr)
+		}
+		if n.Load() != 1 {
+			t.Fatalf("requests=%d", n.Load())
+		}
+	})
 }
 
 func TestClient_RetryAfter503Uses5xxCause(t *testing.T) {

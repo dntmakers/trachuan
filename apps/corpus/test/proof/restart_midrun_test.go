@@ -5,7 +5,7 @@ package proof
 import "testing"
 
 func TestProof_RestartMidRun(t *testing.T) {
-	t.Parallel()
+	proofBudget(t, true)
 	baseline := uninterrupted(t)
 	h := newHarness(t)
 	h.gateway.blockAfterFirst = make(chan struct{})

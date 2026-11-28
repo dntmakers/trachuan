@@ -19,6 +19,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
 	"danny.vn/trachuan/apps/corpus/internal/testtemporal"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5/pgxpool"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/testsuite"
@@ -71,7 +72,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, ctx: context.Background(), root: t.TempDir(), rel: testpg.Release(t)}
+	h := &harness{t: t, ctx: testwait.Context(t, context.Background()), root: t.TempDir(), rel: testpg.Release(t)}
 	builder := testpg.NewBuilder(t)
 	h.extra = []string{"CORPUS_BUILDER_DATABASE_URL=" + builder.URL, "CORPUS_BUILDER_TEMPLATE=" + builder.Template, "CORPUS_DATABASE_DISK_PATH=" + h.root, "CORPUS_DISK_START_GIB=1", "CORPUS_DISK_MIN_GIB=1"}
 	h.artifacts = filepath.Join(h.root, "artifacts")
@@ -188,8 +189,9 @@ func (h *harness) stopWorker() {
 
 func (h *harness) waitState(state string) {
 	h.t.Helper()
-	deadline := time.Now().Add(3 * time.Minute)
-	for time.Now().Before(deadline) {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
 		if err := h.ctx.Err(); err != nil {
 			h.t.Fatal(err)
 		}
@@ -202,15 +204,19 @@ func (h *harness) waitState(state string) {
 		if err == nil && got == "failed" {
 			h.t.Fatalf("run entered failed state: %s", message)
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-h.ctx.Done():
+			h.t.Fatalf("timed out waiting for state %s: %v", state, h.ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	h.t.Fatalf("timed out waiting for state %s", state)
 }
 
 func (h *harness) waitFetchProgress() {
 	h.t.Helper()
-	deadline := time.Now().Add(3 * time.Minute)
-	for time.Now().Before(deadline) {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
 		var count int
 		if err := h.db.QueryRow(h.ctx, "SELECT count(*) FROM run_item WHERE stage='fetch' AND state='done'").Scan(&count); err != nil {
 			h.t.Fatal(err)
@@ -218,9 +224,12 @@ func (h *harness) waitFetchProgress() {
 		if count > 0 && count < 12 {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-h.ctx.Done():
+			h.t.Fatalf("timed out waiting for fetch progress: %v", h.ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	h.t.Fatal("timed out waiting for fetch progress")
 }
 
 func uninterrupted(t *testing.T) counts {
@@ -245,8 +254,8 @@ func proveCrash(t *testing.T, point string) {
 			t.Fatalf("fault worker exited: %v", err)
 		}
 		h.worker = nil
-	case <-time.After(3 * time.Minute):
-		t.Fatal("fault worker did not exit")
+	case <-h.ctx.Done():
+		t.Fatalf("fault worker did not exit: %v", h.ctx.Err())
 	}
 	var committed int
 	if err := h.db.QueryRow(h.ctx, "SELECT count(*) FROM run_item WHERE stage='fetch' AND state='done'").Scan(&committed); err != nil {
@@ -267,8 +276,9 @@ func proveCrash(t *testing.T, point string) {
 
 func (h *harness) waitFetchProgressAfterRetry() {
 	h.t.Helper()
-	deadline := time.Now().Add(3 * time.Minute)
-	for time.Now().Before(deadline) {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
 		var count int
 		if err := h.db.QueryRow(h.ctx, "SELECT count(*) FROM run_item WHERE stage='fetch' AND state='done'").Scan(&count); err != nil {
 			h.t.Fatal(err)
@@ -276,7 +286,10 @@ func (h *harness) waitFetchProgressAfterRetry() {
 		if count > 8 {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-h.ctx.Done():
+			h.t.Fatalf("timed out waiting for retry: %v", h.ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	h.t.Fatal("timed out waiting for retry")
 }

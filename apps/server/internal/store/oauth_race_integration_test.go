@@ -148,15 +148,15 @@ func TestStore_IssueRacesGrantCleanup(t *testing.T) {
 	period := pgtype.Interval{Microseconds: int64(24 * time.Hour / time.Microsecond), Valid: true}
 	result := make(chan oauthRaceResult, 1)
 	go func() {
-		n, err := store.New(other).DeleteRetiredOAuthGrants(ctx, store.DeleteRetiredOAuthGrantsParams{AsOf: now, Retention: period, BatchLimit: 1})
-		result <- oauthRaceResult{marker: n != 0, err: err}
+		n, callErr := store.New(other).DeleteRetiredOAuthGrants(ctx, store.DeleteRetiredOAuthGrantsParams{AsOf: now, Retention: period, BatchLimit: 1})
+		result <- oauthRaceResult{marker: n != 0, err: callErr}
 	}()
 	r := <-result
 	if r.err != nil || r.marker {
 		t.Fatalf("cleanup while issuing: %+v", r)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
+	if callErr := tx.Commit(ctx); callErr != nil {
+		t.Fatal(callErr)
 	}
 	n, err := q.DeleteRetiredOAuthGrants(ctx, store.DeleteRetiredOAuthGrantsParams{AsOf: now, Retention: period, BatchLimit: 1})
 	if err != nil || n != 0 {

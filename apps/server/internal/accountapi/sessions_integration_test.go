@@ -35,8 +35,8 @@ func TestSessions_ListOnlyLive(t *testing.T) {
 	}
 	m := &websession.Manager{Store: q, PublicURL: "https://example.invalid"}
 	w := httptest.NewRecorder()
-	if err := m.CreateSession(ctx, w, httptest.NewRequest("GET", "https://example.invalid/", nil), a.ID); err != nil {
-		t.Fatal(err)
+	if callErr := m.CreateSession(ctx, w, httptest.NewRequest("GET", "https://example.invalid/", nil), a.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
 	raw := w.Result().Cookies()[0].Value
 	current, err := q.GetSession(ctx, hash(raw))

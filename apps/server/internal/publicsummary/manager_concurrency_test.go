@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func receivePromptly[T any](t *testing.T, result <-chan T, message string) (T, bool) {
@@ -16,7 +18,7 @@ func receivePromptly[T any](t *testing.T, result <-chan T, message string) (T, b
 	select {
 	case value := <-result:
 		return value, true
-	case <-time.After(100 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Error(message)
 		var zero T
 		return zero, false
@@ -137,12 +139,14 @@ func TestSummary_CancelledMetadataWaitersReleaseAdmission(t *testing.T) {
 		}()
 	}
 	<-entered
-	deadline := time.Now().Add(100 * time.Millisecond)
-	for len(h.gate.shared) != 8 && time.Now().Before(deadline) {
-		runtime.Gosched()
-	}
-	if len(h.gate.shared) != 8 {
-		t.Error("requests did not enter admission")
+	guard := testwait.Context(t, context.Background())
+	for len(h.gate.shared) != 8 {
+		select {
+		case <-guard.Done():
+			t.Fatal("requests did not enter admission")
+		default:
+			runtime.Gosched()
+		}
 	}
 	cancel()
 	drained := make(chan struct{})

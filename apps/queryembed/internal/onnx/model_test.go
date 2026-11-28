@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	ort "github.com/microsoft/onnxruntime/go/onnxruntime"
 )
 
@@ -115,12 +117,10 @@ func TestModel_CancelledContextTerminatesRun(t *testing.T) {
 	go func() { _, runErr := m.Embed(ctx, []int64{1, 2}); result <- runErr }()
 	select {
 	case <-observed.started:
-	case <-time.After(200 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("native run did not start")
 	}
-	// The hook fires immediately before the binding call. Let the billion-step
-	// Loop enter native execution, and prove it has not completed on its own.
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond) //nolint:forbidigo // controlled test delay
 	select {
 	case err := <-result:
 		t.Fatalf("long graph completed before cancellation: %v", err)
@@ -137,7 +137,7 @@ func TestModel_CancelledContextTerminatesRun(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Embed error = %v", err)
 		}
-	case <-time.After(500 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("native run did not terminate")
 	}
 	select {
@@ -146,9 +146,7 @@ func TestModel_CancelledContextTerminatesRun(t *testing.T) {
 		t.Fatal("Embed returned before the native call")
 	}
 	m.session = observed.session
-	// Each call owns its terminate flag; cancellation must not poison a later run.
-	reuse, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer stop()
+	reuse := testwait.Context(t, context.Background())
 	if _, err := m.Embed(reuse, []int64{0}); err != nil {
 		t.Fatal(err)
 	}

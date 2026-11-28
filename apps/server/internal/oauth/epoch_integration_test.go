@@ -10,7 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/server/internal/accountflow"
 	"danny.vn/trachuan/apps/server/internal/seal"
@@ -81,7 +82,7 @@ func TestOAuth_ResetRacesIssuers(t *testing.T) {
 			go func() { result <- issue(db) }()
 			select {
 			case <-db.lock:
-			case <-time.After(2 * time.Second):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("issuer did not lock account")
 			}
 			if err := bump.Commit(t.Context()); err != nil {

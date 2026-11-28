@@ -2,9 +2,28 @@ version: "2"
 linters:
   enable:
     - errcheck
+    - forbidigo
     - govet
     - misspell
+    - nolintlint
   settings:
+    forbidigo:
+      analyze-types: true
+      exclude-godoc-examples: false
+      forbid:
+        - pattern: '^context\.(WithTimeout|WithTimeoutCause|WithDeadline|WithDeadlineCause)$'
+          pkg: '^context$'
+        - pattern: '^Timeout$'
+          pkg: '^net/http$'
+        - pattern: '^.*\.Timeout$'
+          pkg: '^net/http$'
+        - pattern: '^time\.(After|AfterFunc|NewTimer|Sleep)$'
+          pkg: '^time$'
+        - pattern: '^(assert|require)\.(Eventually|EventuallyWithT|Never)$'
+          pkg: '^github\.com/stretchr/testify/(assert|require)$'
+    nolintlint:
+      require-explanation: true
+      require-specific: true
     govet:
       enable:
         - shadow
@@ -14,3 +33,8 @@ linters:
       ignore-rules:
         - cancelling
         - cancelled
+  exclusions:
+    rules:
+      - path-except: '_test\.go$'
+        linters:
+          - forbidigo

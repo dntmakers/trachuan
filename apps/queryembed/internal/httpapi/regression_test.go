@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/apps/queryembed/internal/admission"
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestPost_NULText400(t *testing.T) {
@@ -45,7 +47,7 @@ func TestPost_CancelledDuringTokenization(t *testing.T) {
 	s.SetReady(true)
 	done := make(chan int, 1)
 	go func() { done <- post(s, "/v1/embed", body(r, "x")).Code }()
-	deadline := time.After(80 * time.Millisecond)
+	deadline := testwait.Context(t, context.Background()).Done()
 	select {
 	case <-b.started:
 	case <-deadline:
@@ -78,25 +80,39 @@ func TestPost_CancelledDuringTokenization(t *testing.T) {
 	}
 }
 
-func realPost(t *testing.T, bodyPrefix string, contentLength int, ready bool) (*http.Response, *bufio.Reader) {
+func realPost(t *testing.T, bodyPrefix string, contentLength int, ready, shortDeadline bool) (*http.Response, *bufio.Reader) {
 	t.Helper()
 	s, _, _, _ := setup(t)
 	s.SetReady(ready)
 	returned := make(chan struct{})
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Millisecond)
-		defer cancel()
-		s.Handler().ServeHTTP(w, r.WithContext(ctx))
+		if len(bodyPrefix) > 0 {
+			prefix := make([]byte, len(bodyPrefix))
+			if _, err := io.ReadFull(r.Body, prefix); err != nil {
+				t.Errorf("read supplied body: %v", err)
+				close(returned)
+				return
+			}
+			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(prefix), r.Body))
+		}
+		if shortDeadline {
+			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Millisecond) //nolint:forbidigo // deadline behavior under test
+			defer cancel()
+			r = r.WithContext(ctx)
+		}
+		s.Handler().ServeHTTP(w, r)
 		close(returned)
 	}))
 	server.Start()
 	t.Cleanup(func() { go server.Close() })
-	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	guard := testwait.Context(t, context.Background())
+	conn, err := (&net.Dialer{}).DialContext(guard, "tcp", server.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if err = conn.SetDeadline(time.Now().Add(90 * time.Millisecond)); err != nil {
+	deadline, _ := guard.Deadline()
+	if err = conn.SetDeadline(deadline); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = fmt.Fprintf(conn, "POST /v1/embed HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", contentLength, bodyPrefix); err != nil {
@@ -109,14 +125,14 @@ func realPost(t *testing.T, bodyPrefix string, contentLength int, ready bool) (*
 	}
 	select {
 	case <-returned:
-	case <-time.After(50 * time.Millisecond):
+	case <-guard.Done():
 		t.Fatal("handler did not return")
 	}
 	return resp, reader
 }
 
 func TestPost_RealBodyDeadline504(t *testing.T) {
-	resp, _ := realPost(t, "", 10, true)
+	resp, _ := realPost(t, "", 10, true, true)
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != 504 || !strings.Contains(string(b), `"code":"deadline_exceeded"`) {
@@ -125,7 +141,7 @@ func TestPost_RealBodyDeadline504(t *testing.T) {
 }
 
 func TestPost_OversizeStalledBodyCloses(t *testing.T) {
-	resp, reader := realPost(t, strings.Repeat("x", 65537), 131072, true)
+	resp, reader := realPost(t, strings.Repeat("x", 65537), 131072, true, false)
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 413 {
 		t.Fatalf("status = %d", resp.StatusCode)
@@ -139,7 +155,7 @@ func TestPost_OversizeStalledBodyCloses(t *testing.T) {
 }
 
 func TestPost_NotReadyStalledBodyCloses(t *testing.T) {
-	resp, reader := realPost(t, "", 131072, false)
+	resp, reader := realPost(t, "", 131072, false, false)
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 503 {
 		t.Fatalf("status = %d", resp.StatusCode)

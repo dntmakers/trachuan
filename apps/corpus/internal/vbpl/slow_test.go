@@ -15,7 +15,7 @@ import (
 
 func TestClient_SlowRequestLog(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // controlled test delay
 		_, _ = w.Write([]byte(`{"success":true,"data":{}}`))
 	}))
 	defer server.Close()

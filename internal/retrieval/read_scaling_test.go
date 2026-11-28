@@ -11,17 +11,19 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"github.com/jackc/pgx/v5"
 )
 
-func TestReadRange_ManyNodes(t *testing.T) {
+func TestReadRange_ManyNodesHasBoundedComplexity(t *testing.T) {
 	const count = 50_000
 	nodes := make([]Provision, count)
 	for i := range nodes {
 		nodes[i] = Provision{ID: int64(i + 1), Identity: Identity{DocumentKey: "vn:1", Anchor: "a"}, Kind: "dieu", Label: "Điều", Text: "Text"}
 	}
 	start := time.Now()
-	seq, err := readRangeContext(t.Context(), readSequence{}, nodes, 0, len(nodes)-1)
+	seq, err := readRangeContext(testwait.Context(t, t.Context()), readSequence{}, nodes, 0, len(nodes)-1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +117,7 @@ func TestReadTree_MatchesExistingRendering(t *testing.T) {
 	}
 }
 
-func TestReadRange_ManySiblingsAndLongParent(t *testing.T) {
+func TestReadRange_ManySiblingsAndLongParentHasBoundedComplexity(t *testing.T) {
 	const count = 20_000
 	parent := int64(1)
 	nodes := make([]Provision, count+1)
@@ -124,7 +126,7 @@ func TestReadRange_ManySiblingsAndLongParent(t *testing.T) {
 		nodes[i] = Provision{ID: int64(i + 1), ParentID: &parent, Kind: "khoan", NodeID: fmt.Sprintf("n%05d", i), Ordinal: count - i, Text: fmt.Sprintf("%05d", i)}
 	}
 	start := time.Now()
-	seq, err := readRangeContext(t.Context(), readSequence{}, nodes, 0, count)
+	seq, err := readRangeContext(testwait.Context(t, t.Context()), readSequence{}, nodes, 0, count)
 	if err != nil {
 		t.Fatal(err)
 	}

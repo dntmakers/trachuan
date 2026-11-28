@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,34 +39,37 @@ func (g *failingPauseGate) Pause(ctx context.Context, id int64, source, reason, 
 }
 
 func TestPause_WaitersRespectOwnDeadline(t *testing.T) {
-	g := &failingPauseGate{Memory: sourcegate.NewMemory(), called: make(chan struct{}, 10), allow: make(chan struct{})}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
-	defer server.Close()
-	c := NewWithBase(server.URL, "test", WithLimits(float64(rate.Inf), 2), WithBackoffs(time.Millisecond), WithGate(g))
-	parent, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
-	defer cancel()
-	parent = sourcegate.WithActivity(sourcegate.WithRunID(parent, 1))
-	if _, _, err := c.Detail(parent, "1"); !errors.Is(err, sourcegate.ErrSourcePaused) {
-		t.Fatalf("initial error = %v", err)
-	}
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			ctx, stop := context.WithTimeout(parent, 5*time.Millisecond)
-			defer stop()
-			results <- c.awaitPause(ctx, 1)
-		}()
-	}
-	for range 2 {
-		select {
-		case err := <-results:
-			if !errors.Is(err, sourcegate.ErrSourcePaused) || errors.Is(err, context.DeadlineExceeded) {
-				t.Errorf("error = %v", err)
-			}
-		case <-time.After(25 * time.Millisecond):
-			t.Fatal("waiter exceeded its deadline")
+	synctest.Test(t, func(t *testing.T) {
+		g := &failingPauseGate{Memory: sourcegate.NewMemory(), called: make(chan struct{}, 10), allow: make(chan struct{})}
+		var requests atomic.Int32
+		c := NewWithBase("http://127.0.0.1", "test", WithTransport(forbiddenTransport(&requests)), WithLimits(float64(rate.Inf), 2), WithBackoffs(time.Millisecond), WithGate(g))
+		parent, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond) //nolint:forbidigo // deadline behavior under test
+		defer cancel()
+		parent = sourcegate.WithActivity(sourcegate.WithRunID(parent, 1))
+		if _, _, err := c.Detail(parent, "1"); !errors.Is(err, sourcegate.ErrSourcePaused) {
+			t.Fatalf("initial error = %v", err)
 		}
-	}
+		type waiterResult struct {
+			err     error
+			elapsed time.Duration
+		}
+		results := make(chan waiterResult, 2)
+		for range 2 {
+			go func() {
+				started := time.Now()
+				ctx, stop := context.WithTimeout(parent, 5*time.Millisecond) //nolint:forbidigo // deadline behavior under test
+				defer stop()
+				err := c.awaitPause(ctx, 1)
+				results <- waiterResult{err: err, elapsed: time.Since(started)}
+			}()
+		}
+		for range 2 {
+			result := <-results
+			if !errors.Is(result.err, sourcegate.ErrSourcePaused) || errors.Is(result.err, context.DeadlineExceeded) || result.elapsed != 5*time.Millisecond {
+				t.Errorf("error = %v, elapsed = %v", result.err, result.elapsed)
+			}
+		}
+	})
 }
 
 func forbiddenTransport(requests *atomic.Int32) http.RoundTripper {
@@ -91,7 +93,7 @@ func TestPause_RequestDeadlineIncludesSlotWait(t *testing.T) {
 		}
 		<-g.called
 		c.slots <- struct{}{}
-		go func() { timer := time.NewTimer(20 * time.Millisecond); defer timer.Stop(); <-timer.C; <-c.slots }()
+		go func() { timer := time.NewTimer(20 * time.Millisecond); defer timer.Stop(); <-timer.C; <-c.slots }() //nolint:forbidigo // synthetic timer behavior under test
 		started := time.Now()
 		_, _, err := c.Detail(ctx, "2")
 		if !errors.Is(err, sourcegate.ErrSourcePaused) || time.Since(started) != 30*time.Millisecond {
@@ -128,7 +130,7 @@ func TestPause_OwnerRetriesAndStops(t *testing.T) {
 				}
 				if succeed {
 					close(g.allow)
-					timer := time.NewTimer(5 * time.Millisecond)
+					timer := time.NewTimer(5 * time.Millisecond) //nolint:forbidigo // synthetic timer behavior under test
 					defer timer.Stop()
 					select {
 					case <-g.called:
@@ -146,7 +148,7 @@ func TestPause_OwnerRetriesAndStops(t *testing.T) {
 					before := g.writes.Load()
 					cancel()
 					synctest.Wait()
-					timer := time.NewTimer(10 * time.Millisecond)
+					timer := time.NewTimer(10 * time.Millisecond) //nolint:forbidigo // synthetic timer behavior under test
 					<-timer.C
 					synctest.Wait()
 					if g.writes.Load() != before {

@@ -113,7 +113,7 @@ func TestCandidateCache_OnlyServingSearchStores(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, _ = e.Search(canceled, req)
-	expired, stop := context.WithDeadline(ctx, time.Time{})
+	expired, stop := context.WithDeadline(ctx, time.Time{}) //nolint:forbidigo // deadline behavior under test
 	defer stop()
 	_, _ = e.Search(expired, req)
 	if cache.gets != 0 || cache.puts != 0 {

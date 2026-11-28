@@ -77,7 +77,7 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	require.NoError(t, err)
 	for i, v := range []struct{ code, version, access string }{{"fw-alpha", "1", "licensed"}, {"fw-alpha", "2", "licensed"}, {"fw-beta", "1", "free"}, {"fw-gamma", "1", "licensed"}} {
 		id := i + 1
-		_, err = conn.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES($1,$2,$3,'en',$4,'invented','2099-01-01',$5)`, id, v.code, v.version, v.access, id)
+		_, err = conn.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES($1,$2,$3,'en',$4,'invented','2099-01-01',$5)`, id, v.code, v.version, v.access, id) //nolint:misspell // Database column name.
 		require.NoError(t, err)
 		_, err = conn.Exec(ctx, `INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES($1,$1,1,'A','A','control','Our title','active')`, id)
 		require.NoError(t, err)
@@ -91,7 +91,7 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 		require.NoError(t, err)
 		_, err = conn.Exec(ctx, `INSERT INTO public_posting(version_id,chunk_id,token,tf) VALUES($1,$1,'public',1)`, id)
 		require.NoError(t, err)
-		_, err = conn.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) VALUES($1,$1,'invented','catalog',$2,1,'invented','structured',true)`, id, hash)
+		_, err = conn.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) VALUES($1,$1,'invented','catalog',$2,1,'invented','structured',true)`, id, hash) //nolint:misspell // Database column name.
 		require.NoError(t, err)
 		req.Controls = append(req.Controls, Control{Code: v.code, Version: v.version, Citation: "A"})
 	}

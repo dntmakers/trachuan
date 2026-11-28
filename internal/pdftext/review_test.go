@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -231,7 +232,7 @@ func TestWatchProcess_StaysPending(t *testing.T) {
 		p.observed = true
 		_, _, _ = p.kill(context.Background(), ErrFile)
 		t.Fatalf("premature process event: %v", result.err)
-	case <-time.After(30 * time.Millisecond):
+	case <-time.After(30 * time.Millisecond): //nolint:forbidigo // negative window can only miss a defect
 	}
 	_, _, _ = p.kill(context.Background(), ErrFile)
 }
@@ -395,20 +396,51 @@ func TestVersionCheck_UsesSharedLimiter(t *testing.T) {
 	}
 }
 
+type postLimiterContext struct {
+	context.Context
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c postLimiterContext) Deadline() (time.Time, bool) {
+	close(c.entered)
+	<-c.release
+	return c.Context.Deadline()
+}
+
 func TestExtractor_SharedLimiter(t *testing.T) {
-	limit := NewLimiter()
-	first := &Extractor{path: "/bin/bash", runtime: testRuntime(), limiter: limit}
-	second := &Extractor{path: "/bin/bash", runtime: testRuntime(), limiter: limit}
-	limit.slots <- struct{}{}
-	limit.slots <- struct{}{}
-	for _, e := range []*Extractor{first, second} {
-		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-		_, err := e.run(ctx, []string{"-c", "exit 0"}, nil, time.Second, 100, 100)
-		cancel()
-		if !errors.Is(err, ErrFile) {
-			t.Fatalf("limit not shared: %v", err)
+	synctest.Test(t, func(t *testing.T) {
+		limit := NewLimiter()
+		first := &Extractor{path: "/bin/bash", limiter: limit}
+		second := &Extractor{path: "/bin/bash", limiter: limit}
+		limit.slots <- struct{}{}
+		limit.slots <- struct{}{}
+		for _, e := range []*Extractor{first, second} {
+			ctx, cancel := context.WithCancel(context.Background())
+			probe := postLimiterContext{Context: ctx, entered: make(chan struct{}), release: make(chan struct{})}
+			done := make(chan error, 1)
+			go func() { _, err := e.run(probe, []string{"-c", "exit 0"}, nil, time.Second, 100, 100); done <- err }()
+			synctest.Wait()
+			select {
+			case <-probe.entered:
+				cancel()
+				close(probe.release)
+				if err := <-done; err != nil {
+					t.Logf("extractor returned: %v", err)
+				}
+				t.Fatal("extractor bypassed shared limiter")
+			default:
+			}
+			<-limit.slots
+			<-probe.entered
+			cancel()
+			close(probe.release)
+			if err := <-done; !errors.Is(err, ErrFile) {
+				t.Fatalf("canceled extraction: %v", err)
+			}
+			limit.slots <- struct{}{}
 		}
-	}
+	})
 }
 
 func TestSandbox_DeniesRuntimeNeighbors(t *testing.T) {

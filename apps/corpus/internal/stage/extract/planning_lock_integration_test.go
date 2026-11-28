@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/ocrstore"
@@ -81,7 +82,7 @@ func TestExtract_PlanStageFinishesWithOCRSelection(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			planCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			planCtx, cancel := context.WithCancel(testwait.Context(t, ctx))
 			defer cancel()
 			_, err = stage.PlanStage(planCtx, stage.Env{DB: db, Artifacts: artifacts}, extractor, stage.StageInput{RunID: runID, Stage: "extract"}, snapshot.Recipes)
 			if err != nil {

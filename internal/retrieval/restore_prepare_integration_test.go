@@ -66,9 +66,9 @@ func TestPrepareRestoration(t *testing.T) {
 		t.Fatalf("unexpected document number lookup: %v", err)
 	}
 	for _, req := range []Request{{Query: "ngan hang", Documents: []string{"vn:3"}}, {Query: "ngan hang", InForceOnly: new(bool)}} {
-		other, err := e.Prepare(ctx, req)
-		if err != nil || other.EffectiveQuery != p.EffectiveQuery {
-			t.Fatalf("filter: %+v %v", other, err)
+		other, callErr := e.Prepare(ctx, req)
+		if callErr != nil || other.EffectiveQuery != p.EffectiveQuery {
+			t.Fatalf("filter: %+v %v", other, callErr)
 		}
 	}
 	e.release.RetrievalRecipe = Recipe3()
@@ -82,15 +82,15 @@ func TestPrepareRestoration(t *testing.T) {
 		var c context.Context
 		var cancel context.CancelFunc
 		if expired {
-			c, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
+			c, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second)) //nolint:forbidigo // deadline behavior under test
 		} else {
 			c, cancel = context.WithCancel(ctx)
 			cancel()
 		}
-		_, err := e.Prepare(c, Request{Query: "ngan hang"})
+		_, callErr := e.Prepare(c, Request{Query: "ngan hang"})
 		cancel()
-		if !errors.Is(err, ErrUnavailable) || f.calls != before {
-			t.Fatalf("deadline: %v, calls %d", err, f.calls-before)
+		if !errors.Is(callErr, ErrUnavailable) || f.calls != before {
+			t.Fatalf("deadline: %v, calls %d", callErr, f.calls-before)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())

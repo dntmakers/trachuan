@@ -37,6 +37,10 @@ type procFlags []string
 func (p *procFlags) String() string     { return strings.Join(*p, ",") }
 func (p *procFlags) Set(v string) error { *p = append(*p, v); return nil }
 func Sample(ctx context.Context, args []string) error {
+	return sampleWithTicks(ctx, args, nil)
+}
+
+func sampleWithTicks(ctx context.Context, args []string, ticks <-chan time.Time) error {
 	fs := flag.NewFlagSet("sample", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var pg, out, cgroupRoot, services string
@@ -88,8 +92,11 @@ func Sample(ctx context.Context, args []string) error {
 	encoder := json.NewEncoder(f)
 	history := newTracker()
 	var oldTotal, oldIdle uint64
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
+	if ticks == nil {
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		ticks = tick.C
+	}
 	for {
 		var s sample
 		s.Time = time.Now().UTC()
@@ -136,7 +143,7 @@ func Sample(ctx context.Context, args []string) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-tick.C:
+		case <-ticks:
 		}
 	}
 }

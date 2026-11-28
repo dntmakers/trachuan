@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
@@ -99,7 +100,7 @@ func TestStart_ClassificationChoiceDoesNotWaitOnSingleKeyLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conn.Exec(ctx, `SELECT pg_advisory_unlock(hashtext($1))`, key) }()
-	startCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	startCtx, cancel := context.WithCancel(testwait.Context(t, ctx))
 	defer cancel()
 	err = Start(startCtx, d, "vn", d.TaskQueue, "", "")
 	if err == nil || !strings.Contains(err.Error(), "--no-classification-set") {

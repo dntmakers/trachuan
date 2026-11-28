@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -31,7 +33,7 @@ func (w readyWriter) Write(p []byte) (int, error) {
 
 func TestRenderer_CancellationKillsDescendantsAndRemovesScratch(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "fake-renderer")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\n/bin/sleep 30 &\nprintf '%s' \"$!\" > \"$HOME/child.pid\"\nprintf ready\nwait\n"), 0700); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n/bin/sleep 600 &\nprintf '%s' \"$!\" > \"$HOME/child.pid\"\nprintf ready\nwait\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -45,11 +47,16 @@ func TestRenderer_CancellationKillsDescendantsAndRemovesScratch(t *testing.T) {
 		return tools.command(ctx, dir, "ignored", nil, readyWriter{ready, cancel, dir})
 	}}
 	go func() { _, err := renderer.Render(ctx, smallPDF(), maxRequestBytes); done <- err }()
-	dir := <-scratch
+	var dir string
+	select {
+	case dir = <-scratch:
+	case <-testwait.Context(t, context.Background()).Done():
+		t.Fatal("renderer did not create scratch")
+	}
 	var pid int
 	select {
 	case pid = <-ready:
-	case <-time.After(time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("fake renderer did not start")
 	}
 	if pid <= 0 {
@@ -62,17 +69,24 @@ func TestRenderer_CancellationKillsDescendantsAndRemovesScratch(t *testing.T) {
 		if err == nil {
 			t.Fatal("canceled render accepted")
 		}
-	case <-time.After(10 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		_ = unix.Kill(pid, unix.SIGKILL)
-		err = <-done
-		t.Fatalf("renderer blocked on a descendant holding the pipes: %v", err)
+		select {
+		case err = <-done:
+			t.Fatalf("renderer blocked on a descendant holding the pipes: %v", err)
+		case <-testwait.Context(t, context.Background()).Done():
+			t.Fatal("renderer did not stop after killing its descendant")
+		}
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for unix.Kill(pid, 0) == nil && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if unix.Kill(pid, 0) == nil {
-		t.Fatal("renderer descendant survived cancellation")
+	guard := testwait.Context(t, context.Background())
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for unix.Kill(pid, 0) == nil {
+		select {
+		case <-guard.Done():
+			t.Fatal("renderer descendant survived cancellation")
+		case <-ticker.C:
+		}
 	}
 	if _, err = os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("scratch survived cancellation")
@@ -86,7 +100,7 @@ func (w startedWriter) Write(p []byte) (int, error) { close(w.ready); return len
 func TestRenderer_ScratchLimitStopsActiveProcess(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(t.TempDir(), "fake-renderer")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf ready\n/bin/sleep 30\n"), 0700); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf ready\n/bin/sleep 600\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -97,7 +111,11 @@ func TestRenderer_ScratchLimitStopsActiveProcess(t *testing.T) {
 		_, err := (&popplerTools{sandbox: script}).command(ctx, dir, "ignored", nil, startedWriter{ready})
 		done <- err
 	}()
-	<-ready
+	select {
+	case <-ready:
+	case <-testwait.Context(t, context.Background()).Done():
+		t.Fatal("fake renderer did not start")
+	}
 	f, err := os.Create(filepath.Join(dir, "excess"))
 	if err != nil {
 		t.Fatal(err)
@@ -111,9 +129,13 @@ func TestRenderer_ScratchLimitStopsActiveProcess(t *testing.T) {
 		if err == nil || err.Error() != "over_check_limit" {
 			t.Fatalf("limit reason=%v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		cancel()
-		err = <-done
-		t.Fatalf("scratch growth did not stop active renderer: %v", err)
+		select {
+		case err = <-done:
+			t.Fatalf("scratch growth did not stop active renderer: %v", err)
+		case <-testwait.Context(t, context.Background()).Done():
+			t.Fatal("renderer did not stop after cancellation")
+		}
 	}
 }

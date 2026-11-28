@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type syntheticDecision struct {
@@ -41,7 +42,7 @@ func TestSyntheticSigstore_ThreeVerifierPathsOffline(t *testing.T) {
 	if generated := os.Getenv("SIGSTORE_FIXTURES_DIR"); generated != "" {
 		proof = generated
 	}
-	netCtx, netCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	netCtx, netCancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer netCancel()
 	netcheck := exec.CommandContext(netCtx, "/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)", "/usr/bin/python3", "-I", "-c", `import errno,socket
 s=socket.socket()
@@ -144,7 +145,7 @@ else: raise RuntimeError('network allowed')`)
 				}
 				args = append(args, flags...)
 				args = append(args, manifestPath)
-				altCtx, altCancel := context.WithTimeout(context.Background(), 30*time.Second)
+				altCtx, altCancel := context.WithCancel(testwait.Context(t, context.Background()))
 				defer altCancel()
 				cmd := exec.CommandContext(altCtx, "/usr/bin/sandbox-exec", args...)
 				cmd.Env = []string{"HOME=" + tmp, "TMPDIR=" + tmp, "PATH=/usr/bin:/bin"}
@@ -177,7 +178,7 @@ else: raise RuntimeError('network allowed')`)
 			if !tc.accept && result != nil {
 				t.Fatal("Go returned an unverified result")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 			defer cancel()
 			command := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", filepath.Join(root, "internal/releaseverify/testdata/sigstore_harness.py"), root, manifestPath, bundlePath, trustPath, cosign)
 			command.Env = []string{"HOME=" + tmp, "TMPDIR=" + tmp, "PATH=/usr/bin:/bin"}

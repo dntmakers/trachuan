@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/accountflow"
 	"danny.vn/trachuan/apps/server/internal/passwordauth"
 	"danny.vn/trachuan/apps/server/internal/seal"
@@ -82,7 +84,7 @@ func (r mailLockRow) Scan(dest ...any) error {
 }
 func TestAccounts_ConcurrentSignupAndResetFinishUniformly(t *testing.T) {
 	_, pool, _, id := boundsFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, t.Context()))
 	defer cancel()
 	if _, err := pool.Exec(ctx, `INSERT INTO password_credential(account_id,hash) VALUES ($1,'synthetic')`, id); err != nil {
 		t.Fatal(err)

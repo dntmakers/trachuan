@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -148,6 +150,44 @@ func TestDropOnly_StatementTimeoutAfterBusy(t *testing.T) {
 	err := dropOnly(ctx, conn, "fixture", func(context.Context) error { return nil })
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "fixture") || !strings.Contains(err.Error(), "may be invalid; drop it again") {
 		t.Fatalf("expected statement timeout with recovery advice, got %v", err)
+	}
+}
+
+type retryBudgetExecutor struct {
+	calls      int
+	firstDelay time.Duration
+}
+
+func (f *retryBudgetExecutor) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	f.calls++
+	if f.calls == 1 && f.firstDelay > 0 {
+		time.Sleep(f.firstDelay) //nolint:forbidigo // synthetic slow database response
+	}
+	return pgconn.CommandTag{}, &pgconn.PgError{Code: "55006"}
+}
+
+func TestDropOnly_RetryBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		firstDelay time.Duration
+		minCalls   int
+		maxCalls   int
+		wantTime   time.Duration
+	}{
+		{"retries until budget", 0, 2, 0, 10 * time.Second},
+		{"first attempt exceeds budget", 11 * time.Second, 1, 1, 11 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				conn := &retryBudgetExecutor{firstDelay: tc.firstDelay}
+				start := time.Now()
+				err := DropOnly(context.Background(), conn, "fixture")
+				var pgErr *pgconn.PgError
+				if !errors.As(err, &pgErr) || pgErr.Code != "55006" || conn.calls < tc.minCalls || (tc.maxCalls > 0 && conn.calls > tc.maxCalls) || time.Since(start) != tc.wantTime {
+					t.Fatalf("calls=%d elapsed=%v error=%v", conn.calls, time.Since(start), err)
+				}
+			})
+		})
 	}
 }
 

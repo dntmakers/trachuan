@@ -93,7 +93,7 @@ func createScratchWithRecovery(ctx context.Context, admin scratchAdmin, cfg *pgx
 }
 
 func recoverScratch(cfg *pgx.ConnConfig, name string, expected uint32) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg.Copy())
 	if err != nil {

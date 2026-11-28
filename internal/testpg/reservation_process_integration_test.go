@@ -12,7 +12,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 const processReleaseName = "testpg-cross-process-release"
@@ -30,7 +31,7 @@ func TestRelease_ProcessHelper(t *testing.T) {
 }
 
 func TestRelease_DistinctAcrossProcesses(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 1800*time.Millisecond)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRelease_ProcessHelper$")
 	cmd.Env = append(os.Environ(), processReleaseEnv+"=1")

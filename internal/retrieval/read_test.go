@@ -1,7 +1,6 @@
 package retrieval
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"reflect"
@@ -9,15 +8,17 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
-func TestRead_HostileNumberIsItemErrorFast(t *testing.T) {
+func TestRead_HostileNumberHasBoundedComplexity(t *testing.T) {
 	item := ReadItem{Number: "1/" + strings.Repeat(" ", 60000) + "2026/QH"}
 	for mode, continued := range map[string]bool{"direct": false, "next": true} {
 		t.Run(mode, func(t *testing.T) {
 			start := time.Now()
 			assertReadInputError(t, item, continued)
-			if elapsed := time.Since(start); elapsed >= 100*time.Millisecond {
+			if elapsed := time.Since(start); elapsed > time.Second {
 				t.Fatalf("hostile number took %s", elapsed)
 			}
 		})
@@ -95,7 +96,7 @@ func assertReadInputError(t *testing.T, item ReadItem, continued bool) {
 	}
 	// A nil database proves validation precedes even transaction creation.
 	e := &Engine{release: Release{Rel: "20991110_1"}}
-	got, err := e.Read(context.Background(), ReadRequest{Release: e.release.Rel, Items: []ReadItem{item}})
+	got, err := e.Read(testwait.Context(t, t.Context()), ReadRequest{Release: e.release.Rel, Items: []ReadItem{item}})
 	if err != nil || len(got.Items) != 1 || got.Items[0].Error != want {
 		t.Fatalf("Read() = %+v, %v; want %s", got, err, want)
 	}

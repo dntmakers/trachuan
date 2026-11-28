@@ -8,7 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/server/internal/factor"
 	"danny.vn/trachuan/apps/server/internal/store"
@@ -114,7 +115,7 @@ func waitFactorRace(t *testing.T, signal <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-signal:
-	case <-time.After(2 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("factor race did not reach transaction boundary")
 	}
 }

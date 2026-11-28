@@ -21,6 +21,7 @@ import (
 	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/apps/server/internal/store"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -122,7 +123,7 @@ func TestAdmission_CapEvictsLeastRecentNotInUse(t *testing.T) {
 
 func TestAdmission_NeverEvictsInUse(t *testing.T) {
 	pool := admissionDB(t)
-	ctx := t.Context()
+	ctx := testwait.Context(t, t.Context())
 	// Keep a shared lock across the client read and creation of authority.
 	authorizing := admissionTx(t, pool)
 	if _, err := InUse(ctx, authorizing, "client-10000"); err != nil {
@@ -145,8 +146,8 @@ func TestAdmission_NeverEvictsInUse(t *testing.T) {
 			results <- err
 		})
 	}
-	// PostgreSQL reports actual lock waiters, avoiding a timing-based race test.
-	deadline := time.Now().Add(2 * time.Second)
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		var waiting bool
 		if err := authorizing.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))`).Scan(&waiting); err != nil {
@@ -155,8 +156,10 @@ func TestAdmission_NeverEvictsInUse(t *testing.T) {
 		if waiting {
 			break
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-ctx.Done():
 			t.Fatal("admission did not wait for the shared client lock")
+		case <-ticker.C:
 		}
 	}
 	if _, err := authorizing.Exec(ctx, `UPDATE oauth_client SET last_used_at=now()-interval '1 day' WHERE client_id='client-10000'`); err != nil {

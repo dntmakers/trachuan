@@ -18,6 +18,7 @@ import (
 
 	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -343,19 +344,22 @@ func TestLawRestore_CreateEndsBackendsDropsStraysAndPinsTheTarget(t *testing.T) 
 
 func awaitNoSessions(t *testing.T, admin *pgx.Conn, name string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	guard := testwait.Context(t, t.Context())
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		var busy bool
-		if err := admin.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM pg_catalog.pg_stat_activity WHERE datname=$1 AND usesysid IS NOT NULL)`, name).Scan(&busy); err != nil {
+		if err := admin.QueryRow(guard, `SELECT EXISTS(SELECT FROM pg_catalog.pg_stat_activity WHERE datname=$1 AND usesysid IS NOT NULL)`, name).Scan(&busy); err != nil {
 			t.Fatal(err)
 		}
 		if !busy {
 			return
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-guard.Done():
 			t.Fatalf("sessions on %s did not end: %s", name, sessionHolders(t, admin, name))
+		case <-ticker.C:
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 }
 

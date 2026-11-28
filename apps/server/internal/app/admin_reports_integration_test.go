@@ -122,13 +122,13 @@ func TestDecide_DatabaseSelectors(t *testing.T) {
 			}
 			insert := func(accountID int64, key, state string) int64 {
 				t.Helper()
-				r, err := s.InsertReport(ctx, store.InsertReportParams{AccountID: accountID, CreatedAt: time.Now(), Release: "20990101", DocumentKey: key, Kind: "wrong_text", Suggestion: json.RawMessage(`{}`)})
-				if err != nil {
-					t.Fatal(err)
+				r, callErr := s.InsertReport(ctx, store.InsertReportParams{AccountID: accountID, CreatedAt: time.Now(), Release: "20990101", DocumentKey: key, Kind: "wrong_text", Suggestion: json.RawMessage(`{}`)})
+				if callErr != nil {
+					t.Fatal(callErr)
 				}
 				if state != "open" {
-					if _, err = pool.Exec(ctx, "UPDATE issue_report SET state=$1 WHERE id=$2", state, r.ID); err != nil {
-						t.Fatal(err)
+					if _, callErr = pool.Exec(ctx, "UPDATE issue_report SET state=$1 WHERE id=$2", state, r.ID); callErr != nil {
+						t.Fatal(callErr)
 					}
 				}
 				return r.ID

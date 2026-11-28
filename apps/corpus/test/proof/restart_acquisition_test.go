@@ -23,10 +23,9 @@ import (
 )
 
 func TestProof_RestartReusesAcquisitionsWithRepeatingExpandGap(t *testing.T) {
+	proofBudget(t, false)
 	h := newHarness(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
-	defer cancel()
-	h.ctx = ctx
+	ctx := h.ctx
 	h.gateway.unavailableDiagram = "12"
 	// Inject short source retries without changing the worker's frozen recipes.
 	vb := vbpl.NewWithBase(h.gateway.server.URL, "proof", vbpl.WithTestHTTP(), vbpl.WithLimits(1000, 16), vbpl.WithFileHosts("127.0.0.1"), vbpl.WithBackoffs(), vbpl.WithGate(sourcegate.New(h.db)))

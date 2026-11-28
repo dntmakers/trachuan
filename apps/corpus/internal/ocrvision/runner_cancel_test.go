@@ -19,7 +19,7 @@ func (interruptedRenderer) Preflight(context.Context) error { return nil }
 func (r interruptedRenderer) RenderJPEG(ctx context.Context, _ []byte, _ int) ([]string, func(), error) {
 	if r.mode == "deadline" {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 10*time.Millisecond)
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 		defer cancel()
 	} else {
 		r.cancel()

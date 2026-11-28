@@ -5,6 +5,7 @@ package build
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -72,20 +74,50 @@ func TestWithDatabase_MarkerGuardAndRecreate(t *testing.T) {
 
 func TestWithDatabase_LockCoversCallbackAndCancellation(t *testing.T) {
 	admin, cfg, name := offlineFixture(t)
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
+	builderConfig, err := pgx.ParseConfig(cfg.BuilderURL)
+	require.NoError(t, err)
 	require.NoError(t, writeMarker(ctx, admin, name, "owned"))
 	owns := func(raw string) bool { return raw == "owned" }
 	require.NoError(t, WithDatabase(ctx, cfg, name, "owned", owns, func(ctx context.Context, _ *pgx.Conn) error {
-		other, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		other, cancel := context.WithCancel(ctx)
 		defer cancel()
 		called := false
-		err := WithDatabase(other, cfg, name, "owned", owns, func(context.Context, *pgx.Conn) error { called = true; return nil })
-		require.Error(t, err)
-		require.False(t, called)
+		done := make(chan error, 1)
+		go func() {
+			done <- WithDatabase(other, cfg, name, "owned", owns, func(context.Context, *pgx.Conn) error { called = true; return nil })
+		}()
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			var blocked bool
+			if queryErr := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE usename=$1 AND wait_event_type='Lock' AND wait_event='advisory' AND query='SELECT pg_advisory_lock($1)')`, builderConfig.User).Scan(&blocked); queryErr != nil {
+				return queryErr
+			}
+			if blocked {
+				break
+			}
+			select {
+			case result := <-done:
+				return fmt.Errorf("second operation returned before lock wait: %v", result)
+			case <-ctx.Done():
+				return fmt.Errorf("second operation did not wait: %w", ctx.Err())
+			case <-ticker.C:
+			}
+		}
+		cancel()
+		select {
+		case result := <-done:
+			if !errors.Is(result, context.Canceled) || called {
+				return fmt.Errorf("unexpected blocked operation result: called=%v error=%v", called, result)
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 		return nil
 	}))
 	ctx, cancel := context.WithCancel(ctx)
-	err := WithDatabase(ctx, cfg, name, "owned", owns, func(context.Context, *pgx.Conn) error { cancel(); return ctx.Err() })
+	err = WithDatabase(ctx, cfg, name, "owned", owns, func(context.Context, *pgx.Conn) error { cancel(); return ctx.Err() })
 	require.ErrorIs(t, err, context.Canceled)
 	var exists bool
 	require.NoError(t, admin.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/migrate"
 	"danny.vn/trachuan/apps/corpus/internal/store"
@@ -244,7 +246,7 @@ func TestCommitItem_RecheckPausedSourceFailsItem(t *testing.T) {
 
 func TestCommitItem_RunLockPrecedesItemLock(t *testing.T) {
 	pool, id := setup(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	tx, err := pool.Begin(ctx)
 	if err != nil {

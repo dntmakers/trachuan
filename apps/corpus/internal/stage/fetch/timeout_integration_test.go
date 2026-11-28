@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
@@ -64,7 +66,7 @@ func TestRunBatch_HungVBPLRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := stage.BatchInput{RunID: id, Generation: 2, Stage: "fetch"}
-	batchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	batchCtx, cancel := context.WithCancel(testwait.Context(t, ctx))
 	defer cancel()
 	result, err := stage.RunBatch(batchCtx, env, extractor, in, 1, stage.BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 5}, func(...any) {})
 	if err == nil || result.Pending != 1 || result.Gap != 2 {

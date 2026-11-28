@@ -8,7 +8,7 @@ import (
 )
 
 func TestCheck_PageCounterCancelsExpiredDeadline(t *testing.T) {
-	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second)) //nolint:forbidigo // deadline behavior under test
 	defer cancel()
 	_, err := recoverCount(ctx, countPages, []byte("untrusted PDF input"))
 	if !errors.Is(err, context.DeadlineExceeded) {

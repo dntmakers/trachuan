@@ -55,11 +55,11 @@ func TestReleaseChanges_GoldenAndBaseline(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := WriteReleaseChanges(ctx, tx, header, rows); err != nil {
-				t.Fatal(err)
+			if callErr := WriteReleaseChanges(ctx, tx, header, rows); callErr != nil {
+				t.Fatal(callErr)
 			}
-			if err := tx.Commit(ctx); err != nil {
-				t.Fatal(err)
+			if callErr := tx.Commit(ctx); callErr != nil {
+				t.Fatal(callErr)
 			}
 			var got []releasechanges.Row
 			projection, err := ReadReleaseChanges(ctx, conn, ProjectionLimits{KeyCharacters: 100, PayloadBytes: 1000, TotalBytes: 10000}, func(row releasechanges.Row) error { got = append(got, row); return nil })
@@ -107,19 +107,20 @@ func TestReleaseChanges_RejectsCorruption(t *testing.T) {
 			}
 			key := "vn:key"
 			header := releasechanges.Header{Version: releasechanges.Version, Country: "vn", Release: "r"}
-			if err := WriteReleaseChanges(ctx, tx, header, []releasechanges.Row{{Ordinal: 1, Kind: "document_added", Key: &key, Payload: `{"x":1}`}}); err != nil {
-				t.Fatal(err)
+			if callErr := WriteReleaseChanges(ctx, tx, header, []releasechanges.Row{{Ordinal: 1, Kind: "document_added", Key: &key, Payload: `{"x":1}`}}); callErr != nil {
+				t.Fatal(callErr)
 			}
-			if err := tx.Commit(ctx); err != nil {
-				t.Fatal(err)
+			if callErr := tx.Commit(ctx); callErr != nil {
+				t.Fatal(callErr)
 			}
-			if _, err := conn.Exec(ctx, query); err != nil {
-				t.Fatal(err)
+			if _, callErr := conn.Exec(ctx, query); callErr != nil {
+				t.Fatal(callErr)
 			}
 			limits := ProjectionLimits{KeyCharacters: 100, PayloadBytes: 1000, TotalBytes: 10000}
-			if name == "oversize total" {
+			switch name {
+			case "oversize total":
 				limits.TotalBytes = 100
-			} else if name == "oversize header total" {
+			case "oversize header total":
 				limits.TotalBytes = 5
 			}
 			_, err = ReadReleaseChanges(ctx, conn, limits, nil)

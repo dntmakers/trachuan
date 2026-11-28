@@ -15,8 +15,8 @@ func TestFrameworkAccess_UnicodeSpaceAndDomainCase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.AllowFrameworkEntitlement(ctx, store.FrameworkAllowance{Email: "Owner@example.test", Scope: "fw-alpha", By: "operator"}); err != nil {
-		t.Fatal(err)
+	if _, callErr := q.AllowFrameworkEntitlement(ctx, store.FrameworkAllowance{Email: "Owner@example.test", Scope: "fw-alpha", By: "operator"}); callErr != nil {
+		t.Fatal(callErr)
 	}
 	service := frameworkaccess.Service{Store: q, Frameworks: []string{"fw-alpha"}}
 	set, err := service.AccessSet(ctx, a.ID)

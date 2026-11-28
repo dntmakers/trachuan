@@ -56,22 +56,22 @@ func TestAdmin_UnblockRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"account", "unblock", "--account", strconv.FormatInt(account.ID, 10)}
-	if _, err := q.MarkAccountBlocked(ctx, account.ID); err != nil {
-		t.Fatal(err)
+	if _, callErr := q.MarkAccountBlocked(ctx, account.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
 	var out bytes.Buffer
-	if err := runAdmin(ctx, args, q, &out); err != nil || out.Len() != 0 {
-		t.Fatalf("unblock error=%v output=%q", err, out.String())
+	if callErr := runAdmin(ctx, args, q, &out); callErr != nil || out.Len() != 0 {
+		t.Fatalf("unblock error=%v output=%q", callErr, out.String())
 	}
 	account, err = q.GetAccount(ctx, account.ID)
 	if err != nil || account.BlockedAt != nil {
 		t.Fatalf("account=%+v error=%v", account, err)
 	}
-	if _, err := q.MarkAccountDeleting(ctx, account.ID); err != nil {
-		t.Fatal(err)
+	if _, callErr := q.MarkAccountDeleting(ctx, account.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
-	if err := runAdmin(ctx, args, q, &out); err == nil || !strings.Contains(err.Error(), "delet") {
-		t.Fatalf("deleting error=%v", err)
+	if callErr := runAdmin(ctx, args, q, &out); callErr == nil || !strings.Contains(callErr.Error(), "delet") {
+		t.Fatalf("deleting error=%v", callErr)
 	}
 	account, err = q.GetAccount(ctx, account.ID)
 	if err != nil || account.BlockedAt == nil {

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/ocrstore"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
@@ -84,13 +86,14 @@ func TestConcurrent_EightInFlight(t *testing.T) {
 				return Response{}, ctx.Err()
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 		o := jpegOptions()
 		o.CheckVersion = version
 		s, err := r.Run(ctx, docs, o)
+		guardErr := ctx.Err()
 		cancel()
-		if err != nil || s.Complete != 24 || c.peak != 8 {
-			t.Fatalf("version=%d complete=%d peak=%d err=%v", version, s.Complete, c.peak, err)
+		if guardErr != nil || err != nil || s.Complete != 24 || c.peak != 8 {
+			t.Fatalf("version=%d complete=%d peak=%d err=%v guard=%v", version, s.Complete, c.peak, err, guardErr)
 		}
 	}
 }
@@ -117,11 +120,11 @@ func TestConcurrent_AtomicBudget(t *testing.T) {
 	}
 	o := jpegOptions()
 	o.MaxUSD = .960600
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	s, err := r.Run(ctx, docs, o)
-	if !errors.Is(err, ErrBudget) || c.calls != 3 || s.Complete != 3 || len(repo.attempts) != 3 {
-		t.Fatalf("calls=%d attempts=%d summary=%+v err=%v", c.calls, len(repo.attempts), s, err)
+	if ctx.Err() != nil || !errors.Is(err, ErrBudget) || c.calls != 3 || s.Complete != 3 || len(repo.attempts) != 3 {
+		t.Fatalf("calls=%d attempts=%d summary=%+v err=%v guard=%v", c.calls, len(repo.attempts), s, err, ctx.Err())
 	}
 }
 
@@ -155,11 +158,11 @@ func TestConcurrent_UncertainDrainsInFlight(t *testing.T) {
 		}
 	}
 	r.Repository = &observedRepository{memoryRepository: repo, uncertain: recorded}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	s, err := r.Run(ctx, docs, jpegOptions())
-	if err == nil || c.calls != 8 || s.Complete != 7 || s.Pending != 1 || len(repo.attempts) != 8 {
-		t.Fatalf("calls=%d summary=%+v err=%v", c.calls, s, err)
+	if ctx.Err() != nil || err == nil || c.calls != 8 || s.Complete != 7 || s.Pending != 1 || len(repo.attempts) != 8 {
+		t.Fatalf("calls=%d summary=%+v err=%v guard=%v", c.calls, s, err, ctx.Err())
 	}
 }
 
@@ -271,11 +274,12 @@ func TestConcurrent_ConfiguredInFlight(t *testing.T) {
 		o := jpegOptions()
 		o.CheckVersion = version
 		o.InFlight = 4
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 		summary, err := r.Run(ctx, docs, o)
+		guardErr := ctx.Err()
 		cancel()
-		if err != nil || summary.Complete != 12 || c.peak != 4 {
-			t.Fatalf("version=%d peak=%d summary=%+v err=%v", version, c.peak, summary, err)
+		if guardErr != nil || err != nil || summary.Complete != 12 || c.peak != 4 {
+			t.Fatalf("version=%d peak=%d summary=%+v err=%v guard=%v", version, c.peak, summary, err, guardErr)
 		}
 	}
 }

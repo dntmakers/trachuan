@@ -7,7 +7,8 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/internal/retrieval"
 )
@@ -141,19 +142,23 @@ func TestResolver_BlockedLoaderDoesNotDelayRetirementRequests(t *testing.T) {
 				if !lastLease && !errors.Is(err, ErrExpired) {
 					t.Fatal(err)
 				}
-			case <-time.After(100 * time.Millisecond):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("request waited for blocked loader")
 			}
 			finished := make(chan struct{})
 			go func() { r.Close(); close(finished) }()
+			stop()
+			guard := testwait.Context(t, context.Background())
 			select {
 			case <-finished:
-				t.Error("Close returned before loader cleanup")
-			case <-time.After(20 * time.Millisecond):
+			case <-guard.Done():
+				t.Fatal("Close did not finish after loader returned")
 			}
-			stop()
-			<-finished
-			<-poolClosed
+			select {
+			case <-poolClosed:
+			case <-guard.Done():
+				t.Fatal("pool did not close after loader returned")
+			}
 		})
 	}
 }

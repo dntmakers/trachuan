@@ -23,6 +23,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/testactivity"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -160,8 +161,9 @@ func (h *harness) indexSetup() {
 }
 func (h *harness) waitIndexState() {
 	h.t.Helper()
-	deadline := time.Now().Add(55 * time.Second)
-	for time.Now().Before(deadline) {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
 		if err := h.ctx.Err(); err != nil {
 			h.reportBuildState(err)
 		}
@@ -179,15 +181,17 @@ func (h *harness) waitIndexState() {
 			}
 			h.t.Fatalf("index run failed: %s", message)
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-h.ctx.Done():
+			h.reportBuildState(h.ctx.Err())
+		case <-ticker.C:
+		}
 	}
-	h.reportBuildState(fmt.Errorf("index run exceeded 55 seconds"))
 }
 
 func (h *harness) reportBuildState(cause error) {
 	h.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
+	ctx := testwait.Context(h.t, context.Background())
 	var state, key, message string
 	var generation int
 	var artifact bool
@@ -198,11 +202,8 @@ func (h *harness) reportBuildState(cause error) {
 	h.t.Fatalf("%v; build item state=%s key=%s generation=%d artifact=%t message=%s", cause, state, key, generation, artifact, message)
 }
 func TestProof_IndexStagesAfterIngest(t *testing.T) {
-	deadline := time.Now().Add(55 * time.Second)
+	proofBudget(t, false)
 	h := newHarness(t)
-	var cancel context.CancelFunc
-	h.ctx, cancel = context.WithDeadline(context.Background(), deadline)
-	defer cancel()
 	h.indexSetup()
 	cmd := exec.CommandContext(h.ctx, os.Getenv("CORPUS_PROOF_BINARY"), "status", "vn", h.rel)
 	cmd.Dir, cmd.Env = h.root, h.env("")
@@ -235,11 +236,8 @@ func TestProof_IndexStagesAfterIngest(t *testing.T) {
 	}
 }
 func TestProof_LostCorpusDatabaseRestored(t *testing.T) {
-	deadline := time.Now().Add(55 * time.Second)
+	proofBudget(t, false)
 	h := newHarness(t)
-	var cancel context.CancelFunc
-	h.ctx, cancel = context.WithDeadline(context.Background(), deadline)
-	defer cancel()
 	h.indexSetup()
 	builderURL := ""
 	for _, v := range h.extra {
@@ -300,8 +298,7 @@ func (h *harness) registerIndexCleanup(builderURL string) {
 		if h.worker != nil {
 			h.stopWorker()
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+		ctx := testwait.Context(h.t, context.Background())
 		conn, err := pgx.Connect(ctx, builderURL)
 		if err != nil {
 			h.t.Errorf("connect for index cleanup: %v", err)

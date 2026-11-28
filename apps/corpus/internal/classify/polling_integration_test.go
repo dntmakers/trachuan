@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
@@ -76,7 +78,7 @@ func (p *pollingClient) Cancel(context.Context, string) error {
 
 func TestScreen_DatabaseCancelDuringPolling(t *testing.T) {
 	db, id, rel := submissionDatabase(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	r, _, _, o := screenFixture(t)
 	o.RunID, o.Release = id, rel

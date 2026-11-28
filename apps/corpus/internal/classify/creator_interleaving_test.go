@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type pausedCreatorRepository struct {
@@ -44,7 +46,7 @@ func (p *pausedCreatorRepository) Lock(ctx context.Context) (func(), error) {
 
 func creatorInterleaving(t *testing.T, r *Runner, client *fakeClient, o Options, newRepository func() Repository, afterRelease int32) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	var now atomic.Int64
 	now.Store(r.Now().UnixNano())

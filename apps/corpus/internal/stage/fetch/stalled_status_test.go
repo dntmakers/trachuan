@@ -70,10 +70,10 @@ func TestPDFBudget_FixedLoadOutcomeSurvivesAggregateDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _, _, _ := stalled429Fixture(t, true, 30*time.Second)
 		activity := sourcegate.WithActivity(context.Background())
-		ctx, cancel := context.WithTimeout(activity, pdfDownloadLimit)
+		ctx, cancel := context.WithTimeout(activity, pdfDownloadLimit) //nolint:forbidigo // deadline behavior under test
 		defer cancel()
 		budget := newPDFBudget(time.Now)
-		time.Sleep(pdfDownloadLimit - time.Second)
+		time.Sleep(pdfDownloadLimit - time.Second) //nolint:forbidigo // controlled test delay
 		dir := t.TempDir()
 		if err := os.Mkdir(filepath.Join(dir, "files"), 0700); err != nil {
 			t.Fatal(err)

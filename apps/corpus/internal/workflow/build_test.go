@@ -2,18 +2,24 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/run"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"github.com/stretchr/testify/mock"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 	temporalworkflow "go.temporal.io/sdk/workflow"
 )
 
@@ -171,7 +177,7 @@ func TestBuildRelease_EightBatchesStartBeforeAnyFinishes(t *testing.T) {
 		select {
 		case <-gate:
 			return stage.BatchResult{}, nil
-		case <-time.After(2 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			return stage.BatchResult{}, context.DeadlineExceeded
 		}
 	}).Times(8)
@@ -336,18 +342,99 @@ func TestBuildRelease_DefaultVersionKeepsEvalComplete(t *testing.T) {
 	}
 }
 
+type dispatchInterceptor struct {
+	interceptor.WorkerInterceptorBase
+	stage string
+	count *atomic.Int32
+}
+
+func (i *dispatchInterceptor) InterceptWorkflow(_ temporalworkflow.Context, next interceptor.WorkflowInboundInterceptor) interceptor.WorkflowInboundInterceptor {
+	return &dispatchInbound{WorkflowInboundInterceptorBase: interceptor.WorkflowInboundInterceptorBase{Next: next}, stage: i.stage, count: i.count}
+}
+
+type dispatchInbound struct {
+	interceptor.WorkflowInboundInterceptorBase
+	stage string
+	count *atomic.Int32
+}
+
+func (i *dispatchInbound) Init(next interceptor.WorkflowOutboundInterceptor) error {
+	return i.Next.Init(&dispatchOutbound{WorkflowOutboundInterceptorBase: interceptor.WorkflowOutboundInterceptorBase{Next: next}, stage: i.stage, count: i.count})
+}
+
+type dispatchOutbound struct {
+	interceptor.WorkflowOutboundInterceptorBase
+	stage string
+	count *atomic.Int32
+}
+
+func (i *dispatchOutbound) ExecuteActivity(ctx temporalworkflow.Context, name string, args ...any) temporalworkflow.Future {
+	if name == i.stage {
+		i.count.Add(1)
+	}
+	return i.Next.ExecuteActivity(ctx, name, args...)
+}
+
+func observeBatchDispatch(t *testing.T, env *testsuite.TestWorkflowEnvironment, stage string, target int32) {
+	t.Helper()
+	var dispatched atomic.Int32
+	var checked atomic.Bool
+	env.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&dispatchInterceptor{stage: stage, count: &dispatched}}})
+	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+		if info.ActivityType.Name == stage && checked.CompareAndSwap(false, true) {
+			if got := dispatched.Load(); got != target {
+				t.Errorf("dispatched %d batches while first wave was held, want %d", got, target)
+			}
+		}
+	})
+}
+
+func batchBarrier(t *testing.T, target int32) (func(context.Context) error, func()) {
+	t.Helper()
+	guard, cancel := context.WithCancel(testwait.Context(t, context.Background()))
+	ready, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { cancel(); <-done })
+	var entered atomic.Int32
+	return func(ctx context.Context) error {
+			if entered.Add(1) == target {
+				close(ready)
+			}
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-guard.Done():
+				return guard.Err()
+			}
+		}, func() {
+			defer close(done)
+			defer close(release)
+			select {
+			case <-ready:
+			case <-guard.Done():
+				if !errors.Is(guard.Err(), context.Canceled) {
+					t.Error("first batch wave did not start")
+				}
+			}
+		}
+}
+
 func TestBuildRelease_EmbedLimitsBatches(t *testing.T) {
 	env := workflowTest(t)
 	env.RegisterActivityWithOptions(func(context.Context, stage.BatchInput) (stage.BatchResult, error) { return stage.BatchResult{}, nil }, activity.RegisterOptions{Name: "embed"})
 	planMock(env, stage.PlanResult{Batches: []int{0, 1, 2, 3}})
+	observeBatchDispatch(t, env, "embed", 2)
+	barrier, checkWave := batchBarrier(t, 2)
+	go checkWave()
 	var active, maximum atomic.Int32
-	env.OnActivity("embed", mock.Anything, mock.Anything).Return(func(context.Context, stage.BatchInput) (stage.BatchResult, error) {
+	env.OnActivity("embed", mock.Anything, mock.Anything).Return(func(ctx context.Context, _ stage.BatchInput) (stage.BatchResult, error) {
 		n := active.Add(1)
 		for old := maximum.Load(); n > old && !maximum.CompareAndSwap(old, n); old = maximum.Load() {
 		}
-		time.Sleep(20 * time.Millisecond)
+		err := barrier(ctx)
 		active.Add(-1)
-		return stage.BatchResult{}, nil
+		return stage.BatchResult{}, err
 	}).Times(4)
 	finishMock(env, stage.CloseResult{})
 	markMock(env, "paused")
@@ -365,20 +452,23 @@ func TestBuildRelease_EmbedLimitsBatches(t *testing.T) {
 
 func TestBuildRelease_FetchLimitsBatches(t *testing.T) {
 	env := workflowTest(t)
-	batches := make([]int, 16)
+	batches := make([]int, 20)
 	for i := range batches {
 		batches[i] = i
 	}
 	planMock(env, stage.PlanResult{Batches: batches})
+	observeBatchDispatch(t, env, "fetch", 16)
+	barrier, checkWave := batchBarrier(t, 16)
+	go checkWave()
 	var active, maximum atomic.Int32
-	env.OnActivity("fetch", mock.Anything, mock.Anything).Return(func(context.Context, stage.BatchInput) (stage.BatchResult, error) {
+	env.OnActivity("fetch", mock.Anything, mock.Anything).Return(func(ctx context.Context, _ stage.BatchInput) (stage.BatchResult, error) {
 		n := active.Add(1)
 		for old := maximum.Load(); n > old && !maximum.CompareAndSwap(old, n); old = maximum.Load() {
 		}
-		time.Sleep(30 * time.Millisecond)
+		err := barrier(ctx)
 		active.Add(-1)
-		return stage.BatchResult{}, nil
-	}).Times(16)
+		return stage.BatchResult{}, err
+	}).Times(20)
 	finishMock(env, stage.CloseResult{})
 	markMock(env, "paused")
 	in := testInput()
@@ -401,14 +491,17 @@ func TestBuildRelease_OtherStageKeepsBatchLimit(t *testing.T) {
 		batches[i] = i
 	}
 	planMock(env, stage.PlanResult{Batches: batches})
+	observeBatchDispatch(t, env, "extract", 8)
+	barrier, checkWave := batchBarrier(t, 8)
+	go checkWave()
 	var active, maximum atomic.Int32
-	env.OnActivity("extract", mock.Anything, mock.Anything).Return(func(context.Context, stage.BatchInput) (stage.BatchResult, error) {
+	env.OnActivity("extract", mock.Anything, mock.Anything).Return(func(ctx context.Context, _ stage.BatchInput) (stage.BatchResult, error) {
 		n := active.Add(1)
 		for old := maximum.Load(); n > old && !maximum.CompareAndSwap(old, n); old = maximum.Load() {
 		}
-		time.Sleep(30 * time.Millisecond)
+		err := barrier(ctx)
 		active.Add(-1)
-		return stage.BatchResult{}, nil
+		return stage.BatchResult{}, err
 	}).Times(12)
 	finishMock(env, stage.CloseResult{})
 	markMock(env, "paused")

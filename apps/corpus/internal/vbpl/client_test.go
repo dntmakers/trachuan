@@ -1,6 +1,7 @@
 package vbpl
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
+	"danny.vn/trachuan/internal/testwait"
 
 	"golang.org/x/time/rate"
 )
@@ -58,28 +60,29 @@ func TestClient_UsesConfiguredBackoffs(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
 		})
 		c := NewWithBase("http://127.0.0.1", "test", WithTransport(transport), WithLimits(float64(rate.Inf), 8), WithBackoffs(time.Millisecond, time.Millisecond))
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_, _, err := c.Detail(ctx, "1")
+		_, _, err := c.Detail(context.Background(), "1")
 		if err == nil || errors.Is(err, context.DeadlineExceeded) || attempts.Load() != 2 {
 			t.Fatalf("error = %v, attempts = %d", err, attempts.Load())
 		}
 	})
 }
 func TestClient_LimitsRate(t *testing.T) {
-	b := fixture(t, "detail-67878.json")
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(b) }))
-	defer s.Close()
-	c := NewWithBase(s.URL, "test", WithLimits(50, 8))
-	start := time.Now()
-	for i := 0; i < 11; i++ {
-		if _, _, err := c.Detail(context.Background(), "67878"); err != nil {
-			t.Fatal(err)
+	body := fixture(t, "detail-67878.json")
+	synctest.Test(t, func(t *testing.T) {
+		transport := statusTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, nil
+		})
+		c := NewWithBase("http://127.0.0.1", "test", WithTransport(transport), WithLimits(50, 8))
+		start := time.Now()
+		for range 11 {
+			if _, _, err := c.Detail(context.Background(), "67878"); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	if elapsed := time.Since(start); elapsed < 190*time.Millisecond || elapsed > 2*time.Second {
-		t.Fatalf("11 requests took %v, want 190ms to 2s", elapsed)
-	}
+		if elapsed := time.Since(start); elapsed != 200*time.Millisecond {
+			t.Fatalf("11 requests took %v, want 200ms", elapsed)
+		}
+	})
 }
 func TestClient_ResponseOverLimit(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, 20_000_001)) }))
@@ -336,36 +339,53 @@ func TestClient_PersistentServerErrorIsStatusError(t *testing.T) {
 }
 
 func TestClient_DownloadDoesNotBlockGateway(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started, release := make(chan struct{}), make(chan struct{})
-		transport := statusTransport(func(r *http.Request) (*http.Response, error) {
-			body := `{"success":true,"data":{"id":"1"}}`
-			if r.URL.Path == "/file" {
-				close(started)
-				<-release
-				body = "file"
+	guard := testwait.Context(t, context.Background())
+	started, release := make(chan struct{}), make(chan struct{})
+	transport := statusTransport(func(r *http.Request) (*http.Response, error) {
+		body := `{"success":true,"data":{"id":"1"}}`
+		if r.URL.Path == "/file" {
+			close(started)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
 			}
-			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
-		})
-		c := NewWithBase("http://127.0.0.1", "test", WithTransport(transport), WithTestHTTP(), WithLimits(float64(rate.Inf), 1))
-		done := make(chan error, 1)
-		dir := t.TempDir()
-		go func() {
-			_, err := c.Download(context.Background(), "1", File{Size: -1, URL: "http://127.0.0.1/file"}, dir, 100)
-			done <- err
-		}()
-		<-started
-		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
-		defer cancel()
-		_, _, err := c.Detail(ctx, "1")
-		close(release)
-		if downloadErr := <-done; downloadErr != nil {
-			t.Fatal(downloadErr)
+			body = "file"
 		}
-		if err != nil {
-			t.Fatalf("gateway blocked by download: %v", err)
-		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
+	c := NewWithBase("http://127.0.0.1", "test", WithTransport(transport), WithTestHTTP(), WithLimits(float64(rate.Inf), 1))
+	done := make(chan error, 1)
+	dir := t.TempDir()
+	go func() {
+		_, err := c.Download(guard, "1", File{Size: -1, URL: "http://127.0.0.1/file"}, dir, 100)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-guard.Done():
+		t.Fatal("download did not start")
+	}
+	gateway := make(chan error, 1)
+	go func() { _, _, err := c.Detail(guard, "1"); gateway <- err }()
+	select {
+	case err := <-gateway:
+		if err != nil {
+			t.Errorf("gateway failed: %v", err)
+		}
+	case <-guard.Done():
+		close(release)
+		t.Fatal("gateway blocked by download")
+	}
+	close(release)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-guard.Done():
+		t.Fatal("download did not finish")
+	}
 }
 
 func TestClient_UserAgentAllRequests(t *testing.T) {

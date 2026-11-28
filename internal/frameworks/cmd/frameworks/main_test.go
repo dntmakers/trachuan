@@ -10,7 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestSignalCancelsAndReaps(t *testing.T) {
@@ -66,7 +67,7 @@ func TestSignalCancelsAndReaps(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("helper did not start")
 	}
 	defer func() {
@@ -84,7 +85,7 @@ func TestSignalCancelsAndReaps(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("helper did not exit")
 	}
 	if err = syscall.Kill(pid, 0); err != syscall.ESRCH {

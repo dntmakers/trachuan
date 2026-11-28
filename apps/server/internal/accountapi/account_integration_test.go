@@ -37,8 +37,8 @@ func TestAccount_RealStore(t *testing.T) {
 	}
 	m := &websession.Manager{Store: q, PublicURL: "https://example.invalid"}
 	w := httptest.NewRecorder()
-	if err := m.CreateSession(ctx, w, httptest.NewRequest("GET", "https://example.invalid/", nil), a.ID); err != nil {
-		t.Fatal(err)
+	if callErr := m.CreateSession(ctx, w, httptest.NewRequest("GET", "https://example.invalid/", nil), a.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
 	raw := w.Result().Cookies()[0].Value
 	row, err := q.GetSession(ctx, hash(raw))
@@ -52,14 +52,14 @@ func TestAccount_RealStore(t *testing.T) {
 	var body struct {
 		Token string `json:"token"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
+	if callErr := json.Unmarshal(w.Body.Bytes(), &body); callErr != nil {
+		t.Fatal(callErr)
 	}
-	if _, err := v.Verify(ctx, body.Token); err != nil {
-		t.Fatal(err)
+	if _, callErr := v.Verify(ctx, body.Token); callErr != nil {
+		t.Fatal(callErr)
 	}
 	expect(t, call(h, raw, row.CsrfSecret, "DELETE", "/api/v1/me", ""), 204)
-	if _, err := v.Verify(ctx, body.Token); !errors.Is(err, credential.ErrUnauthorized) {
+	if _, callErr := v.Verify(ctx, body.Token); !errors.Is(callErr, credential.ErrUnauthorized) {
 		t.Fatal("credential remained valid")
 	}
 	expect(t, call(h, raw, row.CsrfSecret, "GET", "/api/v1/me", ""), 204)

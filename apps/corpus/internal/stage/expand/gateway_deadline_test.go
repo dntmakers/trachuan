@@ -18,7 +18,7 @@ func TestExpand_DelayedGatewayTimeoutIs5xxGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := mixedGatewayTransport(func(r *http.Request) (*http.Response, error) {
 			select {
-			case <-time.After(32 * time.Millisecond):
+			case <-time.After(32 * time.Millisecond): //nolint:forbidigo // synthetic timer behavior under test
 				return &http.Response{StatusCode: http.StatusGatewayTimeout, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 			case <-r.Context().Done():
 				return nil, r.Context().Err()

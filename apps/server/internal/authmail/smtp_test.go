@@ -165,7 +165,7 @@ func TestSMTP_STARTTLSAndDeadline(t *testing.T) {
 			ctx := context.Background()
 			cancel := func() {}
 			if mode == "stall" {
-				ctx, cancel = context.WithTimeout(ctx, 20*time.Millisecond)
+				ctx, cancel = context.WithTimeout(ctx, 20*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 			}
 			defer cancel()
 			err = sender.Send(ctx, Message{To: "person@example.test", Subject: "Synthetic", Text: "Synthetic"})

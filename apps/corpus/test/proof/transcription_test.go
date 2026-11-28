@@ -64,10 +64,8 @@ func transcriptionServer(t *testing.T, base *httptest.Server) *httptest.Server {
 }
 
 func TestProof_TranscriptionDocumentIsSearchable(t *testing.T) {
+	proofBudget(t, false)
 	h := newHarness(t)
-	var cancel context.CancelFunc
-	h.ctx, cancel = context.WithTimeout(context.Background(), 55*time.Second)
-	defer cancel()
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()
 	h.gateway.server = transcriptionServer(t, vb)

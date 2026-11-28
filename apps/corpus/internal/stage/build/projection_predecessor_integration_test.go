@@ -44,8 +44,8 @@ func prepareProjectionPredecessor(t *testing.T, f *loadFixture) {
 	identity = []byte(strings.ReplaceAll(strings.ReplaceAll(string(identity), "20990102_1", rel), strings.Repeat("c", 64), reportHash))
 	findings := fmt.Sprintf(`{"schema":2,"bindings":{"rel":%q,"report_sha256":"sha256:%s"},"findings":[]}`, rel, reportHash)
 	art, err := f.artifacts.Publish(ctx, "evidence", strings.Repeat("b", 64), strings.Repeat("c", 64), func(dir string) error {
-		if err := os.WriteFile(filepath.Join(dir, "identity.jsonl"), identity, 0600); err != nil {
-			return err
+		if callErr := os.WriteFile(filepath.Join(dir, "identity.jsonl"), identity, 0600); callErr != nil {
+			return callErr
 		}
 		return os.WriteFile(filepath.Join(dir, "findings.json"), []byte(findings), 0600)
 	})

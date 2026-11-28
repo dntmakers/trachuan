@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/vbpl"
+	"danny.vn/trachuan/internal/testwait"
 	"golang.org/x/time/rate"
 )
 
@@ -54,6 +56,7 @@ type fixtureServer struct {
 
 func setup(t *testing.T, f *fixtureServer) (*Stage, stage.Env) {
 	t.Helper()
+	var guard context.Context
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/attachment/") {
 			f.requests.Add(1)
@@ -62,15 +65,13 @@ func setup(t *testing.T, f *fixtureServer) (*Stage, stage.Env) {
 			_, _ = w.Write(make([]byte, 20_000_001))
 			return
 		}
-		// With a barrier, each gateway call waits until all expected calls have
-		// started; sequential calls time out instead.
 		if f.barrier > 0 && !strings.HasPrefix(r.URL.Path, "/attachment/") {
 			if f.arrived.Add(1) == f.barrier {
 				close(f.released)
 			}
 			select {
 			case <-f.released:
-			case <-time.After(2 * time.Second):
+			case <-guard.Done():
 				f.timedOut.Store(true)
 			}
 		}
@@ -166,6 +167,7 @@ func setup(t *testing.T, f *fixtureServer) (*Stage, stage.Env) {
 		}
 	}))
 	t.Cleanup(server.Close)
+	guard = testwait.Context(t, context.Background())
 	return New(testClient(server.URL)), stage.Env{Artifacts: artifact.Store{Root: t.TempDir()}}
 }
 
@@ -314,7 +316,7 @@ func TestFetch_GatewayStatus(t *testing.T) {
 
 func TestFetch_TimeoutIsRetryable(t *testing.T) {
 	s, env := setup(t, &fixtureServer{})
-	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second)) //nolint:forbidigo // deadline behavior under test
 	defer cancel()
 	out, err := s.Process(ctx, env, stage.Run{}, stage.Item{Key: "vn:vbpl:66518"})
 	var retry *stage.RetryableError
@@ -577,18 +579,26 @@ func TestFetch_AttachmentsDownloadConcurrently(t *testing.T) {
 		_, err := s.Process(context.Background(), env, stage.Run{}, stage.Item{Key: "vn:vbpl:66518"})
 		done <- err
 	}()
-	<-f.downloadStarted
-	concurrent := false
+	var release sync.Once
+	stop := func() { release.Do(func() { close(f.downloadRelease) }) }
+	defer stop()
+	guard := testwait.Context(t, context.Background())
+	for i := 0; i < 2; i++ {
+		select {
+		case <-f.downloadStarted:
+		case err := <-done:
+			t.Fatalf("fetch ended before both downloads started: %v", err)
+		case <-guard.Done():
+			t.Fatal("both downloads did not start")
+		}
+	}
+	stop()
 	select {
-	case <-f.downloadStarted:
-		concurrent = true
-	case <-time.After(80 * time.Millisecond):
-	}
-	close(f.downloadRelease)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if !concurrent {
-		t.Fatal("second download did not start while first was held")
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-guard.Done():
+		t.Fatal("fetch did not finish")
 	}
 }

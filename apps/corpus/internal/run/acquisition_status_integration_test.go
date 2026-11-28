@@ -6,7 +6,8 @@ import (
 	"context"
 	"reflect"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/corpus/internal/run"
 )
@@ -41,7 +42,7 @@ func TestStatus_AdoptionCountDoesNotWaitForItemLocks(t *testing.T) {
 	if _, err = tx.Exec(ctx, `SELECT item_key FROM run_item WHERE run_id=$1 FOR UPDATE`, f.run.ID); err != nil {
 		t.Fatal(err)
 	}
-	readCtx, cancel := context.WithTimeout(ctx, time.Second)
+	readCtx, cancel := context.WithCancel(testwait.Context(t, ctx))
 	defer cancel()
 	report, err := run.Status(readCtx, f.deps(), "vn", f.run.Rel)
 	if err != nil {

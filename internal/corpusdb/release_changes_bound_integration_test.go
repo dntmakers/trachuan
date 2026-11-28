@@ -45,7 +45,7 @@ func (r observedRows) Next() bool {
 	if !r.Rows.Next() {
 		return false
 	}
-	values, err := r.Rows.Values()
+	values, err := r.Values()
 	if err == nil && len(values) == 6 && values[1] != nil && values[5] == false {
 		r.observer.exposed = true
 	}

@@ -50,7 +50,7 @@ func TestAdmin_CredentialLifecycle(t *testing.T) {
 			hash := hex.EncodeToString(sum[:])
 			var storedHash string
 			var lastUsed *time.Time
-			if err := conn.QueryRow(ctx, `SELECT token_hash, last_used_at FROM personal_token WHERE account_id = $1`, account.ID).Scan(&storedHash, &lastUsed); err != nil {
+			if callErr := conn.QueryRow(ctx, `SELECT token_hash, last_used_at FROM personal_token WHERE account_id = $1`, account.ID).Scan(&storedHash, &lastUsed); callErr != nil {
 				t.Fatal("read stored token")
 			}
 			if storedHash != hash || lastUsed != nil {

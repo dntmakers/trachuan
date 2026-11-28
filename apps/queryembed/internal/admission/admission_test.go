@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestQueryLimits_Values(t *testing.T) {
@@ -23,7 +25,7 @@ func startWork(a *Admission) (chan struct{}, <-chan error) {
 }
 
 func TestDo_BusyWhenActiveAndQueueFull(t *testing.T) {
-	a := New(Limits{1, 0, time.Second, time.Second})
+	a := New(Limits{1, 0, 2 * time.Minute, 2 * time.Minute})
 	release, result := startWork(a)
 	if err := a.Do(context.Background(), func(context.Context) error { return nil }); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v", err)
@@ -35,7 +37,7 @@ func TestDo_BusyWhenActiveAndQueueFull(t *testing.T) {
 }
 
 func TestDo_BusyAfterQueueWait(t *testing.T) {
-	a := New(Limits{1, 1, 10 * time.Millisecond, time.Second})
+	a := New(Limits{1, 1, 10 * time.Millisecond, 2 * time.Minute})
 	release, result := startWork(a)
 	if err := a.Do(context.Background(), func(context.Context) error { t.Error("work started"); return nil }); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v", err)
@@ -47,7 +49,7 @@ func TestDo_BusyAfterQueueWait(t *testing.T) {
 }
 
 func TestDo_DeadlineReturnsButSlotHeldUntilWorkEnds(t *testing.T) {
-	a := New(Limits{1, 0, time.Second, 15 * time.Millisecond})
+	a := New(Limits{1, 0, 2 * time.Minute, 15 * time.Millisecond})
 	release, result := startWork(a)
 	if err := <-result; !errors.Is(err, ErrDeadline) {
 		t.Fatalf("got %v", err)
@@ -59,7 +61,7 @@ func TestDo_DeadlineReturnsButSlotHeldUntilWorkEnds(t *testing.T) {
 }
 
 func TestDo_WorkContextCancelledAtDeadline(t *testing.T) {
-	a := New(Limits{1, 0, time.Second, 10 * time.Millisecond})
+	a := New(Limits{1, 0, 2 * time.Minute, 10 * time.Millisecond})
 	cancelled := make(chan struct{})
 	err := a.Do(context.Background(), func(ctx context.Context) error { <-ctx.Done(); close(cancelled); return ctx.Err() })
 	if !errors.Is(err, ErrDeadline) {
@@ -69,13 +71,12 @@ func TestDo_WorkContextCancelledAtDeadline(t *testing.T) {
 }
 
 func TestDo_CancelledWhileQueuedFreesQueueSlot(t *testing.T) {
-	a := New(Limits{1, 1, time.Second, time.Second})
+	a := New(Limits{1, 1, 2 * time.Minute, 2 * time.Minute})
 	release, result := startWork(a)
 	ctx, cancel := context.WithCancel(context.Background())
 	queued := make(chan error, 1)
 	go func() { queued <- a.Do(ctx, func(context.Context) error { t.Error("work started"); return nil }) }()
-	// Wait until the queued call occupies capacity.
-	deadline := time.After(50 * time.Millisecond)
+	deadline := testwait.Context(t, context.Background()).Done()
 	for len(a.capacity) != 2 {
 		select {
 		case <-deadline:
@@ -101,14 +102,14 @@ func TestDo_CancelledWhileQueuedFreesQueueSlot(t *testing.T) {
 
 func TestDo_WorkErrorReturned(t *testing.T) {
 	want := errors.New("work failed")
-	a := New(Limits{1, 0, time.Second, time.Second})
+	a := New(Limits{1, 0, 2 * time.Minute, 2 * time.Minute})
 	if err := a.Do(context.Background(), func(context.Context) error { return want }); !errors.Is(err, want) {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestDo_DeadlineWhileQueuedIsBusy(t *testing.T) {
-	a := New(Limits{1, 1, time.Second, 10 * time.Millisecond})
+	a := New(Limits{1, 1, 2 * time.Minute, 10 * time.Millisecond})
 	release, result := startWork(a)
 	if err := a.Do(context.Background(), func(context.Context) error { t.Error("work started"); return nil }); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v", err)
@@ -120,7 +121,7 @@ func TestDo_DeadlineWhileQueuedIsBusy(t *testing.T) {
 }
 
 func TestDo_CallerCancellationDuringWork(t *testing.T) {
-	a := New(Limits{1, 0, time.Second, time.Second})
+	a := New(Limits{1, 0, 2 * time.Minute, 2 * time.Minute})
 	ctx, cancel := context.WithCancel(context.Background())
 	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	result := make(chan error, 1)
@@ -146,7 +147,7 @@ func TestDo_CallerCancellationDuringWork(t *testing.T) {
 }
 
 func TestDo_ExpiredWaitAndAvailableSlot(t *testing.T) {
-	a := New(Limits{1, 1, -time.Second, time.Second})
+	a := New(Limits{1, 1, -time.Second, 2 * time.Minute})
 	for range 100 {
 		if err := a.Do(context.Background(), func(context.Context) error { return nil }); !errors.Is(err, ErrBusy) {
 			t.Fatalf("expired wait admitted work: %v", err)

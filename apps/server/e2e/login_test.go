@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,7 +12,8 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"golang.org/x/net/html"
 	"golang.org/x/oauth2"
@@ -27,13 +29,42 @@ func (j loopbackJar) Cookies(u *url.URL) []*http.Cookie { return j.CookieJar.Coo
 func (j loopbackJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	j.CookieJar.SetCookies(secureURL(u), cookies)
 }
+
+type guardedTransport struct{ guard context.Context }
+
+func (g guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(req.Context())
+	stop := context.AfterFunc(g.guard, cancel)
+	response, err := http.DefaultTransport.RoundTrip(req.Clone(ctx))
+	if err != nil {
+		stop()
+		cancel()
+		return nil, err
+	}
+	response.Body = guardedBody{ReadCloser: response.Body, stop: stop, cancel: cancel}
+	return response, nil
+}
+
+type guardedBody struct {
+	io.ReadCloser
+	stop   func() bool
+	cancel context.CancelFunc
+}
+
+func (b guardedBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.stop()
+	b.cancel()
+	return err
+}
+
 func client(t *testing.T) *http.Client {
 	t.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &http.Client{Jar: loopbackJar{jar}, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Jar: loopbackJar{jar}, Transport: guardedTransport{guard: testwait.Context(t, t.Context())}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func base(t *testing.T, key string) string {
 	t.Helper()
