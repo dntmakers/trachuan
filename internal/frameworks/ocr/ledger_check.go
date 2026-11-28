@@ -16,13 +16,16 @@ func runCount(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Page,
 	if err := ctx.Err(); err != nil {
 		return countReceipt{}, err
 	}
+	if err := l.reconcilePublishedEvidence(clock()); err != nil {
+		return countReceipt{}, err
+	}
 	if err := checkRetryPolicy(l, cap, key, retryFailed); err != nil {
 		return countReceipt{}, err
 	}
 	if err := l.markUncertain(clock()); err != nil {
 		return countReceipt{}, err
 	}
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return countReceipt{}, err
 	}
@@ -31,10 +34,7 @@ func runCount(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Page,
 		return countReceipt{}, err
 	}
 	for _, attempt := range attempts {
-		if attempt.record.Kind == "claude" && !attempt.finished && !attempt.abandoned {
-			return countReceipt{}, errors.New("unresolved OCR attempt")
-		}
-		if attempt.record.Kind == "claude" && attempt.record.Code == cap.Code && attempt.record.Version == cap.Version && attempt.record.PDF == cap.SourceSHA256 && attempt.record.CheckKey == keyDigest && !attempt.cancelled && !attempt.abandoned {
+		if attempt.record.Kind == "claude" && attempt.record.Code == cap.Code && attempt.record.Version == cap.Version && attempt.record.PDF == cap.SourceSHA256 && attempt.record.CheckKey == keyDigest && (attempt.state == stateInFlight || attempt.state == stateUncertain || attempt.state == stateSucceeded) {
 			return countReceipt{}, errors.New("stored checker attempt must be resumed")
 		}
 	}
@@ -52,9 +52,10 @@ func runCount(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Page,
 	if err != nil {
 		return countReceipt{}, err
 	}
-	if len(l.records) != beforeSends+2 || l.records[beforeSends].Kind != "send" || l.records[beforeSends].Operation != "preflight" || l.records[beforeSends+1].Kind != "send" || l.records[beforeSends+1].Operation != "count" || l.records[beforeSends+1].TermsDigest != key.Terms {
+	if len(l.records) != beforeSends+5 || l.records[beforeSends].Kind != "send" || l.records[beforeSends].Operation != "preflight" || l.records[beforeSends+1].Kind != "body_approved" || l.records[beforeSends+2].Kind != "preflight_ok" || l.records[beforeSends+3].Kind != "send" || l.records[beforeSends+3].Operation != "count" || l.records[beforeSends+3].TermsDigest != key.Terms || l.records[beforeSends+4].Kind != "body_approved" {
 		return countReceipt{}, errors.New("checker count has no audited sends")
 	}
+
 	if count <= 0 || count > 968_000 {
 		return countReceipt{}, errors.New("checker context limit exceeded")
 	}
@@ -79,6 +80,9 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if err := ctx.Err(); err != nil {
 		return nil, ClaudeUsage{}, err
 	}
+	if err := l.reconcilePublishedEvidence(clock()); err != nil {
+		return nil, ClaudeUsage{}, err
+	}
 	keyDigest, err := key.digest()
 	if err != nil || key.Terms != termsDigest || termsID == "" {
 		return nil, ClaudeUsage{}, errors.New("checker bundle key mismatch")
@@ -101,22 +105,20 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if err != nil || current != receipt {
 		return nil, ClaudeUsage{}, errors.New("checker count does not match pages")
 	}
-	retryToken, retryNeeded, err := retryState(l, cap, key)
-	if err != nil {
-		return nil, ClaudeUsage{}, err
-	}
-	id, err := l.begin("claude", cap, termsID, termsDigest, clock(), maxUSD, pageIdentity{CheckKey: keyDigest, InputDigest: hex.EncodeToString(receipt.pagesHash[:])})
-	if err != nil {
-		return nil, ClaudeUsage{}, err
-	}
-	if retryFailed && retryNeeded {
-		if l.retries == nil {
-			l.retries = map[string]bool{}
+	scoped := withCheckerScope(ctx, l, cap, "", keyDigest, hashReceipt(receipt))
+	scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
+	scope.beginPaid = func(at time.Time) (string, error) {
+		if supersedeErr := supersedeDamagedChecker(l, cap, keyDigest, at); supersedeErr != nil {
+			return "", supersedeErr
 		}
-		l.retries[retryToken] = true
+		id, beginErr := l.begin("claude", cap, termsID, termsDigest, at, maxUSD, pageIdentity{CheckKey: keyDigest, InputDigest: hex.EncodeToString(receipt.pagesHash[:]), PreflightID: scope.preflightID, RetryAllowed: retryFailed})
+		return id, beginErr
 	}
-	scoped := withCheckerScope(ctx, l, cap, id, keyDigest, hashReceipt(receipt))
 	data, usage, sendErr := provider(scoped, snapshot)
+	id := scope.parent
+	if id == "" {
+		return nil, usage, errors.Join(sendErr, errors.New("checker request not sent"))
+	}
 	sent := false
 	for _, record := range l.records {
 		if record.Kind == "send" && record.Operation == "checker" && record.Parent == id {
@@ -125,24 +127,30 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 		}
 	}
 	if !wasDelivered(scoped, "checker") {
-		notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, At: clock().UTC().Format(time.RFC3339Nano)})
+		notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
 		return nil, usage, errors.Join(notSentErr, errors.New("checker request not sent"))
 	}
 	if !sent {
 		return nil, usage, errors.New("checker send has no audit")
 	}
 	if !usage.Final {
+		if appendErr := l.append(ledgerRecord{Kind: "uncertain", ID: id, At: clock().UTC().Format(time.RFC3339Nano)}); appendErr != nil {
+			return nil, usage, appendErr
+		}
 		return nil, usage, errors.New("checker usage is uncertain")
 	}
 	snapshotAfter, snapshotErr := makeCountReceipt(l, cap, snapshot, key, receipt.tokens)
 	originalAfter, originalErr := makeCountReceipt(l, cap, pages, key, receipt.tokens)
 	failure := ""
+	_, pricingErr := checkerCost(usage.Input, usage.Output)
 	var validated *validatedCheck
 	switch {
 	case snapshotErr != nil || originalErr != nil || snapshotAfter != receipt || originalAfter != receipt:
 		failure = "checker_error"
 	case usage.CacheRead != 0 || usage.CacheCreation != 0:
 		failure = "unexpected_cache"
+	case pricingErr != nil:
+		failure = "unpriced_usage"
 	case sendErr != nil:
 		failure = "checker_error"
 	default:
@@ -156,7 +164,10 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if _, saveErr := saveCheckEvidence(l, id, key, receipt, snapshot, usage, validated, failure, clock()); saveErr != nil {
 		return nil, usage, saveErr
 	}
-	if failure == "unexpected_cache" {
+	if failure == "unexpected_cache" || failure == "unpriced_usage" {
+		if unpricedErr := l.unpriced(id, clock()); unpricedErr != nil {
+			return nil, usage, unpricedErr
+		}
 		return nil, usage, errors.New("unexpected checker cache usage")
 	}
 	if completeErr := l.complete(id, usage.Input, usage.Output, clock()); completeErr != nil {

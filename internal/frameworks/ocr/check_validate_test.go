@@ -41,3 +41,32 @@ func TestValidateCheck_ClosedCoverageAndQuotes(t *testing.T) {
 		t.Fatalf("missing result=%+v error=%v", result, err)
 	}
 }
+
+func TestValidateCheck_QuoteRequiresSameUnicodeForm(t *testing.T) {
+	payload := `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[{"page":1,"kind":"extra_text","ocr":"é","pdf":"","note":"","affects_structure":"no"}]}`
+	if _, err := validateCheckResponse(testMessage(t, payload), []Page{{Image: []byte("image"), Text: "é"}}); err == nil {
+		t.Fatal("accepted quote absent from page")
+	}
+}
+
+func TestCheckerRejectsInvalidPageText(t *testing.T) {
+	pages := []Page{{Image: []byte("image"), Text: string([]byte{0xff})}}
+	if _, err := pageSetHash(pages); err == nil {
+		t.Error("hashed invalid UTF-8")
+	}
+	if _, err := claudeBody(pages, true); err == nil {
+		t.Error("built request with invalid UTF-8")
+	}
+}
+
+func TestProviderFieldsRejectCaseVariants(t *testing.T) {
+	if _, err := parseClaudeUsage([]byte(`{"Usage":{"input_tokens":1,"output_tokens":1}}`)); err == nil {
+		t.Error("accepted case variant of usage")
+	}
+	if _, err := parseClaudeUsage([]byte(`{"usage":{"INPUT_TOKENS":1,"output_tokens":1}}`)); err == nil {
+		t.Error("accepted case variant of input tokens")
+	}
+	if _, err := checkerText([]byte(`{"STOP_REASON":"end_turn","content":[{"type":"text","text":"{}"}]}`)); err == nil {
+		t.Error("accepted case variant of stop reason")
+	}
+}

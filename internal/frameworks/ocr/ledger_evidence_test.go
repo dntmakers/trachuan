@@ -44,15 +44,12 @@ func TestCheckerEvidence_AbandonReconcilesThenRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := l.begin("claude", cap, "checker", terms, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
+	id, err := testBegin(l, "claude", cap, "checker", terms, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	scope := withLedgerScope(context.Background(), l, cap, id)
-	if testErr := recordSend(scope, "preflight", "checker", terms, now, true); testErr != nil {
-		t.Fatal(testErr)
-	}
-	if testErr := recordSend(scope, "checker", "checker", terms, now, true); testErr != nil {
+	if testErr := testPaidSend(scope, "checker", "checker", terms, now); testErr != nil {
 		t.Fatal(testErr)
 	}
 	result, err := validateCheckResponse(testMessage(t, `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`), pages)
@@ -111,10 +108,10 @@ func TestCheckerEvidence_ExcessUsageRemainsErrorOnResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := func(ctx context.Context, _ []Page) ([]byte, ClaudeUsage, error) {
-		if testErr := recordSend(ctx, "preflight", "checker", digest, now, true); testErr != nil {
+		if testErr := testRecordPreflight(ctx, "checker", digest, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
-		if testErr := recordSend(ctx, "checker", "checker", digest, now, true); testErr != nil {
+		if testErr := testPaidSend(ctx, "checker", "checker", digest, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
 		markDelivery(ctx, "checker")
@@ -131,8 +128,11 @@ func TestCheckerEvidence_ExcessUsageRemainsErrorOnResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = l.Close() }()
-	if _, _, _, testErr := resumeChecker(l, cap, key, pages); testErr == nil {
-		t.Fatal("ignored excess usage on resume")
+	if _, _, found, testErr := resumeChecker(l, cap, key, pages); testErr != nil || found {
+		t.Fatal("reused overrun result")
+	}
+	if testErr := checkRetryPolicy(l, cap, key, false); testErr == nil {
+		t.Fatal("overrun retry did not require approval")
 	}
 }
 
@@ -166,15 +166,12 @@ func TestCheckerEvidence_UnpublishedIntentKeepsReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := l.begin("claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"})
+	id, err := testBegin(l, "claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	scope := withLedgerScope(context.Background(), l, cap, id)
-	if testErr := recordSend(scope, "preflight", "checker", digest, now, true); testErr != nil {
-		t.Fatal(testErr)
-	}
-	if testErr := recordSend(scope, "checker", "checker", digest, now, true); testErr != nil {
+	if testErr := testPaidSend(scope, "checker", "checker", digest, now); testErr != nil {
 		t.Fatal(testErr)
 	}
 	if testErr := l.append(ledgerRecord{Kind: "evidence", ID: id, At: now.Format(time.RFC3339Nano), Evidence: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
@@ -245,15 +242,12 @@ func TestCheckerEvidence_ResumeAfterStoredResponse(t *testing.T) {
 				if keyErr != nil {
 					t.Fatal(keyErr)
 				}
-				id, beginErr := l.begin("claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
+				id, beginErr := testBegin(l, "claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
 				if beginErr != nil {
 					t.Fatal(beginErr)
 				}
 				scope := withLedgerScope(context.Background(), l, cap, id)
-				if testErr := recordSend(scope, "preflight", "checker", digest, now, true); testErr != nil {
-					t.Fatal(testErr)
-				}
-				if testErr := recordSend(scope, "checker", "checker", digest, now, true); testErr != nil {
+				if testErr := testPaidSend(scope, "checker", "checker", digest, now); testErr != nil {
 					t.Fatal(testErr)
 				}
 				if _, testErr := saveCheckEvidence(l, id, key, receipt, pages, usage, &result, "", now); testErr != nil {
@@ -266,10 +260,10 @@ func TestCheckerEvidence_ResumeAfterStoredResponse(t *testing.T) {
 				calls := 0
 				provider := func(ctx context.Context, _ []Page) ([]byte, ClaudeUsage, error) {
 					calls++
-					if testErr := recordSend(ctx, "preflight", "checker", digest, now, true); testErr != nil {
+					if testErr := testRecordPreflight(ctx, "checker", digest, now); testErr != nil {
 						return nil, ClaudeUsage{}, testErr
 					}
-					if testErr := recordSend(ctx, "checker", "checker", digest, now, true); testErr != nil {
+					if testErr := testPaidSend(ctx, "checker", "checker", digest, now); testErr != nil {
 						return nil, ClaudeUsage{}, testErr
 					}
 					markDelivery(ctx, "checker")
@@ -282,11 +276,18 @@ func TestCheckerEvidence_ResumeAfterStoredResponse(t *testing.T) {
 			if testErr := l.Close(); testErr != nil {
 				t.Fatal(testErr)
 			}
+			var events *[]string
+			if stage == "before-reconciliation" {
+				events = traceRecoverySync(t, filepath.Join(work, "ocr", "calls"))
+			}
 			l, err = openLedgerAt(managed, work, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = l.Close() }()
+			if events != nil {
+				assertRecoveryOrder(t, *events)
+			}
 			openedAttempts, openErr := replayLedger(l.records)
 			if openErr != nil {
 				t.Fatal(openErr)
@@ -333,7 +334,7 @@ func TestCheckerEvidence_ResumeAfterStoredResponse(t *testing.T) {
 				t.Fatal(err)
 			}
 			identity := pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)}
-			if _, testErr := l.begin("claude", cap, "checker", digest, now, 9_280_000, identity); testErr == nil {
+			if _, testErr := testBegin(l, "claude", cap, "checker", digest, now, 9_280_000, identity); testErr == nil {
 				t.Fatal("resent stored response without abandonment")
 			}
 			if testErr := l.abandon(attemptID, now); testErr == nil {
@@ -346,9 +347,46 @@ func TestCheckerEvidence_ResumeAfterStoredResponse(t *testing.T) {
 				if testErr := os.Remove(filepath.Join(work, "ocr", "calls", attemptID+".json")); testErr != nil {
 					t.Fatal(testErr)
 				}
-				if _, testErr := openLedger(managed, work); testErr == nil {
-					t.Fatal("accepted missing reconciled evidence")
+				reopened, openErr := openLedgerAt(managed, work, now)
+				if openErr != nil {
+					t.Fatal(openErr)
 				}
+				defer func() { _ = reopened.Close() }()
+				damaged, replayErr := reopened.attempts()
+				if replayErr != nil || damaged[attemptID].state != stateDamaged {
+					t.Fatal("missing reconciled evidence was not marked damaged")
+				}
+				if err := reopened.abandon(attemptID, now); err == nil {
+					t.Fatal("abandoned damaged attempt")
+				}
+				calls := 0
+				provider := func(ctx context.Context, _ []Page) ([]byte, ClaudeUsage, error) {
+					calls++
+					if err := testRecordPreflight(ctx, "checker", digest, now); err != nil {
+						return nil, ClaudeUsage{}, err
+					}
+					if err := testPaidSend(ctx, "checker", "checker", digest, now); err != nil {
+						return nil, ClaudeUsage{}, err
+					}
+					markDelivery(ctx, "checker")
+					return testMessage(t, payload), usage, nil
+				}
+				if _, _, err := runChecker(context.Background(), reopened, cap, pages, receipt, key, "checker", digest, 9_280_000, false, func() time.Time { return now }, provider); err == nil || calls != 0 {
+					t.Fatal("retried damage without approval")
+				}
+				if _, _, err := runChecker(context.Background(), reopened, cap, pages, receipt, key, "checker", digest, 9_280_000, true, func() time.Time { return now }, provider); err != nil || calls != 1 {
+					t.Fatalf("damage retry: calls=%d error=%v", calls, err)
+				}
+				found := false
+				for _, record := range reopened.records {
+					if record.Kind == "supersede" && record.ID == attemptID {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatal("damage retry lacks supersession")
+				}
+
 			}
 		})
 	}

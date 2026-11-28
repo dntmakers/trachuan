@@ -46,7 +46,7 @@ func validateMessagePages(data []byte) error {
 			Text string `json:"text"`
 		} `json:"content"`
 	}
-	if json.Unmarshal(data, &message) != nil || message.StopReason != "end_turn" {
+	if decodeProviderJSON(data, &message) != nil || message.StopReason != "end_turn" {
 		return errors.New("invalid checker response")
 	}
 	text := ""

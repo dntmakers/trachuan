@@ -61,6 +61,9 @@ func savePage(l *ledger, attempt ledgerRecord, text string, now time.Time) error
 		return errors.New("cannot encode OCR page")
 	}
 	digest := hashLine(data)
+	if err := l.append(ledgerRecord{Kind: "page_evidence", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest}); err != nil {
+		return err
+	}
 	if err := publishState(filepath.Join(dir, digest+".json"), data, false); err != nil {
 		return err
 	}
@@ -77,13 +80,13 @@ func removePageTemporary(dir *os.File, name string) error {
 		return err
 	}
 	var opened, entry unix.Stat_t
-	if unix.Fstat(fd, &opened) != nil || unix.Fstatat(int(dir.Fd()), name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || opened.Dev != entry.Dev || opened.Ino != entry.Ino {
+	if unix.Fstat(fd, &opened) != nil || opened.Nlink != 1 || !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) || !strings.HasPrefix(name, ".ocr-state-") || unix.Fstatat(int(dir.Fd()), name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || opened.Dev != entry.Dev || opened.Ino != entry.Ino {
 		return errors.New("changed OCR temporary page")
 	}
 	if err := unix.Unlinkat(int(dir.Fd()), name, 0); err != nil {
 		return errors.New("cannot remove OCR temporary page")
 	}
-	if err := dir.Sync(); err != nil {
+	if err := syncDirectory(dir); err != nil {
 		return errors.New("cannot sync OCR page directory")
 	}
 	return nil
@@ -105,6 +108,10 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 	if err != nil || len(names) > 100_000 {
 		return errors.New("invalid OCR page directory")
 	}
+	attempts, err := l.attempts()
+	if err != nil {
+		return err
+	}
 	for _, name := range names {
 		if strings.HasPrefix(name, ".ocr-state-") {
 			if err := removePageTemporary(dir, name); err != nil {
@@ -116,6 +123,16 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 			return errors.New("invalid OCR page filename")
 		}
 		digest := strings.TrimSuffix(name, ".json")
+		skip := false
+		for _, attempt := range attempts {
+			if attempt.pageEvidence == digest && (attempt.state == stateDamaged || attempt.superseded) {
+				skip = true
+				break
+			}
+		}
+		if skip {
+			continue
+		}
 		data, readErr := releaseverify.ReadPrivateFile(filepath.Join(path, name), 50_000_000)
 		if readErr != nil || hashLine(data) != digest {
 			return errors.New("invalid OCR page file")
@@ -124,12 +141,11 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 		if json.Unmarshal(data, &page) != nil {
 			return errors.New("invalid OCR page file")
 		}
-		attempts, replayErr := replayLedger(l.records)
-		if replayErr != nil {
-			return replayErr
-		}
 		attempt, ok := attempts[page.Attempt]
-		if !ok || attempt.record.Kind != "vision" {
+		if ok && (attempt.state == stateDamaged || attempt.superseded) {
+			continue
+		}
+		if !ok || attempt.record.Kind != "vision" || attempt.pageEvidence != digest {
 			return errors.New("OCR page has no debit")
 		}
 		if _, readErr = readPage(l.work, digest, attempt.record); readErr != nil {
@@ -141,22 +157,28 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 			}
 			continue
 		}
+		if err := syncDirectory(dir); err != nil {
+			return err
+		}
 		if err := l.append(ledgerRecord{Kind: "page", ID: page.Attempt, At: clock().UTC().Format(time.RFC3339Nano), Reading: digest}); err != nil {
 			return err
 		}
+		attempt.finished, attempt.reading, attempt.state = true, digest, stateSucceeded
+		attempts[page.Attempt] = attempt
 	}
 	return nil
 }
 
-func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images [][]byte, clock func() time.Time, provider func(context.Context, []byte) (string, error)) ([]string, error) {
+func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images [][]byte, clock func() time.Time, provider func(context.Context, []byte) (string, error), retryFailed ...bool) ([]string, error) {
+	if len(retryFailed) > 1 {
+		return nil, errors.New("invalid Vision retry option")
+	}
+	allowRetry := len(retryFailed) == 1 && retryFailed[0]
 	if !validHex(bundle, 64) || len(images) == 0 || len(images) > maxPages || clock == nil {
 		return nil, errors.New("invalid OCR pages")
 	}
 	if maxRequests <= 0 || cap.VisionRequests <= 0 {
 		return nil, errors.New("invalid Vision request cap")
-	}
-	if maxRequests < cap.VisionRequests {
-		cap.VisionRequests = maxRequests
 	}
 	if err := recoverPageFiles(l, clock); err != nil {
 		return nil, err
@@ -174,20 +196,27 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 			return nil, errors.New("invalid OCR page image")
 		}
 		image := bytes.Clone(original)
-		identity := pageIdentity{Bundle: bundle, Page: i + 1, Image: hashLine(image)}
-		attempts, err := replayLedger(l.records)
+		identity := pageIdentity{Bundle: bundle, Page: i + 1, Image: hashLine(image), MaxVision: maxRequests, RetryAllowed: allowRetry}
+		attempts, err := l.attempts()
 		if err != nil {
 			return nil, err
 		}
 		var found *ledgerAttempt
-		for _, attempt := range attempts {
-			if attempt.record.Kind != "vision" || attempt.record.Bundle != bundle || attempt.record.Page != identity.Page {
+		var latest attemptState
+		var damagedIDs []string
+		for _, record := range l.records {
+			if record.Kind != "vision" || record.Bundle != bundle || record.Page != identity.Page {
 				continue
 			}
+			attempt := attempts[record.ID]
 			if attempt.record.Image != identity.Image || attempt.record.Code != cap.Code || attempt.record.Version != cap.Version || attempt.record.PDF != cap.SourceSHA256 || attempt.record.TermsID != termsID || attempt.record.TermsDigest != termsDigest {
 				return nil, errors.New("OCR page identity mismatch")
 			}
-			if attempt.finished && !attempt.cancelled {
+			latest = attempt.state
+			if attempt.state == stateDamaged && !attempt.superseded {
+				damagedIDs = append(damagedIDs, record.ID)
+			}
+			if attempt.state == stateSucceeded && !attempt.superseded {
 				if found != nil {
 					return nil, errors.New("duplicate OCR page reading")
 				}
@@ -195,6 +224,7 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 				found = &copy
 			}
 		}
+
 		if found != nil {
 			text, readErr := readPage(l.work, found.reading, found.record)
 			if readErr != nil {
@@ -203,26 +233,54 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 			readings = append(readings, text)
 			continue
 		}
+		if latest == stateInFlight || latest == stateUncertain {
+			return nil, errors.New("unresolved Vision attempt")
+		}
+		retryNeeded := latest == stateFailed || latest == stateAbandoned || latest == stateDamaged
+		retryKey := attemptRetryKey("vision", cap, identity)
+		if retryNeeded && (!allowRetry || l.retries[retryKey]) {
+			return nil, errors.New("vision retry requires explicit approval")
+		}
 		if provider == nil {
 			return nil, errors.New("missing Vision provider")
 		}
-		id, err := l.begin("vision", cap, termsID, termsDigest, clock(), maxUSD, identity)
-		if err != nil {
-			return nil, err
+		scoped := withLedgerScope(ctx, l, cap, "")
+		scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
+		scope.pageImage = identity.Image
+		scope.beginPaid = func(at time.Time) (string, error) {
+			for _, damagedID := range damagedIDs {
+				if supersedeErr := l.supersede(damagedID, at); supersedeErr != nil {
+					return "", supersedeErr
+				}
+			}
+			id, beginErr := l.begin("vision", cap, termsID, termsDigest, at, maxUSD, identity)
+			return id, beginErr
 		}
-		scoped := withLedgerScope(ctx, l, cap, id)
 		text, err := provider(scoped, image)
+		id := scope.parent
+		if id == "" {
+			return nil, errors.Join(err, errors.New("vision request not prepared"))
+		}
 		if !wasDelivered(scoped, "vision") {
-			notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, At: clock().UTC().Format(time.RFC3339Nano)})
+			notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
 			return nil, errors.Join(notSentErr, errors.New("vision request not sent"))
 		}
 		if err != nil {
+			var failure visionFailure
+			kind := "uncertain"
+			failureKind := ""
+			if errors.As(err, &failure) {
+				kind, failureKind = "vision_failed", failure.kind
+			}
+			if appendErr := l.append(ledgerRecord{Kind: kind, ID: id, At: clock().UTC().Format(time.RFC3339Nano), Failure: failureKind}); appendErr != nil {
+				return nil, appendErr
+			}
 			return nil, errors.New("vision request failed")
 		}
 		if hashLine(image) != identity.Image || hashLine(original) != identity.Image {
 			return nil, errors.New("OCR page image changed during send")
 		}
-		attempts, err = replayLedger(l.records)
+		attempts, err = l.attempts()
 		if err != nil {
 			return nil, err
 		}

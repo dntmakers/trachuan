@@ -80,7 +80,7 @@ func checkerText(data []byte) ([]byte, error) {
 			Text string `json:"text"`
 		} `json:"content"`
 	}
-	if json.Unmarshal(data, &message) != nil || message.StopReason != "end_turn" {
+	if decodeProviderJSON(data, &message) != nil || message.StopReason != "end_turn" {
 		return nil, errors.New("incomplete checker response")
 	}
 	text := ""

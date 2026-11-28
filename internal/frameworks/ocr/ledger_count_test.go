@@ -45,10 +45,10 @@ func TestCheckerLedger_RejectsChangedSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := func(ctx context.Context, p []Page) ([]byte, ClaudeUsage, error) {
-		if testErr := recordSend(ctx, "preflight", "checker", terms, now, true); testErr != nil {
+		if testErr := testRecordPreflight(ctx, "checker", terms, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
-		if testErr := recordSend(ctx, "checker", "checker", terms, now, true); testErr != nil {
+		if testErr := testPaidSend(ctx, "checker", "checker", terms, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
 		markDelivery(ctx, "checker")

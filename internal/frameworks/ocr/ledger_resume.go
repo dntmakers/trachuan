@@ -17,7 +17,7 @@ func resumeChecker(l *ledger, cap registry.OCRCap, key checkerKey, pages []Page)
 	if err != nil {
 		return nil, ClaudeUsage{}, false, err
 	}
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return nil, ClaudeUsage{}, false, err
 	}
@@ -27,7 +27,7 @@ func resumeChecker(l *ledger, cap registry.OCRCap, key checkerKey, pages []Page)
 			continue
 		}
 		attempt := attempts[record.ID]
-		if attempt.abandoned || attempt.cancelled {
+		if attempt.state != stateSucceeded && attempt.state != stateInFlight && attempt.state != stateUncertain {
 			continue
 		}
 		if record.InputDigest != hashReceipt(receipt) {

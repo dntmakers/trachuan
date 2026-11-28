@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -55,7 +56,7 @@ func pageSetHash(pages []Page) ([32]byte, error) {
 	_, _ = h.Write(length[:])
 	total := 0
 	for _, page := range pages {
-		if len(page.Image) == 0 || len(page.Image) > maxPageBytes || len(page.Text) > maxCheckerWireBytes {
+		if len(page.Image) == 0 || len(page.Image) > maxPageBytes || len(page.Text) > maxCheckerWireBytes || !utf8.ValidString(page.Text) {
 			return [32]byte{}, errors.New("invalid checker page")
 		}
 		total += len(page.Image) + len(page.Text)

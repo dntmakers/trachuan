@@ -23,6 +23,9 @@ func managedForHome(home string, create bool) (string, error) {
 	return filepath.Join(append([]string{home}, suffix...)...), nil
 }
 func initLedgerForHome(home, work string, now time.Time) error {
+	if err := canonicalDirectory(work); err != nil {
+		return err
+	}
 	managed, err := managedForHome(home, true)
 	if err != nil {
 		return err

@@ -62,21 +62,17 @@ func publishStateAt(dir *os.File, name string, data []byte, replace bool) error 
 	if err != nil || n != len(data) {
 		return errors.New("cannot write OCR state")
 	}
-	if err = file.Sync(); err != nil {
+	if err = syncFile(file); err != nil {
 		return errors.New("cannot sync OCR state")
 	}
 	if err = file.Close(); err != nil {
 		return errors.New("cannot close OCR state")
 	}
-	if replace {
-		err = unix.Renameat(dirfd, temp, dirfd, name)
-	} else {
-		err = renameExclusive(dirfd, temp, name)
-	}
+	err = renamePublished(dirfd, temp, name, replace)
 	if err != nil {
 		return errors.New("cannot publish OCR state")
 	}
-	if err = dir.Sync(); err != nil {
+	if err = syncDirectory(dir); err != nil {
 		return errors.New("cannot sync OCR state directory")
 	}
 	return nil
@@ -94,6 +90,9 @@ func cleanManagedTemps(lock *managedLock) error {
 	}
 	for _, name := range names {
 		if strings.HasPrefix(name, ".ocr-state-") {
+			if !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) {
+				continue
+			}
 			if err := removePageTemporary(dir, name); err != nil {
 				return err
 			}

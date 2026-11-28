@@ -12,7 +12,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func TestCheckerRetry_StoredFailureCannotBeResent(t *testing.T) {
+func TestCheckerRetry_StoredFailureRequiresRetryFlag(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -47,10 +47,10 @@ func TestCheckerRetry_StoredFailureCannotBeResent(t *testing.T) {
 	calls := 0
 	provider := func(ctx context.Context, _ []Page) ([]byte, ClaudeUsage, error) {
 		calls++
-		if testErr := recordSend(ctx, "preflight", "checker", terms, now, true); testErr != nil {
+		if testErr := testRecordPreflight(ctx, "checker", terms, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
-		if testErr := recordSend(ctx, "checker", "checker", terms, now, true); testErr != nil {
+		if testErr := testPaidSend(ctx, "checker", "checker", terms, now); testErr != nil {
 			return nil, ClaudeUsage{}, testErr
 		}
 		markDelivery(ctx, "checker")
@@ -68,8 +68,11 @@ func TestCheckerRetry_StoredFailureCannotBeResent(t *testing.T) {
 	if testErr := l.abandon(id, now); testErr == nil {
 		t.Fatal("abandoned published response")
 	}
-	if _, _, testErr := runChecker(context.Background(), l, cap, pages, receipt, key, "checker", terms, 20_000_000, true, func() time.Time { return now }, provider); testErr == nil || calls != 1 {
-		t.Fatalf("retry calls=%d error=%v", calls, testErr)
+	if _, _, testErr := runChecker(context.Background(), l, cap, pages, receipt, key, "checker", terms, 20_000_000, false, func() time.Time { return now }, provider); testErr == nil || calls != 1 {
+		t.Fatalf("ordinary retry calls=%d error=%v", calls, testErr)
+	}
+	if _, _, testErr := runChecker(context.Background(), l, cap, pages, receipt, key, "checker", terms, 20_000_000, true, func() time.Time { return now }, provider); testErr == nil || calls != 2 {
+		t.Fatalf("explicit retry calls=%d error=%v", calls, testErr)
 	}
 	other := key
 	other.VisionManifest = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
@@ -77,7 +80,7 @@ func TestCheckerRetry_StoredFailureCannotBeResent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, testErr := runChecker(context.Background(), l, cap, pages, otherReceipt, other, "checker", terms, 20_000_000, false, func() time.Time { return now }, provider); testErr == nil || calls != 2 {
+	if _, _, testErr := runChecker(context.Background(), l, cap, pages, otherReceipt, other, "checker", terms, 20_000_000, false, func() time.Time { return now }, provider); testErr == nil || calls != 3 {
 		t.Fatalf("other bundle calls=%d error=%v", calls, testErr)
 	}
 }

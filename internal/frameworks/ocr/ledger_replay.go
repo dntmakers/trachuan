@@ -1,12 +1,9 @@
 package ocr
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"time"
 )
@@ -14,22 +11,28 @@ import (
 const claudeReservation = int64(4_640_000)
 
 type ledgerAttempt struct {
+	state               attemptState
 	record              ledgerRecord
 	finished, abandoned bool
 	uncertain           bool
 	cost                int64
 	reading             string
 	evidence            string
+	pageEvidence        string
 	failure             string
 	cancelled           bool
+	superseded          bool
 }
 
 type pageIdentity struct {
-	Bundle      string
-	Page        int
-	Image       string
-	CheckKey    string
-	InputDigest string
+	Bundle       string
+	Page         int
+	Image        string
+	CheckKey     string
+	InputDigest  string
+	PreflightID  string
+	MaxVision    int
+	RetryAllowed bool
 }
 
 func hashLine(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -45,63 +48,20 @@ func utcTime(value string) (time.Time, error) {
 	return t, nil
 }
 
-func readLedger(data []byte, id, work string) ([]ledgerRecord, string, error) {
-	if len(data) == 0 || data[len(data)-1] != '\n' {
-		return nil, "", errors.New("damaged OCR ledger")
-	}
-	lines := bytes.Split(data[:len(data)-1], []byte{'\n'})
-	records := make([]ledgerRecord, 0, len(lines))
-	head := ""
-	for i, line := range lines {
-		var record ledgerRecord
-		dec := json.NewDecoder(bytes.NewReader(line))
-		dec.DisallowUnknownFields()
-		if dec.Decode(&record) != nil {
-			return nil, "", errors.New("invalid OCR ledger record")
-		}
-		var extra any
-		if dec.Decode(&extra) != io.EOF {
-			return nil, "", errors.New("invalid OCR ledger record")
-		}
-		encoded, err := json.Marshal(record)
-		if err != nil || !bytes.Equal(encoded, line) {
-			return nil, "", errors.New("invalid OCR ledger record")
-		}
-		if record.Sequence != uint64(i) {
-			return nil, "", errors.New("invalid OCR ledger sequence")
-		}
-		if i == 0 {
-			if !validHex(id, 32) || record.Kind != "init" || record.LedgerID != id || record.WorkRoot != work {
-				return nil, "", errors.New("invalid OCR ledger identity")
-			}
-			if _, err := utcTime(record.At); err != nil {
-				return nil, "", err
-			}
-			if record != (ledgerRecord{Kind: "init", Sequence: 0, LedgerID: id, WorkRoot: work, At: record.At}) {
-				return nil, "", errors.New("invalid OCR ledger genesis")
-			}
-		} else if record.WorkRoot != "" || record.Previous != head {
-			return nil, "", errors.New("broken OCR ledger history")
-		}
-		records = append(records, record)
-		head = hashLine(line)
-	}
-	if _, err := replayLedger(records); err != nil {
-		return nil, "", err
-	}
-	return records, head, nil
-}
 func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 	attempts := map[string]ledgerAttempt{}
-	sendIDs := map[string]bool{}
-	paidSends := map[string]bool{}
+	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, consumed: map[string]bool{}}
+	sendIDs, paidSends, oauthRuns := sends.sendIDs, sends.paidSends, sends.oauthRuns
 	for i, record := range records {
 		if i == 0 {
 			continue
 		}
+		if !validHex(record.RunID, 32) {
+			return nil, errors.New("invalid OCR run ID")
+		}
 		switch record.Kind {
 		case "vision", "claude":
-			if !validHex(record.ID, 32) || !validHex(record.PDF, 64) || !validHex(record.TermsDigest, 64) || record.Code == "" || record.Version == "" || record.TermsID == "" || record.LedgerID != "" || record.Cost != 0 || record.Input != 0 || record.Output != 0 || record.Account != "" || record.Operation != "" || record.Parent != "" {
+			if !validHex(record.ID, 32) || !validHex(record.PDF, 64) || !validHex(record.TermsDigest, 64) || record.Code == "" || record.Version == "" || record.TermsID == "" || record.LedgerID != "" || record.Protocol != "" || record.Cost != 0 || record.Input != 0 || record.Output != 0 || record.Account != "" || record.Operation != "" || record.Parent != "" {
 				return nil, errors.New("invalid OCR attempt")
 			}
 			if _, err := utcTime(record.At); err != nil {
@@ -124,92 +84,54 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			}
 			for _, prior := range attempts {
 				if record.Kind == "vision" && prior.record.Kind == "vision" && prior.record.Bundle == record.Bundle && prior.record.Page == record.Page {
-					if prior.record.Code != record.Code || prior.record.Version != record.Version || prior.record.PDF != record.PDF || prior.record.Image != record.Image || prior.record.TermsID != record.TermsID || prior.record.TermsDigest != record.TermsDigest || (prior.finished && !prior.cancelled) {
+					if prior.record.Code != record.Code || prior.record.Version != record.Version || prior.record.PDF != record.PDF || prior.record.Image != record.Image || prior.record.TermsID != record.TermsID || prior.record.TermsDigest != record.TermsDigest || (!prior.superseded && (prior.state == stateInFlight || prior.state == stateUncertain || prior.state == stateSucceeded)) {
 						return nil, errors.New("duplicate or mismatched Vision page attempt")
 					}
 				}
-				if record.Kind == "claude" && prior.record.Kind == "claude" && prior.record.Code == record.Code && prior.record.Version == record.Version && prior.record.PDF == record.PDF && prior.record.CheckKey == record.CheckKey && !prior.abandoned && !prior.cancelled {
+				if record.Kind == "claude" && prior.record.Kind == "claude" && prior.record.Code == record.Code && prior.record.Version == record.Version && prior.record.PDF == record.PDF && prior.record.CheckKey == record.CheckKey && (!prior.superseded && (prior.state == stateInFlight || prior.state == stateUncertain || prior.state == stateSucceeded)) {
 					return nil, errors.New("duplicate checker attempt")
 				}
 			}
-			attempts[record.ID] = ledgerAttempt{record: record, cost: record.Reserved}
-		case "send":
-			if !validHex(record.ID, 32) || sendIDs[record.ID] || !validHex(record.PDF, 64) || record.Code == "" || record.Version == "" {
-				return nil, errors.New("invalid OCR send record")
+			if record.Kind == "vision" && !oauthRuns[record.RunID] {
+				return nil, errors.New("missing OAuth preparation")
 			}
-			if _, exists := attempts[record.ID]; exists {
-				return nil, errors.New("duplicate OCR send ID")
+			if record.Kind == "claude" {
+				if err := sends.consumePreflight(record); err != nil {
+					return nil, err
+				}
+			} else if record.PreflightID != "" {
+				return nil, errors.New("invalid Vision preflight")
 			}
-			if _, err := utcTime(record.At); err != nil {
+			attempt := ledgerAttempt{record: record, cost: record.Reserved}
+			if err := attempt.advance(record.Kind); err != nil {
 				return nil, err
 			}
-			if record != (ledgerRecord{Kind: "send", Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, Parent: record.Parent, Operation: record.Operation, CheckKey: record.CheckKey, InputDigest: record.InputDigest, Code: record.Code, Version: record.Version, PDF: record.PDF, TermsID: record.TermsID, TermsDigest: record.TermsDigest, At: record.At}) {
-				return nil, errors.New("invalid OCR send record")
+			attempts[record.ID] = attempt
+		case "send", "body_approved", "preflight_ok":
+			if err := sends.apply(record, attempts); err != nil {
+				return nil, err
 			}
-			if record.Operation != "preflight" && record.Operation != "count" && record.Operation != "vision" && record.Operation != "checker" && record.Operation != "oauth" {
-				return nil, errors.New("invalid OCR send operation")
+		case "page_evidence":
+			previous, ok := attempts[record.ID]
+			if !ok || previous.record.Kind != "vision" || previous.finished || previous.abandoned || previous.pageEvidence != "" || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || !validHex(record.Reading, 64) {
+				return nil, errors.New("invalid Vision evidence anchor")
 			}
-			if record.Operation == "count" || record.Operation == "checker" {
-				if i < 2 {
-					return nil, errors.New("missing checker preflight")
-				}
-				preflight := records[i-1]
-				if preflight.Kind != "send" || preflight.Operation != "preflight" || preflight.Parent != record.Parent || preflight.Code != record.Code || preflight.Version != record.Version || preflight.PDF != record.PDF || preflight.TermsID != record.TermsID || preflight.TermsDigest != record.TermsDigest || preflight.CheckKey != record.CheckKey || preflight.InputDigest != record.InputDigest {
-					return nil, errors.New("missing checker preflight")
-				}
+			at, err := utcTime(record.At)
+			if err != nil {
+				return nil, err
 			}
-			if (record.Operation == "count" || record.Operation == "checker") && (!validHex(record.CheckKey, 64) || !validHex(record.InputDigest, 64)) {
-				return nil, errors.New("missing checker audit key")
+			started, err := utcTime(previous.record.At)
+			if err != nil || at.Before(started) {
+				return nil, errors.New("invalid Vision evidence time")
 			}
-			if (record.Operation == "vision" || record.Operation == "oauth") && (record.CheckKey != "" || record.InputDigest != "") {
-				return nil, errors.New("invalid Vision audit key")
+			if record != (ledgerRecord{Kind: "page_evidence", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Reading: record.Reading}) {
+				return nil, errors.New("invalid Vision evidence anchor")
 			}
-			if record.Operation == "preflight" && ((record.CheckKey == "" && record.InputDigest != "") || (record.CheckKey != "" && (!validHex(record.CheckKey, 64) || !validHex(record.InputDigest, 64)))) {
-				return nil, errors.New("invalid checker audit key")
-			}
-			if record.Operation == "oauth" {
-				if record.TermsID != "" || record.TermsDigest != "" || record.Parent == "" {
-					return nil, errors.New("invalid OAuth audit")
-				}
-			} else if record.TermsID == "" || !validHex(record.TermsDigest, 64) {
-				return nil, errors.New("invalid OCR send terms")
-			}
-			if record.Parent != "" {
-				parent, ok := attempts[record.Parent]
-				if !ok || parent.finished || parent.abandoned || parent.uncertain || parent.record.Code != record.Code || parent.record.Version != record.Version || parent.record.PDF != record.PDF {
-					return nil, errors.New("invalid OCR send parent")
-				}
-				if parent.record.Kind == "vision" && (record.Operation == "preflight" || record.Operation == "count" || record.Operation == "checker") {
-					return nil, errors.New("invalid Vision send operation")
-				}
-				if parent.record.Kind == "claude" && (record.CheckKey != parent.record.CheckKey || record.InputDigest != parent.record.InputDigest) {
-					return nil, errors.New("checker audit key mismatch")
-				}
-				if record.Operation == "oauth" && parent.record.Kind != "vision" {
-					return nil, errors.New("invalid OAuth parent")
-				}
-				at, _ := utcTime(record.At)
-				started, _ := utcTime(parent.record.At)
-				if at.Before(started) {
-					return nil, errors.New("OCR send precedes attempt")
-				}
-				if record.Operation == "vision" || record.Operation == "checker" {
-					kind := "vision"
-					if record.Operation == "checker" {
-						kind = "claude"
-					}
-					if parent.record.Kind != kind || parent.record.TermsID != record.TermsID || parent.record.TermsDigest != record.TermsDigest || paidSends[record.Parent] {
-						return nil, errors.New("invalid OCR paid send")
-					}
-					paidSends[record.Parent] = true
-				}
-			} else if record.Operation == "vision" || record.Operation == "checker" {
-				return nil, errors.New("OCR send requires debit")
-			}
-			sendIDs[record.ID] = true
+			previous.pageEvidence = record.Reading
+			attempts[record.ID] = previous
 		case "page":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "vision" || previous.finished || !paidSends[record.ID] || !validHex(record.Reading, 64) {
+			if !ok || previous.record.Kind != "vision" || previous.finished || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || !validHex(record.Reading, 64) || previous.pageEvidence != record.Reading {
 				return nil, errors.New("invalid OCR page record")
 			}
 			at, err := utcTime(record.At)
@@ -220,15 +142,18 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			if err != nil || at.Before(started) {
 				return nil, errors.New("invalid OCR page time")
 			}
-			if record != (ledgerRecord{Kind: "page", Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Reading: record.Reading}) {
+			if record != (ledgerRecord{Kind: "page", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Reading: record.Reading}) {
 				return nil, errors.New("invalid OCR page record")
+			}
+			if err := previous.advance("page"); err != nil {
+				return nil, err
 			}
 			previous.finished = true
 			previous.reading = record.Reading
 			attempts[record.ID] = previous
 		case "evidence":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.evidence != "" || !paidSends[record.ID] || !validHex(record.Evidence, 64) {
+			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.evidence != "" || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || !validHex(record.Evidence, 64) {
 				return nil, errors.New("invalid checker evidence record")
 			}
 			at, err := utcTime(record.At)
@@ -239,15 +164,52 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			if err != nil || at.Before(started) {
 				return nil, errors.New("invalid checker evidence time")
 			}
-			if record != (ledgerRecord{Kind: "evidence", Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Evidence: record.Evidence}) {
+			if record != (ledgerRecord{Kind: "evidence", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Evidence: record.Evidence}) {
 				return nil, errors.New("invalid checker evidence record")
 			}
 			previous.evidence = record.Evidence
 			attempts[record.ID] = previous
 		case "not_sent":
+			if record != (ledgerRecord{Kind: "not_sent", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, Parent: record.Parent, At: record.At}) {
+				return nil, errors.New("invalid unsent OCR record")
+			}
+			at, err := utcTime(record.At)
+			if err != nil {
+				return nil, err
+			}
+			if record.Parent != "" {
+				send, ok := sends.sendRecords[record.Parent]
+				if !ok || send.Operation == "oauth" || sends.closed[record.Parent] || send.Parent != record.ID {
+					return nil, errors.New("invalid unsent OCR send")
+				}
+				started, parseErr := utcTime(send.At)
+				if parseErr != nil || at.Before(started) {
+					return nil, errors.New("invalid unsent OCR time")
+				}
+				sends.closed[record.Parent] = true
+			} else if record.ID == "" || sends.paidSendIDs[record.ID] != "" {
+				return nil, errors.New("missing unsent OCR send")
+			}
+			if record.ID == "" {
+				continue
+			}
 			previous, ok := attempts[record.ID]
-			if !ok || (previous.record.Kind != "claude" && previous.record.Kind != "vision") || previous.finished || previous.abandoned || previous.uncertain || previous.evidence != "" {
+			if !ok || previous.finished || previous.abandoned || previous.evidence != "" || previous.pageEvidence != "" {
 				return nil, errors.New("invalid unsent OCR attempt")
+			}
+			started, err := utcTime(previous.record.At)
+			if err != nil || at.Before(started) {
+				return nil, errors.New("invalid unsent OCR time")
+			}
+			if err := previous.advance("not_sent"); err != nil {
+				return nil, err
+			}
+			previous.finished, previous.cancelled, previous.cost = true, true, 0
+			attempts[record.ID] = previous
+		case "supersede":
+			previous, ok := attempts[record.ID]
+			if !ok || previous.superseded {
+				return nil, errors.New("invalid OCR supersession")
 			}
 			at, err := utcTime(record.At)
 			if err != nil {
@@ -255,18 +217,61 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			}
 			started, err := utcTime(previous.record.At)
 			if err != nil || at.Before(started) {
-				return nil, errors.New("invalid checker cancellation time")
+				return nil, errors.New("invalid OCR supersession time")
 			}
-			if record != (ledgerRecord{Kind: "not_sent", Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At}) {
-				return nil, errors.New("invalid checker cancellation")
+			if record != (ledgerRecord{Kind: "supersede", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At}) {
+				return nil, errors.New("invalid OCR supersession")
 			}
-			previous.finished = true
-			previous.cancelled = true
-			previous.cost = 0
+			if _, err := transitionAttempt(stateDamaged, "supersede"); err != nil {
+				return nil, err
+			}
+			previous.superseded = true
+			attempts[record.ID] = previous
+		case "vision_failed":
+			previous, ok := attempts[record.ID]
+			if !ok || previous.record.Kind != "vision" || previous.finished || previous.abandoned || previous.pageEvidence != "" || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || (record.Failure != "provider_error" && record.Failure != "invalid_result") {
+				return nil, errors.New("invalid Vision failure")
+			}
+			at, err := utcTime(record.At)
+			if err != nil {
+				return nil, err
+			}
+			started, err := utcTime(previous.record.At)
+			if err != nil || at.Before(started) {
+				return nil, errors.New("invalid Vision failure time")
+			}
+			if record != (ledgerRecord{Kind: "vision_failed", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Failure: record.Failure}) {
+				return nil, errors.New("invalid Vision failure")
+			}
+			if err := previous.advance("vision_failed"); err != nil {
+				return nil, err
+			}
+			previous.finished, previous.failure = true, record.Failure
+			attempts[record.ID] = previous
+		case "unpriced":
+			previous, ok := attempts[record.ID]
+			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.evidence == "" || record.Evidence != previous.evidence {
+				return nil, errors.New("invalid unpriced OCR attempt")
+			}
+			at, err := utcTime(record.At)
+			if err != nil {
+				return nil, err
+			}
+			started, err := utcTime(previous.record.At)
+			if err != nil || at.Before(started) {
+				return nil, errors.New("invalid unpriced OCR time")
+			}
+			if record != (ledgerRecord{Kind: "unpriced", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Evidence: record.Evidence}) {
+				return nil, errors.New("invalid unpriced OCR record")
+			}
+			if err := previous.advance("unpriced"); err != nil {
+				return nil, err
+			}
+			previous.finished, previous.failure = true, "unexpected_cache"
 			attempts[record.ID] = previous
 		case "uncertain":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.uncertain {
+			if !ok || previous.finished || previous.abandoned || previous.uncertain {
 				return nil, errors.New("invalid uncertain OCR attempt")
 			}
 			at, err := utcTime(record.At)
@@ -274,17 +279,20 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				return nil, err
 			}
 			started, err := utcTime(previous.record.At)
-			if err != nil || at.Before(started.Add(10*time.Minute)) {
+			if err != nil || at.Before(started) {
 				return nil, errors.New("invalid OCR uncertainty time")
 			}
-			if record != (ledgerRecord{Kind: "uncertain", Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At}) {
+			if record != (ledgerRecord{Kind: "uncertain", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At}) {
 				return nil, errors.New("invalid uncertain OCR record")
+			}
+			if err := previous.advance("uncertain"); err != nil {
+				return nil, err
 			}
 			previous.uncertain = true
 			attempts[record.ID] = previous
 		case "complete", "abandon":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "claude" || previous.abandoned || previous.finished {
+			if !ok || (record.Kind == "complete" && previous.record.Kind != "claude") || previous.abandoned || previous.finished {
 				return nil, errors.New("invalid OCR resolution")
 			}
 			at, err := utcTime(record.At)
@@ -295,12 +303,15 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			if err != nil || at.Before(started) {
 				return nil, errors.New("invalid OCR resolution time")
 			}
-			if record.Code != "" || record.Version != "" || record.PDF != "" || record.TermsID != "" || record.TermsDigest != "" || record.LedgerID != "" || record.Reserved != 0 || record.Units != 0 || record.Bundle != "" || record.Page != 0 || record.Image != "" || record.Reading != "" || record.Operation != "" || record.Parent != "" || record.CheckKey != "" || record.InputDigest != "" {
+			if record.Code != "" || record.Version != "" || record.PDF != "" || record.TermsID != "" || record.TermsDigest != "" || record.LedgerID != "" || record.Protocol != "" || record.Reserved != 0 || record.Units != 0 || record.Bundle != "" || record.Page != 0 || record.Image != "" || record.Reading != "" || record.Operation != "" || record.Parent != "" || record.CheckKey != "" || record.InputDigest != "" || record.PreflightID != "" || record.OverrunApproval != "" {
 				return nil, errors.New("invalid OCR resolution")
 			}
 			if record.Kind == "abandon" {
 				if strings.TrimSpace(record.Account) == "" || record.Cost != 0 || record.Input != 0 || record.Output != 0 || record.Evidence != "" || record.Failure != "" {
 					return nil, errors.New("invalid OCR abandonment")
+				}
+				if err := previous.advance("abandon"); err != nil {
+					return nil, err
 				}
 				previous.abandoned = true
 			} else {
@@ -313,6 +324,16 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				cost, costErr := checkerCost(record.Input, record.Output)
 				if record.Account != "" || costErr != nil || record.Cost != cost {
 					return nil, errors.New("invalid OCR cost")
+				}
+				event := "success"
+				if record.Failure != "" {
+					event = "failure"
+				}
+				if record.Cost > previous.record.Reserved {
+					event = "overrun"
+				}
+				if err := previous.advance(event); err != nil {
+					return nil, err
 				}
 				previous.finished = true
 				previous.cost = record.Cost

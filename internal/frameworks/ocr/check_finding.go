@@ -43,7 +43,7 @@ func decodeCheckFinding(raw json.RawMessage, pages []Page) (checkFinding, error)
 	default:
 		return invalid()
 	}
-	if ocrCollapsed != "" && !strings.Contains(collapseCheck(pages[page-1].Text), ocrCollapsed) {
+	if ocrCollapsed != "" && !strings.Contains(strings.Join(strings.Fields(pages[page-1].Text), " "), strings.Join(strings.Fields(ocr), " ")) {
 		return invalid()
 	}
 	return checkFinding{Page: page, Kind: kind, OCR: ocr, PDF: pdf, Note: note, AffectsStructure: structure}, nil

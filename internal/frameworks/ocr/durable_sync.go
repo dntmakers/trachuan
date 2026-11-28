@@ -1,0 +1,30 @@
+package ocr
+
+import (
+	"golang.org/x/sys/unix"
+	"os"
+
+	"danny.vn/trachuan/internal/releaseverify"
+)
+
+var syncFile = syncFilePlatform
+var syncDirectory = func(file *os.File) error { return file.Sync() }
+var renamePublished = func(dir int, from, to string, replace bool) error {
+	if replace {
+		return unix.Renameat(dir, from, dir, to)
+	}
+	return renameExclusive(dir, from, to)
+}
+
+func syncPrivateAt(dir *os.File, name string) error {
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	file := os.NewFile(uintptr(fd), name)
+	defer func() { _ = file.Close() }()
+	if err := releaseverify.ValidatePrivateFile(file); err != nil {
+		return err
+	}
+	return syncFile(file)
+}

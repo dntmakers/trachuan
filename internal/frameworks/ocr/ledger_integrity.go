@@ -25,7 +25,7 @@ func ensureChildDirectory(parent, name string) (string, error) {
 		return "", errors.New("cannot create OCR directory")
 	}
 	if makeErr == nil {
-		if syncErr := dir.Sync(); syncErr != nil {
+		if syncErr := syncDirectory(dir); syncErr != nil {
 			return "", errors.New("cannot sync OCR directory")
 		}
 	}

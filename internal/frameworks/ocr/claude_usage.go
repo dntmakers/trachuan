@@ -1,10 +1,7 @@
 package ocr
 
 import (
-	"encoding/json"
 	"errors"
-
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type ClaudeUsage struct {
@@ -24,10 +21,7 @@ func parseClaudeUsage(data []byte) (ClaudeUsage, error) {
 			CacheCreation *int64 `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
 	}
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
-		return ClaudeUsage{}, errors.New("invalid checker usage")
-	}
-	if json.Unmarshal(data, &envelope) != nil || envelope.Usage == nil || envelope.Usage.Input == nil || envelope.Usage.Output == nil {
+	if decodeProviderJSON(data, &envelope) != nil || envelope.Usage == nil || envelope.Usage.Input == nil || envelope.Usage.Output == nil {
 		return ClaudeUsage{}, errors.New("missing checker usage")
 	}
 	u := ClaudeUsage{Input: *envelope.Usage.Input, Output: *envelope.Usage.Output, Final: true}

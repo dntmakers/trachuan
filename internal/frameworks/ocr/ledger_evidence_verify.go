@@ -6,54 +6,77 @@ import (
 	"path/filepath"
 )
 
-func verifyLedgerEvidence(work string, records []ledgerRecord) error {
+func classifyLedgerEvidence(work string, records []ledgerRecord) (map[string]bool, error) {
 	attempts, err := replayLedger(records)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, attempt := range attempts {
-		if attempt.cancelled {
+	damaged := map[string]bool{}
+	for id, attempt := range attempts {
+		if attempt.superseded {
 			continue
 		}
 		switch attempt.record.Kind {
 		case "vision":
-			if attempt.finished {
-				if _, err := readPage(work, attempt.reading, attempt.record); err != nil {
-					return err
-				}
-			}
-		case "claude":
-			if attempt.evidence == "" {
-				if attempt.finished && !attempt.cancelled {
-					return errors.New("missing checker evidence reference")
+			digest := attempt.pageEvidence
+			if digest == "" {
+				if attempt.state == stateSucceeded {
+					damaged[id] = true
 				}
 				continue
 			}
-			path := filepath.Join(work, "ocr", "calls", attempt.record.ID+".json")
+			path := filepath.Join(work, "ocr", "pages", digest+".json")
 			if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
-				if attempt.finished {
-					return errors.New("missing reconciled checker evidence")
+				if attempt.state == stateSucceeded {
+					damaged[id] = true
 				}
 				continue
 			} else if statErr != nil {
-				return errors.New("cannot inspect checker evidence")
+				return nil, statErr
 			}
 			if attempt.abandoned {
-				return errors.New("abandoned attempt has published evidence")
+				damaged[id] = true
+				continue
 			}
-			evidence, digest, err := readCheckEvidence(work, attempt.record)
-			if err != nil || digest != attempt.evidence {
-				return errors.New("invalid checker evidence")
+			if _, readErr := readPage(work, digest, attempt.record); readErr != nil {
+				damaged[id] = true
 			}
-			if attempt.finished {
+		case "claude":
+			path := filepath.Join(work, "ocr", "calls", id+".json")
+			if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+				if attempt.finished && !attempt.abandoned && !attempt.cancelled {
+					damaged[id] = true
+				}
+				continue
+			} else if statErr != nil {
+				return nil, statErr
+			}
+			if attempt.evidence == "" || attempt.abandoned {
+				damaged[id] = true
+				continue
+			}
+			evidence, digest, readErr := readCheckEvidence(work, attempt.record)
+			if readErr != nil || digest != attempt.evidence {
+				damaged[id] = true
+				continue
+			}
+			if attempt.finished && attempt.state == stateUnpriced {
+				_, pricingErr := checkerCost(evidence.Usage.Input, evidence.Usage.Output)
+				if evidence.Usage.CacheRead == 0 && evidence.Usage.CacheCreation == 0 && pricingErr == nil {
+					damaged[id] = true
+				}
+			} else if attempt.finished {
 				cost, costErr := checkerCost(evidence.Usage.Input, evidence.Usage.Output)
 				if costErr != nil || evidence.Usage.CacheRead != 0 || evidence.Usage.CacheCreation != 0 || cost != attempt.cost || evidence.Failure != attempt.failure {
-					return errors.New("checker usage does not match ledger")
+					damaged[id] = true
 				}
 			}
 		default:
-			return errors.New("invalid OCR attempt")
+			return nil, errors.New("invalid OCR attempt")
 		}
 	}
-	return nil
+	if err := classifyPageFiles(work, attempts, damaged); err != nil {
+		return nil, err
+	}
+	return damaged, nil
 }

@@ -123,14 +123,24 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if matchErr := snapshot.claude.MatchClaude(resp.Header); matchErr != nil {
+		return identitySnapshot{}, matchErr
+	}
 	if resp.StatusCode != http.StatusOK {
 		return identitySnapshot{}, errors.New("identity preflight refused")
 	}
-	if err := snapshot.claude.MatchClaude(resp.Header); err != nil {
-		return identitySnapshot{}, err
-	}
-	if _, err := io.Copy(io.Discard, io.LimitReader(resp.Body, 65537)); err != nil {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	if err != nil || len(data) > 65536 {
 		return identitySnapshot{}, errors.New("identity preflight failed")
+	}
+	var result struct {
+		InputTokens int64 `json:"input_tokens"`
+	}
+	if decodeProviderJSON(data, &result) != nil || result.InputTokens <= 0 {
+		return identitySnapshot{}, errors.New("identity preflight failed")
+	}
+	if err := recordPreflightOK(ctx, c.now(), c.requireAudit); err != nil {
+		return identitySnapshot{}, err
 	}
 	return snapshot, nil
 }

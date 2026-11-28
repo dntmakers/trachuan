@@ -39,10 +39,6 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 			b.gateErr = errors.New("OCR identity changed before send")
 			return
 		}
-		if auditErr := b.client.auditSend(b.ctx, b.operation); auditErr != nil {
-			b.gateErr = auditErr
-			return
-		}
 		latest, err := b.client.checkLocal()
 		if err != nil {
 			b.gateErr = err
@@ -53,7 +49,15 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 			return
 		}
 		if !b.expected.same(latest) {
-			b.gateErr = errors.New("OCR identity changed during ledger sync")
+			b.gateErr = errors.New("OCR identity changed before body send")
+			return
+		}
+		if err := b.client.validTerms(); err != nil {
+			b.gateErr = err
+			return
+		}
+		if err := b.client.recordBodyApproval(b.ctx); err != nil {
+			b.gateErr = err
 			return
 		}
 		if err := b.client.validTerms(); err != nil {
@@ -82,6 +86,9 @@ func (b *approvalBody) Close() error {
 func (c *Client) send(req *http.Request, expected identitySnapshot, operation string) (*http.Response, error) {
 	if req.Body == nil {
 		return nil, errors.New("missing OCR request body")
+	}
+	if err := c.auditSend(req.Context(), operation); err != nil {
+		return nil, err
 	}
 	guarded := req.Clone(req.Context())
 	guarded.GetBody = nil

@@ -14,6 +14,7 @@ func DirectHTTPClient(base *http.Client) *http.Client {
 	if concrete, ok := transport.(*http.Transport); ok {
 		isolated := concrete.Clone()
 		isolated.Proxy = nil
+		isolated.DisableKeepAlives = true
 		transport = isolated
 	}
 	client.Transport = transport

@@ -38,7 +38,7 @@ func verifyCallDirectory(work string, attempts map[string]ledgerAttempt) error {
 		}
 		id := strings.TrimSuffix(name, ".json")
 		attempt, ok := attempts[id]
-		if !validHex(id, 32) || !ok || attempt.record.Kind != "claude" || attempt.evidence == "" || attempt.abandoned {
+		if !validHex(id, 32) || !ok || attempt.record.Kind != "claude" {
 			return errors.New("unanchored checker evidence")
 		}
 	}
@@ -46,7 +46,7 @@ func verifyCallDirectory(work string, attempts map[string]ledgerAttempt) error {
 }
 
 func (l *ledger) reconcilePublishedEvidence(now time.Time) error {
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (l *ledger) reconcilePublishedEvidence(now time.Time) error {
 			continue
 		}
 		attempt := attempts[record.ID]
-		if attempt.finished || attempt.abandoned || attempt.evidence == "" {
+		if attempt.finished || attempt.abandoned || attempt.state == stateDamaged || attempt.superseded || attempt.evidence == "" {
 			continue
 		}
 		path := filepath.Join(l.work, "ocr", "calls", record.ID+".json")
@@ -71,8 +71,30 @@ func (l *ledger) reconcilePublishedEvidence(now time.Time) error {
 		if readErr != nil || digest != attempt.evidence {
 			return errors.New("invalid checker evidence")
 		}
-		if evidence.Usage.CacheRead != 0 || evidence.Usage.CacheCreation != 0 {
-			return errors.New("unpriced checker usage requires resolution")
+		_, pricingErr := checkerCost(evidence.Usage.Input, evidence.Usage.Output)
+		if evidence.Usage.CacheRead != 0 || evidence.Usage.CacheCreation != 0 || pricingErr != nil {
+			dir, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
+			if err != nil {
+				return err
+			}
+			err = syncDirectory(dir)
+			_ = dir.Close()
+			if err != nil {
+				return err
+			}
+			if err := l.unpriced(record.ID, now); err != nil {
+				return err
+			}
+			continue
+		}
+		dir, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		err = syncDirectory(dir)
+		_ = dir.Close()
+		if err != nil {
+			return err
 		}
 		if err := l.complete(record.ID, evidence.Usage.Input, evidence.Usage.Output, now); err != nil {
 			return err

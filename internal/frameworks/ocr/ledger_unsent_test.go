@@ -48,17 +48,12 @@ func TestLedger_CrashBeforeNotSentRetainsDebit(t *testing.T) {
 				identity = pageIdentity{CheckKey: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", InputDigest: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
 				op = "checker"
 			}
-			id, err := l.begin(kind, cap, "terms", digest, now, 4_640_000, identity)
+			id, err := testBegin(l, kind, cap, "terms", digest, now, 4_640_000, identity)
 			if err != nil {
 				t.Fatal(err)
 			}
 			scope := withLedgerScope(context.Background(), l, cap, id)
-			if kind == "claude" {
-				if testErr := recordSend(scope, "preflight", "terms", digest, now, true); testErr != nil {
-					t.Fatal(testErr)
-				}
-			}
-			if testErr := recordSend(scope, op, "terms", digest, now, true); testErr != nil {
+			if testErr := testPaidSend(scope, op, "terms", digest, now); testErr != nil {
 				t.Fatal(testErr)
 			}
 			if testErr := l.Close(); testErr != nil {
@@ -76,7 +71,7 @@ func TestLedger_CrashBeforeNotSentRetainsDebit(t *testing.T) {
 			if attempts[id].cancelled || (kind == "vision" && attempts[id].record.Units != 1) || (kind == "claude" && attempts[id].cost != claudeReservation) {
 				t.Fatal("crash released debit")
 			}
-			if _, testErr := l.begin(kind, cap, "terms", digest, now, 4_640_000, identity); testErr == nil {
+			if _, testErr := testBegin(l, kind, cap, "terms", digest, now, 4_640_000, identity); testErr == nil {
 				t.Fatal("crash allowed another paid send")
 			}
 		})
@@ -129,7 +124,9 @@ func TestVisionLedger_GateRefusalReleasesUnit(t *testing.T) {
 			creds = []byte(`{"type":"service_account","client_email":"a","project_id":"p","private_key":"second"}`)
 		}
 		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
-	}, credentials: func() ([]byte, error) { return creds, nil }, now: func() time.Time { return now }, token: func(context.Context, []byte) (string, error) { return "synthetic", nil }, requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	}, credentials: func() ([]byte, error) { return creds, nil }, now: func() time.Time { return now }, token: func(ctx context.Context, _ []byte) (string, error) {
+		return "synthetic", recordSend(ctx, "oauth", "", "", now, true)
+	}, requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body, readErr := io.ReadAll(r.Body)
 		sent += len(body)
 		if readErr != nil {

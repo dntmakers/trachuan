@@ -50,11 +50,11 @@ func TestLedger_ConcurrentRunsShareFinalDebit(t *testing.T) {
 			return
 		}
 		defer func() { _ = second.Close() }()
-		_, beginErr := second.begin("vision", cap, "terms", digest, now, 4_640_000, identity)
+		_, beginErr := testBegin(second, "vision", cap, "terms", digest, now, 4_640_000, identity)
 		result <- outcome{opened: true, err: beginErr}
 	}()
 	<-started
-	if _, testErr := first.begin("vision", cap, "terms", digest, now, 4_640_000, identity); testErr != nil {
+	if _, testErr := testBegin(first, "vision", cap, "terms", digest, now, 4_640_000, identity); testErr != nil {
 		_ = first.Close()
 		t.Fatal(testErr)
 	}

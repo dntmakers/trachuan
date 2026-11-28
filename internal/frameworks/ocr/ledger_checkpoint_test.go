@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,12 +16,12 @@ func TestLedger_RejectsBrokenHashChain(t *testing.T) {
 	id := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	work := "/invented/work"
 	at := "2026-12-01T00:00:00Z"
-	genesis := ledgerRecord{Kind: "init", LedgerID: id, WorkRoot: work, At: at}
+	genesis := ledgerRecord{Kind: "init", Protocol: "body_approval_v1", RunID: id, LedgerID: id, WorkRoot: work, At: at}
 	first, err := json.Marshal(genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := ledgerRecord{Kind: "vision", Sequence: 1, Previous: hashLine(first), ID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Code: "example", Version: "2025", PDF: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", TermsID: "terms", TermsDigest: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", At: at, Units: 1, Bundle: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", Page: 1, Image: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}
+	next := ledgerRecord{Kind: "send", RunID: id, Sequence: 1, Previous: hashLine(first), ID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Operation: "oauth", Code: "example", Version: "2025", PDF: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", At: at}
 	encode := func() []byte {
 		second, encodeErr := json.Marshal(next)
 		if encodeErr != nil {
@@ -100,7 +101,7 @@ func TestLedger_AdvancesLaggingCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ApprovedOn: "2026-11-28", VisionRequests: 2, ClaudeUSD: "4.64"}
-	if _, testErr := l.begin("vision", cap, "terms", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, 4_640_000, pageIdentity{Bundle: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Page: 1, Image: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
+	if _, testErr := testBegin(l, "vision", cap, "terms", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, 4_640_000, pageIdentity{Bundle: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Page: 1, Image: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
 		t.Fatal(testErr)
 	}
 	if testErr := l.Close(); testErr != nil {
@@ -109,6 +110,7 @@ func TestLedger_AdvancesLaggingCheckpoint(t *testing.T) {
 	if testErr := os.WriteFile(cpPath, old, 0600); testErr != nil {
 		t.Fatal(testErr)
 	}
+	events := traceRecoverySync(t, work)
 	l, err = openLedger(managed, work)
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +118,13 @@ func TestLedger_AdvancesLaggingCheckpoint(t *testing.T) {
 	if testErr := l.Close(); testErr != nil {
 		t.Fatal(testErr)
 	}
+	trace := strings.Join(*events, "|")
+	ledgerSync, checkpointRename := strings.Index(trace, "file:OCR ledger"), strings.Index(trace, "rename:ledger-checkpoint.json")
+	if ledgerSync < 0 || checkpointRename <= ledgerSync {
+		t.Fatalf("unexpected checkpoint recovery order: %v", *events)
+	}
 	checkpoint, err := readCheckpoint(managed)
-	if err != nil || checkpoint.Sequence != 1 {
+	if err != nil || checkpoint.Sequence != 2 {
 		t.Fatalf("checkpoint=%+v error=%v", checkpoint, err)
 	}
 }
@@ -154,7 +161,7 @@ func TestLedger_InitCrashBoundaries(t *testing.T) {
 				}
 			}
 			if step != "pointer" {
-				if testErr := os.WriteFile(filepath.Join(managed, ".ocr-state-crashed"), []byte("partial"), 0600); testErr != nil {
+				if testErr := os.WriteFile(filepath.Join(managed, ".ocr-state-"+strings.Repeat("a", 32)), []byte("partial"), 0600); testErr != nil {
 					t.Fatal(testErr)
 				}
 			}
@@ -173,7 +180,7 @@ func TestLedger_InitCrashBoundaries(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, statErr := os.Lstat(filepath.Join(managed, ".ocr-state-crashed")); !os.IsNotExist(statErr) {
+			if _, statErr := os.Lstat(filepath.Join(managed, ".ocr-state-"+strings.Repeat("a", 32))); !os.IsNotExist(statErr) {
 				t.Fatal("temporary managed state was not cleaned")
 			}
 			l, err := openLedger(managed, work)
@@ -215,7 +222,7 @@ func TestLedger_RejectsRestoredOlderCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ApprovedOn: "2026-11-28", VisionRequests: 2, ClaudeUSD: "4.64"}
-	if _, testErr := l.begin("vision", cap, "terms", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, 4_640_000, pageIdentity{Bundle: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Page: 1, Image: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
+	if _, testErr := testBegin(l, "vision", cap, "terms", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, 4_640_000, pageIdentity{Bundle: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Page: 1, Image: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
 		t.Fatal(testErr)
 	}
 	if testErr := l.Close(); testErr != nil {

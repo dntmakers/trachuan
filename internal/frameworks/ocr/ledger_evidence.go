@@ -32,10 +32,10 @@ func validEvidenceRecord(e checkEvidence, attempt ledgerRecord) bool {
 	if e.Failure == "" {
 		return e.Result != nil && e.Usage.CacheRead == 0 && e.Usage.CacheCreation == 0
 	}
-	return e.Result == nil && (e.Failure == "invalid_result" || e.Failure == "checker_error" || e.Failure == "unexpected_cache")
+	return e.Result == nil && (e.Failure == "invalid_result" || e.Failure == "checker_error" || e.Failure == "unexpected_cache" || e.Failure == "unpriced_usage")
 }
 func saveCheckEvidence(l *ledger, id string, key checkerKey, receipt countReceipt, pages []Page, usage ClaudeUsage, result *validatedCheck, failure string, now time.Time) (string, error) {
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return "", err
 	}

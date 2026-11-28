@@ -24,10 +24,14 @@ func (l *ledger) append(record ledgerRecord) error {
 		l.failed = true
 		return verifyErr
 	}
+	record.RunID = l.runID
 	record.Previous = l.head
 	record.Sequence = uint64(len(l.records))
 	records := append(append([]ledgerRecord(nil), l.records...), record)
 	if _, err := replayLedger(records); err != nil {
+		return err
+	}
+	if err := verifyOverrunRecords(l.work, records); err != nil {
 		return err
 	}
 	data, err := json.Marshal(record)
@@ -35,12 +39,15 @@ func (l *ledger) append(record ledgerRecord) error {
 		return errors.New("cannot encode OCR ledger record")
 	}
 	line := append(bytes.Clone(data), '\n')
+	if capacityErr := l.checkCapacity(record, records, len(line)); capacityErr != nil {
+		return capacityErr
+	}
 	n, err := l.file.Write(line)
 	if err != nil || n != len(line) {
 		l.failed = true
 		return errors.New("cannot write OCR ledger")
 	}
-	if err = l.file.Sync(); err != nil {
+	if err = syncFile(l.file); err != nil {
 		l.failed = true
 		return errors.New("cannot sync OCR ledger")
 	}
@@ -62,13 +69,13 @@ func (l *ledger) append(record ledgerRecord) error {
 	return nil
 }
 func (l *ledger) markUncertain(now time.Time) error {
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return err
 	}
 	for _, record := range l.records {
 		attempt, ok := attempts[record.ID]
-		if !ok || record.Kind != "claude" || attempt.finished || attempt.abandoned || attempt.uncertain {
+		if !ok || (record.Kind != "claude" && record.Kind != "vision") || attempt.finished || attempt.abandoned || attempt.uncertain || attempt.state == stateDamaged {
 			continue
 		}
 		if attempt.evidence != "" {
@@ -96,15 +103,30 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if err := l.markUncertain(now); err != nil {
 		return "", err
 	}
+	account, accountErr := user.LookupId(strconv.Itoa(os.Getuid()))
+	if accountErr != nil || account.Username == "" || len(account.Username) > 256 {
+		return "", errors.New("cannot bound OCR operator identity")
+	}
+	if kind != "vision" && kind != "claude" {
+		return "", errors.New("invalid OCR attempt kind")
+	}
 	if kind == "vision" && (len(pageKeys) != 1 || !validHex(pageKeys[0].Bundle, 64) || pageKeys[0].Page <= 0 || !validHex(pageKeys[0].Image, 64) || pageKeys[0].CheckKey != "" || pageKeys[0].InputDigest != "") {
 		return "", errors.New("invalid Vision page identity")
 	}
 	if kind == "claude" && (len(pageKeys) != 1 || !validHex(pageKeys[0].CheckKey, 64) || !validHex(pageKeys[0].InputDigest, 64) || pageKeys[0].Bundle != "" || pageKeys[0].Page != 0 || pageKeys[0].Image != "") {
 		return "", errors.New("invalid checker identity")
 	}
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return "", err
+	}
+	retryNeeded, err := debitRetryNeeded(l, attempts, kind, cap, pageKeys[0])
+	if err != nil {
+		return "", err
+	}
+	retryKey := attemptRetryKey(kind, cap, pageKeys[0])
+	if retryNeeded && (!pageKeys[0].RetryAllowed || l.retries[retryKey]) {
+		return "", errors.New("OCR retry requires explicit approval")
 	}
 	if !validHex(cap.SourceSHA256, 64) || cap.Code == "" || cap.Version == "" || !validHex(termsDigest, 64) || termsID == "" {
 		return "", errors.New("invalid OCR attempt input")
@@ -123,14 +145,8 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	pages := 0
 	spent := int64(0)
 	for _, attempt := range attempts {
-		if attempt.record.Kind == "claude" && !attempt.finished && !attempt.abandoned {
-			return "", errors.New("unresolved OCR attempt")
-		}
 		if attempt.record.Code != cap.Code || attempt.record.Version != cap.Version || attempt.record.PDF != cap.SourceSHA256 {
 			continue
-		}
-		if kind == "claude" && attempt.record.Kind == "claude" && attempt.record.CheckKey == pageKeys[0].CheckKey && !attempt.abandoned && !attempt.cancelled {
-			return "", errors.New("checker attempt must be resumed or abandoned")
 		}
 		if attempt.record.Kind == "vision" {
 			if !attempt.cancelled {
@@ -143,9 +159,16 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 			spent += attempt.cost
 		}
 	}
+	visionCap := cap.VisionRequests
+	if kind == "vision" && pageKeys[0].MaxVision > 0 && pageKeys[0].MaxVision < visionCap {
+		visionCap = pageKeys[0].MaxVision
+	}
+	if visionCap <= 0 || pages > visionCap || spent > maxUSD {
+		return "", errors.New("OCR cumulative cap exceeded")
+	}
 	switch kind {
 	case "vision":
-		if cap.VisionRequests <= 0 || pages >= cap.VisionRequests {
+		if visionCap <= 0 || pages >= visionCap {
 			return "", errors.New("vision request cap reached")
 		}
 	case "claude":
@@ -155,12 +178,19 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	default:
 		return "", errors.New("invalid OCR attempt kind")
 	}
+	approval := ""
+	if overrun := latestOverrun(l.records, cap); overrun != "" {
+		approval, err = findOverrunApproval(l.work, cap, overrun)
+		if err != nil {
+			return "", err
+		}
+	}
 	random := make([]byte, 16)
 	if _, err = rand.Read(random); err != nil {
 		return "", errors.New("cannot generate OCR attempt ID")
 	}
 	id := hex.EncodeToString(random)
-	record := ledgerRecord{Kind: kind, ID: id, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: now.UTC().Format(time.RFC3339Nano)}
+	record := ledgerRecord{Kind: kind, ID: id, OverrunApproval: approval, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: now.UTC().Format(time.RFC3339Nano)}
 	if kind == "vision" {
 		record.Bundle, record.Page, record.Image = pageKeys[0].Bundle, pageKeys[0].Page, pageKeys[0].Image
 		record.Units = 1
@@ -168,30 +198,44 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if kind == "claude" {
 		record.CheckKey = pageKeys[0].CheckKey
 		record.InputDigest = pageKeys[0].InputDigest
+		record.PreflightID = pageKeys[0].PreflightID
 		record.Reserved = claudeReservation
 	}
 	if err = l.append(record); err != nil {
 		return "", err
 	}
+	if retryNeeded {
+		if l.retries == nil {
+			l.retries = map[string]bool{}
+		}
+		l.retries[retryKey] = true
+	}
 	return id, nil
 }
 func (l *ledger) abandon(id string, now time.Time) error {
+	if err := l.reconcilePublishedEvidence(now); err != nil {
+		return err
+	}
+	if err := recoverPageFiles(l, func() time.Time { return now }); err != nil {
+		return err
+	}
 	if err := l.markUncertain(now); err != nil {
 		return err
 	}
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return err
 	}
 	attempt, ok := attempts[id]
-	if !ok || attempt.record.Kind != "claude" || attempt.finished || attempt.abandoned {
+	if !ok || attempt.finished || attempt.abandoned || attempt.state == stateDamaged {
 		return errors.New("invalid OCR attempt")
 	}
-	evidencePath := filepath.Join(l.work, "ocr", "calls", id+".json")
-	if _, statErr := os.Lstat(evidencePath); statErr == nil {
-		return errors.New("published checker evidence cannot be abandoned")
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return errors.New("cannot inspect checker evidence")
+	hasFile, err := hasAttemptFile(l.work, attempt.record)
+	if err != nil {
+		return err
+	}
+	if hasFile {
+		return errors.New("published OCR evidence cannot be abandoned")
 	}
 	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
 	if err != nil || account.Username == "" {
@@ -210,7 +254,7 @@ func (l *ledger) complete(id string, input, output int64, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	attempts, err := replayLedger(l.records)
+	attempts, err := l.attempts()
 	if err != nil {
 		return err
 	}
@@ -229,4 +273,21 @@ func (l *ledger) complete(id string, input, output int64, now time.Time) error {
 		return errors.New("checker usage exceeded reservation")
 	}
 	return nil
+}
+
+func (l *ledger) unpriced(id string, now time.Time) error {
+	attempts, err := l.attempts()
+	if err != nil {
+		return err
+	}
+	attempt, ok := attempts[id]
+	if !ok || attempt.record.Kind != "claude" || attempt.finished || attempt.abandoned || attempt.evidence == "" {
+		return errors.New("invalid unpriced OCR attempt")
+	}
+	evidence, digest, err := readCheckEvidence(l.work, attempt.record)
+	_, costErr := checkerCost(evidence.Usage.Input, evidence.Usage.Output)
+	if err != nil || digest != attempt.evidence || (evidence.Usage.CacheRead == 0 && evidence.Usage.CacheCreation == 0 && costErr == nil) {
+		return errors.New("missing unpriced OCR evidence")
+	}
+	return l.append(ledgerRecord{Kind: "unpriced", ID: id, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest})
 }

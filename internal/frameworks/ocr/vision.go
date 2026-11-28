@@ -74,12 +74,15 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 		return "", errors.New("vision request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return "", errors.New("vision request refused")
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 50_000_001))
-	if err != nil || validateVisionResponseJSON(data) != nil {
-		return "", errors.New("invalid Vision response")
+	if err != nil || len(data) > 50_000_000 {
+		return "", errors.New("incomplete Vision response")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", visionFailure{kind: "provider_error"}
+	}
+	if validateVisionResponseJSON(data) != nil {
+		return "", visionFailure{kind: "invalid_result"}
 	}
 	var result struct {
 		Responses []struct {
@@ -89,8 +92,11 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 			Error *json.RawMessage `json:"error"`
 		} `json:"responses"`
 	}
-	if json.Unmarshal(data, &result) != nil || len(result.Responses) != 1 || result.Responses[0].Error != nil {
-		return "", errors.New("invalid Vision response")
+	if decodeProviderJSON(data, &result) != nil || len(result.Responses) != 1 {
+		return "", visionFailure{kind: "invalid_result"}
+	}
+	if result.Responses[0].Error != nil {
+		return "", visionFailure{kind: "provider_error"}
 	}
 	return result.Responses[0].FullTextAnnotation.Text, nil
 }

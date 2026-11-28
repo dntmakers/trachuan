@@ -61,13 +61,14 @@ func TestClient_PreflightRefusesExpiredAndMismatchedIdentity(t *testing.T) {
 	profiles := map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}
 	creds := []byte(`{"type":"service_account","client_email":"a@example.test","project_id":"p"}`)
 	count := 0
+	responseBody := `{"input_tokens":1}`
 	client := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) { return profiles, nil }, credentials: func() ([]byte, error) { return creds, nil }, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		count++
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "scan sentinel") {
 			t.Fatal("preflight sent scan")
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":1}`)), Request: r}, nil
+		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(responseBody)), Request: r}, nil
 	})}, apiKey: "synthetic"}
 	if err := client.Preflight(context.Background()); err != nil {
 		t.Fatal(err)
@@ -75,11 +76,16 @@ func TestClient_PreflightRefusesExpiredAndMismatchedIdentity(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("got %d requests", count)
 	}
+	responseBody = `{"error":"invented"}`
+	if testErr := client.Preflight(context.Background()); testErr == nil {
+		t.Fatal("accepted preflight error envelope")
+	}
+	responseBody = `{"input_tokens":1}`
 	client.now = func() time.Time { return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) }
 	if err := client.Preflight(context.Background()); err == nil {
 		t.Fatal("accepted expired terms")
 	}
-	if count != 1 {
+	if count != 2 {
 		t.Fatal("sent after expiry")
 	}
 	client.now = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
@@ -89,7 +95,7 @@ func TestClient_PreflightRefusesExpiredAndMismatchedIdentity(t *testing.T) {
 	}
 	profiles["claude-commercial-standard"] = Profile{OrganizationID: "o", WorkspaceID: "w"}
 	delete(reg.OCRProviderTerms, googleTermsID)
-	if err := client.Preflight(context.Background()); err == nil || count != 2 {
+	if err := client.Preflight(context.Background()); err == nil || count != 3 {
 		t.Fatalf("missing terms: calls %d error %v", count, err)
 	}
 }

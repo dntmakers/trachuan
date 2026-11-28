@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -58,7 +59,7 @@ func TestLedgerAudit_RequiresFreshClaudePreflight(t *testing.T) {
 	if testErr := recordSend(ctx, "count", "terms", digest, now, true); testErr == nil {
 		t.Fatal("accepted count without preflight")
 	}
-	if testErr := recordSend(ctx, "preflight", "terms", digest, now, true); testErr != nil {
+	if testErr := testRecordPreflight(ctx, "terms", digest, now); testErr != nil {
 		t.Fatal(testErr)
 	}
 	if testErr := recordSend(ctx, "count", "terms", digest, now, true); testErr != nil {
@@ -94,11 +95,6 @@ func TestLedgerAudit_GoogleOAuthIsPinnedAndRecorded(t *testing.T) {
 	}
 	defer func() { _ = l.Close() }()
 	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
-	identity := pageIdentity{Bundle: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Page: 1, Image: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
-	id, err := l.begin("vision", cap, "terms", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, 4_640_000, identity)
-	if err != nil {
-		t.Fatal(err)
-	}
 	calls := 0
 	transport := oauthAuditTransport{clock: func() time.Time { return now }, base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -108,7 +104,7 @@ func TestLedgerAudit_GoogleOAuthIsPinnedAndRecorded(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}, Request: r}, nil
 	})}
-	ctx := withLedgerScope(context.Background(), l, cap, id)
+	ctx := withLedgerScope(context.Background(), l, cap, "")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader("invented"))
 	if err != nil {
 		t.Fatal(err)
@@ -182,16 +178,17 @@ func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
 		if calls == 4 {
 			expected = "checker"
 		}
-		if l.records[len(l.records)-1].Kind != "send" || l.records[len(l.records)-1].Operation != expected {
+		send := l.records[len(l.records)-2]
+		if send.Kind != "send" || send.Operation != expected || l.records[len(l.records)-1].Kind != "body_approved" {
 			t.Errorf("missing %s send audit", expected)
 		}
 		inputHash, hashErr := pageSetHash([]Page{{Image: []byte("invented"), Text: "invented"}})
-		if hashErr != nil || l.records[len(l.records)-1].InputDigest != hex.EncodeToString(inputHash[:]) {
+		if hashErr != nil || send.InputDigest != hex.EncodeToString(inputHash[:]) {
 			t.Error("send audit lacks bound input digest")
 		}
 		if expected == "count" {
 			keyDigest, keyErr := key.digest()
-			if keyErr != nil || l.records[len(l.records)-1].CheckKey != keyDigest {
+			if keyErr != nil || send.CheckKey != keyDigest {
 				t.Error("count audit lacks checker bundle key")
 			}
 		}
@@ -269,13 +266,15 @@ func TestLedgerAudit_VisionUsesDurableSendRecord(t *testing.T) {
 		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
 	}, credentials: func() ([]byte, error) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
-	}, now: func() time.Time { return now }, token: func(context.Context, []byte) (string, error) { return "synthetic", nil }, requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	}, now: func() time.Time { return now }, token: func(ctx context.Context, _ []byte) (string, error) {
+		return "synthetic", recordSend(ctx, "oauth", "", "", now, true)
+	}, requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if _, testErr := io.Copy(io.Discard, r.Body); testErr != nil {
 			return nil, testErr
 		}
-		if l.records[len(l.records)-1].Kind != "send" || l.records[len(l.records)-1].Operation != "vision" {
-			t.Error("Vision send lacks durable audit")
+		if l.records[len(l.records)-1].Kind != "body_approved" || l.records[len(l.records)-2].Kind != "send" || l.records[len(l.records)-1].Parent != l.records[len(l.records)-2].ID {
+			t.Error("Vision body lacks durable approval")
 		}
 		checkpoint, checkpointErr := readCheckpoint(managed)
 		if checkpointErr != nil || checkpoint.Sequence != uint64(len(l.records)-1) {
@@ -303,5 +302,143 @@ func TestLedgerAudit_VisionUsesDurableSendRecord(t *testing.T) {
 		if attempt.record.Kind == "vision" && attempt.record.Units != 1 {
 			t.Fatal("Vision debit is not one unit")
 		}
+	}
+}
+
+func TestLedgerAudit_RecordBeforeTLSRequestHeaders(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err := openLedger(managed, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	identity := pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}
+	termBytes, err := json.Marshal(reg.OCRProviderTerms[googleTermsID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := testBegin(l, "vision", cap, googleTermsID, hashLine(termBytes), now, 4_640_000, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := uint64(len(l.records) - 1)
+	observed := make(chan bool, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checkpoint, readErr := readCheckpoint(managed)
+		observed <- readErr == nil && checkpoint.Sequence > before
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
+	}, credentials: func() ([]byte, error) {
+		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
+	}, now: func() time.Time { return now }, requireAudit: true, capRegistry: testCapRegistry(cap), http: server.Client()}
+	snapshot, err := c.checkLocal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := withLedgerScope(context.Background(), l, cap, id)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, strings.NewReader("invented"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Expect", "100-continue")
+	resp, err := c.send(req, snapshot, "vision")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if !<-observed {
+		t.Fatal("request headers arrived before send checkpoint")
+	}
+}
+
+func TestLedgerOpen_DoesNotRecreateMissingLock(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if err := initializeLedger(managed, work, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	lockPath := filepath.Join(managed, "lock")
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := openLedger(managed, work); err == nil {
+		_ = l.Close()
+		t.Error("opened ledger with missing lock")
+	}
+	if _, err := os.Lstat(lockPath); !os.IsNotExist(err) {
+		t.Error("recreated missing lock")
+	}
+}
+
+func TestLedgerInit_DoesNotRecreateMissingLock(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	lockPath := filepath.Join(managed, "lock")
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := initializeLedger(managed, work, now); err == nil {
+		t.Error("initialized existing ledger")
+	}
+	if _, err := os.Lstat(lockPath); !os.IsNotExist(err) {
+		t.Error("recreated missing lock")
 	}
 }

@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -314,5 +315,42 @@ func TestSendGate_SlowResponseKeepsUsage(t *testing.T) {
 	_, usage, err := c.claudeRequest(context.Background(), []Page{{Image: []byte("invented"), Text: "invented"}}, true)
 	if err != nil || !usage.Final || usage.Input != 123 || usage.Output != 45 {
 		t.Fatalf("usage=%+v error=%v", usage, err)
+	}
+}
+
+func TestClaudeIdentityCheckedBeforeErrorStatus(t *testing.T) {
+	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, failureCall := range []int{1, 2} {
+		t.Run(fmt.Sprint(failureCall), func(t *testing.T) {
+			calls := 0
+			c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
+				return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
+			}, credentials: func() ([]byte, error) {
+				return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
+			}, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if _, readErr := io.Copy(io.Discard, r.Body); readErr != nil {
+					return nil, readErr
+				}
+				status := http.StatusOK
+				header := http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}
+				if calls == failureCall {
+					status = http.StatusUnauthorized
+					header.Set("Anthropic-Organization-Id", "wrong")
+				}
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(`{"input_tokens":1}`)), Request: r}, nil
+			})}}
+			_, _, err := c.claudeRequest(context.Background(), []Page{{Image: []byte("image"), Text: "text"}}, true)
+			if err == nil || err.Error() != "checker identity does not match approved profile" {
+				t.Fatalf("error=%v", err)
+			}
+		})
 	}
 }

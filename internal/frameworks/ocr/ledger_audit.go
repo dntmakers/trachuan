@@ -25,6 +25,10 @@ type ledgerScope struct {
 	checkKey    string
 	inputDigest string
 	delivery    *deliveryState
+	pageImage   string
+	beginPaid   func(time.Time) (string, error)
+	sendID      string
+	preflightID string
 }
 
 func withLedgerScope(ctx context.Context, l *ledger, cap registry.OCRCap, parent string, checkKeys ...string) context.Context {
@@ -32,17 +36,17 @@ func withLedgerScope(ctx context.Context, l *ledger, cap registry.OCRCap, parent
 	if len(checkKeys) == 1 {
 		key = checkKeys[0]
 	}
-	return context.WithValue(ctx, ledgerScopeKey{}, ledgerScope{ledger: l, cap: cap, parent: parent, checkKey: key, delivery: &deliveryState{}})
+	return context.WithValue(ctx, ledgerScopeKey{}, &ledgerScope{ledger: l, cap: cap, parent: parent, checkKey: key, delivery: &deliveryState{}})
 }
 func withCheckerScope(ctx context.Context, l *ledger, cap registry.OCRCap, parent, key, input string) context.Context {
-	return context.WithValue(ctx, ledgerScopeKey{}, ledgerScope{ledger: l, cap: cap, parent: parent, checkKey: key, inputDigest: input, delivery: &deliveryState{}})
+	return context.WithValue(ctx, ledgerScopeKey{}, &ledgerScope{ledger: l, cap: cap, parent: parent, checkKey: key, inputDigest: input, delivery: &deliveryState{}})
 }
 
 func markDelivery(ctx context.Context, operation string) {
 	if ctx == nil {
 		return
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.delivery == nil {
 		return
 	}
@@ -57,7 +61,7 @@ func wasDelivered(ctx context.Context, operation string) bool {
 	if ctx == nil {
 		return false
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.delivery == nil {
 		return false
 	}
@@ -77,17 +81,25 @@ func recordSend(ctx context.Context, operation, termsID, termsDigest string, at 
 		}
 		return nil
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.ledger == nil {
 		if required {
 			return errors.New("OCR send requires a locked ledger")
 		}
 		return nil
 	}
+	if (operation == "vision" || operation == "checker") && scope.parent == "" && scope.beginPaid != nil {
+		id, err := scope.beginPaid(at)
+		if err != nil {
+			return err
+		}
+		scope.parent = id
+		scope.sendID = ""
+	}
 	key := scope.checkKey
 	input := scope.inputDigest
 	if scope.parent != "" {
-		attempts, err := replayLedger(scope.ledger.records)
+		attempts, err := scope.ledger.attempts()
 		if err != nil {
 			return err
 		}
@@ -104,14 +116,25 @@ func recordSend(ctx context.Context, operation, termsID, termsDigest string, at 
 				return errors.New("checker audit input mismatch")
 			}
 			input = parent.record.InputDigest
+			if operation == "checker" {
+				scope.preflightID = parent.record.PreflightID
+			}
 		}
 	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return errors.New("cannot generate OCR send ID")
 	}
-	record := ledgerRecord{Kind: "send", ID: hex.EncodeToString(random), Parent: scope.parent, Operation: operation, CheckKey: key, InputDigest: input, Code: scope.cap.Code, Version: scope.cap.Version, PDF: scope.cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: at.UTC().Format(time.RFC3339Nano)}
-	return scope.ledger.append(record)
+	preflightID := ""
+	if operation == "count" || operation == "checker" {
+		preflightID = scope.preflightID
+	}
+	record := ledgerRecord{Kind: "send", ID: hex.EncodeToString(random), Parent: scope.parent, Operation: operation, CheckKey: key, InputDigest: input, PreflightID: preflightID, Code: scope.cap.Code, Version: scope.cap.Version, PDF: scope.cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: at.UTC().Format(time.RFC3339Nano)}
+	if err := scope.ledger.append(record); err != nil {
+		return err
+	}
+	scope.sendID = record.ID
+	return nil
 }
 func (c *Client) checkCheckerInput(ctx context.Context, pages []Page) error {
 	if ctx == nil {
@@ -120,7 +143,7 @@ func (c *Client) checkCheckerInput(ctx context.Context, pages []Page) error {
 		}
 		return nil
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.ledger == nil {
 		if c.requireAudit {
 			return errors.New("missing checker ledger scope")
@@ -135,7 +158,7 @@ func (c *Client) checkCheckerInput(ctx context.Context, pages []Page) error {
 		return errors.New("checker request does not match counted pages")
 	}
 	if scope.parent != "" {
-		attempts, err := replayLedger(scope.ledger.records)
+		attempts, err := scope.ledger.attempts()
 		if err != nil {
 			return err
 		}
@@ -154,14 +177,20 @@ func (c *Client) checkVisionInput(ctx context.Context, digest string) error {
 		}
 		return nil
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.ledger == nil {
 		if c.requireAudit {
 			return errors.New("missing Vision ledger scope")
 		}
 		return nil
 	}
-	attempts, err := replayLedger(scope.ledger.records)
+	if scope.parent == "" && scope.beginPaid != nil {
+		if scope.pageImage != digest {
+			return errors.New("vision request does not match page")
+		}
+		return nil
+	}
+	attempts, err := scope.ledger.attempts()
 	if err != nil {
 		return err
 	}
@@ -179,7 +208,7 @@ func (c *Client) checkScope(ctx context.Context) error {
 	if ctx == nil || c.capRegistry == nil {
 		return errors.New("missing approved OCR cap")
 	}
-	scope, ok := ctx.Value(ledgerScopeKey{}).(ledgerScope)
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
 	if !ok || scope.ledger == nil {
 		return errors.New("OCR send requires a locked ledger")
 	}
@@ -218,4 +247,51 @@ func (c *Client) auditSend(ctx context.Context, operation string) error {
 		return errors.New("cannot encode OCR terms")
 	}
 	return recordSend(ctx, operation, termsID, hashLine(data), c.now(), c.requireAudit)
+}
+
+func (c *Client) recordBodyApproval(ctx context.Context) error {
+	if ctx == nil {
+		if c.requireAudit {
+			return errors.New("missing OCR send scope")
+		}
+		return nil
+	}
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
+	if !ok || scope.ledger == nil {
+		if c.requireAudit {
+			return errors.New("missing OCR send scope")
+		}
+		return nil
+	}
+	for i := len(scope.ledger.records) - 1; i >= 0; i-- {
+		send := scope.ledger.records[i]
+		if send.Kind == "send" && send.ID == scope.sendID {
+			if send.Operation == "oauth" {
+				return errors.New("OAuth cannot have body approval")
+			}
+			return scope.ledger.append(ledgerRecord{Kind: "body_approved", Parent: send.ID, TermsDigest: send.TermsDigest, At: c.now().UTC().Format(time.RFC3339Nano)})
+		}
+	}
+	return errors.New("missing OCR send intent")
+}
+
+func recordPreflightOK(ctx context.Context, at time.Time, required bool) error {
+	if ctx == nil {
+		if required {
+			return errors.New("missing preflight scope")
+		}
+		return nil
+	}
+	scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope)
+	if !ok || scope.ledger == nil {
+		if required {
+			return errors.New("missing preflight scope")
+		}
+		return nil
+	}
+	if err := scope.ledger.append(ledgerRecord{Kind: "preflight_ok", Parent: scope.sendID, At: at.UTC().Format(time.RFC3339Nano)}); err != nil {
+		return err
+	}
+	scope.preflightID = scope.sendID
+	return nil
 }

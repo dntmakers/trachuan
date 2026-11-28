@@ -19,6 +19,9 @@ type Page struct {
 }
 
 func claudeBody(pages []Page, check bool) ([]byte, error) {
+	if _, err := pageSetHash(pages); err != nil {
+		return nil, err
+	}
 	if err := validateCurrentRecipe(); err != nil {
 		return nil, err
 	}
@@ -107,11 +110,11 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 		return nil, ClaudeUsage{}, errors.New("checker request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, ClaudeUsage{}, errors.New("checker request refused")
-	}
 	if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
 		return nil, ClaudeUsage{}, matchErr
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, ClaudeUsage{}, errors.New("checker request refused")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
 	if err != nil || len(data) > 16*1024*1024 {
@@ -138,7 +141,7 @@ func (c *Client) CountTokens(ctx context.Context, pages []Page) (int64, error) {
 	var result struct {
 		InputTokens int64 `json:"input_tokens"`
 	}
-	if json.Unmarshal(data, &result) != nil || result.InputTokens <= 0 {
+	if decodeProviderJSON(data, &result) != nil || result.InputTokens <= 0 {
 		return 0, errors.New("invalid Claude token count")
 	}
 	return result.InputTokens, nil
