@@ -192,6 +192,10 @@ class ImageManifestRepositoryTest(DualPolicyTest):
 class SigningRepositoryTest(DualPolicyTest):
     def setUp(self):
         self.signing = importlib.import_module('signing')
+        self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
+        self.bundle = Path(self.work.name) / 'bundle.json'
+        self.bundle.write_bytes((Path(__file__).resolve().parents[1] / 'testdata/release-manifests/law/sigstore/valid.json').read_bytes())
 
     def test_verify_binds_the_given_repository_and_its_identity(self):
         for name in (OLD, NEW):
@@ -199,7 +203,7 @@ class SigningRepositoryTest(DualPolicyTest):
                                            ('corpus-release.yml', 'refs/heads/main', False),
                                            ('frameworks-release.yml', 'refs/heads/main', False)):
                 with self.subTest(name=name, workflow=workflow), patch('signing.subprocess.run') as run:
-                    self.signing.verify('m.json', 's.json', name, workflow, ref, 'a' * 40, release=release)
+                    self.signing.verify('m.json', self.bundle, name, workflow, ref, 'a' * 40, release=release)
                     command = run.call_args.args[0]
                     self.assertEqual(command[command.index('--certificate-github-workflow-repository') + 1], name)
                     certificate = 'https://github.com/' + name + '/.github/workflows/' + workflow + '@' + ref

@@ -7,7 +7,7 @@ import re
 
 from .deploy_corpus_heading import validate_headings
 from .deploy_corpus_sql import RELEASE
-from .deploy_io import canonical, decode, read_json_bytes
+from .deploy_io import canonical, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive
 
 PROJECTION_VERSION = 2
@@ -28,7 +28,7 @@ def release_evidence(value):
 
 
 def manifest(data, rules):
-    obj = decode(data, 'corpus manifest')
+    obj = decode_strict(data, 'corpus manifest', max_depth=900)
     keys = {'kind', 'version', 'repository', 'commit', 'country', 'rel', 'database',
             'sequence', 'previous', 'dump', 'report', 'build_artifact_sha256',
             'schema_version', 'extensions', 'recipes'}
@@ -88,12 +88,34 @@ def manifest(data, rules):
     return obj
 
 
+def bundle_shape(obj):
+    if not isinstance(obj, dict) or set(obj) != {'mediaType', 'messageSignature', 'verificationMaterial'}:
+        return False
+    if obj['mediaType'] != 'application/vnd.dev.sigstore.bundle.v0.3+json':
+        return False
+    material, signature = obj['verificationMaterial'], obj['messageSignature']
+    if (not isinstance(material, dict) or not {'certificate', 'tlogEntries'} <= set(material)
+            or set(material) - {'certificate', 'timestampVerificationData', 'tlogEntries'}):
+        return False
+    entries = material['tlogEntries']
+    if (not isinstance(material['certificate'], dict) or not isinstance(entries, list)
+            or any(not isinstance(entry, dict) for entry in entries)
+            or ('timestampVerificationData' in material and not isinstance(material['timestampVerificationData'], dict))):
+        return False
+    return isinstance(signature, dict)
+
+
 def verify(directory, rules, runner):
     path = Path(directory) / 'manifest.json'
     data = read_json_bytes(path, 'corpus manifest')
     obj = manifest(data, rules)
+    bundle = Path(directory) / 'manifest.sigstore.json'
+    raw = read_json_bytes(bundle, 'corpus bundle', limit=2 * 1024 * 1024)
+    value = decode_strict(raw.decode('utf-8'), 'corpus bundle', max_depth=900)
+    if not bundle_shape(value):
+        raise ValueError('unsupported corpus bundle format')
     runner(['/usr/local/libexec/trachuan/bin/cosign', 'verify-blob', '--bundle',
-            str(Path(directory) / 'manifest.sigstore.json'),
+            str(bundle),
             *flags(rules, 'corpus', obj['repository'], 'refs/heads/main', obj['commit']), str(path)])
     return hashlib.sha256(data).hexdigest(), obj
 
@@ -126,7 +148,7 @@ def compatible(obj, report):
             and uncalibrated(recipes['retrieval']) in retrieval)
 
 
-def decode_report(data):
+def decode_strict(data, what, max_depth=None):
     def unique(pairs):
         obj = {}
         for key, value in pairs:
@@ -134,10 +156,32 @@ def decode_report(data):
                 raise ValueError('duplicate field')
             obj[key] = value
         return obj
+    def invalid_constant(value):
+        raise ValueError('invalid JSON constant')
+    def bounded_int(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
     try:
-        return json.loads(data, object_pairs_hook=unique)
+        obj = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant,
+                         parse_int=bounded_int if max_depth is not None else int)
     except (ValueError, RecursionError) as error:
-        raise ValueError('invalid release check JSON') from error
+        raise ValueError('invalid ' + what + ' JSON') from error
+    if max_depth is not None:
+        pending = [(obj, 0)]
+        while pending:
+            value, depth = pending.pop()
+            if depth > max_depth:
+                raise ValueError('JSON nesting limit')
+            if isinstance(value, dict):
+                pending.extend((item, depth + 1) for item in value.values())
+            elif isinstance(value, list):
+                pending.extend((item, depth + 1) for item in value)
+    return obj
+
+
+def decode_report(data):
+    return decode_strict(data, 'release check')
 
 
 def projection(obj, report):

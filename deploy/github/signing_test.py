@@ -1,7 +1,9 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
 import importlib
+import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -30,8 +32,11 @@ class SigningTest(unittest.TestCase):
                       run.call_args.args[0])
 
     def test_corpus_uses_main_identity_and_binds_workflow_source(self):
-        with patch('signing.subprocess.run') as run:
-            self.s.sign('manifest.json', 'manifest.sigstore.json', 'dannyota/trachuan', 'corpus-release.yml', 'refs/heads/main', 'b' * 40)
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / 'manifest.sigstore.json'
+            bundle.write_bytes((Path(__file__).resolve().parents[1] / 'testdata/release-manifests/law/sigstore/valid.json').read_bytes())
+            with patch('signing.subprocess.run') as run:
+                self.s.sign('manifest.json', bundle, 'dannyota/trachuan', 'corpus-release.yml', 'refs/heads/main', 'b' * 40)
         command = run.call_args.args[0]
         self.assertIn('https://github.com/dannyota/trachuan/.github/workflows/corpus-release.yml@refs/heads/main', command)
         self.assertEqual(command[command.index('--certificate-github-workflow-ref') + 1], 'refs/heads/main')
@@ -40,6 +45,27 @@ class SigningTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.s.verify('manifest.json', 'sig.json', 'dannyota/trachuan', 'corpus-release.yml', 'refs/heads/other', 'b' * 40)
             run.assert_not_called()
+
+    def test_law_rejects_legacy_and_ambiguous_bundles_before_cosign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / 'bundle.json'
+            values = (('empty-object', b'{}'),
+                      ('legacy', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.2+json"}'),
+                      ('duplicate', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","mediaType":"bad"}'),
+                      ('nonfinite', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","nested":{"x":NaN}}'),
+                      ('utf16', '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}'.encode('utf-16')),
+                      ('oversized', b' ' * (2 * 1024 * 1024 + 1)))
+            for name, data in values:
+                bundle.write_bytes(data)
+                with self.subTest(name=name), patch('signing.subprocess.run') as run, self.assertRaises(ValueError):
+                    self.s.verify('manifest.json', bundle, 'dannyota/trachuan', 'corpus-release.yml', 'refs/heads/main', 'b' * 40)
+                run.assert_not_called()
+
+    def test_bundle_shape_matches_published_layout(self):
+        path = Path(__file__).resolve().parents[1] / 'testdata/release-manifests/law/sigstore'
+        self.assertTrue(self.s.bundle_shape(json.loads((path / 'valid.json').read_bytes())))
+        self.assertTrue(self.s.bundle_shape(json.loads((path / 'proof-only.json').read_bytes())))
+        self.assertFalse(self.s.bundle_shape(json.loads((path / 'spoofed-legacy.json').read_bytes())))
 
     def test_frameworks_uses_its_own_main_identity(self):
         with patch('signing.subprocess.run') as run:
