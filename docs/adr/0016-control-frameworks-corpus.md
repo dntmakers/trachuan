@@ -56,10 +56,11 @@ and its per-document gate was stored but not enforced when serving
    lists; that table is the only list. Publication exceptions: the integrity
    values of the signed manifest (dump digest and size, report and build
    artifact digests) and of the registry's source files (digest and size), which
-   identify a release or a file and say nothing about its text. The number of
-   controls of a version is an approved public fact, like a citation, and is
-   published; nothing finer than that per-version total is. Tests use synthetic
-   documents only.
+   identify a release or a file and say nothing about its text. The access note
+   defines the approved public edition metadata. The number of controls of a
+   version is an approved public fact, like a citation, and is published.
+   Control counts finer than the per-version total stay private. Tests use
+   synthetic documents only.
 7. **Scans use the OCR path, as an exception to ADR 0014.** A source without a
    text layer goes through the Vision OCR and cross-check of
    [ADR 0014](0014-ocr-on-the-write-path.md), which otherwise sends only public
@@ -150,3 +151,6 @@ and its per-document gate was stored but not enforced when serving
 - 2026-11-28: owner approved the framework OCR provider profiles, terms records,
   review dates, checker recipe and first-pass caps
   ([framework OCR](../design/frameworks-ocr.md)).
+- 2026-11-29: an edition's total page count, like its byte size, is public
+  metadata, since publishers list it; the access note owns the publication
+  rules.

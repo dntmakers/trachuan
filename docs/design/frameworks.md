@@ -88,20 +88,8 @@ version's expected count in the registry.
 
 ### Scans
 
-A PDF with no text layer (today `tcvn-14423-2025.pdf`, 48 pages) goes through
-[OCR](frameworks-ocr.md): Vision OCR, the model cross-check, flags and reviewed
-waivers. [ADR 0014](../adr/0014-ocr-on-the-write-path.md) lets only public legal
-text reach the two providers; ADR 0016 adds the exception for framework scans,
-on the owner's decision. Before the first licensed scan is sent, the registry
-entry records each provider's data-use terms (URL and date read: no training on
-the content, retention period); without that record the scan stays blocked with
-gap `ocr_blocked`. Its machine OCR evidence is kept under `FRAMEWORKS_WORK_DIR`
-and its reviewed waivers in the private source repository
-([licensed material](frameworks-access.md#licensed-material-and-where-it-may-be)),
-never in the workshop database, whose checkpoints leave the approved places. Its
-text source is `ocr`, labels are asserted at the level the OCR design allows,
-and the law corpus's gap rules apply. compliary's hand-made `.txt` is not used
-as text; it may serve as a comparison when reviewing flags.
+Eligible scans use [framework OCR](frameworks-ocr.md). The build applies the
+[framework OCR gate and gap rules](frameworks-ocr-freeze.md#parse-gate-and-gap-propagation).
 
 ## Serving
 

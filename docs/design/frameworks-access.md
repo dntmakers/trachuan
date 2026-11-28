@@ -151,25 +151,25 @@ or artifacts, public buckets, log lines, operational metrics, quality gap
 details, error reports, cache keys or PR text. The frameworks evaluation report
 and the licensed cohort's floors ([evaluation](frameworks-evaluation.md)) are
 licensed derivatives and stay in the places above: the work directory, the
-source directory and the private releases bucket. Two value classes are
-published although they are computed from licensed files. The integrity fields
-of the signed manifest (`dump` SHA-256 and size, `report` SHA-256,
-`build_artifact_sha256`) are needed to verify and to refuse replays, and reveal
-only that a release differs from another. The SHA-256 and byte size of each
-source file in the registry (`sources/frameworks.yaml`) let the reader refuse an
-unregistered file, and reveal only which file it is. The number of controls of a
-version is an approved public fact, served to every caller
+source directory and the private releases bucket. The public integrity fields of
+the signed manifest (`dump` SHA-256 and size, `report` SHA-256,
+`build_artifact_sha256`) let readers verify releases and refuse replays. The
+SHA-256 and byte size of each source file in `sources/frameworks.yaml` let the
+reader refuse an unregistered file. The edition's total page count and byte size
+are approved public edition metadata. A text-layer yes/no may be published as a
+source format fact. Keep rendered-image and text hashes, character counts,
+per-page OCR results, verdicts and other OCR outcomes private. The number of
+controls of a version is an approved public fact, served to every caller
 ([results](frameworks-results.md#diagnostics-and-counts)), and the registry
 holds it for every version. Beyond these and the approved public fields of the
 [reduced record](#reduced-record) (with counts of them, such as mapping edges,
 that [results](frameworks-results.md#diagnostics-and-counts) serves), no value
-derived from a licensed file is published. In Git, the registry holds no page or
-character counts, no counts finer than the per-version total (by kind or by
-section), no tree shape and no titles taken from a licensed file. Machine OCR
-evidence for licensed scans is written under `FRAMEWORKS_WORK_DIR/ocr/`, where
-it can be reproduced. Reviewer readings of licensed text (OCR waivers) are
-knowledge and are versioned in the private repository, in
-`FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`, a non-source path the reader
-ignores as a source; the owner commits them and no worker writes there. A build
-reads both only through its snapshot. Tests and fixtures use invented
-frameworks.
+derived from a licensed file is published. In Git, the registry holds no
+character counts, no counts by kind or section, no tree shape and no titles
+taken from a licensed file. Machine OCR evidence for licensed scans is written
+under `FRAMEWORKS_WORK_DIR/ocr/`, where it can be reproduced. Reviewer readings
+of licensed text (OCR waivers) are knowledge and are versioned in the private
+repository, in `FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`, a non-source
+path the reader ignores as a source; the owner commits them and no worker writes
+there. A build reads both only through its snapshot. Tests and fixtures use
+invented frameworks.
