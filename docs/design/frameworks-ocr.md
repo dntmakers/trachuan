@@ -78,10 +78,11 @@ must verify the settings of the credentials selected for this purpose.
   and
   [token counting](https://platform.claude.com/docs/en/build-with-claude/token-counting).
 
-**Owner approval.** Approve the exact Google and Claude profiles, terms records
-and review dates, and the checker recipe below. The proposal uses standard
-commercial Claude retention. Record a verified Legacy ZDR agreement if that is
-the approved route. Public terms alone never enable sending.
+**Owner approval (2026-11-28).** The owner approved the Google and Claude
+profiles, their terms records and review dates, and the checker recipe below.
+The proposal uses standard commercial Claude retention. Record a verified Legacy
+ZDR agreement if that is the approved route. Public terms alone never enable
+sending.
 
 ## Prepare and reuse
 
@@ -269,9 +270,9 @@ costs USD 4 per million input and USD 20 per million output tokens. Budget up to
 USD 0.92 for 48 images at 4,784 visual tokens each, USD 0.12 for 30,000 further
 input tokens and USD 0.64 for 32,000 output tokens. Estimate USD 1.68 for one
 check or USD 1.75 with paid Vision, before retries. Record billed usage
-privately. **Owner approval.** Approve first-pass caps of 48 Vision requests and
-USD 4.64 for Claude's worst-case reservation before sending the scan.
-[Vision pricing](https://cloud.google.com/vision/pricing),
+privately. **Owner approval (2026-11-28).** First-pass caps: 48 Vision requests
+and USD 4.64 for Claude's worst-case reservation, approved before sending the
+scan. [Vision pricing](https://cloud.google.com/vision/pricing),
 [Claude pricing](https://platform.claude.com/docs/en/models/opus-5-5/overview),
 and
 [image token limits](https://platform.claude.com/docs/en/build-with-claude/vision#evaluate-image-size).

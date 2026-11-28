@@ -147,3 +147,6 @@ and its per-document gate was stored but not enforced when serving
   recorded provider terms checked before each send, evidence and waivers frozen
   at snapshot. Sending the scan waits for the owner's approval of the terms
   records and the caps.
+- 2026-11-28: owner approved the framework OCR provider profiles, terms records,
+  review dates, checker recipe and first-pass caps
+  ([framework OCR](../design/frameworks-ocr.md)).

@@ -119,7 +119,7 @@ pgx identifier handling; never use shell interpolation. The full input/recipe
 hashes and run key form a database comment ownership marker. A prefix collision
 with a different full marker fails; never adopt it.
 
-The current `pipeline` role lacks CREATEDB. Proposed owner approval: add a local
+The current `pipeline` role lacks CREATEDB. Owner approval (2026-11-28): a local
 `corpus_builder` login with CREATEDB, NOSUPERUSER, NOCREATEROLE, owning only
 build databases, and no auth/workshop privileges. The worker retains its
 separate `pipeline` connection for workshop rows. PostgreSQL CREATEDB is not
@@ -232,14 +232,13 @@ proposal alone. Required checks include manifest corruption, lost local DB,
 restored workshop, crash before/after rename, stale generation, hostile names,
 missing endpoints, all-vector-rejected document, empty taxonomy and counts.
 
-Owner approval is needed for the local CREATEDB role and the proposed resource
-ceilings after local measurements. Accept the baseline's explicit short-text and
-duplicate-citation losses, and family collapse remaining off until alignment is
-evidenced, with the design. Source-date boundary verification and the host ltree
-allowlist remain release blockers, not silent implementation choices. Host
-policy, taxonomy, new cohorts and tuning follow separately. External command
-behavior is not verified in this network-disabled design; the primary checks the
-pinned tools against
+The owner approved the local CREATEDB role and the proposed resource ceilings on
+2026-11-28. Accept the baseline's explicit short-text and duplicate-citation
+losses, and family collapse remaining off until alignment is evidenced, with the
+design. Source-date boundary verification and the host ltree allowlist remain
+release blockers, not silent implementation choices. Host policy, taxonomy, new
+cohorts and tuning follow separately. External command behavior is not verified
+in this network-disabled design; the primary checks the pinned tools against
 [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html),
 [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) and
 [CREATE ROLE](https://www.postgresql.org/docs/current/sql-createrole.html).
