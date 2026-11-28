@@ -26,7 +26,7 @@
 - [ ] Titles: commands landed (#519); left: import compliary's `control_title.csv` into `FRAMEWORKS_SOURCE_DIR/trachuan/titles.csv` for each enabled edition and pass `check-titles`, again whenever an edition is enabled.
 - [ ] CIS Controls v8.1 enabled (171); left: review of its 171 drafted titles (no seed row exists), its pinned source SHA-256 and a private baseline.
 - [ ] PDF parsers: eight editions enabled with private acceptance (#606: ISO/IEC 27001:2022, 27002:2022, 27017:2015, 27018:2019, AICPA 2017, PCI DSS v4.0.1, COBIT 2019, TCVN 11930:2017); left: ISO/IEC 27001:2022 Amd 1 as its own registry edition (amends 2022) with its parser entry.
-- [ ] OCR path for `tcvn-14423-2025.pdf` (design `docs/design/frameworks-ocr.md`, Astra four rounds, S-01 to S-12): record both providers' data-use terms in the registry first (else gap `ocr_blocked`); Vision OCR, cross-check, flags; waivers under `FRAMEWORKS_SOURCE_DIR`, never in `sources/`; report cost before running.
+- [ ] OCR path for `tcvn-14423-2025.pdf` (design `docs/design/frameworks-ocr.md`, `frameworks-ocr-ledger.md`, `frameworks-ocr-freeze.md`, `frameworks-ocr-waivers.md`). Done: terms records, profiles, send gate and the attempt ledger with caps (steps 1 and 2). Open: step 3 (freeze into the snapshot, parse gate and `ocr_blocked`, waivers, private outputs, signing boundary), then the first real send under the caps with the cost reported, then the private review that enables the TCVN parser.
 
 ## 15.4 Serving (server and web)
 - [x] Results contract, engine, invariant suite, `/api/v1/frameworks`, OpenAPI, pages and corpus switch. Landed in #341, #345, #363, #366, #382, #396, #399, #400, #428 and #430.
