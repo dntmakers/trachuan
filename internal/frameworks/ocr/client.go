@@ -18,13 +18,15 @@ const googleTermsID = "google-vision-2026-11-28"
 const claudeTermsID = "claude-commercial-2026-11-28"
 
 type Client struct {
-	terms       map[string]registry.OCRTerms
-	profiles    func() (map[string]Profile, error)
-	credentials func() ([]byte, error)
-	now         func() time.Time
-	http        *http.Client
-	apiKey      string
-	token       func(context.Context, []byte) (string, error)
+	terms        map[string]registry.OCRTerms
+	profiles     func() (map[string]Profile, error)
+	credentials  func() ([]byte, error)
+	now          func() time.Time
+	http         *http.Client
+	apiKey       string
+	token        func(context.Context, []byte) (string, error)
+	requireAudit bool
+	capRegistry  *registry.Registry
 }
 type identitySnapshot struct {
 	google, claude    Profile
@@ -36,12 +38,16 @@ func (s identitySnapshot) same(other identitySnapshot) bool {
 	return s.google == other.google && s.claude == other.claude && s.credentialsDigest == other.credentialsDigest
 }
 
-func NewClient(terms map[string]registry.OCRTerms) (*Client, error) {
+func NewClient(reg *registry.Registry) (*Client, error) {
 	key := os.Getenv("ANTHROPIC_API_KEY")
 	if key == "" {
 		return nil, errors.New("ANTHROPIC_API_KEY is required")
 	}
-	return &Client{terms: terms, profiles: LoadProfiles, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken}, nil
+	var terms map[string]registry.OCRTerms
+	if reg != nil {
+		terms = reg.OCRProviderTerms
+	}
+	return &Client{terms: terms, capRegistry: reg, profiles: LoadProfiles, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken, requireAudit: true}, nil
 }
 func (c *Client) validTerms() error {
 	if err := registry.ValidateOCRTerms(c.terms); err != nil {
@@ -90,6 +96,9 @@ func (c *Client) checkLocal() (identitySnapshot, error) {
 }
 func (c *Client) Preflight(ctx context.Context) error { _, err := c.preflight(ctx); return err }
 func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
+	if err := c.checkScope(ctx); err != nil {
+		return identitySnapshot{}, err
+	}
 	if err := validateCurrentRecipe(); err != nil {
 		return identitySnapshot{}, err
 	}
@@ -109,18 +118,7 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	req.Header.Set("x-api-key", c.apiKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("Content-Type", "application/json")
-	latest, err := c.checkLocal()
-	if err != nil {
-		return identitySnapshot{}, err
-	}
-	if !snapshot.same(latest) {
-		return identitySnapshot{}, errors.New("OCR identity changed before preflight")
-	}
-	if checkErr := c.validTerms(); checkErr != nil {
-		return identitySnapshot{}, checkErr
-	}
-	resp, cancel, err := c.send(req)
-	defer cancel()
+	resp, err := c.send(req, snapshot, "preflight")
 	if err != nil {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}

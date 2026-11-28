@@ -37,11 +37,16 @@ is keyed by its terms ID and has these fields:
 Preflight both provider records before work starts. Immediately before sending
 any page, token count, check or retry, revalidate each record's approval and UTC
 validity and match the actual client credentials and account settings to the
-approved profile. Refuse a call if that match cannot be established. The
-operator checks provider notices. Changed scope or terms need a new approval.
-Require no training use and match each operation to the client's fixed HTTPS
-origin, method, path and feature allowlist. Reject redirects, endpoint overrides
-and fallbacks. Both providers use a dedicated direct HTTP transport with `Proxy`
+approved profile. For Claude that match is a fresh preflight before each call
+that carries source content; a Vision call needs none. One send gate runs this
+final check at the first read of the request body, after the connection is open
+and before any body byte is written; the approval window bounds only that
+moment, not the response read, so a request sent in time keeps its response and
+usage. Refuse a call if that match cannot be established. The operator checks
+provider notices. Changed scope or terms need a new approval. Require no
+training use and match each operation to the client's fixed HTTPS origin,
+method, path and feature allowlist. Reject redirects, endpoint overrides and
+fallbacks. Both providers use a dedicated direct HTTP transport with `Proxy`
 unset, including SDK token counts and retries. Freeze the UTC send time and
 terms ID and digest in each durable attempt and bind that record into the
 completed evidence. A send cannot start after the approval window expires.
@@ -129,16 +134,18 @@ private file store independent of workshop state and law batches.
    the ledger checkpoint. Refuse links, overrides, a different work root and
    missing or damaged state. Never rebind the pointer or reset the ledger on
    resume. The ledger under that root's `ocr/` keeps actual costs and debits by
-   edition and PDF hash across recipes and terms. Sync debits before each send,
-   including Vision retries and uncertain attempts. Owner approval is required
-   above 48 requests. Disable hidden client retries. Keep call evidence in the
-   checked work root. Use `0700` directories, `0600` files and sync-and-rename
-   for complete bundles. Verify all hashes on reuse, including rerendered
-   images. Retain Vision bundles across checker failures. A Vision run writes
-   each page's reading durably as it arrives, keyed by the bundle key and the
-   page's image SHA-256; a resumed run reuses every durable page after verifying
-   both and sends only the missing pages, each a new debit. An attempt without a
-   durable result keeps its debit.
+   edition and PDF hash across recipes and terms. Before each send, including
+   Vision retries and uncertain attempts, sync the debit to the ledger, then the
+   checkpoint and its directory. Owner approval is required above 48 requests.
+   Disable hidden client retries. Keep call evidence in the checked work root.
+   Use `0700` directories, `0600` files and sync-and-rename for complete
+   bundles. Verify all hashes on reuse, including rerendered images. Retain
+   Vision bundles across checker failures. A Vision run writes each page's
+   reading durably as it arrives, keyed by the bundle key, the physical page
+   number and the page's image SHA-256; a resumed run reuses a durable page only
+   for that page number after verifying all three and that page's debit and
+   sends only the missing pages, each a new debit. An attempt without a durable
+   result keeps its debit.
 5. Use `count_tokens` to estimate fit and cost. The estimate cannot enforce a
    hard cap. Reserve a conservative upper bound on billable input plus the
    request's output limit at the approved rates against cumulative `--max-usd`
@@ -151,37 +158,8 @@ private file store independent of workshop state and law batches.
    [context limits](https://platform.claude.com/docs/en/build-with-claude/context-windows#context-window-overflow-behavior),
    and [rates](https://platform.claude.com/docs/en/models/opus-5-5/overview).
 
-Ledger state and operator actions:
-
-- `corpus frameworks ocr init --work-root <dir>` creates the ledger, the
-  checkpoint and the pointer once, in that order, each synced before the next.
-  The ledger's genesis record carries a new `ledger_id` (32 lower-case hex) and
-  the absolute work root. The pointer `work-root.json` is canonical JSON
-  `{"version": 1, "work_root": <absolute path>, "ledger_id": <id>, "created_at": <UTC>}`,
-  mode `0600`, published last by sync-and-rename. Init refuses an existing
-  pointer. Without a pointer it resumes under the lock only when the ledger
-  holds the genesis record alone, for the same work root, and any checkpoint
-  names that record; any other state is refused.
-- Each ledger record carries its sequence number and the SHA-256 of the previous
-  record. The checkpoint `ledger-checkpoint.json` (mode `0600`) holds the
-  `ledger_id`, the last sequence number and that record's SHA-256; under the
-  lock, a run syncs a record to the ledger, then advances the checkpoint by
-  sync-and-rename. Every open validates the whole chain and requires the
-  pointer, the ledger and the checkpoint to carry the same `ledger_id`. A ledger
-  whose chain ends at the checkpoint, or extends it with valid records after a
-  crash, is accepted and the checkpoint advanced; a ledger behind the checkpoint
-  (a restored older copy), a missing ledger or a broken chain is damaged state,
-  never a first use, and nothing recreates it.
-- Caps live in the registry next to the terms records, per edition and source
-  SHA-256: `vision_requests`, `claude_usd` and `approved_on`. The first record
-  holds 48 and USD 4.64 (2026-11-28). A raise is a reviewed registry change
-  carrying the owner's approval date; `--max-usd` may lower the Claude cap,
-  never raise it.
-- A Claude attempt whose response is lost keeps its full reservation, becomes
-  `uncertain` after ten minutes and is never resent automatically, as in
-  [OCR check v3](ocr-check-v3.md). `--abandon <attempt-id>` frees the entry and
-  appends a ledger record with the UTC time, attempt ID and OS account name; the
-  reserved charge stays counted.
+The ledger's state, checkpoint and operator actions are in
+[framework OCR ledger](frameworks-ocr-ledger.md).
 
 Inline requests avoid remote artifact storage. Preparing them outside `build`
 keeps offline replay independent of provider availability and charges.

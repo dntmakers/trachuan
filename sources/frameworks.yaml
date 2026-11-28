@@ -32,6 +32,13 @@ ocr_provider_terms:
     read_on: '2026-11-28'
     approved_on: '2026-11-28'
     review_until: '2027-02-28'
+ocr_caps:
+  - code: tcvn14423
+    version: '2025'
+    source_sha256: 29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932
+    approved_on: '2026-11-28'
+    vision_requests: 48
+    claude_usd: '4.64'
 frameworks:
 - code: iso27001
   version: '2013'

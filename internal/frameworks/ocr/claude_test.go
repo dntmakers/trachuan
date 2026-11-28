@@ -26,6 +26,9 @@ func TestClaudeCheck_RetainsUsageOnInvalidResult(t *testing.T) {
 	client := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) { return profiles, nil }, credentials: func() ([]byte, error) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
 	}, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if _, readErr := io.Copy(io.Discard, r.Body); readErr != nil {
+			return nil, readErr
+		}
 		body := `{"input_tokens":1}`
 		if r.URL.Path == "/v1/messages" {
 			body = resultBody
@@ -56,6 +59,9 @@ func TestClaudeCount_GuardsPageSubmission(t *testing.T) {
 		return []byte(`{"type":"service_account","client_email":"a@example.test","project_id":"p"}`), nil
 	}, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
+		if _, readErr := io.Copy(io.Discard, r.Body); readErr != nil {
+			return nil, readErr
+		}
 		body := `{"input_tokens":123}`
 		if r.URL.Path == "/v1/messages" {
 			body = `{"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"text","text":"{\"coverage\":[{\"page\":1}],\"findings\":[]}"}]}`
@@ -69,15 +75,8 @@ func TestClaudeCount_GuardsPageSubmission(t *testing.T) {
 	if _, _, err := client.claudeRequest(context.Background(), []Page{{Image: []byte("invented image"), Text: "invented text"}}, true); err != nil || calls != 4 {
 		t.Fatalf("check calls %d error %v", calls, err)
 	}
-	checks := 0
-	client.now = func() time.Time {
-		checks++
-		if checks > 4 {
-			return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
-		}
-		return time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
-	}
-	if _, err := client.CountTokens(context.Background(), []Page{{Image: []byte("invented"), Text: "invented"}}); err == nil || calls != 5 {
+	client.now = func() time.Time { return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) }
+	if _, err := client.CountTokens(context.Background(), []Page{{Image: []byte("invented"), Text: "invented"}}); err == nil || calls != 4 {
 		t.Fatalf("expired request: calls %d error %v", calls, err)
 	}
 }

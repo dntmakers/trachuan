@@ -71,20 +71,20 @@ func claudeBody(pages []Page, check bool) ([]byte, error) {
 }
 
 func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([]byte, ClaudeUsage, error) {
-	body, err := claudeBody(pages, check)
+	if _, err := pageSetHash(pages); err != nil {
+		return nil, ClaudeUsage{}, err
+	}
+	snapshot := clonePages(pages)
+	if err := c.checkCheckerInput(ctx, snapshot); err != nil {
+		return nil, ClaudeUsage{}, err
+	}
+	body, err := claudeBody(snapshot, check)
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}
 	matched, err := c.preflight(ctx)
 	if err != nil {
 		return nil, ClaudeUsage{}, err
-	}
-	profiles, err := c.checkLocal()
-	if err != nil {
-		return nil, ClaudeUsage{}, err
-	}
-	if !matched.same(profiles) {
-		return nil, ClaudeUsage{}, errors.New("checker identity changed during preflight")
 	}
 	path := "/v1/messages/count_tokens"
 	if check {
@@ -98,18 +98,11 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	req.Header.Set("x-api-key", c.apiKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("content-type", "application/json")
-	latest, err := c.checkLocal()
-	if err != nil {
-		return nil, ClaudeUsage{}, err
+	operation := "count"
+	if check {
+		operation = "checker"
 	}
-	if !matched.same(latest) {
-		return nil, ClaudeUsage{}, errors.New("OCR identity changed before send")
-	}
-	if checkErr := c.validTerms(); checkErr != nil {
-		return nil, ClaudeUsage{}, checkErr
-	}
-	resp, cancel, err := c.send(req)
-	defer cancel()
+	resp, err := c.send(req, matched, operation)
 	if err != nil {
 		return nil, ClaudeUsage{}, errors.New("checker request failed")
 	}

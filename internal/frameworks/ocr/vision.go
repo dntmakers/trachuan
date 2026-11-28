@@ -27,6 +27,7 @@ func googleToken(ctx context.Context, creds []byte) (string, error) {
 		return "", errors.New("invalid Google credentials")
 	}
 	client := directClient(30 * time.Second)
+	client.Transport = oauthAuditTransport{base: client.Transport, clock: time.Now}
 	token, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, client)).Token()
 	if err != nil || token == nil || !token.Valid() {
 		return "", errors.New("vision authentication failed")
@@ -35,6 +36,9 @@ func googleToken(ctx context.Context, creds []byte) (string, error) {
 }
 
 func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
+	if err := c.checkScope(ctx); err != nil {
+		return "", err
+	}
 	if len(image) == 0 || len(image) > maxPageBytes {
 		return "", errors.New("invalid page image")
 	}
@@ -42,30 +46,20 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if err != nil {
 		return "", errors.New("cannot encode Vision request")
 	}
-	if checkErr := checkWireSize("vision", len(body)); checkErr != nil {
-		return "", checkErr
-	}
-	matched, err := c.preflight(ctx)
+	bodyDigest, err := validateVisionRequest(body)
 	if err != nil {
 		return "", err
 	}
-	profiles, err := c.checkLocal()
+	if matchErr := c.checkVisionInput(ctx, bodyDigest); matchErr != nil {
+		return "", matchErr
+	}
+	matched, err := c.checkLocal()
 	if err != nil {
 		return "", err
-	}
-	if !matched.same(profiles) {
-		return "", errors.New("OCR identity changed during preflight")
 	}
 	token, err := c.token(ctx, matched.credentials)
 	if err != nil {
 		return "", err
-	}
-	latest, err := c.checkLocal()
-	if err != nil {
-		return "", err
-	}
-	if !matched.same(latest) {
-		return "", errors.New("OCR profile changed during preflight")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://vision.googleapis.com/v1/images:annotate", bytes.NewReader(body))
 	if err != nil {
@@ -75,18 +69,7 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("x-goog-user-project", matched.google.ProjectID)
 	req.Header.Set("Content-Type", "application/json")
-	latest, err = c.checkLocal()
-	if err != nil {
-		return "", err
-	}
-	if !matched.same(latest) {
-		return "", errors.New("OCR profile changed before send")
-	}
-	if checkErr := c.validTerms(); checkErr != nil {
-		return "", checkErr
-	}
-	resp, cancel, err := c.send(req)
-	defer cancel()
+	resp, err := c.send(req, matched, "vision")
 	if err != nil {
 		return "", errors.New("vision request failed")
 	}
@@ -95,7 +78,7 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 		return "", errors.New("vision request refused")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 50_000_001))
-	if err != nil || len(data) > 50_000_000 {
+	if err != nil || validateVisionResponseJSON(data) != nil {
 		return "", errors.New("invalid Vision response")
 	}
 	var result struct {

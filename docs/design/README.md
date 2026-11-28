@@ -62,6 +62,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: OCR](frameworks-ocr.md)                                           | Scan preparation, provider terms, frozen evidence, waivers and the TCVN 14423 profile                            |
 | [control frameworks: OCR provider terms](frameworks-ocr-terms.md)                      | The provider data-use and retention terms behind the OCR terms records                                           |
 | [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | The parser profile for the scanned TCVN 14423:2025 edition                                                       |
+| [control frameworks: OCR ledger](frameworks-ocr-ledger.md)                             | The framework OCR attempt ledger, checkpoint, caps and operator actions                                          |
 | [account mail](account-mail.md)                                                        | Mail outbox: classes, sender, content                                                                            |
 | [web API](web-api.md)                                                                  | Google login flow, web sessions, CSRF, `/api/v1` routes, OpenAPI contract                                        |
 | [OAuth](oauth.md)                                                                      | MCP authorization server: clients, consent, codes, tokens, aboutme import gaps                                   |
