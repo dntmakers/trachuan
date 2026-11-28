@@ -46,7 +46,7 @@ func TestFrameworksIsolation_ChildFailuresStayPrivate(t *testing.T) {
 			cmd.Env = append(os.Environ(), "FRAMEWORKS_ISOLATION_TEST="+mode)
 			var out, errout bytes.Buffer
 			gate := output.New(&out, &errout, true)
-			status := runFrameworkProcess(context.Background(), cmd, gate)
+			status := runFrameworkProcess(context.Background(), cmd, gate, []byte("0123456789abcdef"))
 			gate.Close()
 			require.Equal(t, "frameworks build started\n", out.String())
 			require.Empty(t, errout.String())

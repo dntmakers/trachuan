@@ -10,7 +10,12 @@ import (
 
 func TestMain(m *testing.M) {
 	if os.Getenv(output.ChildEnvName()) != "" {
-		os.Exit(Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+		gate, closeChild := output.OpenChild(os.Stdout, os.Stderr)
+		if gate == nil {
+			os.Exit(3)
+		}
+		ctx := WithFrameworksChild(context.Background(), gate, closeChild)
+		os.Exit(Run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
 }

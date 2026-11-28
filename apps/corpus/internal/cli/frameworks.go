@@ -14,14 +14,14 @@ import (
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
 	isBuild := len(args) > 0 && args[0] == "build"
 	isOCR := len(args) > 0 && args[0] == "ocr"
-	gate, closeChild := output.OpenChild(out, errout)
-	isChild := gate != nil
+	child, isChild := ctx.Value(frameworksChildKey{}).(frameworksChild)
+	gate := child.gate
 	if (isBuild || isOCR) && !isChild {
 		return runFrameworkIsolated(ctx, args, out, errout)
 	}
 	childErrout := errout
 	if isChild {
-		defer closeChild()
+		defer child.close()
 	} else {
 		gate = output.New(out, errout, false)
 	}

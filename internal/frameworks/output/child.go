@@ -1,6 +1,7 @@
 package output
 
 import (
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -21,7 +22,21 @@ func OpenChild(out, errout io.Writer) (*Gate, func()) {
 		return nil, nil
 	}
 	var st unix.Stat_t
-	if err := unix.Fstat(3, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO {
+	if statErr := unix.Fstat(3, &st); statErr != nil || st.Mode&unix.S_IFMT != unix.S_IFSOCK {
+		return nil, nil
+	}
+	for _, stream := range []io.Writer{out, errout} {
+		file, ok := stream.(*os.File)
+		if !ok {
+			return nil, nil
+		}
+		if statErr := unix.Fstat(int(file.Fd()), &st); statErr != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO {
+			return nil, nil
+		}
+	}
+	challenge := make([]byte, len(data))
+	n, _, err := unix.Recvfrom(3, challenge, unix.MSG_DONTWAIT)
+	if err != nil || n != len(data) || subtle.ConstantTimeCompare(challenge, data) != 1 {
 		return nil, nil
 	}
 	pipe := os.NewFile(3, "frameworks classification")
@@ -37,6 +52,7 @@ func OpenChild(out, errout io.Writer) (*Gate, func()) {
 			classification = "private"
 		}
 		_, _ = fmt.Fprintln(pipe, classification)
+		_ = pipe.Close()
 	}
 	return gate, func() { _ = pipe.Close() }
 }

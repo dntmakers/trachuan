@@ -12,8 +12,10 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 
 	"danny.vn/trachuan/internal/frameworks/output"
+	"golang.org/x/sys/unix"
 )
 
 func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
@@ -22,6 +24,16 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		gate.Close()
 		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
 	}()
+	var coreLimit unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	coreLimit.Cur = 0
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
 	path, err := os.Executable()
 	if err != nil {
 		_, _ = fmt.Fprintln(gate.Stderr(), err)
@@ -39,20 +51,40 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		}
 	}
 	cmd.Env = append(cmd.Env, output.ChildEnvName()+"="+hex.EncodeToString(token))
-	return runFrameworkProcess(ctx, cmd, gate)
+	return runFrameworkProcess(ctx, cmd, gate, token)
 }
 
-func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate) int {
+func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, token []byte) int {
 	if ctx.Err() != nil {
 		return 1
 	}
-	reader, writer, err := os.Pipe()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
 	if err != nil {
 		_, _ = fmt.Fprintln(gate.Stderr(), err)
 		return 1
 	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	reader := os.NewFile(uintptr(fds[0]), "classification parent")
+	writer := os.NewFile(uintptr(fds[1]), "classification child")
 	defer func() { _ = reader.Close() }()
+	if _, err = reader.Write(token); err != nil {
+		_ = writer.Close()
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
 	cmd.ExtraFiles = []*os.File{writer}
+	if cmd.Cancel != nil {
+		cmd.Cancel = func() error {
+			var cause interface{ Signal() os.Signal }
+			sig := os.Signal(syscall.SIGTERM)
+			if errors.As(context.Cause(ctx), &cause) && (cause.Signal() == syscall.SIGINT || cause.Signal() == syscall.SIGTERM) {
+				sig = cause.Signal()
+			}
+			return cmd.Process.Signal(sig)
+		}
+		cmd.WaitDelay = 5 * time.Second
+	}
 	cmd.Stdout = gate.Stdout()
 	cmd.Stderr = gate.Stderr()
 	if err = cmd.Start(); err != nil {
@@ -77,7 +109,7 @@ func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate) 
 	}()
 	err = cmd.Wait()
 	<-done
-	if err == nil {
+	if err == nil || cmd.ProcessState != nil && cmd.ProcessState.Success() {
 		return 0
 	}
 	var exit *exec.ExitError

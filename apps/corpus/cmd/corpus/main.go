@@ -2,16 +2,37 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"danny.vn/trachuan/apps/corpus/internal/cli"
+	"danny.vn/trachuan/internal/frameworks/output"
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	out, errout := output.ProcessStreams()
+	private := len(os.Args) > 2 && os.Args[1] == "frameworks" && (os.Args[2] == "build" || os.Args[2] == "ocr")
+	var restore func()
+	if private {
+		originalOut := out
+		var err error
+		out, errout, restore, err = output.ProtectProcess()
+		if err != nil {
+			if os.Args[2] == "build" {
+				_, _ = io.WriteString(originalOut, "frameworks build started\n")
+			}
+			os.Exit(1)
+		}
+	}
+	child, closeChild := output.OpenChild(out, errout)
+	if child != nil && restore != nil {
+		restore()
+	}
+	ctx, stop := cli.FrameworksSignalContext(context.Background())
+	if child != nil {
+		ctx = cli.WithFrameworksChild(ctx, child, closeChild)
+	}
+	code := cli.Run(ctx, os.Args[1:], out, errout)
 	stop()
 	os.Exit(code)
 }
