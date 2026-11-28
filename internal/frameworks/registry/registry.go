@@ -44,6 +44,7 @@ type Framework struct {
 	Parser           string   `yaml:"parser"`
 	ParseSource      string   `yaml:"parse_source"`
 	ExpectedControls *int     `yaml:"expected_controls"`
+	OCR              *OCR     `yaml:"ocr,omitempty"`
 }
 type File struct {
 	Path   string `yaml:"path"`
@@ -64,6 +65,9 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("decode registry: %w", err)
+	}
+	if err := validateOCRNodes(&node); err != nil {
+		return nil, err
 	}
 	if hasMerge(&node) {
 		return nil, fmt.Errorf("registry merge keys are not supported")
@@ -181,6 +185,9 @@ func (r *Registry) ValidateWithTable(table parse.Table) error {
 			}
 			paths[file.Path] = true
 			hashes[file.SHA256] = true
+		}
+		if err := f.validateOCR(table); err != nil {
+			return fmt.Errorf("invalid OCR for %s: %w", f.Code, err)
 		}
 		if entry, required := table.Requirements(f.Parser); f.ParseSource != "" || (required && !entry.Legacy) {
 			if _, err := f.SelectedSourceWithTable(table); err != nil {
