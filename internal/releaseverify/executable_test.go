@@ -60,6 +60,9 @@ func TestRoot_RejectsFIFOWithoutBlocking(t *testing.T) {
 }
 
 func TestExecutable_RejectsFIFOWithoutBlocking(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("executable ACL inspection requires macOS")
+	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +84,9 @@ func TestExecutable_RejectsFIFOWithoutBlocking(t *testing.T) {
 }
 
 func TestExecutable_StagesOnlyPinnedOutsideWorktrees(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("executable ACL inspection requires macOS")
+	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
