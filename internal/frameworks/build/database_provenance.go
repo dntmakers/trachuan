@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
@@ -17,7 +18,17 @@ func stepInputHash(inputs map[string]*string) string {
 	return digest(data)
 }
 
+func writableRecipePair(steps map[string]stepProvenance) error {
+	if steps["snapshot"].Recipe.Version != 2 || steps["parse"].Recipe.Version != 5 {
+		return fmt.Errorf("unsupported release recipe pair")
+	}
+	return nil
+}
+
 func initializeRelease(ctx context.Context, db schema.DB, rel string, steps map[string]stepProvenance) error {
+	if err := writableRecipePair(steps); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `INSERT INTO release(
  singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
  snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,

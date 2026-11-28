@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -119,4 +122,130 @@ func TestRun_OldParseRecipeRefused(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, data, 0600))
 	require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "parse: inputs or recipe changed")
+}
+
+func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		snapshot, parse int
+		mutate          func(map[string]any)
+	}{
+		{"mixed old snapshot", 2, 6, nil},
+		{"mixed old parse", 3, 5, nil},
+		{"extra field", 3, 6, func(p map[string]any) { p["extra"] = 1 }},
+		{"wrong gate type", 3, 6, func(p map[string]any) { p["ocr_gate"] = true }},
+		{"wrong pages type", 3, 6, func(p map[string]any) { p["parsers"].([]any)[0].(map[string]any)["ocr_pages"] = 1 }},
+		{"extra runtime", 3, 6, func(p map[string]any) { p["pdf_runtime_sha256"] = strings.Repeat("a", 64) }},
+		{"forged layout and runtime", 3, 6, func(p map[string]any) {
+			p["parsers"].([]any)[0].(map[string]any)["layout"] = true
+			p["pdf_runtime_sha256"] = strings.Repeat("a", 64)
+		}},
+		{"missing runtime", 3, 6, func(p map[string]any) {
+			entry := parse.Default()["iso27002-2022-pdf"]
+			binding := steprecipe.BindingFor("iso27002-2022-pdf", entry).Map()
+			binding["ocr_pages"] = false
+			p["parsers"] = []any{binding}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work := fixture(t)
+			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			base := filepath.Join(work, "20990101")
+			for _, step := range []string{"snapshot", "parse"} {
+				path := filepath.Join(base, step, "manifest.json")
+				raw, err := os.ReadFile(path)
+				require.NoError(t, err)
+				var m manifest
+				require.NoError(t, json.Unmarshal(raw, &m))
+				if step == "snapshot" && tc.snapshot == 3 {
+					m.Recipe.Version = 3
+					m.Recipe.Parameters["ocr_selection"] = 1
+				}
+				if step == "parse" && tc.parse == 6 {
+					m.Recipe.Version = 6
+					m.Recipe.Parameters["ocr_gate"], m.Recipe.Parameters["ocr_waivers"] = 1, 1
+					for _, b := range m.Recipe.Parameters["parsers"].([]any) {
+						b.(map[string]any)["ocr_pages"] = false
+					}
+					if tc.mutate != nil {
+						tc.mutate(m.Recipe.Parameters)
+					}
+				}
+				raw, err = json.Marshal(m)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(path, raw, 0600))
+			}
+			require.NoError(t, os.RemoveAll(filepath.Join(base, "relate")))
+			base, err := checkedDir(base)
+			require.NoError(t, err)
+			err = runStep(context.Background(), base, "relate", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{})
+			require.ErrorContains(t, err, "recipe")
+			require.NoDirExists(t, filepath.Join(base, "relate"))
+		})
+	}
+}
+
+func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
+	fixtureDir, err := filepath.Abs("testdata")
+	require.NoError(t, err)
+	work := fixture(t)
+	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	base := filepath.Join(work, "20990101")
+	originals := map[string][]byte{}
+	for _, step := range []string{"snapshot", "parse"} {
+		legacy, err := os.ReadFile(filepath.Join(fixtureDir, "legacy-"+step+".json"))
+		require.NoError(t, err)
+		path := filepath.Join(base, step, "manifest.json")
+		current, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, legacy, current)
+		require.NoError(t, os.WriteFile(path, legacy, 0600))
+		originals[step] = legacy
+	}
+	var out bytes.Buffer
+	require.NoError(t, testRun(context.Background(), "20990101", &out))
+	for _, step := range []string{"snapshot", "parse"} {
+		require.Contains(t, out.String(), step+" skipped")
+		got, err := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, err)
+		require.Equal(t, originals[step], got)
+	}
+}
+
+func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
+	work := fixture(t)
+	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	base := filepath.Join(work, "20990101")
+	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")
+	raw, err := os.ReadFile(snapshotPath)
+	require.NoError(t, err)
+	var snapshot manifest
+	require.NoError(t, json.Unmarshal(raw, &snapshot))
+	snapshot.Recipe.Version = 3
+	snapshot.Recipe.Parameters["ocr_selection"] = 1
+	raw, err = json.Marshal(snapshot)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(snapshotPath, raw, 0600))
+	snapshotHash := digest(raw)
+	parsePath := filepath.Join(base, "parse", "manifest.json")
+	raw, err = os.ReadFile(parsePath)
+	require.NoError(t, err)
+	var parsed manifest
+	require.NoError(t, json.Unmarshal(raw, &parsed))
+	parsed.Recipe.Version = 6
+	parsed.Recipe.Parameters["ocr_gate"], parsed.Recipe.Parameters["ocr_waivers"] = 1, 1
+	for _, binding := range parsed.Recipe.Parameters["parsers"].([]any) {
+		binding.(map[string]any)["ocr_pages"] = false
+	}
+	parsed.Inputs["snapshot/manifest.json"] = &snapshotHash
+	raw, err = json.Marshal(parsed)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(parsePath, raw, 0600))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	for _, step := range []string{"snapshot", "parse"} {
+		var out bytes.Buffer
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, "", &out, nil, nil, RunOptions{}))
+		require.Contains(t, out.String(), step+" skipped")
+	}
 }

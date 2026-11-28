@@ -68,6 +68,9 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err != nil {
 		return err
 	}
+	if err = writableRecipePair(data.steps); err != nil {
+		return err
+	}
 	var stage *stagedOutputs
 	if len(snapshots) > 0 && snapshots[0] != nil {
 		stage = snapshots[0].stage

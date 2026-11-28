@@ -262,6 +262,11 @@ func validateParse6(raw []byte, table parse.Table) error {
 			return invalid()
 		}
 		delete(binding, "ocr_pages")
+		encoded, marshalErr := json.Marshal(binding)
+		var actual Binding
+		if marshalErr != nil || json.Unmarshal(encoded, &actual) != nil || actual != BindingFor(id, entry) {
+			return invalid()
+		}
 	}
 	var err error
 	fields["parsers"], err = json.Marshal(bindings)

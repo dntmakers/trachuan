@@ -170,3 +170,34 @@ func TestCanonicalJSONRejectsInvalidUnicode(t *testing.T) {
 	_, err := CanonicalJSON([]byte(`"😀"`))
 	require.NoError(t, err)
 }
+
+func TestParseSixRejectsBindingDifferentFromParser(t *testing.T) {
+	p := NewParseRecipe([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	var recipe map[string]any
+	require.NoError(t, json.Unmarshal(raw, &recipe))
+	recipe["version"] = 6
+	params := recipe["parameters"].(map[string]any)
+	params["ocr_gate"], params["ocr_waivers"] = 1, 1
+	binding := params["parsers"].([]any)[0].(map[string]any)
+	binding["ocr_pages"] = false
+	for _, tc := range []struct {
+		field   string
+		value   any
+		runtime bool
+	}{{"layout", true, true}, {"bbox", true, true}, {"revision", "different", false}} {
+		t.Run(tc.field, func(t *testing.T) {
+			original := binding[tc.field]
+			binding[tc.field] = tc.value
+			if tc.runtime {
+				params["pdf_runtime_sha256"] = strings.Repeat("a", 64)
+			}
+			data, marshalErr := json.Marshal(recipe)
+			require.NoError(t, marshalErr)
+			require.Error(t, ValidateParseRecipe(data))
+			binding[tc.field] = original
+			delete(params, "pdf_runtime_sha256")
+		})
+	}
+}
