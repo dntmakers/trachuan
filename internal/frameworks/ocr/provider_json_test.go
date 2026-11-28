@@ -3,38 +3,25 @@ package ocr
 import "testing"
 
 func TestProviderJSON_RejectsAmbiguousFields(t *testing.T) {
-	cases := []struct {
-		name, data string
-		target     any
-	}{
-		{"vision text case", `{"responses":[{"fullTextAnnotation":{"text":"a","TEXT":"b"}}]}`, &struct {
-			Responses []struct {
-				FullTextAnnotation struct {
-					Text string `json:"text"`
-				} `json:"fullTextAnnotation"`
-			} `json:"responses"`
-		}{}},
-		{"message stop case", `{"stop_reason":"refusal","STOP_REASON":"end_turn"}`, &struct {
-			StopReason string `json:"stop_reason"`
-		}{}},
-		{"duplicate usage", `{"usage":{"input_tokens":1,"input_tokens":2,"output_tokens":1}}`, &struct {
-			Usage struct {
-				Input  int `json:"input_tokens"`
-				Output int `json:"output_tokens"`
-			} `json:"usage"`
-		}{}},
-		{"null response", `{"responses":[null]}`, &struct {
-			Responses []struct {
-				Text string `json:"text"`
-			} `json:"responses"`
-		}{}},
+	cases := []struct{ name, data string }{
+		{"vision text case", `{"responses":[{"fullTextAnnotation":{"text":"a","TEXT":"b"}}]}`},
+		{"message stop case", `{"stop_reason":"refusal","STOP_REASON":"end_turn"}`},
+		{"duplicate usage", `{"usage":{"input_tokens":1,"input_tokens":2,"output_tokens":1}}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if err := decodeProviderJSON([]byte(c.data), c.target); err == nil {
+			tree, err := parseProviderJSON([]byte(c.data))
+			if err == nil && tree.valid {
 				t.Fatal("accepted ambiguous provider JSON")
 			}
 		})
+	}
+	tree, err := parseProviderJSON([]byte(`{"responses":[null]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := visionText(tree); err == nil {
+		t.Fatal("accepted null Vision response")
 	}
 }
 

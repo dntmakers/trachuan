@@ -1,82 +1,185 @@
 package ocr
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
-	"reflect"
+	"io"
+	"strconv"
 	"strings"
-
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"unicode"
 )
 
-func decodeProviderJSON(data []byte, target any) error {
-	if !validJSONUnicode(data) {
-		return errors.New("invalid provider JSON")
-	}
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
-		return errors.New("invalid provider JSON")
-	}
-	value := reflect.ValueOf(target)
-	if !value.IsValid() || value.Kind() != reflect.Pointer || value.IsNil() {
-		return errors.New("invalid provider target")
-	}
-	return decodeProviderValue(data, value.Elem())
+type providerValue struct {
+	kind      byte
+	scalar    any
+	object    map[string]*providerValue
+	folded    map[string]string
+	ambiguous map[string]bool
+	array     []*providerValue
+	valid     bool
 }
 
-func decodeProviderValue(data []byte, value reflect.Value) error {
-	if value.Kind() == reflect.Pointer {
-		if string(data) == "null" {
-			value.SetZero()
-			return nil
-		}
-		value.Set(reflect.New(value.Type().Elem()))
-		return decodeProviderValue(data, value.Elem())
-	}
-	switch value.Kind() {
-	case reflect.Struct:
-		var object map[string]json.RawMessage
-		if json.Unmarshal(data, &object) != nil || object == nil {
-			return errors.New("invalid provider object")
-		}
-		for key, raw := range object {
-			for i := 0; i < value.NumField(); i++ {
-				field := value.Type().Field(i)
-				name := strings.Split(field.Tag.Get("json"), ",")[0]
-				if name == "" || name == "-" || !strings.EqualFold(name, key) {
-					continue
-				}
-				if name != key {
-					return errors.New("invalid provider field name")
-				}
-				if string(raw) == "null" && value.Field(i).Kind() == reflect.Struct {
-					continue
-				}
-				if err := decodeProviderValue(raw, value.Field(i)); err != nil {
-					return err
-				}
+func foldProviderKey(key string) string {
+	var out strings.Builder
+	for _, r := range key {
+		lowest := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < lowest {
+				lowest = next
 			}
 		}
-		return nil
-	case reflect.Slice:
-		if value.Type() == reflect.TypeOf(json.RawMessage{}) {
-			value.SetBytes(append([]byte(nil), data...))
-			return nil
-		}
-		var items []json.RawMessage
-		if json.Unmarshal(data, &items) != nil || items == nil {
-			return errors.New("invalid provider array")
-		}
-		value.Set(reflect.MakeSlice(value.Type(), len(items), len(items)))
-		for i := range items {
-			if err := decodeProviderValue(items[i], value.Index(i)); err != nil {
-				return err
-			}
-		}
-		return nil
-	default:
-		if !value.CanAddr() || json.Unmarshal(data, value.Addr().Interface()) != nil {
-			return errors.New("invalid provider value")
-		}
-		return nil
+		out.WriteRune(lowest)
 	}
+	return out.String()
 }
+
+func providerTokenStart(data []byte, offset int64) int {
+	i := int(offset)
+	for i < len(data) {
+		switch data[i] {
+		case ' ', '\n', '\r', '\t', ',', ':':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func parseProviderValue(dec *json.Decoder, data []byte, depth int) (*providerValue, error) {
+	if depth > 512 {
+		return nil, errors.New("provider JSON nesting exceeds limit")
+	}
+	start := providerTokenStart(data, dec.InputOffset())
+	token, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	value := &providerValue{valid: true}
+	delim, isDelim := token.(json.Delim)
+	if !isDelim {
+		value.kind = 'v'
+		value.scalar = token
+		value.valid = validJSONUnicode(data[start:int(dec.InputOffset())])
+		return value, nil
+	}
+	switch delim {
+	case '{':
+		value.kind = 'o'
+		value.object = map[string]*providerValue{}
+		value.folded = map[string]string{}
+		value.ambiguous = map[string]bool{}
+		for dec.More() {
+			keyStart := providerTokenStart(data, dec.InputOffset())
+			keyToken, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return nil, errors.New("invalid provider key")
+			}
+			keyValid := validJSONUnicode(data[keyStart:int(dec.InputOffset())])
+			child, err := parseProviderValue(dec, data, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			folded := foldProviderKey(key)
+			if _, exists := value.folded[folded]; exists {
+				value.ambiguous[folded] = true
+				value.valid = false
+			} else {
+				value.folded[folded] = key
+				value.object[key] = child
+			}
+			if !keyValid || !child.valid {
+				value.valid = false
+			}
+		}
+		end, err := dec.Token()
+		if err != nil || end != json.Delim('}') {
+			return nil, errors.New("invalid provider object")
+		}
+	case '[':
+		value.kind = 'a'
+		value.array = []*providerValue{}
+		for dec.More() {
+			child, err := parseProviderValue(dec, data, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			value.array = append(value.array, child)
+			if !child.valid {
+				value.valid = false
+			}
+		}
+		end, err := dec.Token()
+		if err != nil || end != json.Delim(']') {
+			return nil, errors.New("invalid provider array")
+		}
+	default:
+		return nil, errors.New("invalid provider JSON")
+	}
+	return value, nil
+}
+
+func parseProviderJSON(data []byte) (*providerValue, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	value, err := parseProviderValue(dec, data, 0)
+	if err != nil {
+		return nil, errors.New("invalid provider JSON")
+	}
+	var extra any
+	if dec.Decode(&extra) != io.EOF {
+		return nil, errors.New("invalid provider JSON")
+	}
+	return value, nil
+}
+
+func (v *providerValue) field(name string) (*providerValue, error) {
+	if v == nil || v.kind != 'o' {
+		return nil, errors.New("invalid provider object")
+	}
+	folded := foldProviderKey(name)
+	if v.ambiguous[folded] {
+		return nil, errors.New("ambiguous provider field")
+	}
+	actual, ok := v.folded[folded]
+	if !ok {
+		return nil, nil
+	}
+	if actual != name {
+		return nil, errors.New("invalid provider field name")
+	}
+	return v.object[actual], nil
+}
+
+func (v *providerValue) text() (string, error) {
+	if v == nil || v.kind != 'v' {
+		return "", errors.New("invalid provider string")
+	}
+	text, ok := v.scalar.(string)
+	if !ok {
+		return "", errors.New("invalid provider string")
+	}
+	return text, nil
+}
+
+func (v *providerValue) integer() (int64, error) {
+	if v == nil || v.kind != 'v' {
+		return 0, errors.New("invalid provider integer")
+	}
+	number, ok := v.scalar.(json.Number)
+	if !ok {
+		return 0, errors.New("invalid provider integer")
+	}
+	result, err := strconv.ParseInt(string(number), 10, 64)
+	if err != nil {
+		return 0, errors.New("invalid provider integer")
+	}
+	return result, nil
+}
+
+func (v *providerValue) isNull() bool { return v != nil && v.kind == 'v' && v.scalar == nil }

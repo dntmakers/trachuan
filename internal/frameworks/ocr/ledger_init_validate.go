@@ -20,6 +20,9 @@ func validateInitState(managed, work string) error {
 		return err
 	}
 	defer func() { _ = managedDir.Close() }()
+	if inspectErr := inspectManagedDirectory(managedDir); inspectErr != nil {
+		return inspectErr
+	}
 	workDir, err := releaseverify.OpenPrivateDirectory(work)
 	if err != nil {
 		return err

@@ -120,29 +120,27 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil || len(data) > 16*1024*1024 {
 		return nil, ClaudeUsage{}, errors.New("invalid Claude response")
 	}
+	tree, err := parseProviderJSON(data)
+	if err != nil {
+		return nil, ClaudeUsage{}, err
+	}
 	if check {
-		usage, usageErr := parseClaudeUsage(data)
+		usage, usageErr := usageFromProvider(tree)
 		if usageErr != nil {
 			return nil, ClaudeUsage{}, usageErr
 		}
-		if resultErr := validateMessagePages(data); resultErr != nil {
+		if resultErr := validateMessagePagesFromProvider(tree); resultErr != nil {
 			return nil, usage, resultErr
 		}
 		return data, usage, nil
 	}
-	return data, ClaudeUsage{}, nil
+	return data, ClaudeUsage{tree: tree}, nil
 }
 
 func (c *Client) CountTokens(ctx context.Context, pages []Page) (int64, error) {
-	data, _, err := c.claudeRequest(ctx, pages, false)
+	_, usage, err := c.claudeRequest(ctx, pages, false)
 	if err != nil {
 		return 0, err
 	}
-	var result struct {
-		InputTokens int64 `json:"input_tokens"`
-	}
-	if decodeProviderJSON(data, &result) != nil || result.InputTokens <= 0 {
-		return 0, errors.New("invalid Claude token count")
-	}
-	return result.InputTokens, nil
+	return tokenCountFromProvider(usage.tree)
 }

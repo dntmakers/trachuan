@@ -42,11 +42,12 @@ Refuse alternate work roots, overrides and resets. The ledger is
   it. Init checks the fixed directory, any checkpoint and the work root before
   it changes anything, refuses the fixed directory itself as the work root,
   prepares `ocr/` with its genesis in a temporary directory and publishes it by
-  exclusive rename. The lock file is created only by init; an initialized state
-  without it is damaged. Cleanup removes only its own temporary names (fixed
-  prefix, 32 lower-case hex, one link) after the main state is validated. A
-  record that would push the ledger past its size limit is refused before it is
-  written.
+  exclusive rename. The lock file is created only by init and records the work
+  root and `ledger_id` durably before the genesis is published; resume continues
+  only for that binding, and an initialized state without it is damaged. Cleanup
+  removes only its own temporary names (fixed prefix, 32 lower-case hex, one
+  link) after the main state is validated. A record that would push the ledger
+  past its size limit is refused before it is written.
 
 ## Caps and debits
 

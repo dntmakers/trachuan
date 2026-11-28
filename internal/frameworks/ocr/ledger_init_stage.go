@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func prepareInitialLedger(workDir *os.File, work string, now time.Time) error {
+func prepareInitialLedger(workDir *os.File, work, ledgerID string, now time.Time) error {
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return errors.New("cannot generate OCR temporary name")
@@ -40,13 +40,9 @@ func prepareInitialLedger(workDir *os.File, work string, now time.Time) error {
 		}
 	}()
 	if _, err = rand.Read(random); err != nil {
-		return errors.New("cannot generate ledger identity")
-	}
-	id := hex.EncodeToString(random)
-	if _, err = rand.Read(random); err != nil {
 		return errors.New("cannot generate run identity")
 	}
-	data, err := json.Marshal(ledgerRecord{Kind: "init", Protocol: "body_approval_v1", RunID: hex.EncodeToString(random), LedgerID: id, WorkRoot: work, At: now.UTC().Format(time.RFC3339Nano)})
+	data, err := json.Marshal(ledgerRecord{Kind: "init", Protocol: "body_approval_v1", RunID: hex.EncodeToString(random), LedgerID: ledgerID, WorkRoot: work, At: now.UTC().Format(time.RFC3339Nano)})
 	if err != nil {
 		return errors.New("cannot encode ledger")
 	}

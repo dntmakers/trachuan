@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,5 +134,70 @@ func TestLedgerOpen_FlushesBothVolumesOnResume(t *testing.T) {
 	managedAt, checkpointAt := strings.Index(joined, "managed-dir"), strings.Index(joined, "file:ledger-checkpoint.json")
 	if workAt < 0 || ledgerAt <= workAt || managedAt < 0 || checkpointAt <= managedAt {
 		t.Fatalf("resume did not flush directories and volumes: %v", events)
+	}
+}
+
+func TestLedgerInit_ResumeFlushesWorkRootBeforeCheckpoint(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	fileSync, dirSync, rename := syncFile, syncDirectory, renamePublished
+	defer func() { syncFile, syncDirectory, renamePublished = fileSync, dirSync, rename }()
+	renamed := false
+	renamePublished = func(dir int, from, to string, replace bool) error {
+		err := rename(dir, from, to, replace)
+		if err == nil && to == "ocr" {
+			renamed = true
+		}
+		return err
+	}
+	syncDirectory = func(f *os.File) error {
+		if renamed {
+			got, e1 := f.Stat()
+			want, e2 := os.Stat(work)
+			if e1 == nil && e2 == nil && os.SameFile(got, want) {
+				return errors.New("invented interruption")
+			}
+		}
+		return dirSync(f)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr == nil {
+		t.Fatal("accepted interrupted parent sync")
+	}
+	if _, statErr := os.Stat(filepath.Join(work, "ocr", "ledger.jsonl")); statErr != nil {
+		t.Fatal(statErr)
+	}
+	var events []string
+	syncFile = func(f *os.File) error { events = append(events, "file:"+f.Name()); return fileSync(f) }
+	syncDirectory = func(f *os.File) error {
+		got, e1 := f.Stat()
+		want, e2 := os.Stat(work)
+		if e1 == nil && e2 == nil && os.SameFile(got, want) {
+			events = append(events, "work-dir")
+		}
+		return dirSync(f)
+	}
+	renamePublished = func(dir int, from, to string, replace bool) error {
+		events = append(events, "rename:"+to)
+		return rename(dir, from, to, replace)
+	}
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	joined := strings.Join(events, "|")
+	parent := strings.Index(joined, "work-dir")
+	checkpoint := strings.Index(joined, "rename:ledger-checkpoint.json")
+	if parent < 0 || checkpoint <= parent || !strings.Contains(joined[parent:checkpoint], "file:ledger.jsonl") {
+		t.Fatalf("resume did not flush parent before checkpoint: %v", events)
 	}
 }

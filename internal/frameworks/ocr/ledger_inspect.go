@@ -36,8 +36,10 @@ func inspectOCRRoot(work string) error {
 	return nil
 }
 
-func inspectManagedEntries(lock *managedLock) error {
-	raw, err := unix.Openat(int(lock.dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+func inspectManagedEntries(lock *managedLock) error { return inspectManagedDirectory(lock.dir) }
+
+func inspectManagedDirectory(dir *os.File) error {
+	raw, err := unix.Openat(int(dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}

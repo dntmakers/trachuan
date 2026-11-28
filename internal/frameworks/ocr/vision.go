@@ -81,29 +81,20 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", visionFailure{kind: "provider_error"}
 	}
-	if validateVisionResponseJSON(data) != nil {
+	tree, err := parseProviderJSON(data)
+	if err != nil || !tree.valid {
 		return "", visionFailure{kind: "invalid_result"}
 	}
-	found, errorErr := visionHasProviderError(data)
-	if errorErr != nil {
+	found, err := visionHasProviderError(tree)
+	if err != nil {
 		return "", visionFailure{kind: "invalid_result"}
 	}
 	if found {
 		return "", visionFailure{kind: "provider_error"}
 	}
-	var result struct {
-		Responses []struct {
-			FullTextAnnotation struct {
-				Text string `json:"text"`
-			} `json:"fullTextAnnotation"`
-			Error *json.RawMessage `json:"error"`
-		} `json:"responses"`
-	}
-	if decodeProviderJSON(data, &result) != nil || len(result.Responses) != 1 {
+	text, err := visionText(tree)
+	if err != nil {
 		return "", visionFailure{kind: "invalid_result"}
 	}
-	if result.Responses[0].Error != nil {
-		return "", visionFailure{kind: "provider_error"}
-	}
-	return result.Responses[0].FullTextAnnotation.Text, nil
+	return text, nil
 }

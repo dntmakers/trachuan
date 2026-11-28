@@ -1,12 +1,6 @@
 package ocr
 
-import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"io"
-	"strings"
-)
+import "errors"
 
 type ClaudeUsage struct {
 	Input         int64
@@ -14,69 +8,41 @@ type ClaudeUsage struct {
 	CacheRead     int64
 	CacheCreation int64
 	Final         bool
+	tree          *providerValue
 }
 
 func parseClaudeUsage(data []byte) (ClaudeUsage, error) {
-	raw, err := extractUsage(data)
+	tree, err := parseProviderJSON(data)
 	if err != nil {
 		return ClaudeUsage{}, err
 	}
-	var fields struct {
-		Input         *int64 `json:"input_tokens"`
-		Output        *int64 `json:"output_tokens"`
-		CacheRead     *int64 `json:"cache_read_input_tokens"`
-		CacheCreation *int64 `json:"cache_creation_input_tokens"`
-	}
-	if decodeProviderJSON(raw, &fields) != nil || fields.Input == nil || fields.Output == nil {
-		return ClaudeUsage{}, errors.New("missing checker usage")
-	}
-	u := ClaudeUsage{Input: *fields.Input, Output: *fields.Output, Final: true}
-	if fields.CacheRead != nil {
-		u.CacheRead = *fields.CacheRead
-	}
-	if fields.CacheCreation != nil {
-		u.CacheCreation = *fields.CacheCreation
-	}
-	if u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheCreation < 0 {
-		return ClaudeUsage{}, errors.New("invalid checker usage")
-	}
-	return u, nil
+	return usageFromProvider(tree)
 }
 
-func extractUsage(data []byte) (json.RawMessage, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	token, err := dec.Token()
-	if err != nil || token != json.Delim('{') {
-		return nil, errors.New("invalid checker usage envelope")
+func usageFromProvider(tree *providerValue) (ClaudeUsage, error) {
+	usage, err := tree.field("usage")
+	if err != nil || usage == nil || usage.kind != 'o' || !usage.valid {
+		return ClaudeUsage{}, errors.New("missing checker usage")
 	}
-	var usage json.RawMessage
-	for dec.More() {
-		token, err = dec.Token()
+	read := func(name string, required bool) (int64, error) {
+		value, err := usage.field(name)
 		if err != nil {
-			return nil, errors.New("invalid checker usage envelope")
+			return 0, err
 		}
-		name, ok := token.(string)
-		if !ok {
-			return nil, errors.New("invalid checker usage envelope")
-		}
-		var value json.RawMessage
-		if dec.Decode(&value) != nil {
-			return nil, errors.New("invalid checker usage envelope")
-		}
-		if strings.EqualFold(name, "usage") {
-			if name != "usage" || usage != nil {
-				return nil, errors.New("invalid checker usage key")
+		if value == nil || value.isNull() {
+			if required {
+				return 0, errors.New("missing checker usage")
 			}
-			usage = value
+			return 0, nil
 		}
+		return value.integer()
 	}
-	token, err = dec.Token()
-	if err != nil || token != json.Delim('}') {
-		return nil, errors.New("invalid checker usage envelope")
+	input, e1 := read("input_tokens", true)
+	output, e2 := read("output_tokens", true)
+	cacheRead, e3 := read("cache_read_input_tokens", false)
+	cacheCreation, e4 := read("cache_creation_input_tokens", false)
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || input < 0 || output < 0 || cacheRead < 0 || cacheCreation < 0 {
+		return ClaudeUsage{}, errors.New("invalid checker usage")
 	}
-	var extra any
-	if dec.Decode(&extra) != io.EOF || usage == nil {
-		return nil, errors.New("missing checker usage")
-	}
-	return usage, nil
+	return ClaudeUsage{Input: input, Output: output, CacheRead: cacheRead, CacheCreation: cacheCreation, Final: true, tree: tree}, nil
 }

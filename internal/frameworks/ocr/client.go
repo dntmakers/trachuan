@@ -133,10 +133,11 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	if err != nil || len(data) > 65536 {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}
-	var result struct {
-		InputTokens int64 `json:"input_tokens"`
+	tree, parseErr := parseProviderJSON(data)
+	if parseErr != nil {
+		return identitySnapshot{}, errors.New("identity preflight failed")
 	}
-	if decodeProviderJSON(data, &result) != nil || result.InputTokens <= 0 {
+	if _, countErr := tokenCountFromProvider(tree); countErr != nil {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}
 	if err := recordPreflightOK(ctx, c.now(), c.requireAudit); err != nil {

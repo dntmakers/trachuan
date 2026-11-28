@@ -12,7 +12,8 @@ func validateVisionResponseJSON(data []byte) error {
 	if len(data) == 0 || len(data) > 50_000_000 || !validJSONUnicode(data) {
 		return errors.New("invalid Vision response")
 	}
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	tree, err := parseProviderJSON(data)
+	if err != nil || !tree.valid {
 		return errors.New("invalid Vision response")
 	}
 	return nil

@@ -36,31 +36,17 @@ func validateResultPages(data []byte) error {
 }
 
 func validateMessagePages(data []byte) error {
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
-		return errors.New("invalid checker response")
+	tree, err := parseProviderJSON(data)
+	if err != nil {
+		return err
 	}
-	var message struct {
-		StopReason string `json:"stop_reason"`
-		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if decodeProviderJSON(data, &message) != nil || message.StopReason != "end_turn" {
-		return errors.New("invalid checker response")
-	}
-	text := ""
-	for _, block := range message.Content {
-		switch block.Type {
-		case "thinking", "redacted_thinking":
-		case "text":
-			if text != "" || block.Text == "" {
-				return errors.New("invalid checker response")
-			}
-			text = block.Text
-		default:
-			return errors.New("invalid checker response")
-		}
+	return validateMessagePagesFromProvider(tree)
+}
+
+func validateMessagePagesFromProvider(tree *providerValue) error {
+	text, err := checkerEnvelopeText(tree)
+	if err != nil {
+		return err
 	}
 	return validateResultPages([]byte(text))
 }

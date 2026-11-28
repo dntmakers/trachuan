@@ -45,6 +45,9 @@ func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
 		response, kind string
 	}{
 		{http.StatusOK, `{"responses":[null]}`, "invalid_result"},
+		{http.StatusOK, `{"error":null,"ERROR":{},"responses":[{}]}`, "invalid_result"},
+		{http.StatusOK, `{"responses":[{"error":null,"ERROR":{}}]}`, "invalid_result"},
+		{http.StatusOK, `{"responses":[{}],"extra":{"field":1,"FIELD":2}}`, "invalid_result"},
 		{http.StatusOK, `{"error":{"code":400}}`, "provider_error"},
 		{http.StatusOK, `{"error":{"code":400},"responses":[{"fullTextAnnotation":{"text":"invented"}}]}`, "provider_error"},
 		{http.StatusOK, `{"responses":[{"error":{"code":400},"fullTextAnnotation":{"text":"invented"}}]}`, "provider_error"},

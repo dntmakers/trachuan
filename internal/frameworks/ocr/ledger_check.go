@@ -155,7 +155,13 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	case sendErr != nil:
 		failure = "checker_error"
 	default:
-		result, validateErr := validateCheckResponse(data, snapshot)
+		var result validatedCheck
+		var validateErr error
+		if usage.tree != nil {
+			result, validateErr = validateCheckResponseFromProvider(usage.tree, snapshot)
+		} else {
+			result, validateErr = validateCheckResponse(data, snapshot)
+		}
 		if validateErr != nil {
 			failure = "invalid_result"
 		} else {

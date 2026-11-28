@@ -3,6 +3,7 @@ package ocr
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"runtime"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -400,5 +401,183 @@ func TestLedgerOpen_HardLinkedPageIsDamaged(t *testing.T) {
 	attempts, err = l.attempts()
 	if err != nil || attempts[id].state != stateDamaged {
 		t.Fatalf("linked page state=%s error=%v", attempts[id].state, err)
+	}
+}
+
+func TestLedgerInit_UnknownManagedEntryCausesNoWrites(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	temp := filepath.Join(managed, ".ocr-state-"+strings.Repeat("a", 32))
+	if testErr := os.WriteFile(temp, []byte("invented"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(managed, "unowned"), []byte("invented"), 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if initErr := initializeLedger(managed, work, time.Now()); initErr == nil {
+		t.Fatal("accepted unknown managed entry")
+	}
+	if _, statErr := os.Lstat(filepath.Join(managed, "lock")); !os.IsNotExist(statErr) {
+		t.Fatal("created lock before validating managed entries")
+	}
+	if _, statErr := os.Lstat(temp); statErr != nil {
+		t.Fatal("removed temporary file before validating managed entries")
+	}
+}
+
+func TestLedgerInit_RefusesRebindAfterControlFilesLost(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, first, second := filepath.Join(root, "managed"), filepath.Join(root, "first"), filepath.Join(root, "second")
+	for _, path := range []string{managed, first, second} {
+		if testErr := os.Mkdir(path, 0700); testErr != nil {
+			t.Fatal(testErr)
+		}
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, first, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	before, err := os.ReadFile(filepath.Join(managed, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"work-root.json", "ledger-checkpoint.json"} {
+		if testErr := os.Remove(filepath.Join(managed, name)); testErr != nil {
+			t.Fatal(testErr)
+		}
+	}
+	if testErr := initializeLedger(managed, second, now); testErr == nil {
+		t.Fatal("rebound ledger to a different work root")
+	}
+	if _, statErr := os.Lstat(filepath.Join(second, "ocr")); !os.IsNotExist(statErr) {
+		t.Fatal("created a ledger at the wrong root")
+	}
+	after, err := os.ReadFile(filepath.Join(managed, "lock"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("changed original lock binding")
+	}
+}
+
+func TestLedgerInit_RefusesBoundLockWithoutLedger(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	for _, path := range []string{filepath.Join(managed, "work-root.json"), filepath.Join(managed, "ledger-checkpoint.json"), filepath.Join(work, "ocr", "ledger.jsonl")} {
+		if testErr := os.Remove(path); testErr != nil {
+			t.Fatal(testErr)
+		}
+	}
+	if testErr := os.Remove(filepath.Join(work, "ocr")); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := initializeLedger(managed, work, now); testErr == nil {
+		t.Fatal("recreated ledger for an existing lock binding")
+	}
+	if _, statErr := os.Lstat(filepath.Join(work, "ocr")); !os.IsNotExist(statErr) {
+		t.Fatal("created OCR state despite lost ledger")
+	}
+}
+
+func TestLedgerInit_RefusesExistingUnboundLock(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(managed, "lock"), nil, 0600); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := initializeLedger(managed, work, time.Now()); testErr == nil {
+		t.Fatal("accepted existing unbound lock")
+	}
+	if _, statErr := os.Lstat(filepath.Join(work, "ocr")); !os.IsNotExist(statErr) {
+		t.Fatal("created OCR state for unbound lock")
+	}
+}
+
+func TestLedgerLock_BindsGenesisAndDetectsTampering(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	if testErr := os.Mkdir(managed, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if testErr := os.Mkdir(work, 0700); testErr != nil {
+		t.Fatal(testErr)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if testErr := initializeLedger(managed, work, now); testErr != nil {
+		t.Fatal(testErr)
+	}
+	l, err := openLedgerAt(managed, work, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, _, err := readLockBinding(l.lock)
+	if err != nil || binding.WorkRoot != work || binding.LedgerID != l.records[0].LedgerID {
+		_ = l.Close()
+		t.Fatal("lock does not bind genesis")
+	}
+	binding.LedgerID = strings.Repeat("a", 32)
+	if binding.LedgerID == l.records[0].LedgerID {
+		binding.LedgerID = strings.Repeat("b", 32)
+	}
+	data, err := json.Marshal(binding)
+	if err != nil {
+		_ = l.Close()
+		t.Fatal(err)
+	}
+	if testErr := os.WriteFile(filepath.Join(managed, "lock"), data, 0600); testErr != nil {
+		_ = l.Close()
+		t.Fatal(testErr)
+	}
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("c", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	if testErr := recordSend(withLedgerScope(context.Background(), l, cap, ""), "oauth", "", "", now, true); testErr == nil {
+		_ = l.Close()
+		t.Fatal("accepted changed lock binding")
+	}
+	if testErr := l.Close(); testErr != nil {
+		t.Fatal(testErr)
+	}
+	if reopened, openErr := openLedgerAt(managed, work, now); openErr == nil {
+		_ = reopened.Close()
+		t.Fatal("opened ledger with mismatched lock binding")
 	}
 }

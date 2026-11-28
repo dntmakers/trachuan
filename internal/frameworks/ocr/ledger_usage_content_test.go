@@ -52,3 +52,24 @@ func TestChecker_DuplicateContentStillReconcilesUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestProvider_EnvelopeCaseVariantsDoNotHideUsage(t *testing.T) {
+	cases := []struct {
+		data    string
+		usageOK bool
+	}{
+		{`{"stop_reason":"end_turn","STOP_REASON":"refusal","usage":{"input_tokens":2,"output_tokens":1},"content":[]}`, true},
+		{`{"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1},"USAGE":{"input_tokens":9,"output_tokens":9},"content":[]}`, false},
+		{`{"stop_reason":"end_turn","usage":{"input_tokens":2,"INPUT_TOKENS":9,"output_tokens":1},"content":[]}`, false},
+		{`{"stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1},"content":[{"field":1,"FIELD":2}]}`, true},
+	}
+	for _, tc := range cases {
+		usage, err := parseClaudeUsage([]byte(tc.data))
+		if (err == nil) != tc.usageOK {
+			t.Fatalf("usage=%+v error=%v", usage, err)
+		}
+		if err := validateMessagePages([]byte(tc.data)); err == nil {
+			t.Fatal("accepted ambiguous envelope")
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -13,6 +14,8 @@ import (
 type managedLock struct {
 	file, dir *os.File
 	path      string
+	created   bool
+	binding   []byte
 }
 
 func (m *managedLock) Close() error { return errors.Join(m.file.Close(), m.dir.Close()) }
@@ -59,6 +62,12 @@ func (m *managedLock) verify() error {
 	var st unix.Stat_t
 	if e1 != nil || e2 != nil || !os.SameFile(a, b) || unix.Fstat(fd, &st) != nil || st.Nlink != 1 {
 		return errors.New("OCR lock changed")
+	}
+	if m.binding != nil {
+		data, readErr := readPrivateAt(m.dir, "lock", 65536)
+		if readErr != nil || !bytes.Equal(data, m.binding) {
+			return errors.New("OCR lock binding changed")
+		}
 	}
 	return nil
 }

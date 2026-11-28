@@ -39,6 +39,14 @@ func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger,
 	if canonicalDirectory(work) != nil {
 		return fail()
 	}
+	binding, bindingData, err := readLockBinding(lock)
+	if err != nil || binding.WorkRoot != work {
+		return fail()
+	}
+	lock.binding = bytes.Clone(bindingData)
+	if lock.verify() != nil {
+		return fail()
+	}
 	data, err := readPrivateAt(lock.dir, "work-root.json", 65536)
 	if err != nil {
 		return fail()
@@ -50,7 +58,7 @@ func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger,
 		return fail()
 	}
 	encoded, err := json.Marshal(pointer)
-	if err != nil || !bytes.Equal(encoded, data) || pointer.Version != 1 || pointer.WorkRoot != work || len(pointer.LedgerID) != 32 {
+	if err != nil || !bytes.Equal(encoded, data) || pointer.Version != 1 || pointer.WorkRoot != work || pointer.LedgerID != binding.LedgerID || len(pointer.LedgerID) != 32 {
 		return fail()
 	}
 	decoded, err := hex.DecodeString(pointer.LedgerID)

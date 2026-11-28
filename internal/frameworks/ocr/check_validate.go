@@ -67,37 +67,17 @@ func validCheckString(value string) bool {
 }
 
 func checkerText(data []byte) ([]byte, error) {
-	if !validJSONUnicode(data) {
-		return nil, errors.New("invalid checker response")
+	tree, err := parseProviderJSON(data)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
-		return nil, errors.New("invalid checker response")
-	}
-	var message struct {
-		StopReason string `json:"stop_reason"`
-		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if decodeProviderJSON(data, &message) != nil || message.StopReason != "end_turn" {
-		return nil, errors.New("incomplete checker response")
-	}
-	text := ""
-	for _, block := range message.Content {
-		switch block.Type {
-		case "thinking", "redacted_thinking":
-		case "text":
-			if text != "" || block.Text == "" {
-				return nil, errors.New("invalid checker response")
-			}
-			text = block.Text
-		default:
-			return nil, errors.New("invalid checker response")
-		}
-	}
-	if text == "" || !utf8.ValidString(text) {
-		return nil, errors.New("invalid checker response")
+	return checkerTextFromProvider(tree)
+}
+
+func checkerTextFromProvider(tree *providerValue) ([]byte, error) {
+	text, err := checkerEnvelopeText(tree)
+	if err != nil {
+		return nil, err
 	}
 	raw := []byte(text)
 	if !validJSONUnicode(raw) {
@@ -110,7 +90,15 @@ func checkerText(data []byte) ([]byte, error) {
 }
 
 func validateCheckResponse(data []byte, pages []Page) (validatedCheck, error) {
-	raw, err := checkerText(data)
+	tree, err := parseProviderJSON(data)
+	if err != nil {
+		return validatedCheck{}, err
+	}
+	return validateCheckResponseFromProvider(tree, pages)
+}
+
+func validateCheckResponseFromProvider(tree *providerValue, pages []Page) (validatedCheck, error) {
+	raw, err := checkerTextFromProvider(tree)
 	if err != nil {
 		return validatedCheck{}, err
 	}

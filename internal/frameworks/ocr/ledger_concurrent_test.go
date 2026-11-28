@@ -2,18 +2,19 @@ package ocr
 
 import (
 	"bufio"
+	"context"
 	"fmt"
-	"os/exec"
-	"strings"
-
-	"golang.org/x/sys/unix"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/testwait"
+	"golang.org/x/sys/unix"
 )
 
 func TestLedger_ConcurrentRunsShareFinalDebit(t *testing.T) {
@@ -115,7 +116,7 @@ func TestLedger_RecoveryTimestampAfterLock(t *testing.T) {
 		_ = l.Close()
 		t.Fatal(testErr)
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestLedger_RecoveryTimestampAfterLock$")
+	cmd := exec.CommandContext(testwait.Context(t, context.Background()), os.Args[0], "-test.run=^TestLedger_RecoveryTimestampAfterLock$")
 	cmd.Env = append(os.Environ(), "TRACHUAN_OCR_LOCK_CHILD=1", "TRACHUAN_OCR_MANAGED="+managed, "TRACHUAN_OCR_WORK="+work)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
