@@ -107,7 +107,7 @@ func TestStatus_429SurvivesCallerCapWithinActivity(t *testing.T) {
 			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": []string{"3"}}, Body: &stalledPrefix{ctx: r.Context(), closed: make(chan struct{})}}, nil
 		})
 		activity := sourcegate.WithActivity(context.Background())
-		request, cancel := context.WithTimeout(activity, time.Second)
+		request, cancel := context.WithTimeout(activity, time.Second) //nolint:forbidigo // deadline behavior under test
 		defer cancel()
 		_, _, err := c.Detail(request, "1")
 		var f *Failure

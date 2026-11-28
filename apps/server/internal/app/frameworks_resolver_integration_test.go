@@ -14,6 +14,7 @@ import (
 	frameworkserve "danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
@@ -74,12 +75,19 @@ func watchFrameworkResolver(t *testing.T, r *release.Resolver) {
 
 func awaitFrameworkResolver(t *testing.T, resolver frameworksResolver, rel string) {
 	t.Helper()
-	require.Eventually(t, func() bool {
-		lease, err := resolver.ResolveFrameworks(t.Context(), rel)
-		if err != nil {
-			return false
+	guard := testwait.Context(t, t.Context())
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for {
+		lease, err := resolver.ResolveFrameworks(guard, rel)
+		if err == nil {
+			lease.Done()
+			return
 		}
-		lease.Done()
-		return true
-	}, 3*time.Second, time.Millisecond)
+		select {
+		case <-guard.Done():
+			t.Fatalf("framework resolver did not become ready: %v", err)
+		case <-ticker.C:
+		}
+	}
 }

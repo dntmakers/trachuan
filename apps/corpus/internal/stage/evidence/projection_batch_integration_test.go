@@ -45,8 +45,8 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	summary, members := currentSummary()
-	if err = releasechange.WriteIdentity(f.ctx, file, summary, members, releasechange.IdentityBindings{Rel: testRel}); err != nil {
+	summary, currentMembers := currentSummary()
+	if err = releasechange.WriteIdentity(f.ctx, file, summary, currentMembers, releasechange.IdentityBindings{Rel: testRel}); err != nil {
 		t.Fatal(err)
 	}
 	if err = file.Close(); err != nil {
@@ -64,7 +64,7 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changes := releasechange.ChangeInputs{Current: current, Predecessor: previous, Members: members, Bindings: releasechange.ChangesBindings{PredecessorRel: previousRel, PredecessorIdentitySHA256: "sha256:" + lock.IdentitySHA256}}
+	changes := releasechange.ChangeInputs{Current: current, Predecessor: previous, Members: currentMembers, Bindings: releasechange.ChangesBindings{PredecessorRel: previousRel, PredecessorIdentitySHA256: "sha256:" + lock.IdentitySHA256}}
 	projection, err := corpusdb.WriteReleaseChangesStream(f.ctx, tx, header, func(emit func(releasechanges.Row) error) error {
 		return releasechange.ProjectRecords(false, func(yield func(any) error) error { return releasechange.Generate(changes, yield) }, emit)
 	})

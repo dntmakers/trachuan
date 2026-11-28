@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -26,7 +28,7 @@ func TestFrameworkEntitlement_OverlappingAllowAndRevoke(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, conn, q := setup(t)
-			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			ctx, cancel := context.WithCancel(testwait.Context(t, ctx))
 			defer cancel()
 			peer, err := pgx.ConnectConfig(ctx, conn.Config().Copy())
 			if err != nil {

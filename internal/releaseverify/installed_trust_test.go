@@ -9,7 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestInstalledTrust_AlteredCheckout(t *testing.T) {
@@ -58,7 +59,7 @@ func TestInstalledTrust_AlteredCheckout(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	binary := filepath.Join(sandbox, "verifier-test")
 	build := exec.CommandContext(ctx, "go", "test", "-c", "-o", binary, "./internal/releaseverify")

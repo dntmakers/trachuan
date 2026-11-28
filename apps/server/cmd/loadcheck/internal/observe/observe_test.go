@@ -1,7 +1,6 @@
 package observe
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -115,15 +114,7 @@ func TestSample_WithoutPostgres(t *testing.T) {
 	if err := exec.Command("env", "LC_ALL=C", "ps").Run(); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	if err := Sample(ctx, []string{"--out", path, "--proc", "self=fixture"}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := firstSample(t, path, []string{"--out", path, "--proc", "self=fixture"})
 	var got map[string]json.RawMessage
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)

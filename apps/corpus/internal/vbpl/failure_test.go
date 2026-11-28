@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
+	"danny.vn/trachuan/internal/testwait"
 	"golang.org/x/time/rate"
 )
 
@@ -46,12 +47,14 @@ func TestClient_ForbiddenPausesSource(t *testing.T) {
 
 func waitForPaused(t *testing.T, ctx context.Context, gate sourcegate.Gate, id int64) {
 	t.Helper()
-	deadline := time.After(90 * time.Millisecond)
+	guard := testwait.Context(t, ctx)
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
 	for !errors.Is(gate.Admit(ctx, id, "vbpl"), sourcegate.ErrSourcePaused) {
 		select {
-		case <-deadline:
+		case <-guard.Done():
 			t.Fatal("source pause was not persisted")
-		case <-time.After(time.Millisecond):
+		case <-ticker.C:
 		}
 	}
 }
@@ -97,7 +100,7 @@ func TestClient_RequestSlotWaitUsesRequestTimeout(t *testing.T) {
 	c := NewWithBase("https://example.invalid", "test", WithLimits(float64(rate.Inf), 1), WithBackoffs())
 	c.timeout = 5 * time.Millisecond
 	c.slots <- struct{}{}
-	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	_, _, err := c.Detail(ctx, "1")
 	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -111,7 +114,7 @@ func TestClient_RetryWaitBudgetDoesNotLimitAttempt(t *testing.T) {
 		c.timeout = 5 * time.Millisecond
 		c.requestBudget = time.Millisecond
 		c.slots <- struct{}{}
-		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 		defer cancel()
 		_, _, err := c.Detail(ctx, "1")
 		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {

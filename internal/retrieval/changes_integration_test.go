@@ -44,17 +44,17 @@ func TestChanges_ProjectionAndPaging(t *testing.T) {
 	all.Limit = &limit
 	var got []map[string]any
 	for i := 0; i < 4; i++ {
-		result, err := e.Changes(ctx, all)
-		if err != nil {
-			t.Fatal(err)
+		result, callErr := e.Changes(ctx, all)
+		if callErr != nil {
+			t.Fatal(callErr)
 		}
 		if result.State != "available" || result.PreviousRelease == nil || *result.PreviousRelease != previous {
 			t.Fatalf("result: %+v", result)
 		}
 		for _, raw := range result.Items {
 			var item map[string]any
-			if err := json.Unmarshal(raw, &item); err != nil {
-				t.Fatal(err)
+			if decodeErr := json.Unmarshal(raw, &item); decodeErr != nil {
+				t.Fatal(decodeErr)
 			}
 			got = append(got, item)
 		}
@@ -71,15 +71,15 @@ func TestChanges_ProjectionAndPaging(t *testing.T) {
 		t.Fatalf("defaults: %+v %v", defaults, err)
 	}
 	for _, kind := range []string{"document_added", "document_removed", "document_validity", "provision_text", "document_key"} {
-		page, err := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{kind}})
-		if err != nil || len(page.Items) != 1 || page.Counts[kind] != 1 {
-			t.Fatalf("kind %s: %+v %v", kind, page, err)
+		page, callErr := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{kind}})
+		if callErr != nil || len(page.Items) != 1 || page.Counts[kind] != 1 {
+			t.Fatalf("kind %s: %+v %v", kind, page, callErr)
 		}
 	}
 	for _, tc := range []struct{ kind, document string }{{"document_added", key}, {"document_removed", key}, {"document_removed", old}, {"document_validity", old}, {"document_key", old}, {"document_key", key}} {
-		page, err := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{tc.kind}, Document: tc.document})
-		if err != nil || len(page.Items) != 1 {
-			t.Fatalf("filter %s %s: %+v %v", tc.kind, tc.document, page, err)
+		page, callErr := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{tc.kind}, Document: tc.document})
+		if callErr != nil || len(page.Items) != 1 {
+			t.Fatalf("filter %s %s: %+v %v", tc.kind, tc.document, page, callErr)
 		}
 	}
 	validity, err := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{"document_validity"}})
@@ -87,9 +87,9 @@ func TestChanges_ProjectionAndPaging(t *testing.T) {
 		t.Fatalf("nullable date: %+v %v", validity, err)
 	}
 	for _, kind := range []string{"document_removed"} {
-		page, err := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{kind}})
-		if err != nil || strings.Contains(string(page.Items[0]), `"handle"`) {
-			t.Fatalf("removed handle %s: %+v %v", kind, page, err)
+		page, callErr := e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{kind}})
+		if callErr != nil || strings.Contains(string(page.Items[0]), `"handle"`) {
+			t.Fatalf("removed handle %s: %+v %v", kind, page, callErr)
 		}
 	}
 	if _, err = e.Changes(ctx, ChangesRequest{Country: "vn", Kinds: []string{"provision_validity"}}); !errors.Is(err, ErrInvalidRequest) {

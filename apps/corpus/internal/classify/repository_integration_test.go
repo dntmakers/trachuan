@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -152,14 +153,55 @@ func TestRepository_SerializesBudgetAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer func() {
+		if unlock != nil {
+			unlock()
+		}
+	}()
+	guard := testwait.Context(t, ctx)
+	waitCtx, cancel := context.WithCancel(guard)
 	defer cancel()
-	if release, lockErr := second.Lock(waitCtx); lockErr == nil {
-		release()
-		unlock()
-		t.Fatal("two commands acquired budget admission lock")
+	type result struct {
+		acquired bool
+		err      error
+	}
+	done := make(chan result, 1)
+	go func() {
+		release, lockErr := second.Lock(waitCtx)
+		if lockErr == nil {
+			release()
+		}
+		done <- result{acquired: lockErr == nil, err: lockErr}
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		if err = db.QueryRow(guard, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND wait_event='advisory' AND query='SELECT pg_advisory_lock($1)')`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case outcome := <-done:
+			t.Fatalf("second lock returned before blocking: %+v", outcome)
+		case <-guard.Done():
+			t.Fatal("second lock did not block")
+		case <-ticker.C:
+		}
+	}
+	cancel()
+	select {
+	case outcome := <-done:
+		if outcome.acquired || !errors.Is(outcome.err, context.Canceled) {
+			t.Fatalf("canceled lock: %+v", outcome)
+		}
+	case <-guard.Done():
+		t.Fatal("canceled lock did not return")
 	}
 	unlock()
+	unlock = nil
 	release, err := second.Lock(ctx)
 	if err != nil {
 		t.Fatal("budget lock was not released", err)

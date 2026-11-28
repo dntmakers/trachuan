@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +22,7 @@ func TestResolver_FrameworksRequestsNeverOpen(t *testing.T) {
 		return nil, nil, ctx.Err()
 	}}
 	t.Cleanup(r.Close)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	ctx, cancel := context.WithCancel(testwait.Context(t, t.Context()))
 	defer cancel()
 	lease, err := r.Resolve(ctx, "vn", "")
 	require.Nil(t, lease)
@@ -57,7 +59,7 @@ func TestResolver_FrameworksWatcherOpensColdStartAndActivation(t *testing.T) {
 			ticks <- time.Time{}
 		}
 		require.Equal(t, name, <-entered)
-		probe, stop := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		probe, stop := context.WithCancel(testwait.Context(t, t.Context()))
 		lease, err := r.Resolve(probe, "vn", "")
 		stop()
 		require.Nil(t, lease)
@@ -74,8 +76,7 @@ func TestResolver_FrameworksWatcherOpensColdStartAndActivation(t *testing.T) {
 
 func waitFrameworksReady(t *testing.T, r *Resolver, name string) {
 	t.Helper()
-	deadline := time.NewTimer(50 * time.Millisecond)
-	defer deadline.Stop()
+	guard := testwait.Context(t, context.Background())
 	for {
 		r.mu.Lock()
 		entry := r.entries[name]
@@ -85,7 +86,7 @@ func waitFrameworksReady(t *testing.T, r *Resolver, name string) {
 			return
 		}
 		select {
-		case <-deadline.C:
+		case <-guard.Done():
 			t.Fatal("background open did not finish")
 		default:
 			runtime.Gosched()
@@ -143,7 +144,7 @@ func TestResolver_FrameworksWatcherCancelsPendingOpen(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(50 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("watcher did not cancel its pending open")
 	}
 	r.Close()

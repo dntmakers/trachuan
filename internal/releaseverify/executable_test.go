@@ -1,13 +1,15 @@
 package releaseverify
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"golang.org/x/sys/unix"
 )
@@ -54,7 +56,7 @@ func TestRoot_RejectsFIFOWithoutBlocking(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted FIFO")
 		}
-	case <-time.After(80 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("blocked opening FIFO")
 	}
 }
@@ -78,7 +80,7 @@ func TestExecutable_RejectsFIFOWithoutBlocking(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted FIFO")
 		}
-	case <-time.After(80 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("blocked opening FIFO")
 	}
 }

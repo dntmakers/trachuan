@@ -32,15 +32,15 @@ func TestUnavailable_CommitAndLaterRead(t *testing.T) {
 	batch := func(rel string) int64 {
 		t.Helper()
 		var id int64
-		if err := db.QueryRow(ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES ('vn',$1,'running',1,$2) RETURNING id`, rel, snapshot).Scan(&id); err != nil {
-			t.Fatal(err)
+		if callErr := db.QueryRow(ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES ('vn',$1,'running',1,$2) RETURNING id`, rel, snapshot).Scan(&id); callErr != nil {
+			t.Fatal(callErr)
 		}
-		if _, err := db.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'fetch','vn:vbpl:66518','pending',0)`, id); err != nil {
-			t.Fatal(err)
+		if _, callErr := db.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'fetch','vn:vbpl:66518','pending',0)`, id); callErr != nil {
+			t.Fatal(callErr)
 		}
-		result, err := stage.RunBatch(ctx, env, s, stage.BatchInput{RunID: id, Generation: 1, Stage: "fetch"}, 5, stage.BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 5}, func(...any) {})
-		if err != nil || result.Done != 1 {
-			t.Fatalf("result=%+v err=%v", result, err)
+		result, callErr := stage.RunBatch(ctx, env, s, stage.BatchInput{RunID: id, Generation: 1, Stage: "fetch"}, 5, stage.BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 5}, func(...any) {})
+		if callErr != nil || result.Done != 1 {
+			t.Fatalf("result=%+v err=%v", result, callErr)
 		}
 		return id
 	}
@@ -132,11 +132,11 @@ func TestUnavailable_HTTP429LeavesBatchPending(t *testing.T) {
 	newRun := func(rel string) int64 {
 		t.Helper()
 		var id int64
-		if err := db.QueryRow(ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES('vn',$1,'running',1,$2) RETURNING id`, rel, snapshot).Scan(&id); err != nil {
-			t.Fatal(err)
+		if callErr := db.QueryRow(ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES('vn',$1,'running',1,$2) RETURNING id`, rel, snapshot).Scan(&id); callErr != nil {
+			t.Fatal(callErr)
 		}
-		if _, err := db.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES($1,'fetch','vn:vbpl:66518','pending',0)`, id); err != nil {
-			t.Fatal(err)
+		if _, callErr := db.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES($1,'fetch','vn:vbpl:66518','pending',0)`, id); callErr != nil {
+			t.Fatal(callErr)
 		}
 		return id
 	}
@@ -144,8 +144,8 @@ func TestUnavailable_HTTP429LeavesBatchPending(t *testing.T) {
 		return stage.RunBatch(ctx, env, s, stage.BatchInput{RunID: id, Generation: 1, Stage: "fetch"}, 5, stage.BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 5}, func(...any) {})
 	}
 	first := newRun("20990103_1")
-	if result, err := batch(first); err != nil || result.Done != 1 {
-		t.Fatalf("result=%+v err=%v", result, err)
+	if result, callErr := batch(first); callErr != nil || result.Done != 1 {
+		t.Fatalf("result=%+v err=%v", result, callErr)
 	}
 	f.detailStatus = 429
 	second := newRun("20990103_2")

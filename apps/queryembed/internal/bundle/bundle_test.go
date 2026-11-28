@@ -1,13 +1,15 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func fixture(t *testing.T) (string, Manifest) {
@@ -223,7 +225,7 @@ func TestVerify_RejectsFIFOWithoutBlocking(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted FIFO")
 		}
-	case <-time.After(30 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		fd, err := syscall.Open(p, syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {
 			_ = syscall.Close(fd)

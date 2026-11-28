@@ -11,15 +11,17 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type firstInsertGate struct {
-	mu    sync.Mutex
-	count int
-	both  chan struct{}
+	mu      sync.Mutex
+	count   int
+	first   chan struct{}
+	release chan struct{}
 }
 type gatedTx struct {
 	pgx.Tx
@@ -35,13 +37,12 @@ func (tx *gatedTx) Exec(ctx context.Context, sql string, args ...interface{}) (p
 	tx.first = true
 	tx.gate.mu.Lock()
 	tx.gate.count++
-	if tx.gate.count == 2 {
-		close(tx.gate.both)
+	if tx.gate.count == 1 {
+		close(tx.gate.first)
 	}
 	tx.gate.mu.Unlock()
 	select {
-	case <-tx.gate.both:
-	case <-time.After(250 * time.Millisecond):
+	case <-tx.gate.release:
 	case <-ctx.Done():
 		return tag, ctx.Err()
 	}
@@ -50,7 +51,7 @@ func (tx *gatedTx) Exec(ctx context.Context, sql string, args ...interface{}) (p
 
 func TestWriteRows_ConcurrentOppositeOrdersCommit(t *testing.T) {
 	url := testdb.New(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	db, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -67,15 +68,31 @@ func TestWriteRows_ConcurrentOppositeOrdersCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	incumbents := map[string]incumbentRow{"a": {row: store.LookupEmbedRowsRow{ArtifactID: ids[2]}, stale: true}}
-	gate := &firstInsertGate{both: make(chan struct{})}
+	gate := &firstInsertGate{first: make(chan struct{}), release: make(chan struct{})}
+	var release sync.Once
+	stop := func() { release.Do(func() { close(gate.release) }) }
+	defer stop()
 	start := make(chan struct{})
+	pids := make([]int32, 0, 2)
 	results := make(chan error, 2)
-	for i, rows := range [][]Row{{{InputSHA256: "a", TokenCount: 1}, {InputSHA256: "b", TokenCount: 1}}, {{InputSHA256: "b", TokenCount: 1}, {InputSHA256: "a", TokenCount: 1}}} {
+	txs := make([]pgx.Tx, 0, 2)
+	for range 2 {
 		tx, beginErr := db.Begin(ctx)
 		if beginErr != nil {
+			for _, opened := range txs {
+				_ = opened.Rollback(context.Background())
+			}
 			t.Fatal(beginErr)
 		}
+		txs = append(txs, tx)
+		pids = append(pids, int32(tx.Conn().PgConn().PID()))
+	}
+	var workers sync.WaitGroup
+	defer func() { cancel(); stop(); workers.Wait() }()
+	for i, rows := range [][]Row{{{InputSHA256: "a", TokenCount: 1}, {InputSHA256: "b", TokenCount: 1}}, {{InputSHA256: "b", TokenCount: 1}, {InputSHA256: "a", TokenCount: 1}}} {
+		workers.Add(1)
 		go func(id int64, rows []Row, tx pgx.Tx) {
+			defer workers.Done()
 			defer func() { _ = tx.Rollback(context.Background()) }()
 			<-start
 			_, e := writeRows(ctx, store.New(&gatedTx{Tx: tx, gate: gate}), "recipe", id, rows, incumbents)
@@ -83,12 +100,41 @@ func TestWriteRows_ConcurrentOppositeOrdersCommit(t *testing.T) {
 				e = tx.Commit(ctx)
 			}
 			results <- e
-		}(ids[i], rows, tx)
+		}(ids[i], rows, txs[i])
 	}
 	close(start)
+	select {
+	case <-gate.first:
+	case <-ctx.Done():
+		t.Fatal("first insert did not finish")
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		if err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE pid=ANY($1) AND wait_event_type='Lock' AND query LIKE '%UPDATE embed_row%')`, pids).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case result := <-results:
+			t.Fatalf("transaction ended before lock wait: %v", result)
+		case <-ctx.Done():
+			t.Fatal("second insert did not wait on the first")
+		case <-ticker.C:
+		}
+	}
+	stop()
 	for range 2 {
-		if err = <-results; err != nil {
-			t.Errorf("transaction failed: %v", err)
+		select {
+		case err = <-results:
+			if err != nil {
+				t.Errorf("transaction failed: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("transactions did not finish")
 		}
 	}
 	var count int

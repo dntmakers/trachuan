@@ -124,7 +124,11 @@ func TestPublicSample_PostgresSuccessAndPoolCapacity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
+	defer func() {
+		if closeErr := admin.Close(ctx); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	name, key, err := testpg.CreateCorpus(ctx, admin, t.Name())
 	if err != nil {
 		t.Fatal(err)

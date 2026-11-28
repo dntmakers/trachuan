@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/vbpl"
@@ -64,7 +66,7 @@ func TestFetch_PauseOwnerOutlivesRequestGroup(t *testing.T) {
 			}
 			select {
 			case <-g.started:
-			case <-time.After(50 * time.Millisecond):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("pause owner did not start")
 			}
 			if persist {
@@ -74,7 +76,7 @@ func TestFetch_PauseOwnerOutlivesRequestGroup(t *testing.T) {
 			}
 			select {
 			case <-g.stopped:
-			case <-time.After(50 * time.Millisecond):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("pause owner did not stop")
 			}
 			if persist {

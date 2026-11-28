@@ -136,7 +136,7 @@ func TestProcess_TimeoutKillsProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 	defer cancel()
 	_, _, err = p.wait(ctx)
 	if !errors.Is(err, ErrFile) {

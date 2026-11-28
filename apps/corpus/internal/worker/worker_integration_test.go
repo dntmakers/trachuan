@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/run"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
@@ -68,7 +70,7 @@ func TestWorker_RunsRegisteredStageEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	workerCtx, stop := context.WithCancel(ctx)
 	workerDone := make(chan error, 1)

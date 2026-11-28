@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/accountflow"
 	"danny.vn/trachuan/apps/server/internal/credential"
 	"danny.vn/trachuan/apps/server/internal/seal"
@@ -105,7 +107,7 @@ func TestIssuers_ResetRace(t *testing.T) {
 			}()
 			select {
 			case <-observed.lock:
-			case <-time.After(2 * time.Second):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("issuer did not lock account")
 			}
 			if err = bump.Commit(ctx); err != nil {

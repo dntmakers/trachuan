@@ -60,8 +60,8 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 			}
 			result, err := corpusdb.WriteReleaseChangesStream(ctx, tx, header, func(emit func(releasechanges.Row) error) error {
 				for _, row := range projected {
-					if err := emit(row); err != nil {
-						return err
+					if callErr := emit(row); callErr != nil {
+						return callErr
 					}
 				}
 				return nil

@@ -2,12 +2,13 @@ package build
 
 import (
 	"context"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
+	"golang.org/x/sys/unix"
 
 	"github.com/stretchr/testify/require"
 )
@@ -83,7 +84,7 @@ func TestTitleImport_RejectsFIFO(t *testing.T) {
 	select {
 	case err := <-done:
 		require.Error(t, err)
-	case <-time.After(80 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		fd, err := unix.Open(input, unix.O_WRONLY|unix.O_NONBLOCK, 0)
 		if err == nil {
 			_ = unix.Close(fd)

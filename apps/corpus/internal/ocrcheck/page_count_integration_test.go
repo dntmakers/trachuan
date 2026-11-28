@@ -7,7 +7,8 @@ import (
 	"context"
 	"fmt"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestCheck_CountsPDFPageTree(t *testing.T) {
@@ -28,7 +29,7 @@ func TestCheck_CountsPDFPageTree(t *testing.T) {
 		_, _ = fmt.Fprintf(&pdf, "%010d 00000 n \n", offset)
 	}
 	_, _ = fmt.Fprintf(&pdf, "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
 	pages, err := recoverCount(ctx, countPages, pdf.Bytes())
 	if err != nil || pages != 1 {

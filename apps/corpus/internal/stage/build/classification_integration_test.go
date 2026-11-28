@@ -54,8 +54,8 @@ func TestLoad_ClassificationWritesExactRowsAndOneGapPerArticle(t *testing.T) {
 	var anchor, code, version string
 	var exclude bool
 	var confidence float64
-	if err := f.corpus.QueryRow(ctx, `SELECT p.anchor,n.code,a.taxonomy_version,a.exclude,a.confidence FROM taxonomy_assignment a JOIN provision p ON p.id=a.provision_id JOIN taxonomy_node n ON n.id=a.node_id WHERE a.method='llm'`).Scan(&anchor, &code, &version, &exclude, &confidence); err != nil || anchor != "dieu-1" || code != "1.1" || version != input.version || exclude || confidence != 0 {
-		t.Fatalf("row=%s %s %s %t %v: %v", anchor, code, version, exclude, confidence, err)
+	if callErr := f.corpus.QueryRow(ctx, `SELECT p.anchor,n.code,a.taxonomy_version,a.exclude,a.confidence FROM taxonomy_assignment a JOIN provision p ON p.id=a.provision_id JOIN taxonomy_node n ON n.id=a.node_id WHERE a.method='llm'`).Scan(&anchor, &code, &version, &exclude, &confidence); callErr != nil || anchor != "dieu-1" || code != "1.1" || version != input.version || exclude || confidence != 0 {
+		t.Fatalf("row=%s %s %s %t %v: %v", anchor, code, version, exclude, confidence, callErr)
 	}
 	rows, err := f.corpus.Query(ctx, `SELECT item_key || ' ' || detail FROM coverage_gap WHERE kind='unassigned' ORDER BY detail`)
 	if err != nil {

@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func serviceCredentials(t *testing.T, endpoint string) {
@@ -78,7 +80,7 @@ func TestAuth_StalledJWTEndpointHasOverallTimeout(t *testing.T) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			t.Error("stalled JWT handler timed out")
 		}
 		close(ended)
@@ -95,7 +97,7 @@ func TestAuth_StalledJWTEndpointHasOverallTimeout(t *testing.T) {
 	if !finished {
 		select {
 		case err = <-done:
-		case <-time.After(2 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			t.Fatal("token acquisition ignored timeout")
 		}
 	}
@@ -104,7 +106,7 @@ func TestAuth_StalledJWTEndpointHasOverallTimeout(t *testing.T) {
 	}
 	select {
 	case <-ended:
-	case <-time.After(2 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("JWT HTTP request outlived overall timeout")
 	}
 }
@@ -117,7 +119,7 @@ func TestAuth_StalledJWTEndpointHonorsCancellation(t *testing.T) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			t.Error("stalled JWT handler timed out")
 		}
 	}))
@@ -133,7 +135,7 @@ func TestAuth_StalledJWTEndpointHonorsCancellation(t *testing.T) {
 	if !finished {
 		select {
 		case err = <-done:
-		case <-time.After(2 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			t.Fatal("JWT token acquisition ignored cancellation")
 		}
 	}
@@ -154,7 +156,7 @@ func waitForJWTStart(t *testing.T, started <-chan struct{}, done <-chan error) (
 		default:
 			t.Fatalf("token acquisition returned before the request reached the endpoint: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("JWT request did not reach the endpoint")
 	}
 	return nil, false

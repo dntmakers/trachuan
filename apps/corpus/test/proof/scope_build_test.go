@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
@@ -138,11 +137,8 @@ func scopeEvalFixtures(h *harness) string {
 }
 
 func TestProof_ScopeRunBuildsAndEvaluates(t *testing.T) {
-	deadline := time.Now().Add(55 * time.Second)
+	proofBudget(t, false)
 	h := newHarness(t)
-	var cancel context.CancelFunc
-	h.ctx, cancel = context.WithDeadline(context.Background(), deadline)
-	defer cancel()
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()
 	h.gateway.server = scopeBuildServer(t, vb)

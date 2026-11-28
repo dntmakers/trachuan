@@ -31,7 +31,7 @@ func TestPause_PendingWriteBlocksAdmissionAcrossWriteDeadline(t *testing.T) {
 		activity, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		activity = WithActivity(activity)
-		request, stop := context.WithTimeout(activity, time.Second)
+		request, stop := context.WithTimeout(activity, time.Second) //nolint:forbidigo // deadline behavior under test
 		defer stop()
 		g := &waitingPauseGate{Memory: NewMemory(), allow: make(chan struct{})}
 		var pauses Pauses
@@ -42,7 +42,7 @@ func TestPause_PendingWriteBlocksAdmissionAcrossWriteDeadline(t *testing.T) {
 		if err := pauses.Await(request, g, 1, "chinhphu", 2*time.Second); !errors.Is(err, ErrSourcePaused) || activity.Err() != nil {
 			t.Fatalf("wait=%v activity=%v", err, activity.Err())
 		}
-		time.Sleep(11 * time.Second)
+		time.Sleep(11 * time.Second) //nolint:forbidigo // controlled test delay
 		synctest.Wait()
 		if g.calls != 2 {
 			t.Fatalf("write attempts=%d", g.calls)
@@ -52,7 +52,7 @@ func TestPause_PendingWriteBlocksAdmissionAcrossWriteDeadline(t *testing.T) {
 				t.Fatalf("write deadline=%s", bound)
 			}
 		}
-		waiter, stopWait := context.WithTimeout(activity, time.Second)
+		waiter, stopWait := context.WithTimeout(activity, time.Second) //nolint:forbidigo // deadline behavior under test
 		defer stopWait()
 		if err := pauses.Await(waiter, g, 1, "chinhphu", 2*time.Second); !errors.Is(err, ErrSourcePaused) {
 			t.Fatalf("admission while pending=%v", err)

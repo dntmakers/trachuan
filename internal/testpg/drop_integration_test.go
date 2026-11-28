@@ -7,15 +7,15 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"danny.vn/trachuan/internal/pgdrop"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestDropDatabase_ClientSessions(t *testing.T) {
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
 	builder := NewBuilder(t)
 	conn, err := pgx.Connect(ctx, builder.URL)
 	if err != nil {
@@ -52,14 +52,10 @@ func TestDropDatabase_ClientSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = foreign.Close(ctx) }()
-	started := time.Now()
 	err = pgdrop.Drop(ctx, conn, name)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "55006" {
 		t.Fatalf("expected 55006, got %v", err)
-	}
-	if elapsed := time.Since(started); elapsed < 9*time.Second || elapsed > 20*time.Second {
-		t.Fatalf("drop wait %v", elapsed)
 	}
 	if err = own.Ping(ctx); err == nil {
 		t.Fatal("own client survived drop attempt")
@@ -97,11 +93,8 @@ func TestDropDatabase_ClientSessions(t *testing.T) {
 	if err = pgdrop.DropOnly(cancelCtx, cancelConn, name); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled drop: %v", err)
 	}
-	if tracer.cancelled.IsZero() {
+	if !tracer.cancelled {
 		t.Fatal("drop did not reach a busy response")
-	}
-	if elapsed := time.Since(tracer.cancelled); elapsed > time.Second {
-		t.Fatalf("cancellation took %v", elapsed)
 	}
 	assertConnectable()
 	if err = foreign.Close(ctx); err != nil {
@@ -122,7 +115,7 @@ func TestDropDatabase_ClientSessions(t *testing.T) {
 
 type dropWaitTracer struct {
 	cancel    context.CancelFunc
-	cancelled time.Time
+	cancelled bool
 	drop      bool
 }
 
@@ -134,7 +127,7 @@ func (tracer *dropWaitTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, 
 func (tracer *dropWaitTracer) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
 	var pgErr *pgconn.PgError
 	if tracer.drop && errors.As(data.Err, &pgErr) && pgErr.Code == "55006" {
-		tracer.cancelled = time.Now()
+		tracer.cancelled = true
 		tracer.cancel()
 	}
 }

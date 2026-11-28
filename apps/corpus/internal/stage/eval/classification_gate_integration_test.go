@@ -24,8 +24,8 @@ func TestClassificationGate_ActualRowsAndLegacyReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `CREATE TABLE taxonomy_assignment (method text NOT NULL); INSERT INTO taxonomy_assignment VALUES ('phapdien_seed')`); err != nil {
-		t.Fatal(err)
+	if _, callErr := pool.Exec(ctx, `CREATE TABLE taxonomy_assignment (method text NOT NULL); INSERT INTO taxonomy_assignment VALUES ('phapdien_seed')`); callErr != nil {
+		t.Fatal(callErr)
 	}
 	run := stage.Run{Country: "vn", Rel: "20990102_1"}
 	store := artifact.Store{Root: t.TempDir()}
@@ -38,8 +38,8 @@ func TestClassificationGate_ActualRowsAndLegacyReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := evaluateTaxonomy(ctx, pool, store, run, record, &report); err != nil {
-		t.Fatal(err)
+	if callErr := evaluateTaxonomy(ctx, pool, store, run, record, &report); callErr != nil {
+		t.Fatal(callErr)
 	}
 	after, err := json.Marshal(report)
 	if err != nil || !bytes.Equal(before, after) || bytes.Contains(after, []byte(`"classification_gate"`)) {

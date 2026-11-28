@@ -14,7 +14,7 @@ func TestResponsePrefix_Deadline(t *testing.T) {
 	for _, limit := range []time.Duration{time.Minute, 2 * time.Second} {
 		t.Run(limit.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(context.Background(), limit)
+				ctx, cancel := context.WithTimeout(context.Background(), limit) //nolint:forbidigo // deadline behavior under test
 				defer cancel()
 				reader, writer := io.Pipe()
 				defer func() { _ = writer.Close() }()

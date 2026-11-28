@@ -10,6 +10,7 @@ import (
 
 	"danny.vn/trachuan/apps/server/internal/cache"
 	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type cachedEngine struct {
@@ -62,12 +63,11 @@ func TestSearchCache_ConcurrentMissesComputeIndependently(t *testing.T) {
 	go run(ctx, a)
 	go run(context.Background(), b)
 	defer close(e.unblock)
-	timer := time.NewTimer(100 * time.Millisecond)
-	defer timer.Stop()
+	guard := testwait.Context(t, context.Background())
 	for i := 0; i < 2; i++ {
 		select {
 		case <-e.entered:
-		case <-timer.C:
+		case <-guard.Done():
 			t.Fatal("misses shared work")
 		}
 	}

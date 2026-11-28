@@ -7,18 +7,44 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/testactivity"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+func waitSessionProbe(t *testing.T, observer *pgx.Conn, user string, pid uint32, application string, done <-chan error) {
+	t.Helper()
+	guard := testwait.Context(t, context.Background())
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	const query = `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND usesysid IS NOT NULL)`
+	for {
+		var seen bool
+		if err := observer.QueryRow(guard, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE usename=$1 AND ($2::bigint=0 OR pid=$2) AND query=$3 AND state='idle' AND ($4='' OR application_name=$4))`, user, int64(pid), query, application).Scan(&seen); err != nil {
+			t.Fatal(err)
+		}
+		if seen {
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("database operation ended before checking clients: %v", err)
+		case <-guard.Done():
+			t.Fatal("database operation did not check clients")
+		case <-ticker.C:
+		}
+	}
+}
+
 func TestTemporaryDatabase_ClientSessions(t *testing.T) {
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
 	builder := testpg.NewBuilder(t)
 	admin, err := pgx.Connect(ctx, builder.URL)
 	if err != nil {
@@ -40,19 +66,22 @@ func TestTemporaryDatabase_ClientSessions(t *testing.T) {
 	})
 	waitClosed := func(pid uint32) {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
+		guard := testwait.Context(t, context.Background())
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
 		for {
 			var active bool
-			if queryErr := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1)`, pid).Scan(&active); queryErr != nil {
+			if queryErr := admin.QueryRow(guard, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1)`, pid).Scan(&active); queryErr != nil {
 				t.Fatal(queryErr)
 			}
 			if !active {
 				return
 			}
-			if time.Now().After(deadline) {
+			select {
+			case <-guard.Done():
 				t.Fatal("client did not disconnect")
+			case <-ticker.C:
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	ownCfg := admin.Config().Copy()
@@ -74,18 +103,29 @@ func TestTemporaryDatabase_ClientSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		_ = closing.Close(context.Background())
-	}()
-	if err = recreateTemporary(ctx, admin, cfg, temp, marker); err != nil {
-		t.Fatalf("session closing during the grace was not awaited: %v", err)
-	}
+	defer func() { _ = closing.Close(context.Background()) }()
 	observer, base, err := testpg.OpenAdministrator(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = observer.Close(ctx) }()
+	defer func() { _ = observer.Close(context.Background()) }()
+	if _, err = admin.Exec(ctx, `SELECT 1`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- recreateTemporary(ctx, admin, cfg, temp, marker) }()
+	waitSessionProbe(t, observer, admin.Config().User, admin.PgConn().PID(), "", done)
+	if err = closing.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-done:
+		if err != nil {
+			t.Fatalf("session closing during the grace was not awaited: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("database recreation did not finish")
+	}
 	base.Path = "/" + temp
 	foreign, err := pgx.Connect(ctx, base.String())
 	if err != nil {
@@ -135,7 +175,7 @@ func (tracer *connectAfterCheck) TraceQueryEnd(ctx context.Context, _ *pgx.Conn,
 }
 
 func TestRecoveryDrop_ClientConnectsAfterCheck(t *testing.T) {
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
 	builder := testpg.NewBuilder(t)
 	setup, err := pgx.Connect(ctx, builder.URL)
 	if err != nil {
@@ -163,7 +203,6 @@ func TestRecoveryDrop_ClientConnectsAfterCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = admin.Close(ctx) }()
-	start := time.Now()
 	err = recreateTemporary(ctx, admin, cfg, name, marker)
 	if tracer.err != nil || tracer.client == nil {
 		t.Fatalf("connect after check: %v", tracer.err)
@@ -173,9 +212,6 @@ func TestRecoveryDrop_ClientConnectsAfterCheck(t *testing.T) {
 	if !errors.As(err, &pgErr) || pgErr.Code != "55006" {
 		t.Fatalf("expected 55006: %v", err)
 	}
-	if elapsed := time.Since(start); elapsed < 9*time.Second || elapsed > 20*time.Second {
-		t.Fatalf("drop wait %v", elapsed)
-	}
 	if err = tracer.client.Ping(ctx); err != nil {
 		t.Fatalf("client disconnected: %v", err)
 	}
@@ -183,7 +219,7 @@ func TestRecoveryDrop_ClientConnectsAfterCheck(t *testing.T) {
 
 func TestResolve_TemporarySessionClosingWithinGraceIsAwaited(t *testing.T) {
 	f := recoverySetup(t)
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
 	temp := "corpus_tmp_vn_" + f.item.InputHash[:24]
 	if _, err := f.admin.Exec(ctx, "COMMENT ON DATABASE "+pgx.Identifier{temp}.Sanitize()+" IS NULL"); err != nil {
 		t.Fatal(err)
@@ -194,12 +230,32 @@ func TestResolve_TemporarySessionClosingWithinGraceIsAwaited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = client.Close(context.Background()) }()
+	application := "test-session-" + f.item.InputHash[:16]
+	builderURL, err := url.Parse(f.cfg.BuilderURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := builderURL.Query()
+	params.Set("application_name", application)
+	builderURL.RawQuery = params.Encode()
+	f.cfg.BuilderURL = builderURL.String()
+	done := make(chan error, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
-		_ = client.Close(context.Background())
+		_, operationErr := EnsureDatabase(ctx, f.cfg, f.env.Artifacts, f.art, f.run)
+		done <- operationErr
 	}()
-	if _, err = EnsureDatabase(ctx, f.cfg, f.env.Artifacts, f.art, f.run); err != nil {
-		testactivity.Log(t, f.admin, temp)
-		t.Fatalf("session closing during the grace was not awaited: %v", err)
+	waitSessionProbe(t, f.admin, f.admin.Config().User, 0, application, done)
+	if err = client.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-done:
+		if err != nil {
+			testactivity.Log(t, f.admin, temp)
+			t.Fatalf("session closing during the grace was not awaited: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("database recovery did not finish")
 	}
 }

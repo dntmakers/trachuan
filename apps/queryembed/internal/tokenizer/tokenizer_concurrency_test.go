@@ -57,7 +57,7 @@ func TestTokenizer_ConcurrentEncodeIsSerialized(t *testing.T) {
 	select {
 	case <-entered:
 		t.Error("a second native EncodeErr entered while the first was blocked")
-	case <-time.After(25 * time.Millisecond):
+	case <-time.After(25 * time.Millisecond): //nolint:forbidigo // negative window can only miss a defect
 	}
 	close(release)
 	done.Wait()
@@ -102,7 +102,7 @@ func TestTokenizer_CloseWaitsForEncode(t *testing.T) {
 	select {
 	case <-nativeClosed:
 		t.Error("native Close entered while Encode was blocked")
-	case <-time.After(25 * time.Millisecond):
+	case <-time.After(25 * time.Millisecond): //nolint:forbidigo // negative window can only miss a defect
 	}
 	close(release)
 	if err := <-encoded; err != nil {

@@ -49,21 +49,21 @@ func TestChanges_BytePagingAndIndexSeeks(t *testing.T) {
 		{"key2", changesSeekKey2, "release_change_kind_key2_ordinal_idx", []any{"document_key", old, int64(0), 21}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := db.Query(ctx, "EXPLAIN "+tc.query, tc.args...)
-			if err != nil {
-				t.Fatal(err)
+			result, callErr := db.Query(ctx, "EXPLAIN "+tc.query, tc.args...)
+			if callErr != nil {
+				t.Fatal(callErr)
 			}
 			defer result.Close()
 			var lines []string
 			for result.Next() {
 				var line string
-				if err = result.Scan(&line); err != nil {
-					t.Fatal(err)
+				if callErr = result.Scan(&line); callErr != nil {
+					t.Fatal(callErr)
 				}
 				lines = append(lines, line)
 			}
-			if err = result.Err(); err != nil {
-				t.Fatal(err)
+			if callErr = result.Err(); callErr != nil {
+				t.Fatal(callErr)
 			}
 			plan := strings.Join(lines, "\n")
 			t.Log(plan)

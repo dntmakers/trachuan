@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"golang.org/x/oauth2"
 )
 
@@ -38,7 +40,7 @@ func TestToken_CallerCancellationStopsPreflightAndRefresh(t *testing.T) {
 					t.Error("cancellation succeeded")
 				}
 				close(release)
-			case <-time.After(100 * time.Millisecond):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Error("token acquisition ignored caller cancellation")
 				close(release)
 				if err := <-done; err == nil {
@@ -60,7 +62,7 @@ func TestToken_ThirtySecondBoundIsInjectable(t *testing.T) {
 		if err == nil {
 			t.Error("timed-out token accepted")
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("token acquisition ignored bound")
 	}
 	if tokenTimeout != 30*time.Second {

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestDecodeTree_MatchesFixture67878(t *testing.T) {
@@ -34,12 +36,23 @@ func TestDecodeTree_MatchesFixture67878(t *testing.T) {
 	}
 }
 
+type countedTreeReader struct {
+	io.Reader
+	bytes int
+}
+
+func (r *countedTreeReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.bytes += n
+	return n, err
+}
+
 func TestDecodeTree_StopsAtDepthLimit(t *testing.T) {
 	body := `{"success":true,"data":[` + strings.Repeat(`{"children":[`, 10000) + strings.Repeat(`]}`, 10000) + `]}`
-	start := time.Now()
-	_, err := DecodeTree(context.Background(), strings.NewReader(body), 32, 50000)
-	if !errors.Is(err, ErrTreeTooLarge) || time.Since(start) >= time.Second {
-		t.Fatalf("error = %v, elapsed = %v", err, time.Since(start))
+	reader := &countedTreeReader{Reader: strings.NewReader(body)}
+	_, err := DecodeTree(testwait.Context(t, t.Context()), reader, 32, 50000)
+	if !errors.Is(err, ErrTreeTooLarge) || reader.bytes > 8192 {
+		t.Fatalf("error = %v, bytes read = %d", err, reader.bytes)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
@@ -69,7 +71,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 	for _, phase := range []string{"list", "results"} {
 		t.Run(phase, func(t *testing.T) {
 			db, id, rel := submissionDatabase(t)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 			defer cancel()
 			r, _, _, o := screenFixture(t)
 			o.RunID, o.Release = id, rel
@@ -117,7 +119,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 				t.Fatal("stalled provider call retained a PostgreSQL connection")
 			}
 			observer := &PGRepository{Pool: db}
-			listCtx, stopListing := context.WithTimeout(ctx, 100*time.Millisecond)
+			listCtx, stopListing := context.WithCancel(testwait.Context(t, ctx))
 			unlock, err = observer.Lock(listCtx)
 			if err == nil {
 				_, err = observer.List(listCtx)

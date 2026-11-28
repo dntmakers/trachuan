@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func TestActivation_RestoresAfterFailedForward(t *testing.T) {
@@ -48,7 +50,7 @@ func TestActivation_RestoresAfterInterrupt(t *testing.T) {
 	}()
 	select {
 	case <-forwardDone:
-	case <-time.After(80 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("forward hook did not run")
 	}
 	cancel()

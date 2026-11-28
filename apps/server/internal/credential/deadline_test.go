@@ -3,6 +3,7 @@ package credential
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"danny.vn/trachuan/apps/server/internal/store"
@@ -50,14 +51,16 @@ func (s timedOutStore) TouchPersonalToken(ctx context.Context, _ string) error {
 func TestVerify_AuthTimeoutReturns503(t *testing.T) {
 	for _, phase := range []string{"lookup", "touch"} {
 		t.Run(phase, func(t *testing.T) {
-			v, s, _, token := fixture(t)
-			v.Store = timedOutStore{row: s.row, phase: phase}
-			v.QueryTimeout = 5 * time.Millisecond
-			started := time.Now()
-			w := response(v, []string{"Bearer " + token})
-			if w.Code != 503 || time.Since(started) > 100*time.Millisecond || len(v.entries) != 0 {
-				t.Fatal("auth timeout did not fail closed with 503", w.Code)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				v, s, _, token := fixture(t)
+				v.Store = timedOutStore{row: s.row, phase: phase}
+				v.QueryTimeout = 5 * time.Millisecond
+				started := time.Now()
+				w := response(v, []string{"Bearer " + token})
+				if w.Code != 503 || time.Since(started) != v.QueryTimeout || len(v.entries) != 0 {
+					t.Fatal("auth timeout did not fail closed with 503", w.Code)
+				}
+			})
 		})
 	}
 }

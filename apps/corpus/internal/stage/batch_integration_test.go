@@ -16,6 +16,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -106,7 +107,7 @@ func TestRunBatch_HungItemDoesNotBlockNext(t *testing.T) {
 	batchExec(t, env.DB, `INSERT INTO run_item (run_id, stage, item_key, state, batch, generation, attempt) VALUES ($1, 'fetch', 'next', 'pending', 0, 0, 0)`, id)
 	s.process = func(ctx context.Context, _ Env, _ Run, it Item) (Output, error) {
 		if it.Key == "item" {
-			request, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+			request, cancel := context.WithTimeout(ctx, 10*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 			defer cancel()
 			<-request.Done()
 			return Output{}, RetryableGap(request.Err(), "source_unavailable")
@@ -174,12 +175,22 @@ func TestRunBatch_RetryableFailureErrorsUntilLastAttempt(t *testing.T) {
 func TestRunBatch_HeartbeatsDuringSlowItem(t *testing.T) {
 	t.Parallel()
 	env, id, s := batchSetup(t)
+	guard := testwait.Context(t, context.Background())
+	ready := make(chan struct{})
 	s.process = func(context.Context, Env, Run, Item) (Output, error) {
-		time.Sleep(300 * time.Millisecond)
-		return Output{State: "gap"}, nil
+		select {
+		case <-ready:
+			return Output{State: "gap"}, nil
+		case <-guard.Done():
+			return Output{}, guard.Err()
+		}
 	}
 	var beats atomic.Int32
-	_, err := batchRun(env, id, s, 1, func(...any) { beats.Add(1) })
+	_, err := batchRun(env, id, s, 1, func(...any) {
+		if beats.Add(1) == 3 {
+			close(ready)
+		}
+	})
 	if err != nil || beats.Load() < 3 {
 		t.Fatalf("heartbeats=%d err=%v", beats.Load(), err)
 	}

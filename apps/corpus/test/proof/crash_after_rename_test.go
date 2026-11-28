@@ -5,6 +5,6 @@ package proof
 import "testing"
 
 func TestProof_CrashAfterRename(t *testing.T) {
-	t.Parallel()
+	proofBudget(t, true)
 	proveCrash(t, "after_rename:7")
 }

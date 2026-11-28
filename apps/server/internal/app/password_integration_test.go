@@ -3,11 +3,14 @@
 package app
 
 import (
+	"context"
 	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/server/internal/password"
 	"danny.vn/trachuan/apps/server/internal/store"
@@ -177,7 +180,7 @@ func TestPassword_VersionAndSessionRecheckedUnderLock(t *testing.T) {
 				}()
 				select {
 				case <-observed.lock:
-				case <-time.After(2 * time.Second):
+				case <-testwait.Context(t, context.Background()).Done():
 					t.Fatal("missing account lock")
 				}
 				if err = tx.Commit(ctx); err != nil {

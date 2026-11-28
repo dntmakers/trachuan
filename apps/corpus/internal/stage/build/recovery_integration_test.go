@@ -15,6 +15,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/apps/corpus/internal/testactivity"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -200,7 +201,7 @@ func TestBuild_HostileNamesRejected(t *testing.T) {
 
 func TestBuild_LockSerializesConcurrentOperations(t *testing.T) {
 	f := recoverySetup(t)
-	ctx := context.Background()
+	ctx := testwait.Context(t, context.Background())
 	if err := lock(ctx, f.admin, f.run.Country, f.run.Rel); err != nil {
 		t.Fatal(err)
 	}
@@ -208,10 +209,23 @@ func TestBuild_LockSerializesConcurrentOperations(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		go func() { _, err := EnsureDatabase(ctx, f.cfg, f.env.Artifacts, f.art, f.run); results <- err }()
 	}
-	select {
-	case err := <-results:
-		t.Fatalf("operation passed held lock: %v", err)
-	case <-time.After(50 * time.Millisecond):
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked int
+		if err := f.admin.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE usename=$1 AND wait_event_type='Lock' AND wait_event='advisory' AND query='SELECT pg_advisory_lock($1)'`, f.admin.Config().User).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked == 2 {
+			break
+		}
+		select {
+		case err := <-results:
+			t.Fatalf("operation passed held lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal("operations did not wait on build lock")
+		case <-ticker.C:
+		}
 	}
 	if err := unlock(ctx, f.admin, f.run.Country, f.run.Rel); err != nil {
 		t.Fatal(err)
@@ -235,29 +249,30 @@ func TestBuild_CancellationStopsCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = observer.Close(context.Background()) }()
-	ctx, cancel := context.WithCancel(context.Background())
+	guard := testwait.Context(t, context.Background())
+	ctx, cancel := context.WithCancel(guard)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
 		_, loadErr := Load(ctx, f.corpus, inv, f.artifacts, f.recipes, nil, nil, f.asOf())
 		done <- loadErr
 	}()
-	deadline := time.Now().Add(10 * time.Second)
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		var waiting bool
-		if err = observer.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event='PgSleep')`, f.corpus.PgConn().PID()).Scan(&waiting); err != nil {
+		if err = observer.QueryRow(guard, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event='PgSleep')`, f.corpus.PgConn().PID()).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("load did not reach chunk insertion")
-		}
 		select {
 		case loadErr := <-done:
 			t.Fatalf("load ended before cancellation: %v", loadErr)
-		case <-time.After(10 * time.Millisecond):
+		case <-guard.Done():
+			t.Fatal("load did not reach chunk insertion")
+		case <-ticker.C:
 		}
 	}
 	cancel()
@@ -324,7 +339,7 @@ func TestBuild_LostLockConnectionCancelsWork(t *testing.T) {
 	}
 	select {
 	case <-work.Done():
-	case <-time.After(5 * time.Second):
+	case <-testwait.Context(t, ctx).Done():
 		t.Fatal("lost lock did not cancel work")
 	}
 	if err = stop(); err == nil {

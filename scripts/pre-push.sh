@@ -8,9 +8,12 @@ if command -v gofmt >/dev/null && [[ -n "$(git ls-files -- '*.go')" ]]; then
   unformatted=$(gofmt -l "${go_files[@]}")
   [[ -z "$unformatted" ]] || { echo "gofmt: $unformatted" >&2; exit 1; }
 fi
+command -v golangci-lint >/dev/null || { echo "Install golangci-lint before running pre-push" >&2; exit 1; }
 for mod in $(git ls-files -- '**/go.mod' 'go.mod' 2>/dev/null); do
   dir=$(dirname "$mod")
-  if command -v golangci-lint >/dev/null; then (cd "$dir" && golangci-lint run ./...); fi
+  for target_os in linux darwin; do
+    (cd "$dir" && export GOOS="$target_os" GOARCH=arm64 CGO_ENABLED=0 && golangci-lint run ./... && golangci-lint run --build-tags integration,faultinject,e2e,measurement,phapdien,livecheck ./...)
+  done
   (cd "$dir" && GOOS=linux go vet ./... && GOOS=linux go vet -tags integration ./...)
 done
 if command -v npx >/dev/null && [[ -f package.json ]]; then

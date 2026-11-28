@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type embedder struct {
@@ -98,12 +99,11 @@ func TestCache_ConcurrentMissesComputeIndependently(t *testing.T) {
 	wg.Go(func() { _, err := c.Embed(ctx, "text"); a <- err })
 	wg.Go(func() { _, err := c.Embed(context.Background(), "text"); b <- err })
 	defer close(e.unblock)
-	timer := time.NewTimer(100 * time.Millisecond)
-	defer timer.Stop()
+	guard := testwait.Context(t, context.Background())
 	for i := 0; i < 2; i++ {
 		select {
 		case <-e.entered:
-		case <-timer.C:
+		case <-guard.Done():
 			t.Fatal("misses shared work")
 		}
 	}

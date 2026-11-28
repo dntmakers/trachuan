@@ -5,7 +5,10 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type blockedAuth struct {
@@ -74,7 +77,7 @@ func TestResolver_AuthLookupDoesNotBlockDoneOrCancellation(t *testing.T) {
 				if action == "cancellation" && !errors.Is(err, context.Canceled) {
 					t.Fatal("cancellation lost", err)
 				}
-			case <-time.After(30 * time.Millisecond):
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Fatal("auth I/O blocked lease bookkeeping or cancellation")
 			}
 		})
@@ -99,13 +102,15 @@ func TestResolver_AuthLookupHasTwoSecondDeadline(t *testing.T) {
 }
 
 func TestResolver_AuthLookupExpiresAtInjectedDeadline(t *testing.T) {
-	r, _, _ := resolverFixture(t)
-	auth := &blockedAuth{entered: make(chan struct{}), proceed: make(chan struct{})}
-	r.Auth = auth
-	r.QueryTimeout = 5 * time.Millisecond
-	started := time.Now()
-	_, err := r.Resolve(context.Background(), "vn", "")
-	if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 100*time.Millisecond {
-		t.Fatal("lookup did not obey its deadline", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _ := resolverFixture(t)
+		auth := &blockedAuth{entered: make(chan struct{}), proceed: make(chan struct{})}
+		r.Auth = auth
+		r.QueryTimeout = 5 * time.Millisecond
+		started := time.Now()
+		_, err := r.Resolve(context.Background(), "vn", "")
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != r.QueryTimeout {
+			t.Fatal("lookup did not obey its deadline", err)
+		}
+	})
 }

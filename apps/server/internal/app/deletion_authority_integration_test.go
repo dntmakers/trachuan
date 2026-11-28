@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/store"
 )
 
@@ -16,7 +18,7 @@ func TestDeletion_RevocationWinsAccountLockRace(t *testing.T) {
 	for _, change := range []string{"session revocation", "epoch bump"} {
 		t.Run(change, func(t *testing.T) {
 			ctx, pool, s, id := boundsFixture(t)
-			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			ctx, cancel := context.WithCancel(testwait.Context(t, ctx))
 			defer cancel()
 			session, err := s.CreateSession(ctx, store.CreateSessionParams{AccountID: id, TokenHash: strings.Repeat("a", 64), CsrfSecret: "synthetic", ExpiresAt: time.Now().Add(time.Hour)})
 			if err != nil {

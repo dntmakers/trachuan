@@ -33,8 +33,8 @@ func TestSession_RealStore(t *testing.T) {
 	}
 	m := &Manager{Store: q, CacheTTL: -1, PublicURL: "https://example.invalid"}
 	w := httptest.NewRecorder()
-	if err := m.CreateSession(ctx, w, request(""), account.ID); err != nil {
-		t.Fatal(err)
+	if callErr := m.CreateSession(ctx, w, request(""), account.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
 	raw := w.Result().Cookies()[0].Value
 	row, err := q.GetSession(ctx, hashValue(raw))
@@ -49,13 +49,13 @@ func TestSession_RealStore(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	run := func() *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, request(raw))
-		return w
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request(raw))
+		return recorder
 	}
 	assertStatus(t, run(), 204)
-	if _, err := conn.Exec(ctx, `UPDATE web_session SET created_at=now()-interval '89 days',last_seen_at=now()-interval '2 hours' WHERE id=$1`, row.ID); err != nil {
-		t.Fatal(err)
+	if _, callErr := conn.Exec(ctx, `UPDATE web_session SET created_at=now()-interval '89 days',last_seen_at=now()-interval '2 hours' WHERE id=$1`, row.ID); callErr != nil {
+		t.Fatal(callErr)
 	}
 	w = run()
 	assertStatus(t, w, 204)

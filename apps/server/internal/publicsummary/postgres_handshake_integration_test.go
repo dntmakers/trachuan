@@ -6,12 +6,19 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestPostgres_HandshakeTimeoutUsesStatementBudget(t *testing.T) {
 	server := newStalledPostgres(t)
+	guard := testwait.Context(t, context.Background())
+	cfg, err := postgresConfig(server.URL()+"&connect_timeout=60", "corpus_vn_20990101")
+	if err != nil || cfg.ConnectTimeout != 2*time.Second {
+		t.Fatalf("connection budget: %v, %v", cfg, err)
+	}
 	result := make(chan error, 1)
-	started := time.Now()
 	go func() {
 		pool, err := OpenPostgres(server.URL()+"&connect_timeout=60")(context.Background(), "corpus_vn_20990101")
 		if pool != nil {
@@ -25,15 +32,12 @@ func TestPostgres_HandshakeTimeoutUsesStatementBudget(t *testing.T) {
 	}
 	select {
 	case err := <-result:
-		if err == nil {
-			t.Fatal("stalled handshake succeeded")
+		if !pgconn.Timeout(err) {
+			t.Fatalf("expected timeout, got %v", err)
 		}
-	case <-time.After(2500 * time.Millisecond):
+	case <-guard.Done():
 		server.Close()
-		t.Fatal("connection attempt exceeded statement budget")
-	}
-	if elapsed := time.Since(started); elapsed > 2500*time.Millisecond {
-		t.Fatalf("opening lasted %v", elapsed)
+		t.Fatal("connection attempt did not finish")
 	}
 	receivePromptly(t, server.disconnected, "timed out attempt retained a socket")
 }

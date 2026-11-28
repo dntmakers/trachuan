@@ -181,31 +181,31 @@ func TestStore_RetainedCapAcrossWithdrawals(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = other.Close(ctx) })
 	submit := func(c *pgx.Conn, account int64, key string) error {
-		tx, err := c.Begin(ctx)
-		if err != nil {
-			return err
+		tx, callErr := c.Begin(ctx)
+		if callErr != nil {
+			return callErr
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
 		queries := store.New(tx)
-		if _, err = queries.LockAccountForReport(ctx, account); err != nil {
-			return err
+		if _, callErr = queries.LockAccountForReport(ctx, account); callErr != nil {
+			return callErr
 		}
-		if err = queries.LockReports(ctx); err != nil {
-			return err
+		if callErr = queries.LockReports(ctx); callErr != nil {
+			return callErr
 		}
-		count, err := queries.CountRetainedReports(ctx)
-		if err != nil {
-			return err
+		count, callErr := queries.CountRetainedReports(ctx)
+		if callErr != nil {
+			return callErr
 		}
 		if count >= 3 {
 			return tx.Commit(ctx)
 		}
-		r, err := queries.InsertReport(ctx, store.InsertReportParams{AccountID: account, CreatedAt: time.Now(), Release: "release", DocumentKey: key, Kind: "wrong_text", Suggestion: []byte(`{}`)})
-		if err != nil {
-			return err
+		r, callErr := queries.InsertReport(ctx, store.InsertReportParams{AccountID: account, CreatedAt: time.Now(), Release: "release", DocumentKey: key, Kind: "wrong_text", Suggestion: []byte(`{}`)})
+		if callErr != nil {
+			return callErr
 		}
-		if _, err = queries.WithdrawOwnReport(ctx, store.WithdrawOwnReportParams{ID: r.ID, AccountID: account}); err != nil {
-			return err
+		if _, callErr = queries.WithdrawOwnReport(ctx, store.WithdrawOwnReportParams{ID: r.ID, AccountID: account}); callErr != nil {
+			return callErr
 		}
 		return tx.Commit(ctx)
 	}
@@ -217,8 +217,8 @@ func TestStore_RetainedCapAcrossWithdrawals(t *testing.T) {
 		}
 		close(start)
 		for range 2 {
-			if err := <-results; err != nil {
-				t.Fatal(err)
+			if callErr := <-results; callErr != nil {
+				t.Fatal(callErr)
 			}
 		}
 	}

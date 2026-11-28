@@ -19,7 +19,31 @@ import (
 	"danny.vn/trachuan/apps/queryembed/internal/bundle"
 	"danny.vn/trachuan/apps/queryembed/internal/httpapi"
 	"danny.vn/trachuan/apps/queryembed/internal/onnx"
+	"danny.vn/trachuan/internal/testwait"
 )
+
+func waitValue[T any](t *testing.T, guard context.Context, ch <-chan T) T {
+	t.Helper()
+	select {
+	case value := <-ch:
+		return value
+	case <-guard.Done():
+		t.Fatal("operation did not finish")
+		var zero T
+		return zero
+	}
+}
+
+func guardedRequest(ctx context.Context, client *http.Client, method, url string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return client.Do(req)
+}
 
 func fixture(t *testing.T) string {
 	t.Helper()
@@ -137,8 +161,9 @@ func TestRun_StartupOrder(t *testing.T) {
 	}
 	done := make(chan int, 1)
 	go func() { done <- run(ctx, []string{"--model-dir", dir, "--ort-lib", "lib"}, io.Discard, n, listen, nil) }()
-	client := &http.Client{Timeout: 100 * time.Millisecond}
-	resp, err := client.Get("http://" + <-address + "/readyz")
+	guard := testwait.Context(t, context.Background())
+	client := &http.Client{}
+	resp, err := guardedRequest(guard, client, http.MethodGet, "http://"+waitValue(t, guard, address)+"/readyz", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +172,7 @@ func TestRun_StartupOrder(t *testing.T) {
 		t.Fatalf("ready status=%d", resp.StatusCode)
 	}
 	cancel()
-	if code := <-done; code != 0 {
+	if code := waitValue(t, guard, done); code != 0 {
 		t.Fatalf("code=%d", code)
 	}
 	calls = append(calls, "ready")
@@ -210,6 +235,12 @@ func TestRun_DrainOnSignal(t *testing.T) {
 	}
 	unready, releaseShutdown := make(chan struct{}), make(chan struct{})
 	model := &blockingModel{started: make(chan struct{}), release: make(chan struct{})}
+	var releaseShutdownOnce, releaseModelOnce sync.Once
+	releaseAll := func() {
+		releaseShutdownOnce.Do(func() { close(releaseShutdown) })
+		releaseModelOnce.Do(func() { close(model.release) })
+	}
+	defer releaseAll()
 	n := natives(false, fakeModel{})
 	n.OpenModel = func([]byte, onnx.Options) (httpapi.Runtime, int, io.Closer, error) { return model, 1024, closer{}, nil }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -219,27 +250,32 @@ func TestRun_DrainOnSignal(t *testing.T) {
 	go func() {
 		done <- run(ctx, []string{"--model-dir", dir, "--ort-lib", "lib"}, io.Discard, n, func(string, string) (net.Listener, error) { return l, nil }, func() { close(unready); <-releaseShutdown })
 	}()
-	client := &http.Client{Timeout: 100 * time.Millisecond}
+	guard := testwait.Context(t, context.Background())
+	client := &http.Client{}
 	base := "http://" + l.Addr().String()
 	var recipe struct {
 		Hash string `json:"recipe_hash"`
 	}
-	for i := 0; i < 50; i++ {
-		resp, e := client.Get(base + "/v1/recipe")
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for recipe.Hash == "" {
+		resp, e := guardedRequest(guard, client, http.MethodGet, base+"/v1/recipe", nil)
 		if e == nil {
-			_ = json.NewDecoder(resp.Body).Decode(&recipe)
-			_ = resp.Body.Close()
 			if resp.StatusCode == 200 {
-				break
+				_ = json.NewDecoder(resp.Body).Decode(&recipe)
+			}
+			_ = resp.Body.Close()
+		}
+		if recipe.Hash == "" {
+			select {
+			case <-guard.Done():
+				t.Fatal("service did not become ready")
+			case <-ticker.C:
 			}
 		}
-		time.Sleep(time.Millisecond)
 	}
-	if recipe.Hash == "" {
-		t.Fatal("service did not become ready")
-	}
-	readyClient := &http.Client{Timeout: 100 * time.Millisecond, Transport: &http.Transport{}}
-	resp, err := readyClient.Get(base + "/readyz")
+	readyClient := &http.Client{Transport: &http.Transport{}}
+	resp, err := guardedRequest(guard, readyClient, http.MethodGet, base+"/readyz", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +287,7 @@ func TestRun_DrainOnSignal(t *testing.T) {
 	result := make(chan int, 1)
 	go func() {
 		body := strings.NewReader(fmt.Sprintf(`{"recipe_hash":%q,"texts":["test"]}`, recipe.Hash))
-		embedResp, e := client.Post(base+"/v1/embed", "application/json", body)
+		embedResp, e := guardedRequest(guard, client, http.MethodPost, base+"/v1/embed", body)
 		if e != nil {
 			result <- 0
 			return
@@ -259,10 +295,10 @@ func TestRun_DrainOnSignal(t *testing.T) {
 		_ = embedResp.Body.Close()
 		result <- embedResp.StatusCode
 	}()
-	<-model.started
+	waitValue(t, guard, model.started)
 	cancel()
-	<-unready
-	resp, err = readyClient.Get(base + "/readyz")
+	waitValue(t, guard, unready)
+	resp, err = guardedRequest(guard, readyClient, http.MethodGet, base+"/readyz", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,12 +306,11 @@ func TestRun_DrainOnSignal(t *testing.T) {
 	if resp.StatusCode != 503 {
 		t.Fatalf("ready status=%d", resp.StatusCode)
 	}
-	close(releaseShutdown)
-	close(model.release)
-	if status := <-result; status != 200 {
+	releaseAll()
+	if status := waitValue(t, guard, result); status != 200 {
 		t.Fatalf("embed status=%d", status)
 	}
-	if code := <-done; code != 0 {
+	if code := waitValue(t, guard, done); code != 0 {
 		t.Fatalf("code=%d", code)
 	}
 }

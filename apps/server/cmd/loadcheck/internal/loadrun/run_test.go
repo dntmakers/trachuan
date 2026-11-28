@@ -4,30 +4,25 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 func TestSchedule_OpenLoop(t *testing.T) {
-	started := make(chan struct{}, 20)
-	release := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		schedule(context.Background(), 20*time.Millisecond, 1000, func(int) { started <- struct{}{}; <-release })
-		close(done)
-	}()
-	timer := time.NewTimer(80 * time.Millisecond)
-	defer timer.Stop()
-	for i := 0; i < 15; i++ {
-		select {
-		case <-started:
-		case <-timer.C:
-			close(release)
-			<-done
-			t.Fatalf("only %d requests started before responses released", i)
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{}, 20)
+		release := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			schedule(context.Background(), 20*time.Millisecond, 1000, func(int) { started <- struct{}{}; <-release })
+			close(done)
+		}()
+		for i := 0; i < 15; i++ {
+			<-started
 		}
-	}
-	close(release)
-	<-done
+		close(release)
+		<-done
+	})
 }
 func TestQueries_Exhaustion(t *testing.T) {
 	q, err := newQueries([]string{"one", "two"})

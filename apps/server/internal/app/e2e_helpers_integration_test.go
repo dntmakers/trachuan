@@ -30,6 +30,7 @@ import (
 	"danny.vn/trachuan/apps/server/internal/websession"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -97,7 +98,6 @@ func (f *e2eFixture) client() *http.Client {
 	c := &client
 	c.Jar = jar
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	c.Timeout = 5 * time.Second
 	return c
 }
 func (f *e2eFixture) request(c *http.Client, method, target, body, contentType, csrf, bearer string) *http.Response {
@@ -105,7 +105,7 @@ func (f *e2eFixture) request(c *http.Client, method, target, body, contentType, 
 	if strings.HasPrefix(target, "/") {
 		target = f.server.URL + target
 	}
-	req, err := http.NewRequestWithContext(f.t.Context(), method, target, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(testwait.Context(f.t, f.t.Context()), method, target, strings.NewReader(body))
 	if err != nil {
 		f.t.Fatal("create request")
 	}
@@ -130,7 +130,7 @@ func (f *e2eFixture) request(c *http.Client, method, target, body, contentType, 
 }
 func (f *e2eFixture) postWithHeaders(c *http.Client, path, body, contentType, origin, csrf string) *http.Response {
 	f.t.Helper()
-	req, err := http.NewRequestWithContext(f.t.Context(), http.MethodPost, f.server.URL+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(testwait.Context(f.t, f.t.Context()), http.MethodPost, f.server.URL+path, strings.NewReader(body))
 	if err != nil {
 		f.t.Fatal("create request")
 	}

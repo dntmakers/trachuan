@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/credential"
 	"danny.vn/trachuan/apps/server/internal/limits"
 	"danny.vn/trachuan/apps/server/internal/mcpapi"
@@ -70,12 +72,17 @@ func TestHTTPServer_PartialAuthenticatedBodyClosesBeforeTool(t *testing.T) {
 			t.Error(serveErr)
 		}
 	})
-	conn, err := net.Dial("tcp", listener.Addr().String())
+	guard := testwait.Context(t, context.Background())
+	conn, err := (&net.Dialer{}).DialContext(guard, "tcp", listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if err = conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	deadline, ok := guard.Deadline()
+	if !ok {
+		t.Fatal("test guard has no deadline")
+	}
+	if err = conn.SetReadDeadline(deadline); err != nil {
 		t.Fatal(err)
 	}
 	request := "POST /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer trc_" + strings.Repeat("A", 43) + "\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 1000\r\n\r\n{\"jsonrpc\":"
@@ -84,7 +91,7 @@ func TestHTTPServer_PartialAuthenticatedBodyClosesBeforeTool(t *testing.T) {
 	}
 	select {
 	case <-auth.authenticated:
-	case <-time.After(5 * time.Second):
+	case <-guard.Done():
 		t.Fatal("authentication did not run")
 	}
 	if _, err = io.ReadAll(conn); err != nil && !errors.Is(err, syscall.ECONNRESET) {

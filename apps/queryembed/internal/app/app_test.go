@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/queryembed/internal/bundle"
 	"danny.vn/trachuan/apps/queryembed/internal/httpapi"
@@ -65,22 +67,27 @@ func TestRun_ReadyOnlyAfterWarmup(t *testing.T) {
 	addr := l.Addr().String()
 	_ = l.Close()
 	warm, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := make(chan int, 1)
 	go func() {
 		done <- Run(ctx, []string{"--model-dir", filepath.Join("..", "bundle", "testdata"), "--ort-lib", "test", "--listen", addr}, io.Discard, natives(false, fakeModel{warm, release}))
 	}()
-	<-warm
-	client := http.Client{Timeout: 50 * time.Millisecond}
-	if resp, e := client.Get("http://" + addr + "/readyz"); e == nil {
+	guard := testwait.Context(t, context.Background())
+	waitValue(t, guard, warm)
+	client := http.Client{}
+	if resp, e := guardedRequest(guard, &client, http.MethodGet, "http://"+addr+"/readyz", nil); e == nil {
 		_ = resp.Body.Close()
 		if resp.StatusCode == 200 {
 			t.Fatal("ready before warmup")
 		}
 	}
-	close(release)
+	unblock()
 	cancel()
-	if got := <-done; got != 0 {
+	if got := waitValue(t, guard, done); got != 0 {
 		t.Fatalf("got %d", got)
 	}
 }

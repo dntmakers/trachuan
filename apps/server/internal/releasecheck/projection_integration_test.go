@@ -66,22 +66,22 @@ func TestProjection_VerifiesSnapshot(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.sql != "" {
-				if _, err := db.Exec(ctx, tc.sql); err != nil {
-					t.Fatal(err)
+				if _, callErr := db.Exec(ctx, tc.sql); callErr != nil {
+					t.Fatal(callErr)
 				}
 				defer func() {
-					if _, err := db.Exec(ctx, `DELETE FROM release_change; DELETE FROM release_change_set`); err != nil {
-						t.Fatal(err)
+					if _, callErr := db.Exec(ctx, `DELETE FROM release_change; DELETE FROM release_change_set`); callErr != nil {
+						t.Fatal(callErr)
 					}
-					tx, err := db.Begin(ctx)
-					if err != nil {
-						t.Fatal(err)
+					projectionTx, beginErr := db.Begin(ctx)
+					if beginErr != nil {
+						t.Fatal(beginErr)
 					}
-					if err := corpusdb.WriteReleaseChanges(ctx, tx, header, []releasechanges.Row{{Ordinal: 1, Kind: "document_added", Payload: `{"x":1}`}}); err != nil {
-						t.Fatal(err)
+					if writeErr := corpusdb.WriteReleaseChanges(ctx, projectionTx, header, []releasechanges.Row{{Ordinal: 1, Kind: "document_added", Payload: `{"x":1}`}}); writeErr != nil {
+						t.Fatal(writeErr)
 					}
-					if err := tx.Commit(ctx); err != nil {
-						t.Fatal(err)
+					if commitErr := projectionTx.Commit(ctx); commitErr != nil {
+						t.Fatal(commitErr)
 					}
 				}()
 			}
@@ -89,26 +89,26 @@ func TestProjection_VerifiesSnapshot(t *testing.T) {
 			if tc.change != nil {
 				tc.change(&e)
 			}
-			result, err := checkProjection(ctx, db, 9, &e)
+			result, callErr := checkProjection(ctx, db, 9, &e)
 			if tc.want == "" {
-				if err != nil || result == nil || result.Counts["document_added"] != 1 {
-					t.Fatalf("projection result: %v", err)
+				if callErr != nil || result == nil || result.Counts["document_added"] != 1 {
+					t.Fatalf("projection result: %v", callErr)
 				}
 				return
 			}
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("got %v, want %s", err, tc.want)
+			if callErr == nil || callErr.Error() != tc.want {
+				t.Fatalf("got %v, want %s", callErr, tc.want)
 			}
 		})
 	}
-	if _, err := checkProjection(ctx, db, 8, expected); err == nil || err.Error() != "projection arguments forbidden" {
-		t.Fatalf("schema 8: %v", err)
+	if _, callErr := checkProjection(ctx, db, 8, expected); callErr == nil || callErr.Error() != "projection arguments forbidden" {
+		t.Fatalf("schema 8: %v", callErr)
 	}
-	if _, err := checkProjection(ctx, db, 9, nil); err == nil || err.Error() != "projection arguments required" {
-		t.Fatalf("schema 9: %v", err)
+	if _, callErr := checkProjection(ctx, db, 9, nil); callErr == nil || callErr.Error() != "projection arguments required" {
+		t.Fatalf("schema 9: %v", callErr)
 	}
-	if _, err := db.Exec(ctx, `DELETE FROM release_change; DELETE FROM release_change_set`); err != nil {
-		t.Fatal(err)
+	if _, callErr := db.Exec(ctx, `DELETE FROM release_change; DELETE FROM release_change_set`); callErr != nil {
+		t.Fatal(callErr)
 	}
 	baseline := releasechanges.Header{Version: releasechanges.Version, Country: "vn", Release: "20990102", Baseline: true}
 	tx, err = db.Begin(ctx)
@@ -178,7 +178,7 @@ func TestProjection_VerifiesSnapshot(t *testing.T) {
 			t.Fatalf("inconsistent baseline: %v", err)
 		}
 	}
-	canceled, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+	canceled, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second)) //nolint:forbidigo // deadline behavior under test
 	defer cancel()
 	if _, err := checkProjection(canceled, db, 9, expected); err == nil {
 		t.Fatal("accepted canceled context")

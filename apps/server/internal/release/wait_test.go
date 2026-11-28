@@ -2,11 +2,14 @@ package release
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/server/internal/release/waitlog"
 )
@@ -106,7 +109,7 @@ func TestReaderWait_LoggingDoesNotBlockRecord(t *testing.T) {
 	go func() { tracer.record(time.Millisecond); close(recorded) }()
 	select {
 	case <-recorded:
-	case <-time.After(25 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		close(writer.release)
 		<-flushed
 		<-recorded

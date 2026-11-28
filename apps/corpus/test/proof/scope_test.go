@@ -4,7 +4,6 @@ package proof
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
@@ -153,11 +151,8 @@ func scopeServers(t *testing.T) (*httptest.Server, *httptest.Server) {
 }
 
 func TestProof_ScopeRunWithExpansionAndSecondary(t *testing.T) {
-	deadline := time.Now().Add(55 * time.Second)
+	proofBudget(t, false)
 	h := newHarness(t)
-	var cancel context.CancelFunc
-	h.ctx, cancel = context.WithDeadline(context.Background(), deadline)
-	defer cancel()
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()
 	h.gateway.server = vb

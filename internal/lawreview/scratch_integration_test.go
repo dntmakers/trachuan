@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"danny.vn/trachuan/internal/testpg"
@@ -64,14 +66,19 @@ func TestScratchRecovery_WaitsForOldBackend(t *testing.T) {
 		}
 		if !finished {
 			select {
-			case <-done:
-			case <-time.After(5 * time.Second):
+			case recoveryErr := <-done:
+				if recoveryErr != nil {
+					t.Errorf("recovery failed during cleanup: %v", recoveryErr)
+				}
+			case <-testwait.Context(t, context.Background()).Done():
 				t.Error("recovery goroutine did not finish")
 			}
 		}
 	}()
-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	waitCtx, cancel := context.WithCancel(testwait.Context(t, ctx))
 	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		var waiting bool
 		if err = observer.QueryRow(waitCtx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND wait_event='advisory')`, name).Scan(&waiting); err != nil {
@@ -86,9 +93,10 @@ func TestScratchRecovery_WaitsForOldBackend(t *testing.T) {
 			t.Fatalf("recovery returned before old backend released lock: %v", result)
 		case <-waitCtx.Done():
 			t.Fatal("recovery did not wait on advisory lock")
-		case <-time.After(10 * time.Millisecond):
+		case <-ticker.C:
 		}
 	}
+	cancel()
 	_, err = old.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{name}.Sanitize()+` WITH TEMPLATE `+pgx.Identifier{builder.Template}.Sanitize()+` ALLOW_CONNECTIONS false`)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +125,7 @@ func TestScratchRecovery_WaitsForOldBackend(t *testing.T) {
 		if result != nil {
 			t.Fatal(result)
 		}
-	case <-waitCtx.Done():
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Fatal("recovery did not complete")
 	}
 	var exists bool
@@ -228,7 +236,7 @@ type injectedScratchConn struct {
 
 func (c *injectedScratchConn) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	if c.failMark && strings.HasPrefix(sql, "COMMENT ON DATABASE ") {
-		_ = c.Conn.Close(context.Background())
+		_ = c.Close(context.Background())
 		return pgconn.CommandTag{}, errors.New("injected connection loss during mark")
 	}
 	tag, err := c.Conn.Exec(ctx, sql, args...)
@@ -348,8 +356,8 @@ func TestScratch_RestrictedAndCreatedDespiteCancellation(t *testing.T) {
 			return
 		}
 		defer func() { _ = cleanup.Close(context.Background()) }()
-		if err := dropScratchByOID(ctx, cleanup, name, oid); err != nil {
-			t.Errorf("cleanup: %v", err)
+		if callErr := dropScratchByOID(ctx, cleanup, name, oid); callErr != nil {
+			t.Errorf("cleanup: %v", callErr)
 		}
 	}()
 	var allowed, public bool

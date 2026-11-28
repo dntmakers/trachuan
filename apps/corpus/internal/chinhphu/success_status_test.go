@@ -16,7 +16,7 @@ func delayedBody(ctx context.Context, body string) io.ReadCloser {
 	reader, writer := io.Pipe()
 	go func() {
 		defer func() { _ = writer.Close() }()
-		timer := time.NewTimer(6 * time.Second)
+		timer := time.NewTimer(6 * time.Second) //nolint:forbidigo // synthetic timer behavior under test
 		defer timer.Stop()
 		select {
 		case <-timer.C:
@@ -82,7 +82,7 @@ func TestUnexpected206_KeepsStatusAtItemCap(t *testing.T) {
 				})))
 				var err error
 				if pdf {
-					ctx, cancel := context.WithTimeout(sourcegate.WithActivity(context.Background()), time.Second)
+					ctx, cancel := context.WithTimeout(sourcegate.WithActivity(context.Background()), time.Second) //nolint:forbidigo // deadline behavior under test
 					defer cancel()
 					_, err = c.Download(ctx, "https://test.invalid/a.pdf", io.Discard, 100)
 				} else {

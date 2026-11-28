@@ -13,7 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func nativeSandbox(t *testing.T) *PopplerRenderer {
@@ -22,7 +23,6 @@ func nativeSandbox(t *testing.T) *PopplerRenderer {
 		t.Skip("native sandbox or trusted Poppler tools unavailable: " + err.Error())
 	}
 	dir := nativeScratch(t)
-	// Distinguish a launcher that forbids sandbox initialization from a bad profile.
 	if _, err := runCommand(context.Background(), dir, sandboxExecutable, []string{"-p", "(version 1)(allow default)", "/usr/bin/true"}, io.Discard); err != nil {
 		t.Skip("execution environment refuses sandbox-exec initialization")
 	}
@@ -45,7 +45,6 @@ func TestRenderer_NativeSandboxDeniesOutsideWrites(t *testing.T) {
 	r := nativeSandbox(t)
 	dir := nativeScratch(t)
 	outside := filepath.Join(nativeScratch(t), "outside")
-	// touch needs no shell and no files beyond the system libraries the profile allows.
 	const touch = "/usr/bin/touch"
 	profile := sandboxProfile(touch, dir, r.tools.access)
 	if _, err := runCommand(context.Background(), dir, r.tools.sandbox, []string{"-p", profile, touch, filepath.Join(dir, "inside")}, io.Discard); err != nil {
@@ -71,15 +70,19 @@ func TestRenderer_NativeSandboxDeniesNetwork(t *testing.T) {
 	}
 	defer func() { _ = listener.Close() }()
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
-	args := []string{"-z", "-w", "1", "127.0.0.1", port}
+	args := []string{"-z", "127.0.0.1", port}
 	profile := sandboxProfile("/usr/bin/nc", dir, r.tools.access)
 	control := strings.Replace(profile, "(deny network*)", "(allow network*)", 1)
 	if _, err = runCommand(ctx, dir, r.tools.sandbox, append([]string{"-p", control, "/usr/bin/nc"}, args...), io.Discard); err != nil {
 		t.Fatal("local connection control failed")
 	}
-	if _, err = runCommand(ctx, dir, r.tools.sandbox, append([]string{"-p", profile, "/usr/bin/nc"}, args...), io.Discard); err == nil {
+	_, err = runCommand(ctx, dir, r.tools.sandbox, append([]string{"-p", profile, "/usr/bin/nc"}, args...), io.Discard)
+	if ctx.Err() != nil {
+		t.Fatalf("network sandbox test guard expired: %v", ctx.Err())
+	}
+	if err == nil {
 		t.Fatal("network allowed inside sandbox")
 	}
 }

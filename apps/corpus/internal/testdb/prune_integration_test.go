@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -205,6 +207,7 @@ func TestPrune_RefusesWhenTestsHoldLock(t *testing.T) {
 type cancelTemplateDropExecutor struct {
 	conn     *pgx.Conn
 	observer *pgx.Conn
+	guard    context.Context
 	cancel   context.CancelFunc
 	observed bool
 }
@@ -213,7 +216,7 @@ func (e *cancelTemplateDropExecutor) Exec(ctx context.Context, sql string, args 
 	if !strings.HasPrefix(sql, "DROP DATABASE ") {
 		return e.conn.Exec(ctx, sql, args...)
 	}
-	watchCtx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	watchCtx, stop := context.WithCancel(e.guard)
 	defer stop()
 	observed := make(chan bool, 1)
 	pid := e.conn.PgConn().PID()
@@ -287,7 +290,7 @@ func TestDropTemplate_CancellationRestoresRealTemplate(t *testing.T) {
 	t.Cleanup(func() { _ = observer.Close(ctx) })
 	caller, cancel := context.WithCancel(ctx)
 	defer cancel()
-	executor := &cancelTemplateDropExecutor{conn: admin, observer: observer, cancel: cancel}
+	executor := &cancelTemplateDropExecutor{conn: admin, observer: observer, cancel: cancel, guard: testwait.Context(t, context.Background())}
 	err = dropTemplatePreservingFlag(caller, executor, name, true)
 	if !executor.observed {
 		t.Fatal("drop was not observed in progress")

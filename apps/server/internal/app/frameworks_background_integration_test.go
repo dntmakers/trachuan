@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/apps/server/internal/release"
 	"danny.vn/trachuan/internal/embedding"
@@ -58,7 +60,7 @@ func TestFrameworkResolver_ProductionOpenNeverBlocksRequests(t *testing.T) {
 		},
 	}
 	resolver := frameworksResolver{r}
-	probe, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	probe, cancel := context.WithCancel(testwait.Context(t, ctx))
 	_, err = resolver.ResolveFrameworks(probe, "")
 	cancel()
 	require.ErrorIs(t, err, frameworkserve.ErrUnavailable)
@@ -71,10 +73,10 @@ func TestFrameworkResolver_ProductionOpenNeverBlocksRequests(t *testing.T) {
 		}
 		select {
 		case <-entered:
-		case <-time.After(3 * time.Second):
+		case <-testwait.Context(t, context.Background()).Done():
 			t.Fatal("watcher did not open the active release")
 		}
-		probe, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+		probe, stop := context.WithCancel(testwait.Context(t, ctx))
 		_, err = resolver.ResolveFrameworks(probe, rel)
 		stop()
 		require.ErrorIs(t, err, frameworkserve.ErrUnavailable)

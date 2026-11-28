@@ -3,15 +3,19 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
 	"golang.org/x/oauth2"
 )
 
@@ -183,7 +187,7 @@ func oauthToken(t *testing.T, c *http.Client, server string, form url.Values) oa
 
 func oauthMCP(t *testing.T, c *http.Client, server, token, body string) *http.Response {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, server+"/mcp", strings.NewReader(body))
+	req, err := http.NewRequestWithContext(testwait.Context(t, t.Context()), http.MethodPost, server+"/mcp", strings.NewReader(body))
 	if err != nil {
 		t.Fatal("MCP request failed")
 	}
@@ -253,9 +257,27 @@ func oauthMCPWorks(t *testing.T, c *http.Client, server, token string) {
 	}
 }
 
+func TestOAuthWaitRevoked(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) > 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	oauthWaitRevoked(t, server.Client(), server.URL, "synthetic")
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("requests=%d", got)
+	}
+}
+
 func oauthWaitRevoked(t *testing.T, c *http.Client, server, token string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	guard := testwait.Context(t, context.Background())
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		r := oauthMCP(t, c, server, token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		status := r.StatusCode
@@ -263,10 +285,14 @@ func oauthWaitRevoked(t *testing.T, c *http.Client, server, token string) {
 		if status == http.StatusUnauthorized {
 			return
 		}
-		if status != http.StatusOK || time.Now().After(deadline) {
+		if status != http.StatusOK {
 			t.Fatalf("revoked MCP status %d", status)
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-guard.Done():
+			t.Fatalf("revoked MCP status %d: %v", status, guard.Err())
+		case <-ticker.C:
+		}
 	}
 }
 

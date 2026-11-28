@@ -5,12 +5,15 @@ package vbpl
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
 	"golang.org/x/time/rate"
 )
 
@@ -75,19 +78,27 @@ func TestAPI_PriorStatusDoesNotOverrideFinalResponse(t *testing.T) {
 
 func TestAPI_ParentCancellationOverridesPriorStatus(t *testing.T) {
 	var calls atomic.Int32
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	entered := make(chan struct{})
+	transport := statusTransport(func(r *http.Request) (*http.Response, error) {
 		if calls.Add(1) == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
 		}
+		close(entered)
 		<-r.Context().Done()
-	}))
-	defer s.Close()
-	c := NewWithBase(s.URL, "test", WithLimits(float64(rate.Inf), 8), WithBackoffs(time.Millisecond), WithTestTimeouts(50*time.Millisecond, 80*time.Millisecond))
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		return nil, r.Context().Err()
+	})
+	c := NewWithBase("http://127.0.0.1", "test", WithTransport(transport), WithLimits(float64(rate.Inf), 8), WithBackoffs(0))
+	ctx, cancel := context.WithCancel(testwait.Context(t, context.Background()))
 	defer cancel()
+	go func() {
+		select {
+		case <-entered:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	_, err := c.Diagram(ctx, "1")
-	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 2 {
+	if !errors.Is(err, context.Canceled) || calls.Load() != 2 {
 		t.Fatalf("error = %v, calls = %d", err, calls.Load())
 	}
 }

@@ -37,6 +37,7 @@ func joinedArtifact(t *testing.T, h *harness, name, file string) string {
 }
 
 func TestProof_JoinedProjection(t *testing.T) {
+	proofBudget(t, false)
 	start := time.Now()
 	reserved := testpg.Release(t)
 	t.Run("pair", func(t *testing.T) {
@@ -46,9 +47,7 @@ func TestProof_JoinedProjection(t *testing.T) {
 			reserved, successor = successor, reserved
 		}
 		h.rel = reserved
-		ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
-		defer cancel()
-		h.ctx = ctx
+		ctx := h.ctx
 		h.indexSetup()
 		previous := h.rel
 		h.previousReport = joinedArtifact(t, h, "eval", "report.json")

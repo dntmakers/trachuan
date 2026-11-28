@@ -191,7 +191,7 @@ func TestJPEGRender_InterruptedValidation(t *testing.T) {
 					var ctx context.Context
 					var cancel context.CancelFunc
 					if mode == "deadline" {
-						ctx, cancel = context.WithTimeout(context.Background(), 10*time.Millisecond)
+						ctx, cancel = context.WithTimeout(context.Background(), 10*time.Millisecond) //nolint:forbidigo // deadline behavior under test
 					} else {
 						ctx, cancel = context.WithCancel(context.Background())
 					}

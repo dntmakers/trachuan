@@ -215,7 +215,7 @@ func TestCandidates_BypassesAndFailures(t *testing.T) {
 			}
 			if name == "timeout" {
 				var stop context.CancelFunc
-				ctx, stop = context.WithDeadline(ctx, time.Time{})
+				ctx, stop = context.WithDeadline(ctx, time.Time{}) //nolint:forbidigo // deadline behavior under test
 				defer stop()
 			}
 			if name == "error" {

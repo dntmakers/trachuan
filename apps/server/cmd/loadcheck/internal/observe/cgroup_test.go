@@ -126,15 +126,7 @@ func TestSample_CgroupServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "samples.jsonl")
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	if err := Sample(ctx, []string{"--out", path, "--cgroup-root", root, "--service", "web,missing"}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := firstSample(t, path, []string{"--out", path, "--cgroup-root", root, "--service", "web,missing"})
 	var got sample
 	if err := json.Unmarshal([]byte(strings.SplitN(string(data), "\n", 2)[0]), &got); err != nil {
 		t.Fatal(err)

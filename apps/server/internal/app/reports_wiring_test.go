@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testwait"
+
 	"danny.vn/trachuan/apps/server/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -82,7 +84,7 @@ func TestPurge_DeletesClosedReports(t *testing.T) {
 		if !p.Before.Equal(now.Add(-90*24*time.Hour)) || p.BatchLimit != 1000 {
 			t.Errorf("report retention: %+v", p)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Error("report retention did not run")
 	}
 	select {
@@ -90,7 +92,7 @@ func TestPurge_DeletesClosedReports(t *testing.T) {
 		if !p.Before.Equal(now.Add(-90*24*time.Hour)) || p.BatchLimit != 1000 {
 			t.Errorf("snapshot retention: %+v", p)
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-testwait.Context(t, context.Background()).Done():
 		t.Error("snapshot retention did not run")
 	}
 }

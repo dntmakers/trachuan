@@ -6,7 +6,8 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
+
+	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -36,7 +37,7 @@ func TestFrameworksPool_RefusesUnsafeConnectionsAndEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithCancel(testwait.Context(t, t.Context()))
 	defer cancel()
 	if conn, acquireErr := pool.Acquire(ctx); acquireErr == nil {
 		conn.Release()
@@ -49,7 +50,7 @@ func TestFrameworksPool_RefusesUnsafeConnectionsAndEngine(t *testing.T) {
 	entry := &cacheEntry{}
 	r.entries = map[string]*cacheEntry{name: entry}
 	defer r.Close()
-	ctx2, stop := context.WithTimeout(t.Context(), time.Second)
+	ctx2, stop := context.WithCancel(testwait.Context(t, t.Context()))
 	defer stop()
 	if err = r.openFrameworks(ctx2, name, entry); err != serve.ErrUnavailable || entry.frameworks != nil {
 		t.Fatal("unsafe database opened a frameworks engine")

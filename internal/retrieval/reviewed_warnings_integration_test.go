@@ -26,13 +26,13 @@ func TestWarnings_ReviewedMatchesText(t *testing.T) {
 		readRelations             []Unit
 	}
 	collect := func() result {
-		response, err := engine.Search(ctx, Request{Query: "ngân hàng khoản", Mode: "exact", Arms: "lexical", Limit: 20})
-		if err != nil {
-			t.Fatal(err)
+		response, callErr := engine.Search(ctx, Request{Query: "ngân hàng khoản", Mode: "exact", Arms: "lexical", Limit: 20})
+		if callErr != nil {
+			t.Fatal(callErr)
 		}
-		presented, err := engine.Present(ctx, response, DetailFull)
-		if err != nil {
-			t.Fatal(err)
+		presented, callErr := engine.Present(ctx, response, DetailFull)
+		if callErr != nil {
+			t.Fatal(callErr)
 		}
 		var got result
 		for _, hit := range presented.Hits {
