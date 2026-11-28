@@ -1,0 +1,84 @@
+package output
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestGate_PublicReleasesHeldOutput(t *testing.T) {
+	var out, errout bytes.Buffer
+	gate := New(&out, &errout, true)
+	_, err := io.WriteString(gate.Stdout(), "first\n")
+	require.NoError(t, err)
+	_, err = io.WriteString(gate.Stderr(), "error\n")
+	require.NoError(t, err)
+	require.Empty(t, out.String())
+	require.Empty(t, errout.String())
+	gate.Classify(false)
+	_, err = io.WriteString(gate.Stdout(), "second\n")
+	require.NoError(t, err)
+	require.Equal(t, "first\nsecond\n", out.String())
+	require.Equal(t, "error\n", errout.String())
+}
+
+func TestGate_PrivateKeepsOutput(t *testing.T) {
+	for _, classify := range []bool{false, true} {
+		var out, errout bytes.Buffer
+		gate := New(&out, &errout, true)
+		_, err := io.WriteString(gate.Stdout(), "secret one\n")
+		require.NoError(t, err)
+		_, err = io.WriteString(gate.Stderr(), "secret two\n")
+		require.NoError(t, err)
+		if classify {
+			gate.Classify(true)
+		}
+		gate.Close()
+		require.Equal(t, "frameworks build started\n", out.String())
+		require.Empty(t, errout.String())
+		require.Contains(t, string(gate.Diagnostics()), "secret one")
+		require.Contains(t, string(gate.Diagnostics()), "secret two")
+	}
+}
+
+type redactedError struct{ cause error }
+
+func (e redactedError) Error() string { return "redacted" }
+func (e redactedError) Unwrap() error { return e.cause }
+
+func TestGate_ErrorCausesStayPrivate(t *testing.T) {
+	var out, errout bytes.Buffer
+	gate := New(&out, &errout, true)
+	gate.RecordError(fmt.Errorf("wrapper: %w", redactedError{cause: errors.New("private detail")}))
+	gate.Close()
+	require.Contains(t, string(gate.Diagnostics()), "private detail")
+	require.Empty(t, errout.String())
+}
+
+func TestGate_DefaultLoggerStaysPrivate(t *testing.T) {
+	var out, errout bytes.Buffer
+	gate := New(&out, &errout, true)
+	restore := gate.InstallLogger()
+	defer restore()
+	slog.Info("private log message")
+	gate.Close()
+	require.Equal(t, "frameworks build started\n", out.String())
+	require.Empty(t, errout.String())
+	require.Contains(t, string(gate.Diagnostics()), "private log message")
+}
+
+func TestGate_SilentPrivate(t *testing.T) {
+	var out, errout bytes.Buffer
+	gate := New(&out, &errout, false)
+	_, err := io.WriteString(gate.Stderr(), "private\n")
+	require.NoError(t, err)
+	gate.Close()
+	require.Empty(t, out.String())
+	require.Empty(t, errout.String())
+	require.Contains(t, string(gate.Diagnostics()), "private")
+}

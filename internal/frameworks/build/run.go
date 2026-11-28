@@ -271,6 +271,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return err
 		}
 		if step == "snapshot" && options.state != nil {
+			classifyOutput(out, parseInputs.registry)
 			options.state.snapshotManifest = append([]byte(nil), parseInputs.manifestData...)
 			if _, captureErr := options.state.captureBytes(base, step, parseInputs.manifestData); captureErr != nil {
 				return captureErr
@@ -356,6 +357,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if readErr != nil {
 			return readErr
 		}
+		classifyOutput(out, frozen.registry)
 		options.state.snapshotManifest = append([]byte(nil), frozen.manifestData...)
 		if _, captureErr := options.state.captureBytes(base, step, frozen.manifestData); captureErr != nil {
 			return captureErr

@@ -4,13 +4,28 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
+	"danny.vn/trachuan/internal/frameworks/output"
 )
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
-	if len(args) > 0 && args[0] == "ocr" {
+	isBuild := len(args) > 0 && args[0] == "build"
+	isOCR := len(args) > 0 && args[0] == "ocr"
+	gate := output.New(out, errout, isBuild)
+	restoreLogger := gate.InstallLogger()
+	defer func() {
+		gate.Close()
+		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+		restoreLogger()
+	}()
+	out, errout = gate.Stdout(), gate.Stderr()
+	if !isBuild && !isOCR {
+		gate.Classify(false)
+	}
+	if isOCR {
 		return runFrameworksOCR(args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
@@ -42,6 +57,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return 2
 	}
 	if err := build.RunWithOptions(ctx, args[1], out, newFrameworkEmbedder(), newFrameworkDatabase(), build.RunOptions{PDFRuntime: runtime}, openFrameworkCalibration); err != nil {
+		gate.RecordError(err)
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}

@@ -13,14 +13,31 @@ linters:
       forbid:
         - pattern: '^context\.(WithTimeout|WithTimeoutCause|WithDeadline|WithDeadlineCause)$'
           pkg: '^context$'
+          msg: 'test timing must be event-synchronized'
         - pattern: '^Timeout$'
           pkg: '^net/http$'
+          msg: 'test timing must be event-synchronized'
         - pattern: '^.*\.Timeout$'
           pkg: '^net/http$'
+          msg: 'test timing must be event-synchronized'
         - pattern: '^time\.(After|AfterFunc|NewTimer|Sleep)$'
           pkg: '^time$'
+          msg: 'test timing must be event-synchronized'
         - pattern: '^(assert|require)\.(Eventually|EventuallyWithT|Never)$'
           pkg: '^github\.com/stretchr/testify/(assert|require)$'
+          msg: 'test timing must be event-synchronized'
+        - pattern: '^os\.(Stdout|Stderr)$'
+          pkg: '^os$'
+          msg: 'framework output must use the gate'
+        - pattern: '^fmt\.(Print|Printf|Println)$'
+          pkg: '^fmt$'
+          msg: 'framework output must use the gate'
+        - pattern: '^log\.(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln|Output|New|Default|SetOutput)$'
+          pkg: '^log$'
+          msg: 'framework output must use the gate'
+        - pattern: '^slog\.(New|NewTextHandler|NewJSONHandler|NewLogLogger|Default|SetDefault)$'
+          pkg: '^log/slog$'
+          msg: 'framework output must use the gate'
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -36,5 +53,18 @@ linters:
   exclusions:
     rules:
       - path-except: '_test\.go$'
+        text: 'test timing must be event-synchronized'
+        linters:
+          - forbidigo
+      - path: '_test\.go$'
+        text: 'framework output must use the gate'
+        linters:
+          - forbidigo
+      - path-except: '^(internal/frameworks/.*|apps/corpus/internal/cli/frameworks[^/]*)\.go$'
+        text: 'framework output must use the gate'
+        linters:
+          - forbidigo
+      - path: '^internal/frameworks/output/'
+        text: 'framework output must use the gate'
         linters:
           - forbidigo

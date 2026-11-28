@@ -20,7 +20,7 @@ func runFrameworksOCR(args []string, errout io.Writer) int {
 		return 2
 	}
 	if err != nil {
-		_, _ = fmt.Fprintln(errout, "framework OCR state command failed")
+		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
 	return 0
