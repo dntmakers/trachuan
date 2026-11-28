@@ -207,11 +207,12 @@ allowance][oci-free]
    forward-only mark and activate the new-only bundle. Verify the jobs, then
    freeze and retire the previous writer as above.
 
-**Owner approval required.** Amend ADR 0006 to accept client-side encryption,
-separate buckets and custody in regional Vault and offline escrow. Approve the
-forward-only cutover, 30-day minimum read-only retention with residual plaintext
-exposure, a fresh encrypted writer after recovery from a frozen source, and
-later deletion of each retired repository and its passphrase.
+**Owner approval (2026-11-28), scheduled after the first frameworks release.**
+ADR 0006 is amended to accept client-side encryption, separate buckets and
+custody in regional Vault and offline escrow. Approve the forward-only cutover,
+30-day minimum read-only retention with residual plaintext exposure, a fresh
+encrypted writer after recovery from a frozen source, and later deletion of each
+retired repository and its passphrase.
 
 [cipher-type]:
   https://pgbackrest.org/configuration.html#section-repository/option-repo-cipher-type

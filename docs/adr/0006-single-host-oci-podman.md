@@ -1,7 +1,8 @@
 # ADR 0006: One OCI Ampere A1 host, rootless Podman Quadlet
 
 Status: accepted 2026-11-08; host revised 2026-11-09; deploy channel and backup
-encryption settled by the owner 2026-11-10.
+encryption settled by the owner 2026-11-10; backup encryption amended
+2026-11-28.
 
 ## Context
 
@@ -34,11 +35,12 @@ before serialized activation, retains previous digests, alerts on failure and
 rolls back only with authorization to a previously authorized manifest. There is
 no inbound deploy listener and no OCI or host credential in GitHub.
 
-Backups use default OCI Object Storage encryption with Oracle-managed keys. No
-customer-managed bucket key or pgBackRest client-side encryption is used. Anyone
-with bucket read access can read backups; tightly scoped bucket access is the
-security boundary. [Deployment](../design/deployment.md#backups) owns the access
-and restore rules.
+Backups move to pgBackRest client-side repository encryption in separate
+buckets, with passphrase custody in regional Vault and offline escrow
+([backup encryption](../design/backups-encryption.md)). Until that cutover they
+use default OCI Object Storage encryption with Oracle-managed keys, and tightly
+scoped bucket access is the security boundary.
+[Deployment](../design/deployment.md#backups) owns the access and restore rules.
 
 ## Consequences
 
@@ -115,3 +117,8 @@ credentials; published image layers and release metadata are public.
   Cloudflare Tunnel with Access, proposed as the one exception to DNS-only
   ([admin portal](../design/admin-portal.md)); the apex and `www` stay DNS-only.
   It waits for the owner's approval.
+- 2026-11-28: owner approved client-side backup encryption, separate buckets,
+  Vault custody with offline escrow, the forward-only cutover, at least 30 days
+  of read-only retention and later deletion of each retired repository and
+  passphrase, scheduled after the first frameworks release. The admin hostname
+  was deferred; entitlements are granted with `server admin frameworks allow`.

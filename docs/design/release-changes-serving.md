@@ -1,11 +1,11 @@
 # Serving corpus release changes
 
-Proposed for owner approval. A signed-in reader or an MCP agent can see how the
-active Vietnam corpus differs from the predecessor selected when it was built.
-The comparison describes corpus records. It can reflect a correction, a source
-change or an extraction change as well as a change in law.
+Approved 2026-11-28, built after the first frameworks release. A signed-in
+reader or MCP agent sees how the active Vietnam corpus differs from its
+predecessor. The comparison describes records: a correction, a source or
+extraction change, or a change in law.
 
-## Decisions for approval
+## Approved decisions
 
 | Choice                  | Recommendation                                                                                                                                           | Alternative and trade-off                                                                                                              |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |

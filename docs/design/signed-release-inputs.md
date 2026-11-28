@@ -229,10 +229,9 @@ Cover a build without reviewed links and an export without a dump.
 
 Ship the trust setup, fetch and verifier before the commands that use them.
 Local law restore uses the existing `corpus_builder` role and adds no privilege.
-Rollout for this restore waits on the same pending owner approval for `CREATEDB`
-that covers local law and frameworks builds. See
-[database roles](system.md#database-roles) and
-[index release order](index.md#release-order-and-evidence).
+The owner approved that role's `CREATEDB` for local law and frameworks builds
+and this restore on 2026-11-28. See [database roles](system.md#database-roles)
+and [index release order](index.md#release-order-and-evidence).
 
 Ship the law-only and framework readers before admitting the first
 `control_law_link` entry. Before signing the first downstream frameworks

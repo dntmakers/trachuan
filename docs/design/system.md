@@ -79,7 +79,7 @@ untrusted input and is validated before use, above all a database name.
 rule.
 
 The server never writes corpus data. The pipeline never connects to the host.
-The proposed local builder needs owner approval for CREATEDB; its actual scope
+The local builder holds CREATEDB (owner approval 2026-11-28); its actual scope
 and name guards are in [index construction](index.md#database-lifecycle).
 Activation has its own narrow identity; this amends the earlier wording that
 "the pipeline never touches auth"

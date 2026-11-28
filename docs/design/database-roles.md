@@ -267,8 +267,9 @@ paths before publishing the first signed frameworks dump.
   Crash at each cutover step, including before Vault promotion and after SQL
   rotation. Check wrong `CURRENT`, both eligible rollbacks, the prior floor
   commit, single-process serving and revoked credentials on reopening.
-- **Owner approval.** Approve the maintenance window after rehearsal and the
-  one-time catalog-only `postgres` session in existing `auth`.
+- **Owner approval (2026-11-28).** Approved in principle, with the one-time
+  catalog-only `postgres` session in existing `auth`; the maintenance window is
+  set after rehearsal, together with the backup encryption cutover.
 
 [role-attributes]: https://www.postgresql.org/docs/18/role-attributes.html
 [predefined]: https://www.postgresql.org/docs/18/predefined-roles.html
