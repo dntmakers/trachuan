@@ -432,3 +432,17 @@ func TestStepPublicationOwnedByRunStep(t *testing.T) {
 	}
 	require.Equal(t, 1, sealCalls)
 }
+
+func TestSnapshotResumeVersionThree(t *testing.T) {
+	work := fixture(t)
+	runGoldenSnapshot(t)
+	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), nil)
+	require.NoError(t, err)
+	inputs, err := snapshotInputsFrozen(frozen)
+	require.NoError(t, err)
+	frozen.manifest.Recipe.Version = 3
+	frozen.manifest.Recipe.Parameters["ocr_selection"] = float64(1)
+	require.NoError(t, validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs))
+	frozen.manifest.Recipe.Parameters["ocr_selection"] = float64(2)
+	require.Error(t, validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs))
+}

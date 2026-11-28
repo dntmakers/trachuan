@@ -120,3 +120,53 @@ func TestValidateParseParameters_AmendmentEditionPins(t *testing.T) {
 		require.Error(t, check(changed))
 	}
 }
+
+func TestValidateParseRecipeVersionSix(t *testing.T) {
+	p := NewParseRecipe([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	var recipe map[string]any
+	require.NoError(t, json.Unmarshal(raw, &recipe))
+	recipe["version"] = 6
+	params := recipe["parameters"].(map[string]any)
+	params["ocr_gate"] = 1
+	params["ocr_waivers"] = 1
+	params["parsers"].([]any)[0].(map[string]any)["ocr_pages"] = false
+	raw, err = json.Marshal(recipe)
+	require.NoError(t, err)
+	require.NoError(t, ValidateParseRecipe(raw))
+	for _, tc := range []struct{ old, replacement string }{
+		{`"ocr_gate":1`, `"ocr_gate":2`},
+		{`"ocr_waivers":1,`, ``},
+		{`"ocr_pages":false,`, ``},
+		{`"ocr_pages":false`, `"ocr_pages":true`},
+		{`"version":6`, `"version":5`},
+	} {
+		changed := strings.Replace(string(raw), tc.old, tc.replacement, 1)
+		require.NotEqual(t, string(raw), changed)
+		require.Error(t, ValidateParseRecipe([]byte(changed)))
+	}
+}
+
+func TestRecipePairVersions(t *testing.T) {
+	for _, tc := range []struct {
+		snapshot, parse int
+		valid           bool
+	}{{2, 5, true}, {3, 6, true}, {2, 6, false}, {3, 5, false}, {1, 5, false}, {3, 7, false}} {
+		require.Equal(t, tc.valid, ValidPair(tc.snapshot, tc.parse))
+	}
+}
+
+func TestCanonicalJSONRejectsInvalidUnicode(t *testing.T) {
+	for _, raw := range [][]byte{
+		{'"', 0xff, '"'},
+		[]byte(`"\ud800"`),
+		[]byte(`"\udc00"`),
+		[]byte(`"\ud800A"`),
+	} {
+		_, err := CanonicalJSON(raw)
+		require.Error(t, err)
+	}
+	_, err := CanonicalJSON([]byte(`"😀"`))
+	require.NoError(t, err)
+}

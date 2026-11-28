@@ -38,11 +38,11 @@ func ParserRecipe(id string, table parse.Table, identity string) (map[string]any
 	if !ok {
 		return nil, "", fmt.Errorf("invalid parser configuration")
 	}
-	if entry.Parse != nil && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
+	if table.NeedsPDF(id) && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(identity) {
 		return nil, "", fmt.Errorf("PDF runtime identity required")
 	}
 	binding := steprecipe.BindingFor(id, entry).Map()
-	if entry.Parse == nil {
+	if !table.NeedsPDF(id) {
 		identity = ""
 	}
 	hash, err := parserRecipeHash(binding, identity, stepRecipe("parse"))

@@ -44,6 +44,12 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 			return nil, ErrUnavailable
 		}
 	}
+	var snapshot, parseStep struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(steps[1], &snapshot) != nil || json.Unmarshal(steps[2], &parseStep) != nil || !steprecipe.ValidPair(snapshot.Version, parseStep.Version) {
+		return nil, ErrUnavailable
+	}
 	running, err := embedder.Recipe(ctx)
 	if err != nil || e.dense.Document != embedding.DocumentRecipe1() || e.dense.Query != embedding.QueryRecipe1() {
 		return nil, ErrUnavailable
@@ -73,7 +79,7 @@ func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {
 
 func SupportsStepVersion(name string, version int) bool {
 	accepted := map[string][]int{
-		"chunk": {1}, "snapshot": {2}, "parse": {steprecipe.ParseVersion}, "relate": {4}, "embed": {1},
+		"chunk": {1}, "snapshot": {2, 3}, "parse": {steprecipe.ParseVersion, 6}, "relate": {4}, "embed": {1},
 	}
 	for _, supported := range accepted[name] {
 		if version == supported {
@@ -98,6 +104,9 @@ func validStep(raw []byte, name string) bool {
 	}
 	if !SupportsStepVersion(name, step.Version) {
 		return false
+	}
+	if name == "snapshot" {
+		return steprecipe.ValidateSnapshotRecipe(raw) == nil
 	}
 	if name == "parse" {
 		return steprecipe.ValidateParseRecipe(raw) == nil

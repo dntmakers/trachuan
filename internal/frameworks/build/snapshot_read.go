@@ -14,6 +14,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 func checkSnapshotTree(dir string) error {
@@ -160,8 +161,17 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	}
 	var err error
 	var m manifest
+	var wire struct {
+		Recipe json.RawMessage `json:"recipe"`
+	}
+	if _, decodeErr := steprecipe.CanonicalJSON(data); decodeErr != nil {
+		return nil, hide("invalid snapshot manifest", decodeErr)
+	}
 	if decodeErr := json.Unmarshal(data, &m); decodeErr != nil {
 		return nil, hide("invalid snapshot manifest", decodeErr)
+	}
+	if json.Unmarshal(data, &wire) != nil || steprecipe.ValidateSnapshotRecipe(wire.Recipe) != nil {
+		return nil, fmt.Errorf("invalid snapshot recipe")
 	}
 	result := &snapshotParseInputs{dir: dir, manifestHash: digest(data), manifestData: data, outputs: m.Outputs, manifest: m, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}, table: table, sources: map[string][]byte{}}
 	data, err = result.read("sources/frameworks.yaml", false)
@@ -250,6 +260,14 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 }
 
 func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs map[string]*string) error {
+	if frozen.manifest.Recipe.Version == 3 {
+		expected.Version = 3
+		expected.Parameters["ocr_selection"] = 1
+	}
+	raw, err := json.Marshal(frozen.manifest.Recipe)
+	if err != nil || steprecipe.ValidateSnapshotRecipe(raw) != nil {
+		return fmt.Errorf("invalid snapshot recipe")
+	}
 	a, err := json.Marshal(expected)
 	if err != nil {
 		return hide("encode recipe", err)

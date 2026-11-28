@@ -5,9 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"danny.vn/trachuan/internal/jsonstrict"
 )
 
 func CanonicalJSON(raw []byte) ([]byte, error) {
+	if !jsonstrict.ValidUnicode(raw) {
+		return nil, fmt.Errorf("invalid JSON Unicode")
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if err := checkValue(dec, 0); err != nil {
