@@ -106,6 +106,9 @@ func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte
 	if !ok {
 		return nil, fmt.Errorf("unknown parser")
 	}
+	if entry.OCRPages {
+		return nil, fmt.Errorf("OCR parser unavailable")
+	}
 	file, err := v.SelectedSourceWithTable(table)
 	if err != nil {
 		return nil, hide("select source", err)

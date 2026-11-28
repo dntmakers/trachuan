@@ -66,11 +66,11 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	if err := yaml.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("decode registry: %w", err)
 	}
-	if err := validateOCRNodes(&node); err != nil {
+	if err := validateYAMLSyntax(&node); err != nil {
 		return nil, err
 	}
-	if hasMerge(&node) {
-		return nil, fmt.Errorf("registry merge keys are not supported")
+	if err := validateOCRNodes(&node); err != nil {
+		return nil, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -209,14 +209,14 @@ func openLicence(s string) bool {
 	return false
 }
 
-func hasMerge(node *yaml.Node) bool {
-	if node.Tag == "!!merge" {
-		return true
+func validateYAMLSyntax(node *yaml.Node) error {
+	if node.Tag == "!!merge" || node.Kind == yaml.AliasNode || node.Anchor != "" || node.Style&yaml.TaggedStyle != 0 {
+		return fmt.Errorf("registry tags, anchors, aliases and merge keys are not supported")
 	}
 	for _, child := range node.Content {
-		if hasMerge(child) {
-			return true
+		if err := validateYAMLSyntax(child); err != nil {
+			return err
 		}
 	}
-	return false
+	return nil
 }

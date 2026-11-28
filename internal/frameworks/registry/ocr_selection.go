@@ -55,7 +55,10 @@ func validateOCRNodes(root *yaml.Node) error {
 
 func (f Framework) validateOCR(table parse.Table) error {
 	entry, known := table.Requirements(f.Parser)
-	if f.Parser != "" && known && entry.OCRPages != (f.OCR != nil) {
+	if f.Parser != "" && !known {
+		return fmt.Errorf("unknown or invalid parser")
+	}
+	if f.Parser != "" && entry.OCRPages != (f.OCR != nil) {
 		return fmt.Errorf("parser OCR capability mismatch")
 	}
 	if f.OCR == nil {

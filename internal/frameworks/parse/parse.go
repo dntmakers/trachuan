@@ -196,7 +196,7 @@ func (t Table) Requirements(name string) (PDFParser, bool) {
 
 func (t Table) NeedsPDF(name string) bool {
 	p, ok := t.Requirements(name)
-	return ok && p.Parse != nil
+	return ok && p.Parse != nil && (p.Layout || p.BBox)
 }
 
 func (t Table) ParseCatalog(name string, data []byte, code, version string, expected *int) (*Result, error) {
