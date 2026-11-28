@@ -12,7 +12,7 @@ type ClaudeUsage struct {
 }
 
 func parseClaudeUsage(data []byte) (ClaudeUsage, error) {
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, checkerProvider)
 	if err != nil {
 		return ClaudeUsage{}, err
 	}

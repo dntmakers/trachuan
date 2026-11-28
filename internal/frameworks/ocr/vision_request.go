@@ -12,7 +12,7 @@ func validateVisionResponseJSON(data []byte) error {
 	if len(data) == 0 || len(data) > 50_000_000 || !validJSONUnicode(data) {
 		return errors.New("invalid Vision response")
 	}
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, visionProvider)
 	if err != nil || !tree.valid {
 		return errors.New("invalid Vision response")
 	}

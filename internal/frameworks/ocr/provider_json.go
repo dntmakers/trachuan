@@ -10,6 +10,25 @@ import (
 	"unicode"
 )
 
+type providerKind uint8
+
+const (
+	visionProvider providerKind = iota + 1
+	checkerProvider
+	countProvider
+)
+
+const (
+	visionMaxNodes  = 1_000_000
+	visionMaxDepth  = 32
+	checkerMaxNodes = 100_000
+	checkerMaxDepth = 16
+	countMaxNodes   = 4_096
+	countMaxDepth   = 16
+)
+
+type providerBudget struct{ maxNodes, maxDepth, used int }
+
 type providerValue struct {
 	kind      byte
 	scalar    any
@@ -47,17 +66,21 @@ func providerTokenStart(data []byte, offset int64) int {
 	return i
 }
 
-func parseProviderValue(dec *json.Decoder, data []byte, depth int) (*providerValue, error) {
-	if depth > 512 {
-		return nil, errors.New("provider JSON nesting exceeds limit")
+func parseProviderValue(dec *json.Decoder, data []byte, depth int, budget *providerBudget) (*providerValue, error) {
+	if budget.used >= budget.maxNodes {
+		return nil, errors.New("provider JSON node limit exceeded")
 	}
+	budget.used++
 	start := providerTokenStart(data, dec.InputOffset())
 	token, err := dec.Token()
 	if err != nil {
 		return nil, err
 	}
-	value := &providerValue{valid: true}
 	delim, isDelim := token.(json.Delim)
+	if isDelim && (delim == '{' || delim == '[') && depth >= budget.maxDepth {
+		return nil, errors.New("provider JSON nesting exceeds limit")
+	}
+	value := &providerValue{valid: true}
 	if !isDelim {
 		value.kind = 'v'
 		value.scalar = token
@@ -81,7 +104,7 @@ func parseProviderValue(dec *json.Decoder, data []byte, depth int) (*providerVal
 				return nil, errors.New("invalid provider key")
 			}
 			keyValid := validJSONUnicode(data[keyStart:int(dec.InputOffset())])
-			child, err := parseProviderValue(dec, data, depth+1)
+			child, err := parseProviderValue(dec, data, depth+1, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -105,7 +128,7 @@ func parseProviderValue(dec *json.Decoder, data []byte, depth int) (*providerVal
 		value.kind = 'a'
 		value.array = []*providerValue{}
 		for dec.More() {
-			child, err := parseProviderValue(dec, data, depth+1)
+			child, err := parseProviderValue(dec, data, depth+1, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -124,15 +147,25 @@ func parseProviderValue(dec *json.Decoder, data []byte, depth int) (*providerVal
 	return value, nil
 }
 
-func parseProviderJSON(data []byte) (*providerValue, error) {
+func parseProviderJSON(data []byte, kind providerKind) (*providerValue, error) {
+	var budget providerBudget
+	switch kind {
+	case visionProvider:
+		budget = providerBudget{maxNodes: visionMaxNodes, maxDepth: visionMaxDepth}
+	case checkerProvider:
+		budget = providerBudget{maxNodes: checkerMaxNodes, maxDepth: checkerMaxDepth}
+	case countProvider:
+		budget = providerBudget{maxNodes: countMaxNodes, maxDepth: countMaxDepth}
+	default:
+		return nil, errors.New("invalid provider response kind")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	value, err := parseProviderValue(dec, data, 0)
+	value, err := parseProviderValue(dec, data, 0, &budget)
 	if err != nil {
 		return nil, errors.New("invalid provider JSON")
 	}
-	var extra any
-	if dec.Decode(&extra) != io.EOF {
+	if _, err := dec.Token(); err != io.EOF {
 		return nil, errors.New("invalid provider JSON")
 	}
 	return value, nil

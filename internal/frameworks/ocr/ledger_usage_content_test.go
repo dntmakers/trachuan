@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -71,5 +72,54 @@ func TestProvider_EnvelopeCaseVariantsDoNotHideUsage(t *testing.T) {
 		if err := validateMessagePages([]byte(tc.data)); err == nil {
 			t.Fatal("accepted ambiguous envelope")
 		}
+	}
+}
+
+func TestChecker_OverLimitResponseKeepsReservation(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	for _, usageFirst := range []bool{true, false} {
+		t.Run(fmt.Sprint(usageFirst), func(t *testing.T) {
+			l := receiptTestLedger(t)
+			now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+			cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+			terms := strings.Repeat("b", 64)
+			key := fakeCheckerKey(terms)
+			pages := []Page{{Image: []byte("invented"), Text: "invented"}}
+			receipt, err := makeCountReceipt(l, cap, pages, key, 123)
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := func(ctx context.Context, _ []Page) ([]byte, ClaudeUsage, error) {
+				if testErr := testRecordPreflight(ctx, "terms", terms, now); testErr != nil {
+					return nil, ClaudeUsage{}, testErr
+				}
+				if testErr := testPaidSend(ctx, "checker", "terms", terms, now); testErr != nil {
+					return nil, ClaudeUsage{}, testErr
+				}
+				markDelivery(ctx, "checker")
+				usage := `"usage":{"input_tokens":2,"output_tokens":1}`
+				content := `"content":[` + strings.Repeat("0,", checkerMaxNodes) + `0]`
+				data := []byte(`{` + usage + `,` + content + `}`)
+				if !usageFirst {
+					data = []byte(`{` + content + `,` + usage + `}`)
+				}
+				parsed, parseErr := parseClaudeUsage(data)
+				return data, parsed, parseErr
+			}
+			if _, _, runErr := runChecker(context.Background(), l, cap, pages, receipt, key, "terms", terms, 4_640_000, false, func() time.Time { return now }, provider); runErr == nil {
+				t.Fatal("accepted over-limit response")
+			}
+			attempts, replayErr := l.attempts()
+			if replayErr != nil {
+				t.Fatal(replayErr)
+			}
+			for _, attempt := range attempts {
+				if attempt.state != stateUncertain || attempt.cost != claudeReservation {
+					t.Fatalf("state=%s cost=%d", attempt.state, attempt.cost)
+				}
+			}
+		})
 	}
 }

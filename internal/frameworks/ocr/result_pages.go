@@ -36,7 +36,7 @@ func validateResultPages(data []byte) error {
 }
 
 func validateMessagePages(data []byte) error {
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, checkerProvider)
 	if err != nil {
 		return err
 	}

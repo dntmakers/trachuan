@@ -81,7 +81,7 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", visionFailure{kind: "provider_error"}
 	}
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, visionProvider)
 	if err != nil || !tree.valid {
 		return "", visionFailure{kind: "invalid_result"}
 	}

@@ -67,7 +67,7 @@ func validCheckString(value string) bool {
 }
 
 func checkerText(data []byte) ([]byte, error) {
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, checkerProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func checkerTextFromProvider(tree *providerValue) ([]byte, error) {
 }
 
 func validateCheckResponse(data []byte, pages []Page) (validatedCheck, error) {
-	tree, err := parseProviderJSON(data)
+	tree, err := parseProviderJSON(data, checkerProvider)
 	if err != nil {
 		return validatedCheck{}, err
 	}

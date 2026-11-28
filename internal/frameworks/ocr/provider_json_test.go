@@ -10,13 +10,13 @@ func TestProviderJSON_RejectsAmbiguousFields(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tree, err := parseProviderJSON([]byte(c.data))
+			tree, err := parseProviderJSON([]byte(c.data), visionProvider)
 			if err == nil && tree.valid {
 				t.Fatal("accepted ambiguous provider JSON")
 			}
 		})
 	}
-	tree, err := parseProviderJSON([]byte(`{"responses":[null]}`))
+	tree, err := parseProviderJSON([]byte(`{"responses":[null]}`), visionProvider)
 	if err != nil {
 		t.Fatal(err)
 	}

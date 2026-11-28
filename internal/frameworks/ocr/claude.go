@@ -120,7 +120,11 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil || len(data) > 16*1024*1024 {
 		return nil, ClaudeUsage{}, errors.New("invalid Claude response")
 	}
-	tree, err := parseProviderJSON(data)
+	kind := countProvider
+	if check {
+		kind = checkerProvider
+	}
+	tree, err := parseProviderJSON(data, kind)
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}

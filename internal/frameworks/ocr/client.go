@@ -133,7 +133,7 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	if err != nil || len(data) > 65536 {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}
-	tree, parseErr := parseProviderJSON(data)
+	tree, parseErr := parseProviderJSON(data, countProvider)
 	if parseErr != nil {
 		return identitySnapshot{}, errors.New("identity preflight failed")
 	}

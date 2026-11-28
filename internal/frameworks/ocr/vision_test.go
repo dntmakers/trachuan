@@ -61,6 +61,12 @@ func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
 			t.Fatalf("failure=%v want=%s", responseErr, tc.kind)
 		}
 	}
+	status, response = http.StatusOK, `{"responses":[{}],"unused":[`+strings.Repeat("0,", visionMaxNodes)+`0]}`
+	_, overErr := c.Recognize(context.Background(), []byte("invented jpeg"))
+	var overFailure visionFailure
+	if !errors.As(overErr, &overFailure) || overFailure.kind != "invalid_result" {
+		t.Fatalf("over-limit response error=%v", overErr)
+	}
 	status, response = http.StatusOK, `{"responses":[{}]}`
 	if empty, emptyErr := c.Recognize(context.Background(), []byte("invented jpeg")); emptyErr != nil || empty != "" {
 		t.Fatalf("empty page=%q error=%v", empty, emptyErr)
