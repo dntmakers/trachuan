@@ -43,6 +43,23 @@ func TestOpenValidatesRecipePairs(t *testing.T) {
 	for _, tc := range fixtures {
 		open(tc.Snapshot, tc.Parse, tc.Valid)
 	}
+	t.Run("PDF runtime required", func(t *testing.T) {
+		var copies []struct {
+			Snapshot map[string]any `json:"snapshot"`
+			Parse    map[string]any `json:"parse"`
+		}
+		require.NoError(t, json.Unmarshal(data, &copies))
+		s, p := copies[1].Snapshot, copies[1].Parse
+		entry := parse.Default()["iso27002-2022-pdf"]
+		binding := steprecipe.BindingFor("iso27002-2022-pdf", entry).Map()
+		binding["ocr_pages"] = false
+		params := p["parameters"].(map[string]any)
+		params["parsers"] = []any{binding}
+		params["pdf_runtime_sha256"] = strings.Repeat("a", 64)
+		open(s, p, true)
+		delete(params, "pdf_runtime_sha256")
+		open(s, p, false)
+	})
 	for _, tc := range []struct {
 		name   string
 		mutate func(map[string]any, map[string]any)
@@ -56,12 +73,6 @@ func TestOpenValidatesRecipePairs(t *testing.T) {
 		}},
 		{"extra runtime", func(_, p map[string]any) {
 			p["parameters"].(map[string]any)["pdf_runtime_sha256"] = strings.Repeat("a", 64)
-		}},
-		{"missing runtime", func(_, p map[string]any) {
-			entry := parse.Default()["iso27002-2022-pdf"]
-			binding := steprecipe.BindingFor("iso27002-2022-pdf", entry).Map()
-			binding["ocr_pages"] = false
-			p["parameters"].(map[string]any)["parsers"] = []any{binding}
 		}},
 		{"forged runtime", func(_, p map[string]any) {
 			params := p["parameters"].(map[string]any)

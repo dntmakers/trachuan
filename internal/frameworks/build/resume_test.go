@@ -249,3 +249,26 @@ func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 		require.Contains(t, out.String(), step+" skipped")
 	}
 }
+
+func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
+	work := fixture(t)
+	runGoldenSnapshot(t)
+	base := filepath.Join(work, "20990101")
+	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")
+	raw, err := os.ReadFile(snapshotPath)
+	require.NoError(t, err)
+	var snapshot manifest
+	require.NoError(t, json.Unmarshal(raw, &snapshot))
+	snapshot.Recipe.Version = 3
+	snapshot.Recipe.Parameters["ocr_selection"] = 1
+	raw, err = json.Marshal(snapshot)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(snapshotPath, raw, 0600))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	parseDir := filepath.Join(base, "parse")
+	require.NoDirExists(t, parseDir)
+	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{})
+	require.ErrorContains(t, err, "parse 6 writer unavailable")
+	require.NoDirExists(t, parseDir)
+}
