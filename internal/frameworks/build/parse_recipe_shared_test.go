@@ -11,7 +11,7 @@ import (
 )
 
 func TestParseRecipe_BuildOutputPassesSharedValidator(t *testing.T) {
-	for _, name := range []string{"nist-oscal-800-53", "iso27002-2022-pdf"} {
+	for _, name := range []string{"nist-oscal-800-53", "iso27002-2022-pdf", "csa-ccm-4-1-xlsx", "cis-controls-8-xlsx"} {
 		t.Run(name, func(t *testing.T) {
 			r, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{{Parser: name}}}, strings.Repeat("a", 64))
 			require.NoError(t, err)

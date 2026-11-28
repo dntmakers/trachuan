@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
@@ -23,7 +24,7 @@ func TestSourceProvenanceRecipe(t *testing.T) {
 
 func TestLoadSourceFiles_SelectedCompletenessAndRepresentation(t *testing.T) {
 	v := registry.Framework{Code: "invented", Version: "1", Parser: "csa-ccm-4-1-xlsx", ParseSource: "selected.xlsx", Files: []registry.File{
-		{Path: "selected.xlsx", Role: "catalog", Format: "xlsx"},
+		{Path: "selected.xlsx", Role: "catalog", Format: "xlsx", SHA256: parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA},
 		{Path: "other.xlsx", Role: "catalog", Format: "xlsx"},
 		{Path: "mapping.xlsx", Role: "mapping workbook", Format: "xlsx"},
 		{Path: "other.pdf", Role: "text", Format: "pdf"},

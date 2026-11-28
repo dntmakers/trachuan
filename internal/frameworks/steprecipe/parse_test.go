@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/stretchr/testify/require"
 )
 
 func TestParseParameters_MapMatchesTypedJSON(t *testing.T) {
 	for _, p := range []ParseParameters{
-		NewParseParameters([]Binding{{ID: "catalog", Revision: "1"}}, ""),
-		NewParseParameters([]Binding{{ID: "pdf", Revision: "1", BBox: true, SourceSHA: strings.Repeat("a", 64), Replacement: 7, ReplacementCount: 1994}}, strings.Repeat("b", 64)),
+		NewParseParameters([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, ""),
+		NewParseParameters([]Binding{{ID: "cobit-2019-pdf", Revision: "1", BBox: true, SourceSHA: parse.Default()["cobit-2019-pdf"].SourceSHA, Replacement: 7, ReplacementCount: 1994}}, strings.Repeat("b", 64)),
 	} {
 		typed, err := json.Marshal(p)
 		require.NoError(t, err)
@@ -23,7 +24,7 @@ func TestParseParameters_MapMatchesTypedJSON(t *testing.T) {
 }
 
 func TestValidateParseParameters_RejectsNoncanonical(t *testing.T) {
-	p := NewParseParameters([]Binding{{ID: "catalog", Revision: "1"}}, "")
+	p := NewParseParameters([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
 	canonical, err := json.Marshal(p.Map())
 	require.NoError(t, err)
 	require.NoError(t, ValidateParseParameters(canonical))
@@ -42,32 +43,58 @@ func TestValidateParseParameters_RejectsNoncanonical(t *testing.T) {
 	tests["extra field"], err = json.Marshal(values)
 	require.NoError(t, err)
 	tests["duplicate top-level"] = []byte(strings.Replace(string(canonical), `"schema":"controls/1"`, `"schema":"controls/1","schema":"controls/1"`, 1))
-	tests["duplicate binding"] = []byte(strings.Replace(string(canonical), `"id":"catalog"`, `"id":"catalog","id":"catalog"`, 1))
+	tests["duplicate binding"] = []byte(strings.Replace(string(canonical), `"id":"nist-oscal-800-53"`, `"id":"nist-oscal-800-53","id":"nist-oscal-800-53"`, 1))
 	for name, raw := range tests {
 		t.Run(name, func(t *testing.T) { require.Error(t, ValidateParseParameters(raw)) })
 	}
 }
 
 func TestValidateParseParameters_AcceptsJSONBObjectOrder(t *testing.T) {
-	p := NewParseParameters([]Binding{{ID: "catalog", Revision: "1"}}, "")
+	p := NewParseParameters([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
 	raw, err := json.Marshal(p.Map())
 	require.NoError(t, err)
-	reordered := strings.Replace(string(raw), `"bbox":false,"id":"catalog"`, `"id":"catalog", "bbox":false`, 1)
+	reordered := strings.Replace(string(raw), `"bbox":false,"id":"nist-oscal-800-53"`, `"id":"nist-oscal-800-53", "bbox":false`, 1)
 	require.NotEqual(t, string(raw), reordered)
 	require.NoError(t, ValidateParseParameters([]byte(reordered)))
 }
 
+func TestValidateParseParameters_CatalogPins(t *testing.T) {
+	for _, tc := range []struct {
+		id  string
+		sha string
+		ok  bool
+	}{
+		{"csa-ccm-4-1-xlsx", parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA, true},
+		{"csa-ccm-4-1-xlsx", "", false},
+		{"cis-controls-8-xlsx", parse.Default()["cis-controls-8-xlsx"].SourceSHA, true},
+		{"cis-controls-8-xlsx", "", false},
+		{"nist-oscal-800-53", "", true},
+		{"nist-oscal-800-53", strings.Repeat("a", 64), false},
+	} {
+		p := NewParseParameters([]Binding{{ID: tc.id, Revision: "1", SourceSHA: tc.sha}}, "")
+		raw, err := json.Marshal(p.Map())
+		require.NoError(t, err)
+		require.Equal(t, tc.ok, ValidateParseParameters(raw) == nil)
+	}
+}
+
 func TestValidateParseParameters_RejectsDuplicatePDFSource(t *testing.T) {
-	source := strings.Repeat("a", 64)
+	source := parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA
 	p := NewParseParameters([]Binding{
-		{ID: "first", Revision: "1", Layout: true, SourceSHA: source},
-		{ID: "second", Revision: "1", BBox: true, SourceSHA: source},
+		{ID: "csa-ccm-4-1-xlsx", Revision: "2", SourceSHA: source},
+		{ID: "iso27002-2022-pdf", Revision: "1", Layout: true, SourceSHA: source},
 	}, strings.Repeat("b", 64))
+	table := parse.Default()
+	entry := table["iso27002-2022-pdf"]
+	entry.SourceSHA = source
+	table["iso27002-2022-pdf"] = entry
 	raw, err := json.Marshal(p.Map())
 	require.NoError(t, err)
-	require.Error(t, ValidateParseParameters(raw))
+	require.Error(t, validateParseParameters(raw, table))
 	p.Parsers[1].SourceSHA = strings.Repeat("c", 64)
+	entry.SourceSHA = p.Parsers[1].SourceSHA
+	table["iso27002-2022-pdf"] = entry
 	raw, err = json.Marshal(p.Map())
 	require.NoError(t, err)
-	require.NoError(t, ValidateParseParameters(raw))
+	require.NoError(t, validateParseParameters(raw, table))
 }

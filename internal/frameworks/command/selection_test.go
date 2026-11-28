@@ -2,7 +2,10 @@ package command
 
 import (
 	"bytes"
+	"context"
+
 	"crypto/sha256"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -80,10 +83,14 @@ func TestEntryPointsUseSelectedSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join("sources", "frameworks.yaml"), []byte(reg), 0600); err != nil {
 		t.Fatal(err)
 	}
+	table := parse.Default()
+	entry := table["csa-ccm-4-1-xlsx"]
+	entry.SourceSHA = fmt.Sprintf("%x", sum)
+	table["csa-ccm-4-1-xlsx"] = entry
 	for _, args := range [][]string{{"alpha", "1.0"}, {"edges"}} {
 		t.Run(strings.Join(args, "-"), func(t *testing.T) {
 			var out bytes.Buffer
-			if err := Run(args, &out); err != nil {
+			if err := RunWithOptions(context.Background(), args, &out, nil, table); err != nil {
 				t.Fatalf("selected source failed: %v", err)
 			}
 			want := ""

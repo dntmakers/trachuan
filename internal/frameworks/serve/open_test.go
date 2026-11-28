@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,8 +95,8 @@ func TestStep_OnlyKnownVersions(t *testing.T) {
 }
 
 func TestStep_ParseRecipeVersions(t *testing.T) {
-	v4 := `{"name":"parse","version":4,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":false,"bbox":false}]}}`
-	v5 := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
+	v4 := `{"name":"parse","version":4,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false}]}}`
+	v5 := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
 	require.True(t, validStep([]byte(v5), "parse"))
 	require.False(t, validStep([]byte(v4), "parse"))
 	require.False(t, validStep([]byte(strings.Replace(v4, `"version":4`, `"version":5`, 1)), "parse"))
@@ -105,17 +106,17 @@ func TestStep_ParseRecipeVersions(t *testing.T) {
 }
 
 func TestStep_ParseRecipeRejectsNullRuntimeOnCatalogOnly(t *testing.T) {
-	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}],"pdf_runtime_sha256":null}}`
+	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}],"pdf_runtime_sha256":null}}`
 	require.False(t, validStep([]byte(raw), "parse"))
 }
 
 func TestStep_ParseRecipePDFRequiresCompleteBinding(t *testing.T) {
-	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":true,"bbox":true,"source_sha256":"` + strings.Repeat("a", 64) + `","replacement":7,"replacement_count":1994}],"pdf_runtime_sha256":"` + strings.Repeat("b", 64) + `"}}`
+	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"cobit-2019-pdf","revision":"1","layout":true,"bbox":true,"source_sha256":"` + parse.Default()["cobit-2019-pdf"].SourceSHA + `","replacement":7,"replacement_count":1994}],"pdf_runtime_sha256":"` + strings.Repeat("b", 64) + `"}}`
 	require.True(t, validStep([]byte(raw), "parse"))
 	for _, tc := range []struct{ old, replacement string }{
 		{`"replacement_count":1994`, `"replacement_count":0`},
 		{`"replacement":7,`, ""},
-		{`"source_sha256":"` + strings.Repeat("a", 64) + `"`, `"source_sha256":""`},
+		{`"source_sha256":"` + parse.Default()["cobit-2019-pdf"].SourceSHA + `"`, `"source_sha256":""`},
 		{`,"pdf_runtime_sha256":"` + strings.Repeat("b", 64) + `"`, ""},
 		{`"layout":true`, `"layout":null`},
 		{`"schema":"controls/1"`, `"schema":"controls/2"`},
@@ -126,7 +127,7 @@ func TestStep_ParseRecipePDFRequiresCompleteBinding(t *testing.T) {
 }
 
 func TestStep_ParseRecipeRequiresEveryBindingField(t *testing.T) {
-	binding := map[string]any{"id": "invented", "revision": "1", "layout": false, "bbox": false, "source_sha256": "", "replacement": 0, "replacement_count": 0}
+	binding := map[string]any{"id": "nist-oscal-800-53", "revision": "1", "layout": false, "bbox": false, "source_sha256": "", "replacement": 0, "replacement_count": 0}
 	params := map[string]any{"schema": "controls/1", "csa_normalization": "trim-replace-linebreaks/1", "pdf_extractor_version": "26.11.0", "pdf_layout_flags": []string{"-layout", "-enc", "UTF-8", "-eol", "unix", "-", "-"}, "pdf_bbox_flags": []string{"-bbox-layout", "-enc", "UTF-8", "-eol", "unix", "-", "-"}, "parsers": []any{binding}}
 	encode := func() []byte {
 		data, err := json.Marshal(map[string]any{"name": "parse", "version": 5, "parameters": params})
@@ -147,7 +148,7 @@ func TestStep_ParseRecipeRequiresEveryBindingField(t *testing.T) {
 }
 
 func TestStep_ParseRecipeRejectsDuplicateEnvelopeKey(t *testing.T) {
-	raw := `{"name":"parse","name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
+	raw := `{"name":"parse","name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
 	require.False(t, validStep([]byte(raw), "parse"))
 }
 
@@ -158,6 +159,6 @@ func TestStep_RejectsNonObjectParameters(t *testing.T) {
 }
 
 func TestStep_ParseRecipeRejectsCaseVariantEnvelope(t *testing.T) {
-	raw := `{"NAME":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"invented","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
+	raw := `{"NAME":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
 	require.False(t, validStep([]byte(raw), "parse"))
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const csaSHA = "5e721628c8ab297bdbd355afa4c01699971fcbb9cb16802ccb9d42c7176ab32b"
+
 var csaDomain = regexp.MustCompile(`(?:^|[[:space:]])(?:\(([A-Z]+(?:&[A-Z]+)*)\)|([A-Z]+(?:&[A-Z]+)*))$`)
 var csaControl = regexp.MustCompile(`^([A-Z]+(?:&[A-Z]+)*)-[0-9]{2}$`)
 
@@ -15,7 +17,7 @@ func csaField(s string) string {
 }
 
 func parseCSA(data []byte) ([]Node, error) {
-	return parseCSAPinned(data, "5e721628c8ab297bdbd355afa4c01699971fcbb9cb16802ccb9d42c7176ab32b", 228)
+	return parseCSAPinned(data, csaSHA, 228)
 }
 
 func parseCSAPinned(data []byte, footerDigest string, footerRow int) ([]Node, error) {

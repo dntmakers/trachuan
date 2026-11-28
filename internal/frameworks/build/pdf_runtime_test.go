@@ -59,6 +59,19 @@ func inventedTable() parse.Table {
 	return table
 }
 
+func TestCatalogParserRecipeIncludesParseVersion(t *testing.T) {
+	binding, actual, err := ParserRecipe("csa-ccm-4-1-xlsx", nil, "")
+	require.NoError(t, err)
+	step := stepRecipe("parse")
+	original, err := parserRecipeHash(binding, "", step)
+	require.NoError(t, err)
+	require.Equal(t, actual, original)
+	step.Version++
+	changed, err := parserRecipeHash(binding, "", step)
+	require.NoError(t, err)
+	require.NotEqual(t, original, changed)
+}
+
 func TestPDFRuntime_GuardsResume(t *testing.T) {
 	work := fixture(t)
 	base := filepath.Join(work, "20990101")
@@ -113,6 +126,18 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, verified.calls)
 	require.Contains(t, out.String(), "parse skipped")
+}
+
+func TestRunWithOptionsRejectsUnservableCustomRecipe(t *testing.T) {
+	work := fixture(t)
+	registryData, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	registryData = []byte(strings.Replace(string(pdfFixtureRegistry(registryData)), "iso27002-2022-pdf", "invented-pdf", 1))
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", registryData, 0600))
+	var out bytes.Buffer
+	err = RunWithOptions(context.Background(), "20990101", &out, nil, nil, RunOptions{ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}})
+	require.ErrorContains(t, err, "invalid parse recipe")
+	require.NoDirExists(t, filepath.Join(work, "20990101", "parse"))
 }
 
 func TestPDFRuntime_VerifiesAfterFreshParse(t *testing.T) {
