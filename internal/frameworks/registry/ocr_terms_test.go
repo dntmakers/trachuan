@@ -6,6 +6,31 @@ import (
 	"testing"
 )
 
+func TestOCRTerms_RefusesNonProviderDomains(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := Parse(strings.NewReader(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, term := range reg.OCRProviderTerms {
+		hosts := []string{"https://unrelated.example/terms"}
+		if term.Provider == "google-vision" {
+			hosts = append(hosts, "https://sites.google.com/terms")
+		} else {
+			hosts = append(hosts, "https://other.claude.com/terms")
+		}
+		for _, host := range hosts {
+			term.TermsURLs = []string{host}
+			if err := ValidateOCRTerms(map[string]OCRTerms{id + "-new": term}); err == nil {
+				t.Errorf("accepted unrelated terms host for %s", term.Provider)
+			}
+		}
+	}
+}
+
 func TestOCRTerms_RegistryRecords(t *testing.T) {
 	data, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {

@@ -147,6 +147,26 @@ private file store independent of workshop state and law batches.
    [context limits](https://platform.claude.com/docs/en/build-with-claude/context-windows#context-window-overflow-behavior),
    and [rates](https://platform.claude.com/docs/en/models/opus-5-5/overview).
 
+Ledger state and operator actions:
+
+- `corpus frameworks ocr init --work-root <dir>` creates the pointer and the
+  ledger once. The pointer `work-root.json` is canonical JSON
+  `{"version": 1, "work_root": <absolute path>, "ledger_id": <32 lower-case hex>, "created_at": <UTC>}`,
+  mode `0600`. The ledger's first record carries the same `ledger_id`. Init
+  refuses an existing pointer. Every later run requires the pointer, the ledger
+  and equal IDs; a missing or different ledger is damaged state, never a first
+  use, and nothing recreates it.
+- Caps live in the registry next to the terms records, per edition and source
+  SHA-256: `vision_requests`, `claude_usd` and `approved_on`. The first record
+  holds 48 and USD 4.64 (2026-11-28). A raise is a reviewed registry change
+  carrying the owner's approval date; `--max-usd` may lower the Claude cap,
+  never raise it.
+- A Claude attempt whose response is lost keeps its full reservation, becomes
+  `uncertain` after ten minutes and is never resent automatically, as in
+  [OCR check v3](ocr-check-v3.md). `--abandon <attempt-id>` frees the entry and
+  appends a ledger record with the UTC time, attempt ID and OS account name; the
+  reserved charge stays counted.
+
 Inline requests avoid remote artifact storage. Preparing them outside `build`
 keeps offline replay independent of provider availability and charges.
 
@@ -217,34 +237,8 @@ reproducibility.
 
 ## TCVN 14423:2025 profile
 
-Use a dedicated parser ID for `tcvn14423` version `2025`. Promote
-`tcvn/tcvn-14423-2025.pdf` to `text`/`pdf` and select it as `parse_source`.
-Remove the hand transcription from the registry at cutover. Keep it as a private
-review aid only. Follow the common
-[licensed parser rules](frameworks-parsers.md#controls-and-guards) for source
-order, direct text, lineage and public titles.
-
-Use one state machine over ordered OCR pages. The profile pins the start and end
-of each included region and distinguishes actual openings from the contents,
-running headings, numeric list items and references. Recognize printed dotted
-clause labels only in their region, assign the parent from the verified clause
-path, carry continuation lines across pages, keep Vietnamese text verbatim apart
-from deterministic wrap normalization, and reject missing or duplicate labels,
-wrong parents and ambiguous continuations. Keep publisher headings only as
-`title_original`. Handle annexes and tables only where the private profile
-establishes their bounds, citation namespace and reading order. Fail on an
-ambiguous required region or table; do not guess missing cells or abbreviate
-body text to fit the parser. Reuse the common parser validation before joining
-reviewed paraphrases.
-
-Before enabling the parser, compare checked Vision text against the registered
-pages locally. Verify region boundaries, annexes, tables, grammar,
-continuations, citations, parents and body splits. Reconcile the seed titles
-with the verified catalog and resolve missing or stale rows. Set
-`expected_controls` from the review. Keep measurements, including local OCR
-probes, and the
-[private baseline](frameworks-parsers.md#private-acceptance-before-enabling-a-parser)
-under `FRAMEWORKS_WORK_DIR`.
+The edition's parser profile is in
+[TCVN 14423:2025 OCR profile](frameworks-ocr-tcvn14423.md).
 
 ## Cost and acceptance
 

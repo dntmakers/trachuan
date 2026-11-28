@@ -26,7 +26,7 @@ func googleToken(ctx context.Context, creds []byte) (string, error) {
 	if err != nil {
 		return "", errors.New("invalid Google credentials")
 	}
-	client := ocrrequest.DirectHTTPClient(&http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 30 * time.Second})
+	client := directClient(30 * time.Second)
 	token, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, client)).Token()
 	if err != nil || token == nil || !token.Valid() {
 		return "", errors.New("vision authentication failed")
@@ -35,8 +35,15 @@ func googleToken(ctx context.Context, creds []byte) (string, error) {
 }
 
 func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
-	if len(image) == 0 || len(image) > 20_000_000 {
+	if len(image) == 0 || len(image) > maxPageBytes {
 		return "", errors.New("invalid page image")
+	}
+	body, err := ocrrequest.VisionBody(image)
+	if err != nil {
+		return "", errors.New("cannot encode Vision request")
+	}
+	if checkErr := checkWireSize("vision", len(body)); checkErr != nil {
+		return "", checkErr
 	}
 	matched, err := c.preflight(ctx)
 	if err != nil {
@@ -46,14 +53,10 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if matched != profiles["claude-commercial-standard"] {
-		return "", errors.New("checker profile changed during preflight")
+	if !matched.same(profiles) {
+		return "", errors.New("OCR identity changed during preflight")
 	}
-	creds, err := c.credentials()
-	if err != nil || profiles["google-vision-trachuan"].MatchGoogle(creds) != nil {
-		return "", errors.New("invalid Google identity")
-	}
-	token, err := c.token(ctx, creds)
+	token, err := c.token(ctx, matched.credentials)
 	if err != nil {
 		return "", err
 	}
@@ -61,12 +64,8 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if latest["google-vision-trachuan"] != profiles["google-vision-trachuan"] || latest["claude-commercial-standard"] != matched {
+	if !matched.same(latest) {
 		return "", errors.New("OCR profile changed during preflight")
-	}
-	body, err := ocrrequest.VisionBody(image)
-	if err != nil {
-		return "", errors.New("cannot encode Vision request")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://vision.googleapis.com/v1/images:annotate", bytes.NewReader(body))
 	if err != nil {
@@ -74,14 +73,17 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	}
 	req.GetBody = nil
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("x-goog-user-project", profiles["google-vision-trachuan"].ProjectID)
+	req.Header.Set("x-goog-user-project", matched.google.ProjectID)
 	req.Header.Set("Content-Type", "application/json")
 	latest, err = c.checkLocal()
 	if err != nil {
 		return "", err
 	}
-	if latest["google-vision-trachuan"] != profiles["google-vision-trachuan"] || latest["claude-commercial-standard"] != matched {
+	if !matched.same(latest) {
 		return "", errors.New("OCR profile changed before send")
+	}
+	if checkErr := c.validTerms(); checkErr != nil {
+		return "", checkErr
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

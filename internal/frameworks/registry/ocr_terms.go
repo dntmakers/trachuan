@@ -29,6 +29,22 @@ type OCRTerms struct {
 	ReviewUntil    string         `yaml:"review_until"`
 }
 
+func providerHost(provider, host string) bool {
+	switch provider {
+	case "google-vision":
+		switch strings.ToLower(host) {
+		case "docs.cloud.google.com", "cloud.google.com", "vision.googleapis.com":
+			return true
+		}
+	case "claude":
+		switch strings.ToLower(host) {
+		case "www.anthropic.com", "anthropic.com", "platform.claude.com", "privacy.claude.com":
+			return true
+		}
+	}
+	return false
+}
+
 func ValidateOCRTerms(records map[string]OCRTerms) error {
 	for id, record := range records {
 		fingerprints := map[string]string{
@@ -57,7 +73,7 @@ func ValidateOCRTerms(records map[string]OCRTerms) error {
 		}
 		for _, raw := range record.TermsURLs {
 			u, err := url.Parse(raw)
-			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Port() != "" && u.Port() != "443") || !providerHost(record.Provider, u.Hostname()) {
 				return fmt.Errorf("invalid OCR terms URL %q", id)
 			}
 		}

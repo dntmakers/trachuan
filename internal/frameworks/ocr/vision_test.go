@@ -44,7 +44,7 @@ func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
 	checks := 0
 	c.now = func() time.Time {
 		checks++
-		if checks > 2 {
+		if checks > 3 {
 			return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
 		}
 		return time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)

@@ -27,7 +27,11 @@ func TestClaudeCount_GuardsPageSubmission(t *testing.T) {
 		return []byte(`{"type":"service_account","client_email":"a@example.test","project_id":"p"}`), nil
 	}, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":123}`)), Request: r}, nil
+		body := `{"input_tokens":123}`
+		if r.URL.Path == "/v1/messages" {
+			body = `{"content":[{"type":"text","text":"{\"coverage\":[{\"page\":1}],\"findings\":[]}"}]}`
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})}}
 	count, err := client.CountTokens(context.Background(), []Page{{Image: []byte("invented image"), Text: "invented text"}})
 	if err != nil || count != 123 || calls != 2 {
@@ -39,7 +43,7 @@ func TestClaudeCount_GuardsPageSubmission(t *testing.T) {
 	checks := 0
 	client.now = func() time.Time {
 		checks++
-		if checks > 2 {
+		if checks > 3 {
 			return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
 		}
 		return time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)

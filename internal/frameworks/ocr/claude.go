@@ -19,8 +19,21 @@ type Page struct {
 }
 
 func claudeBody(pages []Page, check bool) ([]byte, error) {
-	if len(pages) == 0 {
-		return nil, errors.New("no pages")
+	if err := validateCurrentRecipe(); err != nil {
+		return nil, err
+	}
+	if len(pages) == 0 || len(pages) > maxPages {
+		return nil, errors.New("invalid page count")
+	}
+	estimate := 0
+	for _, p := range pages {
+		if len(p.Image) == 0 || len(p.Image) > maxPageBytes || len(p.Text) > maxCheckerWireBytes {
+			return nil, errors.New("invalid OCR page")
+		}
+		estimate += base64.StdEncoding.EncodedLen(len(p.Image)) + len(p.Text)
+		if estimate > maxCheckerWireBytes {
+			return nil, errors.New("checker request exceeds limit")
+		}
 	}
 	content := []anthropic.ContentBlockParamUnion{}
 	for _, p := range pages {
@@ -39,7 +52,7 @@ func claudeBody(pages []Page, check bool) ([]byte, error) {
 		return nil, errors.New("cannot encode checker request")
 	}
 	var body map[string]any
-	if err := json.Unmarshal(encoded, &body); err != nil {
+	if decodeErr := json.Unmarshal(encoded, &body); decodeErr != nil {
 		return nil, errors.New("cannot encode checker request")
 	}
 	body["system"] = Instruction
@@ -47,7 +60,14 @@ func claudeBody(pages []Page, check bool) ([]byte, error) {
 	if !check {
 		delete(body, "max_tokens")
 	}
-	return json.Marshal(body)
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, errors.New("cannot encode checker request")
+	}
+	if err := checkWireSize("claude", len(data)); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 
 func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([]byte, error) {
@@ -63,8 +83,8 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil {
 		return nil, err
 	}
-	if matched != profiles["claude-commercial-standard"] {
-		return nil, errors.New("checker profile changed during preflight")
+	if !matched.same(profiles) {
+		return nil, errors.New("checker identity changed during preflight")
 	}
 	path := "/v1/messages/count_tokens"
 	if check {
@@ -82,8 +102,11 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil {
 		return nil, err
 	}
-	if matched != latest["claude-commercial-standard"] || profiles["google-vision-trachuan"] != latest["google-vision-trachuan"] {
-		return nil, errors.New("OCR profile changed before send")
+	if !matched.same(latest) {
+		return nil, errors.New("OCR identity changed before send")
+	}
+	if checkErr := c.validTerms(); checkErr != nil {
+		return nil, checkErr
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -93,12 +116,17 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if resp.StatusCode != http.StatusOK {
 		return nil, errors.New("checker request refused")
 	}
-	if matchErr := profiles["claude-commercial-standard"].MatchClaude(resp.Header); matchErr != nil {
+	if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
 		return nil, matchErr
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
 	if err != nil || len(data) > 16*1024*1024 {
 		return nil, errors.New("invalid Claude response")
+	}
+	if check {
+		if err := validateMessagePages(data); err != nil {
+			return nil, err
+		}
 	}
 	return data, nil
 }

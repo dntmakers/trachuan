@@ -3,6 +3,7 @@ package ocr
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -37,6 +38,12 @@ func TestProfileFile_Read(t *testing.T) {
 		t.Fatal(writeErr)
 	}
 	profiles, err := readProfiles(name)
+	if runtime.GOOS != "darwin" {
+		if err == nil {
+			t.Fatal("accepted profile without supported ACL checks")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
