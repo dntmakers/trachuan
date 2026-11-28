@@ -67,7 +67,7 @@ One line per item: date, area, finding, source.
 - 2026-11-19, release, the MacBook upload path needs cosign v3.1.4 (`cosign verify-blob` in the uploader) and `docs/runbooks/release-restore.md` does not say how to get it; the vn/20261118_2 upload used a checksum-verified download in a scratchpad.
 - 2026-11-19, corpus release, the JSON Lines validator does not tie a relation's tail to its file: `identity.jsonl` should refuse `change` and `changes.jsonl` should require it (Fable nit on #460).
 - 2026-11-18, corpus, `corpus start` could refuse a decision on a selection-0 source list, so that case fails at start rather than at `evidence`.
-- 2026-11-18, corpus, the provision ambiguity rule is duplicated in `evidence/summary_tree.go` and `knowledge/tree.go`; export one function.
+- 2026-11-18, corpus, the provision ambiguity rule is duplicated in `apps/corpus/internal/stage/releasechange/summary_tree.go` and `internal/knowledge/tree.go`; export one function.
 - 2026-11-18, corpus, `manifestDigest` in `evidence/sidecars.go` repeats the manifest parsing in `knowledge.go` (joins the existing one-`artifact`-function line).
 - 2026-11-18, corpus, no integration test covers `loadMembers` (`build.LoadInventory` plus the identity hash check).
 - 2026-11-18, corpus, `corpus findings show` refuses schema-1 findings from runs started before the sidecar recipe.
@@ -94,3 +94,4 @@ One line per item: date, area, finding, source.
 - 2026-11-26, web tests, the responsive sweep timed out once on `/vn/documents/vn:vbpl:1` at 1280 px in Vietnamese while the machine load was 42; it passed on rerun (#554).
 - 2026-11-27, corpus, the build writes `provisional-old-product` into the served retrieval recipe while calibration computes `old-product+development` (`apps/corpus/internal/evaluation/calibrate.go`, `docs/design/calibration.md`); the server must accept the new value in an image before builds write it (#556).
 - 2026-11-27, tests, `make test-proof` takes about 100 s against the 60 s target in `instructions/testing.md` (#556).
+- 2026-11-28, deploy, the host policy reader (`deploy/host/updater/deploy_verify.py`) accepts Python-only regular expressions, duplicate JSON keys and non-integer `version` values, and does not check type and non-empty for `issuer` and `workflow_path`; the Go reader in `internal/releaseverify` refuses all four (#609).
