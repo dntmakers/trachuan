@@ -122,8 +122,11 @@ func ancestorMode(owner, mode, current uint32) (bool, error) {
 
 func checkAncestor(fd int) (bool, error) {
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFDIR {
-		return false, errors.New("cannot inspect ancestor")
+	if err := unix.Fstat(fd, &st); err != nil {
+		return false, fmt.Errorf("inspect ancestor: %w", err)
+	}
+	if uint32(st.Mode)&unix.S_IFMT != unix.S_IFDIR {
+		return false, errors.New("invalid ancestor")
 	}
 	sticky, err := ancestorMode(st.Uid, uint32(st.Mode), uint32(os.Getuid()))
 	if err != nil {
@@ -137,15 +140,20 @@ func checkAncestor(fd int) (bool, error) {
 
 func checkWorktree(fd int) error {
 	var st unix.Stat_t
-	if err := unix.Fstatat(fd, ".git", &st, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+	if err := unix.Fstatat(fd, ".git", &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
 		return errors.New("managed state is inside worktree")
+	} else if !errors.Is(err, unix.ENOENT) {
+		return fmt.Errorf("inspect worktree: %w", err)
 	}
 	return nil
 }
 
 func checkOwned(fd int, kind uint32, mode uint32, acl bool) error {
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uint32(os.Getuid()) || uint32(st.Mode)&unix.S_IFMT != kind || uint32(st.Mode)&07777 != mode {
+	if err := unix.Fstat(fd, &st); err != nil {
+		return fmt.Errorf("inspect managed state: %w", err)
+	}
+	if st.Uid != uint32(os.Getuid()) || uint32(st.Mode)&unix.S_IFMT != kind || uint32(st.Mode)&07777 != mode {
 		return errors.New("unsafe managed state")
 	}
 	if acl {

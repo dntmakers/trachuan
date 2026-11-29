@@ -2,39 +2,78 @@ package releaseverify
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
+var ErrUnsafePath = errors.New("unsafe private path")
+var ErrPrivateIO = errors.New("private path I/O error")
+var ErrPrivateAncestorMissing = errors.New("private path ancestor missing")
+
+func privateIOError(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: %v", ErrPrivateIO, err)
+	}
+	return fmt.Errorf("%w: %w", ErrPrivateIO, err)
+}
+
+func privateValidationError(err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return privateIOError(err)
+	}
+	return fmt.Errorf("invalid private path: %w", ErrUnsafePath)
+}
+
 func OpenPrivateDirectory(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
-		return nil, errors.New("invalid private directory")
+		return nil, fmt.Errorf("invalid private directory: %w", ErrUnsafePath)
 	}
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, errors.New("cannot open private path")
+		return nil, privateIOError(err)
 	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	for i, part := range parts {
 		sticky, checkErr := checkAncestor(fd)
 		if checkErr == nil {
 			checkErr = checkWorktree(fd)
 		}
 		if checkErr != nil {
 			_ = unix.Close(fd)
-			return nil, checkErr
+			return nil, privateValidationError(checkErr)
 		}
 		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-		_ = unix.Close(fd)
 		if openErr != nil {
-			return nil, errors.New("cannot open private directory")
+			var st unix.Stat_t
+			statErr := unix.Fstatat(fd, part, &st, unix.AT_SYMLINK_NOFOLLOW)
+			_ = unix.Close(fd)
+			if errors.Is(openErr, unix.ENOENT) && i == len(parts)-1 {
+				return nil, fmt.Errorf("private directory absent: %w", fs.ErrNotExist)
+			}
+			if errors.Is(openErr, unix.ENOENT) {
+				return nil, fmt.Errorf("%w: %w", ErrPrivateIO, ErrPrivateAncestorMissing)
+			}
+			if statErr == nil && st.Mode&unix.S_IFMT != unix.S_IFDIR {
+				return nil, fmt.Errorf("invalid private directory: %w", ErrUnsafePath)
+			}
+			return nil, privateIOError(openErr)
 		}
+		_ = unix.Close(fd)
 		var st unix.Stat_t
-		if err = unix.Fstat(next, &st); err != nil || checkStickyChild(sticky, st.Uid, uint32(os.Getuid())) != nil {
+		if err = unix.Fstat(next, &st); err != nil {
 			_ = unix.Close(next)
-			return nil, errors.New("unsafe private directory")
+			return nil, privateIOError(err)
+		}
+		if checkStickyChild(sticky, st.Uid, uint32(os.Getuid())) != nil {
+			_ = unix.Close(next)
+			return nil, fmt.Errorf("unsafe private directory: %w", ErrUnsafePath)
 		}
 		fd = next
 	}
@@ -44,7 +83,7 @@ func OpenPrivateDirectory(path string) (*os.File, error) {
 	}
 	if err != nil {
 		_ = f.Close()
-		return nil, err
+		return nil, privateValidationError(err)
 	}
 	return f, nil
 }
@@ -53,5 +92,8 @@ func ValidatePrivateFile(file *os.File) error {
 	if file == nil {
 		return errors.New("invalid private file")
 	}
-	return checkOwned(int(file.Fd()), unix.S_IFREG, 0600, true)
+	if err := checkOwned(int(file.Fd()), unix.S_IFREG, 0600, true); err != nil {
+		return privateValidationError(err)
+	}
+	return nil
 }

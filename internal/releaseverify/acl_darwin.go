@@ -5,6 +5,7 @@ package releaseverify
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -16,7 +17,7 @@ func aclKinds(fd int) ([]uint32, error) {
 	//nolint:staticcheck // x/sys has no fgetattrlist wrapper.
 	_, _, errno := unix.Syscall6(unix.SYS_FGETATTRLIST, uintptr(fd), uintptr(unsafe.Pointer(&attr)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0, 0)
 	if errno != 0 {
-		return nil, errors.New("cannot inspect ACL")
+		return nil, fmt.Errorf("inspect ACL: %w", errno)
 	}
 	length := int(binary.LittleEndian.Uint32(buffer[:4]))
 	offset := int(int32(binary.LittleEndian.Uint32(buffer[4:8]))) + 4

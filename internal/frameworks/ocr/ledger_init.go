@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -79,7 +80,7 @@ func lockLedger(ctx context.Context, managed string, create bool, work string) (
 	}
 	dir, err := releaseverify.OpenPrivateDirectory(managed)
 	if err != nil {
-		return nil, errors.New("invalid OCR managed directory")
+		return nil, fmt.Errorf("open OCR managed directory: %w", err)
 	}
 	var f *os.File
 	if create {
@@ -99,7 +100,7 @@ func lockLedger(ctx context.Context, managed string, create bool, work string) (
 		fd, openErr := unix.Openat(int(dir.Fd()), "lock", unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if openErr != nil {
 			_ = dir.Close()
-			return nil, errors.New("cannot open OCR lock")
+			return nil, fmt.Errorf("open OCR lock: %w", openErr)
 		}
 		f = os.NewFile(uintptr(fd), "OCR lock")
 		if err = releaseverify.ValidatePrivateFile(f); err == nil {
