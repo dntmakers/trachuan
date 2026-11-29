@@ -40,3 +40,33 @@ func TestOCRCaps_ApprovedEdition(t *testing.T) {
 		}
 	}
 }
+
+func TestOCRCaps_CheckerAndLegacyShapes(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, replacement string
+		ok                bool
+	}{
+		{"legacy", "claude_usd: '4.64'", true},
+		{"checker", "checker_usd: '4.64'", true},
+		{"both", "checker_usd: '4.64'\n    claude_usd: '4.64'", false},
+		{"neither", "", false},
+		{"both with null", "checker_usd: null\n    claude_usd: '4.64'", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.Replace(string(data), "claude_usd: '4.64'", tc.replacement, 1)
+			reg, err := Parse(strings.NewReader(input))
+			if (err == nil) != tc.ok {
+				t.Fatalf("Parse error %v", err)
+			}
+			if err == nil {
+				if amount, err := reg.OCRCaps[0].ClaudeMicroUSD(); err != nil || amount != 4640000 {
+					t.Fatalf("amount=%d err=%v", amount, err)
+				}
+			}
+		})
+	}
+}

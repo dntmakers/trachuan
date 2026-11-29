@@ -32,6 +32,38 @@ ocr_provider_terms:
     read_on: '2026-11-28'
     approved_on: '2026-11-28'
     review_until: '2027-02-28'
+  openai-api-standard-2026-11-29:
+    provider: openai
+    operations:
+      - {origin: 'https://api.openai.com', method: POST, path: /v1/responses}
+      - {origin: 'https://api.openai.com', method: POST, path: /v1/responses/input_tokens}
+      - {origin: 'https://api.openai.com', method: GET, path: /v1/models/gpt-6-astra}
+    account_profile: openai-frameworks-standard
+    payload: >-
+      Inline verified page JPEGs, paired Vision text, fixed instruction and closed
+      findings schema for check and count. Identity lookup has an empty body.
+    training_use: none
+    retention: >-
+      Foreground Responses with store=false omit ordinary stored response state.
+      Default abuse monitoring may retain inputs, outputs and derived metadata for
+      up to 30 days. Responses is eligible for Zero Data Retention with prior
+      OpenAI approval and account configuration. This profile uses standard
+      retention. Separate input_tokens retention and eligibility are unspecified.
+    exceptions: >-
+      Law or protection against harm can extend abuse log retention. Images
+      flagged for potential CSAM can be kept for manual review, even with Zero
+      Data Retention. Prompt caching can retain encrypted tensors for up to 24
+      hours. Public terms give no deletion deadline for flagged images.
+    terms_urls:
+      - https://developers.openai.com/api/docs/guides/your-data
+      - https://developers.openai.com/api/docs/guides/prompt-caching
+      - https://developers.openai.com/api/reference/resources/responses/methods/create
+      - https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count
+      - https://developers.openai.com/api/reference/resources/models/methods/retrieve
+      - https://developers.openai.com/api/reference/overview
+    read_on: '2026-11-29'
+    approved_on: '2026-11-29'
+    review_until: '2027-02-28'
 ocr_caps:
   - code: tcvn14423
     version: '2025'

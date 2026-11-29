@@ -2,6 +2,7 @@ package registry
 
 import (
 	"encoding/binary"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -67,5 +68,47 @@ func TestParse_RejectsUTF16Tag(t *testing.T) {
 	}
 	if _, err := Parse(strings.NewReader(string(data))); err == nil {
 		t.Fatal("UTF-16 tagged registry accepted")
+	}
+}
+
+func TestParse_OCRCheckerList(t *testing.T) {
+	base := strings.NewReplacer("alpha.txt", "alpha.pdf", "role: text", "role: guide", "format: txt", "format: pdf").Replace(validRegistry())
+	prefix := "    ocr:\n      schema_version: 2\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n      checkers:\n"
+	claude := "        - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n          checker_terms: claude-commercial-2026-11-28\n"
+	openai := "        - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n          checker_terms: openai-api-standard-2026-11-29\n"
+	for _, tc := range []struct {
+		name, pairs string
+		ok          bool
+		want        []OCRChecker
+	}{
+		{"ordered", claude + openai, true, []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}, {"gpt-6-astra/high/framework-ocr-check-2", "openai-api-standard-2026-11-29"}}},
+		{"reverse", openai + claude, true, []OCRChecker{{"gpt-6-astra/high/framework-ocr-check-2", "openai-api-standard-2026-11-29"}, {"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}}},
+		{"single", claude, true, []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}}},
+		{"duplicate provider", claude + claude, false, nil}, {"three", claude + openai + claude, false, nil}, {"unknown recipe", strings.Replace(claude, "framework-ocr-check-1", "unknown", 1), false, nil}, {"unknown terms", strings.Replace(claude, "claude-commercial-2026-11-28", "unknown", 1), false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, err := Parse(strings.NewReader(base + prefix + tc.pairs))
+			if (err == nil) != tc.ok {
+				t.Fatalf("error=%v", err)
+			}
+			if err == nil && !reflect.DeepEqual(reg.Frameworks[0].OCR.Checkers, tc.want) {
+				t.Fatal("checker order changed")
+			}
+		})
+	}
+}
+
+func TestParse_OCRLegacyRevalidation(t *testing.T) {
+	base := strings.NewReplacer("alpha.txt", "alpha.pdf", "role: text", "role: guide", "format: txt", "format: pdf").Replace(validRegistry())
+	mapping := "    ocr:\n      schema_version: 1\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: google-vision-2026-11-28\n      checker_terms: claude-commercial-2026-11-28\n"
+	reg, err := Parse(strings.NewReader(base + mapping))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.Frameworks[0].OCR.Checkers) != 1 || reg.Frameworks[0].OCR.Checkers[0].CheckerTerms != "claude-commercial-2026-11-28" {
+		t.Fatal("missing legacy checker")
+	}
+	if err := reg.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

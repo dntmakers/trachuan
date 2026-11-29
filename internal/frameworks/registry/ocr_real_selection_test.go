@@ -2,6 +2,7 @@ package registry
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -22,11 +23,11 @@ func TestOCRSelection_ApprovedTCVN2025(t *testing.T) {
 		if framework.Parser != "" || framework.OCR == nil {
 			t.Fatalf("expected OCR preparation without parser: parser=%q OCR=%+v", framework.Parser, framework.OCR)
 		}
-		want := OCR{1, "tcvn/tcvn-14423-2025.pdf", "vision-ocr/builtin-latest/framework-ocr-vision-1", "claude-opus-5-5/high/framework-ocr-check-1", "google-vision-2026-11-28", "claude-commercial-2026-11-28"}
-		if *framework.OCR != want {
+		want := OCR{SchemaVersion: 1, Source: "tcvn/tcvn-14423-2025.pdf", VisionRecipe: "vision-ocr/builtin-latest/framework-ocr-vision-1", VisionTerms: "google-vision-2026-11-28", CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "claude-commercial-2026-11-28", Checkers: []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}}}
+		if !reflect.DeepEqual(*framework.OCR, want) {
 			t.Fatalf("OCR=%+v, want %+v", *framework.OCR, want)
 		}
-		for id, provider := range map[string]string{framework.OCR.VisionTerms: "google-vision", framework.OCR.CheckerTerms: "claude"} {
+		for id, provider := range map[string]string{framework.OCR.VisionTerms: "google-vision", framework.OCR.Checkers[0].CheckerTerms: "claude"} {
 			if term, ok := reg.OCRProviderTerms[id]; !ok || term.Provider != provider {
 				t.Errorf("terms %q: got %+v, want provider %q", id, term, provider)
 			}

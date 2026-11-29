@@ -89,3 +89,16 @@ func TestVerifyOverrunRecords_ReaderBinding(t *testing.T) {
 		t.Fatal("accepted approval for another PDF")
 	}
 }
+
+func TestCapBytes_CheckerAndLegacy(t *testing.T) {
+	legacy := registry.OCRCap{Code: "code", Version: "1", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	got, err := capBytes(legacy)
+	if err != nil || string(got) != `{"code":"code","version":"1","source_sha256":"`+strings.Repeat("a", 64)+`","approved_on":"2026-11-28","vision_requests":1,"claude_usd":"4.64"}` {
+		t.Fatalf("legacy=%s err=%v", got, err)
+	}
+	legacy.ClaudeUSD, legacy.CheckerUSD = "", "4.64"
+	got, err = capBytes(legacy)
+	if err != nil || !strings.HasSuffix(string(got), `,"checker_usd":"4.64"}`) {
+		t.Fatalf("checker=%s err=%v", got, err)
+	}
+}

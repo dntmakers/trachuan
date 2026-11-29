@@ -36,6 +36,11 @@ func providerHost(provider, host string) bool {
 		case "docs.cloud.google.com", "cloud.google.com", "vision.googleapis.com":
 			return true
 		}
+	case "openai":
+		switch strings.ToLower(host) {
+		case "openai.com", "www.openai.com", "platform.openai.com", "developers.openai.com", "api.openai.com":
+			return true
+		}
 	case "claude":
 		switch strings.ToLower(host) {
 		case "www.anthropic.com", "anthropic.com", "platform.claude.com", "privacy.claude.com":
@@ -48,8 +53,9 @@ func providerHost(provider, host string) bool {
 func ValidateOCRTerms(records map[string]OCRTerms) error {
 	for id, record := range records {
 		fingerprints := map[string]string{
-			"google-vision-2026-11-28":     "f3ce7ab0eec6d297e550e85412f24888247c16872fc5ca637a4a3290e6f32ef7",
-			"claude-commercial-2026-11-28": "4a696e696212194253cdff0065c927384b5f04a02736b8839c9310ad79cc1608",
+			"google-vision-2026-11-28":       "f3ce7ab0eec6d297e550e85412f24888247c16872fc5ca637a4a3290e6f32ef7",
+			"claude-commercial-2026-11-28":   "4a696e696212194253cdff0065c927384b5f04a02736b8839c9310ad79cc1608",
+			"openai-api-standard-2026-11-29": "2f2a84a3bb44763e2da16331a8495dc7d08ad38728c3d6d8ebffb8238e4a26c6",
 		}
 		if expected, ok := fingerprints[id]; ok {
 			data, err := json.Marshal(record)
@@ -84,6 +90,11 @@ func ValidateOCRTerms(records map[string]OCRTerms) error {
 				return fmt.Errorf("unknown OCR account profile")
 			}
 			expected = []OCROperation{{"https://vision.googleapis.com", "POST", "/v1/images:annotate"}}
+		case "openai":
+			if record.AccountProfile != "openai-frameworks-standard" {
+				return fmt.Errorf("unknown OCR account profile")
+			}
+			expected = []OCROperation{{"https://api.openai.com", "POST", "/v1/responses"}, {"https://api.openai.com", "POST", "/v1/responses/input_tokens"}, {"https://api.openai.com", "GET", "/v1/models/gpt-6-astra"}}
 		case "claude":
 			if record.AccountProfile != "claude-commercial-standard" {
 				return fmt.Errorf("unknown OCR account profile")

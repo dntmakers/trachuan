@@ -7,13 +7,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type OCR struct {
-	SchemaVersion int    `yaml:"schema_version"`
-	Source        string `yaml:"source"`
-	VisionRecipe  string `yaml:"vision_recipe"`
+type OCRChecker struct {
 	CheckerRecipe string `yaml:"checker_recipe"`
-	VisionTerms   string `yaml:"vision_terms"`
 	CheckerTerms  string `yaml:"checker_terms"`
+}
+
+type OCR struct {
+	SchemaVersion int          `yaml:"schema_version"`
+	Source        string       `yaml:"source"`
+	VisionRecipe  string       `yaml:"vision_recipe"`
+	CheckerRecipe string       `yaml:"checker_recipe"`
+	VisionTerms   string       `yaml:"vision_terms"`
+	CheckerTerms  string       `yaml:"checker_terms"`
+	Checkers      []OCRChecker `yaml:"checkers"`
 }
 
 func validateOCRNodes(root *yaml.Node) error {
@@ -37,8 +43,31 @@ func validateOCRNodes(root *yaml.Node) error {
 				if mapping.Kind != yaml.MappingNode {
 					return fmt.Errorf("ocr must be a mapping")
 				}
+				keys := map[string]bool{}
+				for k := 0; k+1 < len(mapping.Content); k += 2 {
+					keys[mapping.Content[k].Value] = true
+				}
+				if keys["checkers"] && (keys["checker_recipe"] || keys["checker_terms"]) {
+					return fmt.Errorf("mixed OCR checker shapes")
+				}
 				for k := 0; k+1 < len(mapping.Content); k += 2 {
 					key, value := mapping.Content[k], mapping.Content[k+1]
+					if key.Value == "checkers" {
+						if value.Kind != yaml.SequenceNode {
+							return fmt.Errorf("invalid OCR checkers")
+						}
+						for _, item := range value.Content {
+							if item.Kind != yaml.MappingNode || len(item.Content) != 4 {
+								return fmt.Errorf("invalid OCR checker")
+							}
+							for n := 0; n < len(item.Content); n += 2 {
+								if item.Content[n].Tag != "!!str" || item.Content[n+1].Kind != yaml.ScalarNode || item.Content[n+1].Tag != "!!str" {
+									return fmt.Errorf("invalid OCR checker field")
+								}
+							}
+						}
+						continue
+					}
 					tag := "!!str"
 					if key.Value == "schema_version" {
 						tag = "!!int"
@@ -65,7 +94,36 @@ func (f Framework) validateOCR(table parse.Table) error {
 		return nil
 	}
 	o := f.OCR
-	if o.SchemaVersion != 1 || o.VisionRecipe != "vision-ocr/builtin-latest/framework-ocr-vision-1" || o.CheckerRecipe != "claude-opus-5-5/high/framework-ocr-check-1" || !codePattern.MatchString(o.VisionTerms) || !codePattern.MatchString(o.CheckerTerms) {
+	if o.VisionRecipe != "vision-ocr/builtin-latest/framework-ocr-vision-1" || !codePattern.MatchString(o.VisionTerms) {
+		return fmt.Errorf("invalid OCR configuration")
+	}
+	switch o.SchemaVersion {
+	case 1:
+		if o.CheckerRecipe != "claude-opus-5-5/high/framework-ocr-check-1" || !codePattern.MatchString(o.CheckerTerms) || (len(o.Checkers) != 0 && (len(o.Checkers) != 1 || o.Checkers[0] != (OCRChecker{o.CheckerRecipe, o.CheckerTerms}))) {
+			return fmt.Errorf("invalid OCR configuration")
+		}
+		o.Checkers = []OCRChecker{{o.CheckerRecipe, o.CheckerTerms}}
+	case 2:
+		if o.CheckerRecipe != "" || o.CheckerTerms != "" || len(o.Checkers) < 1 || len(o.Checkers) > 2 {
+			return fmt.Errorf("invalid OCR configuration")
+		}
+		seen := map[string]bool{}
+		for _, checker := range o.Checkers {
+			provider := ""
+			switch {
+			case checker.CheckerRecipe == "claude-opus-5-5/high/framework-ocr-check-1" && checker.CheckerTerms == "claude-commercial-2026-11-28":
+				provider = "claude"
+			case checker.CheckerRecipe == "gpt-6-astra/high/framework-ocr-check-2" && checker.CheckerTerms == "openai-api-standard-2026-11-29":
+				provider = "openai"
+			default:
+				return fmt.Errorf("invalid OCR checker")
+			}
+			if seen[provider] {
+				return fmt.Errorf("duplicate OCR checker provider")
+			}
+			seen[provider] = true
+		}
+	default:
 		return fmt.Errorf("invalid OCR configuration")
 	}
 	if f.Parser != "" && (!known || !entry.OCRPages || f.ParseSource != o.Source) {
