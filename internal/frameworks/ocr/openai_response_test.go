@@ -39,18 +39,19 @@ func TestOpenAIResponse(t *testing.T) {
 		t.Fatalf("unpriced usage=%+v err=%v", unpriced, err)
 	}
 	for name, bad := range map[string]string{
-		"wrong model":     strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"wrong"`, 1),
-		"refusal":         strings.Replace(response, `"type":"output_text"`, `"type":"refusal"`, 1),
-		"extra message":   strings.Replace(response, message, message+`,`+message, 1),
-		"extra output":    strings.Replace(response, `{"type":"reasoning"}`, `{"type":"tool_call"}`, 1),
-		"incomplete":      strings.Replace(response, `"status":"completed"`, `"status":"incomplete"`, 1),
-		"duplicate":       strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"gpt-6-astra","model":"gpt-6-astra"`, 1),
-		"bad findings":    strings.Replace(response, `\"readable\":true`, `\"readable\":false`, 1),
-		"bad total":       strings.Replace(response, `"total_tokens":15`, `"total_tokens":16`, 1),
-		"cache overlap":   strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":9,"cache_write_tokens_details":{"ttl_30m_tokens":9,"ttl_12h_tokens":0}`, 1),
-		"bad split":       strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":2,"ttl_12h_tokens":0}`, 1),
-		"unproven writes": strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3`, 1),
-		"12h write":       strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":3}`, 1),
+		"wrong model":              strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"wrong"`, 1),
+		"refusal":                  strings.Replace(response, `"type":"output_text"`, `"type":"refusal"`, 1),
+		"extra message":            strings.Replace(response, message, message+`,`+message, 1),
+		"extra output":             strings.Replace(response, `{"type":"reasoning"}`, `{"type":"tool_call"}`, 1),
+		"incomplete":               strings.Replace(response, `"status":"completed"`, `"status":"incomplete"`, 1),
+		"duplicate":                strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"gpt-6-astra","model":"gpt-6-astra"`, 1),
+		"bad findings":             strings.Replace(response, `\"readable\":true`, `\"readable\":false`, 1),
+		"bad total":                strings.Replace(response, `"total_tokens":15`, `"total_tokens":16`, 1),
+		"reasoning exceeds output": strings.Replace(response, `"reasoning_tokens":3`, `"reasoning_tokens":6`, 1),
+		"cache overlap":            strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":9,"cache_write_tokens_details":{"ttl_30m_tokens":9,"ttl_12h_tokens":0}`, 1),
+		"bad split":                strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":2,"ttl_12h_tokens":0}`, 1),
+		"unproven writes":          strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3`, 1),
+		"12h write":                strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":3}`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, u, err := parseOpenAIResponse([]byte(bad), pages)
