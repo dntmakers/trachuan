@@ -438,24 +438,42 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	cap.ClaudeUSD = "21.00"
 	l.registry = testCapRegistry(cap)
 	identity := pageIdentity{CheckKey: strings.Repeat("3", 64), InputDigest: strings.Repeat("4", 64)}
-	if _, err := testBegin(l, "claude", cap, "checker", digest, now, 21_000_000, identity); err == nil || !strings.Contains(err.Error(), "missing current overrun approval") {
-		t.Fatalf("stale approval: %v", err)
+	if _, beginErr := testBegin(l, "claude", cap, "checker", digest, now, 21_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("stale approval: %v", beginErr)
 	}
 	stale := cap
 	stale.ClaudeUSD = "20.00"
 	staleCtx := withCheckerScope(context.Background(), l, stale, "", identity.CheckKey, identity.InputDigest)
-	if err := testRecordPreflight(staleCtx, "checker", digest, now); err != nil {
-		t.Fatal(err)
+	if prepErr := testRecordPreflight(staleCtx, "checker", digest, now); prepErr != nil {
+		t.Fatal(prepErr)
 	}
 	identity.PreflightID = staleCtx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID
-	if _, err := l.begin("claude", stale, "checker", digest, now, 20_000_000, identity); err == nil || !strings.Contains(err.Error(), "missing current overrun approval") {
-		t.Fatalf("stale caller cap: %v", err)
+	if _, beginErr := l.begin("claude", stale, "checker", digest, now, 20_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("stale caller cap: %v", beginErr)
 	}
 	lower := cap
 	lower.ClaudeUSD = "19.00"
 	l.registry = testCapRegistry(lower)
-	if _, err := testBegin(l, "claude", lower, "checker", digest, now, 19_000_000, identity); err == nil || !strings.Contains(err.Error(), "missing current overrun approval") {
-		t.Fatalf("lower cap approval: %v", err)
+	if _, beginErr := testBegin(l, "claude", lower, "checker", digest, now, 19_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("lower cap approval: %v", beginErr)
+	}
+	l.registry = testCapRegistry(stale)
+	lowerCtx := withCheckerScope(context.Background(), l, lower, "", identity.CheckKey, identity.InputDigest)
+	if prepErr := testRecordPreflight(lowerCtx, "checker", digest, now); prepErr != nil {
+		t.Fatal(prepErr)
+	}
+	identity.PreflightID = lowerCtx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID
+	lowerID, err := l.begin("claude", lower, "checker", digest, now, 19_000_000, identity)
+	if err != nil {
+		t.Fatalf("lower caller cap: %v", err)
+	}
+	attempts, err = replayLedger(l.records)
+	if err != nil || attempts[lowerID].record.OverrunApproval != hashLine(approvalData) {
+		t.Fatalf("lower caller cap approval binding: %v", err)
+	}
+	bound, _, err := readOverrunApproval(work, attempts[lowerID].record.OverrunApproval)
+	if err != nil || bound.Cap != hashLine(capData) {
+		t.Fatalf("lower caller cap registry digest: %v", err)
 	}
 	if opErr := l.Close(); opErr != nil {
 		t.Fatal(opErr)
