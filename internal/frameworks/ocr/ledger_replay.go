@@ -32,6 +32,7 @@ type pageIdentity struct {
 	InputDigest  string
 	PreflightID  string
 	MaxVision    int
+	Reserved     int64
 	RetryAllowed bool
 }
 
@@ -179,7 +180,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			}
 			if record.Parent != "" {
 				send, ok := sends.sendRecords[record.Parent]
-				if !ok || send.Operation == "oauth" || sends.closed[record.Parent] || send.Parent != record.ID || sends.preflightOK[record.Parent] || (record.RunID != send.RunID && sends.approved[record.Parent]) {
+				if !ok || send.Operation == "oauth" || bodylessPreflight(send) || sends.closed[record.Parent] || send.Parent != record.ID || sends.preflightOK[record.Parent] || (record.RunID != send.RunID && sends.approved[record.Parent]) {
 					return nil, errors.New("invalid unsent OCR send")
 				}
 				started, parseErr := utcTime(send.At)

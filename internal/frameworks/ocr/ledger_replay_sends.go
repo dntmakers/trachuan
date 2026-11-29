@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+const openAITermsID = "openai-api-standard-2026-11-29"
+
+func bodylessPreflight(record ledgerRecord) bool {
+	return record.Operation == "preflight" && record.TermsID == openAITermsID
+}
+
 type sendReplay struct {
 	sendIDs     map[string]bool
 	sendRecords map[string]ledgerRecord
@@ -109,7 +115,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 		sendRecords[record.ID] = record
 	case "body_approved":
 		send, ok := sendRecords[record.Parent]
-		if !ok || send.Operation == "oauth" || s.closed[record.Parent] || approved[record.Parent] || send.RunID != record.RunID || send.TermsDigest != record.TermsDigest {
+		if !ok || send.Operation == "oauth" || bodylessPreflight(send) || s.closed[record.Parent] || approved[record.Parent] || send.RunID != record.RunID || send.TermsDigest != record.TermsDigest {
 			return errors.New("invalid OCR body approval")
 		}
 		at, err := utcTime(record.At)
@@ -127,7 +133,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 		s.approvalAt[record.Parent] = at
 	case "preflight_ok":
 		preflight, ok := preflights[record.Parent]
-		if !ok || !approved[record.Parent] || s.closed[record.Parent] || s.preflightOK[record.Parent] || preflight.RunID != record.RunID {
+		if !ok || (!bodylessPreflight(preflight) && !approved[record.Parent]) || s.closed[record.Parent] || s.preflightOK[record.Parent] || preflight.RunID != record.RunID {
 			return errors.New("invalid preflight success")
 		}
 		at, err := utcTime(record.At)

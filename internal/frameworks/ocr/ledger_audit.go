@@ -236,6 +236,10 @@ func (c *Client) auditSend(ctx context.Context, operation string) error {
 		return nil
 	}
 	termsID := claudeTermsID
+	if operation == "openai_preflight" {
+		termsID = openAITermsID
+		operation = "preflight"
+	}
 	if operation == "vision" {
 		termsID = googleTermsID
 	}

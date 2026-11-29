@@ -128,3 +128,54 @@ func TestOpenAIBodylessGate(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAIPreflight_AuditedBodyless(t *testing.T) {
+	managed, work, _, cap, c, _, now := prepareVisionFixture(t)
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	c.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	c.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": []string{"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
+	})}
+	ctx := withCheckerScope(context.Background(), l, cap, "", strings.Repeat("b", 64), strings.Repeat("c", 64))
+	if err = c.openaiPreflight(ctx, "synthetic"); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.records) != 3 || l.records[1].Kind != "send" || l.records[1].Operation != "preflight" || l.records[1].TermsID != openAITermsID || l.records[2].Kind != "preflight_ok" || l.records[2].Parent != l.records[1].ID {
+		t.Fatalf("unexpected preflight records: %+v", l.records)
+	}
+}
+
+func TestOpenAIPreflight_IdentityMismatchCannotAuthorize(t *testing.T) {
+	managed, work, _, cap, c, _, now := prepareVisionFixture(t)
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	c.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": []string{"wrong"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
+	})}
+	ctx := withCheckerScope(context.Background(), l, cap, "", strings.Repeat("b", 64), strings.Repeat("c", 64))
+	if err = c.openaiPreflight(ctx, "synthetic"); err == nil || len(l.records) != 2 {
+		t.Fatalf("identity mismatch: err=%v records=%d", err, len(l.records))
+	}
+	if err = l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l, err = openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	if len(l.records) != 2 {
+		t.Fatalf("unexpected recovery records: %+v", l.records)
+	}
+}

@@ -148,3 +148,14 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 		t.Fatalf("expected read limit error, got %v", err)
 	}
 }
+
+func TestOpenAIActivation_LedgerAcceptsActivationDirectory(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	if _, err := writeOpenAIActivation(l.work, activationFixture(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := inspectOCRRoot(l.work); err != nil {
+		t.Fatalf("activation prevents ledger use: %v", err)
+	}
+}

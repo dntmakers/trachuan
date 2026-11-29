@@ -164,7 +164,7 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 			}
 		}
 		for _, record := range l.records {
-			if record.Kind != "send" || record.Operation == "oauth" || approved[record.ID] || closed[record.ID] {
+			if record.Kind != "send" || record.Operation == "oauth" || bodylessPreflight(record) || approved[record.ID] || closed[record.ID] {
 				continue
 			}
 			if record.Parent != "" {
