@@ -29,13 +29,13 @@ type Client struct {
 	capRegistry  *registry.Registry
 }
 type identitySnapshot struct {
-	google, claude    Profile
-	credentials       []byte
-	credentialsDigest [32]byte
+	google, claude, openai Profile
+	credentials            []byte
+	credentialsDigest      [32]byte
 }
 
 func (s identitySnapshot) same(other identitySnapshot) bool {
-	return s.google == other.google && s.claude == other.claude && s.credentialsDigest == other.credentialsDigest
+	return s.google == other.google && s.claude == other.claude && s.openai == other.openai && s.credentialsDigest == other.credentialsDigest
 }
 
 func NewClient(reg *registry.Registry) (*Client, error) {
@@ -74,6 +74,7 @@ func (c *Client) checkLocal() (identitySnapshot, error) {
 	}
 	googleProfile := profiles["google-vision-trachuan"]
 	claudeProfile := profiles["claude-commercial-standard"]
+	openaiProfile := profiles["openai-frameworks-standard"]
 	creds, err := c.credentials()
 	if err != nil {
 		return identitySnapshot{}, errors.New("cannot read Google credentials")
@@ -82,10 +83,10 @@ func (c *Client) checkLocal() (identitySnapshot, error) {
 	if err != nil {
 		return identitySnapshot{}, err
 	}
-	if googleProfile != latestProfiles["google-vision-trachuan"] || claudeProfile != latestProfiles["claude-commercial-standard"] {
+	if googleProfile != latestProfiles["google-vision-trachuan"] || claudeProfile != latestProfiles["claude-commercial-standard"] || openaiProfile != latestProfiles["openai-frameworks-standard"] {
 		return identitySnapshot{}, errors.New("OCR profiles changed during credential read")
 	}
-	snapshot := identitySnapshot{google: googleProfile, claude: claudeProfile, credentials: bytes.Clone(creds), credentialsDigest: sha256.Sum256(creds)}
+	snapshot := identitySnapshot{google: googleProfile, claude: claudeProfile, openai: openaiProfile, credentials: bytes.Clone(creds), credentialsDigest: sha256.Sum256(creds)}
 	if err := snapshot.google.MatchGoogle(snapshot.credentials); err != nil {
 		return identitySnapshot{}, err
 	}
