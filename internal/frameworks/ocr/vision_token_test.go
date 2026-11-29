@@ -148,6 +148,16 @@ func TestGoogleToken_AuditsBeforeNetwork(t *testing.T) {
 	if token, tokenErr := googleTokenWithClient(ctx, creds, client()); tokenErr != nil || token != "synthetic" {
 		t.Fatalf("PKCS#8 token=%q error=%v", token, tokenErr)
 	}
+	reused := client()
+	before = len(l.records)
+	for i := 0; i < 2; i++ {
+		if _, tokenErr := googleTokenWithClient(ctx, creds, reused); tokenErr != nil {
+			t.Fatal(tokenErr)
+		}
+		if len(l.records) != before+i+1 {
+			t.Errorf("exchange %d wrote %d records", i+1, len(l.records)-before)
+		}
+	}
 }
 
 func TestGoogleToken_ExpiryUsesExpiresIn(t *testing.T) {
@@ -155,5 +165,33 @@ func TestGoogleToken_ExpiryUsesExpiresIn(t *testing.T) {
 	token, err := parseGoogleToken([]byte(`{"access_token":"synthetic","token_type":"bearer","expires_in":60,"id_token":"eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.signature"}`), now)
 	if err != nil || token.value != "synthetic" || !token.expiry.Equal(now.Add(time.Minute)) {
 		t.Fatalf("token=%+v error=%v", token, err)
+	}
+}
+
+func TestGoogleToken_BearerSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"abcXYZ019-._~+/==", true},
+		{"a", true},
+		{strings.Repeat("a", 8192), true},
+		{"", false},
+		{"   ", false},
+		{"a b", false},
+		{"a,b", false},
+		{"a=b", false},
+		{"=", false},
+		{"a\nb", false},
+		{strings.Repeat("a", 8193), false},
+	} {
+		body, err := json.Marshal(map[string]any{"access_token": tc.value, "token_type": "Bearer", "expires_in": 3600})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = parseGoogleToken(body, time.Now())
+		if (err == nil) != tc.valid {
+			t.Errorf("token length %d valid=%v error=%v", len(tc.value), tc.valid, err)
+		}
 	}
 }

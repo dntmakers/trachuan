@@ -93,8 +93,9 @@ func googleTokenWithClient(ctx context.Context, creds []byte, client *http.Clien
 		return "", errors.New("vision authentication failed")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	client.Transport = oauthAuditTransport{base: client.Transport, clock: time.Now}
-	resp, err := client.Do(req)
+	auditedClient := *client
+	auditedClient.Transport = oauthAuditTransport{base: client.Transport, clock: time.Now}
+	resp, err := auditedClient.Do(req)
 	if err != nil {
 		return "", errors.New("vision authentication failed")
 	}
@@ -124,7 +125,7 @@ func parseGoogleToken(body []byte, now time.Time) (googleAccessToken, error) {
 		return googleAccessToken{}, invalid
 	}
 	value, err := access.text()
-	if err != nil || value == "" {
+	if err != nil || !validBearerToken(value) {
 		return googleAccessToken{}, invalid
 	}
 	kind, err := tree.field("token_type")
@@ -144,4 +145,30 @@ func parseGoogleToken(body []byte, now time.Time) (googleAccessToken, error) {
 		return googleAccessToken{}, invalid
 	}
 	return googleAccessToken{value: value, expiry: now.Add(time.Duration(seconds) * time.Second)}, nil
+}
+
+func validBearerToken(token string) bool {
+	if len(token) == 0 || len(token) > 8192 {
+		return false
+	}
+	padding := false
+	for i := 0; i < len(token); i++ {
+		ch := token[i]
+		if ch == '=' {
+			if i == 0 {
+				return false
+			}
+			padding = true
+			continue
+		}
+		if padding {
+			return false
+		}
+		switch {
+		case ch >= 'a' && ch <= 'z', ch >= 'A' && ch <= 'Z', ch >= '0' && ch <= '9', strings.ContainsRune("-._~+/", rune(ch)):
+		default:
+			return false
+		}
+	}
+	return true
 }
