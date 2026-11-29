@@ -28,6 +28,15 @@ func (sequence *ledgerSequence) applyRecovery(plan *recoveryPlan) error {
 			return err
 		}
 	}
+	if plan.review != nil {
+		path := filepath.Join(l.work, "ocr", "review")
+		if err := checkReviewDirectory(path); err != nil {
+			return err
+		}
+		if err := verifyDirectoryIdentity(path, plan.review); err != nil {
+			return err
+		}
+	}
 	for _, name := range plan.managedTemps {
 		if err := sequence.removePageTemporary(l.lock.dir, name); err != nil {
 			return err
@@ -40,6 +49,11 @@ func (sequence *ledgerSequence) applyRecovery(plan *recoveryPlan) error {
 	}
 	for _, name := range plan.pageTemps {
 		if err := sequence.removePageTemporary(plan.pages, name); err != nil {
+			return err
+		}
+	}
+	for _, name := range plan.reviewTemps {
+		if err := sequence.removePageTemporary(plan.review, name); err != nil {
 			return err
 		}
 	}

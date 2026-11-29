@@ -123,6 +123,10 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 			t.Fatalf("review mode %s: %v", path, statErr)
 		}
 	}
+	stamp := time.Unix(1000000000, 0)
+	if err = os.Chtimes(queuePath, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.Stat(queuePath)
 	if err != nil {
 		t.Fatal(err)
@@ -131,8 +135,12 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(queuePath)
-	if err != nil || !os.SameFile(before, after) {
+	if err != nil || !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime()) {
 		t.Fatalf("queue rewritten: %v", err)
+	}
+	reused, err := os.ReadFile(queuePath)
+	if err != nil || string(reused) != string(queue) {
+		t.Fatalf("queue contents changed: %v", err)
 	}
 	if err = os.WriteFile(queuePath, []byte("different"), 0600); err != nil {
 		t.Fatal(err)
