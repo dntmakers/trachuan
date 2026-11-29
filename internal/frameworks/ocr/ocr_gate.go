@@ -22,7 +22,7 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 			return nil, fmt.Errorf("parse OCR waivers: %w", err)
 		}
 	}
-	sealed := sealedFileReader{root: root, bound: bound}
+	sealed := selectionReader(root, reg, bound)
 	checks, err := VerifyReplay(root, reg, bound)
 	if err != nil {
 		return nil, err

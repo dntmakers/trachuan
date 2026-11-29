@@ -15,7 +15,7 @@ type EditionKey = build.OCREditionKey
 type BoundCheck = boundCheck
 
 func VerifyReplay(root string, reg *registry.Registry, bound map[string]string) (map[EditionKey]*BoundCheck, error) {
-	checks, err := verifyReplay(root, reg, sealedFileReader{root: root, bound: bound})
+	checks, err := verifyReplay(root, reg, selectionReader(root, reg, bound))
 	if err != nil {
 		return nil, fmt.Errorf("OCR snapshot integrity: %w", err)
 	}

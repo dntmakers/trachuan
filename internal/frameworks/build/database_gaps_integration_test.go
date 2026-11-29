@@ -4,7 +4,9 @@ package build
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -83,7 +85,27 @@ func TestBlockedOCRGapReachesEvaluationReport(t *testing.T) {
 	require.NoError(t, parseStepWith(ctx, "", parseDir, nil, parse.Table{"invented": entry}, frozen))
 	gaps := readRows[Gap](t, filepath.Join(parseDir, "gaps.jsonl"))
 	require.Equal(t, []Gap{{Kind: "ocr_blocked", Code: "fw-alpha", Version: "v1", Count: 1}}, gaps)
-	d.gaps = append(d.gaps, gaps...)
+	original, err := readFile(filepath.Join(base, "parse", "manifest.json"))
+	require.NoError(t, err)
+	var parseManifest manifest
+	require.NoError(t, json.Unmarshal(original, &parseManifest))
+	staging := filepath.Join(base, "parse-resealed")
+	require.NoError(t, os.Mkdir(staging, 0700))
+	stage := newStagedOutputs(staging)
+	for name := range parseManifest.Outputs {
+		path := filepath.Join(base, "parse", name)
+		if name == "gaps.jsonl" {
+			path = filepath.Join(parseDir, name)
+		}
+		contents, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		require.NoError(t, writeFile(staging, name, contents, stage))
+	}
+	require.NoError(t, os.RemoveAll(filepath.Join(base, "parse")))
+	require.NoError(t, seal(staging, filepath.Join(base, "parse"), parseManifest.Recipe, parseManifest.Inputs, stage))
+	d, err = readDatabaseInputs(base)
+	require.NoError(t, err)
+	require.Contains(t, d.gaps, gaps[0])
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	out := t.TempDir()

@@ -46,20 +46,13 @@ func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workR
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		output, openErr := releaseverify.OpenPrivateDirectory(outDir)
-		if openErr != nil {
-			return nil, fmt.Errorf("open capture output: %w", openErr)
-		}
-		defer func() { _ = output.Close() }()
-		refs, sealErr := sealCapture(nil, nil, nil, nil, output)
-		if sealErr != nil {
-			return nil, fmt.Errorf("seal OCR capture: %w", sealErr)
+		if err = build.WriteEmptyOCRSelection(outDir); err != nil {
+			return nil, fmt.Errorf("seal OCR capture: %w", err)
 		}
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		ref := refs["ocr/selection.jsonl"]
-		return []CapturedFile{{Path: "ocr/selection.jsonl", Size: ref.Size, SHA256: ref.SHA256}}, nil
+		return []CapturedFile{{Path: "ocr/selection.jsonl", Size: 0, SHA256: hashLine(nil)}}, nil
 	}
 	home, err := accountHome()
 	if err != nil {

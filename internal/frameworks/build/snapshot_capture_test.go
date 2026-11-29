@@ -233,3 +233,12 @@ func TestNewSnapshotRequiresOCRCapture(t *testing.T) {
 	require.ErrorContains(t, err, "OCR capture unavailable")
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
 }
+
+func TestSnapshotLoad_RejectsOversizedSealedWaiver(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "trachuan"), 0700))
+	data := bytes.Repeat([]byte(" "), 16*1024*1024+1)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trachuan", "ocr-waivers.yaml"), data, 0600))
+	frozen := &snapshotParseInputs{dir: dir, manifest: manifest{Recipe: recipe{Version: 3}}, registry: &registry.Registry{}, outputs: map[string]string{"trachuan/ocr-waivers.yaml": digest(data)}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
+	require.Error(t, frozen.loadParseInputs())
+}

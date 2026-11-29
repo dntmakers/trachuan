@@ -19,9 +19,9 @@ fields, and it is the input for writing waivers.
 ## File and finding identity
 
 The optional file is `FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`. The
-owner versions it in the private source repository. Capture its exact bytes as
-`ocr/waivers.yaml` in the snapshot when present. Absence means no waivers.
-Follow the
+owner versions it in the private source repository. Capture its exact bytes at
+the same relative path, `trachuan/ocr-waivers.yaml`, in the snapshot when
+present, like the other private inputs. Absence means no waivers. Follow the
 [licensed material rules](frameworks-access.md#licensed-material-and-where-it-may-be).
 
 Read a single UTF-8 YAML document with a closed mapping at every level. Reject

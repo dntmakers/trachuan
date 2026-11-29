@@ -347,4 +347,15 @@ func TestCapture_EmptySelectionDoesNotAccessHome(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(home, "Library")); !os.IsNotExist(err) {
 		t.Fatalf("managed path accessed: %v", err)
 	}
+	reg, err := registry.Parse(bytes.NewReader([]byte(captureRegistry())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := map[string]string{"ocr/selection.jsonl": files[0].SHA256}
+	if _, err = VerifyReplay(out, reg, bound); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = OCRGate(out, reg, bound, nil); err != nil {
+		t.Fatal(err)
+	}
 }

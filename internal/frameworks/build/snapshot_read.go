@@ -65,7 +65,11 @@ func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
 		return s.files[name], nil
 	}
 	expected, exists := s.outputs[name]
-	inputData, readErr := readFile(filepath.Join(s.dir, name))
+	limit := int64(-1)
+	if name == "trachuan/ocr-waivers.yaml" {
+		limit = 16 * 1024 * 1024
+	}
+	inputData, readErr := readFileBounded(filepath.Join(s.dir, name), limit)
 	if optional && !exists && errors.Is(readErr, fs.ErrNotExist) {
 		s.loaded[name] = true
 		return nil, nil
