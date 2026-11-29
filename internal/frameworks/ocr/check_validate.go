@@ -148,11 +148,16 @@ func validateCheckPayload(raw []byte, pages []Page) (validatedCheck, error) {
 		return invalid()
 	}
 	missingFound := make([]bool, len(pages))
+	findingSeen := map[checkFinding]bool{}
 	for _, item := range findingsRaw {
 		finding, e := decodeCheckFinding(item, pages)
 		if e != nil {
 			return invalid()
 		}
+		if findingSeen[finding] {
+			return invalid()
+		}
+		findingSeen[finding] = true
 		if finding.Kind == "missing_text" {
 			missingFound[finding.Page-1] = true
 		}

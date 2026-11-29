@@ -70,3 +70,15 @@ func TestProviderFieldsRejectCaseVariants(t *testing.T) {
 		t.Error("accepted case variant of stop reason")
 	}
 }
+
+func TestValidateCheck_DuplicateFindingsRejected(t *testing.T) {
+	pages := []Page{{Text: "alpha"}}
+	raw := []byte(`{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[{"page":1,"kind":"article_label","ocr":"alpha","pdf":"beta","note":"n","affects_structure":"not_applicable"},{"page":1,"kind":"article_label","ocr":"alpha","pdf":"beta","note":"n","affects_structure":"not_applicable"}]}`)
+	if _, err := validateCheckPayload(raw, pages); err == nil {
+		t.Error("accepted duplicate new findings")
+	}
+	result := validatedCheck{Coverage: []checkCoverage{{Page: 1, Readable: true}}, Findings: []checkFinding{{Page: 1, Kind: "article_label", OCR: "alpha", PDF: "beta", Note: "n", AffectsStructure: "not_applicable"}, {Page: 1, Kind: "article_label", OCR: "alpha", PDF: "beta", Note: "n", AffectsStructure: "not_applicable"}}, Verdict: "flagged"}
+	if err := validateStoredCheck(result, pages); err == nil {
+		t.Error("accepted duplicate stored findings")
+	}
+}

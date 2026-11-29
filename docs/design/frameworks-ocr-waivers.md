@@ -9,8 +9,12 @@ Preparation writes the review queue for each check manifest to
 `FRAMEWORKS_WORK_DIR/ocr/review/<check manifest SHA-256>.json` (mode `0600`):
 canonical JSON with the edition code, version, PDF SHA-256 and check manifest
 digest, and one entry per blocking finding with its finding digest, page and
-kind, sorted by page and digest. It holds no provider text beyond the validated
-finding fields, and it is the input for writing waivers.
+kind, sorted by page and digest. Its canonical JSON object has, in order,
+`schema_version` (integer `1`), `code`, `version`, `pdf_sha256`,
+`check_manifest_sha256` and `findings`; each `findings` entry has, in order,
+`finding_sha256`, `page` (integer) and `kind`, the names the waiver file uses.
+An empty list is `[]`. It holds no provider text beyond the validated finding
+fields, and it is the input for writing waivers.
 
 ## File and finding identity
 
