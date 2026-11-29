@@ -13,7 +13,10 @@ inputs whose classification cannot be verified, emit exactly the fixed line
 `frameworks build started` followed by LF on stdout. Suppress other stdout,
 stderr, child streams, logs and metrics. Return the normal command exit status.
 A signal that ends the orchestrator itself (SIGQUIT, SIGKILL) may leave stdout
-empty; it never adds anything else.
+empty; it never adds anything else. The gate starts when `main` starts: Go
+runtime output that the operator enables through `GODEBUG` before `main` carries
+no input data and is outside it. The child watches its control socket and
+cancels its work when the orchestrator is gone.
 
 OCR prepare, dry run, abandon and retry emit no shared payload or outcome
 details. Keep attempt IDs, outcome details and diagnostics in checked private
