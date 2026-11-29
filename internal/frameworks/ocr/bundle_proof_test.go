@@ -14,6 +14,21 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+func TestBundleProof_VerifiedStateUsesDiskRecords(t *testing.T) {
+	s, _, _, _ := testBundleStore(t)
+	l := s.ledger
+	original := l.records[0]
+	l.records[0].RunID = strings.Repeat("f", 32)
+	t.Cleanup(func() { l.records[0] = original })
+	verified, err := l.verifyStateRecords(l.head, len(l.records), l.head, uint64(len(l.records)-1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(verified.records) != len(l.records) || verified.records[0] != original {
+		t.Fatal("verified records differ from on-disk ledger")
+	}
+}
+
 func TestBundleProof_PrefixBinding(t *testing.T) {
 	s, _, _, _ := testBundleStore(t)
 	l := s.ledger
@@ -524,6 +539,17 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 		t.Fatal("accepted checker bundle under wrong digest")
 	}
 	if err = os.Rename(wrongCheck, checkDir); err != nil {
+		t.Fatal(err)
+	}
+	inputPath := filepath.Join(sealed, "ocr", "check-input", key.VisionManifest)
+	wrongInput := filepath.Join(sealed, "ocr", "check-input", wrongDigest)
+	if err = os.Rename(inputPath, wrongInput); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", wrongDigest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+		t.Fatal("accepted checker input under wrong Vision digest")
+	}
+	if err = os.Rename(wrongInput, inputPath); err != nil {
 		t.Fatal(err)
 	}
 	inputRoot := filepath.Join(sealed, "ocr", "check-input")

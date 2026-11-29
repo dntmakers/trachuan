@@ -1,7 +1,6 @@
 package ocr
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 )
@@ -17,21 +16,9 @@ func proofPrefix(l *ledger, prefix ledgerPrefix, kind, key string) (*verifiedPre
 	if l == nil || l.lock == nil || l.failed || len(l.records) == 0 || !validLedgerPrefix(prefix) || prefix.LedgerID != l.id || prefix.Sequence >= int64(len(l.records)) || !validHex(key, 64) || (kind != "vision" && kind != "check") {
 		return nil, errors.New("invalid bundle prefix")
 	}
-	if err := l.verifyState(l.head, len(l.records), l.head, uint64(len(l.records)-1)); err != nil {
+	verified, err := l.verifyStateRecords(l.head, len(l.records), l.head, uint64(len(l.records)-1))
+	if err != nil {
 		return nil, err
-	}
-	var data bytes.Buffer
-	for _, record := range l.records {
-		encoded, err := json.Marshal(record)
-		if err != nil {
-			return nil, err
-		}
-		data.Write(encoded)
-		data.WriteByte('\n')
-	}
-	verified, head, err := readLedger(data.Bytes(), l.id, l.work, liveApprovalReader(l.work))
-	if err != nil || head != l.head {
-		return nil, errors.New("invalid OCR ledger state")
 	}
 	result, err := proofRecordsPrefix(verified, prefix, kind, key)
 	if err != nil {
