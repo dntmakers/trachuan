@@ -170,8 +170,9 @@ func TestPrepareCheck_BrokenEvidenceRetiresNothing(t *testing.T) {
 	if _, err = os.Stat(path); err != nil {
 		t.Fatalf("retired bundle with broken evidence: %v", err)
 	}
-	if _, err = os.Stat(filepath.Join(work, "ocr", "retired")); !os.IsNotExist(err) {
-		t.Fatalf("retirement: %v", err)
+	retired, err := os.ReadDir(filepath.Join(work, "ocr", "retired"))
+	if err != nil || len(retired) != 0 {
+		t.Fatalf("retirement: %v %v", retired, err)
 	}
 	if fake.vision+fake.preflight+fake.count+fake.checker != before {
 		t.Fatal("broken evidence sent requests")

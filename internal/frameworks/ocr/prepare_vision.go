@@ -87,11 +87,11 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 		if !retry {
 			return err
 		}
-		source, bundle, openErr := sequence.openRetirableBundle("vision", key)
+		source, bundle, target, openErr := sequence.openRetirableBundle("vision", key)
 		if openErr != nil {
 			return openErr
 		}
-		if closeErr := errors.Join(source.Close(), bundle.Close()); closeErr != nil {
+		if closeErr := errors.Join(source.Close(), bundle.Close(), target.Close()); closeErr != nil {
 			return closeErr
 		}
 		if err = validateVisionRetry(l, cap, termsID, hashLine(termsBytes), key, images); err != nil {

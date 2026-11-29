@@ -52,11 +52,11 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 			if sequenceErr != nil {
 				return sequenceErr
 			}
-			source, bundle, openErr := sequence.openRetirableBundle("check", keyDigest)
+			source, bundle, target, openErr := sequence.openRetirableBundle("check", keyDigest)
 			if openErr != nil {
 				return openErr
 			}
-			if closeErr := errors.Join(source.Close(), bundle.Close()); closeErr != nil {
+			if closeErr := errors.Join(source.Close(), bundle.Close(), target.Close()); closeErr != nil {
 				return closeErr
 			}
 		}

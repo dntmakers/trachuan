@@ -475,3 +475,124 @@ func TestPrepareVision_InsufficientLedgerCapacityPreservesEvidence(t *testing.T)
 		t.Fatalf("restore: calls=%d err=%v", *calls, err)
 	}
 }
+
+func TestPrepareVision_SymlinkedRetiredSendsNothing(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	cap.VisionRequests = 3
+	reg.OCRCaps[0] = cap
+	run := func(retry bool) error {
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 3, 4640000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(work, "ocr", "pages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(work, "ocr", "pages", entries[0].Name())); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(onlyVisionBundle(t, work), "recipe.json"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ledger := filepath.Join(work, "ocr", "ledger.jsonl")
+	before, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := *calls
+	pages := &symlinkVisionPages{memoryVisionPages: memoryVisionPages(prepareVisionImages(t)), path: filepath.Join(work, "ocr", "retired"), target: t.TempDir()}
+	err = prepareVisionSource(context.Background(), managed, work, reg, cap, googleTermsID, pages, 3, 4640000, true, func() time.Time { return *now }, client)
+	after, readErr := os.ReadFile(ledger)
+	if err == nil || *calls != prior || readErr != nil || !bytes.Equal(before, after) {
+		t.Fatalf("retry: calls=%d prior=%d error=%v ledger error=%v unchanged=%v", *calls, prior, err, readErr, bytes.Equal(before, after))
+	}
+}
+
+func TestPrepareCheck_SymlinkedRetiredSendsNothing(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	cap.ClaudeUSD = "10.00"
+	reg.OCRCaps[0] = cap
+	fake := &fakeCheckTransport{}
+	client.http.Transport = fake
+	run := func(retry bool) error {
+		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 10000000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadDir(filepath.Join(work, "ocr", "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "ocr", "calls", calls[0].Name()), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checks, err := os.ReadDir(filepath.Join(work, "ocr", "check"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "ocr", "check", checks[0].Name(), "check.json"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ledger := filepath.Join(work, "ocr", "ledger.jsonl")
+	before, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	l.registry = reg
+	if err = os.Symlink(t.TempDir(), filepath.Join(work, "ocr", "retired")); err != nil {
+		t.Fatal(err)
+	}
+	prior := fake.vision + fake.preflight + fake.count + fake.checker
+	err = prepareCheck(context.Background(), l, filepath.Base(onlyVisionBundle(t, work)), reg, cap, 2, 10000000, true, func() time.Time { return *now }, client)
+	after, readErr := os.ReadFile(ledger)
+	if err == nil || fake.vision+fake.preflight+fake.count+fake.checker != prior || readErr != nil || !bytes.Equal(before, after) {
+		t.Fatalf("retry: calls=%+v prior=%d error=%v ledger error=%v unchanged=%v", fake, prior, err, readErr, bytes.Equal(before, after))
+	}
+}
+
+type symlinkVisionPages struct {
+	memoryVisionPages
+	path, target string
+}
+
+func (p *symlinkVisionPages) reference(i int) (fileReference, error) {
+	if err := os.Symlink(p.target, p.path); err != nil && !os.IsExist(err) {
+		return fileReference{}, err
+	}
+	return p.memoryVisionPages.reference(i)
+}
+
+func TestOpenRetirableBundle_RejectsSymlinkedRetired(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	if err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Base(onlyVisionBundle(t, work))
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(t.TempDir(), filepath.Join(work, "ocr", "retired")); err != nil {
+		t.Fatal(err)
+	}
+	source, bundle, target, err := sequence.openRetirableBundle("vision", key)
+	if err == nil {
+		_ = source.Close()
+		_ = bundle.Close()
+		_ = target.Close()
+		t.Fatal("accepted symlinked retirement target")
+	}
+}

@@ -221,21 +221,32 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	return syncFile(s.ledger.file)
 }
 
-func (s *ledgerSequence) openRetirableBundle(kind, key string) (*os.File, *os.File, error) {
+func (s *ledgerSequence) openRetirableBundle(kind, key string) (*os.File, *os.File, *os.File, error) {
 	parent, err := s.bundleParent(kind, key)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	source, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	bundle, err := releaseverify.OpenPrivateDirectory(filepath.Join(parent, key))
 	if err != nil {
 		_ = source.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, source, bundle); err == nil {
+	retired, err := s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), "retired")
+	var target *os.File
+	if err == nil {
+		target, err = releaseverify.OpenPrivateDirectory(retired)
+	}
+	if err == nil {
+		err = sameBundleDevice(s.bundleDevice, s.ledger.file, source, target, bundle)
+	}
+	if err == nil {
+		err = verifyDirectoryIdentity(retired, target)
+	}
+	if err == nil {
 		err = verifyDirectoryIdentity(parent, source)
 	}
 	if err == nil {
@@ -245,47 +256,25 @@ func (s *ledgerSequence) openRetirableBundle(kind, key string) (*os.File, *os.Fi
 		err = s.ledger.lock.verify()
 	}
 	if err != nil {
+		if target != nil {
+			_ = target.Close()
+		}
 		_ = bundle.Close()
 		_ = source.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return source, bundle, nil
+	return source, bundle, target, nil
 }
 
 func (s *ledgerSequence) retireBundle(kind, key, id string) error {
 	if !validHex(id, 32) {
 		return errors.New("invalid retirement identity")
 	}
-	source, bundle, err := s.openRetirableBundle(kind, key)
+	source, bundle, target, err := s.openRetirableBundle(kind, key)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = source.Close(); _ = bundle.Close() }()
-	retired, err := s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), "retired")
-	if err != nil {
-		return err
-	}
-	target, err := releaseverify.OpenPrivateDirectory(retired)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = target.Close() }()
-	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, source, target, bundle); err != nil {
-		return err
-	}
-	if err = verifyDirectoryIdentity(retired, target); err != nil {
-		return err
-	}
-	parent := filepath.Join(s.ledger.work, "ocr", kind)
-	if err = verifyDirectoryIdentity(parent, source); err != nil {
-		return err
-	}
-	if err = verifyDirectoryIdentity(filepath.Join(parent, key), bundle); err != nil {
-		return err
-	}
-	if err = s.ledger.lock.verify(); err != nil {
-		return err
-	}
+	defer func() { _ = source.Close(); _ = bundle.Close(); _ = target.Close() }()
 	if err = renameBundleExclusive(int(source.Fd()), key, int(target.Fd()), id); err != nil {
 		return err
 	}
