@@ -50,10 +50,10 @@ func TestSealedApprovalReader_Binding(t *testing.T) {
 	records := []ledgerRecord{
 		{Kind: "claude", ID: other, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, Reserved: 1},
 		{Kind: "complete", ID: other, Cost: 2},
-		{Kind: "vision", ID: strings.Repeat("d", 32), Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, OverrunApproval: name},
+		{Kind: "claude", ID: strings.Repeat("d", 32), Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, OverrunApproval: name},
 	}
-	if err = verifyOverrunRecords(read, records); err == nil {
-		t.Fatal("accepted sealed approval for another attempt")
+	if err = verifyOverrunRecords(read, records); err == nil || err.Error() != "invalid overrun approval binding" {
+		t.Fatalf("wrong attempt binding: %v", err)
 	}
 	if err = os.WriteFile(filepath.Join(dir, "approval.json"), []byte("altered"), 0600); err != nil {
 		t.Fatal(err)
@@ -77,6 +77,15 @@ func TestVerifyOverrunRecords_ReaderBinding(t *testing.T) {
 	}
 	if err := verifyOverrunRecords(reader, records); err != nil {
 		t.Fatal(err)
+	}
+	legacy := append([]ledgerRecord(nil), records...)
+	legacy[2].Kind = "vision"
+	if err := verifyOverrunRecords(reader, legacy); err != nil {
+		t.Fatalf("legacy Vision approval: %v", err)
+	}
+	legacy[2].OverrunApproval = ""
+	if err := verifyOverrunRecords(reader, legacy); err != nil {
+		t.Fatalf("new Vision debit: %v", err)
 	}
 	if err := verifyOverrunRecords(func(string) (overrunApproval, []byte, error) {
 		return overrunApproval{Attempt: "different", Code: "code", Version: "1", PDF: "pdf"}, nil, nil

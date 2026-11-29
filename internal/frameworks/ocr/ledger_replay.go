@@ -222,7 +222,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				continue
 			}
 			previous, ok := attempts[record.ID]
-			if !ok || previous.finished || previous.abandoned || previous.evidence != "" || previous.pageEvidence != "" {
+			if !ok || previous.finished || previous.abandoned || previous.evidence != "" || previous.pageEvidence != "" || previous.breach != 0 {
 				return nil, errors.New("invalid unsent OCR attempt")
 			}
 			started, err := utcTime(previous.record.At)

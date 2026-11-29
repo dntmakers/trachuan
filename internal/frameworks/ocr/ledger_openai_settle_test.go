@@ -17,6 +17,12 @@ func TestOpenAISettlement_Succeeded(t *testing.T) {
 	testOpenAISettlement(t, settlementResponse("completed", 10, 5), stateSucceeded, "")
 }
 
+func TestOpenAISettlement_UsesSentPages(t *testing.T) {
+	response := settlementResponse("completed", 10, 5)
+	response = strings.Replace(response, `\"findings\":[]`, `\"findings\":[{\"page\":1,\"kind\":\"extra_text\",\"ocr\":\"counterfeit\",\"pdf\":\"\",\"note\":\"x\",\"affects_structure\":\"no\"}]`, 1)
+	testOpenAISettlement(t, response, stateFailed, "invalid_result", true)
+}
+
 func TestOpenAISettlement_InvalidResult(t *testing.T) {
 	testOpenAISettlement(t, settlementResponse("incomplete", 10, 5), stateFailed, "invalid_result")
 }

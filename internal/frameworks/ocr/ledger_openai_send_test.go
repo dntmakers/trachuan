@@ -138,7 +138,7 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	testOpenAISettlement(t, `{}`, stateUnpriced, "unpriced_usage")
 }
 
-func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string) {
+func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string, mutate ...bool) {
 	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
@@ -204,6 +204,9 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		body := append(first[:n], rest...)
 		if readErr != nil || hashLine(body) != debit.CreateBodySHA256 {
 			t.Errorf("incorrect body: %v", readErr)
+		}
+		if len(mutate) != 0 && mutate[0] {
+			pages[0].Text = "counterfeit"
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}

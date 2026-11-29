@@ -40,7 +40,8 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 	if !ok || attempt.record.Kind != "openai" || attempt.state != stateInFlight || attempt.record.CheckKey != scope.checkKey || attempt.record.InputDigest != scope.inputDigest || attempt.record.PreflightID != scope.preflightID {
 		return errors.New("OpenAI debit mismatch")
 	}
-	body, err := openaiBody(clonePages(pages))
+	pages = clonePages(pages)
+	body, err := openaiBody(pages)
 	if err != nil || hashLine(body) != attempt.record.CreateBodySHA256 {
 		return errors.New("OpenAI body mismatch")
 	}
@@ -56,12 +57,15 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 	scope.openaiPreflight = false
 	resp, err := c.send(req, scope.openaiIdentity, "openai_checker")
 	if err != nil {
+		if wasDelivered(ctx, "checker") {
+			return errors.Join(errors.New("OpenAI request failed"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
+		}
 		return errors.New("OpenAI request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
 	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
-		return errors.New("incomplete OpenAI response")
+		return errors.Join(errors.New("incomplete OpenAI response"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
 	}
 	return settleOpenAI(scope.ledger, attempt.record, pages, data, resp.StatusCode == http.StatusOK, c.now())
 }

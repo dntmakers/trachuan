@@ -141,10 +141,7 @@ func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 	for _, record := range records {
 		switch record.Kind {
 		case "vision", "claude", "openai":
-			if record.Kind == "vision" {
-				if record.OverrunApproval != "" {
-					return errors.New("unexpected Vision overrun approval")
-				}
+			if record.Kind == "vision" && record.OverrunApproval == "" {
 				attempts[record.ID] = record
 				continue
 			}

@@ -146,6 +146,10 @@ func TestOpenAIReplay_EvidenceAnchor(t *testing.T) {
 	if _, replayErr := replayLedger(append(records, breach)); replayErr == nil {
 		t.Fatal("accepted breach after evidence")
 	}
+	unsent := ledgerRecord{Kind: "not_sent", RunID: run, ID: debit.ID, Parent: send.ID, At: at}
+	if _, replayErr := replayLedger(append(append([]ledgerRecord(nil), records[:len(records)-1]...), breach, unsent)); replayErr == nil {
+		t.Fatal("accepted unsent after breach")
+	}
 	otherPreflight := preflight
 	otherPreflight.ID = strings.Repeat("4", 32)
 	otherPreflight.Code = "other"

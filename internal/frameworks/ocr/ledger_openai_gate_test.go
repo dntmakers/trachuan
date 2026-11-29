@@ -92,6 +92,15 @@ func TestOpenAISend_ApprovalWriteFailure(t *testing.T) {
 }
 
 func TestOpenAISend_ApprovalDurableBeforeBody(t *testing.T) {
+	for _, incomplete := range []bool{false, true} {
+		t.Run(map[bool]string{false: "lost", true: "incomplete"}[incomplete], func(t *testing.T) {
+			testOpenAILostResponse(t, incomplete)
+		})
+	}
+}
+
+func testOpenAILostResponse(t *testing.T, incomplete bool) {
+	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
 	if err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
@@ -152,7 +161,10 @@ func TestOpenAISend_ApprovalDurableBeforeBody(t *testing.T) {
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+		if incomplete {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{")), ContentLength: 2, Request: r}, nil
+		}
+		return nil, errors.New("lost response")
 	})}
 	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
 	if err = client.openaiPreflight(ctx, "synthetic"); err != nil {
@@ -167,5 +179,9 @@ func TestOpenAISend_ApprovalDurableBeforeBody(t *testing.T) {
 	_ = client.openaiSend(ctx, "synthetic", pages)
 	if delivered == 0 {
 		t.Fatal("body was not delivered")
+	}
+	attempts, err := l.attempts()
+	if err != nil || attempts[id].state != stateUncertain || attempts[id].cost != debit.Reserved {
+		t.Fatalf("lost response state: %+v, %v", attempts[id], err)
 	}
 }
