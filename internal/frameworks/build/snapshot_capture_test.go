@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,7 @@ type fakeCapture struct {
 	verifySwap    bool
 	selection     []byte
 	verifyReal    func(string, *registry.Registry, map[string]string) error
+	validateTable bool
 }
 
 func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string) error {
@@ -43,8 +45,13 @@ func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[stri
 	return f.verifyFailure
 }
 
-func (f *fakeCapture) Capture(_ context.Context, raw []byte, _, dir string, _ func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+func (f *fakeCapture) Capture(_ context.Context, raw []byte, table parse.Table, _, dir string, _ func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
 	f.calls++
+	if f.validateTable {
+		if _, err := registry.ParseWithTable(bytes.NewReader(raw), table); err != nil {
+			return nil, err
+		}
+	}
 	f.registry = bytes.Clone(raw)
 	if f.failure != nil {
 		return nil, f.failure

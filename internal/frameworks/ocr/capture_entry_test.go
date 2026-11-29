@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/testwait"
 
@@ -50,9 +51,24 @@ func captureForManaged(ctx context.Context, raw []byte, managed, workRoot, outDi
 }
 
 func TestCapture_RejectsInvalidRegistryBytes(t *testing.T) {
-	_, err := Capture(context.Background(), []byte("not a registry"), t.TempDir(), t.TempDir(), nil, nil)
+	_, err := Capture(context.Background(), []byte("not a registry"), nil, t.TempDir(), t.TempDir(), nil, nil)
 	if err == nil {
 		t.Fatal("accepted invalid registry bytes")
+	}
+}
+
+func TestCapture_UsesInjectedOCRParser(t *testing.T) {
+	entry := parse.PDFParser{Revision: "1", SourceSHA: strings.Repeat("a", 64), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return nil, nil }}
+	table := parse.Table{"invented": entry}
+	raw := strings.NewReplacer("alpha.txt", "alpha.pdf", "format: txt", "format: pdf", "parser: \"\"", "parser: invented\n    parse_source: alpha.pdf").Replace(captureRegistry())
+	raw += "    ocr:\n      schema_version: 1\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n"
+	if _, err := registry.ParseWithTable(strings.NewReader(raw), table); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	_, err := Capture(context.Background(), []byte(raw), table, t.TempDir(), t.TempDir(), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "account home override refused") {
+		t.Fatalf("capture did not reach selection setup: %v", err)
 	}
 }
 

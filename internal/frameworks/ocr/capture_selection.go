@@ -235,20 +235,22 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 			}
 			if eligibility.Eligible && eligibility.PageCount == len(manifest.Images) {
 				rendered, renderErr := RenderVisionPages(ctx, renderer, e.pdf, eligibility.PageCount)
-				if renderErr != nil {
+				if renderErr != nil && !errors.Is(renderErr, errRenderedPageCount) {
 					return r, fmt.Errorf("render OCR PDF: %w", renderErr)
 				}
-				same, compareErr := visionImagesEqual(l.work, key, rendered)
-				rendered.Close()
-				if compareErr != nil {
-					if errors.Is(compareErr, errRenderedVisionRead) {
-						return r, compareErr
+				if renderErr == nil {
+					same, compareErr := visionImagesEqual(l.work, key, rendered)
+					rendered.Close()
+					if compareErr != nil {
+						if errors.Is(compareErr, errRenderedVisionRead) {
+							return r, compareErr
+						}
+						if failure := captureProofError(l, compareErr); failure != nil {
+							return r, failure
+						}
+					} else if same {
+						r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
 					}
-					if failure := captureProofError(l, compareErr); failure != nil {
-						return r, failure
-					}
-				} else if same {
-					r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
 				}
 			}
 		} else if ioErr := captureProofError(l, err); ioErr != nil {

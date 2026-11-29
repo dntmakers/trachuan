@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -16,14 +17,14 @@ type CapturedFile struct {
 }
 
 type OCRCapture interface {
-	Capture(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
+	Capture(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
 	Verify(string, *registry.Registry, map[string]string) error
 }
 
-type OCRCaptureFunc func(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
+type OCRCaptureFunc func(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
 
-func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	return f(ctx, registry, work, output, count)
+func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, table parse.Table, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+	return f(ctx, registry, table, work, output, count)
 }
 
 func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry, _ map[string]string) error {
@@ -61,11 +62,11 @@ type recipePair struct{ snapshot, parse int }
 
 func newRunRecipePair() recipePair { return recipePair{snapshot: 2, parse: 5} }
 
-func captureSnapshot(ctx context.Context, dir, work string, data []byte, capture OCRCapture, count func(context.Context, []byte) (int, error), stage *stagedOutputs) error {
+func captureSnapshot(ctx context.Context, dir, work string, data []byte, table parse.Table, capture OCRCapture, count func(context.Context, []byte) (int, error), stage *stagedOutputs) error {
 	if capture == nil {
 		return fmt.Errorf("OCR capture unavailable")
 	}
-	files, err := capture.Capture(ctx, data, work, dir, count)
+	files, err := capture.Capture(ctx, data, table, work, dir, count)
 	if err != nil {
 		return fmt.Errorf("capture OCR: %w", err)
 	}

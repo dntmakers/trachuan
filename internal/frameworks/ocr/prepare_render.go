@@ -72,6 +72,8 @@ func readRenderedPage(path string) ([]byte, error) {
 	return data, nil
 }
 
+var errRenderedPageCount = errors.New("invalid Vision rendered page count")
+
 func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte, count int) (_ *RenderedVisionPages, result error) {
 	if renderer == nil || count < 1 || count > maxPages {
 		return nil, errors.New("invalid Vision renderer input")
@@ -94,11 +96,12 @@ func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte,
 		}
 		return nil, err
 	}
-	if len(paths) != count || cleanup == nil {
-		if cleanup != nil {
-			cleanup()
-		}
+	if cleanup == nil {
 		return nil, errors.New("invalid Vision rendered pages")
+	}
+	if len(paths) != count {
+		cleanup()
+		return nil, errRenderedPageCount
 	}
 	pages := &RenderedVisionPages{paths: paths, refs: make([]fileReference, count), cleanup: cleanup}
 	defer func() {

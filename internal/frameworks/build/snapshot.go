@@ -153,7 +153,7 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 		return nil, err
 	}
 	if pair.snapshot == 3 {
-		if err := captureSnapshot(ctx, dir, work, data, capture, count, stage); err != nil {
+		if err := captureSnapshot(ctx, dir, work, data, table, capture, count, stage); err != nil {
 			return nil, err
 		}
 	}

@@ -178,10 +178,16 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	count = func(context.Context, []byte) (int, error) { return 1, nil }
 	layout = func(context.Context, []byte) ([]string, error) { return []string{""}, nil }
 	renderer.pages = nil
+	mismatch = capture()
+	if mismatch.Vision.Status != "invalid" || mismatch.Checker.Status != "verified" {
+		t.Fatalf("rendered page count mismatch: %+v", mismatch)
+	}
+	renderer.pages = [][]byte{jpegBytes.Bytes()}
+	renderer.dir = filepath.Join(t.TempDir(), "missing")
 	if _, err = captureSelection(context.Background(), options, reg, reader, count, layout); err == nil {
 		t.Fatal("accepted render failure")
 	}
-	renderer.pages = [][]byte{jpegBytes.Bytes()}
+	renderer.dir = t.TempDir()
 	if row.Vision.Status != "verified" || row.Checker.Status != "verified" || row.Vision.ManifestSHA256 == nil || row.Checker.ManifestSHA256 == nil {
 		t.Fatalf("pair: %+v", row)
 	}

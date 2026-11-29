@@ -48,6 +48,25 @@ func TestOCRParserRecipeDoesNotRequirePDFRuntime(t *testing.T) {
 	require.NoError(t, steprecipe.ValidateParseRecipeWithTable(raw, table))
 }
 
+func TestSnapshotCapture_UsesInjectedOCRParser(t *testing.T) {
+	work := fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	source, _, err := prepare()
+	require.NoError(t, err)
+	out := filepath.Join(work, "snapshot-test")
+	require.NoError(t, os.Mkdir(out, 0700))
+	out, err = checkedDir(out)
+	require.NoError(t, err)
+	capture := &fakeCapture{validateTable: true}
+	_, err = snapshotWithCapture(context.Background(), out, source, work, inventedOCRTable(), newStagedOutputs(out), recipePair{3, 6}, capture, nil)
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(out, "ocr", "selection.jsonl"))
+}
+
 func TestOCRSealedRecipeReplayDoesNotInspectPDFRuntime(t *testing.T) {
 	work := fixture(t)
 	data, err := os.ReadFile("sources/frameworks.yaml")

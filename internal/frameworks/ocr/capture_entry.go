@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/pdftext"
 	"danny.vn/trachuan/internal/releaseverify"
@@ -20,8 +21,8 @@ type CapturedFile = build.CapturedFile
 
 type CaptureService struct{ Renderer VisionRenderer }
 
-func (s CaptureService) Capture(ctx context.Context, data []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	return Capture(ctx, data, work, output, count, s.Renderer)
+func (s CaptureService) Capture(ctx context.Context, data []byte, table parse.Table, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+	return Capture(ctx, data, table, work, output, count, s.Renderer)
 }
 
 func (CaptureService) Verify(root string, reg *registry.Registry, bound map[string]string) error {
@@ -29,8 +30,8 @@ func (CaptureService) Verify(root string, reg *registry.Registry, bound map[stri
 	return err
 }
 
-func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
-	reg, err := registry.Parse(bytes.NewReader(registryBytes))
+func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
+	reg, err := registry.ParseWithTable(bytes.NewReader(registryBytes), table)
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
 	}
