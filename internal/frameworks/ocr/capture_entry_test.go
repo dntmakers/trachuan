@@ -317,4 +317,8 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	if len(rows) != 1 || rows[0].Vision.Status != "missing" || rows[0].Checker.Status != "missing" {
 		t.Fatalf("rows: %+v", rows)
 	}
+	decisions, err := OCRGate(output, reg, testSealedBindings(t, output), nil)
+	if err != nil || len(decisions) != 1 || decisions[EditionKey{Code: "alpha", Version: "1"}].Admitted {
+		t.Fatalf("missing bundles: %+v, %v", decisions, err)
+	}
 }

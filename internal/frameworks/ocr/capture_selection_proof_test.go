@@ -214,6 +214,13 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, gateErr := OCRGate(sealed, reg, testSealedBindings(t, sealed), []byte("invalid")); gateErr == nil {
+		t.Fatal("accepted malformed waivers")
+	}
+	decisions, gateErr := OCRGate(sealed, reg, testSealedBindings(t, sealed), nil)
+	if gateErr != nil || !decisions[EditionKey{Code: v.Code, Version: v.Version}].Admitted || decisions[EditionKey{Code: v.Code, Version: v.Version}].Flagged || len(decisions[EditionKey{Code: v.Code, Version: v.Version}].Pages) != 1 || decisions[EditionKey{Code: v.Code, Version: v.Version}].Pages[0] != "synthetic" {
+		t.Fatalf("gate decision: %+v, %v", decisions, gateErr)
+	}
 	for _, name := range []string{
 		"ocr/selection.jsonl",
 		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/manifest.json",
