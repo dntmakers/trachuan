@@ -47,28 +47,28 @@ func TestReviewQueue_ReuseSyncsFileAndDirectory(t *testing.T) {
 	}
 	fileSync, dirSync := syncFile, syncDirectory
 	defer func() { syncFile, syncDirectory = fileSync, dirSync }()
-	var file, dir bool
+	var events []string
 	dirInfo, err := os.Stat(filepath.Join(work, "ocr", "review"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	syncFile = func(f *os.File) error {
 		if f.Name() == b.binding.CheckManifestSHA256+".json" {
-			file = true
+			events = append(events, "file")
 		}
 		return fileSync(f)
 	}
 	syncDirectory = func(f *os.File) error {
 		if info, err := f.Stat(); err == nil && os.SameFile(info, dirInfo) {
-			dir = true
+			events = append(events, "directory")
 		}
 		return dirSync(f)
 	}
 	if err := publishReviewQueue(l, b); err != nil {
 		t.Fatal(err)
 	}
-	if !file || !dir {
-		t.Fatalf("reuse sync: file=%v directory=%v", file, dir)
+	if strings.Join(events, ",") != "file,directory,file" {
+		t.Fatalf("reuse sync order: %v", events)
 	}
 }
 
@@ -83,6 +83,13 @@ func TestReviewQueue_RejectsSyncedDirectory(t *testing.T) {
 	}
 	if err := publishReviewQueue(l, b); err == nil {
 		t.Fatal("accepted synced review directory")
+	}
+	opened, _, err := recoveryDirectory(dir)
+	if opened != nil {
+		_ = opened.Close()
+	}
+	if err == nil {
+		t.Fatal("listed synced review directory during recovery")
 	}
 }
 

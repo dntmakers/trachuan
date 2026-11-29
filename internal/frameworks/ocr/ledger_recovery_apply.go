@@ -30,7 +30,7 @@ func (sequence *ledgerSequence) applyRecovery(plan *recoveryPlan) error {
 	}
 	if plan.review != nil {
 		path := filepath.Join(l.work, "ocr", "review")
-		if err := checkReviewDirectory(path); err != nil {
+		if err := checkOCRDirectory(path); err != nil {
 			return err
 		}
 		if err := verifyDirectoryIdentity(path, plan.review); err != nil {

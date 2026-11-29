@@ -33,6 +33,9 @@ func (p *recoveryPlan) close() {
 }
 
 func recoveryDirectory(path string) (*os.File, []string, error) {
+	if err := checkOCRDirectory(path); err != nil {
+		return nil, nil, err
+	}
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	} else if err != nil {

@@ -10,10 +10,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func checkReviewDirectory(path string) error {
+func checkOCRDirectory(path string) error {
 	checked, err := build.CheckedDirectory(path)
 	if err != nil || checked != path {
-		return errors.New("unsafe OCR review directory")
+		return errors.New("unsafe OCR state directory")
 	}
 	return nil
 }
@@ -28,7 +28,7 @@ func publishReviewQueue(l *ledger, bound *boundCheck) error {
 		return err
 	}
 	path := filepath.Join(l.work, "ocr", "review")
-	if err = checkReviewDirectory(path); err != nil {
+	if err = checkOCRDirectory(path); err != nil {
 		return err
 	}
 	path, err = sequence.ensureChildDirectory(filepath.Join(l.work, "ocr"), "review")
