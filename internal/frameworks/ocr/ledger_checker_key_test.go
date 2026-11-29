@@ -44,3 +44,12 @@ func TestCheckerBudget_CrossProvider(t *testing.T) {
 		t.Fatalf("refused OpenAI reserve within shared cap: %v", err)
 	}
 }
+
+func TestCheckerBudget_VisionIgnoresCheckerSpend(t *testing.T) {
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 2, ClaudeUSD: "4.64"}
+	l := &ledger{registry: testCapRegistry(cap)}
+	attempts := map[string]ledgerAttempt{"checker": {record: ledgerRecord{Kind: "claude", Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256}, cost: 1}}
+	if err := l.checkDebitBudget("vision", cap, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0, pageIdentity{}, attempts); err != nil {
+		t.Fatalf("Vision debit blocked by checker spend: %v", err)
+	}
+}

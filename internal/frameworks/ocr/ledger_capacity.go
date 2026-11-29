@@ -39,8 +39,17 @@ func validateRecordBounds(record ledgerRecord) error {
 func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 	remaining := map[string]int64{}
 	freeSends := map[string]bool{}
+	bodylessRuns := map[string]string{}
 	sendOwners := map[string]string{}
+	lastRun := ""
 	for _, record := range records {
+		if record.RunID != lastRun {
+			for id := range bodylessRuns {
+				delete(freeSends, id)
+				delete(bodylessRuns, id)
+			}
+			lastRun = record.RunID
+		}
 		if err := validateRecordBounds(record); err != nil {
 			return 0, err
 		}
@@ -50,10 +59,14 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 		}
 		if record.Kind == "send" && record.Parent == "" && (record.Operation == "preflight" || record.Operation == "count") {
 			freeSends[record.ID] = true
+			if bodylessPreflight(record) {
+				bodylessRuns[record.ID] = record.RunID
+			}
 			continue
 		}
-		if (record.Kind == "body_approved" || record.Kind == "not_sent") && freeSends[record.Parent] {
+		if (record.Kind == "body_approved" || record.Kind == "not_sent" || record.Kind == "preflight_ok") && freeSends[record.Parent] {
 			delete(freeSends, record.Parent)
+			delete(bodylessRuns, record.Parent)
 			continue
 		}
 		owner := ""

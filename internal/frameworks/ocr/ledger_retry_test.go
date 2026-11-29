@@ -132,3 +132,26 @@ func TestCheckerRetry_UnsentFailureCanRetryNormally(t *testing.T) {
 		t.Fatalf("second ordinary retry calls=%d error=%v", calls, testErr)
 	}
 }
+
+func TestInspectAdmission_CheckerAcrossProviders(t *testing.T) {
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: "pdf"}
+	for _, providers := range [][2]string{{"claude", "openai"}, {"openai", "claude"}} {
+		for _, state := range []attemptState{stateFailed, stateAbandoned, stateUnpriced, stateOverrun, stateDamaged, stateInFlight, stateUncertain, stateNotSent} {
+			t.Run(providers[0]+"_to_"+providers[1]+"_"+string(state), func(t *testing.T) {
+				prior := ledgerRecord{Kind: providers[0], ID: "old", Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, CheckKey: "old-key", InputDigest: "same-input"}
+				identity := pageIdentity{CheckKey: "new-key", InputDigest: "same-input"}
+				attempts := map[string]ledgerAttempt{"old": {record: prior, state: state}}
+				decision, err := inspectAdmission([]ledgerRecord{prior}, attempts, providers[1], cap, identity, "", "")
+				if state == stateInFlight || state == stateUncertain {
+					if err == nil {
+						t.Fatal("accepted unresolved attempt from other provider")
+					}
+					return
+				}
+				if err != nil || decision.retry != (state != stateNotSent) {
+					t.Fatalf("retry=%v error=%v", decision.retry, err)
+				}
+			})
+		}
+	}
+}

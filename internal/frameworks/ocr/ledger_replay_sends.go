@@ -163,8 +163,15 @@ func (s *sendReplay) consumePreflight(record ledgerRecord) error {
 	if !ok || !s.preflightOK[record.PreflightID] || s.consumed[record.PreflightID] || preflight.RunID != record.RunID || preflight.Code != record.Code || preflight.Version != record.Version || preflight.PDF != record.PDF || preflight.TermsID != record.TermsID || preflight.TermsDigest != record.TermsDigest || preflight.CheckKey != record.CheckKey || preflight.InputDigest != record.InputDigest {
 		return errors.New("missing checker preparation")
 	}
-	if record.Kind == "openai" && !bodylessPreflight(preflight) {
-		return errors.New("invalid OpenAI preflight")
+	validProvider := false
+	switch {
+	case record.Kind == "openai":
+		validProvider = bodylessPreflight(preflight)
+	case record.Kind == "claude", record.Kind == "send" && record.Operation == "count":
+		validProvider = !bodylessPreflight(preflight)
+	}
+	if preflight.Operation != "preflight" || !validProvider {
+		return errors.New("invalid checker preflight")
 	}
 	at, err := utcTime(record.At)
 	if err != nil {

@@ -94,10 +94,15 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		if l.registry == nil {
 			return "", errors.New("missing OCR registry")
 		}
-		if err := verifyVisionBundle(l, pageKeys[0].OpenAIVisionKey, l.registry.OCRProviderTerms); err != nil {
-			return "", err
+		terms, ok := l.registry.OCRProviderTerms[openAITermsID]
+		if !ok {
+			return "", errors.New("missing OpenAI terms")
 		}
-		vision, visionErr := readBundle(l.work, "vision", pageKeys[0].OpenAIVisionKey)
+		termsBytes, termsErr := json.Marshal(terms)
+		if termsErr != nil || hashLine(termsBytes) != termsDigest {
+			return "", errors.New("OpenAI terms digest mismatch")
+		}
+		vision, visionErr := readVerifiedVisionBundle(l, pageKeys[0].OpenAIVisionKey, l.registry.OCRProviderTerms)
 		if visionErr != nil || hashLine(vision.Manifest) != pageKeys[0].OpenAIKey.VisionManifest || vision.Vision.Code != cap.Code || vision.Vision.Version != cap.Version || vision.Vision.PDFSHA256 != cap.SourceSHA256 {
 			return "", errors.New("invalid OpenAI Vision bundle")
 		}

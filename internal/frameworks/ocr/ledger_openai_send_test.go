@@ -170,7 +170,18 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.String() != "https://api.openai.com/v1/responses" {
 			t.Error("incorrect endpoint")
 		}
-		body, readErr := io.ReadAll(r.Body)
+		first := make([]byte, 1)
+		n, readErr := r.Body.Read(first)
+		if readErr != nil || n != 1 {
+			t.Errorf("first body read: %d, %v", n, readErr)
+		}
+		if len(l.records) < 2 || l.records[len(l.records)-1].Kind != "body_approved" || l.records[len(l.records)-1].Parent != l.records[len(l.records)-2].ID {
+			t.Error("body released before approval")
+		} else if verifyErr := l.verifyState(l.head, len(l.records), l.head, uint64(len(l.records)-1)); verifyErr != nil {
+			t.Errorf("approval not durable: %v", verifyErr)
+		}
+		rest, readErr := io.ReadAll(r.Body)
+		body := append(first[:n], rest...)
 		if readErr != nil || hashLine(body) != debit.CreateBodySHA256 {
 			t.Errorf("incorrect body: %v", readErr)
 		}
@@ -252,6 +263,31 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 			change(&tampered[len(tampered)-2])
 			if _, replayErr := replayLedger(tampered); replayErr == nil {
 				t.Fatal("replay accepted changed send binding")
+			}
+		})
+	}
+}
+
+func TestPreflightConsumption_ProviderAndOperation(t *testing.T) {
+	for _, tc := range []struct {
+		kind, operation, terms string
+		valid                  bool
+	}{
+		{"openai", "", openAITermsID, true},
+		{"claude", "", openAITermsID, false},
+		{"send", "count", openAITermsID, false},
+		{"claude", "", claudeTermsID, true},
+		{"send", "count", claudeTermsID, true},
+		{"openai", "", claudeTermsID, false},
+	} {
+		t.Run(tc.kind+tc.operation+tc.terms, func(t *testing.T) {
+			at := "2026-12-01T00:00:00Z"
+			preflight := ledgerRecord{Kind: "send", ID: "p", Operation: "preflight", TermsID: tc.terms, At: at}
+			record := ledgerRecord{Kind: tc.kind, Operation: tc.operation, PreflightID: "p", TermsID: tc.terms, At: at}
+			s := sendReplay{preflights: map[string]ledgerRecord{"p": preflight}, preflightOK: map[string]bool{"p": true}, consumed: map[string]bool{}, preflightAt: map[string]time.Time{}}
+			err := s.consumePreflight(record)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v error=%v", tc.valid, err)
 			}
 		})
 	}

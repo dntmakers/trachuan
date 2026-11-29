@@ -11,7 +11,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func TestDebitLimits_ApplyBothLimitsToBothProviders(t *testing.T) {
+func TestDebitLimits_ApplyEachLimitToItsProvider(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -82,7 +82,7 @@ func TestDebitLimits_ApplyBothLimitsToBothProviders(t *testing.T) {
 					return "", errors.New("invented")
 				})
 			}
-			if debitErr == nil || !strings.Contains(debitErr.Error(), "cap") {
+			if debitErr == nil || !strings.Contains(debitErr.Error(), "not sent") {
 				t.Fatalf("unexpected debit error: %v", debitErr)
 			}
 			after := 0
@@ -91,8 +91,8 @@ func TestDebitLimits_ApplyBothLimitsToBothProviders(t *testing.T) {
 					after++
 				}
 			}
-			if after != before {
-				t.Fatal("debit exceeded the other provider's effective limit")
+			if after != before+1 {
+				t.Fatal("other provider's limit blocked the debit")
 			}
 		})
 	}

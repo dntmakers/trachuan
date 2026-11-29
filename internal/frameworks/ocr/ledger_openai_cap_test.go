@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"path/filepath"
 	"strings"
@@ -15,12 +16,14 @@ func TestOpenAIDebit_SharedCap(t *testing.T) {
 		legacy      bool
 		lower       bool
 		accept      bool
+		forged      bool
 	}{
-		{"priced charge", "priced", false, false, false},
-		{"unpriced reserve", "unpriced", false, false, false},
-		{"lowered max", "", false, true, false},
-		{"legacy cap", "", true, false, true},
-		{"shared cap", "", false, false, true},
+		{"priced charge", "priced", false, false, false, false},
+		{"unpriced reserve", "unpriced", false, false, false, false},
+		{"lowered max", "", false, true, false, false},
+		{"legacy cap", "", true, false, true, false},
+		{"shared cap", "", false, false, true, false},
+		{"forged terms", "", false, false, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
@@ -79,7 +82,15 @@ func TestOpenAIDebit_SharedCap(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			key := checkerKey{VisionManifest: hashLine(vision.Manifest), Recipe: activation.RecipeSHA256, Terms: strings.Repeat("c", 64)}
+			terms, err := json.Marshal(reg.OCRProviderTerms[openAITermsID])
+			if err != nil {
+				t.Fatal(err)
+			}
+			termsDigest := hashLine(terms)
+			if tc.forged {
+				termsDigest = strings.Repeat("c", 64)
+			}
+			key := checkerKey{VisionManifest: hashLine(vision.Manifest), Recipe: activation.RecipeSHA256, Terms: termsDigest}
 			debit, err := makeOpenAIDebit(work, pages, key, digest)
 			if err != nil {
 				t.Fatal(err)

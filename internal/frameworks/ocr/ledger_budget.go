@@ -52,9 +52,6 @@ func (l *ledger) checkDebitBudget(kind string, cap registry.OCRCap, now time.Tim
 	if identity.MaxVision > 0 && identity.MaxVision < visionCap {
 		visionCap = identity.MaxVision
 	}
-	if visionCap <= 0 || pages > visionCap || spent > maxUSD {
-		return errors.New("OCR cumulative cap exceeded")
-	}
 	switch kind {
 	case "vision":
 		if visionCap <= 0 || pages >= visionCap {
