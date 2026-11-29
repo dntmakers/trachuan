@@ -68,6 +68,15 @@ func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
 	if e1 != nil || e2 != nil || !os.SameFile(a, b) {
 		return errors.New("estimate directory changed")
 	}
+	if err = waitLedgerLock(ctx, int(dir.Fd())); err != nil {
+		return fmt.Errorf("lock estimate directory: %w", err)
+	}
+	directoryLocked := true
+	defer func() {
+		if directoryLocked {
+			_ = unix.Flock(int(dir.Fd()), unix.LOCK_UN)
+		}
+	}()
 	if cleanupErr := cleanEstimateTemps(dir); cleanupErr != nil {
 		return cleanupErr
 	}
@@ -91,9 +100,13 @@ func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
 	}
 	file := os.NewFile(uintptr(fd), "estimate")
 	defer func() { _ = file.Close() }()
-	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err = flockLedger(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return fmt.Errorf("lock estimate: %w", err)
 	}
+	if err = unix.Flock(int(dir.Fd()), unix.LOCK_UN); err != nil {
+		return fmt.Errorf("unlock estimate directory: %w", err)
+	}
+	directoryLocked = false
 	published, success := false, false
 	defer func() {
 		if !success {
