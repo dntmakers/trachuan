@@ -102,7 +102,7 @@ func TestLedgerAudit_GoogleOAuthIsPinnedAndRecorded(t *testing.T) {
 		if record.Kind != "send" || record.Operation != "oauth" || record.TermsID != "" {
 			t.Error("missing zero-cost OAuth audit")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}, Request: r}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"synthetic","token_type":"Bearer","expires_in":3600}`)), Header: http.Header{}, Request: r}, nil
 	})}
 	ctx := withLedgerScope(context.Background(), l, cap, "")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader("invented"))
