@@ -59,7 +59,7 @@ func TestDatabase_RejectedEmbeddingsAreGapsOnly(t *testing.T) {
 	work := fixture(t)
 	ctx := context.Background()
 	e := &rejectingEmbedder{}
-	require.NoError(t, Run(ctx, "20990101", &bytes.Buffer{}, e, fakeDatabase{}))
+	require.NoError(t, testDefaultRun(ctx, "20990101", &bytes.Buffer{}, e, fakeDatabase{}))
 	base := filepath.Join(work, "20990101")
 	d, err := readDatabaseInputs(base)
 	require.NoError(t, err)

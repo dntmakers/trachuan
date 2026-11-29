@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,6 +24,15 @@ type fakeCapture struct {
 	selection     []byte
 	verifyReal    func(string, *registry.Registry, map[string]string) error
 	validateTable bool
+	gateCalls     int
+	gateDecisions map[OCREditionKey]OCRGateDecision
+	gateWaivers   []byte
+}
+
+func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers []byte) (map[OCREditionKey]OCRGateDecision, error) {
+	f.gateCalls++
+	f.gateWaivers = bytes.Clone(waivers)
+	return f.gateDecisions, nil
 }
 
 func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string) error {
@@ -170,4 +180,65 @@ func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {
 	require.ErrorIs(t, err, renderErr)
 	require.Equal(t, 1, capture.calls)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
+}
+
+func TestSnapshotWaiverSizeBound(t *testing.T) {
+	for _, size := range []int{16 * 1024 * 1024, 16*1024*1024 + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			work := fixture(t)
+			source, _, err := prepare()
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "ocr-waivers.yaml"), bytes.Repeat([]byte(" "), size), 0600))
+			out := filepath.Join(work, "snapshot-bound")
+			require.NoError(t, os.Mkdir(out, 0700))
+			out, err = checkedDir(out)
+			require.NoError(t, err)
+			_, err = snapshotWithCapture(context.Background(), out, source, work, nil, newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
+			if size > 16*1024*1024 {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestNewRunRecipePairUsesOCR(t *testing.T) {
+	require.Equal(t, recipePair{snapshot: 3, parse: 6}, newRunRecipePair())
+}
+
+func snapshotWithStage(ctx context.Context, dir, source string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
+	return snapshotWithCapture(ctx, dir, source, "", table, stage, recipePair{2, 5}, nil, nil)
+}
+
+func snapshot(ctx context.Context, dir, source string) (map[string]*string, error) {
+	return snapshotWithStage(ctx, dir, source, nil, nil)
+}
+
+func legacySnapshotRecipe() recipe {
+	r := stepRecipe("snapshot")
+	r.Version = 2
+	return r
+}
+
+func TestNewSnapshotRequiresOCRCapture(t *testing.T) {
+	work := fixture(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{})
+	require.ErrorContains(t, err, "OCR capture unavailable")
+	require.NoDirExists(t, filepath.Join(base, "snapshot"))
+}
+
+func TestSnapshotLoad_RejectsOversizedSealedWaiver(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "trachuan"), 0700))
+	data := bytes.Repeat([]byte(" "), 16*1024*1024+1)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trachuan", "ocr-waivers.yaml"), data, 0600))
+	frozen := &snapshotParseInputs{dir: dir, manifest: manifest{Recipe: recipe{Version: 3}}, registry: &registry.Registry{}, outputs: map[string]string{"trachuan/ocr-waivers.yaml": digest(data)}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
+	require.Error(t, frozen.loadParseInputs())
 }

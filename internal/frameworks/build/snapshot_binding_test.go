@@ -45,7 +45,7 @@ func TestDatabaseInputs_RejectsChangedGoldenAndReview(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{}), step)
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{OCRCapture: &fakeCapture{}}), step)
 	}
 	changed := strings.Replace(old, "invented query", "changed query", 1)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/trachuan/golden.csv"), []byte(changed), 0600))
@@ -68,7 +68,7 @@ func TestDatabaseInputs_UsesSameGoldenBytesForReviewAndCases(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{}), step)
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{OCRCapture: &fakeCapture{}}), step)
 	}
 	frozen, err := readSnapshotParseInputs(base, nil)
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestSnapshotSeal_RejectsChangedReviewedInputs(t *testing.T) {
 	changed := "changed reviewed input\n"
 	require.NoError(t, os.WriteFile(filepath.Join(tmp, "trachuan/golden.csv"), []byte(changed), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(tmp, "trachuan/golden-review.yaml"), []byte(goldenReview(digest([]byte(changed)))), 0600))
-	require.ErrorContains(t, seal(tmp, target, stepRecipe("snapshot"), inputs, stage), "snapshot input changed")
+	require.ErrorContains(t, seal(tmp, target, legacySnapshotRecipe(), inputs, stage), "snapshot input changed")
 	require.NoDirExists(t, target)
 }
 
@@ -166,7 +166,7 @@ func TestChunkStep_DoesNotReadUnneededSourceBytes(t *testing.T) {
 	req := DatabaseRequest{RunID: "invented"}
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{}))
+		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/files/fw-alpha.json"), []byte("changed"), 0600))
 	require.NoError(t, chunkStep(context.Background(), base, t.TempDir()))
@@ -240,7 +240,7 @@ func TestRun_RejectsSnapshotManifestAndAccessChangeAfterParse(t *testing.T) {
 		}
 		return os.WriteFile(path, raw, 0600)
 	}}
-	err := Run(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
 	require.NoError(t, out.err)
 	require.Error(t, err)
 }
@@ -259,7 +259,7 @@ func TestRun_RejectsParseArtifactChangeAfterParse(t *testing.T) {
 		}
 		return os.WriteFile(path, changed, 0600)
 	}}
-	err := Run(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
 	require.NoError(t, out.err)
 	require.Error(t, err)
 }
@@ -285,7 +285,7 @@ func (d *changingDumpDatabase) Evaluate(ctx context.Context, req EvaluationReque
 func TestRun_EvaluationRejectsDumpChangedDuringRestore(t *testing.T) {
 	work := fixture(t)
 	db := &changingDumpDatabase{original: filepath.Join(work, "20990101/build/frameworks.dump")}
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, db)
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, db)
 	require.Error(t, err)
 	require.Equal(t, "changed dump", string(db.restored))
 	require.NoDirExists(t, filepath.Join(work, "20990101/evaluate"))
@@ -323,7 +323,7 @@ func TestRun_RejectsStepManifestAndArtifactChangeAfterParse(t *testing.T) {
 		}
 		return os.WriteFile(path, raw, 0600)
 	}}
-	err := Run(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", out, fakeEmbedder{}, fakeDatabase{})
 	require.NoError(t, out.err)
 	require.Error(t, err)
 }

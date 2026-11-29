@@ -92,7 +92,7 @@ func (fakeEmbedder) Read(ctx context.Context, artifact EmbedArtifact, key string
 	return rows, err
 }
 func testRun(ctx context.Context, rel string, out io.Writer) error {
-	return Run(ctx, rel, out, fakeEmbedder{}, fakeDatabase{})
+	return testDefaultRun(ctx, rel, out, fakeEmbedder{}, fakeDatabase{})
 }
 
 type rejectingEmbedder struct {
@@ -122,7 +122,7 @@ func TestEmbed_GapsAndResume(t *testing.T) {
 	work := fixture(t)
 	e := &rejectingEmbedder{}
 	var out bytes.Buffer
-	require.NoError(t, Run(context.Background(), "20990101", &out, e, fakeDatabase{}))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &out, e, fakeDatabase{}))
 	require.Equal(t, 1, e.checked)
 	require.Equal(t, 4, e.calls)
 	base := filepath.Join(work, "20990101")
@@ -138,14 +138,14 @@ func TestEmbed_GapsAndResume(t *testing.T) {
 	}
 	require.True(t, kinds["embedding_input_too_long"])
 	require.True(t, kinds["embedding_input_bytes_exceeded"])
-	require.NoError(t, Run(context.Background(), "20990101", &out, e, fakeDatabase{}))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &out, e, fakeDatabase{}))
 	require.Equal(t, 1, e.checked)
 	require.Equal(t, 4, e.calls)
 	matches, err := filepath.Glob(filepath.Join(base, "embed/artifacts/*/vectors.f32"))
 	require.NoError(t, err)
 	require.Len(t, matches, 4)
 	require.NoError(t, os.WriteFile(matches[0], []byte("corrupt"), 0600))
-	require.ErrorContains(t, Run(context.Background(), "20990101", &out, e, fakeDatabase{}), "embed: output validation failed")
+	require.ErrorContains(t, testDefaultRun(context.Background(), "20990101", &out, e, fakeDatabase{}), "embed: output validation failed")
 }
 
 type failedEmbedder struct {
@@ -166,7 +166,7 @@ func (e *failedEmbedder) Build(context.Context, string, []Chunk, string) (EmbedR
 func TestEmbed_FailedCheckLeavesNoStep(t *testing.T) {
 	work := fixture(t)
 	e := &failedEmbedder{}
-	require.ErrorContains(t, Run(context.Background(), "20990101", &bytes.Buffer{}, e, fakeDatabase{}), "embed: recipe mismatch")
+	require.ErrorContains(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, e, fakeDatabase{}), "embed: recipe mismatch")
 	require.Zero(t, e.builds)
 	base := filepath.Join(work, "20990101")
 	require.NoDirExists(t, filepath.Join(base, "embed"))
@@ -208,7 +208,7 @@ func (invalidEmbedder) Build(ctx context.Context, key string, rows []Chunk, hash
 
 func TestEmbed_InvalidArtifactIsNotPublished(t *testing.T) {
 	work := fixture(t)
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, invalidEmbedder{}, fakeDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, invalidEmbedder{}, fakeDatabase{})
 	require.ErrorContains(t, err, "invalid embedding artifact")
 	require.NoDirExists(t, filepath.Join(work, "20990101/embed"))
 }
@@ -235,7 +235,7 @@ func (sameControlEmbedder) Read(ctx context.Context, artifact EmbedArtifact, key
 
 func TestEmbed_CountsRejectedChunksAcrossIndexes(t *testing.T) {
 	work := fixture(t)
-	require.NoError(t, Run(context.Background(), "20990101", &bytes.Buffer{}, sameControlEmbedder{}, fakeDatabase{}))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, sameControlEmbedder{}, fakeDatabase{}))
 	base := filepath.Join(work, "20990101")
 	chunks := readRows[Chunk](t, filepath.Join(base, "chunk/chunks.jsonl"))
 	expected := 0
@@ -369,8 +369,12 @@ func (e *changingStagedEmbedder) Validate(ctx context.Context, artifact EmbedArt
 func TestEmbed_RejectsStagedArtifactChangedAfterValidation(t *testing.T) {
 	work := fixture(t)
 	embedder := &changingStagedEmbedder{work: work}
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, embedder, fakeDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, embedder, fakeDatabase{})
 	require.True(t, embedder.changed)
 	require.Error(t, err)
 	require.NoDirExists(t, filepath.Join(work, "20990101/embed"))
+}
+
+func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
+	return RunWithOptions(ctx, rel, out, embedder, database, RunOptions{OCRCapture: &fakeCapture{}}, calibration...)
 }

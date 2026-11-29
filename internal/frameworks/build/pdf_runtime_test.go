@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -91,7 +93,7 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	snapshotStage := newStagedOutputs(snapshotTemp)
 	snapshotInput, err := snapshotWithStage(context.Background(), snapshotTemp, source, table, snapshotStage)
 	require.NoError(t, err)
-	require.NoError(t, seal(snapshotTemp, snapshotDir, stepRecipe("snapshot"), snapshotInput, snapshotStage))
+	require.NoError(t, seal(snapshotTemp, snapshotDir, legacySnapshotRecipe(), snapshotInput, snapshotStage))
 	reg, err := readRegistry(filepath.Join(snapshotDir, "sources/frameworks.yaml"), table)
 	require.NoError(t, err)
 	identity := strings.Repeat("a", 64)
@@ -108,21 +110,21 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.NoError(t, seal(tmp, filepath.Join(base, "parse"), old, inputs, stage))
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table})
 	require.ErrorContains(t, err, "PDF runtime identity")
 	var nilRuntime *fakePDFRuntime
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: nilRuntime})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: nilRuntime})
 	require.ErrorContains(t, err, "PDF runtime identity")
 	cancelled, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cancelRuntime := &fakePDFRuntime{identity: identity, onVerify: func(int) { cancel() }}
-	err = runStep(cancelled, base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: cancelRuntime})
+	err = runStep(cancelled, base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: cancelRuntime})
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotContains(t, out.String(), "parse skipped")
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("b", 64)}})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("b", 64)}})
 	require.ErrorContains(t, err, "inputs or recipe changed")
 	verified := &fakePDFRuntime{identity: identity}
-	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{ParserTable: table, PDFRuntime: verified})
+	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: verified})
 	require.NoError(t, err)
 	require.Equal(t, 1, verified.calls)
 	require.Contains(t, out.String(), "parse skipped")
@@ -135,7 +137,7 @@ func TestRunWithOptionsRejectsUnservableCustomRecipe(t *testing.T) {
 	registryData = []byte(strings.Replace(string(pdfFixtureRegistry(registryData)), "iso27002-2022-pdf", "invented-pdf", 1))
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", registryData, 0600))
 	var out bytes.Buffer
-	err = RunWithOptions(context.Background(), "20990101", &out, nil, nil, RunOptions{ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}})
+	err = RunWithOptions(context.Background(), "20990101", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}})
 	require.ErrorContains(t, err, "invalid parse recipe")
 	require.NoDirExists(t, filepath.Join(work, "20990101", "parse"))
 }
@@ -154,9 +156,9 @@ func TestPDFRuntime_VerifiesAfterFreshParse(t *testing.T) {
 	require.NoError(t, err)
 	req := DatabaseRequest{RunID: "invented"}
 	var out bytes.Buffer
-	require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{ParserTable: inventedTable()}))
+	require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: inventedTable()}))
 	runtime := &fakePDFRuntime{identity: strings.Repeat("a", 64), failAt: 2}
-	err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{PDFRuntime: runtime, ParserTable: inventedTable()})
+	err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, PDFRuntime: runtime, ParserTable: inventedTable()})
 	require.ErrorContains(t, err, "PDF runtime")
 	require.NotContains(t, err.Error(), "invented private runtime error")
 	require.Equal(t, 2, runtime.calls)
@@ -171,6 +173,12 @@ func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 	current, err := pdfParseRecipe(pdf, identity)
 	require.NoError(t, err)
 	require.Equal(t, identity, current.Parameters["pdf_runtime_sha256"])
+	versionSix, err := parseRecipeSix(current, nil)
+	require.NoError(t, err)
+	require.Equal(t, identity, versionSix.Parameters["pdf_runtime_sha256"])
+	encoded, err := json.Marshal(versionSix)
+	require.NoError(t, err)
+	require.NoError(t, steprecipe.ValidateParseRecipe(encoded))
 	previous, err := pdfParseRecipe(pdf, strings.Repeat("b", 64))
 	require.NoError(t, err)
 	base := t.TempDir()
@@ -220,7 +228,7 @@ func TestPDFRuntime_InventedParserPassesDownstreamStages(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	var out bytes.Buffer
-	opts := RunOptions{ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}}
+	opts := RunOptions{OCRCapture: &fakeCapture{}, ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk"} {
 		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, nil, nil, opts), step)
 	}
@@ -235,7 +243,7 @@ func TestPDFRuntime_CatalogDoesNotInspectRuntime(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	runtime := &fakePDFRuntime{}
-	opts := RunOptions{PDFRuntime: runtime}
+	opts := RunOptions{OCRCapture: &fakeCapture{}, PDFRuntime: runtime}
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse"} {
 		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, nil, nil, opts))
@@ -306,7 +314,7 @@ func TestPDFRuntime_FreezesRegistryAndParserTable(t *testing.T) {
 			require.NoError(t, err)
 			table := inventedTable()
 			runtime := &fakePDFRuntime{identity: strings.Repeat("a", 64)}
-			opts := RunOptions{ParserTable: table, PDFRuntime: runtime}
+			opts := RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: runtime}
 			var out bytes.Buffer
 			req := DatabaseRequest{RunID: "invented"}
 			require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, opts))
@@ -345,13 +353,13 @@ func TestPDFRuntime_RejectsInvalidTableBeforeResume(t *testing.T) {
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{}))
+		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 	}
 	table := parse.Default()
 	entry := table["nist-oscal-800-53"]
 	entry.Catalog = nil
 	table["nist-oscal-800-53"] = entry
-	err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{ParserTable: table})
+	err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table})
 	require.ErrorContains(t, err, "invalid parser configuration")
 }
 
@@ -367,12 +375,12 @@ func TestPDFRuntime_RejectsChangedSnapshotInputs(t *testing.T) {
 			require.NoError(t, err)
 			var out bytes.Buffer
 			req := DatabaseRequest{RunID: "invented"}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{}))
+			require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 			path := filepath.Join(base, "snapshot", name)
 			data, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(path, append(data, '\n'), 0600))
-			err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{})
+			err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
 			require.ErrorContains(t, err, "snapshot input changed")
 		})
 	}
@@ -393,7 +401,7 @@ func TestPDFRuntime_VerificationReceivesStepContext(t *testing.T) {
 	type contextKey struct{}
 	ctx := context.WithValue(context.Background(), contextKey{}, "step")
 	runtime := &fakePDFRuntime{identity: strings.Repeat("a", 64)}
-	opts := RunOptions{PDFRuntime: runtime, ParserTable: inventedTable()}
+	opts := RunOptions{OCRCapture: &fakeCapture{}, PDFRuntime: runtime, ParserTable: inventedTable()}
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
 	require.NoError(t, runStep(ctx, base, "snapshot", req, source, &out, nil, nil, opts))

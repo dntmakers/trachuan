@@ -98,6 +98,14 @@ func ParseSource(ctx context.Context, v registry.Framework, data []byte, extract
 }
 
 func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table) (*parse.Result, error) {
+	return parseSourceWithOCR(ctx, v, data, extractor, table, nil)
+}
+
+func ParseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table, pages []string) (*parse.Result, error) {
+	return parseSourceWithOCR(ctx, v, data, extractor, table, pages)
+}
+
+func parseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table, pages []string) (*parse.Result, error) {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return nil, err
@@ -106,7 +114,7 @@ func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte
 	if !ok {
 		return nil, fmt.Errorf("unknown parser")
 	}
-	if entry.OCRPages {
+	if entry.OCRPages && pages == nil {
 		return nil, fmt.Errorf("OCR parser unavailable")
 	}
 	file, err := v.SelectedSourceWithTable(table)
@@ -122,6 +130,19 @@ func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte
 	}
 	expected := *v.ExpectedControls
 	callbackExpected := expected
+	if entry.OCRPages {
+		if fmt.Sprintf("%x", sum) != entry.SourceSHA {
+			return nil, fmt.Errorf("source fingerprint mismatch")
+		}
+		result, parseErr := table.ParsePDF(v.Parser, parse.PDFInputs{Layout: pages}, fmt.Sprintf("%x", sum), &callbackExpected)
+		if parseErr != nil {
+			return nil, hide("parse source", parseErr)
+		}
+		if validationErr := parse.ValidateOCRResult(result, &expected); validationErr != nil {
+			return nil, validationErr
+		}
+		return result, nil
+	}
 	if !table.NeedsPDF(v.Parser) {
 		result, parseErr := table.ParseCatalog(v.Parser, data, v.Code, v.Version, &callbackExpected)
 		if parseErr != nil {

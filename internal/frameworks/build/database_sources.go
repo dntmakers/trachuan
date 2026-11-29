@@ -19,6 +19,15 @@ func loadSourceFiles(ctx context.Context, tx sourceFileDB, d databaseInputs, ids
 		if err != nil {
 			return hide("select source file", err)
 		}
+		entry, _ := d.parserTable.Requirements(v.Parser)
+		ocrComplete := true
+		if entry.OCRPages {
+			for _, gap := range d.gaps {
+				if gap.Code == v.Code && gap.Version == v.Version && (gap.Kind == "ocr_blocked" || gap.Kind == "ocr_flagged") {
+					ocrComplete = false
+				}
+			}
+		}
 		files := append([]registry.File{}, v.Files...)
 		sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 		for _, file := range files {
@@ -36,8 +45,13 @@ func loadSourceFiles(ctx context.Context, tx sourceFileDB, d databaseInputs, ids
 			if file.Role == "text" && file.Format == "pdf" {
 				textSource = "pdf_text"
 			}
+			complete := file.Path == selected.Path
+			if complete && entry.OCRPages {
+				textSource = "ocr"
+				complete = ocrComplete
+			}
 			//nolint:misspell // Match the registry field names.
-			_, err := tx.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, ids.versions[versionKey(v.Code, v.Version)], file.Path, role, file.SHA256, file.Size, v.LicenceKind, textSource, file.Path == selected.Path)
+			_, err := tx.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, ids.versions[versionKey(v.Code, v.Version)], file.Path, role, file.SHA256, file.Size, v.LicenceKind, textSource, complete)
 			if err != nil {
 				return hide("load source file", err)
 			}

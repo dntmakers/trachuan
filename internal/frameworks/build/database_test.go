@@ -41,7 +41,7 @@ func TestBuild_OwnershipUsesRequestedReleaseAndRealWorkRoot(t *testing.T) {
 	require.NoError(t, os.MkdirAll(target, 0700))
 	require.NoError(t, os.Symlink(target, filepath.Join(work, "20990101")))
 	database := &observingDatabase{}
-	require.NoError(t, Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, database))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, database))
 	realWork, err := filepath.EvalSymlinks(work)
 	require.NoError(t, err)
 	require.Equal(t, realWork, database.request.WorkDir)
@@ -65,7 +65,7 @@ func TestBuild_ManifestAndResume(t *testing.T) {
 	inputs, err := stepInputs(base, "build", &frozen.manifestHash)
 	require.NoError(t, err)
 	require.Len(t, inputs, 5)
-	require.NoError(t, Run(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("must skip database")}))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("must skip database")}))
 	require.Contains(t, out.String(), "build skipped")
 	require.NoError(t, os.WriteFile(filepath.Join(base, "build/frameworks.dump"), []byte("corrupt"), 0600))
 	require.ErrorContains(t, testRun(context.Background(), "20990101", &out), "build: output validation failed")
@@ -117,7 +117,7 @@ func TestDatabaseInputs_RejectsUnknownAndDuplicateGaps(t *testing.T) {
 func TestBuild_FailureIsPrivateAndRetryable(t *testing.T) {
 	work := fixture(t)
 	var out bytes.Buffer
-	err := Run(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("synthetic licensed SQL value")})
+	err := testDefaultRun(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("synthetic licensed SQL value")})
 	require.ErrorContains(t, err, "build")
 	require.NotContains(t, err.Error()+out.String(), "licensed SQL value")
 	require.NoDirExists(t, filepath.Join(work, "20990101/build"))
@@ -165,7 +165,7 @@ func (d finalPingFailureDatabase) Build(ctx context.Context, req DatabaseRequest
 
 func TestRun_BuildFailureAfterLastWriteDoesNotPublish(t *testing.T) {
 	work := fixture(t)
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, finalPingFailureDatabase{})
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, finalPingFailureDatabase{})
 	require.Error(t, err)
 	require.NoDirExists(t, filepath.Join(work, "20990101/build"))
 }

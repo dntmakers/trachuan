@@ -25,7 +25,7 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 			return err
 		}
 		result.Restored = true
-		gaps, err := evaluationGaps(ctx, conn)
+		gaps, err := build.ReadEvaluationGaps(ctx, conn)
 		if err != nil {
 			return err
 		}
@@ -106,23 +106,4 @@ func verifyRestored(ctx context.Context, conn *pgx.Conn, req EvaluationRequest) 
 		return fmt.Errorf("incomplete restored records")
 	}
 	return nil
-}
-func evaluationGaps(ctx context.Context, conn *pgx.Conn) ([]GapTotal, error) {
-	rows, err := conn.Query(ctx, `SELECT kind,class,blocks,sum(split_part(detail,':',1)::bigint) FROM quality_gap GROUP BY kind,class,blocks ORDER BY kind,class,blocks`)
-	if err != nil {
-		return nil, hide("read evaluation gap totals", err)
-	}
-	defer rows.Close()
-	totals := []GapTotal{}
-	for rows.Next() {
-		var total GapTotal
-		if err = rows.Scan(&total.Kind, &total.Class, &total.Blocks, &total.Count); err != nil {
-			return nil, hide("read evaluation gap totals", err)
-		}
-		totals = append(totals, total)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, hide("read evaluation gap totals", err)
-	}
-	return totals, nil
 }

@@ -35,6 +35,25 @@ func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workR
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
 	}
+	hasOCR := false
+	for _, edition := range reg.Frameworks {
+		if edition.Parser != "" && edition.OCR != nil {
+			hasOCR = true
+			break
+		}
+	}
+	if !hasOCR {
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err = build.WriteEmptyOCRSelection(outDir); err != nil {
+			return nil, fmt.Errorf("seal OCR capture: %w", err)
+		}
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		return []CapturedFile{{Path: "ocr/selection.jsonl", Size: 0, SHA256: hashLine(nil)}}, nil
+	}
 	home, err := accountHome()
 	if err != nil {
 		return nil, err

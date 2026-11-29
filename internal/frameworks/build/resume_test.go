@@ -149,7 +149,7 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}}))
 			base := filepath.Join(work, "20990101")
 			for _, step := range []string{"snapshot", "parse"} {
 				path := filepath.Join(base, step, "manifest.json")
@@ -189,7 +189,7 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 	fixtureDir, err := filepath.Abs("testdata")
 	require.NoError(t, err)
 	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}}))
 	base := filepath.Join(work, "20990101")
 	originals := map[string][]byte{}
 	for _, step := range []string{"snapshot", "parse"} {
@@ -250,7 +250,7 @@ func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	}
 }
 
-func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
+func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	work := fixture(t)
 	runGoldenSnapshot(t)
 	base := filepath.Join(work, "20990101")
@@ -268,7 +268,28 @@ func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
-	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
-	require.ErrorContains(t, err, "parse 6 writer unavailable")
-	require.NoDirExists(t, parseDir)
+	capture := &fakeCapture{}
+	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: capture})
+	require.NoError(t, err)
+	require.DirExists(t, parseDir)
+	require.Equal(t, 1, capture.gateCalls)
+}
+
+func TestLegacySnapshotRebuildsParseFive(t *testing.T) {
+	work := fixture(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	request := DatabaseRequest{RunID: "invented", WorkDir: work}
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{recipePair: recipePair{2, 5}}))
+	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+	data, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
+	require.NoError(t, err)
+	var m manifest
+	require.NoError(t, json.Unmarshal(data, &m))
+	require.Equal(t, 5, m.Recipe.Version)
+	require.NotContains(t, m.Recipe.Parameters, "ocr_gate")
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
@@ -19,7 +21,7 @@ func stepInputHash(inputs map[string]*string) string {
 }
 
 func writableRecipePair(steps map[string]stepProvenance) error {
-	if steps["snapshot"].Recipe.Version != 2 || steps["parse"].Recipe.Version != 5 {
+	if !steprecipe.ValidPair(steps["snapshot"].Recipe.Version, steps["parse"].Recipe.Version) {
 		return fmt.Errorf("unsupported release recipe pair")
 	}
 	return nil

@@ -317,4 +317,45 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	if len(rows) != 1 || rows[0].Vision.Status != "missing" || rows[0].Checker.Status != "missing" {
 		t.Fatalf("rows: %+v", rows)
 	}
+	decisions, err := OCRGate(output, reg, testSealedBindings(t, output), nil)
+	if err != nil || len(decisions) != 1 || decisions[EditionKey{Code: "alpha", Version: "1"}].Admitted {
+		t.Fatalf("missing bundles: %+v, %v", decisions, err)
+	}
+}
+
+func TestCapture_EmptySelectionDoesNotAccessHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	out, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(out, 0700); err != nil {
+		t.Fatal(err)
+	}
+	files, err := Capture(context.Background(), []byte(captureRegistry()), nil, t.TempDir(), out, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Path != "ocr/selection.jsonl" || files[0].Size != 0 {
+		t.Fatalf("unexpected capture: %+v", files)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "ocr", "selection.jsonl"))
+	if err != nil || len(data) != 0 {
+		t.Fatalf("invalid empty selection: %v", err)
+	}
+	if _, err = os.Stat(filepath.Join(home, "Library")); !os.IsNotExist(err) {
+		t.Fatalf("managed path accessed: %v", err)
+	}
+	reg, err := registry.Parse(bytes.NewReader([]byte(captureRegistry())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := map[string]string{"ocr/selection.jsonl": files[0].SHA256}
+	if _, err = VerifyReplay(out, reg, bound); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = OCRGate(out, reg, bound, nil); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -19,9 +19,9 @@ fields, and it is the input for writing waivers.
 ## File and finding identity
 
 The optional file is `FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`. The
-owner versions it in the private source repository. Capture its exact bytes as
-`ocr/waivers.yaml` in the snapshot when present. Absence means no waivers.
-Follow the
+owner versions it in the private source repository. Capture its exact bytes at
+the same relative path, `trachuan/ocr-waivers.yaml`, in the snapshot when
+present, like the other private inputs. Absence means no waivers. Follow the
 [licensed material rules](frameworks-access.md#licensed-material-and-where-it-may-be).
 
 Read a single UTF-8 YAML document with a closed mapping at every level. Reject
@@ -55,7 +55,9 @@ text. It serves as review evidence only.
 
 1. Validate the entire file's shape, the existence of every named edition in the
    registry, and uniqueness by `(code, version)` even across different digests.
-   Any failure is a step error. Do this even if no entry can apply.
+   Any failure is a step error. Do this even if no entry can apply. The file is
+   at most 16 MiB; a larger file is a step error at snapshot capture and at
+   every gate that reads it.
 2. Ignore entries for known editions outside the release. Within the release,
    ignore entries whose PDF or check manifest digest differs, or whose edition
    lacks a verified check manifest. Ignore the coverage of every such entry.

@@ -12,6 +12,12 @@ import (
 	"danny.vn/trachuan/internal/frameworks/relate"
 )
 
+type blockedDiagnostic struct{}
+
+func (blockedDiagnostic) Error() string { return "frameworks command failed" }
+
+func (blockedDiagnostic) PrivateDiagnostic() string { return "ocr_blocked" }
+
 func Run(args []string, out io.Writer) error {
 	return RunWithExtractor(context.Background(), args, out, build.NewLazyPDFRuntime(context.Background()))
 }
@@ -21,6 +27,10 @@ func RunWithExtractor(ctx context.Context, args []string, out io.Writer, extract
 }
 
 func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
+	return RunWithLocalGate(ctx, args, out, extractor, table, nil)
+}
+
+func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table, gate build.LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return fmt.Errorf("frameworks command failed")
@@ -33,12 +43,16 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 		return fmt.Errorf("frameworks command failed")
 	}
 	defer func() { _ = f.Close() }()
-	reg, err := registry.ParseWithTable(f, table)
+	reg, err := registry.ParseForCapture(f, table)
 	if err != nil {
 		return fmt.Errorf("frameworks command failed")
 	}
 
 	if len(args) == 1 {
+		decisions, gateErr := localDecisions(ctx, reg, table, gate)
+		if gateErr != nil {
+			return fmt.Errorf("frameworks command failed")
+		}
 		licensed := false
 		for _, v := range reg.Frameworks {
 			if v.Access != "licensed" {
@@ -54,12 +68,12 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 			}
 		}
 		if licensed {
-			if err := edgeStatsWith(ctx, reg, io.Discard, extractor, table); err != nil {
+			if err := edgeStatsWithGate(ctx, reg, io.Discard, extractor, table, decisions); err != nil {
 				return fmt.Errorf("frameworks command failed")
 			}
 			return nil
 		}
-		return edgeStatsWith(ctx, reg, out, extractor, table)
+		return edgeStatsWithGate(ctx, reg, out, extractor, table, decisions)
 	}
 	targets := map[string]string{}
 	for _, framework := range reg.Frameworks {
@@ -71,6 +85,18 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 	for _, v := range reg.Frameworks {
 		if v.Code != args[0] || v.Version != args[1] {
 			continue
+		}
+		selected := *reg
+		selected.Frameworks = append([]registry.Framework(nil), reg.Frameworks...)
+		for i := range selected.Frameworks {
+			if selected.Frameworks[i].Code != v.Code || selected.Frameworks[i].Version != v.Version {
+				selected.Frameworks[i].Parser = ""
+				selected.Frameworks[i].OCR = nil
+			}
+		}
+		decisions, gateErr := localDecisions(ctx, &selected, table, gate)
+		if gateErr != nil {
+			return fmt.Errorf("frameworks command failed")
 		}
 		file, err := v.SelectedSourceWithTable(table)
 		if err != nil {
@@ -86,7 +112,19 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 			}
 			return fmt.Errorf("read catalog: %w", err)
 		}
-		result, err := build.ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
+			decision := decisions[build.OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !decision.Admitted {
+				if v.Access == "licensed" {
+					return blockedDiagnostic{}
+				}
+				_, err = fmt.Fprintln(out, "ocr_blocked")
+				return err
+			}
+			pages = decision.Pages
+		}
+		result, err := build.ParseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if v.Access == "licensed" {
 			if err != nil {
 				return fmt.Errorf("frameworks command failed")
@@ -106,7 +144,17 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 	return fmt.Errorf("frameworks command failed")
 }
 
-func edgeStatsWith(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
+func localDecisions(ctx context.Context, reg *registry.Registry, table parse.Table, gate build.LocalOCRGate) (map[build.OCREditionKey]build.OCRGateDecision, error) {
+	for _, v := range reg.Frameworks {
+		entry, ok := table.Requirements(v.Parser)
+		if ok && entry.OCRPages && gate != nil {
+			return gate(ctx, reg)
+		}
+	}
+	return nil, nil
+}
+
+func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table, decisions map[build.OCREditionKey]build.OCRGateDecision) error {
 	catalogs := map[string]*parse.Result{}
 	for _, v := range reg.Frameworks {
 		if v.Parser == "" {
@@ -120,7 +168,16 @@ func edgeStatsWith(ctx context.Context, reg *registry.Registry, out io.Writer, e
 		if err != nil {
 			return fmt.Errorf("read catalog: %w", err)
 		}
-		result, err := build.ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
+			decision := decisions[build.OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !decision.Admitted {
+				catalogs[v.Code+":"+v.Version] = &parse.Result{}
+				continue
+			}
+			pages = decision.Pages
+		}
+		result, err := build.ParseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if err != nil {
 			return fmt.Errorf("parse catalog: %w", err)
 		}

@@ -47,6 +47,8 @@ type snapshotParseInputs struct {
 	registry     *registry.Registry
 	titles       []byte
 	sources      map[string][]byte
+	ocr          OCRCapture
+	waivers      []byte
 }
 
 func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
@@ -63,7 +65,11 @@ func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
 		return s.files[name], nil
 	}
 	expected, exists := s.outputs[name]
-	inputData, readErr := readFile(filepath.Join(s.dir, name))
+	limit := int64(-1)
+	if name == "trachuan/ocr-waivers.yaml" {
+		limit = MaxOCRWaiverBytes
+	}
+	inputData, readErr := readFileBounded(filepath.Join(s.dir, name), limit)
 	if optional && !exists && errors.Is(readErr, fs.ErrNotExist) {
 		s.loaded[name] = true
 		return nil, nil
@@ -187,6 +193,12 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 func (result *snapshotParseInputs) loadParseInputs() error {
 	var err error
 	var data []byte
+	if result.manifest.Recipe.Version == 3 {
+		result.waivers, err = result.read("trachuan/ocr-waivers.yaml", true)
+		if err != nil {
+			return err
+		}
+	}
 	result.titles, err = result.read("trachuan/titles.csv", true)
 	if err != nil {
 		return err
@@ -259,8 +271,8 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 }
 
 func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs map[string]*string) error {
+	expected.Version = frozen.manifest.Recipe.Version
 	if frozen.manifest.Recipe.Version == 3 {
-		expected.Version = 3
 		expected.Parameters["ocr_selection"] = 1
 	}
 	raw, err := json.Marshal(frozen.manifest.Recipe)

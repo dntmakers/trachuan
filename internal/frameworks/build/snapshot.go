@@ -64,18 +64,6 @@ func releaseVersions(reg *registry.Registry) []registry.Framework {
 	return versions
 }
 
-func snapshot(ctx context.Context, dir, sourceDir string, tables ...parse.Table) (map[string]*string, error) {
-	var table parse.Table
-	if len(tables) > 0 {
-		table = tables[0]
-	}
-	return snapshotWithStage(ctx, dir, sourceDir, table, nil)
-}
-
-func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
-	return snapshotWithCapture(ctx, dir, sourceDir, "", table, stage, newRunRecipePair(), nil, nil)
-}
-
 func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
 	data, err := readFile("sources/frameworks.yaml")
 	if err != nil {
@@ -141,7 +129,13 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("private input is not a regular file")
 		}
-		privateData, readErr := root.ReadFile(checked)
+		var privateData []byte
+		var readErr error
+		if name == "trachuan/ocr-waivers.yaml" {
+			privateData, readErr = ReadOCRWaiver(root, checked)
+		} else {
+			privateData, readErr = root.ReadFile(checked)
+		}
 		if readErr != nil {
 			return nil, hide("read private input", readErr)
 		}

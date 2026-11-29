@@ -29,6 +29,10 @@ type manifest struct {
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
 func readFile(path string) ([]byte, error) {
+	return readFileBounded(path, -1)
+}
+
+func readFileBounded(path string, limit int64) ([]byte, error) {
 	dir, err := checkedDir(filepath.Dir(path))
 	if err != nil {
 		return nil, err
@@ -41,11 +45,31 @@ func readFile(path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("artifact is not a regular file")
 	}
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, hide("open artifact", err)
+	}
+	defer func() { _ = file.Close() }()
+	var reader io.Reader = file
+	if limit >= 0 {
+		reader = io.LimitReader(file, limit+1)
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, hide("read artifact", err)
 	}
+	if limit >= 0 && int64(len(data)) > limit {
+		return nil, fmt.Errorf("artifact exceeds size limit")
+	}
 	return data, nil
+}
+
+func ReadEmptyOCRSelection(root string) ([]byte, error) {
+	return readFileBounded(filepath.Join(root, "ocr", "selection.jsonl"), 0)
+}
+
+func WriteEmptyOCRSelection(root string) error {
+	return writeFile(root, "ocr/selection.jsonl", nil)
 }
 
 type stagedOutputs struct {

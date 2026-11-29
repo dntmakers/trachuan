@@ -217,6 +217,21 @@ func ValidateCount(result *Result, expected *int) error {
 	return nil
 }
 
+func ValidateOCRResult(result *Result, expected *int) error {
+	if result == nil || result.InvalidCitations != 0 || result.Duplicates != 0 {
+		return fmt.Errorf("invalid parser result")
+	}
+	if err := validate(result.Nodes, expected); err != nil {
+		return err
+	}
+	for _, n := range result.Nodes {
+		if n.CitationNorm != strings.ToUpper(strings.ReplaceAll(n.Citation, " ", "")) {
+			return fmt.Errorf("invalid citation normalization")
+		}
+	}
+	return nil
+}
+
 func (t Table) ParsePDF(name string, inputs PDFInputs, sourceSHA string, expected *int) (*Result, error) {
 	p, ok := t.Requirements(name)
 	if !ok || p.Parse == nil {

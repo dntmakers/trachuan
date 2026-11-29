@@ -37,7 +37,6 @@ type RunOptions struct {
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
 	return RunWithOptions(ctx, rel, out, embedder, database, RunOptions{}, calibration...)
 }
-
 func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
 	options.ParserTable = options.ParserTable.Clone()
 	if err := options.ParserTable.Validate(); err != nil {
@@ -99,7 +98,6 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	}
 	return nil
 }
-
 func PublishedStepVersions() map[string]int {
 	versions := make(map[string]int, 5)
 	for _, name := range []string{"chunk", "snapshot", "parse", "relate", "embed"} {
@@ -107,7 +105,6 @@ func PublishedStepVersions() map[string]int {
 	}
 	return versions
 }
-
 func stepRecipe(step string) recipe {
 	params := map[string]any{}
 	version := 1
@@ -138,7 +135,6 @@ func stepRecipe(step string) recipe {
 	}
 	return recipe{Name: step, Version: version, Parameters: params}
 }
-
 func runStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
 	options.ParserTable = options.ParserTable.Clone()
 	if err := options.ParserTable.Validate(); err != nil {
@@ -191,6 +187,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	if parseInputs != nil {
 		parseInputs.state = options.state
+		parseInputs.ocr = options.OCRCapture
 	}
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")
@@ -218,9 +215,14 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
 		return fmt.Errorf("invalid recipe pair")
 	}
-	if step == "snapshot" && pair.snapshot == 3 {
-		r.Version = 3
-		r.Parameters["ocr_selection"] = 1
+	if step == "snapshot" {
+		if exists {
+			pair.snapshot = parseInputs.manifest.Recipe.Version
+		}
+		r.Version = pair.snapshot
+		if pair.snapshot == 3 {
+			r.Parameters["ocr_selection"] = 1
+		}
 	}
 	pdfIdentity := ""
 	pdfRequired := false
@@ -245,17 +247,14 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return err
 		}
 		if parseInputs.manifest.Recipe.Version == 3 {
-			if !exists {
-				return fmt.Errorf("parse 6 writer unavailable")
-			}
 			r, err = parseRecipeSix(r, options.ParserTable)
 			if err != nil {
 				return err
 			}
 		}
 		if options.validateReleaseRecipe {
-			raw, marshalErr := json.Marshal(r.Parameters)
-			if marshalErr != nil || (r.Version == 5 && steprecipe.ValidateParseParameters(raw) != nil) {
+			raw, marshalErr := json.Marshal(r)
+			if marshalErr != nil || steprecipe.ValidateParseRecipe(raw) != nil {
 				return fmt.Errorf("invalid parse recipe")
 			}
 		}

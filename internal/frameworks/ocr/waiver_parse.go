@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"gopkg.in/yaml.v3"
 )
@@ -57,6 +58,9 @@ func waiverField(n *yaml.Node, name string) *yaml.Node {
 	return nil
 }
 func parseWaivers(data []byte, reg *registry.Registry) (*waiverFile, error) {
+	if len(data) > build.MaxOCRWaiverBytes {
+		return nil, errors.New("OCR waiver file too large")
+	}
 	node, err := registry.SafeYAML(data)
 	if err != nil {
 		return nil, err
