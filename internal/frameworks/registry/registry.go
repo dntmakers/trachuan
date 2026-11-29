@@ -63,23 +63,11 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read registry: %w", err)
 	}
-	if !utf8.Valid(data) {
-		return nil, fmt.Errorf("registry must be UTF-8")
-	}
-	var node yaml.Node
-	if err := yaml.Unmarshal(data, &node); err != nil {
-		return nil, fmt.Errorf("decode registry: %w", err)
-	}
-	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
-	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", string(rune(0x85)), "\n", string(rune(0x2028)), "\n", string(rune(0x2029)), "\n").Replace(text), "\n")
-	source := make([][]rune, len(lines))
-	for i, line := range lines {
-		source[i] = []rune(line)
-	}
-	if err := validateYAMLSyntax(&node, source); err != nil {
+	node, err := SafeYAML(data)
+	if err != nil {
 		return nil, err
 	}
-	if err := validateOCRNodes(&node); err != nil {
+	if err := validateOCRNodes(node); err != nil {
 		return nil, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -217,6 +205,26 @@ func openLicence(s string) bool {
 		return true
 	}
 	return false
+}
+
+func SafeYAML(data []byte) (*yaml.Node, error) {
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("YAML must be UTF-8")
+	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(data, &node); err != nil {
+		return nil, fmt.Errorf("decode YAML: %w", err)
+	}
+	text := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", string(rune(0x85)), "\n", string(rune(0x2028)), "\n", string(rune(0x2029)), "\n").Replace(text), "\n")
+	source := make([][]rune, len(lines))
+	for i, line := range lines {
+		source[i] = []rune(line)
+	}
+	if err := validateYAMLSyntax(&node, source); err != nil {
+		return nil, err
+	}
+	return &node, nil
 }
 
 func validateYAMLSyntax(node *yaml.Node, source [][]rune) error {
