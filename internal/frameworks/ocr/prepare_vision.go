@@ -76,13 +76,18 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 		}
 	}
 	_, err = os.Lstat(filepath.Join(parent, key))
-	if err == nil {
-		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms); err != nil {
+	replace := err == nil
+	if replace {
+		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms); err == nil {
+			return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
+		}
+		if !retry {
 			return err
 		}
-		return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+		if err = validateVisionRetry(l, cap, termsID, hashLine(termsBytes), key, images); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	provider := func(ctx context.Context, image []byte) (string, error) {
@@ -100,18 +105,18 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 	if err != nil {
 		return err
 	}
-	if err = publishVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, texts, reg.OCRProviderTerms); err != nil {
+	if err = publishVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, texts, reg.OCRProviderTerms, replace); err != nil {
 		return err
 	}
 	return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
 }
 
-func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) error {
+func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms, replace bool) error {
 	files, err := buildVisionFiles(l, cap, termsID, termsHash, recipe, recipeHash, images, texts, terms)
 	if err != nil {
 		return err
 	}
-	if err = sequence.publishBundle("vision", key, files); err != nil {
+	if err = publishVisionFiles(l, sequence, key, files, terms, replace); err != nil {
 		return err
 	}
 	return verifyVisionBundle(l, key, terms)
@@ -134,7 +139,25 @@ func buildVisionFiles(l *ledger, cap registry.OCRCap, termsID, termsHash string,
 		return nil, err
 	}
 	files["pages.jsonl"] = pages
-	manifest := visionManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, Recipe: fileReference{SHA256: recipeHash, Size: int64(len(recipe))}, TermsID: termsID, TermsSHA256: termsHash, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}, Pages: fileReference{SHA256: digest, Size: int64(len(pages))}, Images: refs}
+	key, err := (visionBundleKey{Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, Recipe: recipeHash, Terms: termsHash}).digest()
+	if err != nil {
+		return nil, err
+	}
+	attempts, err := l.attempts()
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool)
+	for id, attempt := range attempts {
+		if attempt.record.Kind == "vision" && attempt.record.Bundle == key && !attempt.superseded && attempt.state == stateSucceeded {
+			ids[id] = true
+		}
+	}
+	prefix, err := evidencePrefix(l, ids, "page")
+	if err != nil {
+		return nil, err
+	}
+	manifest := visionManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, Recipe: fileReference{SHA256: recipeHash, Size: int64(len(recipe))}, TermsID: termsID, TermsSHA256: termsHash, Ledger: prefix, Pages: fileReference{SHA256: digest, Size: int64(len(pages))}, Images: refs}
 	if err = proofVision(l, manifest, rows, terms); err != nil {
 		return nil, fmt.Errorf("prove vision evidence: %w", err)
 	}

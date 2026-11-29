@@ -2,8 +2,6 @@ package ocr
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -32,14 +30,7 @@ func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCa
 	if err != nil {
 		return fmt.Errorf("cannot repair vision bundle: %w", err)
 	}
-	var id [16]byte
-	if _, err = rand.Read(id[:]); err != nil {
-		return err
-	}
-	if err = sequence.retireBundle("vision", key, hex.EncodeToString(id[:])); err != nil {
-		return err
-	}
-	if err = sequence.publishBundle("vision", key, files); err != nil {
+	if err = publishVisionFiles(l, sequence, key, files, terms, true); err != nil {
 		return err
 	}
 	return verifyVisionBundle(l, key, terms)

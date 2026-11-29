@@ -16,6 +16,7 @@ type fakePrepareRenderer struct {
 	info, raster string
 	pages        [][]byte
 	rendered     bool
+	cleaned      bool
 }
 
 func (r *fakePrepareRenderer) Preflight(context.Context) error { return nil }
@@ -32,7 +33,7 @@ func (r *fakePrepareRenderer) RenderJPEG(_ context.Context, _ []byte, _ int) ([]
 		}
 		paths = append(paths, p)
 	}
-	return paths, func() {}, nil
+	return paths, func() { r.cleaned = true }, nil
 }
 func TestPrepareRender_RejectsVersionMismatch(t *testing.T) {
 	r := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.10.0"}
@@ -52,5 +53,8 @@ func TestPrepareRender_PreservesPageOrder(t *testing.T) {
 	got, err := RenderVisionPages(context.Background(), r, []byte("pdf"), 2)
 	if err != nil || !reflect.DeepEqual(got, r.pages) {
 		t.Fatalf("rendered pages: %v", err)
+	}
+	if r.cleaned {
+		t.Fatal("renderer scratch cleaned before page use")
 	}
 }

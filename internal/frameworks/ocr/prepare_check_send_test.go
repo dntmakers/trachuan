@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -107,6 +108,12 @@ func TestPrepareCheck_FailureRequiresRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := f.preflight + f.count + f.checker + f.vision
+	if err := os.WriteFile(filepath.Join(onlyVisionBundle(t, work), "pages.jsonl"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(false); err == nil || f.preflight+f.count+f.checker+f.vision != before {
+		t.Fatalf("unapproved retry after Vision repair: %+v %v", f, err)
+	}
 	if err := run(false); err == nil || f.preflight+f.count+f.checker+f.vision != before {
 		t.Fatalf("unapproved retry: %+v %v", f, err)
 	}

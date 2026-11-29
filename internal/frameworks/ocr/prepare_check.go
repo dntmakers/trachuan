@@ -45,7 +45,8 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	var id string
 	if statErr == nil {
 		id, err = successfulCheckAttempt(l, cap, key)
-	} else {
+	}
+	if statErr != nil || (err != nil && retry) {
 		id, err = prepareMissingCheck(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
 	}
 	if err != nil {
