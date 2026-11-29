@@ -12,6 +12,12 @@ import (
 	"danny.vn/trachuan/internal/frameworks/relate"
 )
 
+type blockedDiagnostic struct{}
+
+func (blockedDiagnostic) Error() string { return "frameworks command failed" }
+
+func (blockedDiagnostic) PrivateDiagnostic() string { return "ocr_blocked" }
+
 func Run(args []string, out io.Writer) error {
 	return RunWithExtractor(context.Background(), args, out, build.NewLazyPDFRuntime(context.Background()))
 }
@@ -37,23 +43,16 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 		return fmt.Errorf("frameworks command failed")
 	}
 	defer func() { _ = f.Close() }()
-	reg, err := registry.ParseWithTable(f, table)
+	reg, err := registry.ParseForCapture(f, table)
 	if err != nil {
 		return fmt.Errorf("frameworks command failed")
 	}
 
-	var decisions map[build.OCREditionKey]build.OCRGateDecision
-	for _, v := range reg.Frameworks {
-		entry, ok := table.Requirements(v.Parser)
-		if ok && entry.OCRPages && gate != nil {
-			decisions, err = gate(ctx, reg)
-			if err != nil {
-				return fmt.Errorf("frameworks command failed")
-			}
-			break
-		}
-	}
 	if len(args) == 1 {
+		decisions, gateErr := localDecisions(ctx, reg, table, gate)
+		if gateErr != nil {
+			return fmt.Errorf("frameworks command failed")
+		}
 		licensed := false
 		for _, v := range reg.Frameworks {
 			if v.Access != "licensed" {
@@ -87,6 +86,18 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 		if v.Code != args[0] || v.Version != args[1] {
 			continue
 		}
+		selected := *reg
+		selected.Frameworks = append([]registry.Framework(nil), reg.Frameworks...)
+		for i := range selected.Frameworks {
+			if selected.Frameworks[i].Code != v.Code || selected.Frameworks[i].Version != v.Version {
+				selected.Frameworks[i].Parser = ""
+				selected.Frameworks[i].OCR = nil
+			}
+		}
+		decisions, gateErr := localDecisions(ctx, &selected, table, gate)
+		if gateErr != nil {
+			return fmt.Errorf("frameworks command failed")
+		}
 		file, err := v.SelectedSourceWithTable(table)
 		if err != nil {
 			if v.Access == "licensed" {
@@ -105,6 +116,9 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
 			decision := decisions[build.OCREditionKey{Code: v.Code, Version: v.Version}]
 			if !decision.Admitted {
+				if v.Access == "licensed" {
+					return blockedDiagnostic{}
+				}
 				_, err = fmt.Fprintln(out, "ocr_blocked")
 				return err
 			}
@@ -128,6 +142,16 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 		return err
 	}
 	return fmt.Errorf("frameworks command failed")
+}
+
+func localDecisions(ctx context.Context, reg *registry.Registry, table parse.Table, gate build.LocalOCRGate) (map[build.OCREditionKey]build.OCRGateDecision, error) {
+	for _, v := range reg.Frameworks {
+		entry, ok := table.Requirements(v.Parser)
+		if ok && entry.OCRPages && gate != nil {
+			return gate(ctx, reg)
+		}
+	}
+	return nil, nil
 }
 
 func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table, decisions map[build.OCREditionKey]build.OCRGateDecision) error {

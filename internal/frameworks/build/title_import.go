@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"fmt"
@@ -38,9 +39,13 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 	if err != nil || !contained(dir, source) {
 		return nil, "", fmt.Errorf("invalid title directory")
 	}
-	reg, err := readRegistry("sources/frameworks.yaml", table)
+	registryData, err := readFile("sources/frameworks.yaml")
 	if err != nil {
 		return nil, "", err
+	}
+	reg, err := registry.ParseForCapture(bytes.NewReader(registryData), table)
+	if err != nil {
+		return nil, "", hide("validate registry", err)
 	}
 	catalog := newTitleCatalog()
 	versions := releaseVersions(reg)

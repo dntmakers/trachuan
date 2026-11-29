@@ -13,10 +13,9 @@ import (
 )
 
 func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, count func(context.Context, []byte) (int, error), extractor build.PDFExtractor) (map[EditionKey]GateDecision, error) {
-	source := os.Getenv("FRAMEWORKS_SOURCE_DIR")
-	work := os.Getenv("FRAMEWORKS_WORK_DIR")
-	if source == "" || work == "" {
-		return nil, errors.New("OCR source or work root missing")
+	source, work, err := build.PrepareSafety()
+	if err != nil {
+		return nil, err
 	}
 	home, err := accountHome()
 	if err != nil {

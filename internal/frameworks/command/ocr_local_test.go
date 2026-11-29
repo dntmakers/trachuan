@@ -17,6 +17,15 @@ import (
 )
 
 func TestLocalOCRBlockedDiagnostic(t *testing.T) {
+	termsData, termsErr := os.ReadFile("../../../sources/frameworks.yaml")
+	if termsErr != nil {
+		t.Fatal(termsErr)
+	}
+	terms, _, found := strings.Cut(string(termsData), "ocr_caps:")
+	if !found {
+		t.Fatal("missing OCR terms fixture")
+	}
+	terms = strings.Replace(terms, "review_until: '2027-02-28'", "review_until: '2099-02-28'", 1)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
@@ -76,6 +85,48 @@ func TestLocalOCRBlockedDiagnostic(t *testing.T) {
 	}
 	if out.String() != "ocr_blocked\n" {
 		t.Fatalf("output %q", out.String())
+	}
+	licensed := strings.Replace(reg, "access: free", "access: licensed", 1)
+	if err := os.WriteFile("sources/frameworks.yaml", []byte(licensed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	licensedErr := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, gate)
+	if licensedErr == nil || licensedErr.Error() != "frameworks command failed" || out.Len() != 0 {
+		t.Fatalf("licensed blocked diagnostic: output %q, error %v", out.String(), licensedErr)
+	}
+	diagnostic, ok := licensedErr.(interface{ PrivateDiagnostic() string })
+	if !ok || diagnostic.PrivateDiagnostic() != "ocr_blocked" {
+		t.Fatalf("missing private diagnostic: %v", licensedErr)
+	}
+	second := strings.ReplaceAll(strings.ReplaceAll(strings.TrimPrefix(reg, "frameworks:\n"), "alpha", "beta"), "source.pdf", "missing.pdf")
+	second = strings.Replace(second, fmt.Sprintf("%x", sum), strings.Repeat("a", 64), 1)
+	second = strings.Replace(second, "parser: invented", "parser: invented-two", 1)
+	entry := table["invented"]
+	entry.SourceSHA = strings.Repeat("a", 64)
+	table["invented-two"] = entry
+	if err := os.WriteFile("sources/frameworks.yaml", []byte(reg+second), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.ParseWithTable(strings.NewReader(reg+second), table); err != nil {
+		t.Fatal(err)
+	}
+	selectedGate := func(_ context.Context, selected *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
+		if len(selected.Frameworks) != 2 || selected.Frameworks[0].Code != "alpha" || selected.Frameworks[0].OCR == nil || selected.Frameworks[1].Code != "beta" || selected.Frameworks[1].OCR != nil || selected.Frameworks[1].Parser != "" {
+			return nil, fmt.Errorf("unrelated OCR edition passed to gate")
+		}
+		return nil, nil
+	}
+	out.Reset()
+	if err := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, selectedGate); err != nil || out.String() != "ocr_blocked\n" {
+		t.Fatalf("selected diagnostic: output %q, error %v", out.String(), err)
+	}
+	if err := os.WriteFile("sources/frameworks.yaml", []byte(terms+reg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, gate); err != nil || out.String() != "ocr_blocked\n" {
+		t.Fatalf("unapproved terms: output %q, error %v", out.String(), err)
 	}
 	out.Reset()
 	if err := RunWithLocalGate(context.Background(), []string{"edges"}, &out, nil, table, gate); err != nil {

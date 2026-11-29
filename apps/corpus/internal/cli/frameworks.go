@@ -74,6 +74,9 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
 		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
+			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
+				_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), []byte(diagnostic.PrivateDiagnostic()+"\n"))
+			}
 			_, _ = fmt.Fprintln(errout, err)
 			return 1
 		}

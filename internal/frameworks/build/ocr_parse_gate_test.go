@@ -240,12 +240,17 @@ func TestParseFiveRejectsOCR(t *testing.T) {
 }
 
 func TestLocalTitlesOCRAdmission(t *testing.T) {
+	termsData, err := os.ReadFile("../../../sources/frameworks.yaml")
+	require.NoError(t, err)
+	terms, _, found := strings.Cut(string(termsData), "ocr_caps:")
+	require.True(t, found)
+	terms = strings.Replace(terms, "review_until: '2027-02-28'", "review_until: '2099-02-28'", 1)
 	fixture(t)
 	data, err := os.ReadFile("sources/frameworks.yaml")
 	require.NoError(t, err)
 	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
 	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
-	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(terms+value), 0600))
 	table := inventedTable()
 	entry := table["invented-pdf"]
 	entry.Layout, entry.OCRPages = false, true
