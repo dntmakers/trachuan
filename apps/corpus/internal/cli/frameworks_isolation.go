@@ -18,6 +18,7 @@ import (
 )
 
 func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
+	unix.Umask(0077)
 	gate := output.New(out, errout, len(args) > 0 && args[0] == "build")
 	defer func() {
 		gate.Close()

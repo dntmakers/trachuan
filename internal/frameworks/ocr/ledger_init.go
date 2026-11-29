@@ -175,6 +175,9 @@ func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte
 	}
 	f := os.NewFile(uintptr(fd), "OCR state")
 	defer func() { _ = f.Close() }()
+	if err = unix.Fchmod(fd, 0600); err != nil {
+		return errors.New("cannot set OCR state mode")
+	}
 	if _, err = f.Write(data); err != nil {
 		return errors.New("cannot write OCR state")
 	}

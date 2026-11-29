@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -58,18 +59,29 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	if err = unix.Mkdirat(int(dir.Fd()), name, 0700); err != nil {
 		return err
 	}
-	published := false
-	defer func() {
-		if !published {
-			result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name))
-		}
-	}()
-	stagePath := filepath.Join(parent, name)
-	stage, err := releaseverify.OpenPrivateDirectory(stagePath)
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
+	stage := os.NewFile(uintptr(fd), "OCR bundle stage")
 	defer func() { _ = stage.Close() }()
+	var created unix.Stat_t
+	if err = unix.Fstat(fd, &created); err != nil {
+		return err
+	}
+	published := false
+	defer func() {
+		if !published {
+			result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name, &created))
+		}
+	}()
+	if err = unix.Fchmod(fd, 0700); err != nil {
+		return err
+	}
+	stagePath := filepath.Join(parent, name)
+	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
+		return err
+	}
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
 		return err
 	}

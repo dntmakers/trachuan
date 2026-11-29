@@ -143,7 +143,7 @@ func inspectBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, 
 	}
 	return stage, nil
 }
-func removeBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, error), parentPath, name string) error {
+func removeBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, error), parentPath, name string, expected *unix.Stat_t) error {
 	stage, err := inspectBundleStage(parent, ledger, device, parentPath, name)
 	if err != nil {
 		return err
@@ -157,6 +157,12 @@ func removeBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, e
 		}
 		_ = stage.dir.Close()
 	}()
+	if expected != nil {
+		var opened unix.Stat_t
+		if unix.Fstat(int(stage.dir.Fd()), &opened) != nil || opened.Dev != expected.Dev || opened.Ino != expected.Ino {
+			return errors.New("created bundle stage replaced")
+		}
+	}
 	for _, entry := range stage.imageFiles {
 		if err = stageFileIdentity(stage.images, entry); err != nil {
 			return err
@@ -227,7 +233,7 @@ func cleanBundleStages(dir, ledger *os.File, device func(*os.File) (uint64, erro
 			return nil
 		}
 		for _, name := range stages {
-			if err = removeBundleStage(dir, ledger, device, parentPath, name); err != nil {
+			if err = removeBundleStage(dir, ledger, device, parentPath, name, nil); err != nil {
 				return err
 			}
 		}

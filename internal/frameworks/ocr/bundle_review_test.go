@@ -3,8 +3,10 @@ package ocr
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/releaseverify"
+	"golang.org/x/sys/unix"
 )
 
 func TestBundleReview_GrowingMemberIsBounded(t *testing.T) {
@@ -308,6 +311,7 @@ func TestBundleReview_RejectsOtherDeviceBeforeRetirement(t *testing.T) {
 }
 
 func TestBundleReview_DirectoryListingStopsAtLimit(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -336,6 +340,7 @@ func TestBundleReview_DirectoryListingStopsAtLimit(t *testing.T) {
 }
 
 func TestBundleReview_ChangedStageEntryIsRefused(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -407,5 +412,90 @@ func TestBundleReview_RejectsOtherDeviceStage(t *testing.T) {
 	names, err := os.ReadDir(parent)
 	if err != nil || len(names) != 0 {
 		t.Fatalf("changed publication state: %v %v", names, err)
+	}
+}
+
+func TestBundleReview_ReplacedStageNotRemoved(t *testing.T) {
+	s, work, _, files := testBundleStore(t)
+	parent := filepath.Join(work, "ocr", "vision")
+	key := strings.Repeat("e", 64)
+	original := renamePublished
+	defer func() { renamePublished = original }()
+	var replaced string
+	renamePublished = func(fd int, from, to string, replace bool) error {
+		replaced = filepath.Join(parent, from)
+		if err := os.Rename(replaced, replaced+"-saved"); err != nil {
+			return err
+		}
+		if err := os.Mkdir(replaced, 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(replaced, "recipe.json"), []byte("replacement"), 0600); err != nil {
+			return err
+		}
+		return errors.New("synthetic interruption")
+	}
+	if err := s.publishBundle("vision", key, files); err == nil {
+		t.Fatal("accepted interrupted publication")
+	}
+	if data, err := os.ReadFile(filepath.Join(replaced, "recipe.json")); err != nil || string(data) != "replacement" {
+		t.Fatalf("removed replacement: %q %v", data, err)
+	}
+}
+
+func TestBundleReview_RestrictiveUmask(t *testing.T) {
+	requireOCRFS(t)
+	if os.Getenv("OCR_TEST_UMASK") == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, mask := range []string{"0200", "0777"} {
+			cmd := exec.Command(exe, "-test.run=^TestBundleReview_RestrictiveUmask$")
+			cmd.Env = append(os.Environ(), "OCR_TEST_UMASK="+mask)
+			output, childErr := cmd.CombinedOutput()
+			if childErr != nil {
+				t.Errorf("umask %s: %v %s", mask, childErr, output)
+			}
+		}
+		return
+	}
+	s, work, _, files := testBundleStore(t)
+	mask, err := strconv.ParseUint(os.Getenv("OCR_TEST_UMASK"), 8, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := unix.Umask(int(mask))
+	defer unix.Umask(previous)
+	key := strings.Repeat("e", 64)
+	if err := s.publishBundle("vision", key, files); err != nil {
+		if mask == 0777 {
+			parent := filepath.Join(work, "ocr", "vision")
+			if modeErr := os.Chmod(parent, 0700); modeErr != nil && !os.IsNotExist(modeErr) {
+				t.Fatal(modeErr)
+			}
+			if _, statErr := os.Lstat(filepath.Join(parent, key)); !os.IsNotExist(statErr) {
+				t.Fatalf("published partial bundle: %v", statErr)
+			}
+			return
+		}
+		t.Fatal(err)
+	}
+	if mask == 0777 {
+		t.Fatal("accepted inaccessible umask")
+	}
+	path := filepath.Join(work, "ocr", "vision", key)
+	for _, name := range []string{".", "images", "manifest.json", "recipe.json", "pages.jsonl", "images/1.jpg"} {
+		info, err := os.Stat(filepath.Join(path, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := os.FileMode(0600)
+		if info.IsDir() {
+			expected = 0700
+		}
+		if info.Mode().Perm() != expected {
+			t.Fatalf("%s mode %o", name, info.Mode().Perm())
+		}
 	}
 }
