@@ -1,0 +1,132 @@
+package ocr
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/releaseverify"
+)
+
+func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool) error {
+	home, err := accountHome()
+	if err != nil {
+		return err
+	}
+	managed, err := managedForHome(home, false)
+	if err != nil {
+		return err
+	}
+	return prepareVision(ctx, managed, work, reg, cap, termsID, images, maxPages, maxUSD, retry, time.Now, nil)
+}
+
+func prepareVision(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) (result error) {
+	if reg == nil || clock == nil || termsID != googleTermsID {
+		return errors.New("invalid vision preparation")
+	}
+	terms, ok := reg.OCRProviderTerms[termsID]
+	if !ok {
+		return errors.New("missing vision terms")
+	}
+	termsBytes, err := json.Marshal(terms)
+	if err != nil {
+		return err
+	}
+	recipe, recipeHash, err := encodeVisionRecipe()
+	if err != nil {
+		return err
+	}
+	key, err := (visionBundleKey{Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, Recipe: recipeHash, Terms: hashLine(termsBytes)}).digest()
+	if err != nil {
+		return err
+	}
+	l, err := openLedgerWithContext(ctx, managed, work, clock)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, l.Close()) }()
+	l.registry = reg
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return err
+	}
+	var parent string
+	for _, kind := range []string{"vision", "check"} {
+		path, parentErr := sequence.bundleParent(kind, key)
+		if parentErr != nil {
+			return parentErr
+		}
+		dir, openErr := releaseverify.OpenPrivateDirectory(path)
+		if openErr != nil {
+			return openErr
+		}
+		cleanErr := cleanBundleStages(dir, l.file, sequence.bundleDevice, path)
+		closeErr := dir.Close()
+		if cleanErr != nil || closeErr != nil {
+			return errors.Join(cleanErr, closeErr)
+		}
+		if kind == "vision" {
+			parent = path
+		}
+	}
+	_, err = os.Lstat(filepath.Join(parent, key))
+	if err == nil {
+		return verifyVisionBundle(l, key, reg.OCRProviderTerms)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	provider := func(ctx context.Context, image []byte) (string, error) {
+		if client == nil {
+			var clientErr error
+			client, clientErr = NewClient(reg)
+			if clientErr != nil {
+				return "", clientErr
+			}
+		}
+		return client.Recognize(ctx, image)
+	}
+	scoped := withDebitLimits(ctx, maxPages, maxUSD)
+	texts, err := runVision(scoped, l, cap, maxPages, termsID, hashLine(termsBytes), key, images, clock, provider, retry)
+	if err != nil {
+		return err
+	}
+	return publishVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, texts, reg.OCRProviderTerms)
+}
+
+func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) error {
+	if len(images) != len(texts) || len(images) == 0 {
+		return errors.New("incomplete vision pages")
+	}
+	rows := make([]bundlePage, len(images))
+	refs := make([]fileReference, len(images))
+	files := map[string][]byte{"recipe.json": recipe}
+	for i, image := range images {
+		refs[i] = fileReference{SHA256: hashLine(image), Size: int64(len(image))}
+		rows[i] = bundlePage{Page: i + 1, Text: texts[i], ImageSHA256: refs[i].SHA256}
+		files["images/"+strconv.Itoa(i+1)+".jpg"] = image
+	}
+	pages, digest, err := encodeBundlePages(rows)
+	if err != nil {
+		return err
+	}
+	files["pages.jsonl"] = pages
+	manifest := visionManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, Recipe: fileReference{SHA256: recipeHash, Size: int64(len(recipe))}, TermsID: termsID, TermsSHA256: termsHash, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}, Pages: fileReference{SHA256: digest, Size: int64(len(pages))}, Images: refs}
+	if err = proofVision(l, manifest, rows, terms); err != nil {
+		return fmt.Errorf("prove vision evidence: %w", err)
+	}
+	files["manifest.json"], _, err = encodeVisionManifest(manifest)
+	if err != nil {
+		return err
+	}
+	if err = sequence.publishBundle("vision", key, files); err != nil {
+		return err
+	}
+	return verifyVisionBundle(l, key, terms)
+}
