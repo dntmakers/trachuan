@@ -2,16 +2,17 @@ package ocr
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
-
-type checkNotPublishedError struct{}
-
-func (checkNotPublishedError) Error() string { return "check not published" }
 
 func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registry.Registry, cap registry.OCRCap, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
 	vision, err := readBundle(l.work, "vision", visionKey)
@@ -38,9 +39,40 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if _, err = proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms); err == nil {
 		return nil
 	}
-	_, err = prepareMissingCheck(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+	path := filepath.Join(l.work, "ocr", "check", keyDigest)
+	_, statErr := os.Lstat(path)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
+	var id string
+	if statErr == nil {
+		id, err = successfulCheckAttempt(l, cap, key)
+	} else {
+		id, err = prepareMissingCheck(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+	}
+	if err != nil {
+		return fmt.Errorf("prepare checker evidence: %w", err)
+	}
+	files, err := buildCheckFiles(l, vision, cap, key, id, reg.OCRProviderTerms)
+	if err != nil {
+		return fmt.Errorf("prove checker evidence: %w", err)
+	}
+	sequence, err := l.beginWriteSequence()
 	if err != nil {
 		return err
 	}
-	return checkNotPublishedError{}
+	if statErr == nil {
+		var random [16]byte
+		if _, err = rand.Read(random[:]); err != nil {
+			return err
+		}
+		if err = sequence.retireBundle("check", keyDigest, hex.EncodeToString(random[:])); err != nil {
+			return err
+		}
+	}
+	if err = sequence.publishBundle("check", keyDigest, files); err != nil {
+		return err
+	}
+	_, err = proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms)
+	return err
 }

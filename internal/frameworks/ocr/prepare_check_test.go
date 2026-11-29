@@ -108,7 +108,7 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(work, "ocr", "check", checkKey, "check.json"), []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client); err == nil || !strings.Contains(err.Error(), "check not published") || *calls != 2 {
+	if err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client); err != nil || *calls != 2 {
 		t.Fatalf("corrupt check: calls=%d error=%v", *calls, err)
 	}
 }

@@ -69,13 +69,13 @@ func TestPrepareCheck_SendsAndResumes(t *testing.T) {
 	run := func(retry bool) error {
 		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, retry, func() time.Time { return *now }, client)
 	}
-	if err := run(false); err == nil || !strings.Contains(err.Error(), "check not published") {
+	if err := run(false); err != nil {
 		t.Fatalf("first: %v", err)
 	}
 	if f.vision != 2 || f.count != 1 || f.checker != 1 || f.preflight != 2 {
 		t.Fatalf("calls: %+v", f)
 	}
-	if err := run(false); err == nil || !strings.Contains(err.Error(), "check not published") {
+	if err := run(false); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
 	if f.vision != 2 || f.count != 1 || f.checker != 1 || f.preflight != 2 {
@@ -114,7 +114,7 @@ func TestPrepareCheck_FailureRequiresRetry(t *testing.T) {
 		t.Fatalf("remaining cap: %+v %v", f, err)
 	}
 	f.fail = false
-	if err := run(true); err == nil || !strings.Contains(err.Error(), "check not published") || f.count != 2 || f.checker != 2 {
+	if err := run(true); err != nil || f.count != 2 || f.checker != 2 {
 		t.Fatalf("retry: %+v %v", f, err)
 	}
 }
