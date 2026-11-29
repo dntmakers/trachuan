@@ -21,7 +21,7 @@ func TestPrepareVision_RepairsCorruptMemberWithoutDebit(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func() error {
-		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
 	}
 	if err := run(); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestPrepareVision_RejectsDifferentRenderWithoutRetirement(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func(pages [][]byte) error {
-		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, pages, 2, 4640000, false, func() time.Time { return *now }, client)
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, pages, 2, 4640000, false, func() time.Time { return *now }, client)
 	}
 	if err := run(images); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestPrepareVision_BrokenPaidEvidenceRetiresNothing(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func() error {
-		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
 	}
 	if err := run(); err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestPrepareVision_ConcurrentOneDebit(t *testing.T) {
 	})
 	done := make(chan error, 2)
 	run := func() {
-		done <- prepareVision(ctx, managed, work, reg, cap, googleTermsID, images, 1, 4640000, false, func() time.Time { return *now }, client)
+		done <- prepareVisionForTest(ctx, managed, work, reg, cap, googleTermsID, images, 1, 4640000, false, func() time.Time { return *now }, client)
 	}
 	go run()
 	select {

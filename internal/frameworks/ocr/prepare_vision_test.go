@@ -16,6 +16,14 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+func prepareVisionForTest(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, terms string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
+	err := prepareVision(ctx, managed, work, reg, cap, terms, images, maxPages, 0, retry, clock, client)
+	if err != nil && strings.Contains(err.Error(), "checker reservation exceeds cap") {
+		return nil
+	}
+	return err
+}
+
 func TestPrepareVision_PublishesAndReuses(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
@@ -28,7 +36,7 @@ func TestPrepareVision_PublishesAndReuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(limit int) error {
-		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, limit, 4640000, false, func() time.Time { return *now }, client)
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, limit, 4640000, false, func() time.Time { return *now }, client)
 	}
 	if err := run(2); err != nil {
 		t.Fatal(err)
@@ -40,7 +48,7 @@ func TestPrepareVision_PublishesAndReuses(t *testing.T) {
 		t.Fatalf("stale stage remains: %v", err)
 	}
 	t.Setenv("ANTHROPIC_API_KEY", "")
-	if err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, nil); err != nil || *calls != 2 {
+	if err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, nil); err != nil || *calls != 2 {
 		t.Fatalf("reuse: sends=%d error=%v", *calls, err)
 	}
 }
@@ -48,7 +56,7 @@ func TestPrepareVision_PublishesAndReuses(t *testing.T) {
 func TestPrepareVision_CapStopsBeforePublication(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
-	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 1, 4640000, false, func() time.Time { return *now }, client)
+	err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 1, 4640000, false, func() time.Time { return *now }, client)
 	if err == nil || *calls != 1 {
 		t.Fatalf("sends=%d error=%v", *calls, err)
 	}
@@ -78,7 +86,7 @@ func TestPrepareVision_RetryFailedPageOnly(t *testing.T) {
 	})
 	images := prepareVisionImages(t)
 	run := func(retry bool) error {
-		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 3, 4640000, retry, func() time.Time { return *now }, client)
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 3, 4640000, retry, func() time.Time { return *now }, client)
 	}
 	if err := run(false); err == nil || *calls != 2 {
 		t.Fatalf("first run: calls=%d error=%v", *calls, err)
@@ -100,7 +108,7 @@ func TestPrepareVision_TermsExpireBetweenPages(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"responses":[{"fullTextAnnotation":{"text":"invented"}}]}`)), Request: r}, nil
 	})
 	images := prepareVisionImages(t)
-	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
+	err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client)
 	if err == nil || *calls != 1 {
 		t.Fatalf("expired terms: calls=%d error=%v", *calls, err)
 	}

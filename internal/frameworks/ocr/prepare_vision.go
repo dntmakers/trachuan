@@ -77,7 +77,10 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 	}
 	_, err = os.Lstat(filepath.Join(parent, key))
 	if err == nil {
-		return reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms)
+		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms); err != nil {
+			return err
+		}
+		return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -97,7 +100,10 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 	if err != nil {
 		return err
 	}
-	return publishVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, texts, reg.OCRProviderTerms)
+	if err = publishVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, texts, reg.OCRProviderTerms); err != nil {
+		return err
+	}
+	return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
 }
 
 func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) error {
