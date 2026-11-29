@@ -68,6 +68,9 @@ func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
 	if e1 != nil || e2 != nil || !os.SameFile(a, b) {
 		return errors.New("estimate directory changed")
 	}
+	if cleanupErr := cleanEstimateTemps(dir); cleanupErr != nil {
+		return cleanupErr
+	}
 	data, err := json.Marshal(estimate)
 	if err != nil {
 		return fmt.Errorf("encode estimate: %w", err)
@@ -76,25 +79,41 @@ func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
 	if _, err = rand.Read(random); err != nil {
 		return fmt.Errorf("generate estimate name: %w", err)
 	}
-	name := hex.EncodeToString(random) + ".json"
+	id := hex.EncodeToString(random)
+	name := id + ".json"
+	temp := ".ocr-state-" + id
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	fd, err = unix.Openat(int(dir.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	fd, err = unix.Openat(int(dir.Fd()), temp, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return fmt.Errorf("create estimate: %w", err)
 	}
 	file := os.NewFile(uintptr(fd), "estimate")
 	defer func() { _ = file.Close() }()
-	success := false
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fmt.Errorf("lock estimate: %w", err)
+	}
+	published, success := false, false
 	defer func() {
 		if !success {
-			_ = unix.Unlinkat(int(dir.Fd()), name, 0)
-			_ = syncDirectory(dir)
+			entry := temp
+			if published {
+				entry = name
+			}
+			var opened, current unix.Stat_t
+			if unix.Fstat(fd, &opened) == nil && unix.Fstatat(int(dir.Fd()), entry, &current, unix.AT_SYMLINK_NOFOLLOW) == nil && opened.Dev == current.Dev && opened.Ino == current.Ino && opened.Nlink == 1 {
+				_ = unix.Unlinkat(int(dir.Fd()), entry, 0)
+				_ = syncDirectory(dir)
+			}
 		}
 	}()
 	if err = file.Chmod(0600); err == nil {
-		_, err = file.Write(data)
+		var n int
+		n, err = file.Write(data)
+		if err == nil && n != len(data) {
+			err = errors.New("short estimate write")
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("write estimate: %w", err)
@@ -105,6 +124,10 @@ func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	if err = renamePublished(int(dir.Fd()), temp, name, false); err != nil {
+		return fmt.Errorf("publish estimate: %w", err)
+	}
+	published = true
 	if err = syncDirectory(dir); err != nil {
 		return fmt.Errorf("sync estimates: %w", err)
 	}

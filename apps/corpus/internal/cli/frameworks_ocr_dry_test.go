@@ -89,8 +89,12 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 `, hash, len(pdf))
 			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), func(context.Context, []byte) (int, error) { return 1, nil }, func(context.Context, []byte) ([]string, error) { return []string{tc.text}, nil })
 			if runtime.GOOS != "darwin" {
-				if runErr == nil {
-					t.Fatal("accepted unsupported ACL inspection")
+				want := "ineligible PDF: PDF has a text layer"
+				if tc.eligible {
+					want = "unsafe OCR work root"
+				}
+				if runErr == nil || !strings.Contains(runErr.Error(), want) {
+					t.Fatalf("dry run error %v, want %q", runErr, want)
 				}
 				for _, name := range []string{"ocr", "ocr-estimates"} {
 					if _, statErr := os.Stat(filepath.Join(work, name)); !os.IsNotExist(statErr) {
@@ -145,4 +149,14 @@ func syntheticFrameworkPDF() []byte {
 	}
 	fmt.Fprintf(&pdf, "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref)
 	return pdf.Bytes()
+}
+
+func TestFrameworkOCR_InitAsEdition(t *testing.T) {
+	t.Setenv("FRAMEWORKS_WORK_DIR", "")
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	var diagnostics bytes.Buffer
+	status := runFrameworksOCR(context.Background(), []string{"init", "2025", "--max-pages", "1", "--max-usd", "1", "--dry-run"}, &diagnostics)
+	if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
+		t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
+	}
 }

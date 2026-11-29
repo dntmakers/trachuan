@@ -23,6 +23,7 @@ func TestEligibility_Extraction(t *testing.T) {
 		{name: "invalid UTF-8", pages: []string{string([]byte{0xff})}, count: 1},
 		{name: "mismatch", pages: []string{""}, count: 2},
 		{name: "extract failure", extractErr: pdftext.ErrFile, count: 1},
+		{name: "storage failure", extractErr: errors.New("storage failure"), count: 1, wantErr: true},
 		{name: "runtime failure", extractErr: pdftext.ErrConfiguration, count: 1, wantErr: true},
 		{name: "adapter cancellation", extractErr: context.Canceled, count: 1, wantErr: true},
 	}

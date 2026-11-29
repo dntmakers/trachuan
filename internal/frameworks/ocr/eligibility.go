@@ -28,10 +28,10 @@ func CheckEligibility(ctx context.Context, pdf []byte, count func(context.Contex
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return Eligibility{}, fmt.Errorf("extract PDF: %w", err)
 		}
-		if errors.Is(err, pdftext.ErrConfiguration) {
-			return Eligibility{}, fmt.Errorf("establish PDF runtime: %w", err)
+		if errors.Is(err, pdftext.ErrFile) {
+			return Eligibility{Reason: "PDF extraction failed"}, nil
 		}
-		return Eligibility{Reason: "PDF extraction failed"}, nil
+		return Eligibility{}, fmt.Errorf("extract PDF: %w", err)
 	}
 	n, err := count(ctx, pdf)
 	if ctx.Err() != nil {
