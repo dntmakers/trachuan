@@ -44,8 +44,8 @@ func bindInitialization(lock *managedLock, work string) (lockBinding, error) {
 	if err != nil {
 		return lockBinding{}, errors.New("bound OCR ledger missing")
 	}
-	records, _, err := readLedger(ledger, binding.LedgerID, work)
-	if err != nil || len(records) != 1 {
+	records, _, err := readLedger(ledger, binding.LedgerID, work, liveApprovalReader(work))
+	if err != nil || len(records.records) != 1 {
 		return lockBinding{}, errors.New("invalid bound OCR ledger")
 	}
 	return binding, nil

@@ -31,11 +31,11 @@ func TestLedger_RejectsBrokenHashChain(t *testing.T) {
 		data = append(data, second...)
 		return append(data, '\n')
 	}
-	if _, _, testErr := readLedger(encode(), id, work); testErr != nil {
+	if _, _, testErr := readLedger(encode(), id, work, liveApprovalReader(work)); testErr != nil {
 		t.Fatal(testErr)
 	}
 	next.Previous = "0000000000000000000000000000000000000000000000000000000000000000"
-	if _, _, testErr := readLedger(encode(), id, work); testErr == nil {
+	if _, _, testErr := readLedger(encode(), id, work, liveApprovalReader(work)); testErr == nil {
 		t.Fatal("accepted broken ledger chain")
 	}
 }

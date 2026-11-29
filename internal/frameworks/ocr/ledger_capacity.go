@@ -7,6 +7,7 @@ import (
 )
 
 const maxLedgerBytes int64 = 32 * 1024 * 1024
+const maxLedgerRecordBytes = 128 * 1024
 const attemptLedgerReserve int64 = 16 * 1024
 const freeSendReserve int64 = 2048
 
@@ -24,6 +25,10 @@ func validateRecordBounds(record ledgerRecord) error {
 		if len(v.Field(i).String()) > limit {
 			return errors.New("OCR ledger field exceeds bound")
 		}
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil || len(encoded) > maxLedgerRecordBytes {
+		return errors.New("OCR ledger record exceeds bound")
 	}
 	return nil
 }

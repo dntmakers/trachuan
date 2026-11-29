@@ -358,6 +358,66 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if err != nil || attempts[newID].record.OverrunApproval != hashLine(approvalData) {
 		t.Fatal("debit did not bind approval")
 	}
+	sealed := filepath.Join(root, "sealed")
+	sealedApproval := filepath.Join(sealed, "ocr", "overrun-approvals", hashLine(approvalData))
+	if err = os.MkdirAll(sealedApproval, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"approval.json": approvalData, "cap.json": capData} {
+		if err = os.WriteFile(filepath.Join(sealedApproval, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var frozen []byte
+	for _, record := range l.records {
+		line, marshalErr := json.Marshal(record)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		frozen = append(append(frozen, line...), '\n')
+	}
+	if err = os.WriteFile(filepath.Join(sealed, "ocr", "ledger.jsonl"), frozen, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(work, work+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(managed, managed+"-offline"); err != nil {
+		_ = os.Rename(work+"-offline", work)
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Rename(managed+"-offline", managed)
+		_ = os.Rename(work+"-offline", work)
+	})
+	_, readErr := readSealedLedger(sealed, l.id)
+	if readErr != nil {
+		_ = os.Rename(work+"-offline", work)
+		t.Fatal(readErr)
+	}
+	if err = os.Rename(sealedApproval, sealedApproval+"-missing"); err != nil {
+		_ = os.Rename(work+"-offline", work)
+		t.Fatal(err)
+	}
+	_, missingErr := readSealedLedger(sealed, l.id)
+	if err = os.Rename(sealedApproval+"-missing", sealedApproval); err != nil {
+		_ = os.Rename(work+"-offline", work)
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(sealedApproval, "approval.json"), []byte("{}"), 0600); err != nil {
+		_ = os.Rename(work+"-offline", work)
+		t.Fatal(err)
+	}
+	_, wrongErr := readSealedLedger(sealed, l.id)
+	if err = os.Rename(managed+"-offline", managed); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(work+"-offline", work); err != nil {
+		t.Fatal(err)
+	}
+	if missingErr == nil || wrongErr == nil {
+		t.Fatal("accepted missing or incorrect sealed approval")
+	}
 	cap.ClaudeUSD = "10.00"
 	if _, err := testBegin(l, "vision", cap, "terms", digest, now, 10_000_000, pageIdentity{Bundle: strings.Repeat("e", 64), Page: 2, Image: strings.Repeat("d", 64)}); err == nil {
 		t.Fatal("accepted approval for stale cap")

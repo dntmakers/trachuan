@@ -32,7 +32,7 @@ func (sequence *ledgerSequence) append(record ledgerRecord) error {
 	if _, err := replayLedger(records); err != nil {
 		return err
 	}
-	if err := verifyOverrunRecords(l.work, records); err != nil {
+	if err := verifyOverrunRecords(liveApprovalReader(l.work), records); err != nil {
 		return err
 	}
 	data, err := json.Marshal(record)

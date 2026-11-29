@@ -206,15 +206,15 @@ When any bundle is verified, freeze the exact ledger JSON Lines prefix under
 `ocr/ledger.jsonl`, through the largest sequence named by a verified manifest.
 Verify and seal the
 [private overrun approval files](frameworks-ocr-ledger.md#private-overrun-approval)
-referenced by debits needed for any verified proof, at the same relative
-`ocr/overrun-approvals/` paths. Replay uses those sealed files. Bind every
-frozen file in the snapshot manifest, including the registry, PDF, selection and
-[waivers](frameworks-ocr-waivers.md). Replay checks the hashes and file
-references and resolves every verified selection to its manifest and proof. For
-every verified checker, verify the bound Vision manifest, page rows and JPEG
-bytes from the verified Vision bundle or `ocr/check-input/`. Recompute
-`input_sha256` and revalidate the closed result against those inputs. Replay
-uses sealed images and ignores current expiry.
+referenced by any record in the frozen prefix, so the sealed chain validates
+whole, at the same relative `ocr/overrun-approvals/` paths. Replay uses those
+sealed files. Bind every frozen file in the snapshot manifest, including the
+registry, PDF, selection and [waivers](frameworks-ocr-waivers.md). Replay checks
+the hashes and file references and resolves every verified selection to its
+manifest and proof. For every verified checker, verify the bound Vision
+manifest, page rows and JPEG bytes from the verified Vision bundle or
+`ocr/check-input/`. Recompute `input_sha256` and revalidate the closed result
+against those inputs. Replay uses sealed images and ignores current expiry.
 
 ### Recipe rollout
 

@@ -81,10 +81,11 @@ func openLedgerWithContext(ctx context.Context, managed, work string, clock func
 	if err != nil || len(content) == 0 || len(content) > 32*1024*1024 {
 		return fail()
 	}
-	records, head, err := readLedger(content, pointer.LedgerID, work)
-	if err != nil || records[0].At != pointer.CreatedAt {
+	verified, head, err := readLedger(content, pointer.LedgerID, work, liveApprovalReader(work))
+	if err != nil || verified.records[0].At != pointer.CreatedAt {
 		return fail()
 	}
+	records := verified.records
 	checkpoint, err := readCheckpointAt(lock.dir)
 	if err != nil || checkpoint.LedgerID != pointer.LedgerID || checkpoint.Sequence >= uint64(len(records)) {
 		return fail()
