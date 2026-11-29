@@ -151,6 +151,10 @@ func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.T
 	return snapshotInputs(dir, table)
 }
 
+func CheckedSourceFile(source, name string) (string, error) {
+	return checkedSourceFile(source, name)
+}
+
 func checkedSourceFile(source, name string) (string, error) {
 	path, err := realPath(filepath.Join(source, name))
 	if err != nil {

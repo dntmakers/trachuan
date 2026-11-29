@@ -1,0 +1,123 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
+	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/ocr"
+	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/pdftext"
+)
+
+func runFrameworkOCRDry(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("ocr", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	pages := flags.String("max-pages", "", "")
+	usd := flags.String("max-usd", "", "")
+	dry := flags.Bool("dry-run", false, "")
+	if err := flags.Parse(args[2:]); err != nil {
+		return fmt.Errorf("parse OCR flags: %w", err)
+	}
+	if len(flags.Args()) != 0 || !*dry {
+		return errors.New("dry run and limits required")
+	}
+	n, err := strconv.Atoi(*pages)
+	if err != nil || n <= 0 {
+		return errors.New("invalid max-pages")
+	}
+	if !regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$`).MatchString(*usd) {
+		return errors.New("invalid max-usd")
+	}
+	parts := strings.SplitN(*usd, ".", 2)
+	whole, parseErr := strconv.ParseInt(parts[0], 10, 64)
+	if parseErr != nil || whole > 9_223_372_036_854 {
+		return errors.New("invalid max-usd")
+	}
+	if whole == 9_223_372_036_854 && len(parts) == 2 {
+		fraction, fractionErr := strconv.Atoi(parts[1] + strings.Repeat("0", 6-len(parts[1])))
+		if fractionErr != nil || fraction > 775807 {
+			return errors.New("invalid max-usd")
+		}
+	}
+	source, work, err := build.PrepareSafety()
+	if err != nil {
+		return fmt.Errorf("prepare OCR: %w", err)
+	}
+	raw, err := os.ReadFile("sources/frameworks.yaml")
+	if err != nil {
+		return fmt.Errorf("read registry: %w", err)
+	}
+	layout := func(ctx context.Context, data []byte) ([]string, error) {
+		extractor, extractErr := pdftext.NewExtractor(ctx, pdftext.NewLimiter())
+		if extractErr != nil {
+			return nil, extractErr
+		}
+		doc, cancel := extractor.Open(ctx, data)
+		defer cancel()
+		return doc.Layout()
+	}
+	return executeFrameworkOCRDry(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout)
+}
+
+func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) error {
+	reg, err := registry.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("parse registry: %w", err)
+	}
+	var selected *registry.Framework
+	for i := range reg.Frameworks {
+		f := &reg.Frameworks[i]
+		if f.Code == code && f.Version == version {
+			selected = f
+			break
+		}
+	}
+	if selected == nil || selected.OCR == nil {
+		return errors.New("OCR edition unavailable")
+	}
+	cfg := selected.OCR
+	if cfg.VisionTerms != "google-vision-2026-11-28" || cfg.CheckerTerms != "claude-commercial-2026-11-28" {
+		return errors.New("unsupported OCR terms")
+	}
+	if _, ok := reg.OCRProviderTerms[cfg.VisionTerms]; !ok {
+		return errors.New("missing OCR vision terms")
+	}
+	if _, ok := reg.OCRProviderTerms[cfg.CheckerTerms]; !ok {
+		return errors.New("missing OCR checker terms")
+	}
+	var file registry.File
+	for _, candidate := range selected.Files {
+		if candidate.Path == cfg.Source {
+			file = candidate
+			break
+		}
+	}
+	name, err := build.CheckedSourceFile(source, file.Path)
+	if err != nil {
+		return fmt.Errorf("check source: %w", err)
+	}
+	file.Path = name
+	reader := registry.Registry{Frameworks: []registry.Framework{{Files: []registry.File{file}}}}
+	pdf, err := reader.ReadAt(source, name)
+	if err != nil {
+		return fmt.Errorf("read source: %w", err)
+	}
+	result, err := ocr.CheckEligibility(ctx, pdf, count, layout)
+	if err != nil {
+		return fmt.Errorf("check eligibility: %w", err)
+	}
+	if !result.Eligible {
+		return fmt.Errorf("ineligible PDF: %s", result.Reason)
+	}
+	return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+}

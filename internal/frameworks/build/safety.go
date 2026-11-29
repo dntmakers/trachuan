@@ -165,6 +165,8 @@ func checkSync(path, home string) error {
 	return nil
 }
 
+func PrepareSafety() (string, string, error) { return prepare() }
+
 func prepare() (string, string, error) {
 	var source, work string
 	for _, name := range []string{"FRAMEWORKS_SOURCE_DIR", "FRAMEWORKS_WORK_DIR"} {
