@@ -3,13 +3,13 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 bash scripts/check-lengths.sh
-if command -v gofmt >/dev/null && [[ -n "$(git ls-files -- '*.go')" ]]; then
-  mapfile -t go_files < <(git ls-files -- '*.go')
+mapfile -t go_files < <(bash scripts/repo-files.sh '*.go')
+if command -v gofmt >/dev/null && ((${#go_files[@]} > 0)); then
   unformatted=$(gofmt -l "${go_files[@]}")
   [[ -z "$unformatted" ]] || { echo "gofmt: $unformatted" >&2; exit 1; }
 fi
 command -v golangci-lint >/dev/null || { echo "Install golangci-lint before running pre-push" >&2; exit 1; }
-for mod in $(git ls-files -- '**/go.mod' 'go.mod' 2>/dev/null); do
+for mod in $(bash scripts/repo-files.sh '**/go.mod' 'go.mod'); do
   dir=$(dirname "$mod")
   for target_os in linux darwin; do
     (cd "$dir" && export GOOS="$target_os" GOARCH=arm64 CGO_ENABLED=0 && golangci-lint run ./... && golangci-lint run --build-tags integration,faultinject,e2e,measurement,phapdien,livecheck ./...)
@@ -24,7 +24,7 @@ if command -v uv >/dev/null; then
   (cd apps/docembed && uv run --frozen --only-group dev ruff check && uv run --frozen --only-group dev ruff format --check)
 fi
 if command -v shellcheck >/dev/null; then
-  mapfile -t sh_files < <(git ls-files -- '*.sh' '.githooks/*')
+  mapfile -t sh_files < <(bash scripts/repo-files.sh '*.sh' '.githooks/*')
   shellcheck "${sh_files[@]}"
 fi
 echo "pre-push: ok"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when a tracked Markdown doc passes MD_MAX lines or a non-test source
+# Fails when a Markdown doc in the working tree passes MD_MAX lines or a non-test source
 # file passes CODE_MAX lines. Split an oversize file by topic (Go: a sibling
 # file in the same package; docs: a focused page) or trim it; git keeps history.
 # It reads working-tree files, so the pre-commit hook checks the whole tree,
@@ -32,9 +32,9 @@ check() {
 }
 
 # Plans under docs/plans/ are agent-only and deleted when their work lands.
-check "$MD_MAX" < <(git ls-files -- '*.md' | grep -Ev '^docs/plans/')
+check "$MD_MAX" < <(bash scripts/repo-files.sh '*.md' | grep -Ev '^docs/plans/')
 check "$CODE_MAX" < <(
-  git ls-files -- '*.go' '*.ts' '*.vue' '*.mjs' '*.js' '*.sh' |
+  bash scripts/repo-files.sh '*.go' '*.ts' '*.vue' '*.mjs' '*.js' '*.sh' |
     grep -Ev "$generated" | grep -Ev "$tests" || true
 )
 
