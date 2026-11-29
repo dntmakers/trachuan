@@ -91,10 +91,14 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if err != nil {
 		return "", err
 	}
-	retryNeeded, err := debitRetryNeeded(l, attempts, kind, cap, pageKeys[0], termsID, termsDigest)
+	decision, err := inspectAdmission(l.records, attempts, kind, cap, pageKeys[0], termsID, termsDigest)
 	if err != nil {
 		return "", err
 	}
+	if decision.success != nil {
+		return "", errors.New("OCR attempt must be resumed")
+	}
+	retryNeeded := decision.retry
 	retryKey := attemptRetryKey(kind, cap, pageKeys[0])
 	if retryNeeded && (!pageKeys[0].RetryAllowed || l.retries[retryKey]) {
 		return "", errors.New("OCR retry requires explicit approval")
@@ -102,66 +106,15 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if !validHex(cap.SourceSHA256, 64) || cap.Code == "" || cap.Version == "" || !validHex(termsDigest, 64) || termsID == "" {
 		return "", errors.New("invalid OCR attempt input")
 	}
-	if l.registry == nil {
-		return "", errors.New("missing OCR cap registry")
-	}
-	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
-	if err != nil {
+	if err = l.checkDebitBudget(kind, cap, now, maxUSD, pageKeys[0], attempts); err != nil {
 		return "", err
-	}
-	approved, err := time.Parse("2006-01-02", registered.ApprovedOn)
-	if err != nil || now.UTC().Before(approved) || cap.ApprovedOn != registered.ApprovedOn {
-		return "", errors.New("OCR cap is not approved")
-	}
-	registeredUSD, err := registered.ClaudeMicroUSD()
-	if err != nil {
-		return "", err
-	}
-	requestedUSD, err := cap.ClaudeMicroUSD()
-	if err != nil || maxUSD < 0 || cap.VisionRequests <= 0 || cap.VisionRequests > registered.VisionRequests || requestedUSD > registeredUSD {
-		return "", errors.New("invalid OCR cap")
-	}
-	if maxUSD > requestedUSD {
-		maxUSD = requestedUSD
-	}
-	pages := 0
-	spent := int64(0)
-	for _, attempt := range attempts {
-		if attempt.record.Code != cap.Code || attempt.record.Version != cap.Version || attempt.record.PDF != cap.SourceSHA256 {
-			continue
-		}
-		if attempt.record.Kind == "vision" {
-			if !attempt.cancelled {
-				pages += attempt.record.Units
-			}
-		} else {
-			if attempt.cost > math.MaxInt64-spent {
-				return "", errors.New("OCR cost overflow")
-			}
-			spent += attempt.cost
-		}
-	}
-	visionCap := cap.VisionRequests
-	if pageKeys[0].MaxVision > 0 && pageKeys[0].MaxVision < visionCap {
-		visionCap = pageKeys[0].MaxVision
-	}
-	if visionCap <= 0 || pages > visionCap || spent > maxUSD {
-		return "", errors.New("OCR cumulative cap exceeded")
-	}
-	switch kind {
-	case "vision":
-		if visionCap <= 0 || pages >= visionCap {
-			return "", errors.New("vision request cap reached")
-		}
-	case "claude":
-		if spent > maxUSD || claudeReservation > maxUSD-spent {
-			return "", errors.New("checker reservation exceeds cap")
-		}
-	default:
-		return "", errors.New("invalid OCR attempt kind")
 	}
 	approval := ""
 	if overrun := latestOverrun(l.records, cap); overrun != "" {
+		registered, lookupErr := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
+		if lookupErr != nil {
+			return "", lookupErr
+		}
 		approval, err = findOverrunApproval(l.work, registered, overrun)
 		if err != nil {
 			return "", err
@@ -183,8 +136,22 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		record.PreflightID = pageKeys[0].PreflightID
 		record.Reserved = claudeReservation
 	}
-	if err = l.appendOne(record); err != nil {
+	batch := make([]ledgerRecord, 0, len(decision.damaged)+1)
+	for _, damagedID := range decision.damaged {
+		batch = append(batch, ledgerRecord{Kind: "supersede", ID: damagedID, At: now.UTC().Format(time.RFC3339Nano)})
+	}
+	batch = append(batch, record)
+	if err = l.checkAppendBatch(batch); err != nil {
 		return "", err
+	}
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range batch {
+		if err = sequence.append(entry); err != nil {
+			return "", err
+		}
 	}
 	if retryNeeded {
 		if l.retries == nil {

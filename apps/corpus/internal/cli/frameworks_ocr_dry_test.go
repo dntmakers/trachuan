@@ -22,6 +22,19 @@ func TestFrameworkOCR_DryRunValidatesRoots(t *testing.T) {
 	}
 }
 
+func TestFrameworkOCR_PrepareValidatesRootsBeforeOpeningPDF(t *testing.T) {
+	t.Setenv("FRAMEWORKS_WORK_DIR", "")
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	for _, extra := range [][]string{nil, {"--retry-failed"}} {
+		args := append([]string{"example", "2025", "--max-pages", "1", "--max-usd", "1"}, extra...)
+		var diagnostics bytes.Buffer
+		status := runFrameworksOCR(context.Background(), args, &diagnostics)
+		if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
+			t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
+		}
+	}
+}
+
 func TestFrameworkOCR_DryRunPrivateOutput(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
@@ -87,7 +100,16 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
     vision_terms: google-vision-2026-11-28
     checker_terms: claude-commercial-2026-11-28
 `, hash, len(pdf))
-			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), func(context.Context, []byte) (int, error) { return 1, nil }, func(context.Context, []byte) ([]string, error) { return []string{tc.text}, nil })
+			count := func(context.Context, []byte) (int, error) { return 1, nil }
+			layout := func(context.Context, []byte) ([]string, error) { return []string{tc.text}, nil }
+			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), count, layout)
+			if !tc.eligible {
+				renderer := &ineligibleRenderer{}
+				prepareErr := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(reg), count, layout, false, renderer)
+				if prepareErr == nil || !strings.Contains(prepareErr.Error(), "ineligible PDF") || renderer.called {
+					t.Fatalf("ineligible prepare: %v, renderer called: %v", prepareErr, renderer.called)
+				}
+			}
 			if runtime.GOOS != "darwin" {
 				want := "ineligible PDF: PDF has a text layer"
 				if tc.eligible {
@@ -132,6 +154,21 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 			}
 		})
 	}
+}
+
+type ineligibleRenderer struct{ called bool }
+
+func (r *ineligibleRenderer) Preflight(context.Context) error {
+	r.called = true
+	return nil
+}
+func (r *ineligibleRenderer) Versions(context.Context) (string, string, error) {
+	r.called = true
+	return "", "", nil
+}
+func (r *ineligibleRenderer) RenderJPEG(context.Context, []byte, int) ([]string, func(), error) {
+	r.called = true
+	return nil, nil, nil
 }
 
 func syntheticFrameworkPDF() []byte {

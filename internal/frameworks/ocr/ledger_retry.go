@@ -3,7 +3,6 @@ package ocr
 import (
 	"errors"
 	"strconv"
-	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -32,23 +31,6 @@ func checkRetryPolicy(l *ledger, cap registry.OCRCap, key checkerKey, retryFaile
 	}
 	if needed && (!retryFailed || l.retries[token]) {
 		return errors.New("checker retry requires explicit approval")
-	}
-	return nil
-}
-
-func supersedeDamagedChecker(l *ledger, cap registry.OCRCap, key string, now time.Time) error {
-	attempts, err := l.attempts()
-	if err != nil {
-		return err
-	}
-	decision, err := inspectAdmission(l.records, attempts, "claude", cap, pageIdentity{CheckKey: key}, "", "")
-	if err != nil {
-		return err
-	}
-	for _, id := range decision.damaged {
-		if err := l.supersede(id, now); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -110,18 +92,4 @@ func inspectAdmission(records []ledgerRecord, attempts map[string]ledgerAttempt,
 		}
 	}
 	return decision, nil
-}
-
-func debitRetryNeeded(l *ledger, attempts map[string]ledgerAttempt, kind string, cap registry.OCRCap, identity pageIdentity, termsID, termsDigest string) (bool, error) {
-	decision, err := inspectAdmission(l.records, attempts, kind, cap, identity, termsID, termsDigest)
-	if err != nil {
-		return false, err
-	}
-	if decision.success != nil {
-		return false, errors.New("OCR attempt must be resumed")
-	}
-	if len(decision.damaged) != 0 {
-		return false, errors.New("damaged OCR attempt requires supersession")
-	}
-	return decision.retry, nil
 }

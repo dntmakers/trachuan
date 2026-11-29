@@ -25,11 +25,12 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 	pages := flags.String("max-pages", "", "")
 	usd := flags.String("max-usd", "", "")
 	dry := flags.Bool("dry-run", false, "")
+	retry := flags.Bool("retry-failed", false, "")
 	if err := flags.Parse(args[2:]); err != nil {
 		return fmt.Errorf("parse OCR flags: %w", err)
 	}
-	if len(flags.Args()) != 0 || !*dry {
-		return errors.New("dry run and limits required")
+	if len(flags.Args()) != 0 {
+		return errors.New("unexpected OCR arguments")
 	}
 	n, err := strconv.Atoi(*pages)
 	if err != nil || n <= 0 {
@@ -43,12 +44,14 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 	if parseErr != nil || whole > 9_223_372_036_854 {
 		return errors.New("invalid max-usd")
 	}
-	if whole == 9_223_372_036_854 && len(parts) == 2 {
-		fraction, fractionErr := strconv.Atoi(parts[1] + strings.Repeat("0", 6-len(parts[1])))
-		if fractionErr != nil || fraction > 775807 {
+	var fraction int64
+	if len(parts) == 2 {
+		fraction, parseErr = strconv.ParseInt(parts[1]+strings.Repeat("0", 6-len(parts[1])), 10, 64)
+		if parseErr != nil || (whole == 9_223_372_036_854 && fraction > 775807) {
 			return errors.New("invalid max-usd")
 		}
 	}
+	maxUSD := whole*1_000_000 + fraction
 	source, work, err := build.PrepareSafety()
 	if err != nil {
 		return fmt.Errorf("prepare OCR: %w", err)
@@ -66,10 +69,18 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeFrameworkOCRDry(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout)
+	return executeFrameworkOCRWithLimits(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{}, n, maxUSD, *retry)
 }
 
 func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) error {
+	return executeFrameworkOCR(ctx, source, work, code, version, raw, count, layout, true, nil)
+}
+
+func executeFrameworkOCR(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer) error {
+	return executeFrameworkOCRWithLimits(ctx, source, work, code, version, raw, count, layout, dry, renderer, 1, 0, false)
+}
+
+func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer, maxPages int, maxUSD int64, retry bool) error {
 	reg, err := registry.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("parse registry: %w", err)
@@ -119,5 +130,17 @@ func executeFrameworkOCRDry(ctx context.Context, source, work, code, version str
 	if !result.Eligible {
 		return fmt.Errorf("ineligible PDF: %s", result.Reason)
 	}
-	return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+	if dry {
+		return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+	}
+	cap, err := reg.OCRCapFor(selected.Code, selected.Version, file.SHA256)
+	if err != nil {
+		return fmt.Errorf("select OCR cap: %w", err)
+	}
+	images, err := ocr.RenderVisionPages(ctx, renderer, pdf, result.PageCount)
+	if err != nil {
+		return fmt.Errorf("render OCR pages: %w", err)
+	}
+	defer images.Close()
+	return ocr.PrepareVision(ctx, work, reg, cap, cfg.VisionTerms, images, maxPages, maxUSD, retry)
 }
