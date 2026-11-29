@@ -120,6 +120,11 @@ func TestLedgerReplay_OpenAIDebitConsumesPreflight(t *testing.T) {
 }
 
 func TestOpenAIDebit_Admission(t *testing.T) {
+	testOpenAISettlement(t, `{}`, stateUnpriced, "unpriced_usage")
+}
+
+func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string) {
+	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
 	if err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
@@ -185,7 +190,7 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 		if readErr != nil || hashLine(body) != debit.CreateBodySHA256 {
 			t.Errorf("incorrect body: %v", readErr)
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}
 	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
 	if err = client.openaiPreflight(ctx, "synthetic"); err != nil {
@@ -242,10 +247,44 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if attempts[id].state != stateUnpriced {
-		t.Fatalf("complete response without usage: state = %s, want unpriced", attempts[id].state)
+	if attempts[id].state != want {
+		t.Fatalf("state = %s, want %s", attempts[id].state, want)
 	}
-	send, approval := l.records[len(l.records)-2], l.records[len(l.records)-1]
+	evidence, digest, err := readOpenAIEvidence(work, attempts[id].record)
+	if err != nil || digest != attempts[id].evidence || evidence.Failure != failure {
+		t.Fatalf("evidence = %+v, digest = %s, error = %v", evidence, digest, err)
+	}
+	if (evidence.Result != nil) != (want == stateSucceeded) || (evidence.Usage == nil) != (want == stateUnpriced) {
+		t.Fatalf("incorrect evidence: %+v", evidence)
+	}
+	if want == stateUnpriced {
+		if attempts[id].cost != debit.Reserved || evidence.Reason == "" {
+			t.Fatalf("unpriced cost = %d, reason = %q", attempts[id].cost, evidence.Reason)
+		}
+	} else {
+		_, usage, _ := parseOpenAIResponse([]byte(response), pages)
+		cost, priced := openAIPrice(usage)
+		if !priced || attempts[id].cost != cost || evidence.Usage == nil || evidence.Usage.Input != usage.Input || evidence.Usage.Output != usage.Output || evidence.Usage.Total != usage.Total {
+			t.Fatalf("cost = %d, usage = %+v", attempts[id].cost, evidence.Usage)
+		}
+	}
+	sendIndex, approvalIndex := -1, -1
+	for i, record := range l.records {
+		if record.Kind == "send" && record.Operation == "checker" && record.Parent == id {
+			sendIndex = i
+		}
+	}
+	if sendIndex >= 0 {
+		for i, record := range l.records {
+			if record.Kind == "body_approved" && record.Parent == l.records[sendIndex].ID {
+				approvalIndex = i
+			}
+		}
+	}
+	if sendIndex < 0 || approvalIndex < 0 {
+		t.Fatal("missing OpenAI send audit")
+	}
+	send, approval := l.records[sendIndex], l.records[approvalIndex]
 	if send.Kind != "send" || send.Operation != "checker" || send.Parent != id || send.PreflightID != identity.PreflightID || approval.Kind != "body_approved" || approval.Parent != send.ID || send.TermsID != openAITermsID || send.TermsDigest != key.Terms {
 		t.Fatal("missing OpenAI send audit")
 	}
@@ -260,7 +299,7 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	for name, change := range changes {
 		t.Run("replay "+name, func(t *testing.T) {
 			tampered := append([]ledgerRecord(nil), l.records...)
-			change(&tampered[len(tampered)-2])
+			change(&tampered[sendIndex])
 			if _, replayErr := replayLedger(tampered); replayErr == nil {
 				t.Fatal("replay accepted changed send binding")
 			}

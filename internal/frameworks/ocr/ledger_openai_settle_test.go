@@ -1,0 +1,30 @@
+package ocr
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+)
+
+func settlementResponse(status string, input, output int) string {
+	payload := `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false},{"page":2,"readable":true,"missing_text":false}],"findings":[]}`
+	text, _ := json.Marshal(payload)
+	return fmt.Sprintf(`{"status":%q,"model":"gpt-6-astra","service_tier":"default","output":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":%s}]}],"usage":{"input_tokens":%d,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":%d,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":%d}}`, status, text, input, output, input+output)
+}
+
+func TestOpenAISettlement_Succeeded(t *testing.T) {
+	testOpenAISettlement(t, settlementResponse("completed", 10, 5), stateSucceeded, "")
+}
+
+func TestOpenAISettlement_InvalidResult(t *testing.T) {
+	testOpenAISettlement(t, settlementResponse("incomplete", 10, 5), stateFailed, "invalid_result")
+}
+
+func TestOpenAISettlement_Overrun(t *testing.T) {
+	testOpenAISettlement(t, settlementResponse("completed", 272001, 32001), stateOverrun, "invalid_result")
+}
+
+func TestOpenAISettlement_InputBoundBreach(t *testing.T) {
+	t.Skip("input bound breach: next step")
+	testOpenAISettlement(t, settlementResponse("completed", 100000, 5), stateOverrun, "invalid_result")
+}

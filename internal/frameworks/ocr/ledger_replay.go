@@ -346,7 +346,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 					usage := *record.Usage
 					usage.Final = true
 					cost, ok := openAIPrice(usage)
-					if !ok || cost != record.Cost {
+					if !ok || cost != record.Cost || (record.Failure == "" && (!validOpenAIResultUsage("completed", usage, previous.record.AdmittedInputTokens) || cost > previous.record.Reserved)) {
 						return nil, errors.New("invalid OCR cost")
 					}
 					usage.Final = false

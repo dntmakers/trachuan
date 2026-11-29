@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 )
@@ -58,8 +59,9 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 		return errors.New("OpenAI request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return errors.New("OpenAI request refused")
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
+	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
+		return errors.New("incomplete OpenAI response")
 	}
-	return nil
+	return settleOpenAI(scope.ledger, attempt.record, pages, data, resp.StatusCode == http.StatusOK, c.now())
 }

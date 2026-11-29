@@ -65,6 +65,24 @@ func TestOpenAIReplay_EvidenceAnchor(t *testing.T) {
 	if attempts[debit.ID].state != stateSucceeded || attempts[debit.ID].cost != cost {
 		t.Fatal("incorrect OpenAI settlement")
 	}
+	for name, change := range map[string]func(*OpenAIUsage){
+		"output ceiling": func(u *OpenAIUsage) { u.Output = 32001; u.Total = u.Input + u.Output },
+		"cache lifetime": func(u *OpenAIUsage) { u.TTL12hTokens = 1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := usage
+			change(&bad)
+			badCost, priced := openAIPrice(bad)
+			if !priced {
+				t.Fatal("fixture is unpriced")
+			}
+			entry := complete
+			entry.Usage, entry.Cost = &bad, badCost
+			if _, replayErr := replayLedger(append(records, entry)); replayErr == nil {
+				t.Fatal("accepted invalid successful usage")
+			}
+		})
+	}
 	complete.Cost++
 	if _, replayErr := replayLedger(append(records, complete)); replayErr == nil {
 		t.Fatal("accepted wrong OpenAI cost")

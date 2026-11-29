@@ -53,7 +53,8 @@ func decodeOpenAIEvidence(data []byte, attempt ledgerRecord) (openAICheckEvidenc
 	} else {
 		usage := *evidence.Usage
 		usage.Final = true
-		if _, ok := openAIPrice(usage); !ok || evidence.Reason != "" || (evidence.Failure == "" && evidence.Result == nil) || (evidence.Failure != "" && (evidence.Result != nil || (evidence.Failure != "invalid_result" && evidence.Failure != "checker_error"))) {
+		cost, ok := openAIPrice(usage)
+		if !ok || evidence.Reason != "" || (evidence.Failure == "" && (evidence.Result == nil || !validOpenAIResultUsage("completed", usage, attempt.AdmittedInputTokens) || cost > attempt.Reserved)) || (evidence.Failure != "" && (evidence.Result != nil || (evidence.Failure != "invalid_result" && evidence.Failure != "checker_error"))) {
 			return invalid()
 		}
 	}
