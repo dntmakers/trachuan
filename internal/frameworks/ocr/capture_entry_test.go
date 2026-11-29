@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -69,6 +70,53 @@ func TestCapture_UsesInjectedOCRParser(t *testing.T) {
 	_, err := Capture(context.Background(), []byte(raw), table, t.TempDir(), t.TempDir(), nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "account home override refused") {
 		t.Fatalf("capture did not reach selection setup: %v", err)
+	}
+}
+
+func TestCapture_MissingPointerAfterUseFails(t *testing.T) {
+	store, work, _, _ := testBundleStore(t)
+	managed := store.ledger.lock.path
+	if err := store.ledger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(managed, "work-root.json")); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(filepath.Dir(work), "out")
+	if err := os.Mkdir(output, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := captureForManaged(context.Background(), []byte(captureRegistry()), managed, work, output, nil); err == nil {
+		t.Fatal("capture accepted a used ledger without its pointer")
+	}
+}
+
+func TestCapture_RejectsEachInitializationTrace(t *testing.T) {
+	for _, trace := range []string{"ocr", "work-root.json", "ledger-checkpoint.json", "lock"} {
+		t.Run(trace, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			work, managed := filepath.Join(root, "work"), filepath.Join(root, "managed")
+			if err = os.Mkdir(work, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if trace == "ocr" {
+				err = os.Mkdir(filepath.Join(work, trace), 0700)
+			} else {
+				if err = os.Mkdir(managed, 0700); err == nil {
+					err = os.WriteFile(filepath.Join(managed, trace), []byte("trace"), 0600)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = openLedgerState(context.Background(), managed, work, time.Now, true)
+			if err == nil || errors.Is(err, errOCRNotInitialized) {
+				t.Fatalf("accepted initialization trace: %v", err)
+			}
+		})
 	}
 }
 

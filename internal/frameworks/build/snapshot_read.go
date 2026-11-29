@@ -1,7 +1,6 @@
 package build
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -178,7 +177,7 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err != nil {
 		return nil, err
 	}
-	result.registry, err = registry.ParseWithTable(bytes.NewReader(data), table)
+	result.registry, err = parseSnapshotRegistry(data, table, m.Recipe.Version == 3)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}

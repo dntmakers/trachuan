@@ -54,7 +54,7 @@ func TestCaptureLedger_NoPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	l, err := openLedgerState(context.Background(), managed, work, time.Now, true)
-	if l != nil || !errors.Is(err, errOCRNotInitialized) {
+	if l != nil || err == nil || errors.Is(err, errOCRNotInitialized) {
 		t.Fatalf("missing pointer: %v", err)
 	}
 }

@@ -48,6 +48,26 @@ func TestOCRParserRecipeDoesNotRequirePDFRuntime(t *testing.T) {
 	require.NoError(t, steprecipe.ValidateParseRecipeWithTable(raw, table))
 }
 
+func TestSnapshotCapture_AlteredApprovedTerms(t *testing.T) {
+	original, err := os.ReadFile("../../../sources/frameworks.yaml")
+	require.NoError(t, err)
+	terms, _, found := strings.Cut(string(original), "ocr_caps:")
+	require.True(t, found)
+	terms = strings.Replace(terms, "review_until: '2027-02-28'", "review_until: '2099-02-28'", 1)
+	work := fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(terms+string(data)), 0600))
+	source, _, err := prepare()
+	require.NoError(t, err)
+	out := filepath.Join(work, "snapshot-terms")
+	require.NoError(t, os.Mkdir(out, 0700))
+	out, err = checkedDir(out)
+	require.NoError(t, err)
+	_, err = snapshotWithCapture(context.Background(), out, source, work, nil, newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
+	require.NoError(t, err)
+}
+
 func TestSnapshotCapture_UsesInjectedOCRParser(t *testing.T) {
 	work := fixture(t)
 	data, err := os.ReadFile("sources/frameworks.yaml")

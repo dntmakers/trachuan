@@ -31,7 +31,7 @@ func (CaptureService) Verify(root string, reg *registry.Registry, bound map[stri
 }
 
 func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
-	reg, err := registry.ParseWithTable(bytes.NewReader(registryBytes), table)
+	reg, err := registry.ParseForCapture(bytes.NewReader(registryBytes), table)
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
 	}

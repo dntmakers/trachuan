@@ -31,6 +31,26 @@ func TestOCRTerms_RefusesNonProviderDomains(t *testing.T) {
 	}
 }
 
+func TestCaptureRegistry_RejectsMalformedTermsShape(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ old, replacement string }{
+		{"    review_until: '2027-02-28'\n", ""},
+		{"    review_until: '2027-02-28'", "    review_until: null"},
+		{"    operations:\n      - {origin: 'https://vision.googleapis.com', method: POST, path: '/v1/images:annotate'}", "    operations: null"},
+	} {
+		input := strings.Replace(string(data), tc.old, tc.replacement, 1)
+		if input == string(data) {
+			t.Fatalf("fixture missing %s", tc.old)
+		}
+		if _, err := ParseForCapture(strings.NewReader(input), nil); err == nil {
+			t.Errorf("accepted malformed shape: %q", tc.replacement)
+		}
+	}
+}
+
 func TestOCRTerms_RegistryRecords(t *testing.T) {
 	data, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {

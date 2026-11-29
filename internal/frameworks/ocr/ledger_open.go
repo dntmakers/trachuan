@@ -29,25 +29,8 @@ func openLedgerState(ctx context.Context, managed, work string, clock func() tim
 	}
 	lock, err := lockLedger(ctx, managed, false, "")
 	if err != nil {
-		if capture && errors.Is(err, releaseverify.ErrPrivateAncestorMissing) {
-			return nil, errOCRNotInitialized
-		}
-		if capture && errors.Is(err, os.ErrNotExist) {
-			dir, openErr := releaseverify.OpenPrivateDirectory(managed)
-			if errors.Is(openErr, os.ErrNotExist) {
-				return nil, errOCRNotInitialized
-			}
-			if openErr != nil {
-				return nil, openErr
-			}
-			_, pointerErr := readPrivateAt(dir, "work-root.json", 65536)
-			closeErr := dir.Close()
-			if closeErr != nil {
-				return nil, closeErr
-			}
-			if errors.Is(pointerErr, os.ErrNotExist) {
-				return nil, errOCRNotInitialized
-			}
+		if capture && (errors.Is(err, releaseverify.ErrPrivateAncestorMissing) || errors.Is(err, os.ErrNotExist)) {
+			return nil, missingLedgerState(managed, work)
 		}
 		return nil, err
 	}
@@ -66,8 +49,11 @@ func openLedgerState(ctx context.Context, managed, work string, clock func() tim
 	if capture {
 		_, pointerErr := readPrivateAt(lock.dir, "work-root.json", 65536)
 		if errors.Is(pointerErr, os.ErrNotExist) {
-			_ = lock.Close()
-			return nil, errOCRNotInitialized
+			stateErr := missingLedgerState(managed, work)
+			if closeErr := lock.Close(); closeErr != nil {
+				return nil, closeErr
+			}
+			return nil, stateErr
 		}
 		if pointerErr != nil {
 			return fail()
@@ -206,6 +192,23 @@ func openLedgerState(ctx context.Context, managed, work string, clock func() tim
 	}
 	return result, nil
 }
+func missingLedgerState(managed, work string) error {
+	for _, path := range []string{filepath.Join(work, "ocr"), filepath.Join(managed, "work-root.json"), filepath.Join(managed, "ledger-checkpoint.json"), filepath.Join(managed, "lock")} {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect OCR ledger state: %w", err)
+		}
+		if path == filepath.Join(managed, "lock") && info.Mode().IsRegular() && info.Size() == 0 {
+			continue
+		}
+		return errors.New("invalid OCR ledger state")
+	}
+	return errOCRNotInitialized
+}
+
 func (l *ledger) Close() error {
 	err1 := l.file.Close()
 	err2 := l.lock.Close()
