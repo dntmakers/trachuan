@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"danny.vn/trachuan/internal/jsonstrict"
 )
 
 type reviewFinding struct {
@@ -22,6 +24,11 @@ type reviewDocument struct {
 }
 
 func findingDigest(f checkFinding) (string, error) {
+	for _, value := range []string{f.Kind, f.OCR, f.PDF, f.Note, f.AffectsStructure} {
+		if !jsonstrict.ValidString(value) {
+			return "", errors.New("invalid finding Unicode")
+		}
+	}
 	data, err := json.Marshal(f)
 	if err != nil {
 		return "", err
@@ -65,16 +72,27 @@ func reviewQueue(b waiverBinding, findings []checkFinding) ([]byte, error) {
 	}
 	return json.Marshal(reviewDocument{1, b.Code, b.Version, b.PDFSHA256, b.CheckManifestSHA256, f})
 }
-func checkUsable(b waiverBinding, check *validatedCheck, pageCount int, file *waiverFile) (bool, error) {
-	if check == nil || !validHex(b.CheckManifestSHA256, 64) {
+
+type boundCheck struct {
+	binding waiverBinding
+	result  *validatedCheck
+}
+
+func newBoundCheck(manifest checkManifest, digest string, result *validatedCheck) *boundCheck {
+	return &boundCheck{binding: waiverBinding{Code: manifest.Code, Version: manifest.Version, PDFSHA256: manifest.PDFSHA256, CheckManifestSHA256: digest}, result: result}
+}
+
+func checkUsable(bound *boundCheck, pageCount int, file *waiverFile) (bool, error) {
+	if bound == nil || bound.result == nil || !validHex(bound.binding.CheckManifestSHA256, 64) {
 		return false, nil
 	}
+	b, check := bound.binding, bound.result
 	findings, err := blockingFindings(check.Findings)
 	if err != nil {
 		return false, err
 	}
 	var selected *waiverEdition
-	if file != nil && validHex(b.CheckManifestSHA256, 64) {
+	if file != nil {
 		for i := range file.Waivers {
 			w := &file.Waivers[i]
 			if w.Code == b.Code && w.Version == b.Version && w.PDFSHA256 == b.PDFSHA256 && w.CheckManifestSHA256 == b.CheckManifestSHA256 {

@@ -72,3 +72,5 @@ func ValidUnicode(data []byte) bool {
 	}
 	return !inString
 }
+
+func ValidString(value string) bool { return utf8.ValidString(value) }
