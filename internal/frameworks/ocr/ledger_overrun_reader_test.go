@@ -50,10 +50,10 @@ func TestSealedApprovalReader_Binding(t *testing.T) {
 	records := []ledgerRecord{
 		{Kind: "claude", ID: other, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, Reserved: 1},
 		{Kind: "complete", ID: other, Cost: 2},
-		{Kind: "vision", ID: strings.Repeat("d", 32), Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, OverrunApproval: name},
+		{Kind: "claude", ID: strings.Repeat("d", 32), Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, OverrunApproval: name},
 	}
-	if err = verifyOverrunRecords(read, records); err == nil {
-		t.Fatal("accepted sealed approval for another attempt")
+	if err = verifyOverrunRecords(read, records); err == nil || err.Error() != "invalid overrun approval binding" {
+		t.Fatalf("wrong attempt binding: %v", err)
 	}
 	if err = os.WriteFile(filepath.Join(dir, "approval.json"), []byte("altered"), 0600); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestVerifyOverrunRecords_ReaderBinding(t *testing.T) {
 	records := []ledgerRecord{
 		{Kind: "claude", ID: "first", Code: "code", Version: "1", PDF: "pdf", Reserved: 1},
 		{Kind: "complete", ID: "first", Cost: 2},
-		{Kind: "vision", ID: "second", Code: "code", Version: "1", PDF: "pdf", OverrunApproval: "approval"},
+		{Kind: "claude", ID: "second", Code: "code", Version: "1", PDF: "pdf", OverrunApproval: "approval"},
 	}
 	reader := func(name string) (overrunApproval, []byte, error) {
 		if name != "approval" {
@@ -77,6 +77,15 @@ func TestVerifyOverrunRecords_ReaderBinding(t *testing.T) {
 	}
 	if err := verifyOverrunRecords(reader, records); err != nil {
 		t.Fatal(err)
+	}
+	legacy := append([]ledgerRecord(nil), records...)
+	legacy[2].Kind = "vision"
+	if err := verifyOverrunRecords(reader, legacy); err != nil {
+		t.Fatalf("legacy Vision approval: %v", err)
+	}
+	legacy[2].OverrunApproval = ""
+	if err := verifyOverrunRecords(reader, legacy); err != nil {
+		t.Fatalf("new Vision debit: %v", err)
 	}
 	if err := verifyOverrunRecords(func(string) (overrunApproval, []byte, error) {
 		return overrunApproval{Attempt: "different", Code: "code", Version: "1", PDF: "pdf"}, nil, nil
@@ -138,5 +147,29 @@ func TestReadOverrunApproval_CapShapes(t *testing.T) {
 				t.Fatalf("cap=%s", got)
 			}
 		})
+	}
+}
+
+func TestOverrunRecords_BreachStopsCheckersOnly(t *testing.T) {
+	debit := ledgerRecord{Kind: "openai", ID: "first", Code: "code", Version: "1", PDF: "pdf", RecipeSHA256: "recipe"}
+	breach := ledgerRecord{Kind: "input_bound_breach", ID: debit.ID}
+	checker := ledgerRecord{Kind: "claude", ID: "second", Code: debit.Code, Version: debit.Version, PDF: debit.PDF}
+	vision := checker
+	vision.Kind = "vision"
+	reader := func(string) (overrunApproval, []byte, error) {
+		return overrunApproval{Attempt: debit.ID, Code: debit.Code, Version: debit.Version, PDF: debit.PDF}, nil, nil
+	}
+	if err := verifyOverrunRecords(reader, []ledgerRecord{debit, breach, checker}); err == nil {
+		t.Fatal("checker accepted without approval")
+	}
+	if err := verifyOverrunRecords(reader, []ledgerRecord{debit, breach, vision}); err != nil {
+		t.Fatalf("Vision stopped: %v", err)
+	}
+	if err := verifyOverrunRecords(reader, []ledgerRecord{debit, checker, breach, {Kind: "send", Parent: checker.ID, Operation: "checker"}}); err == nil {
+		t.Fatal("checker send accepted from debit before stop")
+	}
+	checker.OverrunApproval = "approval"
+	if err := verifyOverrunRecords(reader, []ledgerRecord{debit, breach, checker}); err != nil {
+		t.Fatalf("approved checker stopped: %v", err)
 	}
 }

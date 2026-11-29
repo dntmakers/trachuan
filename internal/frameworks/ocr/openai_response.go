@@ -95,6 +95,11 @@ func openaiUsage(tree *providerValue) (OpenAIUsage, error) {
 	return OpenAIUsage{Input: input, Cached: cached, TTL30mTokens: ttl30, TTL12hTokens: ttl12, Output: output, Reasoning: reasoning, Total: total, Model: model, ServiceTier: tier, PriceVersion: currentOpenAIRecipe().PriceVersion, InputValid: true, Final: true}, nil
 }
 
+func validOpenAIResultUsage(status string, usage OpenAIUsage, inputBound int64) bool {
+	recipe := currentOpenAIRecipe()
+	return status == "completed" && usage.Model == recipe.Model && usage.ServiceTier == recipe.ServiceTier && usage.TTL12hTokens == 0 && usage.Output <= int64(recipe.MaxOutputTokens) && (inputBound == 0 || usage.Input <= inputBound)
+}
+
 func parseOpenAIResponse(data []byte, pages []Page) (validatedCheck, OpenAIUsage, error) {
 	invalid := func(usage OpenAIUsage) (validatedCheck, OpenAIUsage, error) {
 		return validatedCheck{}, usage, errors.New("invalid OpenAI response")
@@ -124,8 +129,7 @@ func parseOpenAIResponse(data []byte, pages []Page) (validatedCheck, OpenAIUsage
 	status, e1 := openaiString(tree, "status")
 	model, e2 := openaiString(tree, "model")
 	output, e3 := tree.field("output")
-	recipe := currentOpenAIRecipe()
-	if e1 != nil || e2 != nil || e3 != nil || status != "completed" || model != recipe.Model || usage.ServiceTier != recipe.ServiceTier || usage.TTL12hTokens != 0 || usage.Output > int64(recipe.MaxOutputTokens) || output == nil || output.kind != 'a' {
+	if e1 != nil || e2 != nil || e3 != nil || !validOpenAIResultUsage(status, usage, 0) || model != usage.Model || output == nil || output.kind != 'a' {
 		return invalid(usage)
 	}
 	var text string

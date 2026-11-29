@@ -106,7 +106,7 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 	}
 	done := map[string]bool{}
 	for _, record := range l.records {
-		if record.Kind != "vision" && record.Kind != "claude" {
+		if record.Kind != "vision" && record.Kind != "claude" && record.Kind != "openai" {
 			continue
 		}
 		attempt := attempts[record.ID]
@@ -130,6 +130,32 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 				return fail(err)
 			}
 			plan.results = append(plan.results, ledgerRecord{Kind: "page", ID: record.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: attempt.pageEvidence})
+			done[record.ID] = true
+		case "openai":
+			if attempt.evidence == "" {
+				continue
+			}
+			if _, err := os.Lstat(filepath.Join(l.work, "ocr", "calls", record.ID+".json")); errors.Is(err, os.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return fail(err)
+			}
+			evidence, digest, err := readOpenAIEvidence(l.work, record)
+			if err != nil || digest != attempt.evidence {
+				return fail(errors.New("invalid checker evidence"))
+			}
+			outcome := ledgerRecord{Kind: "unpriced", ID: record.ID, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest}
+			if evidence.Usage != nil {
+				usage := *evidence.Usage
+				usage.Final = true
+				cost, ok := openAIPrice(usage)
+				if !ok {
+					return fail(errors.New("invalid OpenAI usage"))
+				}
+				usage.Final = false
+				outcome.Kind, outcome.Cost, outcome.Usage, outcome.Failure = "complete", cost, &usage, evidence.Failure
+			}
+			plan.results = append(plan.results, outcome)
 			done[record.ID] = true
 		case "claude":
 			if attempt.evidence == "" {
@@ -164,7 +190,7 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 			}
 		}
 		for _, record := range l.records {
-			if record.Kind != "send" || record.Operation == "oauth" || approved[record.ID] || closed[record.ID] {
+			if record.Kind != "send" || record.Operation == "oauth" || bodylessPreflight(record) || approved[record.ID] || closed[record.ID] {
 				continue
 			}
 			if record.Parent != "" {
@@ -181,11 +207,11 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 		}
 	}
 	for _, record := range l.records {
-		if record.Kind != "vision" && record.Kind != "claude" {
+		if record.Kind != "vision" && record.Kind != "claude" && record.Kind != "openai" {
 			continue
 		}
 		attempt := attempts[record.ID]
-		if attempt.state != stateInFlight || attempt.superseded || done[record.ID] {
+		if attempt.state != stateInFlight || attempt.superseded || done[record.ID] || attempt.evidence != "" || attempt.pageEvidence != "" {
 			continue
 		}
 		started, err := utcTime(record.At)

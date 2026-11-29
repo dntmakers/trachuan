@@ -237,7 +237,7 @@ func TestLedger_ProtectsReservedSpaceUntilTerminal(t *testing.T) {
 	}
 }
 
-func TestLedger_RefusesVisionWhenCheckerSpendingExceedsLowerCap(t *testing.T) {
+func TestLedger_AllowsVisionWhenCheckerSpendingExceedsLowerCap(t *testing.T) {
 	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -268,8 +268,8 @@ func TestLedger_RefusesVisionWhenCheckerSpendingExceedsLowerCap(t *testing.T) {
 		t.Fatal(opErr)
 	}
 	cap.ClaudeUSD = "1.00"
-	if _, err := testBegin(l, "vision", cap, "terms", strings.Repeat("b", 64), now, 1_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); err == nil {
-		t.Fatal("accepted Vision debit when checker spending exceeds cap")
+	if _, err := testBegin(l, "vision", cap, "terms", strings.Repeat("b", 64), now, 1_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
+		t.Fatalf("checker spending blocked Vision debit: %v", err)
 	}
 }
 

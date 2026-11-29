@@ -321,9 +321,20 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if _, testErr := testBegin(l, "claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", InputDigest: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}); testErr == nil {
 		t.Fatal("underestimated cost was not retained")
 	}
-	cap.ClaudeUSD = "9.28"
-	if _, testErr := testBegin(l, "vision", cap, "terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); testErr == nil {
-		t.Fatal("overrun did not stop Vision debit")
+	cap.ClaudeUSD = "20.00"
+	countCalls := 0
+	pages := []Page{{Image: []byte("new"), Text: "new"}}
+	_, countErr := runCount(context.Background(), l, cap, pages, fakeCheckerKey(digest), false, func() time.Time { return now }, func(context.Context, []Page) (int64, error) { countCalls++; return 1, nil })
+	if countErr == nil || countCalls != 0 {
+		t.Fatal("count sent after overrun without approval")
+	}
+	visionID, testErr := testBegin(l, "vision", cap, "terms", digest, now, 10_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
+	if testErr != nil {
+		t.Fatalf("Vision stopped after checker overrun: %v", testErr)
+	}
+	attempts, err = replayLedger(l.records)
+	if err != nil || attempts[visionID].record.OverrunApproval != "" {
+		t.Fatal("Vision debit bound overrun approval")
 	}
 	capData, err := capBytes(cap)
 	if err != nil {
@@ -343,14 +354,20 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if opErr := os.WriteFile(filepath.Join(approvalDir, "cap.json"), capData, 0600); opErr != nil {
 		t.Fatal(opErr)
 	}
-	l.registry = testCapRegistry(cap)
-	lower := cap
-	lower.ClaudeUSD = "8.00"
-	oauthCtx := withLedgerScope(context.Background(), l, lower, "")
-	if testErr := recordSend(oauthCtx, "oauth", "", "", now, true); testErr != nil {
-		t.Fatal(testErr)
+	legacy := append([]ledgerRecord(nil), l.records...)
+	for i := range legacy {
+		if legacy[i].ID == visionID && legacy[i].Kind == "vision" {
+			legacy[i].OverrunApproval = hashLine(approvalData)
+		}
 	}
-	newID, err := l.begin("vision", lower, "terms", digest, now, 8_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
+	if _, replayErr := replayLedger(legacy); replayErr != nil {
+		t.Fatalf("legacy Vision replay: %v", replayErr)
+	}
+	if verifyErr := verifyOverrunRecords(liveApprovalReader(work), legacy); verifyErr != nil {
+		t.Fatalf("legacy Vision binding: %v", verifyErr)
+	}
+	l.registry = testCapRegistry(cap)
+	newID, err := testBegin(l, "claude", cap, "checker", digest, now, 20_000_000, pageIdentity{CheckKey: strings.Repeat("1", 64), InputDigest: strings.Repeat("2", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,19 +435,45 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if missingErr == nil || wrongErr == nil {
 		t.Fatal("accepted missing or incorrect sealed approval")
 	}
-	cap.ClaudeUSD = "10.00"
-	if _, err := testBegin(l, "vision", cap, "terms", digest, now, 10_000_000, pageIdentity{Bundle: strings.Repeat("e", 64), Page: 2, Image: strings.Repeat("d", 64)}); err == nil {
-		t.Fatal("accepted approval for stale cap")
+	cap.ClaudeUSD = "21.00"
+	l.registry = testCapRegistry(cap)
+	identity := pageIdentity{CheckKey: strings.Repeat("3", 64), InputDigest: strings.Repeat("4", 64)}
+	if _, beginErr := testBegin(l, "claude", cap, "checker", digest, now, 21_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("stale approval: %v", beginErr)
 	}
 	stale := cap
-	stale.ClaudeUSD = "9.28"
-	l.registry = testCapRegistry(cap)
-	staleCtx := withLedgerScope(context.Background(), l, stale, "")
-	if testErr := recordSend(staleCtx, "oauth", "", "", now, true); testErr != nil {
-		t.Fatal(testErr)
+	stale.ClaudeUSD = "20.00"
+	staleCtx := withCheckerScope(context.Background(), l, stale, "", identity.CheckKey, identity.InputDigest)
+	if prepErr := testRecordPreflight(staleCtx, "checker", digest, now); prepErr != nil {
+		t.Fatal(prepErr)
 	}
-	if _, testErr := l.begin("vision", stale, "terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("e", 64), Page: 2, Image: strings.Repeat("d", 64)}); testErr == nil {
-		t.Fatal("matched approval against stale caller cap")
+	identity.PreflightID = staleCtx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID
+	if _, beginErr := l.begin("claude", stale, "checker", digest, now, 20_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("stale caller cap: %v", beginErr)
+	}
+	lower := cap
+	lower.ClaudeUSD = "19.00"
+	l.registry = testCapRegistry(lower)
+	if _, beginErr := testBegin(l, "claude", lower, "checker", digest, now, 19_000_000, identity); beginErr == nil || !strings.Contains(beginErr.Error(), "missing current overrun approval") {
+		t.Fatalf("lower cap approval: %v", beginErr)
+	}
+	l.registry = testCapRegistry(stale)
+	lowerCtx := withCheckerScope(context.Background(), l, lower, "", identity.CheckKey, identity.InputDigest)
+	if prepErr := testRecordPreflight(lowerCtx, "checker", digest, now); prepErr != nil {
+		t.Fatal(prepErr)
+	}
+	identity.PreflightID = lowerCtx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID
+	lowerID, err := l.begin("claude", lower, "checker", digest, now, 19_000_000, identity)
+	if err != nil {
+		t.Fatalf("lower caller cap: %v", err)
+	}
+	attempts, err = replayLedger(l.records)
+	if err != nil || attempts[lowerID].record.OverrunApproval != hashLine(approvalData) {
+		t.Fatalf("lower caller cap approval binding: %v", err)
+	}
+	bound, _, err := readOverrunApproval(work, attempts[lowerID].record.OverrunApproval)
+	if err != nil || bound.Cap != hashLine(capData) {
+		t.Fatalf("lower caller cap registry digest: %v", err)
 	}
 	if opErr := l.Close(); opErr != nil {
 		t.Fatal(opErr)

@@ -32,7 +32,7 @@ func classifyCallFiles(work string, attempts map[string]ledgerAttempt, damaged, 
 		}
 		id := strings.TrimSuffix(name, ".json")
 		attempt, ok := attempts[id]
-		if id != name && validHex(id, 32) && ok && attempt.record.Kind == "claude" {
+		if id != name && validHex(id, 32) && ok && (attempt.record.Kind == "claude" || attempt.record.Kind == "openai") {
 			files[id] = true
 			continue
 		}
@@ -46,7 +46,7 @@ func classifyCallFiles(work string, attempts map[string]ledgerAttempt, damaged, 
 			return errors.New("unidentified checker evidence")
 		}
 		attempt, ok = attempts[owner]
-		if !ok || attempt.record.Kind != "claude" {
+		if !ok || (attempt.record.Kind != "claude" && attempt.record.Kind != "openai") {
 			return errors.New("unidentified checker evidence")
 		}
 		files[owner] = true

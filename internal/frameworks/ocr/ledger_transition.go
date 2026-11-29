@@ -20,7 +20,7 @@ const (
 )
 
 func transitionAttempt(state attemptState, event string) (attemptState, error) {
-	if state == "" && (event == "vision" || event == "claude") {
+	if state == "" && (event == "vision" || event == "claude" || event == "openai") {
 		return stateInFlight, nil
 	}
 	if state == stateInFlight || state == stateUncertain {

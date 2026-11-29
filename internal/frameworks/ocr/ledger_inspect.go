@@ -23,7 +23,7 @@ func inspectOCRRoot(work string) error {
 	for _, name := range names {
 		switch name {
 		case "ledger.jsonl":
-		case "pages", "calls", "vision", "check", "review", "retired", "overrun-approvals":
+		case "pages", "calls", "vision", "check", "review", "retired", "overrun-approvals", "activation":
 			child, err := releaseverify.OpenPrivateDirectory(filepath.Join(work, "ocr", name))
 			if err != nil {
 				return errors.New("invalid OCR directory")

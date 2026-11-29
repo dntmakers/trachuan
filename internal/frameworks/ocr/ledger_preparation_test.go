@@ -187,3 +187,21 @@ func TestLedgerReplay_RecoveryCannotContradictApproval(t *testing.T) {
 		t.Fatalf("rejected proven unsent recovery: %v", err)
 	}
 }
+
+func TestLedgerReplay_OpenAIBodylessPreflight(t *testing.T) {
+	run := strings.Repeat("a", 32)
+	at := "2026-12-01T00:00:00Z"
+	preflight := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: strings.Repeat("b", 64), TermsID: "openai-api-standard-2026-11-29", TermsDigest: strings.Repeat("c", 64), CheckKey: strings.Repeat("d", 64), InputDigest: strings.Repeat("e", 64), At: at}
+	ok := ledgerRecord{Kind: "preflight_ok", RunID: run, Parent: preflight.ID, At: at}
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, ok}); err != nil {
+		t.Fatalf("bodyless OpenAI preflight: %v", err)
+	}
+	unsent := ledgerRecord{Kind: "not_sent", RunID: run, Parent: preflight.ID, At: at}
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, unsent}); err == nil {
+		t.Fatal("accepted unsent recovery for bodyless OpenAI preflight")
+	}
+	approval := ledgerRecord{Kind: "body_approved", RunID: run, Parent: preflight.ID, TermsDigest: preflight.TermsDigest, At: at}
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, approval}); err == nil {
+		t.Fatal("accepted body approval for bodyless OpenAI preflight")
+	}
+}

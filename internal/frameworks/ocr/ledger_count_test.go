@@ -141,3 +141,36 @@ func requireOCRFS(t *testing.T) {
 		t.Skip("ACL validation requires Darwin")
 	}
 }
+
+func TestCountReceipt_RefusesOtherCheckerUnresolvedInput(t *testing.T) {
+	l := receiptTestLedger(t)
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("b", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	pages := []Page{{Image: []byte("invented"), Text: "invented"}}
+	key := fakeCheckerKey(strings.Repeat("c", 64))
+	receipt, err := makeCountReceipt(l, cap, pages, key, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	debit := syntheticOpenAIDebit(t)
+	debit.Kind, debit.ID, debit.At = "openai", strings.Repeat("1", 32), now.Format(time.RFC3339Nano)
+	debit.Code, debit.Version, debit.PDF = cap.Code, cap.Version, cap.SourceSHA256
+	debit.TermsID, debit.TermsDigest = openAITermsID, key.Terms
+	debit.InputDigest = hashReceipt(receipt)
+	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
+	if err = recordSend(ctx, "preflight", openAITermsID, key.Terms, now, true); err != nil {
+		t.Fatal(err)
+	}
+	if err = recordPreflightOK(ctx, now, true); err != nil {
+		t.Fatal(err)
+	}
+	debit.PreflightID = ctx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID
+	if err = l.append(debit); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	_, err = runCount(context.Background(), l, cap, pages, key, false, func() time.Time { return now }, func(context.Context, []Page) (int64, error) { called = true; return 123, nil })
+	if err == nil || called {
+		t.Fatalf("count called=%v error=%v", called, err)
+	}
+}

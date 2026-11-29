@@ -2,7 +2,9 @@ package ocr
 
 import (
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"strings"
 	"testing"
+	"time"
 )
 
 func testCapRegistry(cap registry.OCRCap) *registry.Registry {
@@ -27,5 +29,27 @@ func TestCheckerKey_BindsAllBundleInputs(t *testing.T) {
 	}
 	if _, testErr := (checkerKey{}).digest(); testErr == nil {
 		t.Fatal("accepted invalid bundle key")
+	}
+}
+
+func TestCheckerBudget_CrossProvider(t *testing.T) {
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 2, ClaudeUSD: "4.64"}
+	l := &ledger{registry: testCapRegistry(cap)}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	attempts := map[string]ledgerAttempt{"claude": {record: ledgerRecord{Kind: "claude", Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256}, cost: 3_000_000}}
+	if err := l.checkDebitBudget("openai", cap, now, 4_640_000, pageIdentity{Reserved: 1_640_001}, attempts); err == nil {
+		t.Fatal("accepted OpenAI reserve above shared cap")
+	}
+	if err := l.checkDebitBudget("openai", cap, now, 4_640_000, pageIdentity{Reserved: 1_640_000}, attempts); err != nil {
+		t.Fatalf("refused OpenAI reserve within shared cap: %v", err)
+	}
+}
+
+func TestCheckerBudget_VisionIgnoresCheckerSpend(t *testing.T) {
+	cap := registry.OCRCap{Code: "example", Version: "2025", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 2, ClaudeUSD: "4.64"}
+	l := &ledger{registry: testCapRegistry(cap)}
+	attempts := map[string]ledgerAttempt{"checker": {record: ledgerRecord{Kind: "claude", Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256}, cost: 1}}
+	if err := l.checkDebitBudget("vision", cap, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0, pageIdentity{}, attempts); err != nil {
+		t.Fatalf("Vision debit blocked by checker spend: %v", err)
 	}
 }

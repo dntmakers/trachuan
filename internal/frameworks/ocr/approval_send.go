@@ -29,7 +29,7 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
 	}
-	b.once.Do(func() { b.gateErr = b.client.approveSend(b.ctx, b.expected) })
+	b.once.Do(func() { b.gateErr = b.client.approveSend(b.ctx, b.expected, true, b.operation) })
 	if b.gateErr != nil {
 		return 0, b.gateErr
 	}
@@ -39,7 +39,12 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	}
 	return n, err
 }
-func (c *Client) approveSend(ctx context.Context, expected identitySnapshot) error {
+func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, body bool, operation string) error {
+	if operation == "openai_preflight" || operation == "openai_checker" {
+		if err := c.validOpenAITerms(); err != nil {
+			return err
+		}
+	}
 	actual, err := c.checkLocal()
 	if err != nil {
 		return err
@@ -53,11 +58,18 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot) err
 	if checkErr := c.validTerms(); checkErr != nil {
 		return checkErr
 	}
-	if checkErr := c.recordBodyApproval(ctx); checkErr != nil {
-		return checkErr
+	if body {
+		if checkErr := c.recordBodyApproval(ctx); checkErr != nil {
+			return checkErr
+		}
 	}
 	if checkErr := c.validTerms(); checkErr != nil {
 		return checkErr
+	}
+	if operation == "openai_preflight" || operation == "openai_checker" {
+		if termsErr := c.validOpenAITerms(); termsErr != nil {
+			return termsErr
+		}
 	}
 	latest, err := c.checkLocal()
 	if err != nil {
@@ -80,9 +92,6 @@ func (b *approvalBody) Close() error {
 }
 
 func (c *Client) send(req *http.Request, expected identitySnapshot, operation string) (*http.Response, error) {
-	if operation == "openai_preflight" && c.requireAudit {
-		return nil, errors.New("OpenAI audit not supported yet")
-	}
 	bodyless := req.Body == nil || req.Body == http.NoBody
 	if bodyless && (operation != "openai_preflight" || req.Method != http.MethodGet || req.URL.String() != "https://api.openai.com/v1/models/gpt-6-astra") {
 		return nil, errors.New("missing OCR request body")
@@ -91,7 +100,7 @@ func (c *Client) send(req *http.Request, expected identitySnapshot, operation st
 		return nil, err
 	}
 	if bodyless {
-		if err := c.approveSend(req.Context(), expected); err != nil {
+		if err := c.approveSend(req.Context(), expected, false, operation); err != nil {
 			return nil, err
 		}
 		return c.http.Do(req)

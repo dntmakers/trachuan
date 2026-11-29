@@ -47,6 +47,31 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (evidenceClassi
 			if _, readErr := readPage(work, digest, attempt.record); readErr != nil {
 				damaged[id] = true
 			}
+		case "openai":
+			path := filepath.Join(work, "ocr", "calls", id+".json")
+			if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+				if attempt.finished && !attempt.abandoned && !attempt.cancelled {
+					damaged[id] = true
+				}
+				continue
+			} else if statErr != nil {
+				return evidenceClassification{}, statErr
+			}
+			files[id] = true
+			evidence, digest, readErr := readOpenAIEvidence(work, attempt.record)
+			if attempt.evidence == "" || attempt.abandoned || readErr != nil || digest != attempt.evidence {
+				damaged[id] = true
+				continue
+			}
+			if attempt.finished {
+				if attempt.state == stateUnpriced {
+					if evidence.Usage != nil {
+						damaged[id] = true
+					}
+				} else if evidence.Usage == nil || attempt.usage == nil || *evidence.Usage != *attempt.usage || evidence.Failure != attempt.failure {
+					damaged[id] = true
+				}
+			}
 		case "claude":
 			path := filepath.Join(work, "ocr", "calls", id+".json")
 			if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {

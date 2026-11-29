@@ -52,16 +52,20 @@ func (l *ledger) checkDebitBudget(kind string, cap registry.OCRCap, now time.Tim
 	if identity.MaxVision > 0 && identity.MaxVision < visionCap {
 		visionCap = identity.MaxVision
 	}
-	if visionCap <= 0 || pages > visionCap || spent > maxUSD {
-		return errors.New("OCR cumulative cap exceeded")
-	}
 	switch kind {
 	case "vision":
 		if visionCap <= 0 || pages >= visionCap {
 			return errors.New("vision request cap reached")
 		}
-	case "claude":
-		if spent > maxUSD || claudeReservation > maxUSD-spent {
+	case "claude", "openai":
+		reserved := claudeReservation
+		if kind == "openai" {
+			reserved = identity.Reserved
+			if reserved <= 0 {
+				return errors.New("invalid checker reservation")
+			}
+		}
+		if spent > maxUSD || reserved > maxUSD-spent {
 			return errors.New("checker reservation exceeds cap")
 		}
 	default:

@@ -12,6 +12,9 @@ const attemptLedgerReserve int64 = 16 * 1024
 const freeSendReserve int64 = 2048
 
 func validateRecordBounds(record ledgerRecord) error {
+	if record.Usage != nil && (len(record.Usage.Model) > 256 || len(record.Usage.ServiceTier) > 256 || len(record.Usage.PriceVersion) > 256) {
+		return errors.New("OCR ledger field exceeds bound")
+	}
 	v := reflect.ValueOf(record)
 	typ := v.Type()
 	for i := 0; i < v.NumField(); i++ {
@@ -36,21 +39,34 @@ func validateRecordBounds(record ledgerRecord) error {
 func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 	remaining := map[string]int64{}
 	freeSends := map[string]bool{}
+	bodylessRuns := map[string]string{}
 	sendOwners := map[string]string{}
+	lastRun := ""
 	for _, record := range records {
+		if record.RunID != lastRun {
+			for id := range bodylessRuns {
+				delete(freeSends, id)
+				delete(bodylessRuns, id)
+			}
+			lastRun = record.RunID
+		}
 		if err := validateRecordBounds(record); err != nil {
 			return 0, err
 		}
-		if record.Kind == "vision" || record.Kind == "claude" {
+		if record.Kind == "vision" || record.Kind == "claude" || record.Kind == "openai" {
 			remaining[record.ID] = attemptLedgerReserve
 			continue
 		}
 		if record.Kind == "send" && record.Parent == "" && (record.Operation == "preflight" || record.Operation == "count") {
 			freeSends[record.ID] = true
+			if bodylessPreflight(record) {
+				bodylessRuns[record.ID] = record.RunID
+			}
 			continue
 		}
-		if (record.Kind == "body_approved" || record.Kind == "not_sent") && freeSends[record.Parent] {
+		if (record.Kind == "body_approved" || record.Kind == "not_sent" || record.Kind == "preflight_ok") && freeSends[record.Parent] {
 			delete(freeSends, record.Parent)
+			delete(bodylessRuns, record.Parent)
 			continue
 		}
 		owner := ""
@@ -62,7 +78,7 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 			}
 		case "body_approved":
 			owner = sendOwners[record.Parent]
-		case "page_evidence", "page", "evidence", "complete", "not_sent", "uncertain", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
+		case "page_evidence", "page", "evidence", "input_bound_breach", "complete", "not_sent", "uncertain", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
 			owner = record.ID
 		}
 		if owner == "" {

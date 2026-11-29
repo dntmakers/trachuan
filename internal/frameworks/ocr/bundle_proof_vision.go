@@ -10,23 +10,31 @@ import (
 )
 
 func verifyVisionBundle(l *ledger, key string, terms map[string]registry.OCRTerms) error {
+	_, err := readVerifiedVisionBundle(l, key, terms)
+	return err
+}
+
+func readVerifiedVisionBundle(l *ledger, key string, terms map[string]registry.OCRTerms) (bundleContents, error) {
 	if l == nil || l.lock == nil || l.failed {
-		return errors.New("invalid OCR ledger")
+		return bundleContents{}, errors.New("invalid OCR ledger")
 	}
 	path, err := (liveBundleSource{root: l.work}).path("vision", key)
 	if err != nil {
-		return err
+		return bundleContents{}, err
 	}
 	bundle, err := readBundleDirectory(path, "vision")
 	if err != nil {
-		return err
+		return bundleContents{}, err
 	}
 	manifest := bundle.Vision
 	actual, err := (visionBundleKey{Code: manifest.Code, Version: manifest.Version, PDF: manifest.PDFSHA256, Recipe: manifest.Recipe.SHA256, Terms: manifest.TermsSHA256}).digest()
 	if err != nil || actual != key {
-		return errors.New("vision key mismatch")
+		return bundleContents{}, errors.New("vision key mismatch")
 	}
-	return proofVision(l, manifest, bundle.Pages, terms)
+	if err = proofVision(l, manifest, bundle.Pages, terms); err != nil {
+		return bundleContents{}, err
+	}
+	return bundle, nil
 }
 
 func proofVision(l *ledger, manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms) error {
