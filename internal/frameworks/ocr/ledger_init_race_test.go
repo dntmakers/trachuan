@@ -31,7 +31,7 @@ func TestLedgerInit_ConcurrentPublisherLoser(t *testing.T) {
 			winnerRelease, loserRelease := make(chan struct{}), make(chan struct{})
 			winnerLocked, loserWaiting, finishWinner := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			var releaseWinner, releaseLoser, releaseFinish sync.Once
-			originalSync, originalFlock := syncFile, flockLedger
+			originalSync, originalFlock, originalRename := syncFile, flockLedger, renamePublished
 			winnerDone, loserDone := make(chan error, 1), make(chan error, 1)
 			ctx, cancel := context.WithCancel(context.Background())
 			winnerStarted, loserStarted, winnerConsumed, loserConsumed := false, false, false, false
@@ -50,10 +50,10 @@ func TestLedgerInit_ConcurrentPublisherLoser(t *testing.T) {
 						t.Logf("loser cleanup: %v", waitErr)
 					}
 				}
-				syncFile, flockLedger = originalSync, originalFlock
+				syncFile, flockLedger, renamePublished = originalSync, originalFlock, originalRename
 			}()
 			var temps atomic.Int32
-			var locked, waiting atomic.Bool
+			var waiting atomic.Bool
 			syncFile = func(f *os.File) error {
 				if f.Name() == "OCR temporary state" {
 					switch temps.Add(1) {
@@ -67,12 +67,17 @@ func TestLedgerInit_ConcurrentPublisherLoser(t *testing.T) {
 				}
 				return originalSync(f)
 			}
-			flockLedger = func(fd, flags int) error {
-				err := originalFlock(fd, flags)
-				if err == nil && locked.CompareAndSwap(false, true) {
+			renamePublished = func(dir int, from, to string, replace bool) error {
+				err := originalRename(dir, from, to, replace)
+				if err == nil && to == "lock" {
 					close(winnerLocked)
 					<-finishWinner
-				} else if (errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN)) && waiting.CompareAndSwap(false, true) {
+				}
+				return err
+			}
+			flockLedger = func(fd, flags int) error {
+				err := originalFlock(fd, flags)
+				if (errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN)) && waiting.CompareAndSwap(false, true) {
 					close(loserWaiting)
 				}
 				return err

@@ -81,45 +81,40 @@ func lockLedger(ctx context.Context, managed string, create bool, work string) (
 	if err != nil {
 		return nil, errors.New("invalid OCR managed directory")
 	}
-	created, started := false, false
+	var f *os.File
 	if create {
 		var pointer unix.Stat_t
 		if statErr := unix.Fstatat(int(dir.Fd()), "work-root.json", &pointer, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(statErr, unix.ENOENT) {
 			_ = dir.Close()
 			return nil, errors.New("OCR pointer already exists or cannot be inspected")
 		}
-		created, started, err = publishBoundLock(ctx, dir, work)
+		f, err = publishBoundLock(ctx, dir, work)
 		if err != nil {
 			_ = dir.Close()
 			return nil, err
 		}
 	}
-	fd, err := unix.Openat(int(dir.Fd()), "lock", unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		_ = dir.Close()
-		return nil, errors.New("cannot open OCR lock")
+	created := f != nil
+	if !created {
+		fd, openErr := unix.Openat(int(dir.Fd()), "lock", unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if openErr != nil {
+			_ = dir.Close()
+			return nil, errors.New("cannot open OCR lock")
+		}
+		f = os.NewFile(uintptr(fd), "OCR lock")
+		if err = releaseverify.ValidatePrivateFile(f); err == nil {
+			err = waitLedgerLock(ctx, fd)
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			_ = f.Close()
+			_ = dir.Close()
+			return nil, err
+		}
 	}
-	f := os.NewFile(uintptr(fd), "OCR lock")
-	if err = releaseverify.ValidatePrivateFile(f); err != nil {
-		_ = f.Close()
-		_ = dir.Close()
-		return nil, errors.New("invalid OCR lock")
-	}
-	lockCtx := ctx
-	if started {
-		lockCtx = context.WithoutCancel(ctx)
-	}
-	if err = waitLedgerLock(lockCtx, fd); err != nil {
-		_ = f.Close()
-		_ = dir.Close()
-		return nil, err
-	}
-	if err = lockCtx.Err(); err != nil {
-		_ = f.Close()
-		_ = dir.Close()
-		return nil, err
-	}
-	locked := &managedLock{file: f, dir: dir, path: managed, created: created, started: started}
+	locked := &managedLock{file: f, dir: dir, path: managed, created: created, started: created}
 	if err = locked.verify(); err != nil {
 		_ = locked.Close()
 		return nil, err

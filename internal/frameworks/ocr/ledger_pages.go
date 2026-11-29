@@ -86,6 +86,12 @@ func (s *ledgerSequence) removePageTemporary(dir *os.File, name string) error {
 	if err := releaseverify.ValidatePrivateFile(file); err != nil {
 		return nil
 	}
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
+			return nil
+		}
+		return errors.New("cannot lock OCR temporary page")
+	}
 	var opened, entry unix.Stat_t
 	if unix.Fstat(fd, &opened) != nil || opened.Nlink != 1 || !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) || !strings.HasPrefix(name, ".ocr-state-") || unix.Fstatat(int(dir.Fd()), name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || opened.Dev != entry.Dev || opened.Ino != entry.Ino {
 		return nil

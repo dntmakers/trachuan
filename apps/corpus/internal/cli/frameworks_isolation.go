@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
-	"time"
 
 	"danny.vn/trachuan/internal/frameworks/output"
 	"golang.org/x/sys/unix"
@@ -83,7 +82,7 @@ func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, 
 			}
 			return cmd.Process.Signal(sig)
 		}
-		cmd.WaitDelay = 5 * time.Second
+		cmd.WaitDelay = 0
 	}
 	cmd.Stdout = gate.Stdout()
 	cmd.Stderr = gate.Stderr()
@@ -93,6 +92,10 @@ func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, 
 		return 1
 	}
 	_ = writer.Close()
+	if relay, ok := ctx.Value(frameworksSignalRelayKey{}).(*frameworksSignalRelay); ok {
+		relay.bind(cmd.Process)
+		defer relay.unbind()
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
