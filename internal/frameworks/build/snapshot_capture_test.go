@@ -23,6 +23,15 @@ type fakeCapture struct {
 	selection     []byte
 	verifyReal    func(string, *registry.Registry, map[string]string) error
 	validateTable bool
+	gateCalls     int
+	gateDecisions map[OCREditionKey]OCRGateDecision
+	gateWaivers   []byte
+}
+
+func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers []byte) (map[OCREditionKey]OCRGateDecision, error) {
+	f.gateCalls++
+	f.gateWaivers = bytes.Clone(waivers)
+	return f.gateDecisions, nil
 }
 
 func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string) error {

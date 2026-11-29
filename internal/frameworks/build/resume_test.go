@@ -250,7 +250,7 @@ func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	}
 }
 
-func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
+func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	work := fixture(t)
 	runGoldenSnapshot(t)
 	base := filepath.Join(work, "20990101")
@@ -268,7 +268,9 @@ func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
-	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
-	require.ErrorContains(t, err, "parse 6 writer unavailable")
-	require.NoDirExists(t, parseDir)
+	capture := &fakeCapture{}
+	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: capture})
+	require.NoError(t, err)
+	require.DirExists(t, parseDir)
+	require.Equal(t, 1, capture.gateCalls)
 }

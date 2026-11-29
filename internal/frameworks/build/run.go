@@ -191,6 +191,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	if parseInputs != nil {
 		parseInputs.state = options.state
+		parseInputs.ocr = options.OCRCapture
 	}
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")
@@ -245,9 +246,6 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return err
 		}
 		if parseInputs.manifest.Recipe.Version == 3 {
-			if !exists {
-				return fmt.Errorf("parse 6 writer unavailable")
-			}
 			r, err = parseRecipeSix(r, options.ParserTable)
 			if err != nil {
 				return err

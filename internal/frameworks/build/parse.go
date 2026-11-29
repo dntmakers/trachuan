@@ -42,6 +42,17 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 	var controls []Control
 	var catalogs []catalog
 	var gaps []Gap
+	var decisions map[OCREditionKey]OCRGateDecision
+	if frozen.manifest.Recipe.Version == 3 {
+		if frozen.ocr == nil {
+			return fmt.Errorf("OCR gate unavailable")
+		}
+		var err error
+		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers)
+		if err != nil {
+			return fmt.Errorf("OCR gate: %w", err)
+		}
+	}
 	versions := releaseVersions(reg)
 	if _, err := orderedVersions(versions); err != nil {
 		return err
@@ -59,7 +70,25 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		if !ok {
 			return fmt.Errorf("snapshot source missing")
 		}
-		result, parseErr := ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		entry, _ := table.Requirements(v.Parser)
+		if entry.OCRPages && frozen.manifest.Recipe.Version == 3 {
+			decision, exists := decisions[OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !exists {
+				return fmt.Errorf("OCR gate decision missing")
+			}
+			if !decision.Admitted {
+				titleCatalog.blocked[OCREditionKey{Code: v.Code, Version: v.Version}] = true
+				gaps = append(gaps, Gap{Kind: "ocr_blocked", Code: v.Code, Version: v.Version, Count: 1})
+				catalogs = append(catalogs, catalog{v.Code, v.Version, []parse.Node{}})
+				continue
+			}
+			if decision.Flagged {
+				gaps = append(gaps, Gap{Kind: "ocr_flagged", Code: v.Code, Version: v.Version, Count: 1})
+			}
+			pages = decision.Pages
+		}
+		result, parseErr := parseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if parseErr != nil {
 			return parseErr
 		}

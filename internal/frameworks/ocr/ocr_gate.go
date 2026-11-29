@@ -3,13 +3,14 @@ package ocr
 import (
 	"fmt"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-type GateDecision struct {
-	Admitted bool
-	Flagged  bool
-	Pages    []string
+type GateDecision = build.OCRGateDecision
+
+func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
+	return OCRGate(root, reg, bound, waiverBytes)
 }
 
 func OCRGate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {

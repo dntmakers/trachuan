@@ -69,6 +69,26 @@ func TestLoadSourceFiles_OnlyConsumedRoles(t *testing.T) {
 	require.Equal(t, "change log", d.versions[0].Files[0].Role)
 }
 
+func TestLoadSourceFiles_OCRCompleteness(t *testing.T) {
+	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedOCRTable()["invented-pdf"].SourceSHA}}}
+	for _, tc := range []struct {
+		gap      string
+		complete bool
+	}{{"", true}, {"ocr_flagged", false}, {"ocr_blocked", false}} {
+		t.Run(tc.gap, func(t *testing.T) {
+			var gaps []Gap
+			if tc.gap != "" {
+				gaps = []Gap{{Kind: tc.gap, Code: v.Code, Version: v.Version, Count: 1}}
+			}
+			db := &sourceFileCapture{}
+			d := databaseInputs{versions: []registry.Framework{v}, parserTable: inventedOCRTable(), gaps: gaps}
+			require.NoError(t, loadSourceFiles(context.Background(), db, d, databaseIDs{versions: map[string]int64{"invented:1": 1}}))
+			require.Equal(t, "ocr", db.rows[0][7])
+			require.Equal(t, tc.complete, db.rows[0][8])
+		})
+	}
+}
+
 func TestLoadSourceFiles_InventedPDFParser(t *testing.T) {
 	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf"}}}
 	db := &sourceFileCapture{}

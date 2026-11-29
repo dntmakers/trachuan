@@ -16,9 +16,21 @@ type CapturedFile struct {
 	SHA256 string
 }
 
+type OCREditionKey struct {
+	Code    string
+	Version string
+}
+
+type OCRGateDecision struct {
+	Admitted bool
+	Flagged  bool
+	Pages    []string
+}
+
 type OCRCapture interface {
 	Capture(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
 	Verify(string, *registry.Registry, map[string]string) error
+	Gate(string, *registry.Registry, map[string]string, []byte) (map[OCREditionKey]OCRGateDecision, error)
 }
 
 type OCRCaptureFunc func(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
@@ -29,6 +41,10 @@ func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, table pars
 
 func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry, _ map[string]string) error {
 	return fmt.Errorf("OCR verifier unavailable")
+}
+
+func (f OCRCaptureFunc) Gate(_ string, _ *registry.Registry, _ map[string]string, _ []byte) (map[OCREditionKey]OCRGateDecision, error) {
+	return nil, fmt.Errorf("OCR gate unavailable")
 }
 
 func verifyReadSnapshot(frozen *snapshotParseInputs, capture OCRCapture) error {

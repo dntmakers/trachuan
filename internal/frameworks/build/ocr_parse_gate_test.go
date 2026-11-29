@@ -1,0 +1,199 @@
+package build
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/relate"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseOCRGate(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		admitted, flagged, fail bool
+		gap                     string
+	}{
+		{name: "clean", admitted: true}, {name: "flagged", admitted: true, flagged: true, gap: "ocr_flagged"}, {name: "blocked", gap: "ocr_blocked"}, {name: "parser error", admitted: true, fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte("synthetic pdf")
+			count := 1
+			calls := 0
+			table := parse.Table{"invented": {Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(in parse.PDFInputs, _ string, _ *int) (*parse.Result, error) {
+				calls++
+				require.Equal(t, []string{"one", "", "three"}, in.Layout)
+				if tc.fail {
+					return nil, errors.New("synthetic parser failure")
+				}
+				return &parse.Result{Nodes: []parse.Node{{Citation: "A1", CitationNorm: "A1", Kind: "control", Parent: -1, Ordinal: 1}}}, nil
+			}}}
+			version := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
+			capture := &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {Admitted: tc.admitted, Flagged: tc.flagged, Pages: []string{"one", "", "three"}}}}
+			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: capture}
+			if !tc.admitted {
+				frozen.titles = []byte("code,version,citation,title\ninvented,1,A1,Title\n")
+			}
+			out := t.TempDir()
+			err := parseStepWith(context.Background(), "", out, nil, table, frozen)
+			if tc.fail {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, 1, capture.gateCalls)
+			if tc.admitted {
+				require.Equal(t, 1, calls)
+			} else {
+				require.Zero(t, calls)
+			}
+			gaps := readRows[Gap](t, filepath.Join(out, "gaps.jsonl"))
+			if tc.gap == "" {
+				require.Empty(t, gaps)
+			} else {
+				require.Equal(t, []Gap{{Kind: tc.gap, Code: "invented", Version: "1", Count: 1}}, gaps)
+			}
+			controls := readRows[Control](t, filepath.Join(out, "controls.jsonl"))
+			if tc.admitted {
+				require.Len(t, controls, 1)
+			} else {
+				require.Empty(t, controls)
+				catalogs := readRows[catalog](t, filepath.Join(out, "catalogs.jsonl"))
+				require.Len(t, catalogs, 1)
+				reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "source"}, version}}
+				parsed := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "invented:1": {Nodes: catalogs[0].Nodes}}
+				input := []relate.Input{{From: relate.Key{Code: "alpha", Version: "1", Citation: "A"}, To: relate.Key{Code: "invented", Version: "1", Citation: "A1"}, Relation: "related", Source: "synthetic"}}
+				edges, stats, relateErr := relate.Build(reg, parsed, input)
+				require.NoError(t, relateErr)
+				require.Len(t, edges, 1)
+				require.False(t, edges[0].Resolved)
+				require.Equal(t, 1, stats.Unresolved)
+			}
+		})
+	}
+}
+
+func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
+	work := fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	waiver := []byte("schema_version: 1\nwaivers: []\n")
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "ocr-waivers.yaml"), waiver, 0600))
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	table := inventedTable()
+	entry := table["invented-pdf"]
+	entry.Layout, entry.OCRPages = false, true
+	original := entry.Parse
+	entry.Parse = func(in parse.PDFInputs, sha string, expected *int) (*parse.Result, error) {
+		require.Equal(t, []string{"page", ""}, in.Layout)
+		return original(parse.PDFInputs{Layout: []string{"invented"}}, sha, expected)
+	}
+	table["invented-pdf"] = entry
+	capture := &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Pages: []string{"page", ""}}}}
+	runtime := &fakePDFRuntime{}
+	opts := RunOptions{ParserTable: table, OCRCapture: capture, PDFRuntime: runtime, recipePair: recipePair{3, 6}}
+	request := DatabaseRequest{RunID: "invented", WorkDir: work}
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.Equal(t, 1, capture.gateCalls)
+	require.Equal(t, waiver, capture.gateWaivers)
+	require.Zero(t, runtime.identityCalls)
+	require.Zero(t, runtime.calls)
+}
+
+func TestParseOCRGateRejectsInvalidParserResults(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		result *parse.Result
+	}{
+		{name: "invalid citation", result: &parse.Result{Nodes: []parse.Node{{Citation: "bad\n", CitationNorm: "BAD\n", Parent: -1}}}},
+		{name: "invalid count", result: &parse.Result{Nodes: []parse.Node{}}},
+		{name: "invalid lineage", result: &parse.Result{Nodes: []parse.Node{{Citation: "A", CitationNorm: "A", Parent: 0}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte("synthetic pdf")
+			count := 1
+			entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return tc.result, nil }}
+			v := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
+			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {Admitted: true, Pages: []string{"text"}}}}}
+			require.Error(t, parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen))
+		})
+	}
+}
+
+func TestBlockedOCRTitlesFailClosed(t *testing.T) {
+	fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	table := inventedOCRTable()
+	titlePath := filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "titles.csv")
+	original, err := os.ReadFile(titlePath)
+	require.NoError(t, err)
+	input := filepath.Join(t.TempDir(), "titles.csv")
+	require.NoError(t, os.WriteFile(input, []byte("framework_code,version_label,citation_norm,title\nfw-alpha,v1,A-2,Title\n"), 0600))
+	require.ErrorContains(t, CheckTitlesWithOptions(context.Background(), nil, table), "parse source")
+	require.ErrorContains(t, ImportTitlesWithOptions(context.Background(), input, nil, table), "parse source")
+	after, err := os.ReadFile(titlePath)
+	require.NoError(t, err)
+	require.Equal(t, original, after)
+}
+
+func TestBlockedOCRTitleValidation(t *testing.T) {
+	data := []byte("synthetic pdf")
+	count := 1
+	entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) {
+		return nil, errors.New("unexpected parser")
+	}}
+	v := registry.Framework{Code: "invented", Version: "1", Access: "licensed", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
+	for _, tc := range []struct {
+		name, rows string
+		valid      bool
+	}{
+		{name: "blocked citation deferred", rows: "invented,1,UNKNOWN,Title\n", valid: true},
+		{name: "unknown edition", rows: "invented,2,UNKNOWN,Title\n"},
+		{name: "blank title", rows: "invented,1,UNKNOWN, \n"},
+		{name: "duplicate normalized citation", rows: "invented,1,A 1,Title\ninvented,1,A1,Title\n"},
+		{name: "malformed csv", rows: "invented,1,\"unterminated\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, titles: []byte("code,version,citation,title\n" + tc.rows), manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {}}}}
+			err := parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen)
+			if tc.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestParseFiveRejectsOCR(t *testing.T) {
+	data := []byte("synthetic pdf")
+	count := 1
+	calls := 0
+	entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { calls++; return nil, nil }}
+	v := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
+	capture := &fakeCapture{}
+	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 2}}, ocr: capture}
+	require.ErrorContains(t, parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen), "OCR parser unavailable")
+	require.Zero(t, capture.gateCalls)
+	require.Zero(t, calls)
+}

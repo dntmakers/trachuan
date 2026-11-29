@@ -47,6 +47,8 @@ type snapshotParseInputs struct {
 	registry     *registry.Registry
 	titles       []byte
 	sources      map[string][]byte
+	ocr          OCRCapture
+	waivers      []byte
 }
 
 func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
@@ -187,6 +189,12 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 func (result *snapshotParseInputs) loadParseInputs() error {
 	var err error
 	var data []byte
+	if result.manifest.Recipe.Version == 3 {
+		result.waivers, err = result.read("trachuan/ocr-waivers.yaml", true)
+		if err != nil {
+			return err
+		}
+	}
 	result.titles, err = result.read("trachuan/titles.csv", true)
 	if err != nil {
 		return err

@@ -13,6 +13,7 @@ import (
 type titleCatalog struct {
 	display  map[relate.Key]string
 	licensed map[relate.Key]bool
+	blocked  map[OCREditionKey]bool
 }
 
 func titleKey(code, version, citation string) relate.Key {
@@ -20,7 +21,7 @@ func titleKey(code, version, citation string) relate.Key {
 }
 
 func newTitleCatalog() *titleCatalog {
-	return &titleCatalog{display: map[relate.Key]string{}, licensed: map[relate.Key]bool{}}
+	return &titleCatalog{display: map[relate.Key]string{}, licensed: map[relate.Key]bool{}, blocked: map[OCREditionKey]bool{}}
 }
 
 func (c *titleCatalog) add(v registry.Framework, nodes []parse.Node) {
@@ -39,10 +40,16 @@ func (c *titleCatalog) validate(rows map[relate.Key]string, coverage bool) (map[
 	for key, title := range rows {
 		k := titleKey(key.Code, key.Version, key.Citation)
 		display, ok := c.display[k]
-		if !ok || seen[k] || strings.TrimSpace(title) == "" || !utf8.ValidString(title) || strings.ContainsRune(title, 0) {
+		if seen[k] || strings.TrimSpace(title) == "" || !utf8.ValidString(title) || strings.ContainsRune(title, 0) {
 			return nil, fmt.Errorf("invalid title row")
 		}
 		seen[k] = true
+		if c.blocked[OCREditionKey{Code: k.Code, Version: k.Version}] {
+			continue
+		}
+		if !ok {
+			return nil, fmt.Errorf("invalid title row")
+		}
 		matched[relate.Key{Code: k.Code, Version: k.Version, Citation: display}] = title
 	}
 	if coverage {

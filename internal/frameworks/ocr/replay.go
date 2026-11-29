@@ -6,13 +6,11 @@ import (
 	"path/filepath"
 	"sort"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-type EditionKey struct {
-	Code    string
-	Version string
-}
+type EditionKey = build.OCREditionKey
 
 type BoundCheck = boundCheck
 
