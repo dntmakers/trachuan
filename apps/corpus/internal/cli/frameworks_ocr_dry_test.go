@@ -197,3 +197,22 @@ func TestFrameworkOCR_InitAsEdition(t *testing.T) {
 		t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
 	}
 }
+
+func TestFrameworkOCR_RefusesCheckerListBeforeTerms(t *testing.T) {
+	data, err := os.ReadFile("../../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1 := "    schema_version: 1\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n    vision_terms: google-vision-2026-11-28\n    checker_terms: claude-commercial-2026-11-28"
+	v2 := "    schema_version: 2\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    vision_terms: google-vision-2026-11-28\n    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28"
+	if !strings.Contains(string(data), v1) {
+		t.Fatal("missing OCR fixture")
+	}
+	raw := []byte(strings.Replace(string(data), v1, v2, 1))
+	for _, dry := range []bool{true, false} {
+		err := executeFrameworkOCR(context.Background(), "", "", "tcvn14423", "2025", raw, nil, nil, dry, nil)
+		if err == nil || !strings.Contains(err.Error(), "checker list not supported yet") {
+			t.Fatalf("dry=%v error=%v", dry, err)
+		}
+	}
+}

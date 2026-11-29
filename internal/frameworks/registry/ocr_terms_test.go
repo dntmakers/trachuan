@@ -60,10 +60,11 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reg.OCRProviderTerms) != 2 {
-		t.Fatalf("got %d terms records, want 2", len(reg.OCRProviderTerms))
+	if len(reg.OCRProviderTerms) != 3 {
+		t.Fatalf("got %d terms records, want 3", len(reg.OCRProviderTerms))
 	}
 	for _, tc := range []struct{ old, replacement string }{
+		{"Inline verified page JPEGs, paired Vision text", "Changed page JPEGs, paired Vision text"},
 		{"training_use: none", "training_use: allowed"},
 		{"payload: Inline page JPEG images.", "payload: Different content."},
 		{"review_until: '2027-02-28'", "review_until: invalid"},
@@ -77,5 +78,16 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 		if _, err := Parse(strings.NewReader(changed)); err == nil {
 			t.Errorf("accepted %s", tc.replacement)
 		}
+	}
+}
+
+func TestValidateOCRTerms_OpenAI(t *testing.T) {
+	terms := OCRTerms{Provider: "openai", AccountProfile: "openai-frameworks-standard", Payload: "inline", TrainingUse: "none", Retention: "standard", Exceptions: "abuse", TermsURLs: []string{"https://developers.openai.com/api/docs/guides/your-data"}, ReadOn: "2026-11-29", ApprovedOn: "2026-11-29", ReviewUntil: "2027-02-28", Operations: []OCROperation{{"https://api.openai.com", "POST", "/v1/responses"}, {"https://api.openai.com", "POST", "/v1/responses/input_tokens"}, {"https://api.openai.com", "GET", "/v1/models/gpt-6-astra"}}}
+	if err := ValidateOCRTerms(map[string]OCRTerms{"openai-test": terms}); err != nil {
+		t.Fatal(err)
+	}
+	terms.Operations[2].Path = "/v1/models/other"
+	if err := ValidateOCRTerms(map[string]OCRTerms{"openai-test": terms}); err == nil {
+		t.Fatal("accepted unexpected operation")
 	}
 }

@@ -15,16 +15,24 @@ type OCRCap struct {
 	SourceSHA256   string `yaml:"source_sha256"`
 	ApprovedOn     string `yaml:"approved_on"`
 	VisionRequests int    `yaml:"vision_requests"`
-	ClaudeUSD      string `yaml:"claude_usd"`
+	ClaudeUSD      string `yaml:"claude_usd,omitempty"`
+	CheckerUSD     string `yaml:"checker_usd,omitempty"`
 }
 
 var usdPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.[0-9]{2}$`)
 
 func (c OCRCap) ClaudeMicroUSD() (int64, error) {
-	if !usdPattern.MatchString(c.ClaudeUSD) {
+	if (c.ClaudeUSD == "") == (c.CheckerUSD == "") {
 		return 0, errors.New("invalid OCR dollar cap")
 	}
-	parts := strings.Split(c.ClaudeUSD, ".")
+	amount := c.ClaudeUSD
+	if c.CheckerUSD != "" {
+		amount = c.CheckerUSD
+	}
+	if !usdPattern.MatchString(amount) {
+		return 0, errors.New("invalid OCR dollar cap")
+	}
+	parts := strings.Split(amount, ".")
 	whole, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil {
 		return 0, errors.New("invalid OCR dollar cap")

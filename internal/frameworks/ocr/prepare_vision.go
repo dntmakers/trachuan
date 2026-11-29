@@ -33,6 +33,13 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	if reg == nil || clock == nil || termsID != googleTermsID {
 		return errors.New("invalid vision preparation")
 	}
+	for _, edition := range reg.Frameworks {
+		if edition.Code == cap.Code && edition.Version == cap.Version {
+			if err := requireLegacyChecker(edition); err != nil {
+				return err
+			}
+		}
+	}
 	terms, ok := reg.OCRProviderTerms[termsID]
 	if !ok {
 		return errors.New("missing vision terms")

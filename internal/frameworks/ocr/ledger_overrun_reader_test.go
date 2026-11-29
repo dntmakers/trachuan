@@ -89,3 +89,54 @@ func TestVerifyOverrunRecords_ReaderBinding(t *testing.T) {
 		t.Fatal("accepted approval for another PDF")
 	}
 }
+
+func TestCapBytes_CheckerAndLegacy(t *testing.T) {
+	legacy := registry.OCRCap{Code: "code", Version: "1", SourceSHA256: strings.Repeat("a", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	got, err := capBytes(legacy)
+	if err != nil || string(got) != `{"code":"code","version":"1","source_sha256":"`+strings.Repeat("a", 64)+`","approved_on":"2026-11-28","vision_requests":1,"claude_usd":"4.64"}` {
+		t.Fatalf("legacy=%s err=%v", got, err)
+	}
+	legacy.ClaudeUSD, legacy.CheckerUSD = "", "4.64"
+	got, err = capBytes(legacy)
+	if err != nil || !strings.HasSuffix(string(got), `,"checker_usd":"4.64"}`) {
+		t.Fatalf("checker=%s err=%v", got, err)
+	}
+}
+
+func TestReadOverrunApproval_CapShapes(t *testing.T) {
+	prefix := `{"code":"code","version":"1","source_sha256":"` + strings.Repeat("a", 64) + `","approved_on":"2026-11-28","vision_requests":1`
+	for _, tc := range []struct {
+		name, suffix string
+		ok           bool
+	}{
+		{"legacy", `,"claude_usd":"4.64"}`, true},
+		{"checker", `,"checker_usd":"4.64"}`, true},
+		{"both", `,"claude_usd":"4.64","checker_usd":"4.64"}`, false},
+		{"neither", `}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capData := []byte(prefix + tc.suffix)
+			approval, err := json.Marshal(overrunApproval{SchemaVersion: 1, Code: "code", Version: "1", PDF: strings.Repeat("a", 64), Cap: hashLine(capData), Attempt: strings.Repeat("b", 32)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := func(name string) ([]byte, error) {
+				switch name {
+				case "approval.json":
+					return approval, nil
+				case "cap.json":
+					return capData, nil
+				default:
+					return nil, errors.New("unexpected file")
+				}
+			}
+			_, got, err := readOverrunApprovalWith(hashLine(approval), read)
+			if (err == nil) != tc.ok {
+				t.Fatalf("error=%v", err)
+			}
+			if err == nil && string(got) != string(capData) {
+				t.Fatalf("cap=%s", got)
+			}
+		})
+	}
+}

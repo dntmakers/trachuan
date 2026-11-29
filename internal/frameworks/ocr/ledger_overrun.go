@@ -26,11 +26,12 @@ type overrunCap struct {
 	SourceSHA256   string `json:"source_sha256"`
 	ApprovedOn     string `json:"approved_on"`
 	VisionRequests int    `json:"vision_requests"`
-	ClaudeUSD      string `json:"claude_usd"`
+	ClaudeUSD      string `json:"claude_usd,omitempty"`
+	CheckerUSD     string `json:"checker_usd,omitempty"`
 }
 
 func capBytes(c registry.OCRCap) ([]byte, error) {
-	return json.Marshal(overrunCap{Code: c.Code, Version: c.Version, SourceSHA256: c.SourceSHA256, ApprovedOn: c.ApprovedOn, VisionRequests: c.VisionRequests, ClaudeUSD: c.ClaudeUSD})
+	return json.Marshal(overrunCap{Code: c.Code, Version: c.Version, SourceSHA256: c.SourceSHA256, ApprovedOn: c.ApprovedOn, VisionRequests: c.VisionRequests, ClaudeUSD: c.ClaudeUSD, CheckerUSD: c.CheckerUSD})
 }
 func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
 	if !validHex(digest, 64) {
@@ -88,7 +89,7 @@ func readOverrunApprovalWith(digest string, read func(string) ([]byte, error)) (
 	if _, err = time.Parse("2006-01-02", cap.ApprovedOn); err != nil {
 		return approval, nil, errors.New("invalid overrun cap")
 	}
-	if _, err = (registry.OCRCap{ClaudeUSD: cap.ClaudeUSD}).ClaudeMicroUSD(); err != nil {
+	if _, err = (registry.OCRCap{ClaudeUSD: cap.ClaudeUSD, CheckerUSD: cap.CheckerUSD}).ClaudeMicroUSD(); err != nil {
 		return approval, nil, errors.New("invalid overrun cap")
 	}
 	return approval, capData, nil

@@ -50,6 +50,14 @@ func TestProfileFile_Read(t *testing.T) {
 	if err := profiles["google-vision-trachuan"].MatchGoogle([]byte(`{"type":"service_account","client_email":"service@example.test","project_id":"project"}`)); err != nil {
 		t.Fatal(err)
 	}
+	withOpenAI := append(append([]byte(nil), data...), []byte("openai-frameworks-standard:\n  organization_id: org\n  project_id: project\n")...)
+	if err := os.WriteFile(name, withOpenAI, 0600); err != nil {
+		t.Fatal(err)
+	}
+	openAIProfiles, openAIErr := readProfiles(name)
+	if openAIErr != nil || openAIProfiles["openai-frameworks-standard"].ProjectID != "project" {
+		t.Fatalf("OpenAI profile: %v", openAIErr)
+	}
 	if err := os.Chmod(name, 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +77,8 @@ func TestProfileFile_Read(t *testing.T) {
 	for _, bad := range []string{
 		"google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
 		string(data) + "  unknown: value\n",
+		string(data) + "openai-frameworks-standard:\n  project_id: project\n",
+		string(data) + "openai-frameworks-standard:\n  organization_id: org\n",
 		string(data) + "google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
 	} {
 		if err := os.WriteFile(name, []byte(bad), 0600); err != nil {

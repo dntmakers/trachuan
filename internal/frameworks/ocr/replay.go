@@ -26,6 +26,13 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 	if reg == nil {
 		return nil, errors.New("missing registry")
 	}
+	for _, edition := range reg.Frameworks {
+		if edition.Parser != "" {
+			if err := requireLegacyChecker(edition); err != nil {
+				return nil, err
+			}
+		}
+	}
 	data, err := sealed.read("ocr/selection.jsonl", maxSelectionBytes)
 	if err != nil {
 		return nil, err

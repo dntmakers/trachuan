@@ -36,7 +36,7 @@ func readProfiles(path string) (map[string]Profile, error) {
 	if err := decoder.Decode(&extra); err != io.EOF {
 		return nil, errors.New("invalid OCR profiles")
 	}
-	if len(profiles) != 2 {
+	if len(profiles) < 2 || len(profiles) > 3 {
 		return nil, errors.New("invalid OCR profiles")
 	}
 	google, ok := profiles["google-vision-trachuan"]
@@ -46,6 +46,12 @@ func readProfiles(path string) (map[string]Profile, error) {
 	claude, ok := profiles["claude-commercial-standard"]
 	if !ok || claude.OrganizationID == "" || claude.WorkspaceID == "" || claude.ClientEmail != "" || claude.ProjectID != "" {
 		return nil, errors.New("invalid Claude profile")
+	}
+	if len(profiles) == 3 {
+		openai, ok := profiles["openai-frameworks-standard"]
+		if !ok || openai.OrganizationID == "" || openai.ProjectID == "" || openai.ClientEmail != "" || openai.WorkspaceID != "" {
+			return nil, errors.New("invalid OpenAI profile")
+		}
 	}
 	return profiles, nil
 }
