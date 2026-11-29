@@ -12,6 +12,9 @@ const attemptLedgerReserve int64 = 16 * 1024
 const freeSendReserve int64 = 2048
 
 func validateRecordBounds(record ledgerRecord) error {
+	if record.Usage != nil && (len(record.Usage.Model) > 256 || len(record.Usage.ServiceTier) > 256 || len(record.Usage.PriceVersion) > 256) {
+		return errors.New("OCR ledger field exceeds bound")
+	}
 	v := reflect.ValueOf(record)
 	typ := v.Type()
 	for i := 0; i < v.NumField(); i++ {

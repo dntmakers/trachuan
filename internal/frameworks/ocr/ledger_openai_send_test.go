@@ -231,8 +231,8 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if attempts[id].state != stateInFlight {
-		t.Fatal("send settled the attempt")
+	if attempts[id].state != stateUnpriced {
+		t.Fatalf("complete response without usage: state = %s, want unpriced", attempts[id].state)
 	}
 	send, approval := l.records[len(l.records)-2], l.records[len(l.records)-1]
 	if send.Kind != "send" || send.Operation != "checker" || send.Parent != id || send.PreflightID != identity.PreflightID || approval.Kind != "body_approved" || approval.Parent != send.ID || send.TermsID != openAITermsID || send.TermsDigest != key.Terms {

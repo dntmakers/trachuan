@@ -20,6 +20,7 @@ type ledgerAttempt struct {
 	evidence            string
 	pageEvidence        string
 	failure             string
+	usage               *OpenAIUsage
 	cancelled           bool
 	superseded          bool
 }
@@ -59,6 +60,9 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 	for i, record := range records {
 		if i == 0 {
 			continue
+		}
+		if record.Usage != nil && record.Kind != "complete" {
+			return nil, errors.New("unexpected OpenAI usage")
 		}
 		if !validHex(record.RunID, 32) {
 			return nil, errors.New("invalid OCR run ID")
@@ -164,7 +168,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			attempts[record.ID] = previous
 		case "evidence":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.evidence != "" || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || !validHex(record.Evidence, 64) {
+			if !ok || (previous.record.Kind != "claude" && previous.record.Kind != "openai") || previous.finished || previous.abandoned || previous.evidence != "" || !paidSends[record.ID] || !sends.approved[sends.paidSendIDs[record.ID]] || !validHex(record.Evidence, 64) {
 				return nil, errors.New("invalid checker evidence record")
 			}
 			at, err := utcTime(record.At)
@@ -261,7 +265,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			attempts[record.ID] = previous
 		case "unpriced":
 			previous, ok := attempts[record.ID]
-			if !ok || previous.record.Kind != "claude" || previous.finished || previous.abandoned || previous.evidence == "" || record.Evidence != previous.evidence {
+			if !ok || (previous.record.Kind != "claude" && previous.record.Kind != "openai") || previous.finished || previous.abandoned || previous.evidence == "" || record.Evidence != previous.evidence {
 				return nil, errors.New("invalid unpriced OCR attempt")
 			}
 			at, err := utcTime(record.At)
@@ -279,6 +283,9 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				return nil, err
 			}
 			previous.finished, previous.failure = true, "unexpected_cache"
+			if previous.record.Kind == "openai" {
+				previous.failure = "unpriced_usage"
+			}
 			attempts[record.ID] = previous
 		case "uncertain":
 			previous, ok := attempts[record.ID]
@@ -303,7 +310,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			attempts[record.ID] = previous
 		case "complete", "abandon":
 			previous, ok := attempts[record.ID]
-			if !ok || (record.Kind == "complete" && previous.record.Kind != "claude") || previous.abandoned || previous.finished {
+			if !ok || (record.Kind == "complete" && previous.record.Kind != "claude" && previous.record.Kind != "openai") || previous.abandoned || previous.finished {
 				return nil, errors.New("invalid OCR resolution")
 			}
 			at, err := utcTime(record.At)
@@ -332,9 +339,24 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				if !validHex(record.Evidence, 64) || record.Evidence != previous.evidence || (record.Failure != "" && record.Failure != "invalid_result" && record.Failure != "checker_error") {
 					return nil, errors.New("invalid checker evidence reference")
 				}
-				cost, costErr := checkerCost(record.Input, record.Output)
-				if record.Account != "" || costErr != nil || record.Cost != cost {
-					return nil, errors.New("invalid OCR cost")
+				if previous.record.Kind == "openai" {
+					if record.Usage == nil || record != (ledgerRecord{Kind: "complete", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, At: record.At, Cost: record.Cost, Evidence: record.Evidence, Failure: record.Failure, Usage: record.Usage}) {
+						return nil, errors.New("invalid OpenAI completion")
+					}
+					usage := *record.Usage
+					usage.Final = true
+					cost, ok := openAIPrice(usage)
+					if !ok || cost != record.Cost {
+						return nil, errors.New("invalid OCR cost")
+					}
+					usage.Final = false
+					usage.InputValid = false
+					previous.usage = &usage
+				} else {
+					cost, costErr := checkerCost(record.Input, record.Output)
+					if record.Usage != nil || record.Account != "" || costErr != nil || record.Cost != cost {
+						return nil, errors.New("invalid OCR cost")
+					}
 				}
 				event := "success"
 				if record.Failure != "" {
