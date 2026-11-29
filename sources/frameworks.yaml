@@ -718,3 +718,10 @@ frameworks:
     role: guide
     format: pdf
   parser: ''
+  ocr:
+    schema_version: 1
+    source: tcvn/tcvn-14423-2025.pdf
+    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1
+    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1
+    vision_terms: google-vision-2026-11-28
+    checker_terms: claude-commercial-2026-11-28
