@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,6 +61,16 @@ func TestParseOCRGate(t *testing.T) {
 				require.Empty(t, gaps)
 			} else {
 				require.Equal(t, []Gap{{Kind: tc.gap, Code: "invented", Version: "1", Count: 1}}, gaps)
+				if tc.gap == "ocr_blocked" {
+					class, blocks, classifyErr := classifyGap(gaps[0].Kind, version.Access)
+					require.NoError(t, classifyErr)
+					threshold := .5
+					report := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+					require.True(t, qualityPass(report))
+					report.Gaps = []GapTotal{{Kind: gaps[0].Kind, Class: class, Blocks: blocks, Count: gaps[0].Count}}
+					report.QualityPass = qualityPass(report)
+					require.False(t, report.QualityPass)
+				}
 			}
 			controls := readRows[Control](t, filepath.Join(out, "controls.jsonl"))
 			if tc.admitted {
@@ -106,10 +118,39 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	table["invented-pdf"] = entry
 	capture := &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Pages: []string{"page", ""}}}}
 	runtime := &fakePDFRuntime{}
-	opts := RunOptions{ParserTable: table, OCRCapture: capture, PDFRuntime: runtime, recipePair: recipePair{3, 6}}
+	opts := RunOptions{ParserTable: table, OCRCapture: capture, PDFRuntime: runtime}
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
 	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+	for _, step := range []string{"snapshot", "parse"} {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		var m struct {
+			Recipe json.RawMessage `json:"recipe"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &m))
+		if step == "snapshot" {
+			require.NoError(t, steprecipe.ValidateSnapshotRecipe(m.Recipe))
+		} else {
+			require.NoError(t, steprecipe.ValidateParseRecipeWithTable(m.Recipe, table))
+		}
+	}
+	var m manifest
+	raw, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &m))
+	require.Equal(t, 6, m.Recipe.Version)
+	require.EqualValues(t, 1, m.Recipe.Parameters["ocr_gate"])
+	require.EqualValues(t, 1, m.Recipe.Parameters["ocr_waivers"])
+	require.NotContains(t, m.Recipe.Parameters, "pdf_runtime_sha256")
+	for _, value := range m.Recipe.Parameters["parsers"].([]any) {
+		binding := value.(map[string]any)
+		require.Equal(t, binding["id"] == "invented-pdf", binding["ocr_pages"])
+		if binding["id"] == "invented-pdf" {
+			require.Equal(t, false, binding["layout"])
+			require.Equal(t, false, binding["bbox"])
+		}
+	}
 	require.Equal(t, 1, capture.gateCalls)
 	require.Equal(t, waiver, capture.gateWaivers)
 	require.Zero(t, runtime.identityCalls)

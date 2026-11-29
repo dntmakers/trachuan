@@ -25,7 +25,7 @@ func relateKeyFixture(t *testing.T, mappings []parse.Mapping) string {
 	stage := newStagedOutputs(tmp)
 	inputs, err := snapshotWithStage(context.Background(), tmp, source, nil, stage)
 	require.NoError(t, err)
-	require.NoError(t, seal(tmp, filepath.Join(base, "snapshot"), stepRecipe("snapshot"), inputs, stage))
+	require.NoError(t, seal(tmp, filepath.Join(base, "snapshot"), legacySnapshotRecipe(), inputs, stage))
 	require.NoError(t, parseStep(context.Background(), base, filepath.Join(base, "parse")))
 	setRelateMappings(t, base, mappings)
 	return base

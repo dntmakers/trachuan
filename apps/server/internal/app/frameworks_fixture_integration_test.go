@@ -15,6 +15,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkserve "danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/testframeworks"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -107,7 +108,7 @@ func frameworkFixture(t *testing.T, changed bool, logicalRelease string) (*frame
 		logicalRelease = strings.TrimPrefix(name, "frameworks_")
 	}
 	var progress bytes.Buffer
-	err = build.Run(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn, changed: changed})
+	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn, changed: changed}, testframeworks.RunOptions())
 	require.NoError(t, conn.Close(ctx))
 	require.NoError(t, err)
 	require.NotContains(t, progress.String(), "quartz")
@@ -162,7 +163,7 @@ func TestFrameworkFixture_ParseRecipeCompatibility(t *testing.T) {
 	cases := []versionCase{}
 	for version := 1; version <= current; version++ {
 		if frameworkserve.SupportsStepVersion("parse", version) {
-			cases = append(cases, versionCase{version, true})
+			cases = append(cases, versionCase{version, version == current})
 		}
 	}
 	cases = append(cases, versionCase{current + 1, false})

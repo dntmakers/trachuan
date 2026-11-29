@@ -39,7 +39,7 @@ func TestRun_SupplementaryFilesStayInSnapshot(t *testing.T) {
 	ctx := context.Background()
 	conn := frameworkDB(t)
 	var out bytes.Buffer
-	require.NoError(t, Run(ctx, "20990101", &out, fakeEmbedder{}, sourceTestDatabase{conn: conn}))
+	require.NoError(t, testDefaultRun(ctx, "20990101", &out, fakeEmbedder{}, sourceTestDatabase{conn: conn}))
 	require.Contains(t, out.String(), "build complete")
 	for _, name := range []string{"a-guide.pdf", "z-change-log.pdf"} {
 		original, err := os.ReadFile(filepath.Join(source, name))

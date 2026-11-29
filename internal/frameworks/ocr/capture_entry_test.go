@@ -322,3 +322,29 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 		t.Fatalf("missing bundles: %+v, %v", decisions, err)
 	}
 }
+
+func TestCapture_EmptySelectionDoesNotAccessHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	out, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(out, 0700); err != nil {
+		t.Fatal(err)
+	}
+	files, err := Capture(context.Background(), []byte(captureRegistry()), nil, t.TempDir(), out, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Path != "ocr/selection.jsonl" || files[0].Size != 0 {
+		t.Fatalf("unexpected capture: %+v", files)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "ocr", "selection.jsonl"))
+	if err != nil || len(data) != 0 {
+		t.Fatalf("invalid empty selection: %v", err)
+	}
+	if _, err = os.Stat(filepath.Join(home, "Library")); !os.IsNotExist(err) {
+		t.Fatalf("managed path accessed: %v", err)
+	}
+}

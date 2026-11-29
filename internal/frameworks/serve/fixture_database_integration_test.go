@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/testframeworks"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -113,7 +114,7 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 		fixtureGoldenCases(t, root)
 	}
 	var progress bytes.Buffer
-	err = build.Run(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn, changed: changed, extended: extended}, openFixtureCalibration)
+	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn, changed: changed, extended: extended}, testframeworks.RunOptions(), openFixtureCalibration)
 	var classes map[string]relationClass
 	if err == nil {
 		classes = readRelationClasses(t, conn)

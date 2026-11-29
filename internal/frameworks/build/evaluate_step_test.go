@@ -72,7 +72,7 @@ func (failingEvaluator) Evaluate(context.Context, EvaluationRequest) (Evaluation
 func TestRun_EvaluationFailureIsPrivateAndRetryable(t *testing.T) {
 	work := fixture(t)
 	var out bytes.Buffer
-	err := Run(context.Background(), "20990101", &out, fakeEmbedder{}, failingEvaluator{})
+	err := testDefaultRun(context.Background(), "20990101", &out, fakeEmbedder{}, failingEvaluator{})
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "invented question text")
 	require.NoDirExists(t, filepath.Join(work, "20990101/evaluate"))
@@ -116,7 +116,7 @@ func (d changedDumpEvaluator) Evaluate(ctx context.Context, req EvaluationReques
 
 func TestRun_EvaluationFinalDumpFailureDoesNotPublish(t *testing.T) {
 	work := fixture(t)
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, changedDumpEvaluator{})
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, changedDumpEvaluator{})
 	require.Error(t, err)
 	require.NoDirExists(t, filepath.Join(work, "20990101/evaluate"))
 }
@@ -133,7 +133,7 @@ func (d resultThenFailureEvaluator) Evaluate(ctx context.Context, req Evaluation
 
 func TestRun_EvaluationFailureAfterResultDoesNotPublish(t *testing.T) {
 	work := fixture(t)
-	err := Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, resultThenFailureEvaluator{})
+	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, resultThenFailureEvaluator{})
 	require.Error(t, err)
 	require.NoDirExists(t, filepath.Join(work, "20990101/evaluate"))
 }
@@ -146,7 +146,7 @@ func (returnedResultEvaluator) Evaluate(_ context.Context, _ EvaluationRequest) 
 
 func TestRun_EvaluationStoresReturnedResult(t *testing.T) {
 	work := fixture(t)
-	require.NoError(t, Run(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, returnedResultEvaluator{}))
+	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, returnedResultEvaluator{}))
 	rows := readRows[EvaluationReport](t, filepath.Join(work, "20990101/evaluate/report.json"))
 	require.Len(t, rows, 1)
 	require.Len(t, rows[0].Cases, 1)

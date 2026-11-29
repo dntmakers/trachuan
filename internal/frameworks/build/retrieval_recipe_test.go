@@ -60,9 +60,9 @@ func TestRelease_BootstrapRecipe(t *testing.T) {
 	require.Contains(t, string(params), `"retrieval_recipe":`)
 }
 
-func TestReleaseRejectsVersionThreeBeforeInsert(t *testing.T) {
+func TestReleaseRejectsMixedVersionsBeforeInsert(t *testing.T) {
 	r := &releaseRecorder{}
-	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 6}}}
+	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 5}}}
 	require.Error(t, initializeRelease(context.Background(), r, "20990101", steps))
 	require.Nil(t, r.args)
 }

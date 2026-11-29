@@ -202,3 +202,34 @@ func TestSnapshotWaiverSizeBound(t *testing.T) {
 		})
 	}
 }
+
+func TestNewRunRecipePairUsesOCR(t *testing.T) {
+	require.Equal(t, recipePair{snapshot: 3, parse: 6}, newRunRecipePair())
+}
+
+func snapshotWithStage(ctx context.Context, dir, source string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
+	return snapshotWithCapture(ctx, dir, source, "", table, stage, recipePair{2, 5}, nil, nil)
+}
+
+func snapshot(ctx context.Context, dir, source string) (map[string]*string, error) {
+	return snapshotWithStage(ctx, dir, source, nil, nil)
+}
+
+func legacySnapshotRecipe() recipe {
+	r := stepRecipe("snapshot")
+	r.Version = 2
+	return r
+}
+
+func TestNewSnapshotRequiresOCRCapture(t *testing.T) {
+	work := fixture(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{})
+	require.ErrorContains(t, err, "OCR capture unavailable")
+	require.NoDirExists(t, filepath.Join(base, "snapshot"))
+}

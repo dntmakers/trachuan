@@ -65,6 +65,7 @@ func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Tab
 		table = tables[0]
 	}
 	r := stepRecipe("parse")
+	r.Version = 5
 	needed := false
 	selected := map[string]parse.PDFParser{}
 	for _, version := range releaseVersions(reg) {

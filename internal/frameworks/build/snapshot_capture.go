@@ -53,11 +53,15 @@ func verifyReadSnapshot(frozen *snapshotParseInputs, capture OCRCapture) error {
 	if frozen.manifest.Recipe.Version != 3 {
 		return nil
 	}
-	inputs, err := snapshotInputsFrozen(frozen)
+	validation := *frozen
+	validation.files = map[string][]byte{}
+	validation.hashes = map[string]string{}
+	validation.loaded = map[string]bool{}
+	inputs, err := snapshotInputsFrozen(&validation)
 	if err != nil {
 		return err
 	}
-	if err = validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs); err != nil {
+	if err = validateFrozenSnapshot(&validation, stepRecipe("snapshot"), inputs); err != nil {
 		return err
 	}
 	return verifySnapshotOCR(frozen, capture)
@@ -78,7 +82,7 @@ func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
 
 type recipePair struct{ snapshot, parse int }
 
-func newRunRecipePair() recipePair { return recipePair{snapshot: 2, parse: 5} }
+func newRunRecipePair() recipePair { return recipePair{snapshot: 3, parse: 6} }
 
 func captureSnapshot(ctx context.Context, dir, work string, data []byte, table parse.Table, capture OCRCapture, count func(context.Context, []byte) (int, error), stage *stagedOutputs) error {
 	if capture == nil {

@@ -267,8 +267,8 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 }
 
 func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs map[string]*string) error {
+	expected.Version = frozen.manifest.Recipe.Version
 	if frozen.manifest.Recipe.Version == 3 {
-		expected.Version = 3
 		expected.Parameters["ocr_selection"] = 1
 	}
 	raw, err := json.Marshal(frozen.manifest.Recipe)

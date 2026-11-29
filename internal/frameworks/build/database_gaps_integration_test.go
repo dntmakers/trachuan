@@ -4,10 +4,15 @@ package build
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"testing"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +53,43 @@ func TestDatabase_GoGapKindsInsertWithTheirClasses(t *testing.T) {
 	require.ErrorAs(t, err, &violation)
 	require.Equal(t, "23514", violation.Code)
 	require.Equal(t, "quality_gap_class_check", violation.ConstraintName)
+}
+
+type loadedGapEvaluator struct {
+	fakeDatabase
+	conn *pgx.Conn
+}
+
+func (e loadedGapEvaluator) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
+	result, err := e.fakeDatabase.Evaluate(ctx, req)
+	if err != nil {
+		return result, err
+	}
+	result.Gaps, err = ReadEvaluationGaps(ctx, e.conn)
+	return result, err
+}
+
+func TestBlockedOCRGapReachesEvaluationReport(t *testing.T) {
+	ctx := context.Background()
+	base, d := databaseFixture(t)
+	data := []byte("synthetic pdf")
+	count := 1
+	entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) {
+		return nil, errors.New("unexpected parser")
+	}}
+	version := registry.Framework{Code: "fw-alpha", Version: "v1", Access: "licensed", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
+	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {}}}}
+	parseDir := t.TempDir()
+	require.NoError(t, parseStepWith(ctx, "", parseDir, nil, parse.Table{"invented": entry}, frozen))
+	gaps := readRows[Gap](t, filepath.Join(parseDir, "gaps.jsonl"))
+	require.Equal(t, []Gap{{Kind: "ocr_blocked", Code: "fw-alpha", Version: "v1", Count: 1}}, gaps)
+	d.gaps = append(d.gaps, gaps...)
+	conn := frameworkDB(t)
+	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
+	out := t.TempDir()
+	require.NoError(t, evaluateStep(ctx, base, out, DatabaseRequest{Rel: "20990101"}, loadedGapEvaluator{conn: conn}))
+	reports := readRows[EvaluationReport](t, filepath.Join(out, "report.json"))
+	require.Len(t, reports, 1)
+	require.Contains(t, reports[0].Gaps, GapTotal{Kind: "ocr_blocked", Class: "text", Blocks: true, Count: 1})
+	require.False(t, reports[0].QualityPass)
 }
