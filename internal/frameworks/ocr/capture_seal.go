@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func sealCapture(rows []captureRow, source, output *os.File) (map[string]fileReference, error) {
+func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals approvalReader, output *os.File) (map[string]fileReference, error) {
 	selections := make([]bundleSelection, len(rows))
 	for i, r := range rows {
 		selections[i] = bundleSelection{SchemaVersion: r.SchemaVersion, Code: r.Code, Version: r.Version, PDFSHA256: r.PDFSHA256, Vision: bundleStatus(r.Vision), Checker: bundleStatus(r.Checker)}
@@ -30,6 +30,7 @@ func sealCapture(rows []captureRow, source, output *os.File) (map[string]fileRef
 		return nil, err
 	}
 	refs["ocr/selection.jsonl"] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
+	var prefixes []ledgerPrefix
 	for _, row := range rows {
 		var check checkManifest
 		if row.Checker.Status == "verified" {
@@ -38,6 +39,7 @@ func sealCapture(rows []captureRow, source, output *os.File) (map[string]fileRef
 			if e != nil {
 				return nil, e
 			}
+			prefixes = append(prefixes, check.Ledger)
 		}
 		if row.Vision.Status == "verified" {
 			if row.Checker.Status == "verified" && check.VisionManifestSHA256 != *row.Vision.ManifestSHA256 {
@@ -46,10 +48,20 @@ func sealCapture(rows []captureRow, source, output *os.File) (map[string]fileRef
 			if _, err = sealBundle(source, ocr, "vision", row.visionKey, *row.Vision.ManifestSHA256, false, refs); err != nil {
 				return nil, err
 			}
+			prefix, e := sealedVisionPrefix(ocr, *row.Vision.ManifestSHA256)
+			if e != nil {
+				return nil, e
+			}
+			prefixes = append(prefixes, prefix)
 		} else if row.Checker.Status == "verified" {
 			if _, err = sealBundle(source, ocr, "vision", row.visionKey, check.VisionManifestSHA256, true, refs); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if len(prefixes) > 0 {
+		if err = sealLedger(source, ledgerFile, approvals, ocr, prefixes, refs); err != nil {
+			return nil, err
 		}
 	}
 	return refs, nil

@@ -901,10 +901,14 @@ func testVerifiedGenesis(t *testing.T, l *ledger) *verifiedRecords {
 }
 
 func testUnrelatedOverrun(t *testing.T, l *ledger, now time.Time) (string, []byte, []byte) {
+	return testNamedOverrun(t, l, now, "other")
+}
+
+func testNamedOverrun(t *testing.T, l *ledger, now time.Time, code string) (string, []byte, []byte) {
 	t.Helper()
-	cap := registry.OCRCap{Code: "other", Version: "1", SourceSHA256: strings.Repeat("d", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	cap := registry.OCRCap{Code: code, Version: "1", SourceSHA256: strings.Repeat("d", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
 	digest := strings.Repeat("b", 64)
-	id, err := testBegin(l, "claude", cap, "other-terms", digest, now, 4_640_000, pageIdentity{CheckKey: strings.Repeat("e", 64), InputDigest: strings.Repeat("f", 64)})
+	id, err := testBegin(l, "claude", cap, "other-terms", digest, now, 4_640_000, pageIdentity{CheckKey: hashLine([]byte(code + "check")), InputDigest: hashLine([]byte(code + "input"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -934,7 +938,7 @@ func testUnrelatedOverrun(t *testing.T, l *ledger, now time.Time) (string, []byt
 			t.Fatal(err)
 		}
 	}
-	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
+	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: hashLine([]byte(code + "bundle")), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	return name, approvalData, capData

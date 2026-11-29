@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,6 +65,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if publishErr := s.publishBundle("vision", visionKey, files); publishErr != nil {
 		t.Fatal(publishErr)
 	}
+	approvalName, approvalData, capData := testUnrelatedOverrun(t, l, now)
 	terms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	tb, err := json.Marshal(terms)
 	if err != nil {
@@ -119,6 +121,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err = s.publishBundle("check", keyDigest, map[string][]byte{"manifest.json": manifestBytes, "recipe.json": recipe, "check.json": evidence}); err != nil {
 		t.Fatal(err)
 	}
+	lateApproval, _, _ := testNamedOverrun(t, l, now, "later")
 	managed := l.lock.path
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
@@ -140,18 +143,26 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if row.Vision.Status != "verified" || row.Checker.Status != "verified" || row.Vision.ManifestSHA256 == nil || row.Checker.ManifestSHA256 == nil {
 		t.Fatalf("pair: %+v", row)
 	}
-	sealed := t.TempDir()
+	sealed := filepath.Join(filepath.Dir(work), "sealed")
+	if err = os.Mkdir(sealed, 0700); err != nil {
+		t.Fatal(err)
+	}
 	source, err := releaseverify.OpenPrivateDirectory(filepath.Join(work, "ocr"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = source.Close() }()
+	ledgerFile, err := openPrivateAt(source, "ledger.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ledgerFile.Close() }()
 	output, err := os.Open(sealed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = output.Close() }()
-	refs, err := sealCapture([]captureRow{row}, source, output)
+	refs, err := sealCapture([]captureRow{row}, source, ledgerFile, liveApprovalReader(work), output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +181,45 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 			t.Fatalf("sealed %s: %v", name, readErr)
 		}
 	}
+	liveLedger, err := os.ReadFile(filepath.Join(work, "ocr", "ledger.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(liveLedger, []byte("\n"))
+	wantLedger := bytes.Join(lines[:manifest.Ledger.Sequence+1], nil)
+	actualLedger, err := os.ReadFile(filepath.Join(sealed, "ocr", "ledger.jsonl"))
+	if err != nil || !bytes.Equal(actualLedger, wantLedger) || len(actualLedger) >= len(liveLedger) {
+		t.Fatalf("incorrect ledger prefix: %v", err)
+	}
+	if refs["ocr/ledger.jsonl"] != (fileReference{SHA256: hashLine(wantLedger), Size: int64(len(wantLedger))}) {
+		t.Fatal("incorrect ledger reference")
+	}
+	for name, want := range map[string][]byte{"approval.json": approvalData, "cap.json": capData} {
+		path := "ocr/overrun-approvals/" + approvalName + "/" + name
+		got, e := os.ReadFile(filepath.Join(sealed, path))
+		if e != nil || !bytes.Equal(got, want) || refs[path] != (fileReference{SHA256: hashLine(want), Size: int64(len(want))}) {
+			t.Fatalf("approval %s: %v", path, e)
+		}
+	}
+	if _, err = os.Stat(filepath.Join(sealed, "ocr", "overrun-approvals", lateApproval)); !os.IsNotExist(err) {
+		t.Fatalf("late approval copied: %v", err)
+	}
+	if err = os.Rename(work, work+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+	verified, proofErr := readSealedLedger(sealed, l.id)
+	if proofErr == nil {
+		proofErr = verifyVisionFromSource(sealedBundleSource{root: sealed}, *row.Vision.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
+	}
+	if proofErr == nil {
+		_, proofErr = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", *row.Vision.ManifestSHA256, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
+	}
+	if err = os.Rename(work+"-offline", work); err != nil {
+		t.Fatal(err)
+	}
+	if proofErr != nil {
+		t.Fatal(proofErr)
+	}
 	encoded, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)
@@ -185,9 +235,43 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = emptyOutput.Close() }()
-	emptyRefs, err := sealCapture(nil, source, emptyOutput)
+	emptyRefs, err := sealCapture(nil, source, ledgerFile, liveApprovalReader(work), emptyOutput)
 	if err != nil || len(emptyRefs) != 1 || emptyRefs["ocr/selection.jsonl"] != (fileReference{SHA256: hashLine(nil), Size: 0}) {
 		t.Fatalf("empty: %v %+v", err, emptyRefs)
+	}
+	visionOnly := row
+	visionOnly.Checker = captureStatus{Status: "missing"}
+	visionRoot := filepath.Join(filepath.Dir(work), "sealed-vision")
+	if err = os.Mkdir(visionRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	visionOutput, err := os.Open(visionRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = visionOutput.Close() }()
+	visionRefs, err := sealCapture([]captureRow{visionOnly}, source, ledgerFile, liveApprovalReader(work), visionOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visionLedger := bytes.Join(lines[:v.Ledger.Sequence+1], nil)
+	if visionRefs["ocr/ledger.jsonl"] != (fileReference{SHA256: hashLine(visionLedger), Size: int64(len(visionLedger))}) {
+		t.Fatal("incorrect Vision-only prefix")
+	}
+	if _, ok := visionRefs["ocr/overrun-approvals/"+approvalName+"/approval.json"]; ok {
+		t.Fatal("copied approval after Vision prefix")
+	}
+	missingRow := row
+	missingRow.Vision = captureStatus{Status: "missing"}
+	missingRow.Checker = captureStatus{Status: "invalid"}
+	missingOutput, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = missingOutput.Close() }()
+	missingRefs, err := sealCapture([]captureRow{missingRow}, source, ledgerFile, liveApprovalReader(work), missingOutput)
+	if err != nil || len(missingRefs) != 1 {
+		t.Fatalf("unverified: %v %+v", err, missingRefs)
 	}
 	checkPath := filepath.Join(work, "ocr", "check", keyDigest, "check.json")
 	corrupt := append([]byte(nil), evidence...)
@@ -200,7 +284,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = brokenOutput.Close() }()
-	if _, err = sealCapture([]captureRow{row}, source, brokenOutput); err == nil {
+	if _, err = sealCapture([]captureRow{row}, source, ledgerFile, liveApprovalReader(work), brokenOutput); err == nil {
 		t.Fatal("accepted changed source")
 	}
 	if err = os.WriteFile(checkPath, evidence, 0600); err != nil {
@@ -253,12 +337,16 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if row.Vision.Status != "invalid" || row.Checker.Status != "verified" {
 		t.Fatalf("ineligible: %+v", row)
 	}
-	inputOutput, err := os.Open(t.TempDir())
+	inputRoot := filepath.Join(filepath.Dir(work), "sealed-input")
+	if err = os.Mkdir(inputRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	inputOutput, err := os.Open(inputRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = inputOutput.Close() }()
-	inputRefs, err := sealCapture([]captureRow{row}, source, inputOutput)
+	inputRefs, err := sealCapture([]captureRow{row}, source, ledgerFile, liveApprovalReader(work), inputOutput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,6 +355,19 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	}
 	if _, ok := inputRefs["ocr/vision/"+key.VisionManifest+"/manifest.json"]; ok {
 		t.Fatal("unexpected vision bundle")
+	}
+	if err = os.Rename(work, work+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+	inputRecords, inputErr := readSealedLedger(inputRoot, l.id)
+	if inputErr == nil {
+		_, inputErr = proofCheckFromSource(sealedBundleSource{root: inputRoot}, "check-input", key.VisionManifest, *row.Checker.ManifestSHA256, inputRecords, sealedApprovalReader(inputRoot), reg.OCRProviderTerms)
+	}
+	if err = os.Rename(work+"-offline", work); err != nil {
+		t.Fatal(err)
+	}
+	if inputErr != nil {
+		t.Fatal(inputErr)
 	}
 	visionManifestPath := filepath.Join(work, "ocr", "vision", visionKey, "manifest.json")
 	if err = os.WriteFile(visionManifestPath, []byte("broken"), 0600); err != nil {
