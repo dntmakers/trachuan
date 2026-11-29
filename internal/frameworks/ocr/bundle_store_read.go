@@ -14,10 +14,11 @@ import (
 )
 
 type bundleContents struct {
-	Manifest []byte
-	Vision   visionManifest
-	Check    checkManifest
-	Pages    []bundlePage
+	Manifest    []byte
+	Vision      visionManifest
+	Check       checkManifest
+	Pages       []bundlePage
+	InputSHA256 string
 }
 
 func bundleLocation(work, kind, key string) (string, error) {
@@ -100,7 +101,8 @@ func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int6
 		return errors.New("invalid bundle member")
 	}
 	hash := sha256.New()
-	reader := io.TeeReader(file, hash)
+	limited := &io.LimitedReader{R: file, N: ref.Size + 1}
+	reader := io.TeeReader(limited, hash)
 	if consume != nil {
 		if err = consume(reader); err != nil {
 			return err
@@ -109,14 +111,14 @@ func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int6
 	if _, err = io.Copy(io.Discard, reader); err != nil {
 		return err
 	}
-	if hex.EncodeToString(hash.Sum(nil)) != ref.SHA256 {
+	if limited.N != 1 || hex.EncodeToString(hash.Sum(nil)) != ref.SHA256 {
 		return errors.New("bundle member digest mismatch")
 	}
 	return nil
 }
 func bundleEntries(dir *os.File, expected map[string]bool) error {
-	names, err := dir.Readdirnames(-1)
-	if err != nil {
+	names, err := dir.Readdirnames(len(expected) + 1)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
 	if len(names) != len(expected) {

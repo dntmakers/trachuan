@@ -22,6 +22,15 @@ func (s *ledgerSequence) bundleParent(kind, key string) (string, error) {
 	if err := s.ledger.verifyState(s.ledger.head, len(s.ledger.records), s.ledger.head, uint64(len(s.ledger.records)-1)); err != nil {
 		return "", err
 	}
+	root, err := releaseverify.OpenPrivateDirectory(filepath.Join(s.ledger.work, "ocr"))
+	if err != nil {
+		return "", err
+	}
+	err = sameBundleDevice(s.bundleDevice, s.ledger.file, root)
+	_ = root.Close()
+	if err != nil {
+		return "", err
+	}
 	return s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), kind)
 }
 
@@ -35,7 +44,10 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	if err = cleanBundleStages(dir); err != nil {
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir); err != nil {
+		return err
+	}
+	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent); err != nil {
 		return err
 	}
 	var random [16]byte
@@ -49,7 +61,7 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	published := false
 	defer func() {
 		if !published {
-			result = errors.Join(result, removeBundleStage(dir, name))
+			result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name))
 		}
 	}()
 	stagePath := filepath.Join(parent, name)
@@ -58,6 +70,9 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 		return err
 	}
 	defer func() { _ = stage.Close() }()
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
+		return err
+	}
 	for name, data := range files {
 		if strings.HasPrefix(name, "images/") {
 			base := strings.TrimPrefix(name, "images/")
@@ -72,7 +87,10 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 			if e != nil {
 				return e
 			}
-			e = s.writeExclusiveAt(images, filepath.Base(name), data)
+			e = sameBundleDevice(s.bundleDevice, s.ledger.file, images)
+			if e == nil {
+				e = s.writeExclusiveAt(images, filepath.Base(name), data)
+			}
 			_ = images.Close()
 			if e != nil {
 				return e
@@ -101,11 +119,28 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	if err = s.ledger.lock.verify(); err != nil {
 		return err
 	}
-	if err = renameExclusive(int(dir.Fd()), name, key); err != nil {
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
+		return err
+	}
+	if kind == "vision" {
+		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
+		if openErr != nil {
+			return openErr
+		}
+		deviceErr := sameBundleDevice(s.bundleDevice, s.ledger.file, images)
+		_ = images.Close()
+		if deviceErr != nil {
+			return deviceErr
+		}
+	}
+	if err = renamePublished(int(dir.Fd()), name, key, false); err != nil {
 		return err
 	}
 	published = true
-	return syncDirectory(dir)
+	if err = syncDirectory(dir); err != nil {
+		return err
+	}
+	return syncFile(s.ledger.file)
 }
 
 func (s *ledgerSequence) retireBundle(kind, key, id string) error {
@@ -116,25 +151,40 @@ func (s *ledgerSequence) retireBundle(kind, key, id string) error {
 	if err != nil {
 		return err
 	}
-	retired, err := s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), "retired")
-	if err != nil {
-		return err
-	}
 	source, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = source.Close() }()
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, source); err != nil {
+		return err
+	}
+	retired, err := s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), "retired")
+	if err != nil {
+		return err
+	}
 	target, err := releaseverify.OpenPrivateDirectory(retired)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = target.Close() }()
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, source, target); err != nil {
+		return err
+	}
 	bundle, err := releaseverify.OpenPrivateDirectory(filepath.Join(parent, key))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = bundle.Close() }()
+	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, source, target, bundle); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(parent, source); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(retired, target); err != nil {
+		return err
+	}
 	if err = verifyDirectoryIdentity(filepath.Join(parent, key), bundle); err != nil {
 		return err
 	}
@@ -144,5 +194,8 @@ func (s *ledgerSequence) retireBundle(kind, key, id string) error {
 	if err = renameBundleExclusive(int(source.Fd()), key, int(target.Fd()), id); err != nil {
 		return err
 	}
-	return errors.Join(syncDirectory(source), syncDirectory(target))
+	if err = errors.Join(syncDirectory(source), syncDirectory(target)); err != nil {
+		return err
+	}
+	return syncFile(s.ledger.file)
 }

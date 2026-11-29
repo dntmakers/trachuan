@@ -51,10 +51,7 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err = proofApprovals(records, "check", key, m.Code, m.Version, m.PDFSHA256, m.TermsID, m.TermsSHA256, terms); err != nil {
 		return nil, err
 	}
-	input, err := proofInputDigest(l.work, visionKey, vision)
-	if err != nil {
-		return nil, err
-	}
+	input := vision.InputSHA256
 	attempts, err := replayLedger(records)
 	if err != nil {
 		return nil, err

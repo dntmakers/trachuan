@@ -64,7 +64,7 @@ func visionText(root *providerValue) (string, error) {
 		return "", nil
 	}
 	reading, err := text.text()
-	if err != nil || len(reading) > maxPageTextBytes {
+	if err != nil || !validPageText(reading) {
 		return "", errors.New("invalid Vision text")
 	}
 	return reading, nil

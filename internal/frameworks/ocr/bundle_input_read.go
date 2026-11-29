@@ -39,7 +39,7 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 		for scanner.Scan() {
 			line := scanner.Bytes()
 			var row bundlePage
-			if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || len(row.Text) > maxPageTextBytes || row.Page != len(result.Pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
+			if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || !validPageText(row.Text) || row.Page != len(result.Pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
 				return errors.New("invalid bundle page")
 			}
 			canonical, e := json.Marshal(row)
@@ -65,20 +65,25 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 	}
 	defer func() { _ = imageDir.Close() }()
 	names := map[string]bool{}
+	hasher := newBundleInputHasher(len(result.Pages))
 	for i, ref := range v.Images {
 		name := strconv.Itoa(i+1) + ".jpg"
 		names[name] = true
-		if e = verifyBundleMember(imageDir, name, ref, maxPageBytes, nil); e != nil {
+		if e = verifyBundleMember(imageDir, name, ref, maxPageBytes, func(r io.Reader) error { return hasher.writeImage(ref.Size, r) }); e != nil {
 			return result, e
 		}
+		hasher.writeText(result.Pages[i].Text)
 	}
 	if e = bundleEntries(imageDir, names); e != nil {
 		return result, e
 	}
 
-	entries, err := dir.Readdirnames(-1)
-	if err != nil {
+	entries, err := dir.Readdirnames(5)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return result, err
+	}
+	if len(entries) > 4 {
+		return result, errors.New("too many checker input entries")
 	}
 	expected := map[string]bool{"manifest.json": true, "pages.jsonl": true, "images": true}
 	for _, name := range entries {
@@ -93,5 +98,6 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 	if len(expected) != 0 {
 		return result, errors.New("missing checker input entry")
 	}
+	result.InputSHA256 = hasher.digest()
 	return result, nil
 }

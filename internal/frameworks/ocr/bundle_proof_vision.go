@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -38,7 +37,7 @@ func proofVision(l *ledger, manifest visionManifest, rows []bundlePage, terms ma
 	var pageSize int64
 	nonempty := false
 	for i, row := range rows {
-		if row.Page != i+1 || len(row.Text) > maxPageTextBytes || !utf8.ValidString(row.Text) || !validHex(row.ImageSHA256, 64) {
+		if row.Page != i+1 || !validPageText(row.Text) || !validHex(row.ImageSHA256, 64) {
 			return errors.New("invalid Vision page")
 		}
 		data, marshalErr := json.Marshal(row)

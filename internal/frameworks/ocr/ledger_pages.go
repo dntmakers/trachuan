@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/releaseverify"
@@ -43,13 +42,13 @@ func readPage(work, digest string, attempt ledgerRecord) (string, error) {
 		return "", errors.New("invalid OCR page reading")
 	}
 	canonical, err := json.Marshal(reading)
-	if err != nil || !bytes.Equal(canonical, data) || reading.Bundle != attempt.Bundle || reading.Page != attempt.Page || reading.Image != attempt.Image || reading.Attempt != attempt.ID || !utf8.ValidString(reading.Text) {
+	if err != nil || !bytes.Equal(canonical, data) || reading.Bundle != attempt.Bundle || reading.Page != attempt.Page || reading.Image != attempt.Image || reading.Attempt != attempt.ID || !validPageText(reading.Text) {
 		return "", errors.New("invalid OCR page reading")
 	}
 	return reading.Text, nil
 }
 func savePage(l *ledger, attempt ledgerRecord, text string, now time.Time) error {
-	if !utf8.ValidString(text) {
+	if !validPageText(text) {
 		return errors.New("invalid OCR page text")
 	}
 	data, err := json.Marshal(pageReading{Bundle: attempt.Bundle, Page: attempt.Page, Image: attempt.Image, Attempt: attempt.ID, Text: text})

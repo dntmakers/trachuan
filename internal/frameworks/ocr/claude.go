@@ -30,7 +30,7 @@ func claudeBody(pages []Page, check bool) ([]byte, error) {
 	}
 	estimate := 0
 	for _, p := range pages {
-		if len(p.Image) == 0 || len(p.Image) > maxPageBytes || len(p.Text) > maxPageTextBytes {
+		if len(p.Image) == 0 || len(p.Image) > maxPageBytes || !validPageText(p.Text) {
 			return nil, errors.New("invalid OCR page")
 		}
 		estimate += base64.StdEncoding.EncodedLen(len(p.Image)) + len(p.Text)

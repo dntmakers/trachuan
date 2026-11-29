@@ -30,6 +30,21 @@ func TestBundleProof_PrefixBinding(t *testing.T) {
 			t.Fatal("accepted invalid prefix")
 		}
 	}
+	checkpoint, err := readCheckpointAt(l.lock.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.SHA256 = strings.Repeat("f", 64)
+	changed, err := json.Marshal(checkpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(l.lock.path, "ledger-checkpoint.json"), changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofPrefix(l, prefix, "vision", key); err == nil {
+		t.Fatal("accepted replaced checkpoint")
+	}
 }
 
 func TestBundleProof_ApprovalWindow(t *testing.T) {
@@ -146,8 +161,13 @@ func TestBundleProof_VisionSuccess(t *testing.T) {
 		t.Fatal("accepted Vision result without body approval")
 	}
 	rows[0].Text = "altered"
-	if err = proofVision(l, manifest, rows, termsMap); err == nil {
-		t.Fatal("accepted altered reading")
+	alteredPages, alteredDigest, err := encodeBundlePages(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Pages = fileReference{SHA256: alteredDigest, Size: int64(len(alteredPages))}
+	if err = proofVision(l, manifest, rows, termsMap); err == nil || err.Error() != "vision proof reading mismatch" {
+		t.Fatalf("accepted altered reading or missed anchor: %v", err)
 	}
 	attempts, err = l.attempts()
 	if err != nil {
@@ -174,10 +194,7 @@ func TestBundleProof_InputDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := proofInputDigest(work, key, contents)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := contents.InputSHA256
 	expected, err := pageSetHash([]Page{{Image: files["images/1.jpg"], Text: "synthetic"}})
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +205,7 @@ func TestBundleProof_InputDigest(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(work, "ocr", "vision", key, "images", "1.jpg"), []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofInputDigest(work, key, contents); err == nil {
+	if _, err = readBundle(work, "vision", key); err == nil {
 		t.Fatal("accepted changed image")
 	}
 }
@@ -323,6 +340,170 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	}
 }
 
+func TestBundleProof_ValidFilesWithWrongInputDigest(t *testing.T) {
+	s, work, v, files := testBundleStore(t)
+	l := s.ledger
+	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	v.Recipe = fileReference{SHA256: visionDigest, Size: int64(len(visionRecipe))}
+	files["recipe.json"] = visionRecipe
+	files["manifest.json"], _, recipeErr = encodeVisionManifest(v)
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	visionKey, err := (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if publishErr := s.publishBundle("vision", visionKey, files); publishErr != nil {
+		t.Fatal(publishErr)
+	}
+	terms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
+	tb, err := json.Marshal(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	termsDigest := hashLine(tb)
+	recipe, _, recipeErr := encodeCheckerRecipe()
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	key := checkerKey{VisionManifest: hashLine(files["manifest.json"]), Recipe: hashLine(recipe), Terms: termsDigest}
+	keyDigest, err := key.digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	pages := []Page{{Image: files["images/1.jpg"], Text: "synthetic"}}
+	receipt, err := makeCountReceipt(l, cap, []Page{{Image: files["images/1.jpg"], Text: "different"}}, key, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := testBegin(l, "claude", cap, "synthetic-terms", termsDigest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "checker", "synthetic-terms", termsDigest, now); err != nil {
+		t.Fatal(err)
+	}
+	result, err := validateCheckResponse(testMessage(t, `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`), pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = saveCheckEvidence(l, id, key, receipt, pages, ClaudeUsage{Input: 123, Output: 45, Final: true}, &result, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = l.complete(id, 123, 45, now); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := os.ReadFile(filepath.Join(work, "ocr", "calls", id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := json.Marshal(l.records[len(l.records)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
+	manifest := checkManifest{SchemaVersion: 1, Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, VisionManifestSHA256: key.VisionManifest, Recipe: ref(recipe), TermsID: "synthetic-terms", TermsSHA256: termsDigest, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: hashLine(head)}, Evidence: ref(evidence)}
+	manifestBytes, _, err := encodeCheckManifest(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.publishBundle("check", keyDigest, map[string][]byte{"manifest.json": manifestBytes, "recipe.json": recipe, "check.json": evidence}); err != nil {
+		t.Fatal(err)
+	}
+	if bound, proofErr := proofCheck(l, visionKey, keyDigest, map[string]registry.OCRTerms{"synthetic-terms": terms}); proofErr == nil || proofErr.Error() != "checker proof mismatch" || bound != nil {
+		t.Fatalf("input digest not checked: %v", proofErr)
+	}
+}
+
+func TestBundleProof_ValidEvidenceWithWrongTerminalUsage(t *testing.T) {
+	s, work, v, files := testBundleStore(t)
+	l := s.ledger
+	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	v.Recipe = fileReference{SHA256: visionDigest, Size: int64(len(visionRecipe))}
+	files["recipe.json"] = visionRecipe
+	files["manifest.json"], _, recipeErr = encodeVisionManifest(v)
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	visionKey, err := (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if publishErr := s.publishBundle("vision", visionKey, files); publishErr != nil {
+		t.Fatal(publishErr)
+	}
+	terms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
+	tb, err := json.Marshal(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	termsDigest := hashLine(tb)
+	recipe, _, recipeErr := encodeCheckerRecipe()
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	key := checkerKey{VisionManifest: hashLine(files["manifest.json"]), Recipe: hashLine(recipe), Terms: termsDigest}
+	keyDigest, err := key.digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	pages := []Page{{Image: files["images/1.jpg"], Text: "synthetic"}}
+	receipt, err := makeCountReceipt(l, cap, pages, key, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := testBegin(l, "claude", cap, "synthetic-terms", termsDigest, now, 4_640_000, pageIdentity{CheckKey: keyDigest, InputDigest: hashReceipt(receipt)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "checker", "synthetic-terms", termsDigest, now); err != nil {
+		t.Fatal(err)
+	}
+	result, err := validateCheckResponse(testMessage(t, `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`), pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = saveCheckEvidence(l, id, key, receipt, pages, ClaudeUsage{Input: 123, Output: 45, Final: true}, &result, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := os.ReadFile(filepath.Join(work, "ocr", "calls", id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = l.append(ledgerRecord{Kind: "complete", ID: id, At: now.Format(time.RFC3339Nano), Input: 124, Output: 45, Cost: 1396, Evidence: hashLine(evidence)}); err != nil {
+		t.Fatal(err)
+	}
+	head, err := json.Marshal(l.records[len(l.records)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
+	manifest := checkManifest{SchemaVersion: 1, Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, VisionManifestSHA256: key.VisionManifest, Recipe: ref(recipe), TermsID: "synthetic-terms", TermsSHA256: termsDigest, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: hashLine(head)}, Evidence: ref(evidence)}
+	manifestBytes, _, err := encodeCheckManifest(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.publishBundle("check", keyDigest, map[string][]byte{"manifest.json": manifestBytes, "recipe.json": recipe, "check.json": evidence}); err != nil {
+		t.Fatal(err)
+	}
+	if bound, proofErr := proofCheck(l, visionKey, keyDigest, map[string]registry.OCRTerms{"synthetic-terms": terms}); proofErr == nil || proofErr.Error() != "checker reconciliation mismatch" || bound != nil {
+		t.Fatalf("terminal usage not checked: %v", proofErr)
+	}
+}
+
 func TestBundleProof_PrefixRejectsLaterAttempt(t *testing.T) {
 	s, _, v, _ := testBundleStore(t)
 	l := s.ledger
@@ -386,7 +567,18 @@ func TestBundleProof_UnrelatedAttemptCannotProveVision(t *testing.T) {
 	v.TermsSHA256 = hashLine(data)
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
-	if _, err = testBegin(l, "vision", cap, v.TermsID, v.TermsSHA256, now, 4_640_000, pageIdentity{Bundle: strings.Repeat("f", 64), Page: 1, Image: v.Images[0].SHA256}); err != nil {
+	id, err := testBegin(l, "vision", cap, v.TermsID, v.TermsSHA256, now, 4_640_000, pageIdentity{Bundle: strings.Repeat("f", 64), Page: 1, Image: v.Images[0].SHA256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "vision", v.TermsID, v.TermsSHA256, now); err != nil {
+		t.Fatal(err)
+	}
+	attempts, err := l.attempts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = savePage(l, attempts[id].record, "synthetic", now); err != nil {
 		t.Fatal(err)
 	}
 	head, err := json.Marshal(l.records[len(l.records)-1])
@@ -398,7 +590,7 @@ func TestBundleProof_UnrelatedAttemptCannotProveVision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = proofVision(l, v, rows, map[string]registry.OCRTerms{v.TermsID: terms}); err == nil {
-		t.Fatal("unrelated attempt proved vision")
+	if err = proofVision(l, v, rows, map[string]registry.OCRTerms{v.TermsID: terms}); err == nil || err.Error() != "vision proof missing success" {
+		t.Fatalf("unrelated success supplied authority: %v", err)
 	}
 }
