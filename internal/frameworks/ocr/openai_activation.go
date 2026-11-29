@@ -25,7 +25,7 @@ func writeOpenAIActivation(root string, a openAIActivation) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = checkOCRDirectory(root); err != nil {
+	if err = canonicalDirectory(root); err != nil {
 		return "", err
 	}
 	parent := filepath.Join(root, "ocr")
@@ -59,7 +59,7 @@ func readOpenAIActivation(root, digest string) (openAIActivation, error) {
 	if !validHex(digest, 64) {
 		return a, errors.New("invalid OpenAI activation digest")
 	}
-	if err := checkOCRDirectory(root); err != nil {
+	if err := canonicalDirectory(root); err != nil {
 		return a, err
 	}
 	path := filepath.Join(root, "ocr", "activation")

@@ -49,9 +49,40 @@ func TestOpenAIActivation_Validation(t *testing.T) {
 	}
 }
 
+func TestOpenAIActivation_RejectsPublicWorkRoot(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(root, "ocr"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := activationFixture(t)
+	digest, err := writeOpenAIActivation(root, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = readOpenAIActivation(root, digest); err == nil {
+		t.Error("read from public work root")
+	}
+	a.FramingInputTokens++
+	if _, err = writeOpenAIActivation(root, a); err == nil {
+		t.Error("wrote to public work root")
+	}
+}
+
 func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Mkdir(filepath.Join(root, "ocr"), 0700); err != nil {
@@ -73,14 +104,31 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 		t.Fatal("accepted missing digest")
 	}
 	path := filepath.Join(root, "ocr", "activation", digest+".json")
-	if err = os.WriteFile(path, []byte("{}"), 0600); err != nil {
+	data, _, err := encodeOpenAIActivation(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"schema_version":1,"recipe_sha256":"` + a.RecipeSHA256 + `","account_profile":"openai-frameworks-standard","page_count":10,"framing_request_sha256":"` + a.FramingRequestSHA256 + `","framing_input_tokens":100,"text_added_bytes":20,"text_baseline_input_tokens":100,"text_sample_input_tokens":110}`
+	if string(data) != want {
+		t.Fatalf("unexpected canonical record %s", data)
+	}
+	wrongDigest := strings.Repeat("a", 64)
+	if err = os.WriteFile(filepath.Join(root, "ocr", "activation", wrongDigest+".json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = readOpenAIActivation(root, wrongDigest); err == nil {
+		t.Fatal("accepted valid record at wrong hash")
+	}
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(filepath.Join(root, "ocr", "activation", wrongDigest+".json"), path); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = readOpenAIActivation(root, digest); err == nil {
-		t.Fatal("accepted content at wrong hash")
+		t.Fatal("accepted symlink")
 	}
-	data, _, err := encodeOpenAIActivation(a)
-	if err != nil {
+	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	data = append(data, '\n')
@@ -94,7 +142,7 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	if err = os.WriteFile(path, []byte(strings.Repeat("x", 1024*1024+1)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = readOpenAIActivation(root, digest); err == nil {
-		t.Fatal("accepted oversize")
+	if _, err = readOpenAIActivation(root, digest); err == nil || err.Error() != "invalid OCR state" {
+		t.Fatalf("expected read limit error, got %v", err)
 	}
 }

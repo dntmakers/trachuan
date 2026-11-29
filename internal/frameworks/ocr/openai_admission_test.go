@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
@@ -25,6 +26,21 @@ func TestOpenAIAdmission_PinnedLengths(t *testing.T) {
 	}
 }
 
+func TestOpenAIAdmission_UsesRecipeFactors(t *testing.T) {
+	r := currentOpenAIRecipe()
+	r.ImageTokensMax = 4000
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := activationFixture(t)
+	a.RecipeSHA256 = hashLine(data)
+	bound, reserve, err := openAIAdmissionWithRecipe(a, r, a.RecipeSHA256, 10, 20000, 1000, 1000)
+	if err != nil || bound != 68784 || reserve != 2287840 {
+		t.Fatalf("got %d %d %v", bound, reserve, err)
+	}
+}
+
 func TestOpenAIAdmission_BoundsAndReservation(t *testing.T) {
 	_, recipe, err := encodeOpenAICheckerRecipe()
 	if err != nil {
@@ -40,6 +56,8 @@ func TestOpenAIAdmission_BoundsAndReservation(t *testing.T) {
 	}{
 		{"invented", 10, 20000, 1000, 1000, nil, 58704, 2187040, false},
 		{"ceiling", 10, 392192, 1000, 1000, nil, 244800, 4048000, false},
+		{"framing above floor", 10, 20000, 1000, 1000, func(a *openAIActivation) { a.FramingInputTokens = 5000 }, 62320, 2223200, false},
+		{"framing overflow", 10, 20000, 1000, 1000, func(a *openAIActivation) { a.FramingInputTokens = math.MaxInt64 }, 0, 0, true},
 		{"over ceiling", 10, 392193, 1000, 1000, nil, 0, 0, true},
 		{"zero pages", 0, 0, 1, 1, nil, 0, 0, true},
 		{"negative text", 10, -1, 1, 1, nil, 0, 0, true},

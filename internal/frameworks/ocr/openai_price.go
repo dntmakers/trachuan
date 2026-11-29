@@ -6,7 +6,7 @@ import (
 )
 
 func openAIPrice(usage OpenAIUsage) (int64, bool) {
-	if !usage.Final || usage.Input < 0 || usage.Cached < 0 || usage.TTL30mTokens < 0 || usage.TTL12hTokens < 0 || usage.Output < 0 || usage.Reasoning < 0 || usage.Reasoning > usage.Output || usage.Input > math.MaxInt64-usage.Output || usage.Total != usage.Input+usage.Output || usage.Cached > usage.Input || usage.TTL30mTokens > usage.Input-usage.Cached || usage.TTL12hTokens > usage.Input-usage.Cached-usage.TTL30mTokens {
+	if usage.PriceVersion != "openai-standard-2026-11-29" || usage.PriceVersion != currentOpenAIRecipe().PriceVersion || !usage.Final || usage.Input < 0 || usage.Cached < 0 || usage.TTL30mTokens < 0 || usage.TTL12hTokens < 0 || usage.Output < 0 || usage.Reasoning < 0 || usage.Reasoning > usage.Output || usage.Input > math.MaxInt64-usage.Output || usage.Total != usage.Input+usage.Output || usage.Cached > usage.Input || usage.TTL30mTokens > usage.Input-usage.Cached || usage.TTL12hTokens > usage.Input-usage.Cached-usage.TTL30mTokens {
 		return 0, false
 	}
 	rates := [5]int64{20, 2, 25, 50, 100}
