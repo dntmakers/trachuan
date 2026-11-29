@@ -15,8 +15,8 @@ type OCRCap struct {
 	SourceSHA256   string `yaml:"source_sha256"`
 	ApprovedOn     string `yaml:"approved_on"`
 	VisionRequests int    `yaml:"vision_requests"`
-	ClaudeUSD      string `yaml:"claude_usd"`
-	CheckerUSD     string `yaml:"checker_usd"`
+	ClaudeUSD      string `yaml:"claude_usd,omitempty"`
+	CheckerUSD     string `yaml:"checker_usd,omitempty"`
 }
 
 var usdPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.[0-9]{2}$`)

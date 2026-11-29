@@ -77,6 +77,8 @@ func TestProfileFile_Read(t *testing.T) {
 	for _, bad := range []string{
 		"google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
 		string(data) + "  unknown: value\n",
+		string(data) + "openai-frameworks-standard:\n  project_id: project\n",
+		string(data) + "openai-frameworks-standard:\n  organization_id: org\n",
 		string(data) + "google-vision-trachuan:\n  client_email: x\n  project_id: y\n",
 	} {
 		if err := os.WriteFile(name, []byte(bad), 0600); err != nil {

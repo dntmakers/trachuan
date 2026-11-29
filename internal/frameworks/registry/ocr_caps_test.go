@@ -2,8 +2,11 @@ package registry
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestOCRCaps_ApprovedEdition(t *testing.T) {
@@ -66,6 +69,43 @@ func TestOCRCaps_CheckerAndLegacyShapes(t *testing.T) {
 				if amount, err := reg.OCRCaps[0].ClaudeMicroUSD(); err != nil || amount != 4640000 {
 					t.Fatalf("amount=%d err=%v", amount, err)
 				}
+			}
+		})
+	}
+}
+
+func TestRegistry_OCRYAMLRoundTrip(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := string(data)
+	v1 := "    schema_version: 1\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n    vision_terms: google-vision-2026-11-28\n    checker_terms: claude-commercial-2026-11-28"
+	v2 := "    schema_version: 2\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    vision_terms: google-vision-2026-11-28\n    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28\n      - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n        checker_terms: openai-api-standard-2026-11-29"
+	if !strings.Contains(original, v1) {
+		t.Fatal("missing v1 fixture")
+	}
+	for _, tc := range []struct{ name, input string }{
+		{"v1 legacy cap", original},
+		{"v1 checker cap", strings.Replace(original, "claude_usd: '4.64'", "checker_usd: '4.64'", 1)},
+		{"v2 legacy cap", strings.Replace(original, v1, v2, 1)},
+		{"v2 checker cap", strings.Replace(strings.Replace(original, v1, v2, 1), "claude_usd: '4.64'", "checker_usd: '4.64'", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, err := Parse(strings.NewReader(tc.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := yaml.Marshal(reg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			round, err := Parse(strings.NewReader(string(encoded)))
+			if err != nil {
+				t.Fatalf("parse marshaled registry: %v", err)
+			}
+			if !reflect.DeepEqual(reg, round) {
+				t.Fatal("registry changed after round trip")
 			}
 		})
 	}

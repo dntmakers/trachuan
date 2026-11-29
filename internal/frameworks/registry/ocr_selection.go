@@ -22,6 +22,27 @@ type OCR struct {
 	Checkers      []OCRChecker `yaml:"checkers"`
 }
 
+func (o OCR) MarshalYAML() (any, error) {
+	if o.SchemaVersion != 1 && o.SchemaVersion != 2 {
+		return nil, fmt.Errorf("invalid OCR schema version")
+	}
+	value := struct {
+		SchemaVersion int          `yaml:"schema_version"`
+		Source        string       `yaml:"source"`
+		VisionRecipe  string       `yaml:"vision_recipe"`
+		CheckerRecipe string       `yaml:"checker_recipe,omitempty"`
+		VisionTerms   string       `yaml:"vision_terms"`
+		CheckerTerms  string       `yaml:"checker_terms,omitempty"`
+		Checkers      []OCRChecker `yaml:"checkers,omitempty"`
+	}{SchemaVersion: o.SchemaVersion, Source: o.Source, VisionRecipe: o.VisionRecipe, VisionTerms: o.VisionTerms}
+	if o.SchemaVersion == 1 {
+		value.CheckerRecipe, value.CheckerTerms = o.CheckerRecipe, o.CheckerTerms
+	} else {
+		value.Checkers = o.Checkers
+	}
+	return value, nil
+}
+
 func validateOCRNodes(root *yaml.Node) error {
 	if len(root.Content) != 1 || root.Content[0].Kind != yaml.MappingNode {
 		return nil

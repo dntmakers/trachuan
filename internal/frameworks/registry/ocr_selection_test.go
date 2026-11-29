@@ -2,6 +2,7 @@ package registry
 
 import (
 	"encoding/binary"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -110,5 +111,22 @@ func TestParse_OCRLegacyRevalidation(t *testing.T) {
 	}
 	if err := reg.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestParse_OCRRejectsMixedAndExtraCheckerFields(t *testing.T) {
+	base := strings.NewReplacer("alpha.txt", "alpha.pdf", "role: text", "role: guide", "format: txt", "format: pdf").Replace(validRegistry())
+	header := "    ocr:\n      schema_version: %s\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n"
+	pair := "      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      checker_terms: claude-commercial-2026-11-28\n"
+	list := "      checkers:\n        - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n          checker_terms: claude-commercial-2026-11-28\n"
+	for _, tc := range []struct{ name, input string }{
+		{"mixed", base + fmt.Sprintf(header, "1") + pair + list},
+		{"extra checker field", base + fmt.Sprintf(header, "2") + list + "          extra: value\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Parse(strings.NewReader(tc.input)); err == nil {
+				t.Fatal("accepted malformed checker")
+			}
+		})
 	}
 }
