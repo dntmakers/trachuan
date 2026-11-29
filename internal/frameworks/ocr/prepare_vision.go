@@ -77,7 +77,7 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 	}
 	_, err = os.Lstat(filepath.Join(parent, key))
 	if err == nil {
-		return verifyVisionBundle(l, key, reg.OCRProviderTerms)
+		return reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -101,8 +101,19 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 }
 
 func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) error {
+	files, err := buildVisionFiles(l, cap, termsID, termsHash, recipe, recipeHash, images, texts, terms)
+	if err != nil {
+		return err
+	}
+	if err = sequence.publishBundle("vision", key, files); err != nil {
+		return err
+	}
+	return verifyVisionBundle(l, key, terms)
+}
+
+func buildVisionFiles(l *ledger, cap registry.OCRCap, termsID, termsHash string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) (map[string][]byte, error) {
 	if len(images) != len(texts) || len(images) == 0 {
-		return errors.New("incomplete vision pages")
+		return nil, errors.New("incomplete vision pages")
 	}
 	rows := make([]bundlePage, len(images))
 	refs := make([]fileReference, len(images))
@@ -114,19 +125,16 @@ func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, ter
 	}
 	pages, digest, err := encodeBundlePages(rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	files["pages.jsonl"] = pages
 	manifest := visionManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, Recipe: fileReference{SHA256: recipeHash, Size: int64(len(recipe))}, TermsID: termsID, TermsSHA256: termsHash, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}, Pages: fileReference{SHA256: digest, Size: int64(len(pages))}, Images: refs}
 	if err = proofVision(l, manifest, rows, terms); err != nil {
-		return fmt.Errorf("prove vision evidence: %w", err)
+		return nil, fmt.Errorf("prove vision evidence: %w", err)
 	}
 	files["manifest.json"], _, err = encodeVisionManifest(manifest)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err = sequence.publishBundle("vision", key, files); err != nil {
-		return err
-	}
-	return verifyVisionBundle(l, key, terms)
+	return files, nil
 }
