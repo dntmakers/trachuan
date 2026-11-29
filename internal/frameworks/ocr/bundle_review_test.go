@@ -465,6 +465,11 @@ func TestBundleReview_RestrictiveUmask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if mask == 0777 {
+		if err = os.Mkdir(filepath.Join(work, "ocr", "vision"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	previous := unix.Umask(int(mask))
 	defer unix.Umask(previous)
 	key := strings.Repeat("e", 64)
@@ -476,6 +481,14 @@ func TestBundleReview_RestrictiveUmask(t *testing.T) {
 			}
 			if _, statErr := os.Lstat(filepath.Join(parent, key)); !os.IsNotExist(statErr) {
 				t.Fatalf("published partial bundle: %v", statErr)
+			}
+			entries, readErr := os.ReadDir(parent)
+			if readErr != nil || len(entries) != 0 {
+				t.Fatalf("left a stage: %v %v", entries, readErr)
+			}
+			unix.Umask(0077)
+			if retryErr := s.publishBundle("vision", key, files); retryErr != nil {
+				t.Fatalf("retry failed: %v", retryErr)
 			}
 			return
 		}
@@ -497,5 +510,52 @@ func TestBundleReview_RestrictiveUmask(t *testing.T) {
 		if info.Mode().Perm() != expected {
 			t.Fatalf("%s mode %o", name, info.Mode().Perm())
 		}
+	}
+}
+
+func TestBundleReview_EmptyStageCleanupRefusesReplacement(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentPath := filepath.Join(root, "parent")
+	if err = os.Mkdir(parentPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = parent.Close() }()
+	name := ".bundle-" + strings.Repeat("a", 32)
+	path := filepath.Join(parentPath, name)
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var created unix.Stat_t
+	if err = unix.Fstatat(int(parent.Fd()), name, &created, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(path, "unexpected"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = removeEmptyCreatedStage(parent, name, created); err == nil {
+		t.Fatal("removed nonempty stage")
+	}
+	if _, err = os.Stat(filepath.Join(path, "unexpected")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(path, path+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = removeEmptyCreatedStage(parent, name, created); err == nil {
+		t.Fatal("removed replacement stage")
+	}
+	if _, err = os.Stat(path); err != nil {
+		t.Fatal(err)
 	}
 }

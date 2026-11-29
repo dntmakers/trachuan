@@ -143,6 +143,17 @@ func inspectBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, 
 	}
 	return stage, nil
 }
+func removeEmptyCreatedStage(parent *os.File, name string, created unix.Stat_t) error {
+	var current unix.Stat_t
+	if !bundleStageName(name) || unix.Fstatat(int(parent.Fd()), name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || current.Dev != created.Dev || current.Ino != created.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR || current.Uid != created.Uid {
+		return errors.New("created bundle stage replaced")
+	}
+	if err := unix.Unlinkat(int(parent.Fd()), name, unix.AT_REMOVEDIR); err != nil {
+		return err
+	}
+	return syncDirectory(parent)
+}
+
 func removeBundleStage(parent, ledger *os.File, device func(*os.File) (uint64, error), parentPath, name string, expected *unix.Stat_t) error {
 	stage, err := inspectBundleStage(parent, ledger, device, parentPath, name)
 	if err != nil {

@@ -59,25 +59,43 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	if err = unix.Mkdirat(int(dir.Fd()), name, 0700); err != nil {
 		return err
 	}
+	var created unix.Stat_t
+	if err = unix.Fstatat(int(dir.Fd()), name, &created, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if created.Mode&unix.S_IFMT != unix.S_IFDIR || created.Uid != uint32(os.Getuid()) {
+		return errors.New("invalid created bundle stage")
+	}
+	var stage *os.File
+	published, stageReady := false, false
+	defer func() {
+		if !published {
+			if stageReady {
+				result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name, &created))
+			} else {
+				result = errors.Join(result, removeEmptyCreatedStage(dir, name, created))
+			}
+		}
+		if stage != nil {
+			_ = stage.Close()
+		}
+	}()
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
-	stage := os.NewFile(uintptr(fd), "OCR bundle stage")
-	defer func() { _ = stage.Close() }()
-	var created unix.Stat_t
-	if err = unix.Fstat(fd, &created); err != nil {
+	stage = os.NewFile(uintptr(fd), "OCR bundle stage")
+	var opened unix.Stat_t
+	if err = unix.Fstat(fd, &opened); err != nil {
 		return err
 	}
-	published := false
-	defer func() {
-		if !published {
-			result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name, &created))
-		}
-	}()
+	if opened.Dev != created.Dev || opened.Ino != created.Ino {
+		return errors.New("created bundle stage replaced")
+	}
 	if err = unix.Fchmod(fd, 0700); err != nil {
 		return err
 	}
+	stageReady = true
 	stagePath := filepath.Join(parent, name)
 	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
 		return err
