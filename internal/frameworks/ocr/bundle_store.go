@@ -35,7 +35,11 @@ func (s *ledgerSequence) bundleParent(kind, key string) (string, error) {
 	return s.ensureChildDirectory(filepath.Join(s.ledger.work, "ocr"), kind)
 }
 
-func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte) (result error) {
+func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte) error {
+	return s.publishBundleWithStage(kind, key, files, nil)
+}
+
+func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error) (result error) {
 	parent, err := s.bundleParent(kind, key)
 	if err != nil {
 		return err
@@ -151,6 +155,20 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	}
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
 		return err
+	}
+	if beforePublish != nil {
+		if err = beforePublish(stagePath, stage); err != nil {
+			return err
+		}
+		if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
+			return err
+		}
+		if err = verifyDirectoryIdentity(parent, dir); err != nil {
+			return err
+		}
+		if err = s.ledger.lock.verify(); err != nil {
+			return err
+		}
 	}
 	if kind == "vision" {
 		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))

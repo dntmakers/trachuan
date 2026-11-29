@@ -2,8 +2,6 @@ package ocr
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +51,7 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return fmt.Errorf("prepare checker evidence: %w", err)
 	}
-	files, err := buildCheckFiles(l, vision, cap, key, id, reg.OCRProviderTerms)
+	files, err := buildCheckFiles(l, vision, cap, key, id)
 	if err != nil {
 		return fmt.Errorf("prove checker evidence: %w", err)
 	}
@@ -61,16 +59,7 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return err
 	}
-	if statErr == nil {
-		var random [16]byte
-		if _, err = rand.Read(random[:]); err != nil {
-			return err
-		}
-		if err = sequence.retireBundle("check", keyDigest, hex.EncodeToString(random[:])); err != nil {
-			return err
-		}
-	}
-	if err = sequence.publishBundle("check", keyDigest, files); err != nil {
+	if err = publishCheckFiles(l, sequence, visionKey, keyDigest, files, reg.OCRProviderTerms, statErr == nil); err != nil {
 		return err
 	}
 	_, err = proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms)

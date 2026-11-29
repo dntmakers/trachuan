@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 )
 
+type proofBundleSource interface {
+	path(kind, digest string) (string, error)
+}
+
 type liveBundleSource struct {
 	root string
 }

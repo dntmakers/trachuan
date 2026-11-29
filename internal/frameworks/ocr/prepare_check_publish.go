@@ -1,76 +1,83 @@
 package ocr
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func buildCheckFiles(l *ledger, vision bundleContents, cap registry.OCRCap, key checkerKey, id string, terms map[string]registry.OCRTerms) (map[string][]byte, error) {
-	keyDigest, err := key.digest()
-	if err != nil {
-		return nil, err
+type stagedCheckSource struct {
+	work, visionKey, visionDigest, checkDigest, stage string
+}
+
+func (s stagedCheckSource) path(kind, digest string) (string, error) {
+	if kind == "vision" && digest == s.visionDigest {
+		return bundleLocation(s.work, "vision", s.visionKey)
 	}
-	recipe, digest, err := encodeCheckerRecipe()
-	if err != nil || digest != key.Recipe || hashLine(vision.Manifest) != key.VisionManifest {
-		return nil, errors.New("invalid checker recipe or Vision binding")
+	if kind == "check" && digest == s.checkDigest {
+		return s.stage, nil
 	}
-	attempts, err := l.attempts()
-	if err != nil {
-		return nil, err
-	}
-	a, ok := attempts[id]
-	if !ok || a.record.Kind != "claude" || a.superseded || a.state != stateSucceeded || !a.finished || a.record.Code != cap.Code || a.record.Version != cap.Version || a.record.PDF != cap.SourceSHA256 || a.record.CheckKey != keyDigest || a.record.TermsID != claudeTermsID || a.record.TermsDigest != key.Terms || a.record.InputDigest != vision.InputSHA256 {
-		return nil, errors.New("checker evidence binding mismatch")
-	}
-	evidence, evidenceHash, err := readCheckEvidence(l.work, a.record)
-	if err != nil {
-		return nil, err
-	}
-	if evidenceHash != a.evidence || evidence.Result == nil || evidence.Failure != "" {
-		return nil, errors.New("checker evidence mismatch")
-	}
-	cost, err := checkerCost(evidence.Usage.Input, evidence.Usage.Output)
-	if err != nil || cost != a.cost || cost > claudeReservation {
-		return nil, errors.New("checker evidence cost mismatch")
+	return "", errors.New("invalid staged bundle location")
+}
+
+func buildCheckFiles(l *ledger, vision bundleContents, cap registry.OCRCap, key checkerKey, id string) (map[string][]byte, error) {
+	if !validHex(id, 32) {
+		return nil, errors.New("invalid checker attempt")
 	}
 	data, err := readOCRPrivateFile(filepath.Join(l.work, "ocr", "calls", id+".json"), 16*1024*1024)
 	if err != nil {
 		return nil, err
 	}
-	if hashLine(data) != evidenceHash {
-		return nil, errors.New("checker evidence changed")
-	}
-	pages := make([]Page, len(vision.Pages))
-	for i, row := range vision.Pages {
-		pages[i].Text = row.Text
-	}
-	if err = validateStoredCheck(*evidence.Result, pages); err != nil {
-		return nil, err
-	}
-	prefix := ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}
-	records, err := proofPrefix(l, prefix, "check", keyDigest)
+	recipe, _, err := encodeCheckerRecipe()
 	if err != nil {
 		return nil, err
 	}
-	if err = proofApprovals(records, "check", keyDigest, cap.Code, cap.Version, cap.SourceSHA256, claudeTermsID, key.Terms, terms); err != nil {
-		return nil, err
-	}
-	terminal := false
-	for _, r := range records {
-		if r.Kind == "complete" && r.ID == id {
-			terminal = r.Input == evidence.Usage.Input && r.Output == evidence.Usage.Output && r.Evidence == evidenceHash && r.Failure == ""
-		}
-	}
-	if !terminal {
-		return nil, errors.New("checker reconciliation mismatch")
-	}
 	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
-	manifest := checkManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, VisionManifestSHA256: key.VisionManifest, Recipe: ref(recipe), TermsID: claudeTermsID, TermsSHA256: key.Terms, Ledger: prefix, Evidence: ref(data)}
+	manifest := checkManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, VisionManifestSHA256: hashLine(vision.Manifest), Recipe: ref(recipe), TermsID: claudeTermsID, TermsSHA256: key.Terms, Ledger: ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}, Evidence: ref(data)}
 	manifestBytes, _, err := encodeCheckManifest(manifest)
 	if err != nil {
 		return nil, err
 	}
 	return map[string][]byte{"manifest.json": manifestBytes, "recipe.json": recipe, "check.json": data}, nil
+}
+
+func publishCheckFiles(l *ledger, sequence *ledgerSequence, visionKey, checkKey string, files map[string][]byte, terms map[string]registry.OCRTerms, replace bool) error {
+	manifest, err := decodeCheckManifest(files["manifest.json"])
+	if err != nil {
+		return err
+	}
+	derivedKey, err := (checkerKey{VisionManifest: manifest.VisionManifestSHA256, Recipe: manifest.Recipe.SHA256, Terms: manifest.TermsSHA256}).digest()
+	if err != nil || derivedKey != checkKey {
+		return errors.New("checker publication key mismatch")
+	}
+	if _, err = proofPrefix(l, manifest.Ledger, "check", checkKey); err != nil {
+		return err
+	}
+	verified, err := l.verifyStateRecords(l.head, len(l.records), l.head, uint64(len(l.records)-1))
+	if err != nil {
+		return err
+	}
+	visionDigest := manifest.VisionManifestSHA256
+	checkDigest := hashLine(files["manifest.json"])
+	return sequence.publishBundleWithStage("check", checkKey, files, func(stage string, held *os.File) error {
+		source := stagedCheckSource{work: l.work, visionKey: visionKey, visionDigest: visionDigest, checkDigest: checkDigest, stage: stage}
+		if _, proofErr := proofCheckFromSource(source, "vision", visionDigest, checkDigest, verified, liveApprovalReader(l.work), terms); proofErr != nil {
+			return proofErr
+		}
+		if err = verifyDirectoryIdentity(stage, held); err != nil {
+			return err
+		}
+		if replace {
+			var random [16]byte
+			if _, randomErr := rand.Read(random[:]); randomErr != nil {
+				return randomErr
+			}
+			return sequence.retireBundle("check", checkKey, hex.EncodeToString(random[:]))
+		}
+		return nil
+	})
 }

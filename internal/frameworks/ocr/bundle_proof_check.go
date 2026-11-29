@@ -39,7 +39,7 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix)
 }
 
-func proofCheckFromSource(source sealedBundleSource, layout, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
 	if verified == nil {
 		return nil, errors.New("invalid verified ledger")
 	}
