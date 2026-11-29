@@ -3,41 +3,12 @@ package ocr
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"strings"
-	"time"
 
 	"danny.vn/trachuan/internal/ocrrequest"
-
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 )
-
-func googleToken(ctx context.Context, creds []byte) (string, error) {
-	return googleTokenWithClient(ctx, creds, directClient(30*time.Second))
-}
-
-func googleTokenWithClient(ctx context.Context, creds []byte, client *http.Client) (string, error) {
-	var metadata struct {
-		TokenURI string `json:"token_uri"`
-	}
-	if json.Unmarshal(creds, &metadata) != nil || metadata.TokenURI != "https://oauth2.googleapis.com/token" {
-		return "", errors.New("invalid Google token endpoint")
-	}
-	cfg, err := google.JWTConfigFromJSON(creds, "https://www.googleapis.com/auth/cloud-vision")
-	if err != nil {
-		return "", errors.New("invalid Google credentials")
-	}
-	client.Transport = oauthContextTransport{ctx: ctx, base: oauthAuditTransport{base: client.Transport, clock: time.Now}}
-	token, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, client)).Token()
-	if err != nil || token == nil || !token.Valid() || token.Expiry.IsZero() || !strings.EqualFold(token.TokenType, "Bearer") {
-		return "", errors.New("vision authentication failed")
-	}
-	return token.AccessToken, nil
-}
 
 func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if err := c.checkScope(ctx); err != nil {
