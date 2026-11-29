@@ -4,8 +4,9 @@ The public terms behind the `ocr_provider_terms` records in
 [framework OCR](frameworks-ocr.md#provider-terms-before-sending). A change in
 these terms needs a new record and a new owner approval.
 
-Public provider terms read 2026-11-28. These describe the services; the owner
-must verify the settings of the credentials selected for this purpose.
+The operator verifies the settings of the credentials selected for OCR. Google
+and Claude terms were read and approved on 2026-11-28. Both records allow new
+sends through 2027-02-28 UTC.
 
 - **Google Cloud Vision**
   `POST https://vision.googleapis.com/v1/images:annotate`. Google uses the
@@ -34,3 +35,27 @@ must verify the settings of the credentials selected for this purpose.
   [API retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention),
   and
   [token counting](https://platform.claude.com/docs/en/build-with-claude/token-counting).
+- **OpenAI API** (`openai-api-standard-2026-11-29`, provider `openai`, profile
+  `openai-frameworks-standard`). Allow only `POST /v1/responses`,
+  `POST /v1/responses/input_tokens` and `GET /v1/models/gpt-6-astra` on
+  `https://api.openai.com`. The POSTs carry inline JPEGs, their Vision text and
+  the fixed instruction and schema. The GET has an empty body. The count route
+  is disabled pending
+  [first-party pricing](frameworks-ocr-openai.md#input-count-and-reserve).
+  OpenAI does not use API inputs or outputs to train its models unless the
+  customer opts in. Verify that project data sharing is off and send no licensed
+  feedback. Use foreground Responses with `store: false` to omit ordinary stored
+  response state. Default abuse logs may retain inputs, outputs and derived
+  metadata for up to 30 days. Law or protection against harm may extend that
+  period. Responses is eligible for Zero Data Retention with prior OpenAI
+  approval and account configuration. This profile uses standard retention. The
+  public retention table gives no separate retention period or eligibility entry
+  for the count route. Potential CSAM images can be kept for manual review even
+  under Zero Data Retention. OpenAI gives no deletion deadline for those images.
+  Cached encrypted tensors can persist up to 24 hours. Terms read and approved
+  2026-11-29. Review expires after 2027-02-28 UTC.
+  [Data controls](https://developers.openai.com/api/docs/guides/your-data),
+  [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching),
+  [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
+  [input counting](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count),
+  [model lookup](https://developers.openai.com/api/reference/resources/models/methods/retrieve).

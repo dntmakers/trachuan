@@ -38,8 +38,10 @@ diagnostics path), write a private canonical JSON file per invocation, with a
 random 32 lowercase hex basename and `.json` suffix. Its keys are
 `schema_version` (integer `1`), `code`, `version`, `pdf_sha256`, `page_count`,
 `vision_requests` (one per physical page for a fresh reading), and
-`checker_reservation_microusd` (the configured recipe's worst-case reservation).
-Shared output carries no estimate or path.
+`checker_reservation_microusd` (the largest worst-case reservation among the
+edition's registered checker recipes, including all approved billable calls).
+For a per-run recipe, use its maximum admissible reservation. Shared output
+carries no estimate or path.
 
 ## Signing
 
