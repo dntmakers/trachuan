@@ -23,7 +23,9 @@ Refuse alternate work roots, overrides and resets. The ledger is
   mode `0600`, published last by sync-and-rename. Init refuses an existing
   pointer. Without a pointer it resumes under the lock only when the ledger
   holds the genesis record alone, for the same work root, and any checkpoint
-  names that record; any other state is refused.
+  names that record; any other state is refused. Init honours cancellation only
+  before it starts writing; once it has written anything it runs to the
+  published pointer, a short bounded sequence.
 - Each ledger record carries its sequence number and the SHA-256 of the previous
   record. The checkpoint `ledger-checkpoint.json` (mode `0600`) holds the
   `ledger_id`, the last sequence number and that record's SHA-256; under the
