@@ -39,6 +39,10 @@ type captureEdition struct {
 }
 
 func captureSelection(ctx context.Context, options *captureOptions, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) (result []captureRow, resultErr error) {
+	return captureSelectionState(ctx, options, nil, false, reg, read, count, layout)
+}
+
+func captureSelectionState(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) (result []captureRow, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -58,10 +62,9 @@ func captureSelection(ctx context.Context, options *captureOptions, reg *registr
 		return editions[i].Version < editions[j].Version
 	})
 	rows := make([]captureRow, 0, len(editions))
-	var l *ledger
-	opened := false
+	opened := preopened
 	defer func() {
-		if l != nil {
+		if l != nil && !preopened {
 			if closeErr := l.Close(); closeErr != nil {
 				result = nil
 				resultErr = errors.Join(resultErr, closeErr)
