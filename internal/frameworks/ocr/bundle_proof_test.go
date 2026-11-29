@@ -23,10 +23,10 @@ func TestBundleProof_PrefixBinding(t *testing.T) {
 	}
 	prefix := ledgerPrefix{LedgerID: l.id, Sequence: 0, SHA256: hashLine(data)}
 	key := strings.Repeat("a", 64)
-	if _, err = proofRecordsPrefix(l.id, l.records, prefix, "vision", key); err != nil {
+	if _, err = proofRecordsPrefix(testVerifiedGenesis(t, l), prefix, "vision", key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofRecordsPrefix(l.id, nil, prefix, "vision", key); err == nil {
+	if _, err = proofRecordsPrefix(nil, prefix, "vision", key); err == nil {
 		t.Fatal("accepted missing prefix records")
 	}
 	if _, err = proofPrefix(l, prefix, "vision", key); err != nil {
@@ -343,6 +343,7 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if publishErr := s.publishBundle("vision", visionKey, files); publishErr != nil {
 		t.Fatal(publishErr)
 	}
+	approvalName, approvalData, capData := testUnrelatedOverrun(t, l, now)
 	terms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	tb, err := json.Marshal(terms)
 	if err != nil {
@@ -435,6 +436,15 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	sealedApproval := filepath.Join(sealed, "ocr", "overrun-approvals", approvalName)
+	if err = os.MkdirAll(sealedApproval, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"approval.json": approvalData, "cap.json": capData} {
+		if err = os.WriteFile(filepath.Join(sealedApproval, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var sealedLedger []byte
 	for _, record := range l.records {
 		line, marshalErr := json.Marshal(record)
@@ -446,10 +456,6 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(sealed, "ocr", "ledger.jsonl"), sealedLedger, 0600); err != nil {
 		t.Fatal(err)
 	}
-	sealedRecords, err := readSealedLedger(sealed, l.id)
-	if err != nil {
-		t.Fatal(err)
-	}
 	offlineWork := work + "-offline"
 	if err = os.Rename(work, offlineWork); err != nil {
 		t.Fatal(err)
@@ -459,8 +465,34 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 		_ = os.Rename(offlineWork, work)
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		_ = os.Rename(offlineManaged, l.lock.path)
+		_ = os.Rename(offlineWork, work)
+	})
+	sealedRecords, readErr := readSealedLedger(sealed, l.id)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if err = os.Rename(sealedApproval, sealedApproval+"-missing"); err != nil {
+		t.Fatal(err)
+	}
+	if _, readErr = readSealedLedger(sealed, l.id); readErr == nil {
+		t.Fatal("accepted missing unrelated sealed approval")
+	}
+	if err = os.Rename(sealedApproval+"-missing", sealedApproval); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(sealedApproval, "approval.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, readErr = readSealedLedger(sealed, l.id); readErr == nil {
+		t.Fatal("accepted incorrect unrelated sealed approval")
+	}
+	if err = os.WriteFile(filepath.Join(sealedApproval, "approval.json"), approvalData, 0600); err != nil {
+		t.Fatal(err)
+	}
 	visionErr := verifyVisionFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{v.TermsID: visionTerms})
-	sealedBound, sealedErr := proofCheckFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms})
+	sealedBound, sealedErr := proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms})
 	if err = os.Rename(offlineManaged, l.lock.path); err != nil {
 		t.Fatal(err)
 	}
@@ -473,19 +505,56 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if sealedErr != nil || !reflect.DeepEqual(bound, sealedBound) {
 		t.Fatalf("sealed checker differs: %v", sealedErr)
 	}
+	wrongDigest := strings.Repeat("f", 64)
+	wrongVision := filepath.Join(sealed, "ocr", "vision", wrongDigest)
+	if err = os.Rename(visionSealed, wrongVision); err != nil {
+		t.Fatal(err)
+	}
+	if err = verifyVisionFromSource(sealedBundleSource{root: sealed}, wrongDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{v.TermsID: visionTerms}); err == nil {
+		t.Fatal("accepted Vision bundle under wrong digest")
+	}
+	if err = os.Rename(wrongVision, visionSealed); err != nil {
+		t.Fatal(err)
+	}
+	wrongCheck := filepath.Join(sealed, "ocr", "check", wrongDigest)
+	if err = os.Rename(checkDir, wrongCheck); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, wrongDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+		t.Fatal("accepted checker bundle under wrong digest")
+	}
+	if err = os.Rename(wrongCheck, checkDir); err != nil {
+		t.Fatal(err)
+	}
+	inputRoot := filepath.Join(sealed, "ocr", "check-input")
+	if err = os.Rename(inputRoot, inputRoot+"-held"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(t.TempDir(), inputRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+		t.Fatal("accepted symlinked checker input parent")
+	}
+	if err = os.Remove(inputRoot); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(inputRoot+"-held", inputRoot); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.RemoveAll(filepath.Join(sealed, "ocr", "check-input", key.VisionManifest)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err != nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err != nil {
 		t.Fatalf("checker from sealed Vision bundle: %v", err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, checkDigest, testVerifiedGenesis(t, l), sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, testVerifiedGenesis(t, l), sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted incomplete checker ledger prefix")
 	}
 	if err = os.WriteFile(filepath.Join(checkDir, "check.json"), []byte("altered"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted altered sealed evidence")
 	}
 	visionRecipePath := filepath.Join(work, "ocr", "vision", visionKey, "recipe.json")
@@ -803,4 +872,44 @@ func testVerifiedGenesis(t *testing.T, l *ledger) *verifiedRecords {
 		t.Fatal(err)
 	}
 	return verified
+}
+
+func testUnrelatedOverrun(t *testing.T, l *ledger, now time.Time) (string, []byte, []byte) {
+	t.Helper()
+	cap := registry.OCRCap{Code: "other", Version: "1", SourceSHA256: strings.Repeat("d", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	digest := strings.Repeat("b", 64)
+	id, err := testBegin(l, "claude", cap, "other-terms", digest, now, 4_640_000, pageIdentity{CheckKey: strings.Repeat("e", 64), InputDigest: strings.Repeat("f", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "checker", "other-terms", digest, now); err != nil {
+		t.Fatal(err)
+	}
+	storeFailureEvidence(t, l, id, 1_000_001, 32_000)
+	if err = l.complete(id, 1_000_001, 32_000, now); err != nil {
+		t.Fatal(err)
+	}
+	cap.ClaudeUSD = "9.28"
+	capData, err := capBytes(cap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvalData, err := json.Marshal(overrunApproval{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, Cap: hashLine(capData), Attempt: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := hashLine(approvalData)
+	dir := filepath.Join(l.work, "ocr", "overrun-approvals", name)
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string][]byte{"approval.json": approvalData, "cap.json": capData} {
+		if err = os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
+		t.Fatal(err)
+	}
+	return name, approvalData, capData
 }

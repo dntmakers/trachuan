@@ -7,6 +7,15 @@ import (
 	"io"
 )
 
+func nextLedgerLine(data []byte) ([]byte, []byte, error) {
+	limit := min(len(data), maxLedgerRecordBytes+1)
+	end := bytes.IndexByte(data[:limit], '\n')
+	if end <= 0 {
+		return nil, nil, errors.New("invalid OCR ledger record")
+	}
+	return data[:end], data[end+1:], nil
+}
+
 type verifiedRecords struct {
 	id      string
 	records []ledgerRecord
@@ -16,10 +25,15 @@ func readLedger(data []byte, id, work string, approvals approvalReader) (*verifi
 	if len(data) == 0 || int64(len(data)) > maxLedgerBytes || data[len(data)-1] != '\n' {
 		return nil, "", errors.New("damaged OCR ledger")
 	}
-	lines := bytes.Split(data[:len(data)-1], []byte{'\n'})
-	records := make([]ledgerRecord, 0, len(lines))
+	var records []ledgerRecord
 	head := ""
-	for i, line := range lines {
+	remaining := data
+	for i := 0; len(remaining) > 0; i++ {
+		line, rest, lineErr := nextLedgerLine(remaining)
+		if lineErr != nil {
+			return nil, "", lineErr
+		}
+		remaining = rest
 		var record ledgerRecord
 		dec := json.NewDecoder(bytes.NewReader(line))
 		dec.DisallowUnknownFields()

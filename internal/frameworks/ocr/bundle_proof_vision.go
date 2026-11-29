@@ -30,9 +30,15 @@ func verifyVisionBundle(l *ledger, key string, terms map[string]registry.OCRTerm
 }
 
 func proofVision(l *ledger, manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms) error {
-	return proofVisionRecords(manifest, rows, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
-		return proofPrefix(l, prefix, kind, key)
-	})
+	key, err := (visionBundleKey{Code: manifest.Code, Version: manifest.Version, PDF: manifest.PDFSHA256, Recipe: manifest.Recipe.SHA256, Terms: manifest.TermsSHA256}).digest()
+	if err != nil {
+		return err
+	}
+	prefix, err := proofPrefix(l, manifest.Ledger, "vision", key)
+	if err != nil {
+		return err
+	}
+	return proofVisionRecords(manifest, rows, terms, prefix)
 }
 
 func verifyVisionFromSource(source sealedBundleSource, digest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) error {
@@ -50,19 +56,21 @@ func verifyVisionFromSource(source sealedBundleSource, digest string, verified *
 	if hashLine(bundle.Manifest) != digest {
 		return errors.New("vision manifest digest mismatch")
 	}
-	return proofVisionRecords(bundle.Vision, bundle.Pages, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
-		prefixRecords, prefixErr := proofRecordsPrefix(verified.id, verified.records, prefix, kind, key)
-		if prefixErr != nil {
-			return nil, prefixErr
-		}
-		if prefixErr = verifyOverrunRecords(approvals, prefixRecords); prefixErr != nil {
-			return nil, prefixErr
-		}
-		return prefixRecords, nil
-	})
+	key, err := (visionBundleKey{Code: bundle.Vision.Code, Version: bundle.Vision.Version, PDF: bundle.Vision.PDFSHA256, Recipe: bundle.Vision.Recipe.SHA256, Terms: bundle.Vision.TermsSHA256}).digest()
+	if err != nil {
+		return err
+	}
+	prefix, err := proofRecordsPrefix(verified, bundle.Vision.Ledger, "vision", key)
+	if err != nil {
+		return err
+	}
+	if err = verifyOverrunRecords(approvals, prefix.records); err != nil {
+		return err
+	}
+	return proofVisionRecords(bundle.Vision, bundle.Pages, terms, prefix)
 }
 
-func proofVisionRecords(manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms, prefixReader func(ledgerPrefix, string, string) ([]ledgerRecord, error)) error {
+func proofVisionRecords(manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms, prefix *verifiedPrefix) error {
 	if _, _, err := encodeVisionManifest(manifest); err != nil {
 		return err
 	}
@@ -96,10 +104,10 @@ func proofVisionRecords(manifest visionManifest, rows []bundlePage, terms map[st
 	if err != nil {
 		return err
 	}
-	records, err := prefixReader(manifest.Ledger, "vision", key)
-	if err != nil {
-		return err
+	if prefix == nil || prefix.reference != manifest.Ledger || prefix.kind != "vision" || prefix.key != key {
+		return errors.New("invalid verified prefix")
 	}
+	records := prefix.records
 	if err = proofApprovals(records, "vision", key, manifest.Code, manifest.Version, manifest.PDFSHA256, manifest.TermsID, manifest.TermsSHA256, terms); err != nil {
 		return err
 	}

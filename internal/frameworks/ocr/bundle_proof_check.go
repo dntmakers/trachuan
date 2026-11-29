@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -33,29 +32,25 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
-		return proofPrefix(l, prefix, kind, key)
-	})
-}
-
-func proofCheckFromSource(source sealedBundleSource, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
-	if verified == nil {
-		return nil, errors.New("invalid verified ledger")
-	}
-	visionPath, err := source.path("check-input", visionDigest)
+	prefix, err := proofPrefix(l, check.Check.Ledger, "check", checkKey)
 	if err != nil {
 		return nil, err
 	}
-	liveLayout := false
-	if _, statErr := os.Lstat(visionPath); errors.Is(statErr, os.ErrNotExist) {
-		visionPath, err = source.path("vision", visionDigest)
-		if err != nil {
-			return nil, err
-		}
-		liveLayout = true
-	} else if statErr != nil {
-		return nil, statErr
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix)
+}
+
+func proofCheckFromSource(source sealedBundleSource, layout, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+	if verified == nil {
+		return nil, errors.New("invalid verified ledger")
 	}
+	if layout != "vision" && layout != "check-input" {
+		return nil, errors.New("invalid sealed checker input layout")
+	}
+	visionPath, err := source.path(layout, visionDigest)
+	if err != nil {
+		return nil, err
+	}
+	liveLayout := layout == "vision"
 	vision, err := readCheckerInput(visionPath, liveLayout)
 	if err != nil {
 		return nil, err
@@ -80,19 +75,17 @@ func proofCheckFromSource(source sealedBundleSource, visionDigest, checkDigest s
 	if err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
-		prefixRecords, prefixErr := proofRecordsPrefix(verified.id, verified.records, prefix, kind, key)
-		if prefixErr != nil {
-			return nil, prefixErr
-		}
-		if prefixErr = verifyOverrunRecords(approvals, prefixRecords); prefixErr != nil {
-			return nil, prefixErr
-		}
-		return prefixRecords, nil
-	})
+	prefix, err := proofRecordsPrefix(verified, m.Ledger, "check", checkKey)
+	if err != nil {
+		return nil, err
+	}
+	if err = verifyOverrunRecords(approvals, prefix.records); err != nil {
+		return nil, err
+	}
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix)
 }
 
-func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefixReader func(ledgerPrefix, string, string) ([]ledgerRecord, error)) (*boundCheck, error) {
+func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
@@ -110,10 +103,10 @@ func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey s
 	if err != nil || key != checkKey {
 		return nil, errors.New("checker key mismatch")
 	}
-	records, err := prefixReader(m.Ledger, "check", key)
-	if err != nil {
-		return nil, err
+	if prefix == nil || prefix.reference != m.Ledger || prefix.kind != "check" || prefix.key != key {
+		return nil, errors.New("invalid verified prefix")
 	}
+	records := prefix.records
 	if err = proofApprovals(records, "check", key, m.Code, m.Version, m.PDFSHA256, m.TermsID, m.TermsSHA256, terms); err != nil {
 		return nil, err
 	}

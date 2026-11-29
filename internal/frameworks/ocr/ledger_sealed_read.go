@@ -1,7 +1,6 @@
 package ocr
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -12,9 +11,12 @@ func readSealedLedger(root, id string) (*verifiedRecords, error) {
 	if err != nil {
 		return nil, err
 	}
-	end := bytes.IndexByte(data, '\n')
+	line, _, err := nextLedgerLine(data)
+	if err != nil {
+		return nil, err
+	}
 	var genesis ledgerRecord
-	if end < 0 || json.Unmarshal(data[:end], &genesis) != nil || !filepath.IsAbs(genesis.WorkRoot) || filepath.Clean(genesis.WorkRoot) != genesis.WorkRoot || len(genesis.WorkRoot) > 4096 {
+	if json.Unmarshal(line, &genesis) != nil || !filepath.IsAbs(genesis.WorkRoot) || filepath.Clean(genesis.WorkRoot) != genesis.WorkRoot || len(genesis.WorkRoot) > 4096 {
 		return nil, errors.New("invalid sealed ledger genesis")
 	}
 	records, _, err := readLedger(data, id, genesis.WorkRoot, sealedApprovalReader(root))
