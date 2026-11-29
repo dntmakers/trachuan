@@ -1,16 +1,13 @@
 package ocr
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 
 	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
@@ -37,6 +34,24 @@ func readBundle(work, kind, key string) (bundleContents, error) {
 	return readBundleDirectory(path, kind)
 }
 func readBundleDirectory(path, kind string) (bundleContents, error) {
+	if kind == "vision" {
+		result, err := readCheckerInput(path, true)
+		if err != nil {
+			return result, err
+		}
+		dir, err := releaseverify.OpenPrivateDirectory(path)
+		if err != nil {
+			return result, err
+		}
+		defer func() { _ = dir.Close() }()
+		if err = verifyBundleMember(dir, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
+			return result, err
+		}
+		if err = bundleEntries(dir, map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "images": true}); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
 	var result bundleContents
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
@@ -49,63 +64,6 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 	}
 	expected := map[string]bool{"manifest.json": true, "recipe.json": true}
 	switch kind {
-	case "vision":
-		result.Vision, err = decodeVisionManifest(result.Manifest)
-		if err != nil {
-			return result, err
-		}
-		v := result.Vision
-		if len(v.Images) > maxPages {
-			return result, errors.New("too many images")
-		}
-		if err = verifyBundleMember(dir, "recipe.json", v.Recipe, 1024*1024, nil); err != nil {
-			return result, err
-		}
-		expected["pages.jsonl"], expected["images"] = true, true
-		if err = verifyBundleMember(dir, "pages.jsonl", v.Pages, int64(maxPages)*6_001_024, func(r io.Reader) error {
-			scanner := bufio.NewScanner(r)
-			scanner.Buffer(make([]byte, 4096), 6_001_025)
-			scanner.Split(bundlePageLine)
-			nonempty := false
-			for scanner.Scan() {
-				line := scanner.Bytes()
-				var row bundlePage
-				if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || len(row.Text) > maxPageTextBytes || row.Page != len(result.Pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
-					return errors.New("invalid bundle page")
-				}
-				canonical, e := json.Marshal(row)
-				if e != nil || !bytes.Equal(canonical, line) {
-					return errors.New("noncanonical bundle page")
-				}
-				nonempty = nonempty || hasPageReading(row.Text)
-				result.Pages = append(result.Pages, row)
-			}
-			if e := scanner.Err(); e != nil {
-				return e
-			}
-			if len(result.Pages) != len(v.Images) || !nonempty {
-				return errors.New("invalid bundle pages")
-			}
-			return nil
-		}); err != nil {
-			return result, err
-		}
-		imageDir, e := releaseverify.OpenPrivateDirectory(filepath.Join(path, "images"))
-		if e != nil {
-			return result, e
-		}
-		defer func() { _ = imageDir.Close() }()
-		names := map[string]bool{}
-		for i, ref := range v.Images {
-			name := strconv.Itoa(i+1) + ".jpg"
-			names[name] = true
-			if e = verifyBundleMember(imageDir, name, ref, maxPageBytes, nil); e != nil {
-				return result, e
-			}
-		}
-		if e = bundleEntries(imageDir, names); e != nil {
-			return result, e
-		}
 	case "check":
 		result.Check, err = decodeCheckManifest(result.Manifest)
 		if err != nil {
