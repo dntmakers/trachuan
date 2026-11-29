@@ -6,6 +6,15 @@ import (
 )
 
 func (l *ledger) applyRecovery(plan *recoveryPlan) error {
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return err
+	}
+	return sequence.applyRecovery(plan)
+}
+
+func (sequence *ledgerSequence) applyRecovery(plan *recoveryPlan) error {
+	l := sequence.ledger
 	if err := l.lock.verify(); err != nil {
 		return err
 	}
@@ -20,17 +29,17 @@ func (l *ledger) applyRecovery(plan *recoveryPlan) error {
 		}
 	}
 	for _, name := range plan.managedTemps {
-		if err := removePageTemporary(l.lock.dir, name); err != nil {
+		if err := sequence.removePageTemporary(l.lock.dir, name); err != nil {
 			return err
 		}
 	}
 	for _, name := range plan.callTemps {
-		if err := removePageTemporary(plan.calls, name); err != nil {
+		if err := sequence.removePageTemporary(plan.calls, name); err != nil {
 			return err
 		}
 	}
 	for _, name := range plan.pageTemps {
-		if err := removePageTemporary(plan.pages, name); err != nil {
+		if err := sequence.removePageTemporary(plan.pages, name); err != nil {
 			return err
 		}
 	}
@@ -52,17 +61,17 @@ func (l *ledger) applyRecovery(plan *recoveryPlan) error {
 		if err := syncPrivateAt(dir, name); err != nil {
 			return err
 		}
-		if err := l.append(record); err != nil {
+		if err := sequence.append(record); err != nil {
 			return err
 		}
 	}
 	for _, record := range plan.unsent {
-		if err := l.append(record); err != nil {
+		if err := sequence.append(record); err != nil {
 			return err
 		}
 	}
 	for _, record := range plan.uncertain {
-		if err := l.append(record); err != nil {
+		if err := sequence.append(record); err != nil {
 			return err
 		}
 	}

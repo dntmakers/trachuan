@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -16,14 +17,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func openLedger(managed, work string) (*ledger, error) {
-	return openLedgerWithClock(managed, work, time.Now)
-}
-func openLedgerAt(managed, work string, now time.Time) (*ledger, error) {
-	return openLedgerWithClock(managed, work, func() time.Time { return now })
-}
-func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger, error) {
-	lock, err := lockLedger(managed, false)
+func openLedgerWithContext(ctx context.Context, managed, work string, clock func() time.Time) (*ledger, error) {
+	lock, err := lockLedger(ctx, managed, false, "")
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +97,7 @@ func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger,
 	if _, err = rand.Read(random); err != nil {
 		return fail()
 	}
-	result := &ledger{runID: hex.EncodeToString(random), lock: lock, file: file, id: pointer.LedgerID, pointer: bytes.Clone(data), records: records, head: head, work: work}
+	result := &ledger{ctx: ctx, runID: hex.EncodeToString(random), lock: lock, file: file, id: pointer.LedgerID, pointer: bytes.Clone(data), records: records, head: head, work: work}
 	if result.verifyState(head, len(records), checkpoint.SHA256, checkpoint.Sequence) != nil {
 		return fail()
 	}
@@ -117,6 +112,7 @@ func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger,
 	if syncDirectory(lock.dir) != nil || syncPrivateAt(lock.dir, "ledger-checkpoint.json") != nil {
 		return fail()
 	}
+	var sequence *ledgerSequence
 	if checkpoint.Sequence < uint64(len(records)-1) {
 		if syncFile(file) != nil {
 			return fail()
@@ -124,14 +120,33 @@ func openLedgerWithClock(managed, work string, clock func() time.Time) (*ledger,
 		if lock.verify() != nil {
 			return fail()
 		}
-		if err := writeCheckpointAt(lock.dir, pointer.LedgerID, uint64(len(records)-1), head); err != nil {
+		sequence, err = result.beginWriteSequence()
+		if err != nil {
+			_ = file.Close()
+			_ = lock.Close()
+			return nil, err
+		}
+		if checkpointErr := sequence.writeCheckpointAt(lock.dir, pointer.LedgerID, uint64(len(records)-1), head); checkpointErr != nil {
 			return fail()
 		}
 	}
 	if result.verifyState(head, len(records), head, uint64(len(records)-1)) != nil {
 		return fail()
 	}
-	if result.applyRecovery(plan) != nil {
+	if sequence == nil {
+		sequence, err = result.beginWriteSequence()
+		if err != nil {
+			_ = file.Close()
+			_ = lock.Close()
+			return nil, err
+		}
+	}
+	if recoveryErr := sequence.applyRecovery(plan); recoveryErr != nil {
+		if errors.Is(recoveryErr, context.Canceled) || errors.Is(recoveryErr, context.DeadlineExceeded) {
+			_ = file.Close()
+			_ = lock.Close()
+			return nil, recoveryErr
+		}
 		return fail()
 	}
 	return result, nil

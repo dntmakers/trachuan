@@ -109,7 +109,10 @@ func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, 
 	}()
 	err = cmd.Wait()
 	<-done
-	if err == nil || cmd.ProcessState != nil && cmd.ProcessState.Success() {
+	if gate.Err() != nil {
+		return 1
+	}
+	if err == nil || cmd.ProcessState != nil && cmd.ProcessState.Success() && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		return 0
 	}
 	var exit *exec.ExitError

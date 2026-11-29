@@ -110,5 +110,5 @@ func (l *ledger) supersede(id string, now time.Time) error {
 	if !ok || attempt.state != stateDamaged || attempt.superseded {
 		return errors.New("invalid damaged OCR attempt")
 	}
-	return l.append(ledgerRecord{Kind: "supersede", ID: id, At: now.UTC().Format(time.RFC3339Nano)})
+	return l.appendOne(ledgerRecord{Kind: "supersede", ID: id, At: now.UTC().Format(time.RFC3339Nano)})
 }

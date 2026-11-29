@@ -21,8 +21,8 @@ type checkEvidence struct {
 	Result      *validatedCheck `json:"result,omitempty"`
 }
 
-func checkEvidenceDir(work string) (string, error) {
-	return ensureChildDirectory(filepath.Join(work, "ocr"), "calls")
+func (s *ledgerSequence) checkEvidenceDir(work string) (string, error) {
+	return s.ensureChildDirectory(filepath.Join(work, "ocr"), "calls")
 }
 func validEvidenceRecord(e checkEvidence, attempt ledgerRecord) bool {
 	if e.Version != 1 || e.Attempt != attempt.ID || e.CheckKey != attempt.CheckKey || e.InputDigest != attempt.InputDigest || !e.Usage.Final || e.Usage.Input < 0 || e.Usage.Output < 0 || e.Usage.CacheRead < 0 || e.Usage.CacheCreation < 0 {
@@ -33,7 +33,8 @@ func validEvidenceRecord(e checkEvidence, attempt ledgerRecord) bool {
 	}
 	return e.Result == nil && (e.Failure == "invalid_result" || e.Failure == "checker_error" || e.Failure == "unexpected_cache" || e.Failure == "unpriced_usage")
 }
-func saveCheckEvidence(l *ledger, id string, key checkerKey, receipt countReceipt, pages []Page, usage ClaudeUsage, result *validatedCheck, failure string, now time.Time) (string, error) {
+func (sequence *ledgerSequence) saveCheckEvidence(id string, key checkerKey, receipt countReceipt, pages []Page, usage ClaudeUsage, result *validatedCheck, failure string, now time.Time) (string, error) {
+	l := sequence.ledger
 	attempts, err := l.attempts()
 	if err != nil {
 		return "", err
@@ -67,16 +68,17 @@ func saveCheckEvidence(l *ledger, id string, key checkerKey, receipt countReceip
 		return "", errors.New("cannot encode checker evidence")
 	}
 	digest := hashLine(data)
-	if appendErr := l.append(ledgerRecord{Kind: "evidence", ID: id, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest}); appendErr != nil {
+	if appendErr := sequence.append(ledgerRecord{Kind: "evidence", ID: id, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest}); appendErr != nil {
 		return "", appendErr
 	}
-	published, err := persistCheckEvidence(l, attempt.record, evidence)
+	published, err := sequence.persistCheckEvidence(attempt.record, evidence)
 	if err != nil || published != digest {
 		return "", errors.New("cannot publish checker evidence")
 	}
 	return digest, nil
 }
-func persistCheckEvidence(l *ledger, attempt ledgerRecord, evidence checkEvidence) (string, error) {
+func (sequence *ledgerSequence) persistCheckEvidence(attempt ledgerRecord, evidence checkEvidence) (string, error) {
+	l := sequence.ledger
 	if !validEvidenceRecord(evidence, attempt) {
 		return "", errors.New("invalid checker evidence")
 	}
@@ -84,11 +86,11 @@ func persistCheckEvidence(l *ledger, attempt ledgerRecord, evidence checkEvidenc
 	if err != nil || len(data) > 16*1024*1024 {
 		return "", errors.New("cannot encode checker evidence")
 	}
-	dir, err := checkEvidenceDir(l.work)
+	dir, err := sequence.checkEvidenceDir(l.work)
 	if err != nil {
 		return "", err
 	}
-	if err = publishState(filepath.Join(dir, attempt.ID+".json"), data, false); err != nil {
+	if err = sequence.publishState(filepath.Join(dir, attempt.ID+".json"), data, false); err != nil {
 		return "", err
 	}
 	return hashLine(data), nil

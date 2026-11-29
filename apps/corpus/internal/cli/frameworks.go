@@ -42,7 +42,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		gate.Classify(false)
 	}
 	if isOCR {
-		return runFrameworksOCR(args[1:], errout)
+		return runFrameworksOCR(ctx, args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {

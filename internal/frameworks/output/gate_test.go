@@ -38,6 +38,18 @@ func TestGate_PublicReleasesHeldOutput(t *testing.T) {
 	require.Equal(t, "error\n", errout.String())
 }
 
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("output rejected") }
+
+func TestGate_PublicFlushFailure(t *testing.T) {
+	gate := New(failingWriter{}, io.Discard, true)
+	_, err := io.WriteString(gate.Stdout(), "held output")
+	require.NoError(t, err)
+	gate.Classify(false)
+	require.Error(t, gate.Err())
+}
+
 func TestGate_PrivateKeepsOutput(t *testing.T) {
 	for _, classify := range []bool{false, true} {
 		var out, errout bytes.Buffer

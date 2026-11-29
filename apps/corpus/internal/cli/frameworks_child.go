@@ -14,5 +14,17 @@ type frameworksChild struct {
 }
 
 func WithFrameworksChild(ctx context.Context, gate *output.Gate, closeChild func()) context.Context {
-	return context.WithValue(ctx, frameworksChildKey{}, frameworksChild{gate: gate, close: closeChild})
+	childCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		select {
+		case <-gate.ParentDone():
+			cancel()
+		case <-childCtx.Done():
+		}
+	}()
+	cleanup := func() {
+		cancel()
+		closeChild()
+	}
+	return context.WithValue(childCtx, frameworksChildKey{}, frameworksChild{gate: gate, close: cleanup})
 }

@@ -20,6 +20,8 @@ type Gate struct {
 	announce   bool
 	forward    bool
 	report     func(bool)
+	parentDone <-chan struct{}
+	writeErr   error
 }
 
 type writer struct {
@@ -30,6 +32,8 @@ type writer struct {
 func New(out, errout io.Writer, announce bool) *Gate {
 	return &Gate{out: out, errout: errout, announce: announce}
 }
+
+func (g *Gate) ParentDone() <-chan struct{} { return g.parentDone }
 
 func (g *Gate) Stdout() io.Writer { return writer{gate: g} }
 func (g *Gate) Stderr() io.Writer { return writer{gate: g, stderr: true} }
@@ -55,10 +59,13 @@ func (w writer) Write(p []byte) (int, error) {
 	if g.isPrivate {
 		return g.private.Write(p)
 	}
+	target := g.out
 	if w.stderr {
-		return g.errout.Write(p)
+		target = g.errout
 	}
-	return g.out.Write(p)
+	n, err := target.Write(p)
+	g.writeErr = errors.Join(g.writeErr, err)
+	return n, err
 }
 
 func (g *Gate) Classify(private bool) {
@@ -82,8 +89,15 @@ func (g *Gate) Classify(private bool) {
 		_, _ = g.stderr.WriteTo(&g.private)
 		return
 	}
-	_, _ = g.stdout.WriteTo(g.out)
-	_, _ = g.stderr.WriteTo(g.errout)
+	_, outErr := g.stdout.WriteTo(g.out)
+	_, errErr := g.stderr.WriteTo(g.errout)
+	g.writeErr = errors.Join(g.writeErr, outErr, errErr)
+}
+
+func (g *Gate) Err() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.writeErr
 }
 
 func (g *Gate) Close() { g.Classify(true) }

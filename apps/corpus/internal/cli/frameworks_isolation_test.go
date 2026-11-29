@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -37,6 +39,30 @@ func TestFrameworksIsolationHelper(t *testing.T) {
 		}
 	}
 	os.Exit(0)
+}
+
+type failingFrameworkWriter struct{}
+
+func (failingFrameworkWriter) Write([]byte) (int, error) { return 0, errors.New("output rejected") }
+
+func TestFrameworksPublicOutputHelper(t *testing.T) {
+	if os.Getenv("FRAMEWORKS_PUBLIC_OUTPUT_HELPER") != "1" {
+		return
+	}
+	file := os.NewFile(3, "classification")
+	_, _ = fmt.Fprintln(file, "public")
+	_ = file.Close()
+	_, _ = fmt.Fprintln(os.Stdout, "invented output")
+	os.Exit(0)
+}
+
+func TestFrameworksIsolation_OutputFailureReturnsError(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestFrameworksPublicOutputHelper$")
+	cmd.Env = append(os.Environ(), "FRAMEWORKS_PUBLIC_OUTPUT_HELPER=1")
+	gate := output.New(failingFrameworkWriter{}, io.Discard, true)
+	status := runFrameworkProcess(context.Background(), cmd, gate, []byte("0123456789abcdef"))
+	gate.Close()
+	require.NotZero(t, status)
 }
 
 func TestFrameworksIsolation_ChildFailuresStayPrivate(t *testing.T) {

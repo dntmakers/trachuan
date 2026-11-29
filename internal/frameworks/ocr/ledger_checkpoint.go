@@ -20,15 +20,15 @@ type ledgerCheckpoint struct {
 	SHA256   string `json:"sha256"`
 }
 
-func publishState(path string, data []byte, replace bool) error {
+func (s *ledgerSequence) publishState(path string, data []byte, replace bool) error {
 	dir, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	return publishStateAt(dir, filepath.Base(path), data, replace)
+	return s.publishStateAt(dir, filepath.Base(path), data, replace)
 }
-func publishStateAt(dir *os.File, name string, data []byte, replace bool) error {
+func (s *ledgerSequence) publishStateAt(dir *os.File, name string, data []byte, replace bool) error {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
 		return errors.New("invalid OCR state name")
 	}
@@ -80,7 +80,7 @@ func publishStateAt(dir *os.File, name string, data []byte, replace bool) error 
 	}
 	return nil
 }
-func cleanManagedTemps(lock *managedLock) error {
+func (s *ledgerSequence) cleanManagedTemps(lock *managedLock) error {
 	fd, err := unix.Openat(int(lock.dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return errors.New("cannot inspect OCR state")
@@ -96,7 +96,7 @@ func cleanManagedTemps(lock *managedLock) error {
 			if !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) {
 				continue
 			}
-			if err := removePageTemporary(dir, name); err != nil {
+			if err := s.removePageTemporary(dir, name); err != nil {
 				return err
 			}
 			continue
@@ -135,10 +135,10 @@ func readCheckpointAt(dir *os.File) (ledgerCheckpoint, error) {
 	}
 	return checkpoint, nil
 }
-func writeCheckpointAt(dir *os.File, id string, sequence uint64, head string) error {
+func (s *ledgerSequence) writeCheckpointAt(dir *os.File, id string, sequence uint64, head string) error {
 	data, err := json.Marshal(ledgerCheckpoint{LedgerID: id, Sequence: sequence, SHA256: head})
 	if err != nil {
 		return errors.New("invalid OCR checkpoint")
 	}
-	return publishStateAt(dir, "ledger-checkpoint.json", data, true)
+	return s.publishStateAt(dir, "ledger-checkpoint.json", data, true)
 }

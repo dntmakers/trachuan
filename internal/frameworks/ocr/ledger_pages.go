@@ -24,8 +24,8 @@ type pageReading struct {
 	Text    string `json:"text"`
 }
 
-func pageDir(work string) (string, error) {
-	return ensureChildDirectory(filepath.Join(work, "ocr"), "pages")
+func (s *ledgerSequence) pageDir(work string) (string, error) {
+	return s.ensureChildDirectory(filepath.Join(work, "ocr"), "pages")
 }
 func readPage(work, digest string, attempt ledgerRecord) (string, error) {
 	if !validHex(digest, 64) {
@@ -52,24 +52,28 @@ func savePage(l *ledger, attempt ledgerRecord, text string, now time.Time) error
 	if !utf8.ValidString(text) {
 		return errors.New("invalid OCR page text")
 	}
-	dir, err := pageDir(l.work)
-	if err != nil {
-		return err
-	}
 	data, err := json.Marshal(pageReading{Bundle: attempt.Bundle, Page: attempt.Page, Image: attempt.Image, Attempt: attempt.ID, Text: text})
 	if err != nil || len(data) > 50_000_000 {
 		return errors.New("cannot encode OCR page")
 	}
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return err
+	}
+	dir, err := sequence.pageDir(l.work)
+	if err != nil {
+		return err
+	}
 	digest := hashLine(data)
-	if err := l.append(ledgerRecord{Kind: "page_evidence", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest}); err != nil {
+	if err := sequence.append(ledgerRecord{Kind: "page_evidence", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest}); err != nil {
 		return err
 	}
-	if err := publishState(filepath.Join(dir, digest+".json"), data, false); err != nil {
+	if err := sequence.publishState(filepath.Join(dir, digest+".json"), data, false); err != nil {
 		return err
 	}
-	return l.append(ledgerRecord{Kind: "page", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest})
+	return sequence.append(ledgerRecord{Kind: "page", ID: attempt.ID, At: now.UTC().Format(time.RFC3339Nano), Reading: digest})
 }
-func removePageTemporary(dir *os.File, name string) error {
+func (s *ledgerSequence) removePageTemporary(dir *os.File, name string) error {
 	if !strings.HasPrefix(name, ".ocr-state-") || !validHex(strings.TrimPrefix(name, ".ocr-state-"), 32) {
 		return nil
 	}
@@ -173,7 +177,7 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 			return nil, errors.Join(err, errors.New("vision request not prepared"))
 		}
 		if !wasDelivered(scoped, "vision") {
-			notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
+			notSentErr := l.appendOne(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
 			return nil, errors.Join(notSentErr, errors.New("vision request not sent"))
 		}
 		if err != nil {
@@ -183,7 +187,7 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 			if errors.As(err, &failure) {
 				kind, failureKind = "vision_failed", failure.kind
 			}
-			if appendErr := l.append(ledgerRecord{Kind: kind, ID: id, At: clock().UTC().Format(time.RFC3339Nano), Failure: failureKind}); appendErr != nil {
+			if appendErr := l.appendOne(ledgerRecord{Kind: kind, ID: id, At: clock().UTC().Format(time.RFC3339Nano), Failure: failureKind}); appendErr != nil {
 				return nil, appendErr
 			}
 			return nil, errors.New("vision request failed")

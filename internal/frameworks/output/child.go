@@ -46,13 +46,18 @@ func OpenChild(out, errout io.Writer) (*Gate, func()) {
 	_ = os.Unsetenv(childEnv)
 	gate := New(out, errout, false)
 	gate.forward = true
+	done := make(chan struct{})
+	gate.parentDone = done
+	go func() {
+		_, _ = io.Copy(io.Discard, pipe)
+		close(done)
+	}()
 	gate.report = func(private bool) {
 		classification := "public"
 		if private {
 			classification = "private"
 		}
 		_, _ = fmt.Fprintln(pipe, classification)
-		_ = pipe.Close()
 	}
 	return gate, func() { _ = pipe.Close() }
 }

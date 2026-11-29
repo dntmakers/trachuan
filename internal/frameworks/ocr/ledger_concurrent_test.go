@@ -78,7 +78,14 @@ func TestLedger_RecoveryTimestampAfterLock(t *testing.T) {
 		t.Skip("ACL validation requires Darwin")
 	}
 	if os.Getenv("TRACHUAN_OCR_LOCK_CHILD") == "1" {
-		flockLedger = func(fd, mode int) error { fmt.Println("locking"); return unix.Flock(fd, mode) }
+		printed := false
+		flockLedger = func(fd, mode int) error {
+			if !printed {
+				fmt.Println("locking")
+				printed = true
+			}
+			return unix.Flock(fd, mode)
+		}
 		l, err := openLedger(os.Getenv("TRACHUAN_OCR_MANAGED"), os.Getenv("TRACHUAN_OCR_WORK"))
 		if err != nil {
 			t.Fatal(err)

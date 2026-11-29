@@ -15,6 +15,7 @@ type managedLock struct {
 	file, dir *os.File
 	path      string
 	created   bool
+	started   bool
 	binding   []byte
 }
 

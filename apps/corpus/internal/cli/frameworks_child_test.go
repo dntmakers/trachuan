@@ -9,7 +9,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv(output.ChildEnvName()) != "" {
+	if os.Getenv(output.ChildEnvName()) != "" && os.Getenv("FRAMEWORKS_CHILD_CONTEXT_HELPER") == "" {
 		gate, closeChild := output.OpenChild(os.Stdout, os.Stderr)
 		if gate == nil {
 			os.Exit(3)

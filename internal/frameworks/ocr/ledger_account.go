@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/user"
@@ -22,15 +23,24 @@ func managedForHome(home string, create bool) (string, error) {
 	}
 	return filepath.Join(append([]string{home}, suffix...)...), nil
 }
-func initLedgerForHome(home, work string, now time.Time) error {
+func initLedgerForHomeContext(ctx context.Context, home, work string, now time.Time) error {
+	if err := checkLedgerWrite(ctx); err != nil {
+		return err
+	}
 	if err := canonicalDirectory(work); err != nil {
 		return err
 	}
-	managed, err := managedForHome(home, true)
+	managed, err := managedForHome(home, false)
 	if err != nil {
-		return err
+		if err = checkLedgerWrite(ctx); err != nil {
+			return err
+		}
+		managed, err = managedForHome(home, true)
+		if err != nil {
+			return err
+		}
 	}
-	return initializeLedger(managed, work, now)
+	return initializeLedgerContext(ctx, managed, work, now)
 }
 func accountHome() (string, error) {
 	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
@@ -43,7 +53,7 @@ func accountHome() (string, error) {
 	}
 	return account.HomeDir, nil
 }
-func InitLedger(work string) error {
+func InitLedger(ctx context.Context, work string) error {
 	if !filepath.IsAbs(work) || filepath.Clean(work) != work {
 		return errors.New("invalid OCR work root")
 	}
@@ -51,9 +61,9 @@ func InitLedger(work string) error {
 	if err != nil {
 		return err
 	}
-	return initLedgerForHome(home, work, time.Now())
+	return initLedgerForHomeContext(ctx, home, work, time.Now())
 }
-func AbandonAttempt(work, id string) error {
+func AbandonAttempt(ctx context.Context, work, id string) error {
 	if !validHex(id, 32) {
 		return errors.New("invalid OCR attempt ID")
 	}
@@ -61,20 +71,17 @@ func AbandonAttempt(work, id string) error {
 	if err != nil {
 		return err
 	}
-	return abandonForHomeWithClock(home, work, id, time.Now)
+	return abandonForHomeContext(ctx, home, work, id, time.Now)
 }
-func abandonForHome(home, work, id string, now time.Time) error {
-	return abandonForHomeWithClock(home, work, id, func() time.Time { return now })
-}
-func abandonForHomeWithClock(home, work, id string, clock func() time.Time) error {
+func abandonForHomeContext(ctx context.Context, home, work, id string, clock func() time.Time) error {
 	managed, err := managedForHome(home, false)
 	if err != nil {
 		return err
 	}
-	l, err := openLedgerWithClock(managed, work, clock)
+	l, err := openLedgerWithContext(ctx, managed, work, clock)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = l.Close() }()
-	return l.abandon(id, clock())
+	return l.abandonContext(ctx, id, clock())
 }

@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +16,8 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func (l *ledger) append(record ledgerRecord) error {
+func (sequence *ledgerSequence) append(record ledgerRecord) error {
+	l := sequence.ledger
 	if l.failed {
 		return errors.New("OCR ledger requires reopening")
 	}
@@ -55,7 +57,7 @@ func (l *ledger) append(record ledgerRecord) error {
 		l.failed = true
 		return verifyErr
 	}
-	if err = writeCheckpointAt(l.lock.dir, l.id, record.Sequence, newHead); err != nil {
+	if err = sequence.writeCheckpointAt(l.lock.dir, l.id, record.Sequence, newHead); err != nil {
 		l.failed = true
 		return err
 	}
@@ -181,7 +183,7 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		record.PreflightID = pageKeys[0].PreflightID
 		record.Reserved = claudeReservation
 	}
-	if err = l.append(record); err != nil {
+	if err = l.appendOne(record); err != nil {
 		return "", err
 	}
 	if retryNeeded {
@@ -192,7 +194,13 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	}
 	return id, nil
 }
-func (l *ledger) abandon(id string, now time.Time) error {
+func (l *ledger) abandonContext(ctx context.Context, id string, now time.Time) error {
+	previous := l.ctx
+	l.ctx = ctx
+	defer func() { l.ctx = previous }()
+	if contextErr := checkLedgerWrite(ctx); contextErr != nil {
+		return contextErr
+	}
 	if err := l.verifyBeforeCleanup(); err != nil {
 		return err
 	}
@@ -201,7 +209,11 @@ func (l *ledger) abandon(id string, now time.Time) error {
 		return err
 	}
 	defer plan.close()
-	if applyErr := l.applyRecovery(plan); applyErr != nil {
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return err
+	}
+	if applyErr := sequence.applyRecovery(plan); applyErr != nil {
 		return applyErr
 	}
 	attempts, err := plan.currentAttempts(l.records)
@@ -219,7 +231,7 @@ func (l *ledger) abandon(id string, now time.Time) error {
 	if err != nil || account.Username == "" {
 		return errors.New("cannot identify OCR operator")
 	}
-	return l.append(ledgerRecord{Kind: "abandon", ID: id, Account: account.Username, At: now.UTC().Format(time.RFC3339Nano)})
+	return sequence.append(ledgerRecord{Kind: "abandon", ID: id, Account: account.Username, At: now.UTC().Format(time.RFC3339Nano)})
 }
 func checkerCost(input, output int64) (int64, error) {
 	if input < 0 || output < 0 || output > math.MaxInt64/20 || input > (math.MaxInt64-output*20)/4 {
@@ -227,7 +239,8 @@ func checkerCost(input, output int64) (int64, error) {
 	}
 	return input*4 + output*20, nil
 }
-func (l *ledger) complete(id string, input, output int64, now time.Time) error {
+func (sequence *ledgerSequence) complete(id string, input, output int64, now time.Time) error {
+	l := sequence.ledger
 	cost, err := checkerCost(input, output)
 	if err != nil {
 		return err
@@ -244,13 +257,14 @@ func (l *ledger) complete(id string, input, output int64, now time.Time) error {
 	if err != nil || attempt.evidence == "" || digest != attempt.evidence || evidence.Usage.Input != input || evidence.Usage.Output != output || evidence.Usage.CacheRead != 0 || evidence.Usage.CacheCreation != 0 {
 		return errors.New("missing or invalid checker evidence")
 	}
-	if err := l.append(ledgerRecord{Kind: "complete", ID: id, At: now.UTC().Format(time.RFC3339Nano), Cost: cost, Input: input, Output: output, Evidence: digest, Failure: evidence.Failure}); err != nil {
+	if err := sequence.append(ledgerRecord{Kind: "complete", ID: id, At: now.UTC().Format(time.RFC3339Nano), Cost: cost, Input: input, Output: output, Evidence: digest, Failure: evidence.Failure}); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (l *ledger) unpriced(id string, now time.Time) error {
+func (sequence *ledgerSequence) unpriced(id string, now time.Time) error {
+	l := sequence.ledger
 	attempts, err := l.attempts()
 	if err != nil {
 		return err
@@ -264,5 +278,5 @@ func (l *ledger) unpriced(id string, now time.Time) error {
 	if err != nil || digest != attempt.evidence || (evidence.Usage.CacheRead == 0 && evidence.Usage.CacheCreation == 0 && costErr == nil) {
 		return errors.New("missing unpriced OCR evidence")
 	}
-	return l.append(ledgerRecord{Kind: "unpriced", ID: id, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest})
+	return sequence.append(ledgerRecord{Kind: "unpriced", ID: id, At: now.UTC().Format(time.RFC3339Nano), Evidence: digest})
 }
