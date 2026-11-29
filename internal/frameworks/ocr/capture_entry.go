@@ -10,16 +10,13 @@ import (
 	"sort"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/pdftext"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-type CapturedFile struct {
-	Path   string
-	Size   int64
-	SHA256 string
-}
+type CapturedFile = build.CapturedFile
 
 func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
 	reg, err := registry.Parse(bytes.NewReader(registryBytes))

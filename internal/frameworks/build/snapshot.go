@@ -73,6 +73,10 @@ func snapshot(ctx context.Context, dir, sourceDir string, tables ...parse.Table)
 }
 
 func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
+	return snapshotWithCapture(ctx, dir, sourceDir, "", table, stage, newRunRecipePair(), nil, nil)
+}
+
+func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
 	data, err := readFile("sources/frameworks.yaml")
 	if err != nil {
 		return nil, err
@@ -137,16 +141,21 @@ func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.T
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("private input is not a regular file")
 		}
-		data, err := root.ReadFile(checked)
-		if err != nil {
-			return nil, hide("read private input", err)
+		privateData, readErr := root.ReadFile(checked)
+		if readErr != nil {
+			return nil, hide("read private input", readErr)
 		}
-		if err := writeFile(dir, name, data, stage); err != nil {
+		if err := writeFile(dir, name, privateData, stage); err != nil {
 			return nil, err
 		}
 	}
 	if err := writeRows(dir, "gaps.jsonl", []Gap{}, stage); err != nil {
 		return nil, err
+	}
+	if pair.snapshot == 3 {
+		if err := captureSnapshot(ctx, dir, work, data, capture, count, stage); err != nil {
+			return nil, err
+		}
 	}
 	return snapshotInputs(dir, table)
 }

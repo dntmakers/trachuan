@@ -27,6 +27,9 @@ type runState struct {
 type RunOptions struct {
 	state                 *runState
 	PDFRuntime            PDFRuntime
+	OCRCapture            OCRCapture
+	OCRPageCounter        func(context.Context, []byte) (int, error)
+	recipePair            recipePair
 	ParserTable           parse.Table
 	validateReleaseRecipe bool
 }
@@ -111,14 +114,14 @@ func stepRecipe(step string) recipe {
 	switch step {
 	case "snapshot":
 		snapshot := steprecipe.NewSnapshotRecipe()
-		version, params = snapshot.Version, snapshot.Parameters
+		version, params = newRunRecipePair().snapshot, snapshot.Parameters
 	case "evaluate":
 		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
 	case "build":
 		version = 2
 		params = databaseRecipe()
 	case "parse":
-		version = steprecipe.ParseVersion
+		version = newRunRecipePair().parse
 		params = steprecipe.NewParseParameters(nil, "").BaseMap()
 	case "relate":
 		version = 4
@@ -205,6 +208,17 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 	}
 	r := stepRecipe(step)
+	pair := options.recipePair
+	if pair == (recipePair{}) {
+		pair = newRunRecipePair()
+	}
+	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
+		return fmt.Errorf("invalid recipe pair")
+	}
+	if step == "snapshot" && pair.snapshot == 3 {
+		r.Version = 3
+		r.Parameters["ocr_selection"] = 1
+	}
 	pdfIdentity := ""
 	pdfRequired := false
 	if step == "parse" {
@@ -313,7 +327,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 
 	switch step {
 	case "snapshot":
-		inputs, err = snapshotWithStage(ctx, tmp, source, options.ParserTable, stage)
+		inputs, err = snapshotWithCapture(ctx, tmp, source, request.WorkDir, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter)
 	case "parse":
 		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, options.ParserTable, parseInputs)
 	case "relate":

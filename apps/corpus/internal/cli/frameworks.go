@@ -6,10 +6,16 @@ import (
 	"io"
 	"os"
 
+	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
+	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/output"
 )
+
+func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
+	return build.RunOptions{PDFRuntime: runtime, OCRCapture: build.OCRCaptureFunc(ocr.Capture), OCRPageCounter: ocrcheck.CountPages}
+}
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
 	isBuild := len(args) > 0 && args[0] == "build"
@@ -72,7 +78,8 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks build <rel> | release-row <rel> | import-titles --input <file> | check-titles")
 		return 2
 	}
-	if err := build.RunWithOptions(ctx, args[1], out, newFrameworkEmbedder(), newFrameworkDatabase(), build.RunOptions{PDFRuntime: runtime}, openFrameworkCalibration); err != nil {
+	options := newFrameworkBuildOptions(runtime)
+	if err := build.RunWithOptions(ctx, args[1], out, newFrameworkEmbedder(), newFrameworkDatabase(), options, openFrameworkCalibration); err != nil {
 		gate.RecordError(err)
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
