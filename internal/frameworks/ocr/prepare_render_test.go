@@ -7,8 +7,9 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
-	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 type fakePrepareRenderer struct {
@@ -51,10 +52,71 @@ func TestPrepareRender_PreservesPageOrder(t *testing.T) {
 	}
 	r := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{a.Bytes(), b.Bytes()}}
 	got, err := RenderVisionPages(context.Background(), r, []byte("pdf"), 2)
-	if err != nil || !reflect.DeepEqual(got, r.pages) {
-		t.Fatalf("rendered pages: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Close()
+	for i, want := range r.pages {
+		page, release, readErr := got.read(i)
+		if readErr != nil || !bytes.Equal(page, want) {
+			t.Fatalf("page %d: %v", i, readErr)
+		}
+		release()
 	}
 	if r.cleaned {
 		t.Fatal("renderer scratch cleaned before page use")
 	}
+}
+
+type countedVisionPages struct {
+	pages             [][]byte
+	outstanding, peak int
+	reads             []int
+}
+
+func (p *countedVisionPages) count() int { return len(p.pages) }
+func (p *countedVisionPages) reference(i int) (fileReference, error) {
+	return fileReference{SHA256: hashLine(p.pages[i]), Size: int64(len(p.pages[i]))}, nil
+}
+func (p *countedVisionPages) read(i int) ([]byte, func(), error) {
+	p.reads[i]++
+	p.outstanding++
+	if p.outstanding > p.peak {
+		p.peak = p.outstanding
+	}
+	data := bytes.Clone(p.pages[i])
+	return data, func() { p.outstanding-- }, nil
+}
+func TestPrepareVision_RetainsAtMostTwoPages(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	pages := &countedVisionPages{pages: prepareVisionImages(t), reads: make([]int, 2)}
+	run := func() error {
+		return prepareVisionSource(context.Background(), managed, work, reg, cap, googleTermsID, pages, 2, 0, false, func() time.Time { return *now }, client)
+	}
+	check := func(want int) {
+		t.Helper()
+		if pages.outstanding != 0 || pages.peak > 1 {
+			t.Fatalf("outstanding=%d peak=%d", pages.outstanding, pages.peak)
+		}
+		for i, reads := range pages.reads {
+			if reads != want {
+				t.Fatalf("page %d read %d times, want %d", i, reads, want)
+			}
+		}
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
+		t.Fatal(err)
+	}
+	check(2)
+	if err := run(); err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
+		t.Fatal(err)
+	}
+	check(3)
+	if err := os.WriteFile(filepath.Join(onlyVisionBundle(t, work), "pages.jsonl"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
+		t.Fatal(err)
+	}
+	check(4)
 }

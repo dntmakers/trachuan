@@ -39,7 +39,7 @@ func (s *ledgerSequence) publishBundle(kind, key string, files map[string][]byte
 	return s.publishBundleWithStage(kind, key, files, nil)
 }
 
-func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error) (result error) {
+func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, sources ...visionPages) (result error) {
 	parent, err := s.bundleParent(kind, key)
 	if err != nil {
 		return err
@@ -134,6 +134,36 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 				return errors.New("invalid bundle member")
 			}
 			if err = s.writeExclusiveAt(stage, name, data); err != nil {
+				return err
+			}
+		}
+	}
+	if len(sources) > 1 {
+		return errors.New("invalid bundle image sources")
+	}
+	if len(sources) == 1 && sources[0] != nil {
+		if kind != "vision" || sources[0].count() < 1 || sources[0].count() > maxPages {
+			return errors.New("invalid bundle image source")
+		}
+		if _, err = s.ensureChildDirectory(stagePath, "images"); err != nil {
+			return err
+		}
+		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
+		if openErr != nil {
+			return openErr
+		}
+		defer func() { _ = images.Close() }()
+		if err = sameBundleDevice(s.bundleDevice, s.ledger.file, images); err != nil {
+			return err
+		}
+		for i := 0; i < sources[0].count(); i++ {
+			data, release, readErr := sources[0].read(i)
+			if readErr != nil {
+				return readErr
+			}
+			err = s.writeExclusiveAt(images, strconv.Itoa(i+1)+".jpg", data)
+			release()
+			if err != nil {
 				return err
 			}
 		}

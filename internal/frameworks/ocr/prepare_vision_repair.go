@@ -12,7 +12,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, terms map[string]registry.OCRTerms) error {
+func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images visionPages, terms map[string]registry.OCRTerms) error {
 	if verifyVisionBundle(l, key, terms) == nil {
 		same, err := visionImagesEqual(l.work, key, images)
 		if err != nil {
@@ -30,18 +30,18 @@ func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCa
 	if err != nil {
 		return fmt.Errorf("cannot repair vision bundle: %w", err)
 	}
-	if err = publishVisionFiles(l, sequence, key, files, terms, true); err != nil {
+	if err = publishVisionFilesSource(l, sequence, key, files, terms, true, images); err != nil {
 		return err
 	}
 	return verifyVisionBundle(l, key, terms)
 }
 
-func visionImagesEqual(work, key string, images [][]byte) (bool, error) {
+func visionImagesEqual(work, key string, images visionPages) (bool, error) {
 	bundle, err := readBundle(work, "vision", key)
 	if err != nil {
 		return false, err
 	}
-	if len(images) != len(bundle.Vision.Images) {
+	if images.count() != len(bundle.Vision.Images) {
 		return false, nil
 	}
 	dir, err := releaseverify.OpenPrivateDirectory(filepath.Join(work, "ocr", "vision", key, "images"))
@@ -50,14 +50,20 @@ func visionImagesEqual(work, key string, images [][]byte) (bool, error) {
 	}
 	defer func() { _ = dir.Close() }()
 	for i, ref := range bundle.Vision.Images {
+		image, release, readErr := images.read(i)
+		if readErr != nil {
+			return false, readErr
+		}
 		match := false
 		err = verifyBundleMember(dir, strconv.Itoa(i+1)+".jpg", ref, maxPageBytes, func(r io.Reader) error {
 			data, readErr := io.ReadAll(r)
 			if readErr == nil {
-				match = bytes.Equal(data, images[i])
+				match = bytes.Equal(data, image)
 			}
 			return readErr
 		})
+		image = nil
+		release()
 		if err != nil {
 			return false, err
 		}
@@ -68,26 +74,30 @@ func visionImagesEqual(work, key string, images [][]byte) (bool, error) {
 	return true, nil
 }
 
-func paidVisionReadings(l *ledger, key string, images [][]byte) ([]string, error) {
-	if len(images) == 0 || len(images) > maxPages {
+func paidVisionReadings(l *ledger, key string, images visionPages) ([]string, error) {
+	if images.count() == 0 || images.count() > maxPages {
 		return nil, errors.New("invalid current render")
 	}
 	attempts, err := l.attempts()
 	if err != nil {
 		return nil, err
 	}
-	texts := make([]string, len(images))
-	seen := make([]bool, len(images))
+	texts := make([]string, images.count())
+	seen := make([]bool, images.count())
 	for _, attempt := range attempts {
 		record := attempt.record
 		if record.Kind != "vision" || record.Bundle != key || attempt.superseded || attempt.state != stateSucceeded {
 			continue
 		}
-		if record.Page < 1 || record.Page > len(images) || seen[record.Page-1] {
+		if record.Page < 1 || record.Page > images.count() || seen[record.Page-1] {
 			return nil, errors.New("invalid paid vision page")
 		}
 		index := record.Page - 1
-		if hashLine(images[index]) != record.Image {
+		ref, readErr := images.reference(index)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if ref.SHA256 != record.Image {
 			return nil, errors.New("current render differs from paid image")
 		}
 		text, readErr := readPage(l.work, attempt.reading, record)

@@ -10,6 +10,10 @@ import (
 )
 
 func publishVisionFiles(l *ledger, sequence *ledgerSequence, key string, files map[string][]byte, terms map[string]registry.OCRTerms, replace bool) error {
+	return publishVisionFilesSource(l, sequence, key, files, terms, replace, nil)
+}
+
+func publishVisionFilesSource(l *ledger, sequence *ledgerSequence, key string, files map[string][]byte, terms map[string]registry.OCRTerms, replace bool, images visionPages) error {
 	return sequence.publishBundleWithStage("vision", key, files, func(stage string, held *os.File) error {
 		bundle, err := readBundleDirectory(stage, "vision")
 		if err != nil {
@@ -34,11 +38,11 @@ func publishVisionFiles(l *ledger, sequence *ledgerSequence, key string, files m
 			return sequence.retireBundle("vision", key, hex.EncodeToString(id[:]))
 		}
 		return nil
-	})
+	}, images)
 }
 
-func validateVisionRetry(l *ledger, cap registry.OCRCap, termsID, termsHash, key string, images [][]byte) error {
-	if len(images) == 0 || len(images) > maxPages {
+func validateVisionRetry(l *ledger, cap registry.OCRCap, termsID, termsHash, key string, images visionPages) error {
+	if images.count() == 0 || images.count() > maxPages {
 		return errors.New("invalid current render")
 	}
 	attempts, err := l.attempts()
@@ -51,7 +55,14 @@ func validateVisionRetry(l *ledger, cap registry.OCRCap, termsID, termsHash, key
 		if r.Kind != "vision" || r.Bundle != key {
 			continue
 		}
-		if r.Page < 1 || r.Page > len(images) || r.Code != cap.Code || r.Version != cap.Version || r.PDF != cap.SourceSHA256 || r.TermsID != termsID || r.TermsDigest != termsHash || r.Image != hashLine(images[r.Page-1]) {
+		if r.Page < 1 || r.Page > images.count() || r.Code != cap.Code || r.Version != cap.Version || r.PDF != cap.SourceSHA256 || r.TermsID != termsID || r.TermsDigest != termsHash {
+			return errors.New("current render differs from paid image")
+		}
+		ref, readErr := images.reference(r.Page - 1)
+		if readErr != nil {
+			return readErr
+		}
+		if r.Image != ref.SHA256 {
 			return errors.New("current render differs from paid image")
 		}
 		if attempt.superseded || attempt.state == stateDamaged {

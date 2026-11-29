@@ -141,5 +141,6 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 	if err != nil {
 		return fmt.Errorf("render OCR pages: %w", err)
 	}
+	defer images.Close()
 	return ocr.PrepareVision(ctx, work, reg, cap, cfg.VisionTerms, images, maxPages, maxUSD, retry)
 }

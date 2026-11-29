@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool) error {
+func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images *RenderedVisionPages, maxPages int, maxUSD int64, retry bool) error {
 	home, err := accountHome()
 	if err != nil {
 		return err
@@ -23,10 +22,14 @@ func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap
 	if err != nil {
 		return err
 	}
-	return prepareVision(ctx, managed, work, reg, cap, termsID, images, maxPages, maxUSD, retry, time.Now, nil)
+	return prepareVisionSource(ctx, managed, work, reg, cap, termsID, images, maxPages, maxUSD, retry, time.Now, nil)
 }
 
-func prepareVision(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) (result error) {
+func prepareVision(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
+	return prepareVisionSource(ctx, managed, work, reg, cap, termsID, memoryVisionPages(images), maxPages, maxUSD, retry, clock, client)
+}
+
+func prepareVisionSource(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images visionPages, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) (result error) {
 	if reg == nil || clock == nil || termsID != googleTermsID {
 		return errors.New("invalid vision preparation")
 	}
@@ -101,7 +104,7 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 		return client.Recognize(ctx, image)
 	}
 	scoped := withDebitLimits(ctx, maxPages, maxUSD)
-	texts, err := runVision(scoped, l, cap, maxPages, termsID, hashLine(termsBytes), key, images, clock, provider, retry)
+	texts, err := runVisionSource(scoped, l, cap, maxPages, termsID, hashLine(termsBytes), key, images, clock, provider, retry)
 	if err != nil {
 		return err
 	}
@@ -111,28 +114,31 @@ func prepareVision(ctx context.Context, managed, work string, reg *registry.Regi
 	return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
 }
 
-func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms, replace bool) error {
+func publishVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images visionPages, texts []string, terms map[string]registry.OCRTerms, replace bool) error {
 	files, err := buildVisionFiles(l, cap, termsID, termsHash, recipe, recipeHash, images, texts, terms)
 	if err != nil {
 		return err
 	}
-	if err = publishVisionFiles(l, sequence, key, files, terms, replace); err != nil {
+	if err = publishVisionFilesSource(l, sequence, key, files, terms, replace, images); err != nil {
 		return err
 	}
 	return verifyVisionBundle(l, key, terms)
 }
 
-func buildVisionFiles(l *ledger, cap registry.OCRCap, termsID, termsHash string, recipe []byte, recipeHash string, images [][]byte, texts []string, terms map[string]registry.OCRTerms) (map[string][]byte, error) {
-	if len(images) != len(texts) || len(images) == 0 {
+func buildVisionFiles(l *ledger, cap registry.OCRCap, termsID, termsHash string, recipe []byte, recipeHash string, images visionPages, texts []string, terms map[string]registry.OCRTerms) (map[string][]byte, error) {
+	if images.count() != len(texts) || images.count() == 0 {
 		return nil, errors.New("incomplete vision pages")
 	}
-	rows := make([]bundlePage, len(images))
-	refs := make([]fileReference, len(images))
+	rows := make([]bundlePage, images.count())
+	refs := make([]fileReference, images.count())
 	files := map[string][]byte{"recipe.json": recipe}
-	for i, image := range images {
-		refs[i] = fileReference{SHA256: hashLine(image), Size: int64(len(image))}
+	for i := 0; i < images.count(); i++ {
+		ref, readErr := images.reference(i)
+		if readErr != nil {
+			return nil, readErr
+		}
+		refs[i] = ref
 		rows[i] = bundlePage{Page: i + 1, Text: texts[i], ImageSHA256: refs[i].SHA256}
-		files["images/"+strconv.Itoa(i+1)+".jpg"] = image
 	}
 	pages, digest, err := encodeBundlePages(rows)
 	if err != nil {

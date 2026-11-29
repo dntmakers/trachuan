@@ -125,9 +125,19 @@ func prepareVisionImages(t *testing.T) [][]byte {
 		pages = append(pages, buf.Bytes())
 	}
 	r := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: pages}
-	images, err := RenderVisionPages(context.Background(), r, []byte("synthetic"), 2)
+	rendered, err := RenderVisionPages(context.Background(), r, []byte("synthetic"), 2)
 	if err != nil {
 		t.Fatal(err)
+	}
+	defer rendered.Close()
+	images := make([][]byte, rendered.count())
+	for i := range images {
+		var release func()
+		images[i], release, err = rendered.read(i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
 	}
 	return images
 }
