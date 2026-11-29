@@ -73,6 +73,22 @@ func TestPrepareCheck_SendsAndResumes(t *testing.T) {
 	if err := run(false); err != nil {
 		t.Fatalf("first: %v", err)
 	}
+	checks, err := os.ReadDir(filepath.Join(work, "ocr", "check"))
+	if err != nil || len(checks) != 1 {
+		t.Fatalf("checks: %v", err)
+	}
+	manifest, err := os.ReadFile(filepath.Join(work, "ocr", "check", checks[0].Name(), "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := os.ReadFile(filepath.Join(work, "ocr", "review", hashLine(manifest)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := reviewQueue(waiverBinding{Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, CheckManifestSHA256: hashLine(manifest)}, nil)
+	if err != nil || string(queue) != string(expected) {
+		t.Fatalf("fresh review queue: %s: %v", queue, err)
+	}
 	if f.vision != 2 || f.count != 1 || f.checker != 1 || f.preflight != 2 {
 		t.Fatalf("calls: %+v", f)
 	}

@@ -69,7 +69,7 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "checker", claudeTermsID, key.Terms, *now); err != nil {
 		t.Fatal(err)
 	}
-	result, err := validateCheckResponse(testMessage(t, `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false},{"page":2,"readable":true,"missing_text":false}],"findings":[]}`), pages)
+	result, err := validateCheckResponse(testMessage(t, `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false},{"page":2,"readable":true,"missing_text":false}],"findings":[{"page":1,"kind":"article_label","ocr":"invented","pdf":"private PDF text","note":"private note","affects_structure":"not_applicable"}]}`), pages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +104,47 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 	}
 	if err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client); err != nil || *calls != 2 {
 		t.Fatalf("reuse: calls=%d error=%v", *calls, err)
+	}
+	queuePath := filepath.Join(work, "ocr", "review", hashLine(manifestBytes)+".json")
+	queue, err := os.ReadFile(queuePath)
+	if err != nil {
+		t.Fatalf("read review queue: %v", err)
+	}
+	expected, err := reviewQueue(waiverBinding{Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, CheckManifestSHA256: hashLine(manifestBytes)}, result.Findings)
+	if err != nil || string(queue) != string(expected) {
+		t.Fatalf("review queue mismatch: %s: %v", queue, err)
+	}
+	if strings.Contains(string(queue), "private") || !strings.Contains(string(queue), `"kind":"article_label"`) {
+		t.Fatal("review queue leaked provider text or omitted finding")
+	}
+	for path, mode := range map[string]os.FileMode{queuePath: 0600, filepath.Dir(queuePath): 0700} {
+		info, statErr := os.Stat(path)
+		if statErr != nil || info.Mode().Perm() != mode {
+			t.Fatalf("review mode %s: %v", path, statErr)
+		}
+	}
+	before, err := os.Stat(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(queuePath)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatalf("queue rewritten: %v", err)
+	}
+	if err = os.WriteFile(queuePath, []byte("different"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, false, func() time.Time { return *now }, client); err == nil {
+		t.Fatal("different queue accepted")
+	}
+	if _, err = os.Stat(filepath.Join(work, "ocr", "check", checkKey, "manifest.json")); err != nil {
+		t.Fatalf("check bundle lost after queue conflict: %v", err)
+	}
+	if err = os.Remove(queuePath); err != nil {
+		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(work, "ocr", "check", checkKey, "check.json"), []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
