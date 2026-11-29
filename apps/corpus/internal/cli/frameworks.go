@@ -14,7 +14,7 @@ import (
 )
 
 func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
-	return build.RunOptions{PDFRuntime: runtime, OCRCapture: build.OCRCaptureFunc(ocr.Capture), OCRPageCounter: ocrcheck.CountPages}
+	return build.RunOptions{PDFRuntime: runtime, OCRCapture: ocr.CaptureService{}, OCRPageCounter: ocrcheck.CountPages}
 }
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {

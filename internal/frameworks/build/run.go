@@ -180,6 +180,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			err = parseInputs.loadParseInputs()
 		}
 		if err == nil {
+			err = verifyReadSnapshot(parseInputs, options.OCRCapture)
+		}
+		if err == nil {
 			inputs, err = stepInputs(base, step, &parseInputs.manifestHash, options.state)
 		}
 	}
@@ -278,6 +281,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	if exists {
 		if step == "snapshot" {
 			err = validateFrozenSnapshot(parseInputs, r, inputs)
+			if err == nil {
+				err = verifySnapshotOCR(parseInputs, options.OCRCapture)
+			}
 		} else {
 			err = options.state.validateStep(base, step, r, inputs)
 		}

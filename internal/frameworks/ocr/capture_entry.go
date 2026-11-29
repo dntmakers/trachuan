@@ -18,6 +18,17 @@ import (
 
 type CapturedFile = build.CapturedFile
 
+type CaptureService struct{}
+
+func (CaptureService) Capture(ctx context.Context, data []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+	return Capture(ctx, data, work, output, count)
+}
+
+func (CaptureService) Verify(root string, reg *registry.Registry) error {
+	_, err := VerifyReplay(root, reg)
+	return err
+}
+
 func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
 	reg, err := registry.Parse(bytes.NewReader(registryBytes))
 	if err != nil {

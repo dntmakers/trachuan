@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 type CapturedFile struct {
@@ -15,12 +17,44 @@ type CapturedFile struct {
 
 type OCRCapture interface {
 	Capture(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
+	Verify(string, *registry.Registry) error
 }
 
 type OCRCaptureFunc func(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
 
 func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
 	return f(ctx, registry, work, output, count)
+}
+
+func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry) error {
+	return fmt.Errorf("OCR verifier unavailable")
+}
+
+func verifyReadSnapshot(frozen *snapshotParseInputs, capture OCRCapture) error {
+	if frozen.manifest.Recipe.Version != 3 {
+		return nil
+	}
+	inputs, err := snapshotInputsFrozen(frozen)
+	if err != nil {
+		return err
+	}
+	if err = validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs); err != nil {
+		return err
+	}
+	return verifySnapshotOCR(frozen, capture)
+}
+
+func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
+	if frozen.manifest.Recipe.Version != 3 {
+		return nil
+	}
+	if capture == nil {
+		return fmt.Errorf("OCR verifier unavailable")
+	}
+	if err := capture.Verify(frozen.dir, frozen.registry); err != nil {
+		return fmt.Errorf("verify OCR snapshot: %w", err)
+	}
+	return nil
 }
 
 type recipePair struct{ snapshot, parse int }

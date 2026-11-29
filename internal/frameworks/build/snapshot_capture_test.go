@@ -8,13 +8,21 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeCapture struct {
-	calls    int
-	failure  error
-	registry []byte
+	calls         int
+	failure       error
+	registry      []byte
+	verifyCalls   int
+	verifyFailure error
+}
+
+func (f *fakeCapture) Verify(_ string, _ *registry.Registry) error {
+	f.verifyCalls++
+	return f.verifyFailure
 }
 
 func (f *fakeCapture) Capture(_ context.Context, raw []byte, _, dir string, _ func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
@@ -72,6 +80,16 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+			require.NoError(t, err)
+			if tc.pair.snapshot == 3 {
+				require.Equal(t, 1, capture.verifyCalls)
+				capture.verifyFailure = errors.New("integrity")
+				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+				require.ErrorContains(t, err, "integrity")
+			} else {
+				require.Zero(t, capture.verifyCalls)
+			}
 			frozen, err := readSnapshotParseInputs(base, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.pair.snapshot, frozen.manifest.Recipe.Version)
