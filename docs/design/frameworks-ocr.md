@@ -23,7 +23,7 @@ is keyed by its terms ID and has these fields:
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`, `operations`                  | Exact first-party service and allowed HTTPS origin, method and paths.                                                                        |
 | `account_profile`                         | Non-secret local profile name for the reviewed account and settings.                                                                         |
-| `payload`                                 | Page images, and for the checker only, those pages' Vision text and the fixed instruction.                                                   |
+| `payload`                                 | Page images and, for checker requests, paired Vision text, the fixed instruction and schema. Identity preflights carry no source content.    |
 | `training_use`, `retention`, `exceptions` | Documented content use, ordinary input and output retention, and exceptions or separately retained data. State when a period is unspecified. |
 | `terms_urls`, `read_on`                   | First-party URLs and UTC date reviewed.                                                                                                      |
 | `approved_on`, `review_until`             | Owner's approval and last UTC day for new submissions under this record.                                                                     |
@@ -35,24 +35,18 @@ that apply before a request can release bytes.
 
 A local profile file, `~/.config/trachuan/ocr-profiles.yaml` (mode `0600`,
 outside every worktree, under the release verifier's ancestor rules), maps each
-`account_profile` to the non-secret identity a send must match. Google: the
-`client_email` and `project_id` in the configured service account credentials
-file. Claude: the `anthropic-organization-id` and `anthropic-workspace-id`
-response headers. The
-[checker preflight](frameworks-ocr-ledger.md#checker-preflight) checks those
-values. A missing profile, file, header or value refuses the send. The first
-account profiles are `google-vision-trachuan` and `claude-commercial-standard`.
-Their terms were read and approved 2026-11-28, with `review_until` 2027-02-28.
-[Response headers](https://platform.claude.com/docs/en/api/overview).
+`account_profile` to the non-secret identity a send must match. Match the
+`google-vision-trachuan` profile to `client_email` and `project_id` in the
+configured service account credentials. The
+[checker preflight](frameworks-ocr-ledger.md#checker-preflight) checks
+`claude-commercial-standard` or
+[`openai-frameworks-standard`](frameworks-ocr-openai.md#identity-preflight).
+Check the terms and credential for the provider about to send. Verified bundle
+reuse needs no live credential.
 
-The provider terms as read are in
-[framework OCR provider terms](frameworks-ocr-terms.md).
-
-**Owner approval (2026-11-28).** The owner approved the Google and Claude
-profiles, their terms records and review dates, and the checker recipe below.
-The proposal uses standard commercial Claude retention. Record a verified Legacy
-ZDR agreement if that is the approved route. Public terms alone never enable
-sending.
+The [provider terms](frameworks-ocr-terms.md) record the scope, settings and
+approval dates. On 2026-11-29 the owner approved Claude and OpenAI as checker
+providers for TCVN 14423:2025 under one edition cap.
 
 ## Prepare and reuse
 
@@ -62,11 +56,12 @@ run the [build safety setup](frameworks-build.md#runs-resume-and-failure). Check
 both roots, disable core dumps for the process and its children, and set
 `TMPDIR` inside the checked work root. See the
 [private dry run](frameworks-ocr-output.md). Share the law Vision client,
-sandboxed Poppler renderer and Claude Messages and token counting clients.
-Extract request and validation functions coupled to the law runner. Keep
-framework selection, gating and storage with the command. Reuse the
-[law store](ocr-store.md)'s immutable record pattern with a private file store
-independent of workshop state and law batches.
+sandboxed Poppler renderer and Claude Messages and token counting clients. If
+the OpenAI count route opens, share its request and validation code with the
+classification adapter. Keep the guarded OCR transport and the command's own
+selection, gating and storage. Reuse the [law store](ocr-store.md)'s immutable
+record pattern with a private file store independent of workshop state and law
+batches.
 
 1. Render the verified PDF under the
    [Vision renderer contract](ocr-vision.md#request),
@@ -75,18 +70,21 @@ independent of workshop state and law batches.
    authorized clients. Send each image to Vision and require every page response
    to succeed. Keep the exact `fullTextAnnotation.text` for each page.
    [Vision OCR](https://docs.cloud.google.com/vision/docs/ocr).
-2. Check every page image against its own OCR text in one direct request. Reuse
-   [law check version 3](ocr-check-v3.md) for bounded direct requests,
-   structured findings and spend reservation. The fixed instruction and schema
-   bind ordered image and text pairs, and require readable coverage for every
-   physical page exactly once. Check document identifiers, control citations,
-   headings that open or close a required region, dates, amounts and missing or
-   extra text. Use `article_label` for framework structural labels. Require each
-   OCR quote to occur on the named page after whitespace collapse. Reject a
-   wrong document or missing text on more than a tenth of its pages. Reject
-   refusal, truncation, unknown or duplicate fields, invalid findings and
-   incomplete coverage. Treat the scan and OCR as data. Keep validated findings
-   and preserve the exact Vision text.
+2. Reuse the first verified check in
+   [registry order](frameworks-ocr-freeze.md#capture-and-replay). If no check
+   verifies, try a checker in that order and switch only under the
+   [billing refusal rule](frameworks-ocr-ledger.md#billing-refusals). Both
+   recipes check every page image against its own OCR text in one direct request
+   and use the same fixed instruction, closed findings schema and validator.
+   Require coverage for every physical page exactly once, including unreadable
+   pages. Check document identifiers, control citations, headings that open or
+   close a required region, dates, amounts and missing or extra text. Use
+   `article_label` for framework structural labels. Require each OCR quote to
+   occur on the named page after whitespace collapse. Reject a wrong document or
+   missing text on more than a tenth of its pages. Reject refusal, truncation,
+   unknown or duplicate fields, invalid findings and incomplete coverage. Treat
+   the scan and OCR as data. Keep validated findings and preserve the exact
+   Vision text.
 3. Publish the
    [immutable bundles](frameworks-ocr-freeze.md#bundle-files-and-ledger-proof)
    independently. Retain Vision evidence across checker failures.
@@ -136,6 +134,9 @@ approved caps under the
 [Claude pricing](https://platform.claude.com/docs/en/models/opus-5-5/overview),
 and
 [image token limits](https://platform.claude.com/docs/en/build-with-claude/vision#evaluate-image-size).
+The
+[OpenAI cost and activation rules](frameworks-ocr-openai.md#input-count-and-reserve)
+apply when the edition uses OpenAI.
 
 Use synthetic scans and fake providers for automated tests. Cover:
 
@@ -148,14 +149,19 @@ Use synthetic scans and fake providers for automated tests. Cover:
   it. Test intent without body approval, durable recovery before abandon,
   supersession after restored evidence, cap raises, insufficient space for
   terminal records, priced overruns and unpriced usage for the applicable
-  provider. Test incomplete coverage and signing refusal.
+  provider. Test free and paid billing refusals, cross-key retry fencing,
+  same-run switch proof, interrupted GETs and replay without evidence files.
+  Test bound breaches with missing billing counters, replay with missing or
+  changed activation records, and Vision admission during a checker stop. Test
+  the input threshold, missing HTTP bytes, `status: incomplete` with usage,
+  shared cap admission, incomplete coverage and signing refusal.
 - Block mixed text-layer PDFs and extractor failures before preparation. Capture
   a timely send after its terms expire and replay with the renderer unavailable.
   Replay checker-only evidence from sealed inputs. Test old and new recipe pairs
-  and refuse mixed pairs. Distinguish unavailable live evidence from a bad
-  registered PDF, operational failure and tampered sealed bytes. Test the
-  blocked version's row, title command failures and unresolved mapping keys with
-  a synthetic parser.
+  and refuse mixed pairs. Test either checker alone and both together.
+  Distinguish unavailable live evidence from a bad registered PDF, operational
+  failure and tampered sealed bytes. Test the blocked version's row, title
+  command failures and unresolved mapping keys with a synthetic parser.
 - An older waiver cannot cover a new check manifest with identical findings.
   Cover duplicate findings, partial coverage, stale entries and malformed exact
   entries. Compare shared output for clean, flagged and blocked verdicts. Test
@@ -165,5 +171,7 @@ Use synthetic scans and fake providers for automated tests. Cover:
   table ambiguity, count and lineage errors and title coverage. OCR sentinels
   stay out of shared diagnostics, public records and CI artifacts.
 
-Land preparation and the offline gate first. Enable the edition after private
-real-scan acceptance and title coverage.
+Land readers for the new recipe, ledger records and cap before registering the
+new terms, pairs and shared cap. Enable licensed OpenAI sends only after its
+[activation checks](frameworks-ocr-openai.md#activation-checks). Enable the
+edition after private real-scan acceptance and title coverage.

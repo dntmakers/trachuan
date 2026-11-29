@@ -7,8 +7,7 @@ after terms expire or a new reading is prepared.
 
 ## Registry and scan eligibility
 
-`frameworks[].ocr` is optional. Its closed YAML mapping has exactly these
-required fields:
+`frameworks[].ocr` is optional. Legacy version 1 has this closed map:
 
 | Field            | Value                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
@@ -18,6 +17,12 @@ required fields:
 | `checker_recipe` | `claude-opus-5-5/high/framework-ocr-check-1`.                                                     |
 | `vision_terms`   | Registry terms ID for `google-vision`. The first send client supports `google-vision-2026-11-28`. |
 | `checker_terms`  | Registry terms ID for `claude`. The first send client supports `claude-commercial-2026-11-28`.    |
+
+Version 2 replaces `checker_recipe` and `checker_terms` with `checkers`, an
+ordered array of one or two closed `{checker_recipe, checker_terms}` maps with
+known pairs and distinct providers. TCVN 14423:2025 lists the legacy Claude pair
+first and the [OpenAI recipe](frameworks-ocr-openai.md#recipe-and-request) with
+`openai-api-standard-2026-11-29` second. Version 1 reads as one pair.
 
 With no `parser`, `ocr.source` selects a `guide`/`pdf` or `text`/`pdf` for
 preparation only. A parser declares the `ocr_pages` input capability to take
@@ -56,9 +61,8 @@ any LF bytes. Ledger record digests use the existing framing and exclude the
 line's LF. Sizes count bytes. Physical page numbers start at 1.
 
 Each bundle has its own `recipe.json`. Its digest identifies the full recipe.
-Only the registry recipe IDs above are supported in version 1. A change to a
-pinned setting requires a new recipe ID, even for a deliberate reread with the
-same provider selector.
+Accept the known recipes for each registry version. A pinned setting change
+requires a new recipe ID, even for a reread with the same provider selector.
 
 Vision recipe keys in order:
 
@@ -71,7 +75,9 @@ Vision recipe keys in order:
 | `endpoint`, `request_mode`, `feature`, `model`, `language_hints` | `https://vision.googleapis.com/v1/images:annotate`, `direct-inline-jpeg`, `DOCUMENT_TEXT_DETECTION`, `builtin/latest`, `["vi"]`.                                                                                                                                               |
 | `request_version`, `result_version`, `validator_version`         | `1`, `1`, `1`.                                                                                                                                                                                                                                                                 |
 
-Checker recipe keys in order:
+Claude checker recipe v1 keys in order. The
+[OpenAI checker](frameworks-ocr-openai.md#recipe-and-request) defines its v2
+values and additional fields.
 
 | Keys                                                                                                 | Values                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -87,6 +93,7 @@ the hash of the canonical object with ordered keys `code`, `version`,
 `pdf_sha256`, `recipe_sha256`, `terms_sha256`. The existing checker key stays
 the hash of the canonical object with ordered keys `vision_manifest`, `recipe`,
 `terms`, holding the Vision manifest, checker recipe and checker terms digests.
+The pair changes the checker key. Both pairs reuse the published Vision bundle.
 
 Keep the existing terms digest. Hash the bytes produced by marshaling the
 [`OCRTerms`](../../internal/frameworks/registry/ocr_terms.go) struct as JSON.
@@ -130,9 +137,8 @@ Check `manifest.json` has ordered keys `schema_version` (integer `1`), `code`,
 `terms_id`, `terms_sha256`, `ledger` (prefix reference), `evidence` (file
 reference for `check.json`). `check.json` is the exact successful, reconciled
 [closed checker evidence](frameworks-ocr-ledger.md#durable-evidence-and-recovery)
-from `calls/<attempt ID>.json`. Reuse the existing evidence version and
-validator in
-[`ledger_evidence.go`](../../internal/frameworks/ocr/ledger_evidence.go).
+from `calls/<attempt ID>.json`. Choose the closed evidence reader by recipe.
+Both providers use the same result validator.
 
 A prefix reference has ordered keys `ledger_id` (32 lowercase hex), `sequence`
 (nonnegative integer), `sha256` (ledger record digest at that sequence). Read
@@ -157,21 +163,22 @@ invalidated by supersession. Only a damaged paid attempt qualifies for
   hash must match that attempt's terminal `page` record and its anchor.
 - Check proof requires exactly one unsuperseded verified checker success for the
   key, with matching input and evidence digests. Verify the paid `checker`
-  send's parent and the existing preflight binding. Recompute `input_sha256`
-  with the step-2 framing. Write the page count as an unsigned 64-bit big-endian
-  integer. In physical order write each JPEG length (same integer format), JPEG
-  bytes, text UTF-8 byte length (same format), then text bytes. Hash the
-  concatenation. Revalidate the closed result against those pages.
-- Verify the ledger's [body approval](frameworks-ocr-ledger.md#sends) for every
-  paid intent under the bundle key that is not closed by a durable `not_sent`.
-  Include unsuccessful and superseded attempts. A debit with no intent supplies
-  no result. Match the decision to the send ID and terms digest. Match the
-  intent's operation, edition, PDF, terms ID and digest to the attempt, manifest
-  and approved registry record. A result without its gate record, or a missing,
-  unapproved, altered or out-of-window terms binding, invalidates the bundle.
-  The window runs from `approved_on` at 00:00 UTC inclusive to the day after
-  `review_until` at 00:00 UTC exclusive. Later expiry leaves an in-window
-  decision valid.
+  send's parent, provider, preflight and pinned usage rates. Recompute
+  `input_sha256` with the step-2 framing. Write the page count as an unsigned
+  64-bit big-endian integer. In physical order write each JPEG length (same
+  integer format), JPEG bytes, text UTF-8 byte length (same format), then text
+  bytes. Hash the concatenation. Revalidate the closed result against those
+  pages.
+- Require [body approval](frameworks-ocr-ledger.md#sends) for all paid intents
+  except those proven unsent. Include superseded attempts. Verify any
+  [switch binding](frameworks-ocr-ledger.md#billing-refusals) in the chain. A
+  debit with no intent supplies no result. Match the decision to the send ID and
+  terms digest. Match the intent's operation, edition, PDF, terms ID and digest
+  to the attempt, manifest and approved registry record. A result without its
+  gate record, or a missing, unapproved, altered or out-of-window terms binding,
+  invalidates the bundle. The window runs from `approved_on` at 00:00 UTC
+  inclusive to the day after `review_until` at 00:00 UTC exclusive. Later expiry
+  leaves an in-window decision valid.
 
 ## Capture and replay
 
@@ -188,12 +195,13 @@ when the release has none. The row has ordered keys `schema_version` (integer
 `1`), `code`, `version`, `pdf_sha256`, `vision`, `checker`. Each of the last two
 is an object with ordered keys `status`, `manifest_sha256`. Status is
 `verified`, `missing` or `invalid`; the digest is null for `missing` or
-`invalid`. Record each independently. In particular, keep verified Vision when
-the check is missing or invalid. Look up the checker using the digest of an
-identity-validated Vision manifest. If the Vision manifest cannot be identified,
-set the checker status to `missing`. If the checker exists but the Vision page
-and image bytes needed to verify it do not match their references, set the
-checker status to `invalid`.
+`invalid`. Record each independently. Use the identity-validated Vision manifest
+digest to find checker candidates in registry order. Select the first verified
+check regardless of verdict. Keep Vision when no check verifies. If any
+candidate is invalid and none verifies, record `invalid`. Otherwise record
+`missing`, including when the Vision manifest is unidentified. A check with
+mismatched Vision input members is invalid. Operational errors fail capture.
+Preparation and the local gate share this selector.
 
 Copy verified bundles to `ocr/vision/<manifest SHA-256>/` and
 `ocr/check/<manifest SHA-256>/` in the snapshot, preserving their file names.
@@ -207,14 +215,16 @@ When any bundle is verified, freeze the exact ledger JSON Lines prefix under
 Verify and seal the
 [private overrun approval files](frameworks-ocr-ledger.md#private-overrun-approval)
 referenced by any record in the frozen prefix, so the sealed chain validates
-whole, at the same relative `ocr/overrun-approvals/` paths. Replay uses those
-sealed files. Bind every frozen file in the snapshot manifest, including the
-registry, PDF, selection and [waivers](frameworks-ocr-waivers.md). Replay checks
-the hashes and file references and resolves every verified selection to its
-manifest and proof. For every verified checker, verify the bound Vision
-manifest, page rows and JPEG bytes from the verified Vision bundle or
-`ocr/check-input/`. Recompute `input_sha256` and revalidate the closed result
-against those inputs. Replay uses sealed images and ignores current expiry.
+whole, at the same relative `ocr/overrun-approvals/` paths. Seal the
+[OpenAI activation records](frameworks-ocr-openai.md#activation-record-and-replay)
+in the same prefix. Replay uses those files to recompute admission and reserve.
+Bind every frozen file in the snapshot manifest, including the registry, PDF,
+selection and [waivers](frameworks-ocr-waivers.md). Replay checks the hashes and
+file references and resolves every verified selection to its manifest and proof.
+For every verified checker, verify the bound Vision manifest, page rows and JPEG
+bytes from the verified Vision bundle or `ocr/check-input/`. Recompute
+`input_sha256` and revalidate the closed result against those inputs. Use the
+sealed selection and registry. Ignore current terms expiry and live order.
 
 ### Recipe rollout
 
@@ -227,8 +237,9 @@ own closed shapes; nothing else changes. Snapshot 3 adds
 that capability, with `layout` and `bbox` false), and `pdf_runtime_sha256` is
 present exactly when a binding needs the PDF runtime. To adopt OCR in a local
 run on snapshot 2, explicitly rebuild from `snapshot` or start a new release ID.
-Replay of a sealed run uses its recorded recipes. Use the same rebuild rule to
-pick up new evidence or waivers.
+Deploy readers for both checker recipes and both registry versions before
+registering the new pair. Use the same rebuild rule to pick up new evidence,
+checker order or waivers.
 
 ### Capture failures
 
@@ -250,14 +261,14 @@ selection that fails its frozen proof, are integrity errors.
 
 `parse` checks the frozen statuses and proof before opening a parser. The local
 diagnostics, edges and title commands use the same readiness gate and selector
-on verified local inputs. Two verified bundles are required. A complete
-`rejected` check, or a structural finding without an exact applicable
-[waiver](frameworks-ocr-waivers.md), also blocks the gate. On admission pass one
-unchanged Vision text string per physical page in order, including empty
-strings. An OCR-only edition requires no PDF extraction runtime at replay. A
-flagged check, including a valid waiver, yields one version-level `ocr_flagged`
-text gap with null citation and count 1. Use `text_source=ocr` on the selected
-source row. Only a complete parse with a `clean` check sets
+on verified local inputs. Require verified Vision and one verified check from
+the selector. A complete `rejected` check, or a structural finding without an
+exact applicable [waiver](frameworks-ocr-waivers.md), also blocks the gate. On
+admission pass one unchanged Vision text string per physical page in order,
+including empty strings. An OCR-only edition requires no PDF extraction runtime
+at replay. A flagged check, including a valid waiver, yields one version-level
+`ocr_flagged` text gap with null citation and count 1. Use `text_source=ocr` on
+the selected source row. Only a complete parse with a `clean` check sets
 `text_complete=true`.
 
 For a blocked version, emit exactly one parse gap with keys `kind`, `code`,
