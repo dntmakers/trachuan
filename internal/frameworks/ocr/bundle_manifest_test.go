@@ -6,13 +6,13 @@ import (
 )
 
 func TestVisionManifest_Canonical(t *testing.T) {
-	h := strings.Repeat("a", 64)
-	ref := fileReference{SHA256: h, Size: 1}
-	prefix := ledgerPrefix{LedgerID: strings.Repeat("b", 32), Sequence: 0, SHA256: h}
-	v := visionManifest{SchemaVersion: 1, Code: "example", Version: "1", PDFSHA256: h, Recipe: ref, TermsID: "terms", TermsSHA256: h, Ledger: prefix, Pages: ref, Images: []fileReference{ref}}
-	want := `{"schema_version":1,"code":"example","version":"1","pdf_sha256":"` + h + `","recipe":{"sha256":"` + h + `","size":1},"terms_id":"terms","terms_sha256":"` + h + `","ledger":{"ledger_id":"` + strings.Repeat("b", 32) + `","sequence":0,"sha256":"` + h + `"},"pages":{"sha256":"` + h + `","size":1},"images":[{"sha256":"` + h + `","size":1}]}`
+	h := func(c string) string { return strings.Repeat(c, 64) }
+	ref := func(c string, size int64) fileReference { return fileReference{SHA256: h(c), Size: size} }
+	prefix := ledgerPrefix{LedgerID: strings.Repeat("1", 32), Sequence: 2, SHA256: h("d")}
+	v := visionManifest{SchemaVersion: 1, Code: "example", Version: "1", PDFSHA256: h("a"), Recipe: ref("b", 1), TermsID: "terms", TermsSHA256: h("c"), Ledger: prefix, Pages: ref("e", 2), Images: []fileReference{ref("f", 3), ref("0", 4)}}
+	want := `{"schema_version":1,"code":"example","version":"1","pdf_sha256":"` + h("a") + `","recipe":{"sha256":"` + h("b") + `","size":1},"terms_id":"terms","terms_sha256":"` + h("c") + `","ledger":{"ledger_id":"` + strings.Repeat("1", 32) + `","sequence":2,"sha256":"` + h("d") + `"},"pages":{"sha256":"` + h("e") + `","size":2},"images":[{"sha256":"` + h("f") + `","size":3},{"sha256":"` + h("0") + `","size":4}]}`
 	data, digest, err := encodeVisionManifest(v)
-	if err != nil || string(data) != want || digest != "bea8fe803459d77b5ace7042378994b69a31ab62dd8bfbe45de939506a220657" {
+	if err != nil || string(data) != want || digest != "70b5b49fac5fa68e4fddf52e38715300b4add6ca187d9de15c113d54c55d2252" {
 		t.Fatalf("manifest = %q, %q, %v", data, digest, err)
 	}
 	decoded, err := decodeVisionManifest(data)
@@ -27,13 +27,13 @@ func TestVisionManifest_Canonical(t *testing.T) {
 }
 
 func TestCheckManifest_Canonical(t *testing.T) {
-	h := strings.Repeat("a", 64)
-	ref := fileReference{SHA256: h, Size: 1}
-	prefix := ledgerPrefix{LedgerID: strings.Repeat("b", 32), Sequence: 0, SHA256: h}
-	v := checkManifest{SchemaVersion: 1, Code: "example", Version: "1", PDFSHA256: h, VisionManifestSHA256: h, Recipe: ref, TermsID: "terms", TermsSHA256: h, Ledger: prefix, Evidence: ref}
-	want := `{"schema_version":1,"code":"example","version":"1","pdf_sha256":"` + h + `","vision_manifest_sha256":"` + h + `","recipe":{"sha256":"` + h + `","size":1},"terms_id":"terms","terms_sha256":"` + h + `","ledger":{"ledger_id":"` + strings.Repeat("b", 32) + `","sequence":0,"sha256":"` + h + `"},"evidence":{"sha256":"` + h + `","size":1}}`
+	h := func(c string) string { return strings.Repeat(c, 64) }
+	ref := func(c string, size int64) fileReference { return fileReference{SHA256: h(c), Size: size} }
+	prefix := ledgerPrefix{LedgerID: strings.Repeat("1", 32), Sequence: 2, SHA256: h("e")}
+	v := checkManifest{SchemaVersion: 1, Code: "example", Version: "1", PDFSHA256: h("a"), VisionManifestSHA256: h("b"), Recipe: ref("c", 1), TermsID: "terms", TermsSHA256: h("d"), Ledger: prefix, Evidence: ref("f", 2)}
+	want := `{"schema_version":1,"code":"example","version":"1","pdf_sha256":"` + h("a") + `","vision_manifest_sha256":"` + h("b") + `","recipe":{"sha256":"` + h("c") + `","size":1},"terms_id":"terms","terms_sha256":"` + h("d") + `","ledger":{"ledger_id":"` + strings.Repeat("1", 32) + `","sequence":2,"sha256":"` + h("e") + `"},"evidence":{"sha256":"` + h("f") + `","size":2}}`
 	data, digest, err := encodeCheckManifest(v)
-	if err != nil || string(data) != want || digest != "1b2d956e077d9f01a54694a62d86294e638a6b6ffe923ef8ab275c0e57b5f1c7" {
+	if err != nil || string(data) != want || digest != "3f5354fc8a7b713a7ad3cab37f33f56e37d2e99649b1cd75afccdfb78dd0b4da" {
 		t.Fatalf("manifest = %q, %q, %v", data, digest, err)
 	}
 	decoded, err := decodeCheckManifest(data)

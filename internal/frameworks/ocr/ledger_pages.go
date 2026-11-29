@@ -99,6 +99,8 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 	return l.reconcilePublishedEvidence(clock())
 }
 
+func hasPageReading(text string) bool { return strings.TrimSpace(text) != "" }
+
 func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images [][]byte, clock func() time.Time, provider func(context.Context, []byte) (string, error), retryFailed ...bool) ([]string, error) {
 	if len(retryFailed) > 1 {
 		return nil, errors.New("invalid Vision retry option")
@@ -199,7 +201,7 @@ func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests 
 		readings = append(readings, text)
 	}
 	for _, text := range readings {
-		if strings.TrimSpace(text) != "" {
+		if hasPageReading(text) {
 			return readings, nil
 		}
 	}
