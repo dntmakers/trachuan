@@ -37,7 +37,7 @@ func checkRetryPolicy(l *ledger, cap registry.OCRCap, key checkerKey, retryFaile
 
 func attemptRetryKey(kind string, cap registry.OCRCap, identity pageIdentity) string {
 	prefix := cap.Code + "\x00" + cap.Version + "\x00" + cap.SourceSHA256 + "\x00"
-	if kind == "claude" {
+	if kind == "claude" || kind == "openai" {
 		return prefix + identity.CheckKey
 	}
 	return "vision\x00" + prefix + identity.Bundle + "\x00" + strconv.Itoa(identity.Page) + "\x00" + identity.Image

@@ -19,16 +19,19 @@ type deliveryState struct {
 
 type ledgerScopeKey struct{}
 type ledgerScope struct {
-	ledger      *ledger
-	cap         registry.OCRCap
-	parent      string
-	checkKey    string
-	inputDigest string
-	delivery    *deliveryState
-	pageImage   string
-	beginPaid   func(time.Time) (string, error)
-	sendID      string
-	preflightID string
+	ledger          *ledger
+	cap             registry.OCRCap
+	parent          string
+	checkKey        string
+	inputDigest     string
+	delivery        *deliveryState
+	pageImage       string
+	beginPaid       func(time.Time) (string, error)
+	sendID          string
+	preflightID     string
+	openaiIdentity  identitySnapshot
+	openaiKeyDigest [32]byte
+	openaiPreflight bool
 }
 
 func withLedgerScope(ctx context.Context, l *ledger, cap registry.OCRCap, parent string, checkKeys ...string) context.Context {
@@ -53,7 +56,7 @@ func markDelivery(ctx context.Context, operation string) {
 	switch operation {
 	case "vision":
 		scope.delivery.vision.Store(true)
-	case "checker":
+	case "checker", "openai_checker":
 		scope.delivery.checker.Store(true)
 	}
 }
@@ -107,7 +110,7 @@ func recordSend(ctx context.Context, operation, termsID, termsDigest string, at 
 		if !exists {
 			return errors.New("missing OCR send parent")
 		}
-		if parent.record.Kind == "claude" {
+		if parent.record.Kind == "claude" || parent.record.Kind == "openai" {
 			if key != "" && key != parent.record.CheckKey {
 				return errors.New("checker audit key mismatch")
 			}
@@ -236,9 +239,13 @@ func (c *Client) auditSend(ctx context.Context, operation string) error {
 		return nil
 	}
 	termsID := claudeTermsID
-	if operation == "openai_preflight" {
+	if operation == "openai_preflight" || operation == "openai_checker" {
 		termsID = openAITermsID
-		operation = "preflight"
+		if operation == "openai_preflight" {
+			operation = "preflight"
+		} else {
+			operation = "checker"
+		}
 	}
 	if operation == "vision" {
 		termsID = googleTermsID

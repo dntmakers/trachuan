@@ -25,15 +25,18 @@ type ledgerAttempt struct {
 }
 
 type pageIdentity struct {
-	Bundle       string
-	Page         int
-	Image        string
-	CheckKey     string
-	InputDigest  string
-	PreflightID  string
-	MaxVision    int
-	Reserved     int64
-	RetryAllowed bool
+	Bundle          string
+	Page            int
+	Image           string
+	CheckKey        string
+	InputDigest     string
+	PreflightID     string
+	MaxVision       int
+	Reserved        int64
+	RetryAllowed    bool
+	OpenAIDebit     ledgerRecord
+	OpenAIKey       checkerKey
+	OpenAIVisionKey string
 }
 
 func hashLine(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
@@ -51,7 +54,7 @@ func utcTime(value string) (time.Time, error) {
 
 func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 	attempts := map[string]ledgerAttempt{}
-	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, consumed: map[string]bool{}}
+	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, preflightAt: map[string]time.Time{}, consumed: map[string]bool{}}
 	sendIDs, paidSends, oauthRuns := sends.sendIDs, sends.paidSends, sends.oauthRuns
 	for i, record := range records {
 		if i == 0 {
@@ -61,7 +64,7 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			return nil, errors.New("invalid OCR run ID")
 		}
 		switch record.Kind {
-		case "vision", "claude":
+		case "vision", "claude", "openai":
 			if !validHex(record.ID, 32) || !validHex(record.PDF, 64) || !validHex(record.TermsDigest, 64) || record.Code == "" || record.Version == "" || record.TermsID == "" || record.LedgerID != "" || record.Protocol != "" || record.Cost != 0 || record.Input != 0 || record.Output != 0 || record.Account != "" || record.Operation != "" || record.Parent != "" {
 				return nil, errors.New("invalid OCR attempt")
 			}
@@ -77,11 +80,18 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			if record.Kind == "vision" && (!validHex(record.Bundle, 64) || record.Page <= 0 || !validHex(record.Image, 64) || record.CheckKey != "" || record.InputDigest != "") {
 				return nil, errors.New("invalid Vision page identity")
 			}
-			if record.Kind == "claude" && (record.Bundle != "" || record.Page != 0 || record.Image != "" || !validHex(record.CheckKey, 64) || !validHex(record.InputDigest, 64)) {
+			if (record.Kind == "claude" || record.Kind == "openai") && (record.Bundle != "" || record.Page != 0 || record.Image != "" || !validHex(record.CheckKey, 64) || !validHex(record.InputDigest, 64)) {
 				return nil, errors.New("invalid checker attempt")
 			}
 			if (record.Kind == "vision" && (record.Reserved != 0 || record.Units != 1)) || (record.Kind == "claude" && (record.Reserved != claudeReservation || record.Units != 0)) {
 				return nil, errors.New("invalid OCR reservation")
+			}
+			if record.Kind == "openai" {
+				if err := validateOpenAIReplayDebit(record); err != nil {
+					return nil, err
+				}
+			} else if record.RecipeSHA256 != "" || record.ActivationSHA256 != "" || record.ImageCount != 0 || record.VisionTextBytes != 0 || record.AdmittedInputTokens != 0 || record.CreateBodySHA256 != "" {
+				return nil, errors.New("unexpected OpenAI debit binding")
 			}
 			for _, prior := range attempts {
 				if record.Kind == "vision" && prior.record.Kind == "vision" && prior.record.Bundle == record.Bundle && prior.record.Page == record.Page {
@@ -89,14 +99,14 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 						return nil, errors.New("duplicate or mismatched Vision page attempt")
 					}
 				}
-				if record.Kind == "claude" && prior.record.Kind == "claude" && prior.record.Code == record.Code && prior.record.Version == record.Version && prior.record.PDF == record.PDF && prior.record.CheckKey == record.CheckKey && (!prior.superseded && (prior.state == stateInFlight || prior.state == stateUncertain || prior.state == stateSucceeded)) {
+				if (record.Kind == "claude" || record.Kind == "openai") && prior.record.Kind == record.Kind && prior.record.Code == record.Code && prior.record.Version == record.Version && prior.record.PDF == record.PDF && prior.record.CheckKey == record.CheckKey && (!prior.superseded && (prior.state == stateInFlight || prior.state == stateUncertain || prior.state == stateSucceeded)) {
 					return nil, errors.New("duplicate checker attempt")
 				}
 			}
 			if record.Kind == "vision" && !oauthRuns[record.RunID] {
 				return nil, errors.New("missing OAuth preparation")
 			}
-			if record.Kind == "claude" {
+			if record.Kind == "claude" || record.Kind == "openai" {
 				if err := sends.consumePreflight(record); err != nil {
 					return nil, err
 				}

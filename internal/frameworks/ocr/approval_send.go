@@ -29,7 +29,7 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
 	}
-	b.once.Do(func() { b.gateErr = b.client.approveSend(b.ctx, b.expected, true) })
+	b.once.Do(func() { b.gateErr = b.client.approveSend(b.ctx, b.expected, true, b.operation) })
 	if b.gateErr != nil {
 		return 0, b.gateErr
 	}
@@ -39,7 +39,12 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	}
 	return n, err
 }
-func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, body bool) error {
+func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, body bool, operation string) error {
+	if operation == "openai_preflight" || operation == "openai_checker" {
+		if err := c.validOpenAITerms(); err != nil {
+			return err
+		}
+	}
 	actual, err := c.checkLocal()
 	if err != nil {
 		return err
@@ -60,6 +65,11 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 	}
 	if checkErr := c.validTerms(); checkErr != nil {
 		return checkErr
+	}
+	if operation == "openai_preflight" || operation == "openai_checker" {
+		if termsErr := c.validOpenAITerms(); termsErr != nil {
+			return termsErr
+		}
 	}
 	latest, err := c.checkLocal()
 	if err != nil {
@@ -90,7 +100,7 @@ func (c *Client) send(req *http.Request, expected identitySnapshot, operation st
 		return nil, err
 	}
 	if bodyless {
-		if err := c.approveSend(req.Context(), expected, false); err != nil {
+		if err := c.approveSend(req.Context(), expected, false, operation); err != nil {
 			return nil, err
 		}
 		return c.http.Do(req)

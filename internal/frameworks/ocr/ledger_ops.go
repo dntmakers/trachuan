@@ -78,7 +78,7 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if accountErr != nil || account.Username == "" || len(account.Username) > 256 {
 		return "", errors.New("cannot bound OCR operator identity")
 	}
-	if kind != "vision" && kind != "claude" {
+	if kind != "vision" && kind != "claude" && kind != "openai" {
 		return "", errors.New("invalid OCR attempt kind")
 	}
 	if kind == "vision" && (len(pageKeys) != 1 || !validHex(pageKeys[0].Bundle, 64) || pageKeys[0].Page <= 0 || !validHex(pageKeys[0].Image, 64) || pageKeys[0].CheckKey != "" || pageKeys[0].InputDigest != "") {
@@ -86,6 +86,29 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	}
 	if kind == "claude" && (len(pageKeys) != 1 || !validHex(pageKeys[0].CheckKey, 64) || !validHex(pageKeys[0].InputDigest, 64) || pageKeys[0].Bundle != "" || pageKeys[0].Page != 0 || pageKeys[0].Image != "") {
 		return "", errors.New("invalid checker identity")
+	}
+	if kind == "openai" {
+		if len(pageKeys) != 1 || termsID != openAITermsID || pageKeys[0].OpenAIKey.Terms != termsDigest || pageKeys[0].CheckKey != pageKeys[0].OpenAIDebit.CheckKey || pageKeys[0].InputDigest != pageKeys[0].OpenAIDebit.InputDigest {
+			return "", errors.New("invalid OpenAI checker identity")
+		}
+		if l.registry == nil {
+			return "", errors.New("missing OCR registry")
+		}
+		if err := verifyVisionBundle(l, pageKeys[0].OpenAIVisionKey, l.registry.OCRProviderTerms); err != nil {
+			return "", err
+		}
+		vision, visionErr := readBundle(l.work, "vision", pageKeys[0].OpenAIVisionKey)
+		if visionErr != nil || hashLine(vision.Manifest) != pageKeys[0].OpenAIKey.VisionManifest || vision.Vision.Code != cap.Code || vision.Vision.Version != cap.Version || vision.Vision.PDFSHA256 != cap.SourceSHA256 {
+			return "", errors.New("invalid OpenAI Vision bundle")
+		}
+		pages, pageErr := loadCheckPages(l.work, pageKeys[0].OpenAIVisionKey, vision)
+		if pageErr != nil {
+			return "", pageErr
+		}
+		if err := validateOpenAIDebit(l.work, pages, pageKeys[0].OpenAIKey, pageKeys[0].OpenAIDebit); err != nil {
+			return "", err
+		}
+		pageKeys[0].Reserved = pageKeys[0].OpenAIDebit.Reserved
 	}
 	attempts, err := l.attempts()
 	if err != nil {
@@ -135,6 +158,13 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		record.InputDigest = pageKeys[0].InputDigest
 		record.PreflightID = pageKeys[0].PreflightID
 		record.Reserved = claudeReservation
+	}
+	if kind == "openai" {
+		bound := pageKeys[0].OpenAIDebit
+		record.CheckKey, record.InputDigest, record.PreflightID = bound.CheckKey, bound.InputDigest, pageKeys[0].PreflightID
+		record.RecipeSHA256, record.ActivationSHA256 = bound.RecipeSHA256, bound.ActivationSHA256
+		record.ImageCount, record.VisionTextBytes, record.AdmittedInputTokens = bound.ImageCount, bound.VisionTextBytes, bound.AdmittedInputTokens
+		record.CreateBodySHA256, record.Reserved = bound.CreateBodySHA256, bound.Reserved
 	}
 	batch := make([]ledgerRecord, 0, len(decision.damaged)+1)
 	for _, damagedID := range decision.damaged {

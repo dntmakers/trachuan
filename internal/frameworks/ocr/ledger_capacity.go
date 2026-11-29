@@ -41,7 +41,7 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 		if err := validateRecordBounds(record); err != nil {
 			return 0, err
 		}
-		if record.Kind == "vision" || record.Kind == "claude" {
+		if record.Kind == "vision" || record.Kind == "claude" || record.Kind == "openai" {
 			remaining[record.ID] = attemptLedgerReserve
 			continue
 		}

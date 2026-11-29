@@ -139,7 +139,7 @@ func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 	latest := map[string]string{}
 	for _, record := range records {
 		switch record.Kind {
-		case "vision", "claude":
+		case "vision", "claude", "openai":
 			key := record.Code + "\x00" + record.Version + "\x00" + record.PDF
 			id := latest[key]
 			if id == "" && record.OverrunApproval != "" {

@@ -22,6 +22,7 @@ type sendReplay struct {
 	oauthRuns   map[string]bool
 	preflights  map[string]ledgerRecord
 	preflightOK map[string]bool
+	preflightAt map[string]time.Time
 	consumed    map[string]bool
 }
 
@@ -80,7 +81,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 			if parent.record.Kind == "vision" && (record.Operation == "preflight" || record.Operation == "count" || record.Operation == "checker") {
 				return errors.New("invalid Vision send operation")
 			}
-			if parent.record.Kind == "claude" && (record.CheckKey != parent.record.CheckKey || record.InputDigest != parent.record.InputDigest || record.PreflightID != parent.record.PreflightID) {
+			if (parent.record.Kind == "claude" || parent.record.Kind == "openai") && (record.CheckKey != parent.record.CheckKey || record.InputDigest != parent.record.InputDigest || record.PreflightID != parent.record.PreflightID) {
 				return errors.New("checker audit key mismatch")
 			}
 			if record.Operation == "oauth" && parent.record.Kind != "vision" {
@@ -95,6 +96,9 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 				kind := "vision"
 				if record.Operation == "checker" {
 					kind = "claude"
+				}
+				if record.Operation == "checker" && parent.record.Kind == "openai" {
+					kind = "openai"
 				}
 				if parent.record.Kind != kind || parent.record.TermsID != record.TermsID || parent.record.TermsDigest != record.TermsDigest || paidSends[record.Parent] {
 					return errors.New("invalid OCR paid send")
@@ -148,6 +152,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 			return errors.New("invalid preflight success")
 		}
 		s.preflightOK[record.Parent] = true
+		s.preflightAt[record.Parent] = at
 
 	}
 	return nil
@@ -157,6 +162,17 @@ func (s *sendReplay) consumePreflight(record ledgerRecord) error {
 	preflight, ok := s.preflights[record.PreflightID]
 	if !ok || !s.preflightOK[record.PreflightID] || s.consumed[record.PreflightID] || preflight.RunID != record.RunID || preflight.Code != record.Code || preflight.Version != record.Version || preflight.PDF != record.PDF || preflight.TermsID != record.TermsID || preflight.TermsDigest != record.TermsDigest || preflight.CheckKey != record.CheckKey || preflight.InputDigest != record.InputDigest {
 		return errors.New("missing checker preparation")
+	}
+	if record.Kind == "openai" && !bodylessPreflight(preflight) {
+		return errors.New("invalid OpenAI preflight")
+	}
+	at, err := utcTime(record.At)
+	if err != nil {
+		return err
+	}
+	started, err := utcTime(preflight.At)
+	if err != nil || at.Before(started) || at.Before(s.preflightAt[record.PreflightID]) {
+		return errors.New("checker preparation is later than debit")
 	}
 	s.consumed[record.PreflightID] = true
 	return nil

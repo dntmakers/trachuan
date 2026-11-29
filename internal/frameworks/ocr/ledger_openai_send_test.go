@@ -1,0 +1,258 @@
+package ocr
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func openAIDebitFixture(t *testing.T) (string, []Page, checkerKey, ledgerRecord) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(root, "ocr"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := activationFixture(t)
+	a.PageCount = 1
+	activation, err := writeOpenAIActivation(root, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []Page{{Image: []byte("image"), Text: "text"}}
+	key := checkerKey{VisionManifest: strings.Repeat("e", 64), Recipe: a.RecipeSHA256, Terms: strings.Repeat("b", 64)}
+	record, err := makeOpenAIDebit(root, pages, key, activation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root, pages, key, record
+}
+
+func TestOpenAIDebit_Bindings(t *testing.T) {
+	root, pages, key, valid := openAIDebitFixture(t)
+	changes := map[string]func(*ledgerRecord){
+		"recipe":      func(r *ledgerRecord) { r.RecipeSHA256 = strings.Repeat("1", 64) },
+		"activation":  func(r *ledgerRecord) { r.ActivationSHA256 = strings.Repeat("1", 64) },
+		"images":      func(r *ledgerRecord) { r.ImageCount++ },
+		"text":        func(r *ledgerRecord) { r.VisionTextBytes++ },
+		"tokens":      func(r *ledgerRecord) { r.AdmittedInputTokens++ },
+		"body":        func(r *ledgerRecord) { r.CreateBodySHA256 = strings.Repeat("1", 64) },
+		"reservation": func(r *ledgerRecord) { r.Reserved++ },
+		"checker key": func(r *ledgerRecord) { r.CheckKey = strings.Repeat("1", 64) },
+		"page pairs":  func(r *ledgerRecord) { r.InputDigest = strings.Repeat("1", 64) },
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			record := valid
+			change(&record)
+			if err := validateOpenAIDebit(root, pages, key, record); err == nil {
+				t.Fatal("accepted mismatched debit")
+			}
+		})
+	}
+	if err := validateOpenAIDebit(root, pages, key, valid); err != nil {
+		t.Fatal(err)
+	}
+	tooLarge := activationFixture(t)
+	tooLarge.PageCount = int64(len(pages))
+	tooLarge.FramingInputTokens = int64(currentOpenAIRecipe().MaxInputTokens)
+	largeDigest, err := writeOpenAIActivation(root, tooLarge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := makeOpenAIDebit(root, pages, key, largeDigest); err == nil {
+		t.Fatal("accepted input bound above recipe limit")
+	}
+	if err := os.Remove(filepath.Join(root, "ocr", "activation", valid.ActivationSHA256+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateOpenAIDebit(root, pages, key, valid); err == nil {
+		t.Fatal("accepted missing activation")
+	}
+}
+
+func TestLedgerReplay_OpenAIDebitConsumesPreflight(t *testing.T) {
+	_, _, _, debit := openAIDebitFixture(t)
+	run := strings.Repeat("f", 32)
+	at := "2026-12-01T00:00:00Z"
+	pdf := strings.Repeat("a", 64)
+	preflight := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: pdf, TermsID: openAITermsID, TermsDigest: strings.Repeat("b", 64), CheckKey: debit.CheckKey, InputDigest: debit.InputDigest, At: at}
+	ok := ledgerRecord{Kind: "preflight_ok", RunID: run, Parent: preflight.ID, At: at}
+	debit.Kind = "openai"
+	debit.RunID = run
+	debit.ID = strings.Repeat("2", 32)
+	debit.Code = preflight.Code
+	debit.Version = preflight.Version
+	debit.PDF = pdf
+	debit.TermsID = openAITermsID
+	debit.TermsDigest = preflight.TermsDigest
+	debit.PreflightID = preflight.ID
+	debit.At = at
+	late := ok
+	late.At = "2026-12-01T00:00:01Z"
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, late, debit}); err == nil {
+		t.Fatal("accepted debit before preflight success")
+	}
+	records := []ledgerRecord{{Kind: "init"}, preflight, ok, debit}
+	if _, err := replayLedger(records); err != nil {
+		t.Fatalf("valid OpenAI debit rejected: %v", err)
+	}
+	second := debit
+	second.ID = strings.Repeat("3", 32)
+	unsent := ledgerRecord{Kind: "not_sent", RunID: run, ID: debit.ID, At: at}
+	if _, err := replayLedger(append(records, unsent)); err != nil {
+		t.Fatalf("valid unsent debit rejected: %v", err)
+	}
+	if _, err := replayLedger(append(records, unsent, second)); err == nil {
+		t.Fatal("accepted reused preflight")
+	}
+}
+
+func TestOpenAIDebit_Admission(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
+	if err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
+		t.Fatalf("prepare: %v", err)
+	}
+	visionKey := filepath.Base(onlyVisionBundle(t, work))
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	l.registry = reg
+	vision, err := readBundle(work, "vision", visionKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := loadCheckPages(work, visionKey, vision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := activationFixture(t)
+	a.PageCount = int64(len(pages))
+	activation, err := writeOpenAIActivation(work, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	termsBytes, err := json.Marshal(reg.OCRProviderTerms[openAITermsID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := checkerKey{VisionManifest: hashLine(vision.Manifest), Recipe: a.RecipeSHA256, Terms: hashLine(termsBytes)}
+	debit, err := makeOpenAIDebit(work, pages, key, activation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	posts := 0
+	client.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "Bearer synthetic" || r.Header.Get("OpenAI-Organization") != "org" || r.Header.Get("OpenAI-Project") != "project" {
+			t.Error("incorrect OpenAI identity headers")
+		}
+		if r.Method == http.MethodGet {
+			return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": []string{"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
+		}
+		posts++
+		if r.Method != http.MethodPost || r.URL.String() != "https://api.openai.com/v1/responses" {
+			t.Error("incorrect endpoint")
+		}
+		body, readErr := io.ReadAll(r.Body)
+		if readErr != nil || hashLine(body) != debit.CreateBodySHA256 {
+			t.Errorf("incorrect body: %v", readErr)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+	})}
+	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
+	if err = client.openaiPreflight(ctx, "synthetic"); err != nil {
+		t.Fatal(err)
+	}
+	identity := pageIdentity{CheckKey: debit.CheckKey, InputDigest: debit.InputDigest, PreflightID: ctx.Value(ledgerScopeKey{}).(*ledgerScope).preflightID, OpenAIKey: key, OpenAIVisionKey: visionKey, OpenAIDebit: debit}
+	mutations := map[string]func(*ledgerRecord){
+		"recipe":      func(r *ledgerRecord) { r.RecipeSHA256 = strings.Repeat("1", 64) },
+		"activation":  func(r *ledgerRecord) { r.ActivationSHA256 = strings.Repeat("1", 64) },
+		"images":      func(r *ledgerRecord) { r.ImageCount++ },
+		"text":        func(r *ledgerRecord) { r.VisionTextBytes++ },
+		"tokens":      func(r *ledgerRecord) { r.AdmittedInputTokens++ },
+		"body":        func(r *ledgerRecord) { r.CreateBodySHA256 = strings.Repeat("1", 64) },
+		"reservation": func(r *ledgerRecord) { r.Reserved++ },
+		"checker key": func(r *ledgerRecord) { r.CheckKey = strings.Repeat("1", 64) },
+		"page pairs":  func(r *ledgerRecord) { r.InputDigest = strings.Repeat("1", 64) },
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			changed := identity
+			mutate(&changed.OpenAIDebit)
+			if _, beginErr := l.begin("openai", cap, openAITermsID, key.Terms, *now, 4640000, changed); beginErr == nil {
+				t.Fatal("accepted mismatched debit")
+			}
+		})
+	}
+	if _, err = l.begin("openai", cap, openAITermsID, key.Terms, *now, debit.Reserved-1, identity); err == nil {
+		t.Fatal("accepted lowered cap")
+	}
+	id, err := l.begin("openai", cap, openAITermsID, key.Terms, *now, 4640000, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempts, err := l.attempts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attempts[id].cost != debit.Reserved || attempts[id].state != stateInFlight {
+		t.Fatal("reservation not recorded")
+	}
+	ctx.Value(ledgerScopeKey{}).(*ledgerScope).parent = id
+	changed := clonePages(pages)
+	changed[0].Text += "changed"
+	if err = client.openaiSend(ctx, "synthetic", changed); err == nil || posts != 0 {
+		t.Fatal("sent mismatched body")
+	}
+	if err = client.openaiSend(ctx, "synthetic", pages); err != nil {
+		t.Fatal(err)
+	}
+	if posts != 1 {
+		t.Fatalf("POST count = %d", posts)
+	}
+	attempts, err = l.attempts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attempts[id].state != stateInFlight {
+		t.Fatal("send settled the attempt")
+	}
+	send, approval := l.records[len(l.records)-2], l.records[len(l.records)-1]
+	if send.Kind != "send" || send.Operation != "checker" || send.Parent != id || send.PreflightID != identity.PreflightID || approval.Kind != "body_approved" || approval.Parent != send.ID || send.TermsID != openAITermsID || send.TermsDigest != key.Terms {
+		t.Fatal("missing OpenAI send audit")
+	}
+	changes := map[string]func(*ledgerRecord){
+		"input":        func(r *ledgerRecord) { r.InputDigest = strings.Repeat("1", 64) },
+		"checker key":  func(r *ledgerRecord) { r.CheckKey = strings.Repeat("1", 64) },
+		"preflight":    func(r *ledgerRecord) { r.PreflightID = strings.Repeat("1", 32) },
+		"terms digest": func(r *ledgerRecord) { r.TermsDigest = strings.Repeat("1", 64) },
+		"terms id":     func(r *ledgerRecord) { r.TermsID = claudeTermsID },
+		"parent":       func(r *ledgerRecord) { r.Parent = strings.Repeat("1", 32) },
+	}
+	for name, change := range changes {
+		t.Run("replay "+name, func(t *testing.T) {
+			tampered := append([]ledgerRecord(nil), l.records...)
+			change(&tampered[len(tampered)-2])
+			if _, replayErr := replayLedger(tampered); replayErr == nil {
+				t.Fatal("replay accepted changed send binding")
+			}
+		})
+	}
+}

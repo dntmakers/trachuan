@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"net/http"
@@ -15,6 +16,12 @@ func (e *openaiBillingRefusal) Error() string { return e.Code }
 func (e *openaiBillingRefusal) Unwrap() error { return errOpenAIBillingRefusal }
 
 func (c *Client) openaiPreflight(ctx context.Context, key string) error {
+	if scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope); ok {
+		scope.openaiPreflight = false
+	}
+	if err := c.validOpenAITerms(); err != nil {
+		return err
+	}
 	if key == "" {
 		return errors.New("missing OpenAI key")
 	}
@@ -73,5 +80,13 @@ func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 	if err != nil || id != "gpt-6-astra" {
 		return errors.New("OpenAI model mismatch")
 	}
-	return recordPreflightOK(ctx, c.now(), c.requireAudit)
+	if err := recordPreflightOK(ctx, c.now(), c.requireAudit); err != nil {
+		return err
+	}
+	if scope, ok := ctx.Value(ledgerScopeKey{}).(*ledgerScope); ok {
+		scope.openaiIdentity = snapshot
+		scope.openaiKeyDigest = sha256.Sum256([]byte(key))
+		scope.openaiPreflight = true
+	}
+	return nil
 }
