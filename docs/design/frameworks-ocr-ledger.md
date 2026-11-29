@@ -25,7 +25,9 @@ Refuse alternate work roots, overrides and resets. The ledger is
   holds the genesis record alone, for the same work root, and any checkpoint
   names that record; any other state is refused. Init honours cancellation only
   before it starts writing; once it has written anything it runs to the
-  published pointer, a short bounded sequence.
+  published pointer, a short bounded sequence. A crash inside it can leave a
+  bound lock without a ledger; that state is damaged, never resumed, because it
+  looks the same as a ledger lost after use, and only the operator clears it.
 - Each ledger record carries its sequence number and the SHA-256 of the previous
   record. The checkpoint `ledger-checkpoint.json` (mode `0600`) holds the
   `ledger_id`, the last sequence number and that record's SHA-256; under the
