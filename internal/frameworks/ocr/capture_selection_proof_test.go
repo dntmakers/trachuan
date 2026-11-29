@@ -140,7 +140,72 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if row.Vision.Status != "verified" || row.Checker.Status != "verified" || row.Vision.ManifestSHA256 == nil || row.Checker.ManifestSHA256 == nil {
 		t.Fatalf("pair: %+v", row)
 	}
+	sealed := t.TempDir()
+	source, err := releaseverify.OpenPrivateDirectory(filepath.Join(work, "ocr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = source.Close() }()
+	output, err := os.Open(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = output.Close() }()
+	refs, err := sealCapture([]captureRow{row}, source, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"ocr/selection.jsonl",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/manifest.json",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/recipe.json",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/pages.jsonl",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/images/1.jpg",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/manifest.json",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/recipe.json",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/check.json",
+	} {
+		data, readErr := os.ReadFile(filepath.Join(sealed, name))
+		if readErr != nil || refs[name] != (fileReference{SHA256: hashLine(data), Size: int64(len(data))}) {
+			t.Fatalf("sealed %s: %v", name, readErr)
+		}
+	}
+	encoded, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutKeys := row
+	withoutKeys.visionKey, withoutKeys.checkKey = "", ""
+	plain, err := json.Marshal(withoutKeys)
+	if err != nil || string(encoded) != string(plain) {
+		t.Fatal("bundle keys changed canonical row")
+	}
+	emptyOutput, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = emptyOutput.Close() }()
+	emptyRefs, err := sealCapture(nil, source, emptyOutput)
+	if err != nil || len(emptyRefs) != 1 || emptyRefs["ocr/selection.jsonl"] != (fileReference{SHA256: hashLine(nil), Size: 0}) {
+		t.Fatalf("empty: %v %+v", err, emptyRefs)
+	}
 	checkPath := filepath.Join(work, "ocr", "check", keyDigest, "check.json")
+	corrupt := append([]byte(nil), evidence...)
+	corrupt[0] ^= 1
+	if err = os.WriteFile(checkPath, corrupt, 0600); err != nil {
+		t.Fatal(err)
+	}
+	brokenOutput, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = brokenOutput.Close() }()
+	if _, err = sealCapture([]captureRow{row}, source, brokenOutput); err == nil {
+		t.Fatal("accepted changed source")
+	}
+	if err = os.WriteFile(checkPath, evidence, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.Remove(checkPath); err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +252,21 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	row = capture()
 	if row.Vision.Status != "invalid" || row.Checker.Status != "verified" {
 		t.Fatalf("ineligible: %+v", row)
+	}
+	inputOutput, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = inputOutput.Close() }()
+	inputRefs, err := sealCapture([]captureRow{row}, source, inputOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := inputRefs["ocr/check-input/"+key.VisionManifest+"/images/1.jpg"]; !ok {
+		t.Fatal("missing checker input image")
+	}
+	if _, ok := inputRefs["ocr/vision/"+key.VisionManifest+"/manifest.json"]; ok {
+		t.Fatal("unexpected vision bundle")
 	}
 	visionManifestPath := filepath.Join(work, "ocr", "vision", visionKey, "manifest.json")
 	if err = os.WriteFile(visionManifestPath, []byte("broken"), 0600); err != nil {

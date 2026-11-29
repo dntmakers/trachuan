@@ -28,6 +28,8 @@ type captureRow struct {
 	PDFSHA256     string        `json:"pdf_sha256"`
 	Vision        captureStatus `json:"vision"`
 	Checker       captureStatus `json:"checker"`
+	visionKey     string
+	checkKey      string
 }
 
 type captureEdition struct {
@@ -188,6 +190,7 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	if err != nil {
 		return r, err
 	}
+	r.visionKey = key
 	path, exists, err := captureDirectory(l.work, "vision", key)
 	if err != nil || !exists {
 		return r, err
@@ -238,6 +241,7 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	if err != nil {
 		return r, err
 	}
+	r.checkKey = checkKey
 	_, exists, err = captureDirectory(l.work, "check", checkKey)
 	if err != nil || !exists {
 		return r, err
