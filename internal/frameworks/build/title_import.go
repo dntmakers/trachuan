@@ -17,7 +17,9 @@ import (
 	"danny.vn/trachuan/internal/frameworks/relate"
 )
 
-func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table) (*titleCatalog, string, error) {
+type LocalOCRGate func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error)
+
+func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) (*titleCatalog, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
@@ -42,6 +44,17 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 	}
 	catalog := newTitleCatalog()
 	versions := releaseVersions(reg)
+	var decisions map[OCREditionKey]OCRGateDecision
+	for _, v := range versions {
+		entry, ok := table.Requirements(v.Parser)
+		if ok && entry.OCRPages && gate != nil {
+			decisions, err = gate(ctx, reg)
+			if err != nil {
+				return nil, "", err
+			}
+			break
+		}
+	}
 	var controls []Control
 	if len(versions) == 0 {
 		return nil, "", fmt.Errorf("no release versions")
@@ -64,7 +77,15 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 		if err != nil {
 			return nil, "", hide("read source", err)
 		}
-		result, err := ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
+			decision := decisions[OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !decision.Admitted {
+				return nil, "", fmt.Errorf("parse source: OCR blocked")
+			}
+			pages = decision.Pages
+		}
+		result, err := parseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if err != nil {
 			return nil, "", hide("parse source", err)
 		}
@@ -96,11 +117,15 @@ func ImportTitlesWithExtractor(ctx context.Context, input string, extractor PDFE
 }
 
 func ImportTitlesWithOptions(ctx context.Context, input string, extractor PDFExtractor, table parse.Table) error {
+	return ImportTitlesWithLocalGate(ctx, input, extractor, table, nil)
+}
+
+func ImportTitlesWithLocalGate(ctx context.Context, input string, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return err
 	}
-	catalog, dir, err := titleSources(ctx, extractor, table)
+	catalog, dir, err := titleSources(ctx, extractor, table, gate)
 	if err != nil {
 		return err
 	}
@@ -215,11 +240,15 @@ func CheckTitlesWithExtractor(ctx context.Context, extractor PDFExtractor) error
 }
 
 func CheckTitlesWithOptions(ctx context.Context, extractor PDFExtractor, table parse.Table) error {
+	return CheckTitlesWithLocalGate(ctx, extractor, table, nil)
+}
+
+func CheckTitlesWithLocalGate(ctx context.Context, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return err
 	}
-	catalog, dir, err := titleSources(ctx, extractor, table)
+	catalog, dir, err := titleSources(ctx, extractor, table, gate)
 	if err != nil {
 		return err
 	}

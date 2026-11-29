@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -179,4 +180,25 @@ func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {
 	require.ErrorIs(t, err, renderErr)
 	require.Equal(t, 1, capture.calls)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
+}
+
+func TestSnapshotWaiverSizeBound(t *testing.T) {
+	for _, size := range []int{16 * 1024 * 1024, 16*1024*1024 + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			work := fixture(t)
+			source, _, err := prepare()
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "ocr-waivers.yaml"), bytes.Repeat([]byte(" "), size), 0600))
+			out := filepath.Join(work, "snapshot-bound")
+			require.NoError(t, os.Mkdir(out, 0700))
+			out, err = checkedDir(out)
+			require.NoError(t, err)
+			_, err = snapshotWithCapture(context.Background(), out, source, work, nil, newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
+			if size > 16*1024*1024 {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
 }

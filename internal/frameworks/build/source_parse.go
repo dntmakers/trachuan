@@ -101,6 +101,10 @@ func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte
 	return parseSourceWithOCR(ctx, v, data, extractor, table, nil)
 }
 
+func ParseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table, pages []string) (*parse.Result, error) {
+	return parseSourceWithOCR(ctx, v, data, extractor, table, pages)
+}
+
 func parseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table, pages []string) (*parse.Result, error) {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {

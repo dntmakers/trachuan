@@ -1,6 +1,9 @@
 package ocr
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,5 +45,48 @@ func TestGateDecision_Checks(t *testing.T) {
 				t.Fatalf("pages %+v", decision.Pages)
 			}
 		})
+	}
+}
+
+func TestReadLocalWaivers(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "trachuan"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readLocalWaivers(root)
+	if err != nil || data != nil {
+		t.Fatalf("absent waiver: %q %v", data, err)
+	}
+	name := filepath.Join(root, "trachuan", "ocr-waivers.yaml")
+	want := []byte("schema_version: 1\nwaivers: []\n")
+	if err = os.WriteFile(name, want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	data, err = readLocalWaivers(root)
+	if err != nil || !bytes.Equal(data, want) {
+		t.Fatalf("waiver: %q %v", data, err)
+	}
+	large := bytes.Repeat([]byte(" "), 16*1024*1024)
+	if err = os.WriteFile(name, large, 0600); err != nil {
+		t.Fatal(err)
+	}
+	data, err = readLocalWaivers(root)
+	if err != nil || !bytes.Equal(data, large) {
+		t.Fatalf("waiver at bound: %v", err)
+	}
+	if err = os.WriteFile(name, append(large, ' '), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = readLocalWaivers(root); err == nil {
+		t.Fatal("accepted oversized waiver")
+	}
+	if err = os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(name, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = readLocalWaivers(root); err == nil {
+		t.Fatal("accepted non-regular waiver")
 	}
 }

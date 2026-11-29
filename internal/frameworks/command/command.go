@@ -21,6 +21,10 @@ func RunWithExtractor(ctx context.Context, args []string, out io.Writer, extract
 }
 
 func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
+	return RunWithLocalGate(ctx, args, out, extractor, table, nil)
+}
+
+func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table, gate build.LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return fmt.Errorf("frameworks command failed")
@@ -38,6 +42,17 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 		return fmt.Errorf("frameworks command failed")
 	}
 
+	var decisions map[build.OCREditionKey]build.OCRGateDecision
+	for _, v := range reg.Frameworks {
+		entry, ok := table.Requirements(v.Parser)
+		if ok && entry.OCRPages && gate != nil {
+			decisions, err = gate(ctx, reg)
+			if err != nil {
+				return fmt.Errorf("frameworks command failed")
+			}
+			break
+		}
+	}
 	if len(args) == 1 {
 		licensed := false
 		for _, v := range reg.Frameworks {
@@ -54,12 +69,12 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 			}
 		}
 		if licensed {
-			if err := edgeStatsWith(ctx, reg, io.Discard, extractor, table); err != nil {
+			if err := edgeStatsWithGate(ctx, reg, io.Discard, extractor, table, decisions); err != nil {
 				return fmt.Errorf("frameworks command failed")
 			}
 			return nil
 		}
-		return edgeStatsWith(ctx, reg, out, extractor, table)
+		return edgeStatsWithGate(ctx, reg, out, extractor, table, decisions)
 	}
 	targets := map[string]string{}
 	for _, framework := range reg.Frameworks {
@@ -86,7 +101,16 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 			}
 			return fmt.Errorf("read catalog: %w", err)
 		}
-		result, err := build.ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
+			decision := decisions[build.OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !decision.Admitted {
+				_, err = fmt.Fprintln(out, "ocr_blocked")
+				return err
+			}
+			pages = decision.Pages
+		}
+		result, err := build.ParseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if v.Access == "licensed" {
 			if err != nil {
 				return fmt.Errorf("frameworks command failed")
@@ -106,7 +130,7 @@ func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor
 	return fmt.Errorf("frameworks command failed")
 }
 
-func edgeStatsWith(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
+func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table, decisions map[build.OCREditionKey]build.OCRGateDecision) error {
 	catalogs := map[string]*parse.Result{}
 	for _, v := range reg.Frameworks {
 		if v.Parser == "" {
@@ -120,7 +144,16 @@ func edgeStatsWith(ctx context.Context, reg *registry.Registry, out io.Writer, e
 		if err != nil {
 			return fmt.Errorf("read catalog: %w", err)
 		}
-		result, err := build.ParseSourceWithTable(ctx, v, data, extractor, table)
+		var pages []string
+		if entry, ok := table.Requirements(v.Parser); ok && entry.OCRPages {
+			decision := decisions[build.OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !decision.Admitted {
+				catalogs[v.Code+":"+v.Version] = &parse.Result{}
+				continue
+			}
+			pages = decision.Pages
+		}
+		result, err := build.ParseSourceWithOCR(ctx, v, data, extractor, table, pages)
 		if err != nil {
 			return fmt.Errorf("parse catalog: %w", err)
 		}

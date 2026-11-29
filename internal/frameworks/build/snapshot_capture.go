@@ -10,6 +10,8 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+const MaxOCRWaiverBytes = 16 * 1024 * 1024
+
 type CapturedFile struct {
 	Path   string
 	Size   int64

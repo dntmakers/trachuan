@@ -11,6 +11,7 @@ import (
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/output"
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
@@ -51,12 +52,16 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
+	localGate := func(ctx context.Context, reg *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
+		service := ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}
+		return service.LocalGate(ctx, reg, ocrcheck.CountPages, runtime)
+	}
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
 		var err error
 		if args[0] == "check-titles" {
-			err = build.CheckTitlesWithExtractor(ctx, runtime)
+			err = build.CheckTitlesWithLocalGate(ctx, runtime, nil, localGate)
 		} else {
-			err = build.ImportTitlesWithExtractor(ctx, args[2], runtime)
+			err = build.ImportTitlesWithLocalGate(ctx, args[2], runtime, nil, localGate)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(errout, "frameworks titles command failed")
@@ -68,7 +73,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return runFrameworksReleaseRow(ctx, args[1], errout)
 	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
-		if err := frameworkcommand.RunWithExtractor(ctx, args, out, runtime); err != nil {
+		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
 			_, _ = fmt.Fprintln(errout, err)
 			return 1
 		}

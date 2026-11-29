@@ -197,3 +197,40 @@ func TestParseFiveRejectsOCR(t *testing.T) {
 	require.Zero(t, capture.gateCalls)
 	require.Zero(t, calls)
 }
+
+func TestLocalTitlesOCRAdmission(t *testing.T) {
+	fixture(t)
+	data, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n", 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
+	table := inventedTable()
+	entry := table["invented-pdf"]
+	entry.Layout, entry.OCRPages = false, true
+	orig := entry.Parse
+	entry.Parse = func(in parse.PDFInputs, sha string, expected *int) (*parse.Result, error) {
+		require.Equal(t, []string{"synthetic"}, in.Layout)
+		return orig(in, sha, expected)
+	}
+	table["invented-pdf"] = entry
+	gate := func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error) {
+		return map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Pages: []string{"synthetic"}}}, nil
+	}
+	titlePath := filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "titles.csv")
+	require.NoError(t, os.WriteFile(titlePath, []byte("code,version,citation,title\nfw-alpha,v1,A,Family\nfw-alpha,v1,A-2,Title\nfw-alpha,v1,A-2(1),Child\n"), 0600))
+	require.NoError(t, CheckTitlesWithLocalGate(context.Background(), nil, table, gate))
+	input := filepath.Join(t.TempDir(), "titles.csv")
+	require.NoError(t, os.WriteFile(input, []byte("framework_code,version_label,citation_norm,title\nfw-alpha,v1,A,Family\nfw-alpha,v1,A-2,Title\nfw-alpha,v1,A-2(1),Child\n"), 0600))
+	require.NoError(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, gate))
+	original, err := os.ReadFile(titlePath)
+	require.NoError(t, err)
+	blocked := func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error) {
+		return map[OCREditionKey]OCRGateDecision{}, nil
+	}
+	require.Error(t, CheckTitlesWithLocalGate(context.Background(), nil, table, blocked))
+	require.Error(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, blocked))
+	after, err := os.ReadFile(titlePath)
+	require.NoError(t, err)
+	require.Equal(t, original, after)
+}

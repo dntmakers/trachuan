@@ -141,7 +141,13 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("private input is not a regular file")
 		}
-		privateData, readErr := root.ReadFile(checked)
+		var privateData []byte
+		var readErr error
+		if name == "trachuan/ocr-waivers.yaml" {
+			privateData, readErr = ReadOCRWaiver(root, checked)
+		} else {
+			privateData, readErr = root.ReadFile(checked)
+		}
 		if readErr != nil {
 			return nil, hide("read private input", readErr)
 		}
