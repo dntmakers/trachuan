@@ -34,8 +34,8 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return err
 	}
-	if _, err = proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms); err == nil {
-		return nil
+	if bound, proofErr := proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms); proofErr == nil {
+		return publishReviewQueue(l, bound)
 	}
 	path := filepath.Join(l.work, "ocr", "check", keyDigest)
 	_, statErr := os.Lstat(path)
@@ -76,6 +76,9 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err = publishCheckFiles(l, sequence, visionKey, keyDigest, files, reg.OCRProviderTerms, statErr == nil); err != nil {
 		return err
 	}
-	_, err = proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms)
-	return err
+	bound, err := proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms)
+	if err != nil {
+		return err
+	}
+	return publishReviewQueue(l, bound)
 }

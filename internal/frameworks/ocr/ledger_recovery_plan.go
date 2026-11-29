@@ -11,13 +11,13 @@ import (
 )
 
 type recoveryPlan struct {
-	attempts                           map[string]ledgerAttempt
-	files                              map[string]bool
-	results                            []ledgerRecord
-	unsent                             []ledgerRecord
-	uncertain                          []ledgerRecord
-	managedTemps, callTemps, pageTemps []string
-	calls, pages                       *os.File
+	attempts                                        map[string]ledgerAttempt
+	files                                           map[string]bool
+	results                                         []ledgerRecord
+	unsent                                          []ledgerRecord
+	uncertain                                       []ledgerRecord
+	managedTemps, callTemps, pageTemps, reviewTemps []string
+	calls, pages, review                            *os.File
 }
 
 func (p *recoveryPlan) close() {
@@ -27,9 +27,15 @@ func (p *recoveryPlan) close() {
 	if p.pages != nil {
 		_ = p.pages.Close()
 	}
+	if p.review != nil {
+		_ = p.review.Close()
+	}
 }
 
 func recoveryDirectory(path string) (*os.File, []string, error) {
+	if err := checkOCRDirectory(path); err != nil {
+		return nil, nil, err
+	}
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	} else if err != nil {
@@ -91,6 +97,10 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 		return fail(err)
 	}
 	plan.pages, plan.pageTemps, err = recoveryDirectory(filepath.Join(l.work, "ocr", "pages"))
+	if err != nil {
+		return fail(err)
+	}
+	plan.review, plan.reviewTemps, err = recoveryDirectory(filepath.Join(l.work, "ocr", "review"))
 	if err != nil {
 		return fail(err)
 	}
