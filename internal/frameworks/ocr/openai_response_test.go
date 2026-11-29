@@ -6,6 +6,24 @@ import (
 	"testing"
 )
 
+func TestOpenAIResponse_MismatchedBillingIdentityIsUnpriced(t *testing.T) {
+	response := `{"status":"completed","model":"gpt-6-astra","service_tier":"default","output":[],"usage":{"input_tokens":272001,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":1,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":272002}}`
+	for name, body := range map[string]string{
+		"model": strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"other"`, 1),
+		"tier":  strings.Replace(response, `"service_tier":"default"`, `"service_tier":"other"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, usage, err := parseOpenAIResponse([]byte(body), []Page{{Image: []byte("x"), Text: "hello"}})
+			if err == nil || !usage.Final || !usage.InputValid || usage.Input != 272001 {
+				t.Fatalf("usage=%+v err=%v", usage, err)
+			}
+			if price, priced := openAIPrice(usage); priced || price != 0 {
+				t.Fatalf("priced mismatch: %d", price)
+			}
+		})
+	}
+}
+
 func TestOpenAIResponse(t *testing.T) {
 	payload := `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`
 	text, _ := json.Marshal(payload)

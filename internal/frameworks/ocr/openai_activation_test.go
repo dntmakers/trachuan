@@ -50,6 +50,7 @@ func TestOpenAIActivation_Validation(t *testing.T) {
 }
 
 func TestOpenAIActivation_RejectsPublicWorkRoot(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +79,7 @@ func TestOpenAIActivation_RejectsPublicWorkRoot(t *testing.T) {
 }
 
 func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

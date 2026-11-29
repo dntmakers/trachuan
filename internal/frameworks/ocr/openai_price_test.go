@@ -4,7 +4,8 @@ import "testing"
 
 func TestOpenAIPrice_RejectsUnknownPriceVersion(t *testing.T) {
 	for _, version := range []string{"", "unknown"} {
-		usage := OpenAIUsage{Input: 1, Total: 1, Final: true, PriceVersion: version}
+		recipe := currentOpenAIRecipe()
+		usage := OpenAIUsage{Input: 1, Total: 1, Final: true, PriceVersion: version, Model: recipe.Model, ServiceTier: recipe.ServiceTier}
 		if price, priced := openAIPrice(usage); priced || price != 0 {
 			t.Fatalf("version %q priced at %d", version, price)
 		}
@@ -28,7 +29,10 @@ func TestOpenAIPrice_Usage(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.usage.PriceVersion = currentOpenAIRecipe().PriceVersion
+			recipe := currentOpenAIRecipe()
+			tc.usage.PriceVersion = recipe.PriceVersion
+			tc.usage.Model = recipe.Model
+			tc.usage.ServiceTier = recipe.ServiceTier
 			price, priced := openAIPrice(tc.usage)
 			if price != tc.price || priced != tc.priced {
 				t.Fatalf("got %d %t", price, priced)
