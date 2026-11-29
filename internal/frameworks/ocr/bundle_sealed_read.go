@@ -1,11 +1,11 @@
 package ocr
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func (s sealedFileReader) readPath(path string, limit int64) ([]byte, error) {
@@ -27,18 +27,14 @@ func verifySourceMember(sealed *sealedFileReader, dir *os.File, path, name strin
 	if sealed == nil {
 		return verifyBundleMember(dir, name, ref, limit, consume)
 	}
-	if ref.Size < 1 || ref.Size > limit {
-		return errors.New("invalid bundle member size")
-	}
-	data, err := sealed.readPath(filepath.Join(path, name), ref.Size)
+	rel, err := filepath.Rel(sealed.root, filepath.Join(path, name))
 	if err != nil {
 		return err
 	}
-	if int64(len(data)) != ref.Size || hashLine(data) != ref.SHA256 {
-		return errors.New("bundle member digest mismatch")
+	rel = filepath.ToSlash(rel)
+	bound, ok := sealed.bound[rel]
+	if !ok || !filepath.IsLocal(rel) || filepath.ToSlash(filepath.Clean(rel)) != rel || !strings.HasPrefix(rel, "ocr/") || bound != ref.SHA256 {
+		return errors.New("OCR snapshot integrity: unbound or mismatched member")
 	}
-	if consume != nil {
-		return consume(bytes.NewReader(data))
-	}
-	return nil
+	return verifyBundleMember(dir, name, ref, limit, consume)
 }

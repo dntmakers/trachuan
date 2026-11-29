@@ -92,8 +92,10 @@ func TestCapture_MissingPointerAfterUseFails(t *testing.T) {
 }
 
 func TestCapture_RejectsEachInitializationTrace(t *testing.T) {
-	for _, trace := range []string{"ocr", "work-root.json", "ledger-checkpoint.json", "lock"} {
-		t.Run(trace, func(t *testing.T) {
+	requireOCRFS(t)
+	for _, tc := range []struct{ trace, data string }{{"ocr", ""}, {"work-root.json", "trace"}, {"ledger-checkpoint.json", "trace"}, {"lock", "trace"}, {"lock", ""}} {
+		trace := tc.trace
+		t.Run(trace+fmt.Sprint(len(tc.data)), func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +108,7 @@ func TestCapture_RejectsEachInitializationTrace(t *testing.T) {
 				err = os.Mkdir(filepath.Join(work, trace), 0700)
 			} else {
 				if err = os.Mkdir(managed, 0700); err == nil {
-					err = os.WriteFile(filepath.Join(managed, trace), []byte("trace"), 0600)
+					err = os.WriteFile(filepath.Join(managed, trace), []byte(tc.data), 0600)
 				}
 			}
 			if err != nil {

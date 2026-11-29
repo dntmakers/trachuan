@@ -106,15 +106,19 @@ func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int6
 	if st.Size() != ref.Size {
 		return errors.New("invalid bundle member")
 	}
+	return verifyMemberStream(privateBundleReader{file}, ref, consume)
+}
+
+func verifyMemberStream(source io.Reader, ref fileReference, consume func(io.Reader) error) error {
 	hash := sha256.New()
-	limited := &io.LimitedReader{R: privateBundleReader{file}, N: ref.Size + 1}
+	limited := &io.LimitedReader{R: source, N: ref.Size + 1}
 	reader := io.TeeReader(limited, hash)
 	if consume != nil {
-		if err = consume(reader); err != nil {
+		if err := consume(reader); err != nil {
 			return err
 		}
 	}
-	if _, err = io.Copy(io.Discard, reader); err != nil {
+	if _, err := io.Copy(io.Discard, reader); err != nil {
 		return err
 	}
 	if limited.N != 1 || hex.EncodeToString(hash.Sum(nil)) != ref.SHA256 {

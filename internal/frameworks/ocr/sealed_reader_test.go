@@ -9,6 +9,7 @@ import (
 )
 
 func TestSealedReader_Binding(t *testing.T) {
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	require.NoError(t, os.Mkdir(filepath.Join(root, "ocr"), 0700))

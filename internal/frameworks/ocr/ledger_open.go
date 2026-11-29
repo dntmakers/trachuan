@@ -194,15 +194,12 @@ func openLedgerState(ctx context.Context, managed, work string, clock func() tim
 }
 func missingLedgerState(managed, work string) error {
 	for _, path := range []string{filepath.Join(work, "ocr"), filepath.Join(managed, "work-root.json"), filepath.Join(managed, "ledger-checkpoint.json"), filepath.Join(managed, "lock")} {
-		info, err := os.Lstat(path)
+		_, err := os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("inspect OCR ledger state: %w", err)
-		}
-		if path == filepath.Join(managed, "lock") && info.Mode().IsRegular() && info.Size() == 0 {
-			continue
 		}
 		return errors.New("invalid OCR ledger state")
 	}

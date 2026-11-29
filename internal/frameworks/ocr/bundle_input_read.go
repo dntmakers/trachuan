@@ -36,6 +36,7 @@ func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader
 	if len(v.Images) > maxPages {
 		return result, errors.New("too many images")
 	}
+	var pages []bundlePage
 	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, int64(maxPages)*6_001_024, func(r io.Reader) error {
 		scanner := bufio.NewScanner(r)
 		scanner.Buffer(make([]byte, 4096), 6_001_025)
@@ -44,7 +45,7 @@ func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader
 		for scanner.Scan() {
 			line := scanner.Bytes()
 			var row bundlePage
-			if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || !validPageText(row.Text) || row.Page != len(result.Pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
+			if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || !validPageText(row.Text) || row.Page != len(pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
 				return errors.New("invalid bundle page")
 			}
 			canonical, e := json.Marshal(row)
@@ -52,18 +53,19 @@ func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader
 				return errors.New("noncanonical bundle page")
 			}
 			nonempty = nonempty || hasPageReading(row.Text)
-			result.Pages = append(result.Pages, row)
+			pages = append(pages, row)
 		}
 		if e := scanner.Err(); e != nil {
 			return e
 		}
-		if len(result.Pages) != len(v.Images) || !nonempty {
+		if len(pages) != len(v.Images) || !nonempty {
 			return errors.New("invalid bundle pages")
 		}
 		return nil
 	}); err != nil {
 		return result, err
 	}
+	result.Pages = pages
 	imageDir, e := releaseverify.OpenPrivateDirectory(filepath.Join(path, "images"))
 	if e != nil {
 		return result, e
