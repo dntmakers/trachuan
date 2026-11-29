@@ -390,7 +390,7 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 		_ = os.Rename(managed+"-offline", managed)
 		_ = os.Rename(work+"-offline", work)
 	})
-	_, readErr := readSealedLedger(sealed, l.id)
+	_, readErr := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if readErr != nil {
 		_ = os.Rename(work+"-offline", work)
 		t.Fatal(readErr)
@@ -399,7 +399,7 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 		_ = os.Rename(work+"-offline", work)
 		t.Fatal(err)
 	}
-	_, missingErr := readSealedLedger(sealed, l.id)
+	_, missingErr := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if err = os.Rename(sealedApproval+"-missing", sealedApproval); err != nil {
 		_ = os.Rename(work+"-offline", work)
 		t.Fatal(err)
@@ -408,7 +408,7 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 		_ = os.Rename(work+"-offline", work)
 		t.Fatal(err)
 	}
-	_, wrongErr := readSealedLedger(sealed, l.id)
+	_, wrongErr := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if err = os.Rename(managed+"-offline", managed); err != nil {
 		t.Fatal(err)
 	}

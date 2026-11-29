@@ -35,8 +35,12 @@ func readBundle(work, kind, key string) (bundleContents, error) {
 	return readBundleDirectory(path, kind)
 }
 func readBundleDirectory(path, kind string) (bundleContents, error) {
+	return readBundleDirectoryWith(path, kind, nil)
+}
+
+func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundleContents, error) {
 	if kind == "vision" {
-		result, err := readCheckerInput(path, true)
+		result, err := readCheckerInputWith(path, true, sealed)
 		if err != nil {
 			return result, err
 		}
@@ -45,7 +49,7 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 			return result, err
 		}
 		defer func() { _ = dir.Close() }()
-		if err = verifyBundleMember(dir, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
 			return result, err
 		}
 		if err = bundleEntries(dir, map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "images": true}); err != nil {
@@ -59,7 +63,7 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 		return result, err
 	}
 	defer func() { _ = dir.Close() }()
-	result.Manifest, err = readPrivateAt(dir, "manifest.json", 1024*1024)
+	result.Manifest, err = readBundleManifest(dir, path, sealed)
 	if err != nil {
 		return result, err
 	}
@@ -70,11 +74,11 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 		if err != nil {
 			return result, err
 		}
-		if err = verifyBundleMember(dir, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
 			return result, err
 		}
 		expected["check.json"] = true
-		if err = verifyBundleMember(dir, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
 			return result, err
 		}
 	default:

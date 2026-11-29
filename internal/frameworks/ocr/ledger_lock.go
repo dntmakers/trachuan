@@ -53,6 +53,10 @@ func openPrivateAt(dir *os.File, name string) (*os.File, error) {
 }
 
 func readPrivateAt(dir *os.File, name string, limit int64) ([]byte, error) {
+	return readPrivateAtAllowEmpty(dir, name, limit, false)
+}
+
+func readPrivateAtAllowEmpty(dir *os.File, name string, limit int64, allowEmpty bool) ([]byte, error) {
 	file, err := openPrivateAt(dir, name)
 	if err != nil {
 		return nil, err
@@ -62,7 +66,7 @@ func readPrivateAt(dir *os.File, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read OCR state: %w: %w", releaseverify.ErrPrivateIO, err)
 	}
-	if len(data) == 0 || int64(len(data)) > limit {
+	if (!allowEmpty && len(data) == 0) || int64(len(data)) > limit {
 		return nil, errors.New("invalid OCR state")
 	}
 	return data, nil

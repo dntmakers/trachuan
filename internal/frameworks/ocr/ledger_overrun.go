@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 
@@ -32,18 +33,30 @@ func capBytes(c registry.OCRCap) ([]byte, error) {
 	return json.Marshal(overrunCap{Code: c.Code, Version: c.Version, SourceSHA256: c.SourceSHA256, ApprovedOn: c.ApprovedOn, VisionRequests: c.VisionRequests, ClaudeUSD: c.ClaudeUSD})
 }
 func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
-	var approval overrunApproval
 	if !validHex(digest, 64) {
-		return approval, nil, errors.New("invalid overrun approval digest")
+		return overrunApproval{}, nil, errors.New("invalid overrun approval digest")
 	}
 	dir := filepath.Join(work, "ocr", "overrun-approvals", digest)
 	checked, err := releaseverify.OpenPrivateDirectory(dir)
 	if err != nil {
-		return approval, nil, err
+		return overrunApproval{}, nil, err
 	}
 	_ = checked.Close()
-	data, err := readOCRPrivateFile(filepath.Join(dir, "approval.json"), 16384)
-	if err != nil || hashLine(data) != digest || !validJSONUnicode(data) {
+	return readOverrunApprovalWith(digest, func(name string) ([]byte, error) {
+		return readOCRPrivateFile(filepath.Join(dir, name), 16384)
+	})
+}
+
+func readOverrunApprovalWith(digest string, read func(string) ([]byte, error)) (overrunApproval, []byte, error) {
+	var approval overrunApproval
+	if !validHex(digest, 64) {
+		return approval, nil, errors.New("invalid overrun approval digest")
+	}
+	data, err := read("approval.json")
+	if err != nil {
+		return approval, nil, fmt.Errorf("read overrun approval: %w", err)
+	}
+	if hashLine(data) != digest || !validJSONUnicode(data) {
 		return approval, nil, errors.New("invalid overrun approval")
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -55,8 +68,11 @@ func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
 	if err != nil || !bytes.Equal(encoded, data) || approval.SchemaVersion != 1 || approval.Code == "" || approval.Version == "" || !validHex(approval.PDF, 64) || !validHex(approval.Cap, 64) || !validHex(approval.Attempt, 32) {
 		return approval, nil, errors.New("invalid overrun approval")
 	}
-	capData, err := readOCRPrivateFile(filepath.Join(dir, "cap.json"), 16384)
-	if err != nil || hashLine(capData) != approval.Cap || !validJSONUnicode(capData) {
+	capData, err := read("cap.json")
+	if err != nil {
+		return approval, nil, fmt.Errorf("read overrun cap: %w", err)
+	}
+	if hashLine(capData) != approval.Cap || !validJSONUnicode(capData) {
 		return approval, nil, errors.New("invalid overrun cap")
 	}
 	var cap overrunCap
@@ -109,14 +125,11 @@ func liveApprovalReader(work string) approvalReader {
 	}
 }
 
-func sealedApprovalReader(root string) approvalReader {
+func sealedApprovalReader(sealed sealedFileReader) approvalReader {
 	return func(name string) (overrunApproval, []byte, error) {
-		dir, err := releaseverify.OpenPrivateDirectory(root)
-		if err != nil {
-			return overrunApproval{}, nil, err
-		}
-		_ = dir.Close()
-		return readOverrunApproval(root, name)
+		return readOverrunApprovalWith(name, func(member string) ([]byte, error) {
+			return sealed.read(filepath.ToSlash(filepath.Join("ocr", "overrun-approvals", name, member)), 16384)
+		})
 	}
 }
 
@@ -133,7 +146,10 @@ func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 			}
 			if id != "" {
 				approval, _, err := read(record.OverrunApproval)
-				if err != nil || approval.Attempt != id || approval.Code != record.Code || approval.Version != record.Version || approval.PDF != record.PDF {
+				if err != nil {
+					return fmt.Errorf("read overrun approval binding: %w", err)
+				}
+				if approval.Attempt != id || approval.Code != record.Code || approval.Version != record.Version || approval.PDF != record.PDF {
 					return errors.New("invalid overrun approval binding")
 				}
 			}

@@ -109,6 +109,13 @@ func TestBundleSelection_InvalidInput(t *testing.T) {
 	}
 }
 
+func TestBundleSelection_SizeLimit(t *testing.T) {
+	row := bundleSelection{SchemaVersion: 1, Code: strings.Repeat("a", 16*1024*1024), Version: "1", PDFSHA256: strings.Repeat("a", 64), Vision: bundleStatus{Status: "missing"}, Checker: bundleStatus{Status: "missing"}}
+	if _, _, err := encodeBundleSelection([]bundleSelection{row}); err == nil {
+		t.Fatal("accepted oversized selection for capture")
+	}
+}
+
 func TestBundlePages_MatchImages(t *testing.T) {
 	a := strings.Repeat("a", 64)
 	b := strings.Repeat("b", 64)

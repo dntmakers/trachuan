@@ -18,10 +18,28 @@ type fakeCapture struct {
 	registry      []byte
 	verifyCalls   int
 	verifyFailure error
+	verifySwap    bool
+	selection     []byte
+	verifyReal    func(string, *registry.Registry, map[string]string) error
 }
 
-func (f *fakeCapture) Verify(_ string, _ *registry.Registry) error {
+func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string) error {
 	f.verifyCalls++
+	if f.verifySwap {
+		if err := os.WriteFile(filepath.Join(root, "ocr", "selection.jsonl"), nil, 0600); err != nil {
+			return err
+		}
+		if f.verifyReal != nil {
+			return f.verifyReal(root, reg, bound)
+		}
+		data, err := os.ReadFile(filepath.Join(root, "ocr", "selection.jsonl"))
+		if err != nil {
+			return err
+		}
+		if digest(data) != bound["ocr/selection.jsonl"] {
+			return errors.New("selection digest mismatch")
+		}
+	}
 	return f.verifyFailure
 }
 
@@ -38,14 +56,14 @@ func (f *fakeCapture) Capture(_ context.Context, raw []byte, _, dir string, _ fu
 	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(path, nil, 0600); err != nil {
+	if err := os.WriteFile(path, f.selection, 0600); err != nil {
 		return nil, err
 	}
 	extra := []byte("synthetic")
 	if err := os.WriteFile(filepath.Join(dir, "ocr", "evidence"), extra, 0600); err != nil {
 		return nil, err
 	}
-	return []CapturedFile{{Path: "ocr/selection.jsonl", Size: 0, SHA256: digest(nil)}, {Path: "ocr/evidence", Size: int64(len(extra)), SHA256: digest(extra)}}, nil
+	return []CapturedFile{{Path: "ocr/selection.jsonl", Size: int64(len(f.selection)), SHA256: digest(f.selection)}, {Path: "ocr/evidence", Size: int64(len(extra)), SHA256: digest(extra)}}, nil
 }
 
 func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
@@ -106,6 +124,29 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSnapshotCapture_SelectionSwapAfterManifestCheck(t *testing.T) {
+	SelectionSwapWithVerifierForTest(t, nil)
+}
+
+func SelectionSwapWithVerifierForTest(t *testing.T, verify func(string, *registry.Registry, map[string]string) error) {
+	t.Helper()
+	work := fixture(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	capture := &fakeCapture{verifyReal: verify, selection: []byte("synthetic original\n")}
+	opts := RunOptions{OCRCapture: capture, recipePair: recipePair{3, 6}}
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+	require.NoError(t, err)
+	capture.verifySwap = true
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+	require.ErrorContains(t, err, "digest mismatch")
+	require.Equal(t, 1, capture.verifyCalls)
 }
 
 func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {

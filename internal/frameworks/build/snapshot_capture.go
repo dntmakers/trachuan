@@ -17,7 +17,7 @@ type CapturedFile struct {
 
 type OCRCapture interface {
 	Capture(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
-	Verify(string, *registry.Registry) error
+	Verify(string, *registry.Registry, map[string]string) error
 }
 
 type OCRCaptureFunc func(context.Context, []byte, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
@@ -26,7 +26,7 @@ func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, work, outp
 	return f(ctx, registry, work, output, count)
 }
 
-func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry) error {
+func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry, _ map[string]string) error {
 	return fmt.Errorf("OCR verifier unavailable")
 }
 
@@ -51,7 +51,7 @@ func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
 	if capture == nil {
 		return fmt.Errorf("OCR verifier unavailable")
 	}
-	if err := capture.Verify(frozen.dir, frozen.registry); err != nil {
+	if err := capture.Verify(frozen.dir, frozen.registry, frozen.manifest.Outputs); err != nil {
 		return fmt.Errorf("verify OCR snapshot: %w", err)
 	}
 	return nil

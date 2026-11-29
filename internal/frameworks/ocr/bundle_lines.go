@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+const maxSelectionBytes = 16 * 1024 * 1024
+
 type bundlePage struct {
 	Page        int    `json:"page"`
 	Text        string `json:"text"`
@@ -91,6 +93,9 @@ func encodeBundleSelection(rows []bundleSelection) ([]byte, string, error) {
 		data, err := json.Marshal(row)
 		if err != nil {
 			return nil, "", err
+		}
+		if len(out)+len(data)+1 > maxSelectionBytes {
+			return nil, "", errors.New("selection exceeds size limit")
 		}
 		out = append(append(out, data...), '\n')
 	}

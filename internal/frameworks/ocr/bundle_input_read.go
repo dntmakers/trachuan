@@ -14,13 +14,17 @@ import (
 )
 
 func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
+	return readCheckerInputWith(path, liveLayout, nil)
+}
+
+func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader) (bundleContents, error) {
 	var result bundleContents
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
 		return result, err
 	}
 	defer func() { _ = dir.Close() }()
-	result.Manifest, err = readPrivateAt(dir, "manifest.json", 1024*1024)
+	result.Manifest, err = readBundleManifest(dir, path, sealed)
 	if err != nil {
 		return result, err
 	}
@@ -32,7 +36,7 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 	if len(v.Images) > maxPages {
 		return result, errors.New("too many images")
 	}
-	if err = verifyBundleMember(dir, "pages.jsonl", v.Pages, int64(maxPages)*6_001_024, func(r io.Reader) error {
+	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, int64(maxPages)*6_001_024, func(r io.Reader) error {
 		scanner := bufio.NewScanner(r)
 		scanner.Buffer(make([]byte, 4096), 6_001_025)
 		scanner.Split(bundlePageLine)
@@ -70,7 +74,7 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 	for i, ref := range v.Images {
 		name := strconv.Itoa(i+1) + ".jpg"
 		names[name] = true
-		if e = verifyBundleMember(imageDir, name, ref, maxPageBytes, func(r io.Reader) error { return hasher.writeImage(ref.Size, r) }); e != nil {
+		if e = verifySourceMember(sealed, imageDir, filepath.Join(path, "images"), name, ref, maxPageBytes, func(r io.Reader) error { return hasher.writeImage(ref.Size, r) }); e != nil {
 			return result, e
 		}
 		hasher.writeText(result.Pages[i].Text)

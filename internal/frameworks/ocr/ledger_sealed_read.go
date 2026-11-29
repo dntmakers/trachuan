@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 )
 
-func readSealedLedger(root, id string) (*verifiedRecords, error) {
-	data, err := readOCRPrivateFile(filepath.Join(root, "ocr", "ledger.jsonl"), maxLedgerBytes)
+func readSealedLedger(sealed sealedFileReader, id string) (*verifiedRecords, error) {
+	data, err := sealed.read("ocr/ledger.jsonl", maxLedgerBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -19,6 +19,6 @@ func readSealedLedger(root, id string) (*verifiedRecords, error) {
 	if json.Unmarshal(line, &genesis) != nil || !filepath.IsAbs(genesis.WorkRoot) || filepath.Clean(genesis.WorkRoot) != genesis.WorkRoot || len(genesis.WorkRoot) > 4096 {
 		return nil, errors.New("invalid sealed ledger genesis")
 	}
-	records, _, err := readLedger(data, id, genesis.WorkRoot, sealedApprovalReader(root))
+	records, _, err := readLedger(data, id, genesis.WorkRoot, sealedApprovalReader(sealed))
 	return records, err
 }

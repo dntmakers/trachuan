@@ -24,8 +24,8 @@ func (s CaptureService) Capture(ctx context.Context, data []byte, work, output s
 	return Capture(ctx, data, work, output, count, s.Renderer)
 }
 
-func (CaptureService) Verify(root string, reg *registry.Registry) error {
-	_, err := VerifyReplay(root, reg)
+func (CaptureService) Verify(root string, reg *registry.Registry, bound map[string]string) error {
+	_, err := VerifyReplay(root, reg, bound)
 	return err
 }
 

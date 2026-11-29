@@ -249,23 +249,79 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err = os.Rename(work, work+"-offline"); err != nil {
 		t.Fatal(err)
 	}
-	replay, ok := any(VerifyReplay).(func(string, *registry.Registry) (map[EditionKey]*BoundCheck, error))
+	replay, ok := any(VerifyReplay).(func(string, *registry.Registry, map[string]string) (map[EditionKey]*BoundCheck, error))
 	if !ok {
 		t.Fatal("replay verifier takes a clock")
 	}
 	if visionTerms.ReviewUntil != now.Format("2006-01-02") || terms.ReviewUntil != now.Format("2006-01-02") {
 		t.Fatal("terms do not end on the send day")
 	}
-	checks, replayErr := replay(sealed, reg)
+	bound := testSealedBindings(t, sealed)
+	checks, replayErr := replay(sealed, reg, bound)
 	if replayErr != nil || checks[EditionKey{Code: v.Code, Version: v.Version}] == nil {
 		t.Fatalf("replay sealed capture: %v", replayErr)
 	}
-	verified, proofErr := readSealedLedger(sealed, l.id)
+	t.Run("verified selection swapped for missing", func(t *testing.T) {
+		path := filepath.Join(sealed, "ocr", "selection.jsonl")
+		original, e := os.ReadFile(path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		t.Cleanup(func() {
+			if restoreErr := os.WriteFile(path, original, 0600); restoreErr != nil {
+				t.Error(restoreErr)
+			}
+		})
+		missing := row
+		missing.Vision = captureStatus{Status: "missing"}
+		missing.Checker = captureStatus{Status: "missing"}
+		replacement, e := json.Marshal(missing)
+		if e != nil {
+			t.Fatal(e)
+		}
+		replacement = append(replacement, '\n')
+		if e = os.WriteFile(path, replacement, 0600); e != nil {
+			t.Fatal(e)
+		}
+		changed := make(map[string]string, len(bound))
+		for name, digest := range bound {
+			changed[name] = digest
+		}
+		changed["ocr/selection.jsonl"] = hashLine(replacement)
+		if _, e = VerifyReplay(sealed, reg, changed); e != nil {
+			t.Fatalf("replacement should be valid: %v", e)
+		}
+		if _, e = VerifyReplay(sealed, reg, bound); e == nil || !strings.Contains(e.Error(), "size or digest mismatch") {
+			t.Fatalf("expected selection integrity error: %v", e)
+		}
+	})
+	for _, path := range []string{
+		"ocr/selection.jsonl",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/manifest.json",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/recipe.json",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/pages.jsonl",
+		"ocr/vision/" + *row.Vision.ManifestSHA256 + "/images/1.jpg",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/manifest.json",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/recipe.json",
+		"ocr/check/" + *row.Checker.ManifestSHA256 + "/check.json",
+	} {
+		t.Run("bound "+path, func(t *testing.T) {
+			bad := make(map[string]string, len(bound))
+			for name, digest := range bound {
+				bad[name] = digest
+			}
+			bad[path] = strings.Repeat("0", 64)
+			if _, e := VerifyReplay(sealed, reg, bad); e == nil {
+				t.Fatal("accepted unbound file bytes")
+			}
+		})
+	}
+	verified, proofErr := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if proofErr == nil {
-		proofErr = verifyVisionFromSource(sealedBundleSource{root: sealed}, *row.Vision.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
+		proofErr = verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, *row.Vision.ManifestSHA256, verified, sealedApprovalReader(testSealedReader(t, sealed)), reg.OCRProviderTerms)
 	}
 	if proofErr == nil {
-		_, proofErr = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", *row.Vision.ManifestSHA256, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
+		_, proofErr = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "vision", *row.Vision.ManifestSHA256, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(testSealedReader(t, sealed)), reg.OCRProviderTerms)
 	}
 	if err = os.Rename(work+"-offline", work); err != nil {
 		t.Fatal(err)
@@ -290,13 +346,21 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	swappedApproval, err := os.ReadFile(filepath.Join(work, "ocr", "overrun-approvals", lateApproval, "approval.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedLedger := bytes.Clone(actualLedger)
+	tamperedLedger[0] ^= 1
 	for _, tc := range []struct {
 		name, path  string
 		replacement []byte
 	}{
 		{"member", "ocr/vision/" + *row.Vision.ManifestSHA256 + "/images/1.jpg", []byte("damaged")},
-		{"approval", "ocr/overrun-approvals/" + approvalName + "/approval.json", nil},
-		{"ledger", "ocr/ledger.jsonl", []byte("truncated")},
+		{"approval", "ocr/overrun-approvals/" + approvalName + "/approval.json", swappedApproval},
+		{"approval missing", "ocr/overrun-approvals/" + approvalName + "/approval.json", nil},
+		{"ledger", "ocr/ledger.jsonl", tamperedLedger},
+		{"ledger truncated", "ocr/ledger.jsonl", []byte("truncated")},
 		{"missing bundle", "ocr/selection.jsonl", append(missingBytes, '\n')},
 		{"reordered", "ocr/selection.jsonl", append(append(append([]byte{}, originalRow...), '\n'), append(earlierBytes, '\n')...)},
 	} {
@@ -314,9 +378,12 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			_, e = VerifyReplay(sealed, reg)
+			_, e = VerifyReplay(sealed, reg, bound)
 			if e == nil || !strings.Contains(e.Error(), "integrity") {
 				t.Fatalf("expected integrity error: %v", e)
+			}
+			if (tc.name == "approval" || tc.name == "ledger") && !strings.Contains(e.Error(), "size or digest mismatch") {
+				t.Fatalf("expected bound digest mismatch: %v", e)
 			}
 			if e = os.WriteFile(path, original, 0600); e != nil {
 				t.Fatal(e)
@@ -462,21 +529,30 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err = os.Rename(work, work+"-offline"); err != nil {
 		t.Fatal(err)
 	}
-	inputChecks, inputReplayErr := VerifyReplay(inputRoot, reg)
+	inputChecks, inputReplayErr := VerifyReplay(inputRoot, reg, testSealedBindings(t, inputRoot))
 	if inputReplayErr != nil || inputChecks[EditionKey{Code: v.Code, Version: v.Version}] == nil {
 		t.Fatalf("replay checker-only capture: %v", inputReplayErr)
+	}
+	for _, member := range []string{"manifest.json", "pages.jsonl", "images/1.jpg"} {
+		t.Run("bound check input "+member, func(t *testing.T) {
+			inputBound := testSealedBindings(t, inputRoot)
+			inputBound["ocr/check-input/"+key.VisionManifest+"/"+member] = strings.Repeat("0", 64)
+			if _, e := VerifyReplay(inputRoot, reg, inputBound); e == nil {
+				t.Fatal("accepted unbound checker input")
+			}
+		})
 	}
 	changedReg := *reg
 	changedReg.OCRProviderTerms = map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}
 	changedVisionTerms := visionTerms
 	changedVisionTerms.Payload = "different"
 	changedReg.OCRProviderTerms[v.TermsID] = changedVisionTerms
-	if _, err = VerifyReplay(inputRoot, &changedReg); err == nil {
+	if _, err = VerifyReplay(inputRoot, &changedReg, testSealedBindings(t, inputRoot)); err == nil {
 		t.Fatal("accepted checker input with mismatched Vision terms")
 	}
-	inputRecords, inputErr := readSealedLedger(inputRoot, l.id)
+	inputRecords, inputErr := readSealedLedger(testSealedReader(t, inputRoot), l.id)
 	if inputErr == nil {
-		_, inputErr = proofCheckFromSource(sealedBundleSource{root: inputRoot}, "check-input", key.VisionManifest, *row.Checker.ManifestSHA256, inputRecords, sealedApprovalReader(inputRoot), reg.OCRProviderTerms)
+		_, inputErr = proofCheckFromSource(sealedBundleSource{root: inputRoot, sealed: testSealedReaderPtr(t, inputRoot)}, "check-input", key.VisionManifest, *row.Checker.ManifestSHA256, inputRecords, sealedApprovalReader(testSealedReader(t, inputRoot)), reg.OCRProviderTerms)
 	}
 	if err = os.Rename(work+"-offline", work); err != nil {
 		t.Fatal(err)

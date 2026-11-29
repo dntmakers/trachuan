@@ -16,19 +16,19 @@ type EditionKey struct {
 
 type BoundCheck = boundCheck
 
-func VerifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundCheck, error) {
-	checks, err := verifyReplay(root, reg)
+func VerifyReplay(root string, reg *registry.Registry, bound map[string]string) (map[EditionKey]*BoundCheck, error) {
+	checks, err := verifyReplay(root, reg, sealedFileReader{root: root, bound: bound})
 	if err != nil {
 		return nil, fmt.Errorf("OCR snapshot integrity: %w", err)
 	}
 	return checks, nil
 }
 
-func verifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundCheck, error) {
+func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) (map[EditionKey]*BoundCheck, error) {
 	if reg == nil {
 		return nil, errors.New("missing registry")
 	}
-	data, err := readOCRPrivateFile(filepath.Join(root, "ocr", "selection.jsonl"), 16*1024*1024)
+	data, err := sealed.read("ocr/selection.jsonl", maxSelectionBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func verifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundChe
 		return nil, errors.New("selection editions mismatch")
 	}
 	checks := make(map[EditionKey]*BoundCheck)
-	source := sealedBundleSource{root: root}
+	source := sealedBundleSource{root: root, sealed: &sealed}
 	for i, row := range rows {
 		f := editions[i]
 		var pdf string
@@ -72,7 +72,7 @@ func verifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundChe
 			if e != nil {
 				return nil, e
 			}
-			b, e := readOCRPrivateFile(filepath.Join(path, "manifest.json"), 1024*1024)
+			b, e := sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
 			if e != nil {
 				return nil, e
 			}
@@ -97,7 +97,7 @@ func verifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundChe
 		if e != nil {
 			return nil, e
 		}
-		b, e := readOCRPrivateFile(filepath.Join(path, "manifest.json"), 1024*1024)
+		b, e := sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
 		if e != nil {
 			return nil, e
 		}
@@ -113,17 +113,17 @@ func verifyReplay(root string, reg *registry.Registry) (map[EditionKey]*BoundChe
 		if row.Checker.Status == "verified" {
 			id = c.Ledger.LedgerID
 		}
-		verified, e := readSealedLedger(root, id)
+		verified, e := readSealedLedger(sealed, id)
 		if e != nil {
 			return nil, e
 		}
 		if row.Vision.Status == "verified" {
-			if e = verifyVisionFromSource(source, visionDigest, verified, sealedApprovalReader(root), reg.OCRProviderTerms); e != nil {
+			if e = verifyVisionFromSource(source, visionDigest, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms); e != nil {
 				return nil, e
 			}
 		}
 		if row.Checker.Status == "verified" {
-			check, e := proofCheckFromSource(source, layout, visionDigest, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(root), reg.OCRProviderTerms)
+			check, e := proofCheckFromSource(source, layout, visionDigest, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
 			if e != nil {
 				return nil, e
 			}

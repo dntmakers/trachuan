@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -77,6 +78,76 @@ func TestCapture_NoRootWritesEmptySelection(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(output, "ocr", "selection.jsonl"))
 	if err != nil || len(data) != 0 {
 		t.Fatalf("selection: %q %v", data, err)
+	}
+	reg, err := registry.Parse(bytes.NewReader([]byte(captureRegistry())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = VerifyReplay(output, reg, testSealedBindings(t, output)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSealCapture_SelectionSizeBoundary(t *testing.T) {
+	requireOCRFS(t)
+	base := bundleSelection{SchemaVersion: 1, Code: "a", Version: "1", PDFSHA256: strings.Repeat("a", 64), Vision: bundleStatus{Status: "missing"}, Checker: bundleStatus{Status: "missing"}}
+	encoded, _, err := encodeBundleSelection([]bundleSelection{base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []int{0, 1} {
+		t.Run(fmt.Sprint(extra), func(t *testing.T) {
+			root, e := filepath.EvalSymlinks(t.TempDir())
+			if e != nil {
+				t.Fatal(e)
+			}
+			out, e := os.Open(root)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer func() { _ = out.Close() }()
+			code := strings.Repeat("a", 1+16*1024*1024-len(encoded)+extra)
+			row := captureRow{SchemaVersion: 1, Code: code, Version: "1", PDFSHA256: base.PDFSHA256, Vision: captureStatus{Status: "missing"}, Checker: captureStatus{Status: "missing"}}
+			_, e = sealCapture([]captureRow{row}, nil, nil, nil, out)
+			if extra == 1 {
+				if e == nil {
+					t.Fatal("oversized selection published")
+				}
+				if _, statErr := os.Stat(filepath.Join(root, "ocr")); !os.IsNotExist(statErr) {
+					t.Fatalf("output published: %v", statErr)
+				}
+				return
+			}
+			if e != nil {
+				t.Fatal(e)
+			}
+			data, e := os.ReadFile(filepath.Join(root, "ocr", "selection.jsonl"))
+			if e != nil || len(data) != 16*1024*1024 {
+				t.Fatalf("selection size %d: %v", len(data), e)
+			}
+			reg := &registry.Registry{Frameworks: []registry.Framework{{Code: code, Version: "1", Parser: "synthetic", OCR: &registry.OCR{Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: base.PDFSHA256}}}}}
+			if _, e = VerifyReplay(root, reg, testSealedBindings(t, root)); e != nil {
+				t.Fatal(e)
+			}
+		})
+	}
+}
+
+func TestReplay_RejectsOversizedSelection(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "ocr")
+	if err = os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "selection.jsonl"), []byte(strings.Repeat("x", 16*1024*1024+1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = VerifyReplay(root, &registry.Registry{}, testSealedBindings(t, root)); err == nil || !strings.Contains(err.Error(), "size or digest mismatch") {
+		t.Fatalf("oversized selection: %v", err)
 	}
 }
 
