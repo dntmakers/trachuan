@@ -109,9 +109,6 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	scoped := withCheckerScope(ctx, l, cap, "", keyDigest, hashReceipt(receipt))
 	scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
 	scope.beginPaid = func(at time.Time) (string, error) {
-		if supersedeErr := supersedeDamagedChecker(l, cap, keyDigest, at); supersedeErr != nil {
-			return "", supersedeErr
-		}
 		id, beginErr := l.begin("claude", cap, termsID, termsDigest, at, limits.maxUSD, pageIdentity{CheckKey: keyDigest, InputDigest: hex.EncodeToString(receipt.pagesHash[:]), PreflightID: scope.preflightID, RetryAllowed: retryFailed, MaxVision: limits.maxPages})
 		return id, beginErr
 	}

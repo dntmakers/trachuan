@@ -110,10 +110,6 @@ func recoverPageFiles(l *ledger, clock func() time.Time) error {
 
 func hasPageReading(text string) bool { return strings.TrimSpace(text) != "" }
 
-func runVision(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images [][]byte, clock func() time.Time, provider func(context.Context, []byte) (string, error), retryFailed ...bool) ([]string, error) {
-	return runVisionSource(ctx, l, cap, maxRequests, termsID, termsDigest, bundle, memoryVisionPages(images), clock, provider, retryFailed...)
-}
-
 func runVisionSource(ctx context.Context, l *ledger, cap registry.OCRCap, maxRequests int, termsID, termsDigest, bundle string, images visionPages, clock func() time.Time, provider func(context.Context, []byte) (string, error), retryFailed ...bool) ([]string, error) {
 	if len(retryFailed) > 1 {
 		return nil, errors.New("invalid Vision retry option")
@@ -171,6 +167,9 @@ func runVisionSource(ctx context.Context, l *ledger, cap registry.OCRCap, maxReq
 			if decision.retry && (!allowRetry || l.retries[decision.token]) {
 				return errors.New("vision retry requires explicit approval")
 			}
+			if err = l.checkDebitBudget("vision", cap, clock(), limits.maxUSD, identity, attempts); err != nil {
+				return err
+			}
 			if provider == nil {
 				return errors.New("missing Vision provider")
 			}
@@ -178,11 +177,6 @@ func runVisionSource(ctx context.Context, l *ledger, cap registry.OCRCap, maxReq
 			scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
 			scope.pageImage = identity.Image
 			scope.beginPaid = func(at time.Time) (string, error) {
-				for _, damagedID := range decision.damaged {
-					if supersedeErr := l.supersede(damagedID, at); supersedeErr != nil {
-						return "", supersedeErr
-					}
-				}
 				id, beginErr := l.begin("vision", cap, termsID, termsDigest, at, limits.maxUSD, identity)
 				return id, beginErr
 			}

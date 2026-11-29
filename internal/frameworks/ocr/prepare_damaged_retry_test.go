@@ -1,7 +1,9 @@
 package ocr
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -242,5 +244,234 @@ func TestPrepareVision_RetriesAfterReplacementFailure(t *testing.T) {
 	client.http.Transport = original
 	if err = run(true); err != nil || *calls != 4 {
 		t.Fatalf("retry replacement: calls=%d error=%v", *calls, err)
+	}
+}
+
+func TestPrepareVision_ExhaustedRetryPreservesEvidence(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	images := prepareVisionImages(t)
+	run := func(retry bool) error {
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	path := onlyVisionBundle(t, work)
+	entries, err := os.ReadDir(filepath.Join(work, "ocr", "pages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence := filepath.Join(work, "ocr", "pages", entries[0].Name())
+	saved, err := os.ReadFile(evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(evidence); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(path, "recipe.json"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ledger := filepath.Join(work, "ocr", "ledger.jsonl")
+	before, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = run(true); err == nil || *calls != 2 {
+		t.Fatalf("cap: calls=%d err=%v", *calls, err)
+	}
+	after, err := os.ReadFile(ledger)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("ledger changed: %v", err)
+	}
+	if err = os.WriteFile(evidence, saved, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = run(false); err != nil || *calls != 2 {
+		t.Fatalf("restore: calls=%d err=%v", *calls, err)
+	}
+}
+
+func TestPrepareCheck_ExhaustedRetryPreservesEvidence(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	fake := &fakeCheckTransport{}
+	client.http.Transport = fake
+	images := prepareVisionImages(t)
+	run := func(retry bool) error {
+		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 4640000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	checks, err := os.ReadDir(filepath.Join(work, "ocr", "check"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadDir(filepath.Join(work, "ocr", "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence := filepath.Join(work, "ocr", "calls", calls[0].Name())
+	saved, err := os.ReadFile(evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(evidence, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "ocr", "check", checks[0].Name(), "check.json"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ledger := filepath.Join(work, "ocr", "ledger.jsonl")
+	before, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = run(true); err == nil || fake.checker != 1 {
+		t.Fatalf("cap: %+v err=%v", fake, err)
+	}
+	after, err := os.ReadFile(ledger)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("ledger changed: %v", err)
+	}
+	if err = os.WriteFile(evidence, saved, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = run(false); err != nil || fake.checker != 1 {
+		t.Fatalf("restore: %+v err=%v", fake, err)
+	}
+}
+
+func TestPrepareCheck_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	cap.ClaudeUSD = "10.00"
+	reg.OCRCaps[0] = cap
+	fake := &fakeCheckTransport{}
+	client.http.Transport = fake
+	images := prepareVisionImages(t)
+	run := func(retry bool) error {
+		return prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 10000000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	checks, err := os.ReadDir(filepath.Join(work, "ocr", "check"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadDir(filepath.Join(work, "ocr", "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "ocr", "calls", calls[0].Name()), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(work, "ocr", "check", checks[0].Name())
+	moved := filepath.Join(work, "elsewhere")
+	if err = os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(moved, path); err != nil {
+		t.Fatal(err)
+	}
+	before := fake.vision + fake.preflight + fake.count + fake.checker
+	err = run(true)
+	if err == nil || fake.vision+fake.preflight+fake.count+fake.checker != before {
+		t.Fatalf("symlink: %+v err=%v", fake, err)
+	}
+}
+
+func TestPrepareVision_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	cap.VisionRequests = 3
+	reg.OCRCaps[0] = cap
+	images := prepareVisionImages(t)
+	run := func(retry bool) error {
+		return prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 3, 4640000, retry, func() time.Time { return *now }, client)
+	}
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	path := onlyVisionBundle(t, work)
+	entries, err := os.ReadDir(filepath.Join(work, "ocr", "pages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(work, "ocr", "pages", entries[0].Name())); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(work, "elsewhere")
+	if err = os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(moved, path); err != nil {
+		t.Fatal(err)
+	}
+	if err = run(true); err == nil || *calls != 2 {
+		t.Fatalf("symlink: calls=%d err=%v", *calls, err)
+	}
+}
+
+func TestPrepareVision_InsufficientLedgerCapacityPreservesEvidence(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	cap.VisionRequests = 3
+	reg.OCRCaps[0] = cap
+	images := prepareVisionImages(t)
+	if err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, images, 3, 4640000, false, func() time.Time { return *now }, client); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(work, "ocr", "pages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(work, "ocr", "pages", entries[0].Name())
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	l.registry = reg
+	vision := onlyVisionBundle(t, work)
+	key := filepath.Base(vision)
+	term, err := json.Marshal(reg.OCRProviderTerms[googleTermsID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before []byte
+	provider := func(ctx context.Context, _ []byte) (string, error) {
+		if e := recordSend(ctx, "oauth", "", "", *now, true); e != nil {
+			return "", e
+		}
+		stat, e := l.file.Stat()
+		if e != nil {
+			return "", e
+		}
+		l.sizeLimit = stat.Size() + 1024
+		before, e = os.ReadFile(filepath.Join(work, "ocr", "ledger.jsonl"))
+		if e != nil {
+			return "", e
+		}
+		return "", testPaidSend(ctx, "vision", googleTermsID, hashLine(term), *now)
+	}
+	if _, err = runVision(context.Background(), l, cap, 3, googleTermsID, hashLine(term), key, images, func() time.Time { return *now }, provider, true); err == nil {
+		t.Fatal("accepted insufficient ledger capacity")
+	}
+	after, err := os.ReadFile(filepath.Join(work, "ocr", "ledger.jsonl"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("ledger changed: %v", err)
+	}
+	if err = os.WriteFile(path, saved, 0600); err != nil {
+		t.Fatal(err)
+	}
+	l.sizeLimit = 0
+	if _, err = runVision(context.Background(), l, cap, 3, googleTermsID, hashLine(term), key, images, func() time.Time { return *now }, nil); err != nil || *calls != 2 {
+		t.Fatalf("restore: calls=%d err=%v", *calls, err)
 	}
 }

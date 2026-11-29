@@ -47,6 +47,19 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 		id, err = successfulCheckAttempt(l, cap, key)
 	}
 	if statErr != nil || (err != nil && retry) {
+		if statErr == nil {
+			sequence, sequenceErr := l.beginWriteSequence()
+			if sequenceErr != nil {
+				return sequenceErr
+			}
+			source, bundle, openErr := sequence.openRetirableBundle("check", keyDigest)
+			if openErr != nil {
+				return openErr
+			}
+			if closeErr := errors.Join(source.Close(), bundle.Close()); closeErr != nil {
+				return closeErr
+			}
+		}
 		id, err = prepareMissingCheck(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
 	}
 	if err != nil {

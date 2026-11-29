@@ -91,10 +91,14 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	if err != nil {
 		return "", err
 	}
-	retryNeeded, err := debitRetryNeeded(l, attempts, kind, cap, pageKeys[0], termsID, termsDigest)
+	decision, err := inspectAdmission(l.records, attempts, kind, cap, pageKeys[0], termsID, termsDigest)
 	if err != nil {
 		return "", err
 	}
+	if decision.success != nil {
+		return "", errors.New("OCR attempt must be resumed")
+	}
+	retryNeeded := decision.retry
 	retryKey := attemptRetryKey(kind, cap, pageKeys[0])
 	if retryNeeded && (!pageKeys[0].RetryAllowed || l.retries[retryKey]) {
 		return "", errors.New("OCR retry requires explicit approval")
@@ -132,8 +136,22 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		record.PreflightID = pageKeys[0].PreflightID
 		record.Reserved = claudeReservation
 	}
-	if err = l.appendOne(record); err != nil {
+	batch := make([]ledgerRecord, 0, len(decision.damaged)+1)
+	for _, damagedID := range decision.damaged {
+		batch = append(batch, ledgerRecord{Kind: "supersede", ID: damagedID, At: now.UTC().Format(time.RFC3339Nano)})
+	}
+	batch = append(batch, record)
+	if err = l.checkAppendBatch(batch); err != nil {
 		return "", err
+	}
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range batch {
+		if err = sequence.append(entry); err != nil {
+			return "", err
+		}
 	}
 	if retryNeeded {
 		if l.retries == nil {
