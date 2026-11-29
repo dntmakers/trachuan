@@ -50,3 +50,31 @@ func TestReadPrivateAt_Missing(t *testing.T) {
 		t.Fatalf("closed directory: %v", err)
 	}
 }
+
+func TestVerifyBundleMember_Classes(t *testing.T) {
+	requireOCRFS(t)
+	dir, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	ref := fileReference{SHA256: hashLine([]byte("x")), Size: 1}
+	if err = verifyBundleMember(dir, "missing", ref, 100, nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing: %v", err)
+	}
+	if err = os.WriteFile(filepath.Join(dir.Name(), "file"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink("file", filepath.Join(dir.Name(), "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err = verifyBundleMember(dir, "link", ref, 100, nil); !errors.Is(err, releaseverify.ErrUnsafePath) {
+		t.Fatalf("link: %v", err)
+	}
+	if err = dir.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = verifyBundleMember(dir, "file", ref, 100, nil); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("closed: %v", err)
+	}
+}

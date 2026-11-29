@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -80,7 +81,7 @@ func readCheckerInput(path string, liveLayout bool) (bundleContents, error) {
 
 	entries, err := dir.Readdirnames(5)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return result, err
+		return result, fmt.Errorf("read checker input directory: %w: %w", releaseverify.ErrPrivateIO, err)
 	}
 	if len(entries) > 4 {
 		return result, errors.New("too many checker input entries")
