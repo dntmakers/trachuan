@@ -29,41 +29,7 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
 	}
-	b.once.Do(func() {
-		actual, err := b.client.checkLocal()
-		if err != nil {
-			b.gateErr = err
-			return
-		}
-		if !b.expected.same(actual) {
-			b.gateErr = errors.New("OCR identity changed before send")
-			return
-		}
-		if checkErr := b.client.checkScope(b.ctx); checkErr != nil {
-			b.gateErr = checkErr
-			return
-		}
-		if checkErr := b.client.validTerms(); checkErr != nil {
-			b.gateErr = checkErr
-			return
-		}
-		if checkErr := b.client.recordBodyApproval(b.ctx); checkErr != nil {
-			b.gateErr = checkErr
-			return
-		}
-		if checkErr := b.client.validTerms(); checkErr != nil {
-			b.gateErr = checkErr
-			return
-		}
-		latest, err := b.client.checkLocal()
-		if err != nil {
-			b.gateErr = err
-			return
-		}
-		if !b.expected.same(latest) {
-			b.gateErr = errors.New("OCR identity changed before body send")
-		}
-	})
+	b.once.Do(func() { b.gateErr = b.client.approveSend(b.ctx, b.expected) })
 	if b.gateErr != nil {
 		return 0, b.gateErr
 	}
@@ -73,6 +39,36 @@ func (b *approvalBody) Read(data []byte) (int, error) {
 	}
 	return n, err
 }
+func (c *Client) approveSend(ctx context.Context, expected identitySnapshot) error {
+	actual, err := c.checkLocal()
+	if err != nil {
+		return err
+	}
+	if !expected.same(actual) {
+		return errors.New("OCR identity changed before send")
+	}
+	if checkErr := c.checkScope(ctx); checkErr != nil {
+		return checkErr
+	}
+	if checkErr := c.validTerms(); checkErr != nil {
+		return checkErr
+	}
+	if checkErr := c.recordBodyApproval(ctx); checkErr != nil {
+		return checkErr
+	}
+	if checkErr := c.validTerms(); checkErr != nil {
+		return checkErr
+	}
+	latest, err := c.checkLocal()
+	if err != nil {
+		return err
+	}
+	if !expected.same(latest) {
+		return errors.New("OCR identity changed before body send")
+	}
+	return nil
+}
+
 func (b *approvalBody) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -84,11 +80,21 @@ func (b *approvalBody) Close() error {
 }
 
 func (c *Client) send(req *http.Request, expected identitySnapshot, operation string) (*http.Response, error) {
-	if req.Body == nil {
+	if operation == "openai_preflight" && c.requireAudit {
+		return nil, errors.New("OpenAI audit not supported yet")
+	}
+	bodyless := req.Body == nil || req.Body == http.NoBody
+	if bodyless && (operation != "openai_preflight" || req.Method != http.MethodGet || req.URL.String() != "https://api.openai.com/v1/models/gpt-6-astra") {
 		return nil, errors.New("missing OCR request body")
 	}
 	if err := c.auditSend(req.Context(), operation); err != nil {
 		return nil, err
+	}
+	if bodyless {
+		if err := c.approveSend(req.Context(), expected); err != nil {
+			return nil, err
+		}
+		return c.http.Do(req)
 	}
 	guarded := req.Clone(req.Context())
 	guarded.GetBody = nil

@@ -50,7 +50,16 @@ func encodeCheckerRecipe() ([]byte, string, error) {
 func decodeCheckerRecipe(data []byte) (checkerRecipe, error) {
 	var recipe checkerRecipe
 	canonical, _, err := encodeCheckerRecipe()
-	if err != nil || !bytes.Equal(data, canonical) || json.Unmarshal(data, &recipe) != nil {
+	if err != nil {
+		return recipe, errors.New("invalid checker recipe")
+	}
+	if !bytes.Equal(data, canonical) {
+		openai, _, openaiErr := encodeOpenAICheckerRecipe()
+		if openaiErr != nil || !bytes.Equal(data, openai) {
+			return recipe, errors.New("invalid checker recipe")
+		}
+	}
+	if json.Unmarshal(data, &recipe) != nil {
 		return recipe, errors.New("invalid checker recipe")
 	}
 	return recipe, nil
