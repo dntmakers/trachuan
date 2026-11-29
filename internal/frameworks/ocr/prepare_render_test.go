@@ -17,6 +17,7 @@ type fakePrepareRenderer struct {
 	info, raster string
 	pages        [][]byte
 	rendered     bool
+	calls        int
 	cleaned      bool
 }
 
@@ -26,6 +27,7 @@ func (r *fakePrepareRenderer) Versions(context.Context) (string, string, error) 
 }
 func (r *fakePrepareRenderer) RenderJPEG(_ context.Context, _ []byte, _ int) ([]string, func(), error) {
 	r.rendered = true
+	r.calls++
 	var paths []string
 	for i, b := range r.pages {
 		p := filepath.Join(r.dir, string(rune('a'+i)))

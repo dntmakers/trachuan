@@ -14,7 +14,10 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-type captureOptions struct{ Managed, Work string }
+type captureOptions struct {
+	Managed, Work string
+	Renderer      VisionRenderer
+}
 
 type captureStatus struct {
 	Status         string  `json:"status"`
@@ -39,10 +42,14 @@ type captureEdition struct {
 }
 
 func captureSelection(ctx context.Context, options *captureOptions, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) (result []captureRow, resultErr error) {
-	return captureSelectionState(ctx, options, nil, false, reg, read, count, layout)
+	var renderer VisionRenderer
+	if options != nil {
+		renderer = options.Renderer
+	}
+	return captureSelectionState(ctx, options, nil, false, reg, read, count, layout, renderer)
 }
 
-func captureSelectionState(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) (result []captureRow, resultErr error) {
+func captureSelectionState(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (result []captureRow, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -104,7 +111,7 @@ func captureSelectionState(ctx context.Context, options *captureOptions, l *ledg
 			opened = true
 		}
 		e := captureEdition{row: captureRow{SchemaVersion: 1, Code: f.Code, Version: f.Version, PDFSHA256: pdfDigest}, edition: f, pdf: pdf}
-		row, err := captureEditionSelection(ctx, l, e, reg.OCRProviderTerms, count, layout)
+		row, err := captureEditionSelection(ctx, l, e, reg.OCRProviderTerms, count, layout, renderer)
 		if err != nil {
 			return nil, err
 		}
@@ -171,7 +178,7 @@ func captureProofError(l *ledger, err error) error {
 	return nil
 }
 
-func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) (captureRow, error) {
+func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
 	r := e.row
 	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
 	checkTerms, checkOK := captureTerm(terms, e.edition.OCR.CheckerTerms, "claude")
@@ -227,7 +234,22 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 				return r, eligibilityErr
 			}
 			if eligibility.Eligible && eligibility.PageCount == len(manifest.Images) {
-				r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
+				rendered, renderErr := RenderVisionPages(ctx, renderer, e.pdf, eligibility.PageCount)
+				if renderErr != nil {
+					return r, fmt.Errorf("render OCR PDF: %w", renderErr)
+				}
+				same, compareErr := visionImagesEqual(l.work, key, rendered)
+				rendered.Close()
+				if compareErr != nil {
+					if errors.Is(compareErr, errRenderedVisionRead) {
+						return r, compareErr
+					}
+					if failure := captureProofError(l, compareErr); failure != nil {
+						return r, failure
+					}
+				} else if same {
+					r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
+				}
 			}
 		} else if ioErr := captureProofError(l, err); ioErr != nil {
 			return r, ioErr

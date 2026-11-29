@@ -107,3 +107,19 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {
+	work := fixture(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	renderErr := errors.New("render OCR PDF failed")
+	capture := &fakeCapture{failure: renderErr}
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: capture, recipePair: recipePair{3, 6}})
+	require.ErrorIs(t, err, renderErr)
+	require.Equal(t, 1, capture.calls)
+	require.NoDirExists(t, filepath.Join(base, "snapshot"))
+}

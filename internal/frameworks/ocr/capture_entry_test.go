@@ -45,11 +45,11 @@ func captureForManaged(ctx context.Context, raw []byte, managed, workRoot, outDi
 	if err != nil {
 		return nil, err
 	}
-	return captureParsed(ctx, reg, managed, workRoot, outDir, pageCounter)
+	return captureParsed(ctx, reg, managed, workRoot, outDir, pageCounter, nil)
 }
 
 func TestCapture_RejectsInvalidRegistryBytes(t *testing.T) {
-	_, err := Capture(context.Background(), []byte("not a registry"), t.TempDir(), t.TempDir(), nil)
+	_, err := Capture(context.Background(), []byte("not a registry"), t.TempDir(), t.TempDir(), nil, nil)
 	if err == nil {
 		t.Fatal("accepted invalid registry bytes")
 	}
@@ -165,7 +165,7 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	vision := registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	checker := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "invented", OCR: &registry.OCR{Source: "alpha.pdf", VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "alpha.pdf", Size: int64(len(pdf)), SHA256: hashLine(pdf)}}}}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": vision, "checker": checker}}
-	_, err = captureParsed(context.Background(), reg, filepath.Join(root, "managed"), work, output, nil)
+	_, err = captureParsed(context.Background(), reg, filepath.Join(root, "managed"), work, output, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

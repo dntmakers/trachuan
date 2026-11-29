@@ -18,10 +18,10 @@ import (
 
 type CapturedFile = build.CapturedFile
 
-type CaptureService struct{}
+type CaptureService struct{ Renderer VisionRenderer }
 
-func (CaptureService) Capture(ctx context.Context, data []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	return Capture(ctx, data, work, output, count)
+func (s CaptureService) Capture(ctx context.Context, data []byte, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+	return Capture(ctx, data, work, output, count, s.Renderer)
 }
 
 func (CaptureService) Verify(root string, reg *registry.Registry) error {
@@ -29,7 +29,7 @@ func (CaptureService) Verify(root string, reg *registry.Registry) error {
 	return err
 }
 
-func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
 	reg, err := registry.Parse(bytes.NewReader(registryBytes))
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
@@ -39,10 +39,10 @@ func Capture(ctx context.Context, registryBytes []byte, workRoot, outDir string,
 		return nil, err
 	}
 	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
-	return captureParsed(ctx, reg, managed, workRoot, outDir, pageCounter)
+	return captureParsed(ctx, reg, managed, workRoot, outDir, pageCounter, renderer)
 }
 
-func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error)) (files []CapturedFile, resultErr error) {
+func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) (files []CapturedFile, resultErr error) {
 	l, err := openLedgerState(ctx, managed, workRoot, time.Now, true)
 	if err != nil && !errors.Is(err, errOCRNotInitialized) {
 		return nil, fmt.Errorf("open OCR ledger: %w", err)
@@ -65,7 +65,7 @@ func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoo
 		defer cancel()
 		return doc.Layout()
 	}
-	rows, err := captureSelectionState(ctx, nil, l, true, reg, read, pageCounter, layout)
+	rows, err := captureSelectionState(ctx, nil, l, true, reg, read, pageCounter, layout, renderer)
 	if err != nil {
 		return nil, err
 	}

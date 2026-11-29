@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,18 @@ import (
 func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	s, work, v, files := testBundleStore(t)
 	l := s.ledger
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, image.NewGray(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		t.Fatal(err)
+	}
+	files["images/1.jpg"] = jpegBytes.Bytes()
+	v.Images[0] = fileReference{SHA256: hashLine(jpegBytes.Bytes()), Size: int64(jpegBytes.Len())}
+	pageData, _, err := encodeBundlePages([]bundlePage{{Page: 1, Text: "synthetic", ImageSHA256: v.Images[0].SHA256}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["pages.jsonl"] = pageData
+	v.Pages = fileReference{SHA256: hashLine(pageData), Size: int64(len(pageData))}
 	pdf := []byte("synthetic PDF")
 	v.PDFSHA256 = hashLine(pdf)
 	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()
@@ -127,7 +141,8 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{Source: "source.pdf", VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
-	options := &captureOptions{Managed: managed, Work: work}
+	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
+	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer}
 	reader := func(registry.File) ([]byte, error) { return pdf, nil }
 	count := func(context.Context, []byte) (int, error) { return 1, nil }
 	layout := func(context.Context, []byte) ([]string, error) { return []string{""}, nil }
@@ -140,6 +155,33 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		return rows[0]
 	}
 	row := capture()
+	if renderer.calls != 1 || !renderer.cleaned {
+		t.Fatal("render not called and released")
+	}
+	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}
+	mismatch := capture()
+	if mismatch.Vision.Status != "invalid" || mismatch.Checker.Status != "verified" {
+		t.Fatalf("render mismatch: %+v", mismatch)
+	}
+	renderer.pages = [][]byte{jpegBytes.Bytes()}
+	renderer.info = "wrong"
+	if _, err = captureSelection(context.Background(), options, reg, reader, count, layout); err == nil {
+		t.Fatal("accepted wrong renderer version")
+	}
+	renderer.info = "26.11.0"
+	count = func(context.Context, []byte) (int, error) { return 2, nil }
+	layout = func(context.Context, []byte) ([]string, error) { return []string{"", ""}, nil }
+	mismatch = capture()
+	if mismatch.Vision.Status != "invalid" || mismatch.Checker.Status != "verified" {
+		t.Fatalf("page count mismatch: %+v", mismatch)
+	}
+	count = func(context.Context, []byte) (int, error) { return 1, nil }
+	layout = func(context.Context, []byte) ([]string, error) { return []string{""}, nil }
+	renderer.pages = nil
+	if _, err = captureSelection(context.Background(), options, reg, reader, count, layout); err == nil {
+		t.Fatal("accepted render failure")
+	}
+	renderer.pages = [][]byte{jpegBytes.Bytes()}
 	if row.Vision.Status != "verified" || row.Checker.Status != "verified" || row.Vision.ManifestSHA256 == nil || row.Checker.ManifestSHA256 == nil {
 		t.Fatalf("pair: %+v", row)
 	}
