@@ -3,6 +3,7 @@ package ocr
 import "errors"
 
 const maxPageBytes = 7_000_000
+const maxPageTextBytes = 1_000_000
 const maxPages = 500
 const maxVisionWireBytes = 10_000_000
 const maxCheckerWireBytes = 100_000_000
