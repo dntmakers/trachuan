@@ -25,11 +25,12 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 	pages := flags.String("max-pages", "", "")
 	usd := flags.String("max-usd", "", "")
 	dry := flags.Bool("dry-run", false, "")
+	_ = flags.Bool("retry-failed", false, "")
 	if err := flags.Parse(args[2:]); err != nil {
 		return fmt.Errorf("parse OCR flags: %w", err)
 	}
-	if len(flags.Args()) != 0 || !*dry {
-		return errors.New("dry run and limits required")
+	if len(flags.Args()) != 0 {
+		return errors.New("unexpected OCR arguments")
 	}
 	n, err := strconv.Atoi(*pages)
 	if err != nil || n <= 0 {
@@ -66,10 +67,14 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeFrameworkOCRDry(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout)
+	return executeFrameworkOCR(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{})
 }
 
 func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) error {
+	return executeFrameworkOCR(ctx, source, work, code, version, raw, count, layout, true, nil)
+}
+
+func executeFrameworkOCR(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer) error {
 	reg, err := registry.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("parse registry: %w", err)
@@ -119,5 +124,11 @@ func executeFrameworkOCRDry(ctx context.Context, source, work, code, version str
 	if !result.Eligible {
 		return fmt.Errorf("ineligible PDF: %s", result.Reason)
 	}
-	return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+	if dry {
+		return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+	}
+	if _, err = ocr.RenderVisionPages(ctx, renderer, pdf, result.PageCount); err != nil {
+		return fmt.Errorf("render OCR pages: %w", err)
+	}
+	return errors.New("OCR preparation incomplete")
 }

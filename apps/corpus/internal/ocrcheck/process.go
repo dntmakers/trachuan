@@ -11,6 +11,10 @@ import (
 )
 
 func runCommand(ctx context.Context, dir, binary string, args []string, out io.Writer) (RenderStats, error) {
+	return runCommandCapture(ctx, dir, binary, args, out, nil)
+}
+
+func runCommandCapture(ctx context.Context, dir, binary string, args []string, out, capture io.Writer) (RenderStats, error) {
 	stats := RenderStats{ExitCode: -1}
 	if err := checkScratch(dir); err != nil {
 		return stats, err
@@ -33,6 +37,9 @@ func runCommand(ctx context.Context, dir, binary string, args []string, out io.W
 	cmd.Env = []string{"LC_ALL=C", "HOME=" + dir, "TMPDIR=" + dir}
 	var stderr byteCounter
 	cmd.Stderr = &stderr
+	if capture != nil {
+		cmd.Stderr = io.MultiWriter(&stderr, capture)
+	}
 	cmd.Stdout = out
 	if err := cmd.Start(); err != nil {
 		return stats, renderFailed
@@ -58,7 +65,6 @@ func runCommand(ctx context.Context, dir, binary string, args []string, out io.W
 	}()
 	err := cmd.Wait()
 	close(stop)
-	// Kill descendants even if a wrapper exited before closing inherited pipes.
 	_ = kill()
 	stats.ExitCode = cmd.ProcessState.ExitCode()
 	stats.StderrBytes = stderr.n
