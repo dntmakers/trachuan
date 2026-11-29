@@ -64,6 +64,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | Private review gate before enabling the edition's parser                                                         |
 | [control frameworks: OCR ledger](frameworks-ocr-ledger.md)                             | The framework OCR attempt ledger, checkpoint, caps and operator actions                                          |
 | [control frameworks: freeze OCR evidence](frameworks-ocr-freeze.md)                    | Scan opt-in, bundle formats, frozen selection, parse gate and shared output                                      |
+| [control frameworks: OCR output and signing](frameworks-ocr-output.md)                 | Shared output rules for licensed builds and OCR routes, private diagnostics and the signing boundary             |
 | [control frameworks: OCR review and waivers](frameworks-ocr-waivers.md)                | Finding digests, private waiver file and exact coverage                                                          |
 | [account mail](account-mail.md)                                                        | Mail outbox: classes, sender, content                                                                            |
 | [web API](web-api.md)                                                                  | Google login flow, web sessions, CSRF, `/api/v1` routes, OpenAPI contract                                        |

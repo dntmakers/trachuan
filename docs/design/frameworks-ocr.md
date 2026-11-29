@@ -61,10 +61,10 @@ explicit write-path command. Before opening the PDF, including in `--dry-run`,
 run the [build safety setup](frameworks-build.md#runs-resume-and-failure). Check
 both roots, disable core dumps for the process and its children, and set
 `TMPDIR` inside the checked work root. See the
-[private dry run](frameworks-ocr-freeze.md#shared-output-and-signing). Share the
-law Vision client, sandboxed Poppler renderer and Claude Messages and token
-counting clients. Extract request and validation functions coupled to the law
-runner. Keep framework selection, gating and storage with the command. Reuse the
+[private dry run](frameworks-ocr-output.md). Share the law Vision client,
+sandboxed Poppler renderer and Claude Messages and token counting clients.
+Extract request and validation functions coupled to the law runner. Keep
+framework selection, gating and storage with the command. Reuse the
 [law store](ocr-store.md)'s immutable record pattern with a private file store
 independent of workshop state and law batches.
 
@@ -110,8 +110,7 @@ frozen inputs. The
 [parse gate](frameworks-ocr-freeze.md#parse-gate-and-gap-propagation) defines
 readiness, gap propagation and provenance for
 [serving](frameworks-results.md#ocr-provenance). See
-[shared output and signing](frameworks-ocr-freeze.md#shared-output-and-signing)
-for the release boundary.
+[shared output and signing](frameworks-ocr-output.md) for the release boundary.
 
 ## Review and waivers
 

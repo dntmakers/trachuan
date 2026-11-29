@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func ensureChildDirectory(parent, name string) (string, error) {
+func (s *ledgerSequence) ensureChildDirectory(parent, name string) (string, error) {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
 		return "", errors.New("invalid OCR directory name")
 	}

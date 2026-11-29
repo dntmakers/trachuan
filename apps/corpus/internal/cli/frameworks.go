@@ -4,14 +4,45 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
+	"danny.vn/trachuan/internal/frameworks/output"
 )
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
-	if len(args) > 0 && args[0] == "ocr" {
-		return runFrameworksOCR(args[1:], errout)
+	isBuild := len(args) > 0 && args[0] == "build"
+	isOCR := len(args) > 0 && args[0] == "ocr"
+	child, isChild := ctx.Value(frameworksChildKey{}).(frameworksChild)
+	gate := child.gate
+	if (isBuild || isOCR) && !isChild {
+		return runFrameworkIsolated(ctx, args, out, errout)
+	}
+	childErrout := errout
+	if isChild {
+		defer child.close()
+	} else {
+		gate = output.New(out, errout, false)
+	}
+	restoreLogger := gate.InstallLogger()
+	defer func() {
+		gate.Close()
+		if isChild {
+			_, _ = childErrout.Write(gate.Diagnostics())
+		} else {
+			_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+		}
+		restoreLogger()
+	}()
+	out, errout = gate.Stdout(), gate.Stderr()
+	if isOCR {
+		gate.Classify(true)
+	} else if !isBuild {
+		gate.Classify(false)
+	}
+	if isOCR {
+		return runFrameworksOCR(ctx, args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
@@ -42,6 +73,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return 2
 	}
 	if err := build.RunWithOptions(ctx, args[1], out, newFrameworkEmbedder(), newFrameworkDatabase(), build.RunOptions{PDFRuntime: runtime}, openFrameworkCalibration); err != nil {
+		gate.RecordError(err)
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}

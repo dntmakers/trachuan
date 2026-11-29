@@ -1,0 +1,130 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+
+	"danny.vn/trachuan/internal/frameworks/output"
+	"golang.org/x/sys/unix"
+)
+
+func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
+	gate := output.New(out, errout, len(args) > 0 && args[0] == "build")
+	defer func() {
+		gate.Close()
+		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+	}()
+	var coreLimit unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	coreLimit.Cur = 0
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	path, err := os.Executable()
+	if err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	token := make([]byte, 16)
+	if _, err = rand.Read(token); err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	cmd := exec.CommandContext(ctx, path, append([]string{"frameworks"}, args...)...)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	cmd.Env = append(cmd.Env, output.ChildEnvName()+"="+hex.EncodeToString(token))
+	return runFrameworkProcess(ctx, cmd, gate, token)
+}
+
+func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, token []byte) int {
+	if ctx.Err() != nil {
+		return 1
+	}
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	reader := os.NewFile(uintptr(fds[0]), "classification parent")
+	writer := os.NewFile(uintptr(fds[1]), "classification child")
+	defer func() { _ = reader.Close() }()
+	if _, err = reader.Write(token); err != nil {
+		_ = writer.Close()
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	cmd.ExtraFiles = []*os.File{writer}
+	if cmd.Cancel != nil {
+		cmd.Cancel = func() error {
+			var cause interface{ Signal() os.Signal }
+			sig := os.Signal(syscall.SIGTERM)
+			if errors.As(context.Cause(ctx), &cause) && (cause.Signal() == syscall.SIGINT || cause.Signal() == syscall.SIGTERM) {
+				sig = cause.Signal()
+			}
+			return cmd.Process.Signal(sig)
+		}
+		cmd.WaitDelay = 0
+	}
+	cmd.Stdout = gate.Stdout()
+	cmd.Stderr = gate.Stderr()
+	if err = cmd.Start(); err != nil {
+		_ = writer.Close()
+		_, _ = fmt.Fprintln(gate.Stderr(), err)
+		return 1
+	}
+	_ = writer.Close()
+	if relay, ok := ctx.Value(frameworksSignalRelayKey{}).(*frameworksSignalRelay); ok {
+		relay.bind(cmd.Process)
+		defer relay.unbind()
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		line, readErr := bufio.NewReader(io.LimitReader(reader, 16)).ReadString('\n')
+		if readErr != nil {
+			return
+		}
+		switch line {
+		case "public\n":
+			gate.Classify(false)
+		case "private\n":
+			gate.Classify(true)
+		}
+	}()
+	err = cmd.Wait()
+	<-done
+	if gate.Err() != nil {
+		return 1
+	}
+	if err == nil || cmd.ProcessState != nil && cmd.ProcessState.Success() && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return 0
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			return 128 + int(status.Signal())
+		}
+		return exit.ExitCode()
+	}
+	_, _ = fmt.Fprintln(gate.Stderr(), err)
+	return 1
+}

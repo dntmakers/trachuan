@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -55,6 +56,7 @@ type ledgerRecord struct {
 	Failure         string `json:"failure,omitempty"`
 }
 type ledger struct {
+	ctx       context.Context
 	lock      *managedLock
 	file      *os.File
 	pointer   []byte
@@ -71,53 +73,76 @@ type ledger struct {
 
 var flockLedger = unix.Flock
 
-func lockLedger(managed string, create bool) (*managedLock, error) {
+func lockLedger(ctx context.Context, managed string, create bool, work string) (*managedLock, error) {
+	if err := checkLedgerWrite(ctx); err != nil {
+		return nil, err
+	}
 	dir, err := releaseverify.OpenPrivateDirectory(managed)
 	if err != nil {
 		return nil, errors.New("invalid OCR managed directory")
 	}
-	flags := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	var f *os.File
 	if create {
 		var pointer unix.Stat_t
 		if statErr := unix.Fstatat(int(dir.Fd()), "work-root.json", &pointer, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(statErr, unix.ENOENT) {
 			_ = dir.Close()
 			return nil, errors.New("OCR pointer already exists or cannot be inspected")
 		}
-	}
-	created := false
-	var fd int
-	if create {
-		fd, err = unix.Openat(int(dir.Fd()), "lock", flags|unix.O_CREAT|unix.O_EXCL, 0600)
-		if errors.Is(err, unix.EEXIST) {
-			fd, err = unix.Openat(int(dir.Fd()), "lock", flags, 0)
-		} else if err == nil {
-			created = true
+		f, err = publishBoundLock(ctx, dir, work)
+		if err != nil {
+			_ = dir.Close()
+			return nil, err
 		}
-	} else {
-		fd, err = unix.Openat(int(dir.Fd()), "lock", flags, 0)
 	}
-	if err != nil {
-		_ = dir.Close()
-		return nil, errors.New("cannot open OCR lock")
+	created := f != nil
+	if !created {
+		fd, openErr := unix.Openat(int(dir.Fd()), "lock", unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if openErr != nil {
+			_ = dir.Close()
+			return nil, errors.New("cannot open OCR lock")
+		}
+		f = os.NewFile(uintptr(fd), "OCR lock")
+		if err = releaseverify.ValidatePrivateFile(f); err == nil {
+			err = waitLedgerLock(ctx, fd)
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			_ = f.Close()
+			_ = dir.Close()
+			return nil, err
+		}
 	}
-	f := os.NewFile(uintptr(fd), "OCR lock")
-	if err = releaseverify.ValidatePrivateFile(f); err != nil {
-		_ = f.Close()
-		_ = dir.Close()
-		return nil, errors.New("invalid OCR lock")
-	}
-	if err = flockLedger(fd, unix.LOCK_EX); err != nil {
-		_ = f.Close()
-		_ = dir.Close()
-		return nil, errors.New("cannot lock OCR ledger")
-	}
-	locked := &managedLock{file: f, dir: dir, path: managed, created: created}
-	if err := locked.verify(); err != nil {
+	locked := &managedLock{file: f, dir: dir, path: managed, created: created, started: created}
+	if err = locked.verify(); err != nil {
 		_ = locked.Close()
 		return nil, err
 	}
 	return locked, nil
 }
+func waitLedgerLock(ctx context.Context, fd int) error {
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := checkLedgerWrite(ctx); err != nil {
+			return err
+		}
+		err := flockLedger(fd, unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
 func canonicalDirectory(path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return errors.New("invalid OCR work root")
@@ -140,15 +165,7 @@ func canonicalDirectory(path string) error {
 	}
 	return dir.Close()
 }
-func writeExclusive(path string, data []byte) error {
-	dir, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	return writeExclusiveAt(dir, filepath.Base(path), data)
-}
-func writeExclusiveAt(dir *os.File, name string, data []byte) error {
+func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte) error {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
 		return errors.New("invalid OCR state name")
 	}
@@ -169,11 +186,14 @@ func writeExclusiveAt(dir *os.File, name string, data []byte) error {
 	}
 	return nil
 }
-func initializeLedger(managed, work string, now time.Time) error {
+func initializeLedgerContext(ctx context.Context, managed, work string, now time.Time) error {
+	if err := checkLedgerWrite(ctx); err != nil {
+		return err
+	}
 	if err := validateInitState(managed, work); err != nil {
 		return err
 	}
-	lock, err := lockLedger(managed, true)
+	lock, err := lockLedger(ctx, managed, true, work)
 	if err != nil {
 		return err
 	}
@@ -184,7 +204,25 @@ func initializeLedger(managed, work string, now time.Time) error {
 	if err = lock.verify(); err != nil {
 		return err
 	}
-	binding, err := bindInitialization(lock, work)
+	if lock.started {
+		ctx = context.WithoutCancel(ctx)
+	}
+	if err = checkLedgerWrite(ctx); err != nil {
+		return err
+	}
+	var binding lockBinding
+	if lock.created {
+		var bindingData []byte
+		binding, bindingData, err = readLockBinding(lock)
+		if err == nil && binding.WorkRoot == work {
+			lock.binding = bytes.Clone(bindingData)
+			err = lock.verify()
+		} else if err == nil {
+			err = errors.New("invalid OCR lock binding")
+		}
+	} else {
+		binding, err = bindInitialization(lock, work)
+	}
 	if err != nil {
 		return err
 	}
@@ -192,7 +230,11 @@ func initializeLedger(managed, work string, now time.Time) error {
 	if err = unix.Fstatat(int(lock.dir.Fd()), "work-root.json", &pointerStat, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
 		return errors.New("OCR pointer already exists or cannot be inspected")
 	}
-	if err = cleanManagedTemps(lock); err != nil {
+	sequence, err := beginLedgerSequence(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err = sequence.cleanManagedTemps(lock); err != nil {
 		return err
 	}
 	workDir, err := releaseverify.OpenPrivateDirectory(work)
@@ -203,7 +245,7 @@ func initializeLedger(managed, work string, now time.Time) error {
 	dir := filepath.Join(work, "ocr")
 	var ocrStat unix.Stat_t
 	if statErr := unix.Fstatat(int(workDir.Fd()), "ocr", &ocrStat, unix.AT_SYMLINK_NOFOLLOW); errors.Is(statErr, unix.ENOENT) {
-		if err = prepareInitialLedger(workDir, work, binding.LedgerID, now); err != nil {
+		if err = sequence.prepareInitialLedger(workDir, work, binding.LedgerID, now); err != nil {
 			return err
 		}
 	} else if statErr != nil {
@@ -260,7 +302,7 @@ func initializeLedger(managed, work string, now time.Time) error {
 			return errors.New("invalid OCR initialization checkpoint")
 		}
 	} else if errors.Is(statErr, unix.ENOENT) {
-		if err = writeCheckpointAt(lock.dir, genesis.LedgerID, 0, head); err != nil {
+		if err = sequence.writeCheckpointAt(lock.dir, genesis.LedgerID, 0, head); err != nil {
 			return err
 		}
 	} else {
@@ -282,5 +324,5 @@ func initializeLedger(managed, work string, now time.Time) error {
 	if verifyDirectoryIdentity(work, workDir) != nil || verifyDirectoryIdentity(dir, ocrDir) != nil {
 		return errors.New("OCR initialization directory changed")
 	}
-	return publishStateAt(lock.dir, "work-root.json", pointer, false)
+	return sequence.publishStateAt(lock.dir, "work-root.json", pointer, false)
 }

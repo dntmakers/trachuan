@@ -11,6 +11,7 @@ import (
 
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	lawembed "danny.vn/trachuan/apps/corpus/internal/stage/embed"
@@ -23,7 +24,12 @@ func TestFrameworks_Usage(t *testing.T) {
 	for _, args := range [][]string{{"frameworks"}, {"frameworks", "build"}, {"frameworks", "embed", "20990101"}, {"frameworks", "build", "20990101", "extra"}} {
 		var out, errout bytes.Buffer
 		require.Equal(t, 2, Run(context.Background(), args, &out, &errout))
-		require.Contains(t, errout.String(), "corpus frameworks build <rel>")
+		if len(args) > 1 && args[1] == "build" {
+			require.Equal(t, "frameworks build started\n", out.String())
+			require.Empty(t, errout.String())
+		} else {
+			require.Contains(t, errout.String(), "corpus frameworks build <rel>")
+		}
 	}
 }
 
@@ -80,8 +86,8 @@ func TestFrameworks_EmbedsBeforeDatabaseConfigurationFailure(t *testing.T) {
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(registry), 0600))
 	var out, errout bytes.Buffer
 	require.Equal(t, 1, Run(context.Background(), []string{"frameworks", "build", "20990101"}, &out, &errout), errout.String())
-	require.Contains(t, out.String(), "embed complete")
-	require.Contains(t, errout.String(), "build")
+	require.Equal(t, "frameworks build started\n", out.String())
+	require.Empty(t, errout.String())
 	require.NotContains(t, out.String()+errout.String(), "licensed title")
 	require.FileExists(t, "work/20990101/chunk/manifest.json")
 	require.FileExists(t, "work/20990101/embed/manifest.json")
@@ -112,16 +118,24 @@ func TestFrameworks_EmbedsBeforeDatabaseConfigurationFailure(t *testing.T) {
 	}
 	require.True(t, keys["fw:fw-alpha:v1"])
 	require.True(t, keys["fwp:fw-alpha:v1"])
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(strings.Replace(registry, "access: licensed", "access: free\n    licence_kind: cc0\n    licence_url: https://example.invalid/license", 1)), 0600)) //nolint:misspell // Match registry field names.
 	out.Reset()
 	errout.Reset()
 	require.Equal(t, 1, Run(context.Background(), []string{"frameworks", "build", "20990101"}, &out, &errout), errout.String())
-	require.Contains(t, out.String(), "embed skipped", errout.String())
+	require.Equal(t, "frameworks build started\n", out.String())
+	require.Empty(t, errout.String())
 	require.NoError(t, os.WriteFile("work/20990101/parse/controls.jsonl", []byte("licensed text AA"), 0600))
 	out.Reset()
 	errout.Reset()
 	require.Equal(t, 1, Run(context.Background(), []string{"frameworks", "build", "20990101"}, &out, &errout))
-	require.Contains(t, errout.String(), "parse")
-	require.NotContains(t, out.String()+errout.String(), "licensed text")
+	require.Equal(t, "frameworks build started\n", out.String())
+	require.Empty(t, errout.String())
+	require.NoError(t, os.WriteFile("work/20990101/snapshot/sources/frameworks.yaml", []byte("unclassifiable"), 0600))
+	out.Reset()
+	errout.Reset()
+	require.Equal(t, 1, Run(context.Background(), []string{"frameworks", "build", "20990101"}, &out, &errout))
+	require.Equal(t, "frameworks build started\n", out.String())
+	require.Empty(t, errout.String())
 }
 
 func TestFrameworksTitlesCommandsDispatch(t *testing.T) {

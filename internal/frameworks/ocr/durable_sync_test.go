@@ -35,8 +35,9 @@ func TestLedgerInit_DurablePublicationOrder(t *testing.T) {
 		t.Fatal(testErr)
 	}
 	joined := strings.Join(events, "|")
+	lock, genesis := strings.Index(joined, "rename:lock"), strings.Index(joined, "rename:ocr")
 	checkpoint, pointer := strings.Index(joined, "rename:ledger-checkpoint.json"), strings.Index(joined, "rename:work-root.json")
-	if !strings.Contains(joined, "file:OCR lock") || !strings.Contains(joined, "file:OCR state") || checkpoint < 0 || pointer <= checkpoint || !strings.Contains(joined[checkpoint:pointer], "dir:") || !strings.Contains(joined[pointer:], "dir:") {
+	if lock < 0 || genesis <= lock || checkpoint <= genesis || pointer <= checkpoint || !strings.Contains(joined[:lock], "file:OCR temporary state") || !strings.Contains(joined, "file:OCR state") || !strings.Contains(joined[checkpoint:pointer], "dir:") || !strings.Contains(joined[pointer:], "dir:") {
 		t.Fatalf("unexpected sync order: %v", events)
 	}
 	for i, event := range events {

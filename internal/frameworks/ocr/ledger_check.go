@@ -128,14 +128,14 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 		}
 	}
 	if !wasDelivered(scoped, "checker") {
-		notSentErr := l.append(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
+		notSentErr := l.appendOne(ledgerRecord{Kind: "not_sent", ID: id, Parent: scope.sendID, At: clock().UTC().Format(time.RFC3339Nano)})
 		return nil, usage, errors.Join(notSentErr, errors.New("checker request not sent"))
 	}
 	if !sent {
 		return nil, usage, errors.New("checker send has no audit")
 	}
 	if !usage.Final {
-		if appendErr := l.append(ledgerRecord{Kind: "uncertain", ID: id, At: clock().UTC().Format(time.RFC3339Nano)}); appendErr != nil {
+		if appendErr := l.appendOne(ledgerRecord{Kind: "uncertain", ID: id, At: clock().UTC().Format(time.RFC3339Nano)}); appendErr != nil {
 			return nil, usage, appendErr
 		}
 		return nil, usage, errors.New("checker usage is uncertain")
@@ -168,16 +168,20 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 			validated = &result
 		}
 	}
-	if _, saveErr := saveCheckEvidence(l, id, key, receipt, snapshot, usage, validated, failure, clock()); saveErr != nil {
+	sequence, err := l.beginWriteSequence()
+	if err != nil {
+		return nil, usage, err
+	}
+	if _, saveErr := sequence.saveCheckEvidence(id, key, receipt, snapshot, usage, validated, failure, clock()); saveErr != nil {
 		return nil, usage, saveErr
 	}
 	if failure == "unexpected_cache" || failure == "unpriced_usage" {
-		if unpricedErr := l.unpriced(id, clock()); unpricedErr != nil {
+		if unpricedErr := sequence.unpriced(id, clock()); unpricedErr != nil {
 			return nil, usage, unpricedErr
 		}
 		return nil, usage, errors.New("unexpected checker cache usage")
 	}
-	if completeErr := l.complete(id, usage.Input, usage.Output, clock()); completeErr != nil {
+	if completeErr := sequence.complete(id, usage.Input, usage.Output, clock()); completeErr != nil {
 		return nil, usage, completeErr
 	}
 	if pricedCost > claudeReservation {

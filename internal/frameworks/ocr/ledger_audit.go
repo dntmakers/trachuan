@@ -130,7 +130,7 @@ func recordSend(ctx context.Context, operation, termsID, termsDigest string, at 
 		preflightID = scope.preflightID
 	}
 	record := ledgerRecord{Kind: "send", ID: hex.EncodeToString(random), Parent: scope.parent, Operation: operation, CheckKey: key, InputDigest: input, PreflightID: preflightID, Code: scope.cap.Code, Version: scope.cap.Version, PDF: scope.cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: at.UTC().Format(time.RFC3339Nano)}
-	if err := scope.ledger.append(record); err != nil {
+	if err := scope.ledger.appendOne(record); err != nil {
 		return err
 	}
 	scope.sendID = record.ID
@@ -270,7 +270,7 @@ func (c *Client) recordBodyApproval(ctx context.Context) error {
 			if send.Operation == "oauth" {
 				return errors.New("OAuth cannot have body approval")
 			}
-			return scope.ledger.append(ledgerRecord{Kind: "body_approved", Parent: send.ID, TermsDigest: send.TermsDigest, At: c.now().UTC().Format(time.RFC3339Nano)})
+			return scope.ledger.appendOne(ledgerRecord{Kind: "body_approved", Parent: send.ID, TermsDigest: send.TermsDigest, At: c.now().UTC().Format(time.RFC3339Nano)})
 		}
 	}
 	return errors.New("missing OCR send intent")
@@ -290,7 +290,7 @@ func recordPreflightOK(ctx context.Context, at time.Time, required bool) error {
 		}
 		return nil
 	}
-	if err := scope.ledger.append(ledgerRecord{Kind: "preflight_ok", Parent: scope.sendID, At: at.UTC().Format(time.RFC3339Nano)}); err != nil {
+	if err := scope.ledger.appendOne(ledgerRecord{Kind: "preflight_ok", Parent: scope.sendID, At: at.UTC().Format(time.RFC3339Nano)}); err != nil {
 		return err
 	}
 	scope.preflightID = scope.sendID

@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func prepareInitialLedger(workDir *os.File, work, ledgerID string, now time.Time) error {
+func (s *ledgerSequence) prepareInitialLedger(workDir *os.File, work, ledgerID string, now time.Time) error {
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return errors.New("cannot generate OCR temporary name")
@@ -46,7 +46,7 @@ func prepareInitialLedger(workDir *os.File, work, ledgerID string, now time.Time
 	if err != nil {
 		return errors.New("cannot encode ledger")
 	}
-	if err = writeExclusiveAt(dir, "ledger.jsonl", append(data, '\n')); err != nil {
+	if err = s.writeExclusiveAt(dir, "ledger.jsonl", append(data, '\n')); err != nil {
 		return err
 	}
 	if err = unix.Fstatat(fd, "ledger.jsonl", &created, unix.AT_SYMLINK_NOFOLLOW); err != nil || created.Nlink != 1 || created.Mode&unix.S_IFMT != unix.S_IFREG {
