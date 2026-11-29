@@ -105,6 +105,17 @@ whole, with exclusive sync-and-rename under the preparation lock. Use checked
 `0700` directories and `0600` files. Refuse links and extra entries. A file
 reference is an object with `sha256`, `size`, in that order.
 
+Stage a directory under the lock in its parent, named with a fixed prefix and 32
+lowercase hex. A failed publication removes its stage before it releases the
+lock; preparation removes a leftover stage under the lock before it publishes.
+Read members by streaming: compare the size with the file reference before
+reading and hash while reading. Bounds: `manifest.json` and `recipe.json` at
+most 1 MiB each; at most 500 images of at most 7,000,000 bytes each (the Vision
+request page bound); one page text at most 1,000,000 UTF-8 bytes, so a
+`pages.jsonl` row is at most 6,001,024 bytes; `check.json` within the bound of
+its ledger evidence file. The Vision response validator and the checker input
+use the same page text bound, so every accepted reading fits its bundle.
+
 Vision `manifest.json` has ordered keys `schema_version` (integer `1`), `code`,
 `version`, `pdf_sha256`, `recipe` (file reference), `terms_id`, `terms_sha256`,
 `ledger` (prefix reference), `pages` (file reference for `pages.jsonl`),

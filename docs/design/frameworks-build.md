@@ -215,7 +215,9 @@ change and stale files within a locked run; a hostile process running as the
 same user is out of scope, since it could equally change the binary.
 
 Temporary files of every process go under `FRAMEWORKS_WORK_DIR` (`TMPDIR` is set
-there). The command disables core dumps for itself and its children.
+there). The command disables core dumps for itself and its children and sets the
+process umask to `0077` before any work, so private files and directories are
+created `0600` and `0700` whatever the caller's umask.
 
 ## Gaps and signing
 

@@ -31,7 +31,7 @@ func encodeBundlePages(rows []bundlePage) ([]byte, string, error) {
 	var out []byte
 	nonempty := false
 	for i, row := range rows {
-		if row.Page != i+1 || !utf8.ValidString(row.Text) || !validHex(row.ImageSHA256, 64) {
+		if row.Page != i+1 || !validPageText(row.Text) || !validHex(row.ImageSHA256, 64) {
 			return nil, "", errors.New("invalid page")
 		}
 		if hasPageReading(row.Text) {

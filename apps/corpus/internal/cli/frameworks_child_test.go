@@ -2,13 +2,24 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"danny.vn/trachuan/internal/frameworks/output"
 )
 
 func TestMain(m *testing.M) {
+	if path := os.Getenv("FRAMEWORKS_UMASK_CHILD_PATH"); path != "" && os.Getenv(output.ChildEnvName()) != "" {
+		mask := unix.Umask(0)
+		unix.Umask(mask)
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("%04o", mask)), 0600); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
+	}
 	if os.Getenv(output.ChildEnvName()) != "" && os.Getenv("FRAMEWORKS_CHILD_CONTEXT_HELPER") == "" {
 		gate, closeChild := output.OpenChild(os.Stdout, os.Stderr)
 		if gate == nil {

@@ -3,10 +3,12 @@ package ocr
 import (
 	"context"
 	"errors"
+	"os"
 )
 
 type ledgerSequence struct {
-	ledger *ledger
+	ledger       *ledger
+	bundleDevice func(*os.File) (uint64, error)
 }
 
 func (l *ledger) beginWriteSequence() (*ledgerSequence, error) {

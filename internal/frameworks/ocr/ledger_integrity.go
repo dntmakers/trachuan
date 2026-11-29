@@ -24,17 +24,20 @@ func (s *ledgerSequence) ensureChildDirectory(parent, name string) (string, erro
 	if makeErr != nil && !errors.Is(makeErr, unix.EEXIST) {
 		return "", errors.New("cannot create OCR directory")
 	}
-	if makeErr == nil {
-		if syncErr := syncDirectory(dir); syncErr != nil {
-			return "", errors.New("cannot sync OCR directory")
-		}
-	}
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return "", errors.New("invalid OCR directory")
 	}
 	child := os.NewFile(uintptr(fd), "OCR directory")
 	defer func() { _ = child.Close() }()
+	if makeErr == nil {
+		if err = unix.Fchmod(fd, 0700); err != nil {
+			return "", errors.New("cannot set OCR directory mode")
+		}
+		if err = syncDirectory(dir); err != nil {
+			return "", errors.New("cannot sync OCR directory")
+		}
+	}
 	path := filepath.Join(parent, name)
 	if err := verifyDirectoryIdentity(path, child); err != nil {
 		return "", err
