@@ -28,10 +28,15 @@ func TestOpenAIResponse(t *testing.T) {
 	if err != nil || inferredUsage.TTL30mTokens != 3 {
 		t.Fatalf("usage=%+v err=%v", inferredUsage, err)
 	}
-	outside := strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":3}`, 1)
+	outside := strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3,"cache_write_tokens_details":{"ttl_30m_tokens":1,"ttl_12h_tokens":2}`, 1)
 	_, outsideUsage, err := parseOpenAIResponse([]byte(outside), pages)
-	if err == nil || outsideUsage.TTL12hTokens != 3 {
+	if err == nil || !outsideUsage.Final || outsideUsage.TTL30mTokens != 1 || outsideUsage.TTL12hTokens != 2 {
 		t.Fatalf("usage=%+v err=%v", outsideUsage, err)
+	}
+	unproven := strings.Replace(response, `"cache_write_tokens":0`, `"cache_write_tokens":3`, 1)
+	_, unpriced, err := parseOpenAIResponse([]byte(unproven), pages)
+	if err == nil || unpriced.Final || !unpriced.InputValid || unpriced.Input != 10 {
+		t.Fatalf("unpriced usage=%+v err=%v", unpriced, err)
 	}
 	for name, bad := range map[string]string{
 		"wrong model":     strings.Replace(response, `"model":"gpt-6-astra"`, `"model":"wrong"`, 1),
@@ -56,5 +61,35 @@ func TestOpenAIResponse(t *testing.T) {
 				t.Fatalf("lost usage: %+v", u)
 			}
 		})
+	}
+}
+
+func TestOpenAIResponsePreservesUsageOnInvalidResult(t *testing.T) {
+	pages := []Page{{Image: []byte("x"), Text: "hello"}}
+	usage := `"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":2,"cache_write_tokens":0},"output_tokens":5,"output_tokens_details":{"reasoning_tokens":3},"total_tokens":15}`
+	response := `{"status":"completed","model":"gpt-6-astra","service_tier":"default","output":[{"type":"message","type":"message","status":"completed","role":"assistant","content":[]}],` + usage + `}`
+	_, got, err := parseOpenAIResponse([]byte(response), pages)
+	if err == nil || !got.InputValid || !got.Final || got.Input != 10 || got.Total != 15 {
+		t.Fatalf("usage=%+v error=%v", got, err)
+	}
+	broken := strings.Replace(response, usage, `"usage":{"input_tokens":272001,"output_tokens":5}`, 1)
+	_, got, err = parseOpenAIResponse([]byte(broken), pages)
+	if err == nil || !got.InputValid || got.Final || got.Input != 272001 {
+		t.Fatalf("usage=%+v error=%v", got, err)
+	}
+	ambiguous := strings.Replace(broken, `"input_tokens":272001`, `"input_tokens":272001,"input_tokens":2`, 1)
+	_, got, err = parseOpenAIResponse([]byte(ambiguous), pages)
+	if err == nil || got.InputValid {
+		t.Fatalf("usage=%+v error=%v", got, err)
+	}
+}
+
+func TestOpenAIResponseRejectsOutputOverCeiling(t *testing.T) {
+	payload := `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`
+	text, _ := json.Marshal(payload)
+	response := `{"status":"completed","model":"gpt-6-astra","service_tier":"default","output":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":` + string(text) + `}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":32001,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":32011}}`
+	_, got, err := parseOpenAIResponse([]byte(response), []Page{{Image: []byte("x"), Text: "hello"}})
+	if err == nil || !got.Final || got.Output != 32001 {
+		t.Fatalf("usage=%+v error=%v", got, err)
 	}
 }

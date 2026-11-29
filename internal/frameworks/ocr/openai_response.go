@@ -16,6 +16,8 @@ type OpenAIUsage struct {
 	Model        string `json:"model"`
 	ServiceTier  string `json:"service_tier"`
 	PriceVersion string `json:"price_version"`
+	InputValid   bool   `json:"-"`
+	Final        bool   `json:"-"`
 }
 
 func openaiString(v *providerValue, name string) (string, error) {
@@ -41,7 +43,7 @@ func openaiInteger(v *providerValue, name string) (int64, error) {
 func openaiUsage(tree *providerValue) (OpenAIUsage, error) {
 	invalid := func() (OpenAIUsage, error) { return OpenAIUsage{}, errors.New("invalid OpenAI usage") }
 	usage, err := tree.field("usage")
-	if err != nil || usage == nil {
+	if err != nil || usage == nil || !usage.valid {
 		return invalid()
 	}
 	input, e1 := openaiInteger(usage, "input_tokens")
@@ -90,7 +92,7 @@ func openaiUsage(tree *providerValue) (OpenAIUsage, error) {
 	if err != nil {
 		return invalid()
 	}
-	return OpenAIUsage{Input: input, Cached: cached, TTL30mTokens: ttl30, TTL12hTokens: ttl12, Output: output, Reasoning: reasoning, Total: total, Model: model, ServiceTier: tier, PriceVersion: currentOpenAIRecipe().PriceVersion}, nil
+	return OpenAIUsage{Input: input, Cached: cached, TTL30mTokens: ttl30, TTL12hTokens: ttl12, Output: output, Reasoning: reasoning, Total: total, Model: model, ServiceTier: tier, PriceVersion: currentOpenAIRecipe().PriceVersion, InputValid: true, Final: true}, nil
 }
 
 func parseOpenAIResponse(data []byte, pages []Page) (validatedCheck, OpenAIUsage, error) {
@@ -101,18 +103,29 @@ func parseOpenAIResponse(data []byte, pages []Page) (validatedCheck, OpenAIUsage
 		return invalid(OpenAIUsage{})
 	}
 	tree, err := parseProviderJSON(data, checkerProvider)
-	if err != nil || tree == nil || !tree.valid {
+	if err != nil || tree == nil {
 		return invalid(OpenAIUsage{})
+	}
+	partial := OpenAIUsage{}
+	usageNode, fieldErr := tree.field("usage")
+	if fieldErr == nil && usageNode != nil {
+		input, inputErr := openaiInteger(usageNode, "input_tokens")
+		if inputErr == nil {
+			partial.Input, partial.InputValid = input, true
+		}
 	}
 	usage, err := openaiUsage(tree)
 	if err != nil {
-		return invalid(OpenAIUsage{})
+		return invalid(partial)
+	}
+	if !tree.valid {
+		return invalid(usage)
 	}
 	status, e1 := openaiString(tree, "status")
 	model, e2 := openaiString(tree, "model")
 	output, e3 := tree.field("output")
 	recipe := currentOpenAIRecipe()
-	if e1 != nil || e2 != nil || e3 != nil || status != "completed" || model != recipe.Model || usage.ServiceTier != recipe.ServiceTier || usage.TTL12hTokens != 0 || output == nil || output.kind != 'a' {
+	if e1 != nil || e2 != nil || e3 != nil || status != "completed" || model != recipe.Model || usage.ServiceTier != recipe.ServiceTier || usage.TTL12hTokens != 0 || usage.Output > int64(recipe.MaxOutputTokens) || output == nil || output.kind != 'a' {
 		return invalid(usage)
 	}
 	var text string

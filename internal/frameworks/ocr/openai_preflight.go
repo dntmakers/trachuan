@@ -9,6 +9,11 @@ import (
 
 var errOpenAIBillingRefusal = errors.New("openai billing refusal")
 
+type openaiBillingRefusal struct{ Code string }
+
+func (e *openaiBillingRefusal) Error() string { return e.Code }
+func (e *openaiBillingRefusal) Unwrap() error { return errOpenAIBillingRefusal }
+
 func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 	if key == "" {
 		return errors.New("missing OpenAI key")
@@ -56,7 +61,7 @@ func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 			if codeErr == nil {
 				switch code {
 				case "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "organization_usage_limit_exceeded":
-					return errOpenAIBillingRefusal
+					return &openaiBillingRefusal{Code: code}
 				}
 			}
 		}

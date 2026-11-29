@@ -32,6 +32,8 @@ func TestOpenAIPreflight(t *testing.T) {
 		{"success", 200, "org", "project", `{"id":"gpt-6-astra"}`, false, true},
 		{"no project header", 200, "org", "", `{"id":"gpt-6-astra"}`, false, true},
 		{"wrong org", 200, "wrong", "project", `{"id":"gpt-6-astra"}`, false, false},
+		{"duplicate org", 200, "org", "project", `{"id":"gpt-6-astra"}`, false, false},
+		{"duplicate project", 200, "org", "project", `{"id":"gpt-6-astra"}`, false, false},
 		{"wrong project", 200, "org", "wrong", `{"id":"gpt-6-astra"}`, false, false},
 		{"wrong model", 200, "org", "project", `{"id":"wrong"}`, false, false},
 		{"non-200", 401, "org", "project", `{}`, false, false},
@@ -55,11 +57,23 @@ func TestOpenAIPreflight(t *testing.T) {
 				if tc.project != "" {
 					h.Add("OpenAI-Project", tc.project)
 				}
+				if tc.name == "duplicate org" {
+					h.Add("OpenAI-Organization", tc.org)
+				}
+				if tc.name == "duplicate project" {
+					h.Add("OpenAI-Project", tc.project)
+				}
 				return &http.Response{StatusCode: tc.status, Header: h, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
 			})}}
 			err := c.openaiPreflight(context.Background(), "synthetic")
 			if (err == nil) != tc.ok || errors.Is(err, errOpenAIBillingRefusal) != tc.billing {
 				t.Fatalf("error=%v", err)
+			}
+			if tc.billing {
+				var reason *openaiBillingRefusal
+				if !errors.As(err, &reason) || !strings.Contains(tc.body, `"code":"`+reason.Code+`"`) {
+					t.Fatalf("wrong billing reason: %v", err)
+				}
 			}
 		})
 	}
