@@ -31,8 +31,10 @@ exit.
 
 `ocr --dry-run` verifies local roots, registry metadata, the PDF size and hash,
 and scan eligibility only. Make no provider call, including OAuth, identity
-preflight and token counting. Create no debit or bundle. Under checked
-`ocr/estimates/`, write a private canonical JSON file per invocation, with a
+preflight and token counting. Create no debit or bundle, and leave `ocr/`
+untouched: it belongs to init and the ledger, and the dry run needs neither.
+Under `FRAMEWORKS_WORK_DIR/ocr-estimates/` (mode `0700`, checked like the
+diagnostics path), write a private canonical JSON file per invocation, with a
 random 32 lowercase hex basename and `.json` suffix. Its keys are
 `schema_version` (integer `1`), `code`, `version`, `pdf_sha256`, `page_count`,
 `vision_requests` (one per physical page for a fresh reading), and

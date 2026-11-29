@@ -7,6 +7,8 @@ import (
 	"os"
 	"path"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 func validPath(p string) bool {
@@ -49,7 +51,7 @@ func (r *Registry) ReadAt(dir, name string) ([]byte, error) {
 		return nil, fmt.Errorf("open source directory: %w", err)
 	}
 	defer func() { _ = root.Close() }()
-	f, err := root.Open(name)
+	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open source file: %w", err)
 	}

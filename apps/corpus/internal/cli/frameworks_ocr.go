@@ -17,6 +17,10 @@ func runFrameworksOCR(ctx context.Context, args []string, errout io.Writer) int 
 	case len(args) == 2 && args[0] == "--abandon":
 		err = ocr.AbandonAttempt(ctx, os.Getenv("FRAMEWORKS_WORK_DIR"), args[1])
 	default:
+		if len(args) > 2 && args[0] != "--abandon" {
+			err = runFrameworkOCRDry(ctx, args)
+			break
+		}
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr init --work-root <dir> | ocr --abandon <attempt-id>")
 		return 2
 	}
