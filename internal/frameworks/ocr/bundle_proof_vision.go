@@ -13,7 +13,11 @@ func verifyVisionBundle(l *ledger, key string, terms map[string]registry.OCRTerm
 	if l == nil || l.lock == nil || l.failed {
 		return errors.New("invalid OCR ledger")
 	}
-	bundle, err := readBundle(l.work, "vision", key)
+	path, err := (liveBundleSource{root: l.work}).path("vision", key)
+	if err != nil {
+		return err
+	}
+	bundle, err := readBundleDirectory(path, "vision")
 	if err != nil {
 		return err
 	}
@@ -26,6 +30,39 @@ func verifyVisionBundle(l *ledger, key string, terms map[string]registry.OCRTerm
 }
 
 func proofVision(l *ledger, manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms) error {
+	return proofVisionRecords(manifest, rows, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
+		return proofPrefix(l, prefix, kind, key)
+	})
+}
+
+func verifyVisionFromSource(source sealedBundleSource, digest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) error {
+	if verified == nil {
+		return errors.New("invalid verified ledger")
+	}
+	path, err := source.path("vision", digest)
+	if err != nil {
+		return err
+	}
+	bundle, err := readBundleDirectory(path, "vision")
+	if err != nil {
+		return err
+	}
+	if hashLine(bundle.Manifest) != digest {
+		return errors.New("vision manifest digest mismatch")
+	}
+	return proofVisionRecords(bundle.Vision, bundle.Pages, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
+		prefixRecords, prefixErr := proofRecordsPrefix(verified.id, verified.records, prefix, kind, key)
+		if prefixErr != nil {
+			return nil, prefixErr
+		}
+		if prefixErr = verifyOverrunRecords(approvals, prefixRecords); prefixErr != nil {
+			return nil, prefixErr
+		}
+		return prefixRecords, nil
+	})
+}
+
+func proofVisionRecords(manifest visionManifest, rows []bundlePage, terms map[string]registry.OCRTerms, prefixReader func(ledgerPrefix, string, string) ([]ledgerRecord, error)) error {
 	if _, _, err := encodeVisionManifest(manifest); err != nil {
 		return err
 	}
@@ -59,7 +96,7 @@ func proofVision(l *ledger, manifest visionManifest, rows []bundlePage, terms ma
 	if err != nil {
 		return err
 	}
-	records, err := proofPrefix(l, manifest.Ledger, "vision", key)
+	records, err := prefixReader(manifest.Ledger, "vision", key)
 	if err != nil {
 		return err
 	}

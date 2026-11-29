@@ -113,7 +113,7 @@ func TestLedger_RejectsGenesisWithoutBodyApprovalProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readLedger(append(data, '\n'), id, "/invented"); err == nil {
+	if _, _, err := readLedger(append(data, '\n'), id, "/invented", liveApprovalReader("/invented")); err == nil {
 		t.Fatal("accepted genesis without protocol")
 	}
 }

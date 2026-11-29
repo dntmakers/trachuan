@@ -105,8 +105,8 @@ func (l *ledger) verifyLedgerFile(expectedHead string, expectedCount int) error 
 	if err != nil {
 		return errors.New("cannot verify OCR ledger contents")
 	}
-	records, head, err := readLedger(data, l.id, l.work)
-	if err != nil || head != expectedHead || len(records) != expectedCount {
+	records, head, err := readLedger(data, l.id, l.work, liveApprovalReader(l.work))
+	if err != nil || head != expectedHead || len(records.records) != expectedCount {
 		return errors.New("OCR ledger contents changed")
 	}
 	return nil

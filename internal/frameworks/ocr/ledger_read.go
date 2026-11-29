@@ -7,7 +7,12 @@ import (
 	"io"
 )
 
-func readLedger(data []byte, id, work string) ([]ledgerRecord, string, error) {
+type verifiedRecords struct {
+	id      string
+	records []ledgerRecord
+}
+
+func readLedger(data []byte, id, work string, approvals approvalReader) (*verifiedRecords, string, error) {
 	if len(data) == 0 || int64(len(data)) > maxLedgerBytes || data[len(data)-1] != '\n' {
 		return nil, "", errors.New("damaged OCR ledger")
 	}
@@ -54,12 +59,12 @@ func readLedger(data []byte, id, work string) ([]ledgerRecord, string, error) {
 	if _, err := replayLedger(records); err != nil {
 		return nil, "", err
 	}
-	if err := verifyOverrunRecords(work, records); err != nil {
+	if err := verifyOverrunRecords(approvals, records); err != nil {
 		return nil, "", err
 	}
 	reserved, err := reservedLedgerBytes(records)
 	if err != nil || reserved > maxLedgerBytes-int64(len(data)) {
 		return nil, "", errors.New("invalid OCR ledger reservation")
 	}
-	return records, head, nil
+	return &verifiedRecords{id: id, records: records}, head, nil
 }

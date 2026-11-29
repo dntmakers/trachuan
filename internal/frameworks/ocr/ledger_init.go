@@ -282,8 +282,8 @@ func initializeLedgerContext(ctx context.Context, managed, work string, now time
 	if json.Unmarshal(bytes.TrimSuffix(content, []byte{'\n'}), &genesis) != nil {
 		return errors.New("invalid OCR genesis")
 	}
-	records, head, err := readLedger(content, genesis.LedgerID, work)
-	if err != nil || len(records) != 1 || genesis.LedgerID != binding.LedgerID {
+	records, head, err := readLedger(content, genesis.LedgerID, work, liveApprovalReader(work))
+	if err != nil || len(records.records) != 1 || genesis.LedgerID != binding.LedgerID {
 		return errors.New("invalid OCR initialization state")
 	}
 	if verifyDirectoryIdentity(work, workDir) != nil || verifyDirectoryIdentity(dir, ocrDir) != nil || lock.verify() != nil {

@@ -100,7 +100,27 @@ func findOverrunApproval(work string, cap registry.OCRCap, id string) (string, e
 	}
 	return "", errors.New("missing current overrun approval")
 }
-func verifyOverrunRecords(work string, records []ledgerRecord) error {
+
+type approvalReader func(string) (overrunApproval, []byte, error)
+
+func liveApprovalReader(work string) approvalReader {
+	return func(name string) (overrunApproval, []byte, error) {
+		return readOverrunApproval(work, name)
+	}
+}
+
+func sealedApprovalReader(root string) approvalReader {
+	return func(name string) (overrunApproval, []byte, error) {
+		dir, err := releaseverify.OpenPrivateDirectory(root)
+		if err != nil {
+			return overrunApproval{}, nil, err
+		}
+		_ = dir.Close()
+		return readOverrunApproval(root, name)
+	}
+}
+
+func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 	attempts := map[string]ledgerRecord{}
 	latest := map[string]string{}
 	for _, record := range records {
@@ -112,7 +132,7 @@ func verifyOverrunRecords(work string, records []ledgerRecord) error {
 				return errors.New("unexpected overrun approval")
 			}
 			if id != "" {
-				approval, _, err := readOverrunApproval(work, record.OverrunApproval)
+				approval, _, err := read(record.OverrunApproval)
 				if err != nil || approval.Attempt != id || approval.Code != record.Code || approval.Version != record.Version || approval.PDF != record.PDF {
 					return errors.New("invalid overrun approval binding")
 				}

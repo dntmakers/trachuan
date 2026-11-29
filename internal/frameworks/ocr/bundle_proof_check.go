@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -15,7 +16,8 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if l == nil || l.lock == nil || l.failed {
 		return nil, errors.New("invalid OCR ledger")
 	}
-	visionPath, err := bundleLocation(l.work, "vision", visionKey)
+	source := liveBundleSource{root: l.work}
+	visionPath, err := source.path("check-input", visionKey)
 	if err != nil {
 		return nil, err
 	}
@@ -23,10 +25,74 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err != nil {
 		return nil, err
 	}
-	check, err := readBundle(l.work, "check", checkKey)
+	path, err := source.path("check", checkKey)
 	if err != nil {
 		return nil, err
 	}
+	check, err := readBundleDirectory(path, "check")
+	if err != nil {
+		return nil, err
+	}
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
+		return proofPrefix(l, prefix, kind, key)
+	})
+}
+
+func proofCheckFromSource(source sealedBundleSource, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+	if verified == nil {
+		return nil, errors.New("invalid verified ledger")
+	}
+	visionPath, err := source.path("check-input", visionDigest)
+	if err != nil {
+		return nil, err
+	}
+	liveLayout := false
+	if _, statErr := os.Lstat(visionPath); errors.Is(statErr, os.ErrNotExist) {
+		visionPath, err = source.path("vision", visionDigest)
+		if err != nil {
+			return nil, err
+		}
+		liveLayout = true
+	} else if statErr != nil {
+		return nil, statErr
+	}
+	vision, err := readCheckerInput(visionPath, liveLayout)
+	if err != nil {
+		return nil, err
+	}
+	path, err := source.path("check", checkDigest)
+	if err != nil {
+		return nil, err
+	}
+	check, err := readBundleDirectory(path, "check")
+	if err != nil {
+		return nil, err
+	}
+	if hashLine(vision.Manifest) != visionDigest || hashLine(check.Manifest) != checkDigest {
+		return nil, errors.New("sealed manifest digest mismatch")
+	}
+	v, m := vision.Vision, check.Check
+	visionKey, err := (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
+	if err != nil {
+		return nil, err
+	}
+	checkKey, err := (checkerKey{VisionManifest: m.VisionManifestSHA256, Recipe: m.Recipe.SHA256, Terms: m.TermsSHA256}).digest()
+	if err != nil {
+		return nil, err
+	}
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, func(prefix ledgerPrefix, kind, key string) ([]ledgerRecord, error) {
+		prefixRecords, prefixErr := proofRecordsPrefix(verified.id, verified.records, prefix, kind, key)
+		if prefixErr != nil {
+			return nil, prefixErr
+		}
+		if prefixErr = verifyOverrunRecords(approvals, prefixRecords); prefixErr != nil {
+			return nil, prefixErr
+		}
+		return prefixRecords, nil
+	})
+}
+
+func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefixReader func(ledgerPrefix, string, string) ([]ledgerRecord, error)) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
@@ -44,7 +110,7 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err != nil || key != checkKey {
 		return nil, errors.New("checker key mismatch")
 	}
-	records, err := proofPrefix(l, m.Ledger, "check", key)
+	records, err := prefixReader(m.Ledger, "check", key)
 	if err != nil {
 		return nil, err
 	}
@@ -70,10 +136,6 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	}
 	if success == nil {
 		return nil, errors.New("checker success missing")
-	}
-	path, err := bundleLocation(l.work, "check", checkKey)
-	if err != nil {
-		return nil, err
 	}
 	dir, err := releaseverify.OpenPrivateDirectory(filepath.Clean(path))
 	if err != nil {
