@@ -41,7 +41,7 @@ func TestSealedApprovalReader_Binding(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	read := sealedApprovalReader(root)
+	read := sealedApprovalReader(testSealedReader(t, root))
 	approval, _, err := read(name)
 	if err != nil || approval.Attempt != id {
 		t.Fatalf("sealed approval: %v", err)

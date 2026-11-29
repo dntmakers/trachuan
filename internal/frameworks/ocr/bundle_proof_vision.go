@@ -49,7 +49,7 @@ func verifyVisionFromSource(source sealedBundleSource, digest string, verified *
 	if err != nil {
 		return err
 	}
-	bundle, err := readBundleDirectory(path, "vision")
+	bundle, err := readBundleDirectoryWith(path, "vision", source.sealed)
 	if err != nil {
 		return err
 	}

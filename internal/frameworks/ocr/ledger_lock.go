@@ -3,6 +3,7 @@ package ocr
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,19 +21,52 @@ type managedLock struct {
 }
 
 func (m *managedLock) Close() error { return errors.Join(m.file.Close(), m.dir.Close()) }
-func readPrivateAt(dir *os.File, name string, limit int64) ([]byte, error) {
+func openPrivateAt(dir *os.File, name string) (*os.File, error) {
+	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+		return nil, fmt.Errorf("invalid OCR member path: %w", releaseverify.ErrUnsafePath)
+	}
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, errors.New("cannot open OCR state")
+		if errors.Is(err, unix.ELOOP) {
+			return nil, fmt.Errorf("OCR state link: %w", releaseverify.ErrUnsafePath)
+		}
+		if errors.Is(err, unix.ENOENT) {
+			return nil, fmt.Errorf("OCR state absent: %w", err)
+		}
+		return nil, fmt.Errorf("OCR state I/O: %w: %w", releaseverify.ErrPrivateIO, err)
 	}
 	file := os.NewFile(uintptr(fd), "OCR state")
-	defer func() { _ = file.Close() }()
 	var st unix.Stat_t
-	if releaseverify.ValidatePrivateFile(file) != nil || unix.Fstat(fd, &st) != nil || st.Nlink != 1 {
-		return nil, errors.New("invalid OCR state")
+	if err = unix.Fstat(fd, &st); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("inspect OCR state: %w: %w", releaseverify.ErrPrivateIO, err)
 	}
+	if err = releaseverify.ValidatePrivateFile(file); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("validate OCR state: %w", err)
+	}
+	if st.Nlink != 1 {
+		_ = file.Close()
+		return nil, fmt.Errorf("invalid OCR state: %w", releaseverify.ErrUnsafePath)
+	}
+	return file, nil
+}
+
+func readPrivateAt(dir *os.File, name string, limit int64) ([]byte, error) {
+	return readPrivateAtAllowEmpty(dir, name, limit, false)
+}
+
+func readPrivateAtAllowEmpty(dir *os.File, name string, limit int64, allowEmpty bool) ([]byte, error) {
+	file, err := openPrivateAt(dir, name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil || len(data) == 0 || int64(len(data)) > limit {
+	if err != nil {
+		return nil, fmt.Errorf("read OCR state: %w: %w", releaseverify.ErrPrivateIO, err)
+	}
+	if (!allowEmpty && len(data) == 0) || int64(len(data)) > limit {
 		return nil, errors.New("invalid OCR state")
 	}
 	return data, nil

@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/releaseverify"
-	"golang.org/x/sys/unix"
 )
 
 type bundleContents struct {
@@ -35,8 +35,12 @@ func readBundle(work, kind, key string) (bundleContents, error) {
 	return readBundleDirectory(path, kind)
 }
 func readBundleDirectory(path, kind string) (bundleContents, error) {
+	return readBundleDirectoryWith(path, kind, nil)
+}
+
+func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundleContents, error) {
 	if kind == "vision" {
-		result, err := readCheckerInput(path, true)
+		result, err := readCheckerInputWith(path, true, sealed)
 		if err != nil {
 			return result, err
 		}
@@ -45,7 +49,7 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 			return result, err
 		}
 		defer func() { _ = dir.Close() }()
-		if err = verifyBundleMember(dir, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
 			return result, err
 		}
 		if err = bundleEntries(dir, map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "images": true}); err != nil {
@@ -59,7 +63,7 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 		return result, err
 	}
 	defer func() { _ = dir.Close() }()
-	result.Manifest, err = readPrivateAt(dir, "manifest.json", 1024*1024)
+	result.Manifest, err = readBundleManifest(dir, path, sealed)
 	if err != nil {
 		return result, err
 	}
@@ -70,11 +74,11 @@ func readBundleDirectory(path, kind string) (bundleContents, error) {
 		if err != nil {
 			return result, err
 		}
-		if err = verifyBundleMember(dir, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
 			return result, err
 		}
 		expected["check.json"] = true
-		if err = verifyBundleMember(dir, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
 			return result, err
 		}
 	default:
@@ -90,25 +94,31 @@ func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int6
 	if ref.Size < 1 || ref.Size > limit {
 		return errors.New("invalid bundle member size")
 	}
-	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	file, err := openPrivateAt(dir, name)
 	if err != nil {
 		return err
 	}
-	file := os.NewFile(uintptr(fd), "bundle member")
 	defer func() { _ = file.Close() }()
-	var st unix.Stat_t
-	if releaseverify.ValidatePrivateFile(file) != nil || unix.Fstat(fd, &st) != nil || st.Nlink != 1 || st.Size != ref.Size {
+	st, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect bundle member: %w: %w", releaseverify.ErrPrivateIO, err)
+	}
+	if st.Size() != ref.Size {
 		return errors.New("invalid bundle member")
 	}
+	return verifyMemberStream(privateBundleReader{file}, ref, consume)
+}
+
+func verifyMemberStream(source io.Reader, ref fileReference, consume func(io.Reader) error) error {
 	hash := sha256.New()
-	limited := &io.LimitedReader{R: file, N: ref.Size + 1}
+	limited := &io.LimitedReader{R: source, N: ref.Size + 1}
 	reader := io.TeeReader(limited, hash)
 	if consume != nil {
-		if err = consume(reader); err != nil {
+		if err := consume(reader); err != nil {
 			return err
 		}
 	}
-	if _, err = io.Copy(io.Discard, reader); err != nil {
+	if _, err := io.Copy(io.Discard, reader); err != nil {
 		return err
 	}
 	if limited.N != 1 || hex.EncodeToString(hash.Sum(nil)) != ref.SHA256 {
@@ -116,10 +126,21 @@ func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int6
 	}
 	return nil
 }
+
+type privateBundleReader struct{ io.Reader }
+
+func (r privateBundleReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return n, fmt.Errorf("read bundle member: %w: %w", releaseverify.ErrPrivateIO, err)
+	}
+	return n, err
+}
+
 func bundleEntries(dir *os.File, expected map[string]bool) error {
 	names, err := dir.Readdirnames(len(expected) + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return err
+		return fmt.Errorf("read bundle directory: %w: %w", releaseverify.ErrPrivateIO, err)
 	}
 	if len(names) != len(expected) {
 		return errors.New("invalid bundle entries")

@@ -36,7 +36,7 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix)
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix, nil)
 }
 
 func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
@@ -51,7 +51,11 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 		return nil, err
 	}
 	liveLayout := layout == "vision"
-	vision, err := readCheckerInput(visionPath, liveLayout)
+	var sealed *sealedFileReader
+	if s, ok := source.(sealedBundleSource); ok {
+		sealed = s.sealed
+	}
+	vision, err := readCheckerInputWith(visionPath, liveLayout, sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +63,7 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 	if err != nil {
 		return nil, err
 	}
-	check, err := readBundleDirectory(path, "check")
+	check, err := readBundleDirectoryWith(path, "check", sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -82,10 +86,10 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 	if err = verifyOverrunRecords(approvals, prefix.records); err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix)
+	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix, sealed)
 }
 
-func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix) (*boundCheck, error) {
+func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
@@ -136,7 +140,7 @@ func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey s
 	}
 	defer func() { _ = dir.Close() }()
 	var evidenceBytes []byte
-	if err = verifyBundleMember(dir, "check.json", m.Evidence, 16*1024*1024, func(r io.Reader) error { var e error; evidenceBytes, e = io.ReadAll(r); return e }); err != nil {
+	if err = verifySourceMember(sealed, dir, path, "check.json", m.Evidence, 16*1024*1024, func(r io.Reader) error { var e error; evidenceBytes, e = io.ReadAll(r); return e }); err != nil {
 		return nil, err
 	}
 	var evidence checkEvidence

@@ -196,11 +196,11 @@ func TestBundleProof_VisionSuccess(t *testing.T) {
 	if err = os.WriteFile(ledgerPath, ledgerBytes, 0600); err != nil {
 		t.Fatal(err)
 	}
-	sealedRecords, err := readSealedLedger(sealed, l.id)
+	sealedRecords, err := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = readSealedLedger(sealed, strings.Repeat("f", 32)); err == nil {
+	if _, err = readSealedLedger(testSealedReader(t, sealed), strings.Repeat("f", 32)); err == nil {
 		t.Fatal("accepted wrong sealed ledger ID")
 	}
 	validLedger := append([]byte(nil), ledgerBytes...)
@@ -217,7 +217,7 @@ func TestBundleProof_VisionSuccess(t *testing.T) {
 	if err = os.WriteFile(ledgerPath, ledgerBytes, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = readSealedLedger(sealed, l.id); err == nil {
+	if _, err = readSealedLedger(testSealedReader(t, sealed), l.id); err == nil {
 		t.Fatal("accepted broken sealed ledger chain")
 	}
 	if err = os.WriteFile(ledgerPath, validLedger, 0600); err != nil {
@@ -232,7 +232,7 @@ func TestBundleProof_VisionSuccess(t *testing.T) {
 		_ = os.Rename(offlineWork, l.work)
 		t.Fatal(err)
 	}
-	proofErr := verifyVisionFromSource(sealedBundleSource{root: sealed}, hashLine(manifestBytes), sealedRecords, sealedApprovalReader(sealed), termsMap)
+	proofErr := verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, hashLine(manifestBytes), sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), termsMap)
 	if err = os.Rename(offlineManaged, l.lock.path); err != nil {
 		t.Fatal(err)
 	}
@@ -242,13 +242,13 @@ func TestBundleProof_VisionSuccess(t *testing.T) {
 	if proofErr != nil {
 		t.Fatal(proofErr)
 	}
-	if err = verifyVisionFromSource(sealedBundleSource{root: sealed}, hashLine(manifestBytes), testVerifiedGenesis(t, l), sealedApprovalReader(sealed), termsMap); err == nil {
+	if err = verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, hashLine(manifestBytes), testVerifiedGenesis(t, l), sealedApprovalReader(testSealedReader(t, sealed)), termsMap); err == nil {
 		t.Fatal("accepted incomplete ledger prefix")
 	}
 	if err = os.WriteFile(filepath.Join(bundlePath, "pages.jsonl"), []byte("altered"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = verifyVisionFromSource(sealedBundleSource{root: sealed}, hashLine(manifestBytes), sealedRecords, sealedApprovalReader(sealed), termsMap); err == nil {
+	if err = verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, hashLine(manifestBytes), sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), termsMap); err == nil {
 		t.Fatal("accepted altered sealed pages")
 	}
 	withoutGate := make([]ledgerRecord, 0, len(l.records))
@@ -484,14 +484,14 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 		_ = os.Rename(offlineManaged, l.lock.path)
 		_ = os.Rename(offlineWork, work)
 	})
-	sealedRecords, readErr := readSealedLedger(sealed, l.id)
+	sealedRecords, readErr := readSealedLedger(testSealedReader(t, sealed), l.id)
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
 	if err = os.Rename(sealedApproval, sealedApproval+"-missing"); err != nil {
 		t.Fatal(err)
 	}
-	if _, readErr = readSealedLedger(sealed, l.id); readErr == nil {
+	if _, readErr = readSealedLedger(testSealedReader(t, sealed), l.id); readErr == nil {
 		t.Fatal("accepted missing unrelated sealed approval")
 	}
 	if err = os.Rename(sealedApproval+"-missing", sealedApproval); err != nil {
@@ -500,14 +500,14 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(sealedApproval, "approval.json"), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, readErr = readSealedLedger(sealed, l.id); readErr == nil {
+	if _, readErr = readSealedLedger(testSealedReader(t, sealed), l.id); readErr == nil {
 		t.Fatal("accepted incorrect unrelated sealed approval")
 	}
 	if err = os.WriteFile(filepath.Join(sealedApproval, "approval.json"), approvalData, 0600); err != nil {
 		t.Fatal(err)
 	}
-	visionErr := verifyVisionFromSource(sealedBundleSource{root: sealed}, key.VisionManifest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{v.TermsID: visionTerms})
-	sealedBound, sealedErr := proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms})
+	visionErr := verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, key.VisionManifest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{v.TermsID: visionTerms})
+	sealedBound, sealedErr := proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms})
 	if err = os.Rename(offlineManaged, l.lock.path); err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.Rename(visionSealed, wrongVision); err != nil {
 		t.Fatal(err)
 	}
-	if err = verifyVisionFromSource(sealedBundleSource{root: sealed}, wrongDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{v.TermsID: visionTerms}); err == nil {
+	if err = verifyVisionFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, wrongDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{v.TermsID: visionTerms}); err == nil {
 		t.Fatal("accepted Vision bundle under wrong digest")
 	}
 	if err = os.Rename(wrongVision, visionSealed); err != nil {
@@ -535,7 +535,7 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.Rename(checkDir, wrongCheck); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, wrongDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "check-input", key.VisionManifest, wrongDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted checker bundle under wrong digest")
 	}
 	if err = os.Rename(wrongCheck, checkDir); err != nil {
@@ -546,7 +546,7 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.Rename(inputPath, wrongInput); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", wrongDigest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "check-input", wrongDigest, checkDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted checker input under wrong Vision digest")
 	}
 	if err = os.Rename(wrongInput, inputPath); err != nil {
@@ -559,7 +559,7 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.Symlink(t.TempDir(), inputRoot); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "check-input", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted symlinked checker input parent")
 	}
 	if err = os.Remove(inputRoot); err != nil {
@@ -571,16 +571,16 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err = os.RemoveAll(filepath.Join(sealed, "ocr", "check-input", key.VisionManifest)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err != nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err != nil {
 		t.Fatalf("checker from sealed Vision bundle: %v", err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, testVerifiedGenesis(t, l), sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "vision", key.VisionManifest, checkDigest, testVerifiedGenesis(t, l), sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted incomplete checker ledger prefix")
 	}
 	if err = os.WriteFile(filepath.Join(checkDir, "check.json"), []byte("altered"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(sealed), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
+	if _, err = proofCheckFromSource(sealedBundleSource{root: sealed, sealed: testSealedReaderPtr(t, sealed)}, "vision", key.VisionManifest, checkDigest, sealedRecords, sealedApprovalReader(testSealedReader(t, sealed)), map[string]registry.OCRTerms{"synthetic-terms": terms}); err == nil {
 		t.Fatal("accepted altered sealed evidence")
 	}
 	visionRecipePath := filepath.Join(work, "ocr", "vision", visionKey, "recipe.json")
@@ -901,10 +901,14 @@ func testVerifiedGenesis(t *testing.T, l *ledger) *verifiedRecords {
 }
 
 func testUnrelatedOverrun(t *testing.T, l *ledger, now time.Time) (string, []byte, []byte) {
+	return testNamedOverrun(t, l, now, "other")
+}
+
+func testNamedOverrun(t *testing.T, l *ledger, now time.Time, code string) (string, []byte, []byte) {
 	t.Helper()
-	cap := registry.OCRCap{Code: "other", Version: "1", SourceSHA256: strings.Repeat("d", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	cap := registry.OCRCap{Code: code, Version: "1", SourceSHA256: strings.Repeat("d", 64), ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
 	digest := strings.Repeat("b", 64)
-	id, err := testBegin(l, "claude", cap, "other-terms", digest, now, 4_640_000, pageIdentity{CheckKey: strings.Repeat("e", 64), InputDigest: strings.Repeat("f", 64)})
+	id, err := testBegin(l, "claude", cap, "other-terms", digest, now, 4_640_000, pageIdentity{CheckKey: hashLine([]byte(code + "check")), InputDigest: hashLine([]byte(code + "input"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -934,7 +938,7 @@ func testUnrelatedOverrun(t *testing.T, l *ledger, now time.Time) (string, []byt
 			t.Fatal(err)
 		}
 	}
-	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
+	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: hashLine([]byte(code + "bundle")), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	return name, approvalData, capData

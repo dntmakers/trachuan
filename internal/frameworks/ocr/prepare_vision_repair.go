@@ -36,6 +36,8 @@ func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCa
 	return verifyVisionBundle(l, key, terms)
 }
 
+var errRenderedVisionRead = errors.New("read rendered vision page")
+
 func visionImagesEqual(work, key string, images visionPages) (bool, error) {
 	bundle, err := readBundle(work, "vision", key)
 	if err != nil {
@@ -52,7 +54,7 @@ func visionImagesEqual(work, key string, images visionPages) (bool, error) {
 	for i, ref := range bundle.Vision.Images {
 		image, release, readErr := images.read(i)
 		if readErr != nil {
-			return false, readErr
+			return false, fmt.Errorf("%w: %w", errRenderedVisionRead, readErr)
 		}
 		match := false
 		err = verifyBundleMember(dir, strconv.Itoa(i+1)+".jpg", ref, maxPageBytes, func(r io.Reader) error {

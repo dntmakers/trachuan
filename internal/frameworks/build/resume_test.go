@@ -178,7 +178,7 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 			require.NoError(t, os.RemoveAll(filepath.Join(base, "relate")))
 			base, err := checkedDir(base)
 			require.NoError(t, err)
-			err = runStep(context.Background(), base, "relate", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{})
+			err = runStep(context.Background(), base, "relate", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
 			require.ErrorContains(t, err, "recipe")
 			require.NoDirExists(t, filepath.Join(base, "relate"))
 		})
@@ -245,7 +245,7 @@ func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	require.NoError(t, err)
 	for _, step := range []string{"snapshot", "parse"} {
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, "", &out, nil, nil, RunOptions{}))
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 		require.Contains(t, out.String(), step+" skipped")
 	}
 }
@@ -268,7 +268,7 @@ func TestRunStepRefusesNewParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
-	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{})
+	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
 	require.ErrorContains(t, err, "parse 6 writer unavailable")
 	require.NoDirExists(t, parseDir)
 }

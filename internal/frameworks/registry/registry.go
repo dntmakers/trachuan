@@ -59,6 +59,14 @@ type File struct {
 func Parse(r io.Reader) (*Registry, error) { return ParseWithTable(r, nil) }
 
 func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
+	return parseRegistry(r, table, false)
+}
+
+func ParseForCapture(r io.Reader, table parse.Table) (*Registry, error) {
+	return parseRegistry(r, table, true)
+}
+
+func parseRegistry(r io.Reader, table parse.Table, shapeOnly bool) (*Registry, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("read registry: %w", err)
@@ -69,6 +77,11 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	}
 	if err := validateOCRNodes(node); err != nil {
 		return nil, err
+	}
+	if shapeOnly {
+		if err := validateTermsShape(node); err != nil {
+			return nil, err
+		}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -83,7 +96,7 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 		}
 		return nil, fmt.Errorf("decode registry: %w", err)
 	}
-	if err := reg.ValidateWithTable(table); err != nil {
+	if err := reg.validateWithTable(table, shapeOnly); err != nil {
 		return nil, fmt.Errorf("validate registry: %w", err)
 	}
 	return &reg, nil
@@ -94,7 +107,17 @@ func normalized(s string) string { return cases.Fold().String(strings.Join(strin
 func (r *Registry) Validate() error { return r.ValidateWithTable(nil) }
 
 func (r *Registry) ValidateWithTable(table parse.Table) error {
-	if err := ValidateOCRTerms(r.OCRProviderTerms); err != nil {
+	return r.validateWithTable(table, false)
+}
+
+func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
+	if shapeOnly {
+		for id := range r.OCRProviderTerms {
+			if !codePattern.MatchString(id) {
+				return fmt.Errorf("invalid OCR terms ID %q", id)
+			}
+		}
+	} else if err := ValidateOCRTerms(r.OCRProviderTerms); err != nil {
 		return err
 	}
 	if err := r.validateOCRCaps(); err != nil {

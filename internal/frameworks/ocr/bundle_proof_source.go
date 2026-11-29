@@ -21,11 +21,12 @@ func (s liveBundleSource) path(kind, key string) (string, error) {
 }
 
 type sealedBundleSource struct {
-	root string
+	root   string
+	sealed *sealedFileReader
 }
 
 func (s sealedBundleSource) path(kind, digest string) (string, error) {
-	if (kind != "vision" && kind != "check" && kind != "check-input") || !validHex(digest, 64) {
+	if s.sealed == nil || s.sealed.root != s.root || (kind != "vision" && kind != "check" && kind != "check-input") || !validHex(digest, 64) {
 		return "", errors.New("invalid sealed bundle location")
 	}
 	return filepath.Join(s.root, "ocr", kind, digest), nil

@@ -73,11 +73,15 @@ func snapshot(ctx context.Context, dir, sourceDir string, tables ...parse.Table)
 }
 
 func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
+	return snapshotWithCapture(ctx, dir, sourceDir, "", table, stage, newRunRecipePair(), nil, nil)
+}
+
+func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
 	data, err := readFile("sources/frameworks.yaml")
 	if err != nil {
 		return nil, err
 	}
-	reg, err := registry.ParseWithTable(bytes.NewReader(data), table)
+	reg, err := parseSnapshotRegistry(data, table, pair.snapshot == 3)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
@@ -137,18 +141,23 @@ func snapshotWithStage(ctx context.Context, dir, sourceDir string, table parse.T
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("private input is not a regular file")
 		}
-		data, err := root.ReadFile(checked)
-		if err != nil {
-			return nil, hide("read private input", err)
+		privateData, readErr := root.ReadFile(checked)
+		if readErr != nil {
+			return nil, hide("read private input", readErr)
 		}
-		if err := writeFile(dir, name, data, stage); err != nil {
+		if err := writeFile(dir, name, privateData, stage); err != nil {
 			return nil, err
 		}
 	}
 	if err := writeRows(dir, "gaps.jsonl", []Gap{}, stage); err != nil {
 		return nil, err
 	}
-	return snapshotInputs(dir, table)
+	if pair.snapshot == 3 {
+		if err := captureSnapshot(ctx, dir, work, data, table, capture, count, stage); err != nil {
+			return nil, err
+		}
+	}
+	return snapshotInputsWithMode(dir, table, pair.snapshot == 3)
 }
 
 func CheckedSourceFile(source, name string) (string, error) {
@@ -176,12 +185,16 @@ func checkedSourceFile(source, name string) (string, error) {
 }
 
 func snapshotInputs(dir string, tables ...parse.Table) (map[string]*string, error) {
-	if err := checkSnapshotTree(dir); err != nil {
-		return nil, err
-	}
 	var table parse.Table
 	if len(tables) > 0 {
 		table = tables[0]
+	}
+	return snapshotInputsWithMode(dir, table, false)
+}
+
+func snapshotInputsWithMode(dir string, table parse.Table, capture bool) (map[string]*string, error) {
+	if err := checkSnapshotTree(dir); err != nil {
+		return nil, err
 	}
 	cache := map[string][]byte{}
 	loaded := map[string]bool{}
@@ -216,7 +229,7 @@ func snapshotInputs(dir string, tables ...parse.Table) (map[string]*string, erro
 	if err != nil {
 		return nil, err
 	}
-	reg, err := registry.ParseWithTable(bytes.NewReader(data), table)
+	reg, err := parseSnapshotRegistry(data, table, capture)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
@@ -263,4 +276,11 @@ func snapshotPublicFloors(dir string, stage *stagedOutputs) error {
 		return nil
 	}
 	return writeFile(dir, "sources/frameworks-floors.yaml", raw, stage)
+}
+
+func parseSnapshotRegistry(data []byte, table parse.Table, capture bool) (*registry.Registry, error) {
+	if capture {
+		return registry.ParseForCapture(bytes.NewReader(data), table)
+	}
+	return registry.ParseWithTable(bytes.NewReader(data), table)
 }

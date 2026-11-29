@@ -53,6 +53,22 @@ func TestPrepareVision_PublishesAndReuses(t *testing.T) {
 	}
 }
 
+func TestPrepareVision_AlteredApprovedTermsCannotSend(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	term := reg.OCRProviderTerms[googleTermsID]
+	term.ReviewUntil = "2099-02-28"
+	reg.OCRProviderTerms[googleTermsID] = term
+	edition := captureEdition{edition: registry.Framework{OCR: &registry.OCR{VisionTerms: googleTermsID, CheckerTerms: claudeTermsID}}}
+	row, err := captureEditionSelection(context.Background(), nil, edition, reg.OCRProviderTerms, nil, nil, nil)
+	if err != nil || row.Vision.Status != "invalid" || row.Checker.Status != "missing" {
+		t.Fatalf("selection: %+v %v", row, err)
+	}
+	err = prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client)
+	if err == nil || *calls != 0 {
+		t.Fatalf("altered terms: calls=%d error=%v", *calls, err)
+	}
+}
+
 func TestPrepareVision_CapStopsBeforePublication(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)

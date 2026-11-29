@@ -238,7 +238,10 @@ resolve each selected terms ID and check its record separately. An absent or
 unapproved record makes that bundle `invalid`. With valid terms, an absent
 expected bundle directory is `missing`. An existing bundle with a missing
 member, bad bytes, missing or broken ledger proof, or an ineligible scan is
-`invalid`. Missing live evidence does not initialize or repair the ledger.
+`invalid`. Missing live evidence does not initialize or repair the ledger:
+capture opens it read-only under the lock, and a ledger that needs recovery or a
+checkpoint advance is a step error that the next `ocr` command resolves. With
+valid terms and no initialized OCR root, every expected bundle is `missing`.
 Unsafe paths, lock failures, other read failures and write failures are step
 errors. Missing or mismatched bytes in the sealed snapshot, or a verified
 selection that fails its frozen proof, are integrity errors.

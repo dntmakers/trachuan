@@ -17,9 +17,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errOCRNotInitialized = errors.New("OCR ledger not initialized")
+
 func openLedgerWithContext(ctx context.Context, managed, work string, clock func() time.Time) (*ledger, error) {
+	return openLedgerState(ctx, managed, work, clock, false)
+}
+
+func openLedgerState(ctx context.Context, managed, work string, clock func() time.Time, capture bool) (*ledger, error) {
+	if capture && canonicalDirectory(work) != nil {
+		return nil, errors.New("invalid OCR work root")
+	}
 	lock, err := lockLedger(ctx, managed, false, "")
 	if err != nil {
+		if capture && (errors.Is(err, releaseverify.ErrPrivateAncestorMissing) || errors.Is(err, os.ErrNotExist)) {
+			return nil, missingLedgerState(managed, work)
+		}
 		return nil, err
 	}
 	now := clock()
@@ -33,6 +45,19 @@ func openLedgerWithContext(ctx context.Context, managed, work string, clock func
 	}
 	if canonicalDirectory(work) != nil {
 		return fail()
+	}
+	if capture {
+		_, pointerErr := readPrivateAt(lock.dir, "work-root.json", 65536)
+		if errors.Is(pointerErr, os.ErrNotExist) {
+			stateErr := missingLedgerState(managed, work)
+			if closeErr := lock.Close(); closeErr != nil {
+				return nil, closeErr
+			}
+			return nil, stateErr
+		}
+		if pointerErr != nil {
+			return fail()
+		}
 	}
 	binding, bindingData, err := readLockBinding(lock)
 	if err != nil || binding.WorkRoot != work {
@@ -69,7 +94,11 @@ func openLedgerWithContext(ctx context.Context, managed, work string, clock func
 		return fail()
 	}
 	defer func() { _ = ocrDir.Close() }()
-	fd, err := unix.Openat(int(ocrDir.Fd()), "ledger.jsonl", unix.O_RDWR|unix.O_APPEND|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	flags := unix.O_RDWR | unix.O_APPEND
+	if capture {
+		flags = unix.O_RDONLY
+	}
+	fd, err := unix.Openat(int(ocrDir.Fd()), "ledger.jsonl", flags|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fail()
 	}
@@ -107,6 +136,17 @@ func openLedgerWithContext(ctx context.Context, managed, work string, clock func
 		return fail()
 	}
 	defer plan.close()
+	if capture {
+		if err = ctx.Err(); err != nil {
+			_ = file.Close()
+			_ = lock.Close()
+			return nil, err
+		}
+		if checkpoint.Sequence != uint64(len(records)-1) || len(plan.results)+len(plan.unsent)+len(plan.uncertain)+len(plan.managedTemps)+len(plan.callTemps)+len(plan.pageTemps) != 0 {
+			return fail()
+		}
+		return result, nil
+	}
 	if syncDirectory(ocrDir) != nil || syncFile(file) != nil {
 		return fail()
 	}
@@ -152,6 +192,20 @@ func openLedgerWithContext(ctx context.Context, managed, work string, clock func
 	}
 	return result, nil
 }
+func missingLedgerState(managed, work string) error {
+	for _, path := range []string{filepath.Join(work, "ocr"), filepath.Join(managed, "work-root.json"), filepath.Join(managed, "ledger-checkpoint.json"), filepath.Join(managed, "lock")} {
+		_, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect OCR ledger state: %w", err)
+		}
+		return errors.New("invalid OCR ledger state")
+	}
+	return errOCRNotInitialized
+}
+
 func (l *ledger) Close() error {
 	err1 := l.file.Close()
 	err2 := l.lock.Close()
