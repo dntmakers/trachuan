@@ -1,13 +1,14 @@
 package ocr
 
 import (
+	"encoding/hex"
 	"errors"
 	"strconv"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func retryState(l *ledger, cap registry.OCRCap, key checkerKey) (string, bool, error) {
+func retryState(l *ledger, cap registry.OCRCap, key checkerKey, pages []Page) (string, bool, error) {
 	digest, err := key.digest()
 	if err != nil {
 		return "", false, err
@@ -16,7 +17,11 @@ func retryState(l *ledger, cap registry.OCRCap, key checkerKey) (string, bool, e
 	if err != nil {
 		return "", false, err
 	}
-	identity := pageIdentity{CheckKey: digest}
+	pairs, err := pageSetHash(pages)
+	if err != nil {
+		return "", false, err
+	}
+	identity := pageIdentity{CheckKey: digest, InputDigest: hex.EncodeToString(pairs[:])}
 	decision, err := inspectAdmission(l.records, attempts, "claude", cap, identity, "", "")
 	if err != nil {
 		return "", false, err
@@ -24,8 +29,8 @@ func retryState(l *ledger, cap registry.OCRCap, key checkerKey) (string, bool, e
 	return decision.token, decision.retry, nil
 }
 
-func checkRetryPolicy(l *ledger, cap registry.OCRCap, key checkerKey, retryFailed bool) error {
-	token, needed, err := retryState(l, cap, key)
+func checkRetryPolicy(l *ledger, cap registry.OCRCap, key checkerKey, pages []Page, retryFailed bool) error {
+	token, needed, err := retryState(l, cap, key, pages)
 	if err != nil {
 		return err
 	}

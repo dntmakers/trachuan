@@ -919,7 +919,7 @@ func testNamedOverrun(t *testing.T, l *ledger, now time.Time, code string) (stri
 	if err = l.complete(id, 1_000_001, 32_000, now); err != nil {
 		t.Fatal(err)
 	}
-	cap.ClaudeUSD = "9.28"
+	cap.ClaudeUSD = "10.00"
 	capData, err := capBytes(cap)
 	if err != nil {
 		t.Fatal(err)
@@ -938,7 +938,7 @@ func testNamedOverrun(t *testing.T, l *ledger, now time.Time, code string) (stri
 			t.Fatal(err)
 		}
 	}
-	if _, err = testBegin(l, "vision", cap, "other-terms", digest, now, 9_280_000, pageIdentity{Bundle: hashLine([]byte(code + "bundle")), Page: 1, Image: strings.Repeat("d", 64)}); err != nil {
+	if _, err = testBegin(l, "claude", cap, "other-terms", digest, now, 10_000_000, pageIdentity{CheckKey: hashLine([]byte(code + "new-check")), InputDigest: hashLine([]byte(code + "new-input"))}); err != nil {
 		t.Fatal(err)
 	}
 	return name, approvalData, capData

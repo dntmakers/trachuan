@@ -3,6 +3,7 @@ package ocr
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +26,13 @@ func TestOpenAISettlement_Overrun(t *testing.T) {
 }
 
 func TestOpenAISettlement_InputBoundBreach(t *testing.T) {
-	t.Skip("input bound breach: next step")
-	testOpenAISettlement(t, settlementResponse("completed", 100000, 5), stateOverrun, "invalid_result")
+	for _, input := range []int{100000, 272001} {
+		t.Run(fmt.Sprintf("priced %d", input), func(t *testing.T) {
+			testOpenAISettlement(t, settlementResponse("completed", input, 5), stateOverrun, "invalid_result")
+		})
+		t.Run(fmt.Sprintf("unpriced %d", input), func(t *testing.T) {
+			response := strings.Replace(settlementResponse("completed", input, 5), `"output_tokens":5`, `"output_tokens":"invalid"`, 1)
+			testOpenAISettlement(t, response, stateUnpriced, "unpriced_usage")
+		})
+	}
 }

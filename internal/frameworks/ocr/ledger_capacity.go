@@ -78,7 +78,7 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 			}
 		case "body_approved":
 			owner = sendOwners[record.Parent]
-		case "page_evidence", "page", "evidence", "complete", "not_sent", "uncertain", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
+		case "page_evidence", "page", "evidence", "input_bound_breach", "complete", "not_sent", "uncertain", "abandon", "vision_failed", "unpriced", "overrun", "supersede":
 			owner = record.ID
 		}
 		if owner == "" {

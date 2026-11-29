@@ -55,6 +55,7 @@ type ledgerRecord struct {
 	OverrunApproval     string       `json:"overrun_approval_sha256,omitempty"`
 	Evidence            string       `json:"evidence_sha256,omitempty"`
 	Failure             string       `json:"failure,omitempty"`
+	Reason              string       `json:"reason,omitempty"`
 	Usage               *OpenAIUsage `json:"usage,omitempty"`
 	RecipeSHA256        string       `json:"recipe_sha256,omitempty"`
 	ActivationSHA256    string       `json:"activation_sha256,omitempty"`

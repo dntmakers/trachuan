@@ -14,6 +14,7 @@ import (
 
 func openAIDebitFixture(t *testing.T) (string, []Page, checkerKey, ledgerRecord) {
 	t.Helper()
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,15 @@ func openAIDebitFixture(t *testing.T) (string, []Page, checkerKey, ledgerRecord)
 		t.Fatal(err)
 	}
 	return root, pages, key, record
+}
+
+func syntheticOpenAIDebit(t *testing.T) ledgerRecord {
+	t.Helper()
+	_, recipe, err := encodeOpenAICheckerRecipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ledgerRecord{CheckKey: strings.Repeat("c", 64), InputDigest: strings.Repeat("d", 64), RecipeSHA256: recipe, ActivationSHA256: strings.Repeat("e", 64), ImageCount: 1, VisionTextBytes: 4, AdmittedInputTokens: 30000, CreateBodySHA256: strings.Repeat("f", 64), Reserved: 1900000}
 }
 
 func TestOpenAIDebit_Bindings(t *testing.T) {
@@ -83,7 +93,7 @@ func TestOpenAIDebit_Bindings(t *testing.T) {
 }
 
 func TestLedgerReplay_OpenAIDebitConsumesPreflight(t *testing.T) {
-	_, _, _, debit := openAIDebitFixture(t)
+	debit := syntheticOpenAIDebit(t)
 	run := strings.Repeat("f", 32)
 	at := "2026-12-01T00:00:00Z"
 	pdf := strings.Repeat("a", 64)
@@ -107,6 +117,11 @@ func TestLedgerReplay_OpenAIDebitConsumesPreflight(t *testing.T) {
 	records := []ledgerRecord{{Kind: "init"}, preflight, ok, debit}
 	if _, err := replayLedger(records); err != nil {
 		t.Fatalf("valid OpenAI debit rejected: %v", err)
+	}
+	forged := debit
+	forged.Reason = "long_context"
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, preflight, ok, forged}); err == nil {
+		t.Fatal("accepted breach reason on debit")
 	}
 	second := debit
 	second.ID = strings.Repeat("3", 32)
@@ -268,6 +283,27 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 			t.Fatalf("cost = %d, usage = %+v", attempts[id].cost, evidence.Usage)
 		}
 	}
+	_, parsedUsage, _ := parseOpenAIResponse([]byte(response), pages)
+	if parsedUsage.InputValid {
+		reason := inputBreachReason(parsedUsage.Input, debit.AdmittedInputTokens)
+		if reason != "" {
+			breachIndex, evidenceIndex := -1, -1
+			for i, record := range l.records {
+				if record.Kind == "input_bound_breach" && record.ID == id {
+					breachIndex = i
+					if record.Input != parsedUsage.Input || record.Reason != reason {
+						t.Fatalf("wrong breach: %+v", record)
+					}
+				}
+				if record.Kind == "evidence" && record.ID == id {
+					evidenceIndex = i
+				}
+			}
+			if breachIndex < 0 || evidenceIndex <= breachIndex {
+				t.Fatal("breach not recorded before evidence")
+			}
+		}
+	}
 	sendIndex, approvalIndex := -1, -1
 	for i, record := range l.records {
 		if record.Kind == "send" && record.Operation == "checker" && record.Parent == id {
@@ -304,6 +340,22 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 				t.Fatal("replay accepted changed send binding")
 			}
 		})
+	}
+	if parsedUsage.InputValid && inputBreachReason(parsedUsage.Input, debit.AdmittedInputTokens) != "" {
+		if err = l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		l, err = openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if latestOverrun(l.records, cap) != id {
+			t.Fatal("breach stop not reconstructed")
+		}
+		attempts, err = l.attempts()
+		if err != nil || attempts[id].state != want {
+			t.Fatalf("reopened attempt state: %v", err)
+		}
 	}
 }
 

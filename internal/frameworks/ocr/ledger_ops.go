@@ -138,12 +138,8 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 		return "", err
 	}
 	approval := ""
-	if overrun := latestOverrun(l.records, cap); overrun != "" {
-		registered, lookupErr := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
-		if lookupErr != nil {
-			return "", lookupErr
-		}
-		approval, err = findOverrunApproval(l.work, registered, overrun)
+	if kind != "vision" {
+		approval, err = l.checkerOverrunApproval(cap)
 		if err != nil {
 			return "", err
 		}

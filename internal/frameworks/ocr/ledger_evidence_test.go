@@ -131,7 +131,7 @@ func TestCheckerEvidence_ExcessUsageRemainsErrorOnResume(t *testing.T) {
 	if _, _, found, testErr := resumeChecker(l, cap, key, pages); testErr != nil || found {
 		t.Fatal("reused overrun result")
 	}
-	if testErr := checkRetryPolicy(l, cap, key, false); testErr == nil {
+	if testErr := checkRetryPolicy(l, cap, key, pages, false); testErr == nil {
 		t.Fatal("overrun retry did not require approval")
 	}
 }
@@ -176,6 +176,14 @@ func TestCheckerEvidence_UnpublishedIntentKeepsReservation(t *testing.T) {
 	}
 	if testErr := l.append(ledgerRecord{Kind: "evidence", ID: id, At: now.Format(time.RFC3339Nano), Evidence: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}); testErr != nil {
 		t.Fatal(testErr)
+	}
+	plan, err := l.classifyRecovery(now.Add(11*time.Minute), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.close()
+	if len(plan.uncertain) != 0 {
+		t.Fatal("anchored Claude attempt became uncertain")
 	}
 	if testErr := l.Close(); testErr != nil {
 		t.Fatal(testErr)

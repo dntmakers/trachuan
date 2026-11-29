@@ -33,6 +33,17 @@ func settleOpenAI(l *ledger, attempt ledgerRecord, pages []Page, data []byte, ht
 	}
 	digest := hashLine(encoded)
 	at := now.UTC().Format(time.RFC3339Nano)
+	if reason := inputBreachReason(usage.Input, attempt.AdmittedInputTokens); usage.InputValid && reason != "" {
+		var sendID string
+		for _, record := range l.records {
+			if record.Kind == "send" && record.Operation == "checker" && record.Parent == attempt.ID {
+				sendID = record.ID
+			}
+		}
+		if err = sequence.append(ledgerRecord{Kind: "input_bound_breach", ID: attempt.ID, Parent: sendID, At: at, Input: usage.Input, Reason: reason}); err != nil {
+			return err
+		}
+	}
 	if err = sequence.append(ledgerRecord{Kind: "evidence", ID: attempt.ID, At: at, Evidence: digest}); err != nil {
 		return err
 	}

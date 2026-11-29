@@ -19,7 +19,10 @@ func runCount(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Page,
 	if err := l.reconcilePublishedEvidence(clock()); err != nil {
 		return countReceipt{}, err
 	}
-	if err := checkRetryPolicy(l, cap, key, retryFailed); err != nil {
+	if _, err := l.checkerOverrunApproval(cap); err != nil {
+		return countReceipt{}, err
+	}
+	if err := checkRetryPolicy(l, cap, key, pages, retryFailed); err != nil {
 		return countReceipt{}, err
 	}
 	attempts, err := l.attempts()
@@ -99,7 +102,7 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if provider == nil {
 		return nil, ClaudeUsage{}, errors.New("missing checker provider")
 	}
-	if policyErr := checkRetryPolicy(l, cap, key, retryFailed); policyErr != nil {
+	if policyErr := checkRetryPolicy(l, cap, key, pages, retryFailed); policyErr != nil {
 		return nil, ClaudeUsage{}, policyErr
 	}
 	current, err := makeCountReceipt(l, cap, snapshot, key, receipt.tokens)

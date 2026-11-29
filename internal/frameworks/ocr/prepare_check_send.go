@@ -28,7 +28,7 @@ func prepareMissingCheck(ctx context.Context, l *ledger, visionKey string, visio
 	if found {
 		return successfulCheckAttempt(l, cap, key)
 	}
-	if err = checkRetryPolicy(l, cap, key, retry); err != nil {
+	if err = checkRetryPolicy(l, cap, key, pages, retry); err != nil {
 		return "", err
 	}
 	if maxPages <= 0 {

@@ -80,7 +80,7 @@ func TestCheckerRetry_StoredFailureRequiresRetryFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, testErr := runChecker(context.Background(), l, cap, pages, otherReceipt, other, "checker", terms, 20_000_000, false, func() time.Time { return now }, provider); testErr == nil || calls != 3 {
+	if _, _, testErr := runChecker(context.Background(), l, cap, pages, otherReceipt, other, "checker", terms, 20_000_000, false, func() time.Time { return now }, provider); testErr == nil || calls != 2 {
 		t.Fatalf("other bundle calls=%d error=%v", calls, testErr)
 	}
 }

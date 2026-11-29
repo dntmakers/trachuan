@@ -211,7 +211,7 @@ func (l *ledger) classifyRecovery(now time.Time, recoverUnsent bool) (*recoveryP
 			continue
 		}
 		attempt := attempts[record.ID]
-		if attempt.state != stateInFlight || attempt.superseded || done[record.ID] {
+		if attempt.state != stateInFlight || attempt.superseded || done[record.ID] || attempt.evidence != "" || attempt.pageEvidence != "" {
 			continue
 		}
 		started, err := utcTime(record.At)

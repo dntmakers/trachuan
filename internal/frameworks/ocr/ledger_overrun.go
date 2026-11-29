@@ -137,15 +137,26 @@ func sealedApprovalReader(sealed sealedFileReader) approvalReader {
 func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 	attempts := map[string]ledgerRecord{}
 	latest := map[string]string{}
+	disabled := map[string]bool{}
 	for _, record := range records {
 		switch record.Kind {
 		case "vision", "claude", "openai":
+			if record.Kind == "vision" {
+				if record.OverrunApproval != "" {
+					return errors.New("unexpected Vision overrun approval")
+				}
+				attempts[record.ID] = record
+				continue
+			}
 			key := record.Code + "\x00" + record.Version + "\x00" + record.PDF
 			id := latest[key]
 			if id == "" && record.OverrunApproval != "" {
 				return errors.New("unexpected overrun approval")
 			}
 			if id != "" {
+				if record.OverrunApproval == "" {
+					return errors.New("missing overrun approval")
+				}
 				approval, _, err := read(record.OverrunApproval)
 				if err != nil {
 					return fmt.Errorf("read overrun approval binding: %w", err)
@@ -155,6 +166,33 @@ func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 				}
 			}
 			attempts[record.ID] = record
+		case "send":
+			if record.Operation != "checker" {
+				continue
+			}
+			attempt, ok := attempts[record.Parent]
+			if !ok {
+				continue
+			}
+			if disabled[attempt.RecipeSHA256] {
+				return errors.New("disabled checker recipe")
+			}
+			stop := latest[attempt.Code+"\x00"+attempt.Version+"\x00"+attempt.PDF]
+			if stop != "" {
+				if attempt.OverrunApproval == "" {
+					return errors.New("missing checker send approval")
+				}
+				approval, _, err := read(attempt.OverrunApproval)
+				if err != nil || approval.Attempt != stop || approval.Code != attempt.Code || approval.Version != attempt.Version || approval.PDF != attempt.PDF {
+					return errors.New("invalid checker send approval")
+				}
+			}
+		case "input_bound_breach":
+			attempt, ok := attempts[record.ID]
+			if ok {
+				disabled[attempt.RecipeSHA256] = true
+				latest[attempt.Code+"\x00"+attempt.Version+"\x00"+attempt.PDF] = record.ID
+			}
 		case "complete":
 			attempt, ok := attempts[record.ID]
 			if ok && record.Cost > attempt.Reserved {
@@ -164,16 +202,31 @@ func verifyOverrunRecords(read approvalReader, records []ledgerRecord) error {
 	}
 	return nil
 }
+func (l *ledger) checkerOverrunApproval(cap registry.OCRCap) (string, error) {
+	stop := latestOverrun(l.records, cap)
+	if stop == "" {
+		return "", nil
+	}
+	if l.registry == nil {
+		return "", errors.New("missing OCR registry for overrun approval")
+	}
+	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
+	if err != nil {
+		return "", err
+	}
+	return findOverrunApproval(l.work, registered, stop)
+}
+
 func latestOverrun(records []ledgerRecord, cap registry.OCRCap) string {
 	attempts := map[string]ledgerRecord{}
 	latest := ""
 	for _, record := range records {
-		if record.Kind == "claude" {
+		if record.Kind == "claude" || record.Kind == "openai" {
 			attempts[record.ID] = record
 		}
-		if record.Kind == "complete" {
+		if record.Kind == "complete" || record.Kind == "input_bound_breach" {
 			attempt, ok := attempts[record.ID]
-			if ok && attempt.Code == cap.Code && attempt.Version == cap.Version && attempt.PDF == cap.SourceSHA256 && record.Cost > attempt.Reserved {
+			if ok && attempt.Code == cap.Code && attempt.Version == cap.Version && attempt.PDF == cap.SourceSHA256 && (record.Kind == "input_bound_breach" || record.Cost > attempt.Reserved) {
 				latest = record.ID
 			}
 		}

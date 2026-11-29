@@ -321,9 +321,20 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 	if _, testErr := testBegin(l, "claude", cap, "checker", digest, now, 4_640_000, pageIdentity{CheckKey: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", InputDigest: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}); testErr == nil {
 		t.Fatal("underestimated cost was not retained")
 	}
-	cap.ClaudeUSD = "9.28"
-	if _, testErr := testBegin(l, "vision", cap, "terms", digest, now, 9_280_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)}); testErr == nil {
-		t.Fatal("overrun did not stop Vision debit")
+	cap.ClaudeUSD = "10.00"
+	countCalls := 0
+	pages := []Page{{Image: []byte("new"), Text: "new"}}
+	_, countErr := runCount(context.Background(), l, cap, pages, fakeCheckerKey(digest), false, func() time.Time { return now }, func(context.Context, []Page) (int64, error) { countCalls++; return 1, nil })
+	if countErr == nil || countCalls != 0 {
+		t.Fatal("count sent after overrun without approval")
+	}
+	visionID, testErr := testBegin(l, "vision", cap, "terms", digest, now, 10_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
+	if testErr != nil {
+		t.Fatalf("Vision stopped after checker overrun: %v", testErr)
+	}
+	attempts, err = replayLedger(l.records)
+	if err != nil || attempts[visionID].record.OverrunApproval != "" {
+		t.Fatal("Vision debit bound overrun approval")
 	}
 	capData, err := capBytes(cap)
 	if err != nil {
@@ -344,13 +355,7 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 		t.Fatal(opErr)
 	}
 	l.registry = testCapRegistry(cap)
-	lower := cap
-	lower.ClaudeUSD = "8.00"
-	oauthCtx := withLedgerScope(context.Background(), l, lower, "")
-	if testErr := recordSend(oauthCtx, "oauth", "", "", now, true); testErr != nil {
-		t.Fatal(testErr)
-	}
-	newID, err := l.begin("vision", lower, "terms", digest, now, 8_000_000, pageIdentity{Bundle: strings.Repeat("c", 64), Page: 1, Image: strings.Repeat("d", 64)})
+	newID, err := testBegin(l, "claude", cap, "checker", digest, now, 10_000_000, pageIdentity{CheckKey: strings.Repeat("1", 64), InputDigest: strings.Repeat("2", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}

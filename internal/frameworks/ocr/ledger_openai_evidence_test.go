@@ -10,7 +10,7 @@ import (
 )
 
 func TestOpenAIReplay_EvidenceAnchor(t *testing.T) {
-	_, _, _, debit := openAIDebitFixture(t)
+	debit := syntheticOpenAIDebit(t)
 	run, at := strings.Repeat("f", 32), "2026-12-01T00:00:00Z"
 	preflight := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: strings.Repeat("a", 64), TermsID: openAITermsID, TermsDigest: strings.Repeat("b", 64), CheckKey: debit.CheckKey, InputDigest: debit.InputDigest, At: at}
 	debit.Kind, debit.RunID, debit.ID, debit.At = "openai", run, strings.Repeat("2", 32), at
@@ -31,6 +31,15 @@ func TestOpenAIReplay_EvidenceAnchor(t *testing.T) {
 	defer plan.close()
 	if len(plan.uncertain) != 1 || plan.uncertain[0].ID != debit.ID {
 		t.Fatal("approved OpenAI send did not become uncertain")
+	}
+	l.records = records
+	anchored, err := l.classifyRecovery(time.Date(2026, 12, 1, 0, 11, 0, 0, time.UTC), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer anchored.close()
+	if len(anchored.uncertain) != 0 {
+		t.Fatal("anchored OpenAI attempt became uncertain")
 	}
 	usage := OpenAIUsage{Input: 100, Output: 10, Total: 110, Model: currentOpenAIRecipe().Model, ServiceTier: currentOpenAIRecipe().ServiceTier, PriceVersion: currentOpenAIRecipe().PriceVersion, Final: true}
 	cost, ok := openAIPrice(usage)
@@ -111,9 +120,42 @@ func TestOpenAIReplay_EvidenceAnchor(t *testing.T) {
 		t.Fatal("overrun fixture")
 	}
 	complete.Usage, complete.Cost = &huge, hugeCost
-	attempts, err = replayLedger(append(records, complete))
+	breach := ledgerRecord{Kind: "input_bound_breach", RunID: run, ID: debit.ID, Parent: send.ID, At: at, Input: huge.Input, Reason: "long_context"}
+	breached := append(append([]ledgerRecord(nil), records[:len(records)-1]...), breach, records[len(records)-1])
+	attempts, err = replayLedger(append(breached, complete))
 	if err != nil || attempts[debit.ID].state != stateOverrun {
 		t.Fatalf("overrun: %v", err)
+	}
+	for name, change := range map[string]func(*ledgerRecord){
+		"reason": func(r *ledgerRecord) { r.Reason = "input_bound_exceeded" },
+		"parent": func(r *ledgerRecord) { r.Parent = preflight.ID },
+		"tokens": func(r *ledgerRecord) { r.Input = debit.AdmittedInputTokens },
+		"run":    func(r *ledgerRecord) { r.RunID = strings.Repeat("a", 32) },
+	} {
+		t.Run("breach "+name, func(t *testing.T) {
+			bad := breach
+			change(&bad)
+			if _, replayErr := replayLedger(append(append([]ledgerRecord(nil), records[:len(records)-1]...), bad)); replayErr == nil {
+				t.Fatal("accepted invalid breach")
+			}
+		})
+	}
+	if _, replayErr := replayLedger(append(append([]ledgerRecord(nil), records[:len(records)-1]...), breach, breach)); replayErr == nil {
+		t.Fatal("accepted duplicate breach")
+	}
+	if _, replayErr := replayLedger(append(records, breach)); replayErr == nil {
+		t.Fatal("accepted breach after evidence")
+	}
+	otherPreflight := preflight
+	otherPreflight.ID = strings.Repeat("4", 32)
+	otherPreflight.Code = "other"
+	otherDebit := debit
+	otherDebit.ID = strings.Repeat("5", 32)
+	otherDebit.Code = otherPreflight.Code
+	otherDebit.PreflightID = otherPreflight.ID
+	otherOK := ledgerRecord{Kind: "preflight_ok", RunID: run, Parent: otherPreflight.ID, At: at}
+	if _, replayErr := replayLedger(append(breached, otherPreflight, otherOK, otherDebit)); replayErr == nil {
+		t.Fatal("accepted disabled recipe in another edition")
 	}
 	uncertain := ledgerRecord{Kind: "uncertain", RunID: run, ID: debit.ID, At: at}
 	attempts, err = replayLedger(append(records[:len(records)-1], uncertain))
