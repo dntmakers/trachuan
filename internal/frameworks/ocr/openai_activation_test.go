@@ -1,10 +1,13 @@
 package ocr
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func activationFixture(t *testing.T) openAIActivation {
@@ -146,6 +149,38 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	}
 	if _, err = readOpenAIActivation(root, digest); err == nil || err.Error() != "invalid OCR state" {
 		t.Fatalf("expected read limit error, got %v", err)
+	}
+}
+
+func TestOpenAIActivation_UnreadableDirectoryFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	path := filepath.Join(l.work, "ocr", "activation")
+	if err := os.Mkdir(path, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(path, 0700) }()
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("I/O error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("capture accepted unreadable activation directory: %v", err)
+	}
+}
+
+func TestOpenAIActivation_UnsafeDirectoryFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	if err := os.Symlink(t.TempDir(), filepath.Join(l.work, "ocr", "activation")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrUnsafePath) {
+		t.Fatalf("unsafe path error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrUnsafePath) {
+		t.Fatalf("capture accepted unsafe activation directory: %v", err)
 	}
 }
 

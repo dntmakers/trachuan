@@ -610,6 +610,16 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 			}
 		})
 	}
+	if (want == stateFailed && len(mutate) == 0) || want == stateSucceeded {
+		if err = l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		l, err = openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		testCaptureClaudeAfterOpenAI(t, l, reg, cap, visionKey, vision, pages, activation, *now, want == stateSucceeded)
+	}
 	if parsedUsage.InputValid && inputBreachReason(parsedUsage.Input, debit.AdmittedInputTokens) != "" {
 		if err = l.Close(); err != nil {
 			t.Fatal(err)

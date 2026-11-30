@@ -2,16 +2,29 @@ package ocr
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func TestCaptureSelection_CheckerListWithoutVisionIsMissing(t *testing.T) {
-	edition := registry.Framework{Code: "example", Version: "2025", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}}
-	row, err := captureEditionSelection(context.Background(), nil, captureEdition{edition: edition}, nil, nil, nil, nil)
-	if err != nil || row.Checker.Status != "missing" {
-		t.Fatalf("checker status %q: %v", row.Checker.Status, err)
+func TestCaptureSelection_InvalidCheckerTermsWithoutVision(t *testing.T) {
+	for _, version := range []int{1, 2} {
+		edition := registry.Framework{OCR: &registry.OCR{SchemaVersion: version, CheckerTerms: "absent", Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}}
+		row, err := captureEditionSelection(context.Background(), nil, captureEdition{row: captureRow{SchemaVersion: 1, Code: "example", Version: "2025", PDFSHA256: strings.Repeat("a", 64)}, edition: edition}, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, '\n')
+		want := `{"schema_version":1,"code":"example","version":"2025","pdf_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","vision":{"status":"invalid","manifest_sha256":null},"checker":{"status":"invalid","manifest_sha256":null}}` + "\n"
+		if string(data) != want {
+			t.Fatalf("version %d: got %s, want %s", version, data, want)
+		}
 	}
 }
 

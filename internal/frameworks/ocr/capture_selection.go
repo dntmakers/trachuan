@@ -182,6 +182,19 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	r := e.row
 	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
 	r.Vision.Status, r.Checker.Status = "missing", "missing"
+	checkers, err := registryCheckers(e.edition.OCR)
+	if err != nil {
+		return r, err
+	}
+	candidates, err := checkerCandidates(checkers, "", terms)
+	if err != nil {
+		return r, err
+	}
+	for _, candidate := range candidates {
+		if !candidate.valid {
+			r.Checker.Status = "invalid"
+		}
+	}
 	if !visionOK {
 		r.Vision.Status = "invalid"
 	}
@@ -253,11 +266,7 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 			return r, ioErr
 		}
 	}
-	checkers := e.edition.OCR.Checkers
-	if e.edition.OCR.SchemaVersion != 2 {
-		checkers = []registry.OCRChecker{{CheckerTerms: e.edition.OCR.CheckerTerms, CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1"}}
-	}
-	candidates, err := checkerCandidates(checkers, digest, terms)
+	candidates, err = checkerCandidates(checkers, digest, terms)
 	if err != nil {
 		return r, err
 	}

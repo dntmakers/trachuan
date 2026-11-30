@@ -63,9 +63,6 @@ func readOpenAIActivation(root, digest string) (openAIActivation, error) {
 		return a, err
 	}
 	path := filepath.Join(root, "ocr", "activation")
-	if err := checkOCRDirectory(path); err != nil {
-		return a, err
-	}
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
 		return a, err

@@ -1,6 +1,21 @@
 package ocr
 
-import "danny.vn/trachuan/internal/frameworks/registry"
+import (
+	"errors"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
+)
+
+func registryCheckers(ocr *registry.OCR) ([]registry.OCRChecker, error) {
+	switch ocr.SchemaVersion {
+	case 1:
+		return []registry.OCRChecker{{CheckerTerms: ocr.CheckerTerms, CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1"}}, nil
+	case 2:
+		return ocr.Checkers, nil
+	default:
+		return nil, errors.New("unsupported OCR registry version")
+	}
+}
 
 func selectChecker(count int, check func(int) (string, error)) (int, string, error) {
 	status := "missing"

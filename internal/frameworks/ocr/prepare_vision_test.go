@@ -67,7 +67,7 @@ func TestPrepareVision_AlteredApprovedTermsCannotSend(t *testing.T) {
 	term := reg.OCRProviderTerms[googleTermsID]
 	term.ReviewUntil = "2099-02-28"
 	reg.OCRProviderTerms[googleTermsID] = term
-	edition := captureEdition{edition: registry.Framework{OCR: &registry.OCR{VisionTerms: googleTermsID, CheckerTerms: claudeTermsID}}}
+	edition := captureEdition{edition: registry.Framework{OCR: &registry.OCR{SchemaVersion: 1, VisionTerms: googleTermsID, CheckerTerms: claudeTermsID}}}
 	row, err := captureEditionSelection(context.Background(), nil, edition, reg.OCRProviderTerms, nil, nil, nil)
 	if err != nil || row.Vision.Status != "invalid" || row.Checker.Status != "missing" {
 		t.Fatalf("selection: %+v %v", row, err)

@@ -53,6 +53,10 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 	source := sealedBundleSource{root: root, sealed: &sealed}
 	for i, row := range rows {
 		f := editions[i]
+		selected, err := registryCheckers(f.OCR)
+		if err != nil {
+			return nil, err
+		}
 		var pdf string
 		for _, file := range f.Files {
 			if file.Path == f.OCR.Source {
@@ -80,10 +84,6 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 			}
 			if c.Code != row.Code || c.Version != row.Version || c.PDFSHA256 != row.PDFSHA256 {
 				return nil, errors.New("checker identity mismatch")
-			}
-			selected := f.OCR.Checkers
-			if f.OCR.SchemaVersion != 2 {
-				selected = []registry.OCRChecker{{CheckerTerms: f.OCR.CheckerTerms, CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1"}}
 			}
 			candidates, candidateErr := checkerCandidates(selected, c.VisionManifestSHA256, reg.OCRProviderTerms)
 			if candidateErr != nil {
