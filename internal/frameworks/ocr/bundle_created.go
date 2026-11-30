@@ -62,10 +62,24 @@ func (c *createdStage) removeEntry(parent *os.File, parentPath, name, key string
 		return errors.New("created stage entry changed")
 	}
 	if e.dir {
+		prefix := key
+		if prefix != "" {
+			prefix += "/"
+		}
+		hasChildren := false
+		for child := range c.entries {
+			if child != key && strings.HasPrefix(child, prefix) {
+				hasChildren = true
+				break
+			}
+		}
+		if !hasChildren {
+			return removeEmptyCreatedDirectory(parent, name, e.stat)
+		}
 		path := filepath.Join(parentPath, name)
 		f, err := releaseverify.OpenPrivateDirectory(path)
 		if err != nil {
-			return err
+			return errors.New("inaccessible nonempty created stage directory")
 		}
 		defer func() { _ = f.Close() }()
 		var opened unix.Stat_t

@@ -88,6 +88,30 @@ func OpenPrivateDirectory(path string) (*os.File, error) {
 	return f, nil
 }
 
+func ValidateCreatedDirectoryAt(parent *os.File, name string, expected unix.Stat_t) error {
+	if parent == nil || name == "" || filepath.Base(name) != name || name == "." || name == ".." {
+		return errors.New("invalid created directory")
+	}
+	var st unix.Stat_t
+	if err := unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if st.Dev != expected.Dev || st.Ino != expected.Ino || st.Uid != uint32(os.Getuid()) || st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Mode&07077 != 0 {
+		return errors.New("invalid created directory")
+	}
+	if err := noACLAt(int(parent.Fd()), name); err != nil {
+		return err
+	}
+	var after unix.Stat_t
+	if err := unix.Fstatat(int(parent.Fd()), name, &after, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if after.Dev != st.Dev || after.Ino != st.Ino || after.Mode != st.Mode || after.Uid != st.Uid {
+		return errors.New("created directory changed")
+	}
+	return nil
+}
+
 func ValidatePrivateDirectory(file *os.File) error {
 	if file == nil {
 		return errors.New("invalid private directory")
