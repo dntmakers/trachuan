@@ -76,7 +76,7 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 	if d.chunks, err = readStepRows[Chunk](frozen, base, "chunk", "chunks.jsonl"); err != nil {
 		return d, err
 	}
-	if d.edges, err = readStepRows[relate.Edge](frozen, base, "relate", "edges.jsonl"); err != nil {
+	if d.edges, err = readRelateRows(frozen, base); err != nil {
 		return d, err
 	}
 	d.steps = map[string]stepProvenance{}
