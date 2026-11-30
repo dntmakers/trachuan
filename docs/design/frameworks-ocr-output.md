@@ -29,6 +29,13 @@ has been checked, then write them to
 `0600`, checked like the OCR root); without a checked path they are dropped at
 exit.
 
+Successful correction and corrected re-check exports return a run ID under
+[the private handoff contract](frameworks-ocr-correction-dispatch.md#private-handoff).
+Every `agent-import` uses only its exit code on the shared channel. Suppress
+both streams at parent entry, including before the run kind is known. Keep
+import outcomes in the private handoff and parser acceptance results under the
+checked work root.
+
 `ocr --dry-run` verifies local roots, registry metadata, the PDF size and hash,
 and scan eligibility only. Make no provider call, including OAuth, identity
 preflight and token counting. Create no debit or bundle, and leave `ocr/`

@@ -162,3 +162,9 @@ and its per-document gate was stored but not enforced when serving
   the
   [access note](../design/frameworks-access.md#licensed-material-and-where-it-may-be)
   cover it.
+- 2026-12-01: the owner approved corrected readings for framework scans, an
+  exception to ADR 0014 point 3 (the model never rewrites the stored text): a
+  coding agent may correct the Vision text of a page where a verified check
+  reported a discrepancy, each edit tied to one finding; the Vision text stays
+  unchanged, and the corrected reading must pass a new check before the parser
+  uses it ([corrected readings](../design/frameworks-ocr-corrections.md)).

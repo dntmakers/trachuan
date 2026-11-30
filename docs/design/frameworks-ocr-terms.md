@@ -76,3 +76,14 @@ sends through 2027-02-28 UTC.
   [Codex with ChatGPT](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
   and
   [model improvement](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance).
+
+## Coding-agent corrections and re-checks
+
+Use the immutable `coding-agents-2026-12-01` record for the
+[correction and corrected re-check dispatches](frameworks-ocr-correction-dispatch.md).
+Keep the same providers, account conditions, training and retention terms as the
+2026-11-30 record, with `operations: []`. The approved payload covers batch
+JPEGs, exact Vision text or corrected text, findings, edits, instruction, schema
+and edition identity. The owner approved this scope on 2026-12-01. Review ends
+after 2027-02-28 UTC. Keep the 2026-11-30 record for Vision checks and their
+replay.

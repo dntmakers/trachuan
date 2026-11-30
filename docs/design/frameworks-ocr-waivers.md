@@ -1,9 +1,9 @@
 # Control frameworks: OCR review and waivers
 
 Review structural findings against the exact registered PDF. Keep machine
-findings and the review queue in the checked OCR work directory. For a real
-structural discrepancy, prepare a new reading under a new recipe revision and
-check it again. Keep earlier evidence and snapshots for replay.
+findings and the review queue in the checked OCR work directory. Repair a real
+discrepancy through a [corrected reading](frameworks-ocr-corrections.md) and its
+own check. Keep earlier evidence and snapshots for replay.
 
 Preparation writes the review queue for each check manifest to
 `FRAMEWORKS_WORK_DIR/ocr/review/<check manifest SHA-256>.json` (mode `0600`):
@@ -53,14 +53,20 @@ text. It serves as review evidence only.
 
 ## Validation and effect
 
+The
+[corrected reading selector](frameworks-ocr-corrections.md#re-check-selection-and-replay)
+uses these checks in candidate order. Only the chosen check's exact waiver can
+trigger the coverage error below.
+
 1. Validate the entire file's shape, the existence of every named edition in the
    registry, and uniqueness by `(code, version)` even across different digests.
    Any failure is a step error. Do this even if no entry can apply. The file is
    at most 16 MiB; a larger file is a step error at snapshot capture and at
    every gate that reads it.
-2. Ignore entries for known editions outside the release. Within the release,
-   ignore entries whose PDF or check manifest digest differs, or whose edition
-   lacks a verified check manifest. Ignore the coverage of every such entry.
+2. Ignore coverage for known editions outside the gate scope. The build scope is
+   the release. [OCR acceptance](frameworks-ocr-acceptance.md) scopes coverage
+   to its requested edition. Within scope, ignore coverage when the PDF or check
+   manifest digest differs or there is no verified check manifest.
 3. For an exact current binding, require a nonempty blocking finding set and
    exactly one entry per blocking finding. Reject missing, extra, duplicate or
    malformed digests and `page_reading` or `rationale` that is blank after
@@ -68,4 +74,5 @@ text. It serves as review evidence only.
    entry as a whole only after these checks pass.
 4. Only an otherwise usable complete check can pass the OCR gate with a waiver.
    A rejected, missing or incomplete check stays blocked. A valid waiver leaves
-   the check flagged and passes the unedited Vision text to the parser.
+   the check flagged and passes the exact reading checked to the parser. For a
+   corrected reading, bind its own check, never the source check.

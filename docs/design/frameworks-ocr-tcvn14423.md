@@ -2,11 +2,12 @@
 
 ## Private review gate
 
-Keep the edition's parser disabled until a private review compares complete,
-checked Vision OCR with the registered PDF. Record the region bounds, citation
-and parent grammar, reading order and verified expected control count in the
-checked private work directory. Resolve title coverage as part of the review.
-Follow the
+Run `corpus frameworks ocr acceptance tcvn14423 2025` while the parser is
+disabled. Compare the temporary
+[resolved OCR reading](frameworks-ocr-acceptance.md) with the registered PDF.
+Record the region bounds, citation and parent grammar, reading order and
+verified expected control count in the checked private work directory. Resolve
+title coverage as part of the review. Follow the
 [private parser acceptance rules](frameworks-parsers.md#private-acceptance-before-enabling-a-parser).
 
 Only after approval enable the dedicated parser, promote the registered PDF to
