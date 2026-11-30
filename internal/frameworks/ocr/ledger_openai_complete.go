@@ -8,6 +8,9 @@ import (
 type ledgerRecordJSON ledgerRecord
 
 func (record ledgerRecord) MarshalJSON() ([]byte, error) {
+	if record.Kind == "agent_check" {
+		return encodeAgentLedgerRecord(record)
+	}
 	data, err := json.Marshal(ledgerRecordJSON(record))
 	if err != nil || record.Kind != "complete" || record.Usage == nil || record.Cost != 0 {
 		return data, err

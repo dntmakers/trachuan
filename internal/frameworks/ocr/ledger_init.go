@@ -65,6 +65,8 @@ type ledgerRecord struct {
 	VisionTextBytes     int64        `json:"vision_text_bytes,omitempty"`
 	AdmittedInputTokens int64        `json:"admitted_input_tokens,omitempty"`
 	CreateBodySHA256    string       `json:"create_body_sha256,omitempty"`
+	AgentRunID          string       `json:"agent_run_id,omitempty"`
+	ModelID             string       `json:"model_id,omitempty"`
 }
 type ledger struct {
 	ctx       context.Context
