@@ -72,7 +72,7 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 		if openErr != nil {
 			return openErr
 		}
-		cleanErr := cleanBundleStages(dir, l.file, sequence.bundleDevice, path)
+		cleanErr := cleanBundleStages(dir, l.file, sequence.bundleDevice, path, bundleStageShape())
 		closeErr := dir.Close()
 		if cleanErr != nil || closeErr != nil {
 			return errors.Join(cleanErr, closeErr)

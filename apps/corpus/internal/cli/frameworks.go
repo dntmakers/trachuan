@@ -44,13 +44,16 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	}()
 	out, errout = gate.Stdout(), gate.Stderr()
 	if isOCR {
-		gate.Classify(args[0] == "ocr")
+		gate.Classify(args[0] == "ocr" && (len(args) <= 1 || args[1] != "agent-export"))
 	} else if !isBuild {
 		gate.Classify(false)
 	}
 	if isOCR {
 		if args[0] == "ocr-activate" {
 			return runFrameworkOCRActivate(ctx, args[1:], out, errout)
+		}
+		if len(args) > 1 && args[1] == "agent-export" {
+			return runAgentExport(ctx, args[2:], out, errout)
 		}
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}
