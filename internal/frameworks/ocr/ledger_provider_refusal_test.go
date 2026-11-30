@@ -60,26 +60,29 @@ func TestProviderRefusal_ReplayAndRecovery(t *testing.T) {
 	if _, err = replayLedger([]ledgerRecord{{Kind: "init"}, pre, ok, debit, send, approval, forged}); err == nil {
 		t.Fatal("accepted refusal with evidence")
 	}
-	work, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = classifyLedgerEvidence(work, records); err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(work, "ocr", "calls")
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, debit.ID+".json"), []byte("{}"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	classification, err := classifyLedgerEvidence(work, records)
-	if err != nil || !classification.damaged[debit.ID] {
-		t.Fatalf("refusal evidence not marked damaged: %+v %v", classification, err)
-	}
-	superseded := append(append([]ledgerRecord(nil), records...), ledgerRecord{Kind: "supersede", RunID: run, ID: debit.ID, At: at})
-	if _, err = classifyLedgerEvidence(work, superseded); err != nil {
-		t.Fatalf("superseded refusal blocked ledger: %v", err)
-	}
+	t.Run("recovery", func(t *testing.T) {
+		requireOCRFS(t)
+		work, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = classifyLedgerEvidence(work, records); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(work, "ocr", "calls")
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, debit.ID+".json"), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		classification, err := classifyLedgerEvidence(work, records)
+		if err != nil || !classification.damaged[debit.ID] {
+			t.Fatalf("refusal evidence not marked damaged: %+v %v", classification, err)
+		}
+		superseded := append(append([]ledgerRecord(nil), records...), ledgerRecord{Kind: "supersede", RunID: run, ID: debit.ID, At: at})
+		if _, err = classifyLedgerEvidence(work, superseded); err != nil {
+			t.Fatalf("superseded refusal blocked ledger: %v", err)
+		}
+	})
 }
