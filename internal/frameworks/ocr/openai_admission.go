@@ -10,6 +10,7 @@ type openAIActivation struct {
 	SchemaVersion           int    `json:"schema_version"`
 	RecipeSHA256            string `json:"recipe_sha256"`
 	AccountProfile          string `json:"account_profile"`
+	IdentitySHA256          string `json:"identity_sha256"`
 	PageCount               int64  `json:"page_count"`
 	FramingRequestSHA256    string `json:"framing_request_sha256"`
 	FramingInputTokens      int64  `json:"framing_input_tokens"`

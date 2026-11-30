@@ -59,9 +59,6 @@ func captureSelectionState(ctx context.Context, options *captureOptions, l *ledg
 	var editions []registry.Framework
 	for _, f := range reg.Frameworks {
 		if f.Parser != "" && f.OCR != nil {
-			if err := requireLegacyChecker(f); err != nil {
-				return nil, err
-			}
 			editions = append(editions, f)
 		}
 	}
@@ -183,19 +180,25 @@ func captureProofError(l *ledger, err error) error {
 
 func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
 	r := e.row
-	if err := requireLegacyChecker(e.edition); err != nil {
+	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
+	r.Vision.Status, r.Checker.Status = "missing", "missing"
+	checkers, err := registryCheckers(e.edition.OCR)
+	if err != nil {
 		return r, err
 	}
-	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
-	checkTerms, checkOK := captureTerm(terms, e.edition.OCR.CheckerTerms, "claude")
-	r.Vision.Status, r.Checker.Status = "missing", "missing"
+	candidates, err := checkerCandidates(checkers, "", terms)
+	if err != nil {
+		return r, err
+	}
+	for _, candidate := range candidates {
+		if !candidate.valid {
+			r.Checker.Status = "invalid"
+		}
+	}
 	if !visionOK {
 		r.Vision.Status = "invalid"
 	}
-	if !checkOK {
-		r.Checker.Status = "invalid"
-	}
-	if l == nil || visionTerms == "" || (!visionOK && !checkOK) {
+	if l == nil || visionTerms == "" {
 		return r, nil
 	}
 	_, recipe, err := encodeVisionRecipe()
@@ -263,36 +266,30 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 			return r, ioErr
 		}
 	}
-	if !checkOK {
+	candidates, err = checkerCandidates(checkers, digest, terms)
+	if err != nil {
+		return r, err
+	}
+	index, status, bound, err := selectLiveChecker(l, key, candidates, terms)
+	if err != nil {
+		return r, err
+	}
+	r.Checker.Status = status
+	if index < 0 {
 		return r, nil
 	}
-	_, checkRecipe, err := encodeCheckerRecipe()
+	r.checkKey, err = candidates[index].key.digest()
 	if err != nil {
 		return r, err
 	}
-	checkKey, err := (checkerKey{VisionManifest: digest, Recipe: checkRecipe, Terms: checkTerms}).digest()
+	check, err := readBundle(l.work, "check", r.checkKey)
 	if err != nil {
 		return r, err
-	}
-	r.checkKey = checkKey
-	_, exists, err = captureDirectory(l.work, "check", checkKey)
-	if err != nil || !exists {
-		return r, err
-	}
-	r.Checker.Status = "invalid"
-	_, err = proofCheck(l, key, checkKey, terms)
-	if err != nil {
-		return r, captureProofError(l, err)
-	}
-	check, err := readBundle(l.work, "check", checkKey)
-	if err != nil {
-		_, failure := captureFailure(err, false)
-		return r, failure
-	}
-	if check.Check.TermsID != e.edition.OCR.CheckerTerms || check.Check.TermsSHA256 != checkTerms {
-		return r, nil
 	}
 	checkDigest := hashLine(check.Manifest)
-	r.Checker = captureStatus{Status: "verified", ManifestSHA256: &checkDigest}
+	if checkDigest != bound.binding.CheckManifestSHA256 {
+		return r, errors.New("checker evidence changed during capture")
+	}
+	r.Checker.ManifestSHA256 = &checkDigest
 	return r, nil
 }

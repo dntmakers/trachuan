@@ -141,7 +141,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{Source: "source.pdf", VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
 	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
 	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer}
 	reader := func(registry.File) ([]byte, error) { return pdf, nil }
@@ -156,7 +156,17 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		return rows[0]
 	}
 	row := capture()
-	if renderer.calls != 1 || !renderer.cleaned {
+	originalOCR := reg.Frameworks[0].OCR
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: originalOCR.Source, VisionTerms: originalOCR.VisionTerms, Checkers: []registry.OCRChecker{
+		{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "synthetic-terms"},
+		{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
+	}}
+	listRow := capture()
+	if listRow.Checker.Status != "verified" || listRow.checkKey != keyDigest {
+		t.Fatalf("first verified checker: %+v", listRow)
+	}
+	reg.Frameworks[0].OCR = originalOCR
+	if renderer.calls != 2 || !renderer.cleaned {
 		t.Fatal("render not called and released")
 	}
 	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}

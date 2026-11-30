@@ -1,10 +1,15 @@
 package ocr
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func activationFixture(t *testing.T) openAIActivation {
@@ -13,7 +18,7 @@ func activationFixture(t *testing.T) openAIActivation {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return openAIActivation{1, recipe, "openai-frameworks-standard", 10, hashLine([]byte("request")), 100, 20, 100, 110}
+	return openAIActivation{1, recipe, "openai-frameworks-standard", hashLine([]byte(`{"organization_id":"org","project_id":"project"}`)), 10, hashLine([]byte("request")), 100, 20, 100, 110}
 }
 
 func TestOpenAIActivation_Validation(t *testing.T) {
@@ -27,6 +32,7 @@ func TestOpenAIActivation_Validation(t *testing.T) {
 		{"schema", func(a *openAIActivation) { a.SchemaVersion = 2 }, false},
 		{"recipe", func(a *openAIActivation) { a.RecipeSHA256 = "bad" }, false},
 		{"profile", func(a *openAIActivation) { a.AccountProfile = "bad" }, false},
+		{"identity", func(a *openAIActivation) { a.IdentitySHA256 = "bad" }, false},
 		{"page count zero", func(a *openAIActivation) { a.PageCount = 0 }, false},
 		{"page count excess", func(a *openAIActivation) { a.PageCount = maxPages + 1 }, false},
 		{"request digest", func(a *openAIActivation) { a.FramingRequestSHA256 = "bad" }, false},
@@ -99,8 +105,8 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	if err != nil || got != a {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if _, err = writeOpenAIActivation(root, a); err == nil {
-		t.Fatal("replaced existing record")
+	if again, writeErr := writeOpenAIActivation(root, a); writeErr != nil || again != digest {
+		t.Fatalf("repeat write: digest=%s error=%v", again, writeErr)
 	}
 	if _, err = readOpenAIActivation(root, strings.Repeat("a", 64)); err == nil {
 		t.Fatal("accepted missing digest")
@@ -110,7 +116,7 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"schema_version":1,"recipe_sha256":"` + a.RecipeSHA256 + `","account_profile":"openai-frameworks-standard","page_count":10,"framing_request_sha256":"` + a.FramingRequestSHA256 + `","framing_input_tokens":100,"text_added_bytes":20,"text_baseline_input_tokens":100,"text_sample_input_tokens":110}`
+	want := `{"schema_version":1,"recipe_sha256":"` + a.RecipeSHA256 + `","account_profile":"openai-frameworks-standard","identity_sha256":"` + a.IdentitySHA256 + `","page_count":10,"framing_request_sha256":"` + a.FramingRequestSHA256 + `","framing_input_tokens":100,"text_added_bytes":20,"text_baseline_input_tokens":100,"text_sample_input_tokens":110}`
 	if string(data) != want {
 		t.Fatalf("unexpected canonical record %s", data)
 	}
@@ -120,6 +126,12 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	}
 	if _, err = readOpenAIActivation(root, wrongDigest); err == nil {
 		t.Fatal("accepted valid record at wrong hash")
+	}
+	if err = os.WriteFile(path, []byte("different"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = writeOpenAIActivation(root, a); err == nil {
+		t.Fatal("accepted differing record")
 	}
 	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -146,6 +158,79 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	}
 	if _, err = readOpenAIActivation(root, digest); err == nil || err.Error() != "invalid OCR state" {
 		t.Fatalf("expected read limit error, got %v", err)
+	}
+}
+
+func TestOpenAIActivation_UnreadableDirectoryFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	path := filepath.Join(l.work, "ocr", "activation")
+	if err := os.Mkdir(path, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(path, 0700) }()
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("I/O error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("capture accepted unreadable activation directory: %v", err)
+	}
+}
+
+func TestOpenAIActivation_UnreadableHomeFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	home := t.TempDir()
+	if err := os.Chmod(home, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(home, 0700) }()
+	t.Setenv("HOME", home)
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("home I/O error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("capture accepted unreadable home: %v", err)
+	}
+}
+
+func TestLedger_UnreadableHomeRejectsInitAndOpen(t *testing.T) {
+	l, _, now := cancellationFixture(t)
+	work := l.work
+	managed := filepath.Join(filepath.Dir(work), "managed")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	if err := os.Chmod(home, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(home, 0700) }()
+	t.Setenv("HOME", home)
+	if err := validateInitState(managed, work); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("init accepted unreadable home: %v", err)
+	}
+	opened, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return now })
+	if err == nil {
+		_ = opened.Close()
+		t.Fatal("open accepted unreadable home")
+	}
+}
+
+func TestOpenAIActivation_UnsafeDirectoryFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	if err := os.Symlink(t.TempDir(), filepath.Join(l.work, "ocr", "activation")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrUnsafePath) {
+		t.Fatalf("unsafe path error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrUnsafePath) {
+		t.Fatalf("capture accepted unsafe activation directory: %v", err)
 	}
 }
 

@@ -26,7 +26,15 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 	if _, err := l.checkerOverrunApproval(cap); err != nil {
 		return "", err
 	}
-	activation, err := findOpenAIActivation(l.work, key.Recipe, len(pages))
+	if client == nil {
+		client = newOCRClient(reg, "")
+	}
+	apiKey := os.Getenv("OPENAI_API_KEY")
+	snapshot, err := client.checkLocal()
+	if err != nil {
+		return "", err
+	}
+	activation, err := findOpenAIActivation(l.work, key.Recipe, len(pages), openAIIdentityHash(snapshot))
 	if err != nil {
 		return "", err
 	}
@@ -41,12 +49,17 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 	if err = l.checkDebitBudget("openai", cap, clock(), maxUSD, pageIdentity{MaxVision: maxPages, Reserved: debit.Reserved}, attempts); err != nil {
 		return "", err
 	}
-	if client == nil {
-		client = newOCRClient(reg, "")
-	}
-	apiKey := os.Getenv("OPENAI_API_KEY")
 	scoped := withCheckerScope(withDebitLimits(ctx, maxPages, maxUSD), l, cap, "", debit.CheckKey, debit.InputDigest)
-	if err = client.openaiPreflight(scoped, apiKey); err != nil {
+	if err = client.validOpenAITerms(); err != nil {
+		return "", err
+	}
+	if apiKey == "" {
+		return "", errors.New("missing OpenAI key")
+	}
+	if err = client.checkScope(scoped); err != nil {
+		return "", err
+	}
+	if err = client.openaiPreflightSnapshot(scoped, apiKey, snapshot); err != nil {
 		return "", err
 	}
 	scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
@@ -62,7 +75,7 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 	return successfulCheckAttempt(l, cap, key)
 }
 
-func findOpenAIActivation(work, recipe string, count int) (string, error) {
+func findOpenAIActivation(work, recipe string, count int, identity string) (string, error) {
 	entries, err := os.ReadDir(filepath.Join(work, "ocr", "activation"))
 	if err != nil {
 		return "", err
@@ -80,7 +93,7 @@ func findOpenAIActivation(work, recipe string, count int) (string, error) {
 		if readErr != nil {
 			return "", readErr
 		}
-		if activation.RecipeSHA256 == recipe && activation.PageCount == int64(count) {
+		if activation.RecipeSHA256 == recipe && activation.PageCount == int64(count) && activation.IdentitySHA256 == identity {
 			return digest, nil
 		}
 	}

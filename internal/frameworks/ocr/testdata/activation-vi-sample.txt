@@ -1,0 +1,95 @@
+QUY ĐỊNH VỀ QUẢN LÝ HỒ SƠ VÀ PHỐI HỢP GIẢI QUYẾT THỦ TỤC HÀNH CHÍNH
+
+Chương I
+NHỮNG QUY ĐỊNH CHUNG
+
+Điều 1. Phạm vi điều chỉnh
+1. Văn bản này quy định việc tiếp nhận, chuyển giao và lưu trữ hồ sơ trong quá trình giải quyết thủ tục hành chính tại cơ quan nhà nước.
+2. Việc quản lý thông tin chuyên ngành thực hiện theo quy định của pháp luật có liên quan và thỏa thuận chia sẻ dữ liệu giữa các đơn vị.
+3. Nội dung thuộc bí mật nhà nước được bảo vệ theo cấp độ tương ứng, không công khai trên hệ thống tra cứu thông thường.
+
+Điều 2. Đối tượng áp dụng
+1. Cơ quan chuyên môn thuộc Ủy ban nhân dân các cấp, đơn vị sự nghiệp công lập và người được giao xử lý hồ sơ có trách nhiệm thực hiện quy định này.
+2. Tổ chức, cá nhân nộp hồ sơ được hướng dẫn về thành phần giấy tờ, thời hạn giải quyết và cách thức nhận kết quả.
+3. Trường hợp điều ước quốc tế có quy định khác thì việc áp dụng được xem xét theo thứ tự ưu tiên do pháp luật quy định.
+
+Điều 3. Nguyên tắc thực hiện
+1. Mỗi hồ sơ được cấp một mã định danh duy nhất để theo dõi từ khi tiếp nhận đến khi kết thúc thời hạn lưu trữ.
+2. Người xử lý chỉ được truy cập dữ liệu cần thiết cho nhiệm vụ được giao và phải chịu trách nhiệm đối với thao tác đã thực hiện.
+3. Thông tin đã được cơ quan có thẩm quyền xác nhận không yêu cầu người nộp cung cấp lại nếu có thể khai thác hợp pháp từ cơ sở dữ liệu dùng chung.
+4. Việc trao đổi hồ sơ điện tử phải bảo đảm tính toàn vẹn, khả năng truy xuất và khả năng phục hồi khi xảy ra sự cố.
+
+Chương II
+TIẾP NHẬN VÀ PHÂN LOẠI HỒ SƠ
+
+Điều 5. Kiểm tra thành phần hồ sơ
+1. Công chức tiếp nhận đối chiếu danh mục giấy tờ với yêu cầu được công bố tại thời điểm tổ chức hoặc cá nhân nộp hồ sơ.
+2. Nếu tài liệu chưa đầy đủ, cơ quan tiếp nhận thông báo một lần bằng văn bản hoặc qua tài khoản điện tử, nêu rõ nội dung cần bổ sung.
+3. Giấy tờ đã hết hiệu lực được ghi nhận riêng để người nộp có căn cứ cập nhật, trừ trường hợp pháp luật chuyên ngành cho phép sử dụng.
+4. Phiếu tiếp nhận phải thể hiện ngày nhận, phương thức liên hệ và ngày dự kiến trả kết quả; người nộp được cấp bản sao phiếu này.
+
+Điều 6. Thời hạn xử lý ban đầu
+1. Hồ sơ nộp trực tiếp được kiểm tra trong ngày làm việc; hồ sơ gửi sau 15 giờ được xem xét chậm nhất vào ngày làm việc tiếp theo.
+2. Đối với hồ sơ gửi qua dịch vụ bưu chính, thời điểm tiếp nhận là ngày bộ phận một cửa ký nhận và ghi vào sổ theo dõi.
+3. Trong thời hạn 02 ngày làm việc kể từ khi nhận đủ hồ sơ hợp lệ, đơn vị chủ trì phân công người có trách nhiệm thẩm định.
+4. Nếu hệ thống tiếp nhận gián đoạn quá 04 giờ, cơ quan phải thông báo công khai phương án tiếp nhận thay thế.
+
+Điều 7. Chuyển hồ sơ giữa các đơn vị
+1. Đơn vị tiếp nhận chuyển hồ sơ kèm phiếu kiểm tra và danh mục tài liệu cho đơn vị chủ trì bằng phương thức bảo đảm an toàn.
+2. Trong trường hợp có nhiều đơn vị cùng tham gia, đầu mối phối hợp ghi rõ phạm vi công việc và thời hạn phản hồi của từng đơn vị.
+3. Đơn vị nhận hồ sơ xác nhận số lượng tài liệu trong thời hạn 01 ngày làm việc; sai lệch được lập biên bản để xử lý.
+
+Điều 8. Hồ sơ có nội dung phức tạp
+1. Khi cần xác minh thực địa, người thẩm định đề xuất kế hoạch nêu địa điểm, thành phần tham gia và dự kiến thời gian thực hiện.
+2. Trường hợp phải lấy ý kiến chuyên gia, văn bản đề nghị cần xác định câu hỏi cụ thể và danh mục tài liệu có thể cung cấp.
+3. Việc gia hạn chỉ được thực hiện khi có căn cứ pháp luật, đồng thời phải thông báo lý do và thời hạn mới cho người nộp.
+
+Chương III
+PHỐI HỢP VÀ CÔNG KHAI KẾT QUẢ
+
+Điều 9. Trách nhiệm của đơn vị chủ trì
+1. Rà soát nội dung đề nghị, xác định cơ sở pháp lý và lập dự thảo kết quả theo mẫu được ban hành kèm Quyết định số 18/2025/QĐ-UBND.
+2. Theo dõi tiến độ thực hiện, nhắc việc khi còn 03 ngày làm việc trước hạn và tổng hợp ý kiến phản hồi vào hồ sơ.
+3. Báo cáo người đứng đầu nếu phát hiện tài liệu có dấu hiệu giả mạo hoặc có sự khác biệt giữa bản điện tử và bản giấy.
+4. Không tự ý thay đổi nội dung văn bản do cơ quan khác ban hành; mọi yêu cầu hiệu chỉnh phải được gửi đến cơ quan ban hành.
+
+Điều 10. Trách nhiệm của đơn vị phối hợp
+1. Cung cấp ý kiến bằng văn bản đối với nội dung thuộc chức năng quản lý và chịu trách nhiệm về tính chính xác của thông tin đã cung cấp.
+2. Nếu không đủ căn cứ trả lời, đơn vị phối hợp thông báo cụ thể tài liệu cần bổ sung trước khi hết một phần hai thời hạn được giao.
+3. Văn bản trả lời điện tử phải có chữ ký số hợp lệ và được lưu cùng mã hồ sơ đã ghi trong yêu cầu phối hợp.
+
+Điều 11. Công khai tiến độ
+1. Cổng thông tin hiển thị trạng thái tiếp nhận, đang xử lý, chờ bổ sung hoặc đã hoàn thành theo dữ liệu cập nhật từ đơn vị chủ trì.
+2. Thông tin cá nhân được hạn chế theo mục đích sử dụng; người không có quyền chỉ được xem dữ liệu đã ẩn thông tin định danh.
+3. Khi trả kết quả chậm, cơ quan gửi văn bản xin lỗi, nêu nguyên nhân và thời điểm dự kiến hoàn thành theo quy định hiện hành.
+
+Điều 12. Phí và chi phí thực hiện
+1. Mức thu thực hiện theo Nghị quyết số 07/2024/NQ-HĐND ngày 12 tháng 7 năm 2024 và các văn bản sửa đổi có hiệu lực.
+2. Người nộp được lựa chọn hình thức thanh toán trực tuyến hoặc nộp trực tiếp tại địa điểm được cơ quan công bố.
+3. Chứng từ thanh toán phải ghi rõ nội dung thu, số tiền, ngày thu và mã tham chiếu của hồ sơ tương ứng.
+
+| Khoản thu | Mức dự kiến | Tỷ lệ miễn giảm | Thời hạn đối soát |
+| Lệ phí cấp bản sao | 8.000 đồng/trang | 50% | 05 ngày |
+| Phí thẩm định hồ sơ | 350.000 đồng/lần | 25% | 10 ngày |
+| Chi phí gửi kết quả | 32.000 đồng/bưu gửi | 0% | 07 ngày |
+| Phí khai thác dữ liệu | 120.000 đồng/lượt | 100% | 15 ngày |
+
+Điều 16. Xử lý sự cố và bảo vệ thông tin
+1. Khi phát hiện truy cập trái phép, cán bộ quản trị tạm thời cô lập tài khoản liên quan và thông báo ngay cho đầu mối an toàn thông tin.
+2. Việc khôi phục dịch vụ chỉ được thực hiện sau khi kiểm tra tính toàn vẹn của bản sao lưu và lập biên bản xác nhận.
+3. Thông tin về sự cố được cung cấp cho cơ quan có thẩm quyền theo Nghị định số 13/2023/NĐ-CP và quy định liên quan.
+
+Điều 17. Chế độ báo cáo
+1. Trước ngày 20 tháng 6 và ngày 20 tháng 12, đơn vị gửi báo cáo số hồ sơ tiếp nhận, tỷ lệ đúng hạn và số trường hợp phải bổ sung.
+2. Báo cáo đột xuất được thực hiện theo yêu cầu của cơ quan quản lý hoặc khi phát sinh vụ việc ảnh hưởng đến nhiều tổ chức, cá nhân.
+3. Số liệu thống kê phải phân biệt hồ sơ trực tuyến với hồ sơ nộp trực tiếp và không được tính trùng các lần bổ sung.
+
+Điều 18. Điều khoản chuyển tiếp
+1. Hồ sơ đã tiếp nhận trước ngày 01 tháng 01 năm 2026 tiếp tục giải quyết theo quy trình tại thời điểm tiếp nhận, trừ khi người nộp đề nghị áp dụng quy định mới có lợi hơn.
+2. Hệ thống đang vận hành được rà soát trong 90 ngày để bổ sung trường dữ liệu còn thiếu và bảo đảm khả năng kết nối.
+3. Biểu mẫu ban hành theo Công văn số 246/VP ngày 15 tháng 3 năm 2022 được sử dụng đến hết ngày 30 tháng 6 năm 2026.
+
+Điều 19. Hiệu lực thi hành
+1. Quy định này có hiệu lực kể từ ngày 01 tháng 01 năm 2026 và được công bố trên cổng thông tin của cơ quan ban hành.
+2. Thủ trưởng các đơn vị trực thuộc, công chức được giao nhiệm vụ và tổ chức có liên quan chịu trách nhiệm thực hiện.
+3. Trong quá trình thực hiện, khó khăn phát sinh được tổng hợp gửi về bộ phận thường trực để trình cấp có thẩm quyền xem xét.

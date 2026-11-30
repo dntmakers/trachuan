@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -155,25 +156,45 @@ func waitLedgerLock(ctx context.Context, fd int) error {
 
 func canonicalDirectory(path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return errors.New("invalid OCR work root")
+		return fmt.Errorf("invalid OCR work root: %w", releaseverify.ErrUnsafePath)
 	}
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || resolved != path {
-		return errors.New("OCR work root contains links")
+	if err != nil {
+		return canonicalDirectoryError("OCR work root contains links", err)
+	}
+	if resolved != path {
+		return fmt.Errorf("OCR work root contains links: %w", releaseverify.ErrUnsafePath)
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() {
-		return errors.New("invalid OCR work root")
+	if err != nil {
+		return canonicalDirectoryError("invalid OCR work root", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("invalid OCR work root: %w", releaseverify.ErrUnsafePath)
 	}
 	checked, err := build.CheckedDirectory(path)
-	if err != nil || checked != path {
-		return errors.New("unsafe OCR work root")
+	if err != nil {
+		return canonicalDirectoryError("unsafe OCR work root", err)
+	}
+	if checked != path {
+		return fmt.Errorf("unsafe OCR work root: %w", releaseverify.ErrUnsafePath)
 	}
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
-		return errors.New("unsafe OCR work root")
+		return canonicalDirectoryError("unsafe OCR work root", err)
 	}
-	return dir.Close()
+	if err = dir.Close(); err != nil {
+		return canonicalDirectoryError("close OCR work root", err)
+	}
+	return nil
+}
+
+func canonicalDirectoryError(message string, err error) error {
+	var errno syscall.Errno
+	if errors.Is(err, releaseverify.ErrPrivateIO) || errors.As(err, &errno) {
+		return fmt.Errorf("%s: %w: %w", message, releaseverify.ErrPrivateIO, err)
+	}
+	return fmt.Errorf("%s: %w: %w", message, releaseverify.ErrUnsafePath, err)
 }
 func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte) error {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {

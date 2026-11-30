@@ -354,6 +354,7 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if publishErr := publishCheckFiles(l, sequence, visionKey, debit.CheckKey, files, reg.OCRProviderTerms, false); publishErr != nil {
 			t.Fatalf("publish OpenAI bundle: %v", publishErr)
 		}
+		testSealOpenAIActivation(t, l, reg, cap, visionKey, debit.CheckKey, hashLine(files["manifest.json"]), activation)
 		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
 			t.Fatalf("verify OpenAI bundle: %v", proofErr)
 		}
@@ -361,9 +362,88 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},
 			{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
 		}}
+		reg.Frameworks[0].OCR.VisionTerms = googleTermsID
+		captureCheck := func() captureRow {
+			t.Helper()
+			row, selectionErr := captureEditionSelection(context.Background(), l, captureEdition{
+				row:     captureRow{Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256},
+				edition: reg.Frameworks[0], pdf: []byte("synthetic"),
+			}, reg.OCRProviderTerms, func(context.Context, []byte) (int, error) { return 1, nil }, func(context.Context, []byte) ([]string, error) { return []string{""}, nil }, nil)
+			if selectionErr != nil {
+				t.Fatal(selectionErr)
+			}
+			return row
+		}
+		row := captureCheck()
+		if row.Checker.Status != "verified" || row.checkKey != debit.CheckKey {
+			t.Fatalf("capture OpenAI selection: %+v", row)
+		}
+		bothCheckers := reg.Frameworks[0].OCR.Checkers
+		reg.Frameworks[0].OCR.Checkers = bothCheckers[1:]
+		row = captureCheck()
+		if row.Checker.Status != "verified" || row.checkKey != debit.CheckKey {
+			t.Fatalf("capture OpenAI-only selection: %+v", row)
+		}
+		reg.Frameworks[0].OCR.Checkers = bothCheckers
+		openAIPath := filepath.Join(work, "ocr", "check", debit.CheckKey)
+		if renameErr := os.Rename(openAIPath, openAIPath+"-hidden"); renameErr != nil {
+			t.Fatal(renameErr)
+		}
+		row = captureCheck()
+		if row.Checker.Status != "missing" {
+			t.Fatalf("capture missing candidates: %+v", row)
+		}
+		if renameErr := os.Rename(openAIPath+"-hidden", openAIPath); renameErr != nil {
+			t.Fatal(renameErr)
+		}
+		selectedKeys, selectionErr := prepareCheckerKeys(reg, cap, hashLine(vision.Manifest))
+		if selectionErr != nil {
+			t.Fatal(selectionErr)
+		}
+		candidates := []checkerCandidate{{key: selectedKeys[0], termsID: claudeTermsID, valid: true}, {key: selectedKeys[1], termsID: openAITermsID, valid: true}}
+		for _, tc := range []struct {
+			name  string
+			items []checkerCandidate
+			want  int
+		}{
+			{"missing Claude then OpenAI", candidates, 1},
+			{"OpenAI only", candidates[1:], 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				index, status, bound, selectErr := selectLiveChecker(l, visionKey, tc.items, reg.OCRProviderTerms)
+				if selectErr != nil || status != "verified" || index != tc.want || bound == nil {
+					t.Fatalf("index=%d status=%s bound=%v error=%v", index, status, bound, selectErr)
+				}
+			})
+		}
+		claudeKey, keyErr := selectedKeys[0].digest()
+		if keyErr != nil {
+			t.Fatal(keyErr)
+		}
+		invalidPath := filepath.Join(work, "ocr", "check", claudeKey)
+		if mkdirErr := os.Mkdir(invalidPath, 0700); mkdirErr != nil {
+			t.Fatal(mkdirErr)
+		}
+		row = captureCheck()
+		if row.Checker.Status != "verified" || row.checkKey != debit.CheckKey {
+			t.Fatalf("capture invalid Claude then OpenAI: %+v", row)
+		}
+		index, status, _, selectErr := selectLiveChecker(l, visionKey, candidates, reg.OCRProviderTerms)
+		if selectErr != nil || index != 1 || status != "verified" {
+			t.Fatalf("invalid Claude then OpenAI: index=%d status=%s error=%v", index, status, selectErr)
+		}
+		if removeErr := os.Remove(invalidPath); removeErr != nil {
+			t.Fatal(removeErr)
+		}
 		if reuseErr := prepareCheck(context.Background(), l, visionKey, reg, cap, 2, 4640000, false, func() time.Time { return *now }, client); reuseErr != nil || posts != 1 {
 			t.Fatalf("reuse OpenAI checker: posts=%d error=%v", posts, reuseErr)
 		}
+		savedClaudeTerms := reg.OCRProviderTerms[claudeTermsID]
+		delete(reg.OCRProviderTerms, claudeTermsID)
+		if reuseErr := prepareCheck(context.Background(), l, visionKey, reg, cap, 2, 4640000, false, func() time.Time { return *now }, client); reuseErr != nil || posts != 1 {
+			t.Fatalf("reuse after invalid first terms: posts=%d error=%v", posts, reuseErr)
+		}
+		reg.OCRProviderTerms[claudeTermsID] = savedClaudeTerms
 		reg.Frameworks[0].OCR = nil
 		visionPath := filepath.Join(work, "ocr", "vision", visionKey)
 		activationPath := filepath.Join(work, "ocr", "activation", activation+".json")
@@ -529,6 +609,16 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 				t.Fatal("replay accepted changed send binding")
 			}
 		})
+	}
+	if (want == stateFailed && len(mutate) == 0) || want == stateSucceeded {
+		if err = l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		l, err = openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		testCaptureClaudeAfterOpenAI(t, l, reg, cap, visionKey, vision, pages, activation, *now, want == stateSucceeded)
 	}
 	if parsedUsage.InputValid && inputBreachReason(parsedUsage.Input, debit.AdmittedInputTokens) != "" {
 		if err = l.Close(); err != nil {

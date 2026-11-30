@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func encodeOpenAIActivation(a openAIActivation) ([]byte, string, error) {
-	if a.SchemaVersion != 1 || !validHex(a.RecipeSHA256, 64) || a.AccountProfile != "openai-frameworks-standard" || a.PageCount < 1 || a.PageCount > maxPages || !validHex(a.FramingRequestSHA256, 64) || a.FramingInputTokens < 1 || a.TextAddedBytes < 1 || a.TextBaselineInputTokens < 1 || a.TextSampleInputTokens <= a.TextBaselineInputTokens || a.TextAddedBytes/2 < a.TextSampleInputTokens-a.TextBaselineInputTokens {
+	if a.SchemaVersion != 1 || !validHex(a.RecipeSHA256, 64) || a.AccountProfile != "openai-frameworks-standard" || !validHex(a.IdentitySHA256, 64) || a.PageCount < 1 || a.PageCount > maxPages || !validHex(a.FramingRequestSHA256, 64) || a.FramingInputTokens < 1 || a.TextAddedBytes < 1 || a.TextBaselineInputTokens < 1 || a.TextSampleInputTokens <= a.TextBaselineInputTokens || a.TextAddedBytes/2 < a.TextSampleInputTokens-a.TextBaselineInputTokens {
 		return nil, "", errors.New("invalid OpenAI activation")
 	}
 	data, err := json.Marshal(a)
@@ -48,6 +49,16 @@ func writeOpenAIActivation(root string, a openAIActivation) (string, error) {
 	if err = verifyDirectoryIdentity(path, dir); err != nil {
 		return "", err
 	}
+	existing, readErr := readPrivateAt(dir, digest+".json", 1024*1024)
+	if readErr == nil {
+		if !bytes.Equal(existing, data) {
+			return "", errors.New("invalid OpenAI activation target")
+		}
+		return digest, nil
+	}
+	if !errors.Is(readErr, os.ErrNotExist) {
+		return "", readErr
+	}
 	if err = sequence.publishStateAt(dir, digest+".json", data, false); err != nil {
 		return "", err
 	}
@@ -63,9 +74,6 @@ func readOpenAIActivation(root, digest string) (openAIActivation, error) {
 		return a, err
 	}
 	path := filepath.Join(root, "ocr", "activation")
-	if err := checkOCRDirectory(path); err != nil {
-		return a, err
-	}
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
 		return a, err
@@ -83,4 +91,12 @@ func readOpenAIActivation(root, digest string) (openAIActivation, error) {
 		return openAIActivation{}, errors.New("invalid OpenAI activation")
 	}
 	return a, nil
+}
+
+func openAIIdentityHash(snapshot identitySnapshot) string {
+	data, _ := json.Marshal(struct {
+		OrganizationID string `json:"organization_id"`
+		ProjectID      string `json:"project_id"`
+	}{snapshot.openai.OrganizationID, snapshot.openai.ProjectID})
+	return hashLine(data)
 }

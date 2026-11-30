@@ -204,6 +204,12 @@ no evidence file. A generating billing refusal follows the ledger's
 
 ## Activation checks
 
+Activation requests use the checker’s direct guarded transport and fixed
+endpoints. They send only synthetic content, write no ledger records and charge
+no edition cap. Measurement requests set `max_output_tokens` to 16 and read only
+usage. The framing request is the largest-shape cache-write check. Image delta
+and small-print results are printed, not recorded.
+
 Before sending licensed content, use synthetic inputs in the chosen project to
 verify model access, profile headers and wrong-project rejection. Measure the
 input token delta with and without one renderer-sized synthetic JPEG. Record the
@@ -229,12 +235,15 @@ without a matching activation record cannot send. Keep the count route closed.
 Use canonical JSON and store the immutable activation record at
 `ocr/activation/<sha256>.json` in the checked private work root. Limit the
 record to 1 MiB. Store only `schema_version` (`1`), `recipe_sha256`,
-`account_profile`, `page_count`, `framing_request_sha256`,
+`account_profile`, `identity_sha256`, `page_count`, `framing_request_sha256`,
 `framing_input_tokens`, `text_added_bytes`, `text_baseline_input_tokens`,
 `text_sample_input_tokens` in that order. Require valid digests, the reviewed
 profile and positive tested counts. Validate the token delta and the
-bytes-per-token gate from the stored integers. Store no credentials or request
-content. Check the other activation conditions before publication.
+bytes-per-token gate from the stored integers. `identity_sha256` hashes the
+canonical object with ordered keys `organization_id`, `project_id` of the
+verified preflight snapshot; a live prepare uses a record only when it equals
+the current preflight snapshot's hash. Store no credentials or request content.
+Check the other activation conditions before publication.
 
 Capture seals every activation record named by a debit in the frozen ledger
 prefix, at the same path relative to the snapshot. Verify the content hash,

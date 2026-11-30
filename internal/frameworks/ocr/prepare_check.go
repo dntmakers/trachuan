@@ -17,18 +17,27 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return err
 	}
-	checkers, err := prepareCheckerKeys(reg, cap, hashLine(vision.Manifest))
+	selections, err := prepareCheckerSelections(reg, cap)
 	if err != nil {
 		return err
 	}
-	for _, candidate := range checkers {
-		digest, digestErr := candidate.digest()
-		if digestErr != nil {
-			return digestErr
-		}
-		if bound, proofErr := proofCheck(l, visionKey, digest, reg.OCRProviderTerms); proofErr == nil {
-			return publishReviewQueue(l, bound)
-		}
+	if len(selections) < 1 || len(selections) > 2 {
+		return errors.New("invalid checker selection")
+	}
+	candidates, err := checkerCandidates(selections, hashLine(vision.Manifest), reg.OCRProviderTerms)
+	if err != nil {
+		return err
+	}
+	_, _, bound, err := selectLiveChecker(l, visionKey, candidates, reg.OCRProviderTerms)
+	if err != nil {
+		return err
+	}
+	if bound != nil {
+		return publishReviewQueue(l, bound)
+	}
+	checkers, err := prepareCheckerKeys(reg, cap, hashLine(vision.Manifest))
+	if err != nil {
+		return err
 	}
 	if reconcileErr := l.reconcilePublishedEvidence(clock()); reconcileErr != nil {
 		return reconcileErr
@@ -106,17 +115,9 @@ func prepareCheckKey(ctx context.Context, l *ledger, visionKey string, vision bu
 }
 
 func prepareCheckerKeys(reg *registry.Registry, cap registry.OCRCap, vision string) ([]checkerKey, error) {
-	selection := []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}
-	for _, edition := range reg.Frameworks {
-		if edition.Code != cap.Code || edition.Version != cap.Version || edition.OCR == nil {
-			continue
-		}
-		if edition.OCR.SchemaVersion == 2 {
-			selection = edition.OCR.Checkers
-		} else if edition.OCR.CheckerTerms != "" {
-			selection = []registry.OCRChecker{{CheckerRecipe: edition.OCR.CheckerRecipe, CheckerTerms: edition.OCR.CheckerTerms}}
-		}
-		break
+	selection, err := prepareCheckerSelections(reg, cap)
+	if err != nil {
+		return nil, err
 	}
 	if len(selection) < 1 || len(selection) > 2 {
 		return nil, errors.New("invalid checker selection")
@@ -157,4 +158,14 @@ func prepareCheckerKeys(reg *registry.Registry, cap registry.OCRCap, vision stri
 		keys = append(keys, checkerKey{VisionManifest: vision, Recipe: recipe, Terms: hashLine(termBytes)})
 	}
 	return keys, nil
+}
+
+func prepareCheckerSelections(reg *registry.Registry, cap registry.OCRCap) ([]registry.OCRChecker, error) {
+	for _, edition := range reg.Frameworks {
+		if edition.Code != cap.Code || edition.Version != cap.Version || edition.OCR == nil {
+			continue
+		}
+		return registryCheckers(edition.OCR)
+	}
+	return []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}, nil
 }

@@ -191,11 +191,32 @@ func TestSealCapture_SelectionSizeBoundary(t *testing.T) {
 			if e != nil || len(data) != 16*1024*1024 {
 				t.Fatalf("selection size %d: %v", len(data), e)
 			}
-			reg := &registry.Registry{Frameworks: []registry.Framework{{Code: code, Version: "1", Parser: "synthetic", OCR: &registry.OCR{Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: base.PDFSHA256}}}}}
+			reg := &registry.Registry{Frameworks: []registry.Framework{{Code: code, Version: "1", Parser: "synthetic", OCR: &registry.OCR{SchemaVersion: 1, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: base.PDFSHA256}}}}}
 			if _, e = VerifyReplay(root, reg, testSealedBindings(t, root)); e != nil {
 				t.Fatal(e)
 			}
 		})
+	}
+}
+
+func TestReplay_RejectsUnknownOCRVersionWithoutVerifiedBundle(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = out.Close() }()
+	row := captureRow{SchemaVersion: 1, Code: "a", Version: "1", PDFSHA256: strings.Repeat("a", 64), Vision: captureStatus{Status: "missing"}, Checker: captureStatus{Status: "missing"}}
+	if _, err = sealCapture([]captureRow{row}, nil, nil, nil, out); err != nil {
+		t.Fatal(err)
+	}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "a", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 3, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: row.PDFSHA256}}}}}
+	if _, err = VerifyReplay(root, reg, testSealedBindings(t, root)); err == nil {
+		t.Fatal("accepted unknown OCR version")
 	}
 }
 
@@ -301,7 +322,7 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	}
 	vision := registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	checker := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "invented", OCR: &registry.OCR{Source: "alpha.pdf", VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "alpha.pdf", Size: int64(len(pdf)), SHA256: hashLine(pdf)}}}}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": vision, "checker": checker}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "invented", OCR: &registry.OCR{SchemaVersion: 1, Source: "alpha.pdf", VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "alpha.pdf", Size: int64(len(pdf)), SHA256: hashLine(pdf)}}}}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": vision, "checker": checker}}
 	_, err = captureParsed(context.Background(), reg, filepath.Join(root, "managed"), work, output, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -309,6 +330,10 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(output, "ocr", "selection.jsonl"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	want := `{"schema_version":1,"code":"alpha","version":"1","pdf_sha256":"3360511a4e8579dd6fa69558abd4de2c07ae4366d36cd001ddfa4b71ee37aeee","vision":{"status":"missing","manifest_sha256":null},"checker":{"status":"missing","manifest_sha256":null}}` + "\n"
+	if string(data) != want {
+		t.Fatalf("v1 selection changed: %s", data)
 	}
 	rows, err := decodeBundleSelection(data)
 	if err != nil {

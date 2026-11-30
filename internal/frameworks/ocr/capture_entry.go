@@ -38,9 +38,6 @@ func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workR
 	hasOCR := false
 	for _, edition := range reg.Frameworks {
 		if edition.Parser != "" && edition.OCR != nil {
-			if checkerErr := requireLegacyChecker(edition); checkerErr != nil {
-				return nil, checkerErr
-			}
 			hasOCR = true
 		}
 	}
