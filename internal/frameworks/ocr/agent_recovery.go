@@ -107,6 +107,9 @@ func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContent
 	if err = snapshot.verify(parent); err != nil {
 		return output, err
 	}
+	if err = syncDirectory(parent); err != nil {
+		return output, err
+	}
 	if record == nil {
 		if err = seq.appendAgentCheck(run, computed.CheckKey, computed.ModelID, agentTermsID, terms, hashLine(raw), now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return output, err
@@ -114,6 +117,9 @@ func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContent
 		record = &l.records[len(l.records)-1]
 	}
 	if err = finishAgentBundle(l, seq, vision, computed, raw, batches, replies, *record); err != nil {
+		return output, err
+	}
+	if err = cleanupAgentExport(l, run); err != nil {
 		return output, err
 	}
 	exportPath := filepath.Join(l.work, "ocr", "agent", run)

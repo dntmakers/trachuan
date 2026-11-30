@@ -213,7 +213,10 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	if index < 0 {
 		return r, nil
 	}
-	r.checkKey, err = candidates[index].key.digest()
+	r.checkKey = candidates[index].selectedKey
+	if r.checkKey == "" {
+		r.checkKey, err = candidates[index].key.digest()
+	}
 	if err != nil {
 		return r, err
 	}

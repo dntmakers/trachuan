@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -146,6 +148,51 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, vision b
 		return err
 	}
 	if err = seq.ledger.lock.verify(); err != nil {
+		return err
+	}
+	if err = snapshot.verify(parent); err != nil {
+		return err
+	}
+	cleanup := ".cleanup-" + run
+	if err = renameExclusive(int(parent.Fd()), run, cleanup); err != nil {
+		return err
+	}
+	if err = syncDirectory(parent); err != nil {
+		return err
+	}
+	snapshot.name = cleanup
+	if err = snapshot.remove(parent); err != nil {
+		return err
+	}
+	return syncDirectory(parent)
+}
+
+func cleanupAgentExport(l *ledger, run string) error {
+	parentPath := filepath.Join(l.work, "ocr", "agent")
+	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	name := ".cleanup-" + run
+	var st unix.Stat_t
+	if err = unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	shape := agentStageShape()
+	shape.files["receipts.jsonl"] = true
+	shape.limits["receipts.jsonl"] = 63 * 2048
+	snapshot, err := inspectStageNode(parent, l.file, nil, name, "", shape)
+	if err != nil {
+		return err
+	}
+	if err = l.lock.verify(); err != nil {
 		return err
 	}
 	if err = snapshot.remove(parent); err != nil {

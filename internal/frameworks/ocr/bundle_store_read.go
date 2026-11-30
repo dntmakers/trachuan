@@ -74,6 +74,13 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 		if err != nil {
 			return result, err
 		}
+		_, agentDigest, e := encodeAgentCheckerRecipe()
+		if e != nil {
+			return result, e
+		}
+		if (result.Check.SchemaVersion == 2) != (result.Check.Recipe.SHA256 == agentDigest) {
+			return result, errors.New("checker recipe schema mismatch")
+		}
 		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
 			return result, err
 		}

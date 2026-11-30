@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func finishAgentBundle(l *ledger, seq *ledgerSequence, vision bundleContents, evidence agentEvidence, evidenceBytes, batches []byte, replies [][]byte, record ledgerRecord) error {
@@ -44,6 +46,15 @@ func finishAgentBundle(l *ledger, seq *ledgerSequence, vision bundleContents, ev
 		if e != nil || !bytes.Equal(existing.Manifest, manifestBytes) {
 			return errors.New("agent check bundle differs")
 		}
+	}
+	parent, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	err = syncDirectory(parent)
+	closeErr := parent.Close()
+	if err != nil || closeErr != nil {
+		return errors.Join(err, closeErr)
 	}
 	return publishReviewQueue(l, newBoundCheck(manifest, digest, &evidence.Result))
 }

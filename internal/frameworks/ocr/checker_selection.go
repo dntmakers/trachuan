@@ -35,9 +35,11 @@ func selectChecker(count int, check func(int) (string, error)) (int, string, err
 }
 
 type checkerCandidate struct {
-	key     checkerKey
-	termsID string
-	valid   bool
+	key         checkerKey
+	termsID     string
+	valid       bool
+	agent       bool
+	selectedKey string
 }
 
 func selectLiveChecker(l *ledger, visionKey string, candidates []checkerCandidate, terms map[string]registry.OCRTerms) (int, string, *boundCheck, error) {
@@ -46,6 +48,37 @@ func selectLiveChecker(l *ledger, visionKey string, candidates []checkerCandidat
 		candidate := candidates[i]
 		if !candidate.valid {
 			return "invalid", nil
+		}
+		if candidate.agent {
+			status := "missing"
+			for _, record := range l.records {
+				if record.Kind != "agent_check" || record.TermsID != candidate.termsID || record.TermsDigest != candidate.key.Terms {
+					continue
+				}
+				key, e := (agentCheckerKey{VisionManifest: candidate.key.VisionManifest, Recipe: candidate.key.Recipe, Terms: candidate.key.Terms, ModelID: record.ModelID}).digest()
+				if e != nil || key != record.CheckKey {
+					continue
+				}
+				_, exists, e := captureDirectory(l.work, "check", key)
+				if e != nil {
+					return "", e
+				}
+				if !exists {
+					continue
+				}
+				bound, e := proofCheck(l, visionKey, key, terms)
+				if e != nil {
+					status = "invalid"
+					if failure := captureProofError(l, e); failure != nil {
+						return "", failure
+					}
+					continue
+				}
+				selected = bound
+				candidates[i].selectedKey = key
+				return "verified", nil
+			}
+			return status, nil
 		}
 		digest, err := candidate.key.digest()
 		if err != nil {
@@ -82,6 +115,9 @@ func checkerCandidates(selection []registry.OCRChecker, vision string, terms map
 		case "claude-opus-5-5/high/framework-ocr-check-1":
 			provider = "claude"
 			_, recipe, err = encodeCheckerRecipe()
+		case agentRecipeID:
+			provider = "coding-agents"
+			_, recipe, err = encodeAgentCheckerRecipe()
 		case "gpt-6-astra/high/framework-ocr-check-2":
 			provider = "openai"
 			_, recipe, err = encodeOpenAICheckerRecipe()
@@ -93,7 +129,7 @@ func checkerCandidates(selection []registry.OCRChecker, vision string, terms map
 			return nil, err
 		}
 		digest, valid := captureTerm(terms, checker.CheckerTerms, provider)
-		candidates = append(candidates, checkerCandidate{key: checkerKey{VisionManifest: vision, Recipe: recipe, Terms: digest}, termsID: checker.CheckerTerms, valid: valid})
+		candidates = append(candidates, checkerCandidate{key: checkerKey{VisionManifest: vision, Recipe: recipe, Terms: digest}, termsID: checker.CheckerTerms, valid: valid, agent: checker.CheckerRecipe == agentRecipeID})
 	}
 	return candidates, nil
 }

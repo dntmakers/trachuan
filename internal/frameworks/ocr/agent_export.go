@@ -26,7 +26,7 @@ func ExportAgentBatches(ctx context.Context, work string, reg *registry.Registry
 	if err != nil {
 		return "", 0, err
 	}
-	l, err := openLedgerState(ctx, managed, work, time.Now, true)
+	l, err := openLedgerWithContext(ctx, managed, work, time.Now)
 	if err != nil {
 		return "", 0, err
 	}
@@ -37,6 +37,9 @@ func ExportAgentBatches(ctx context.Context, work string, reg *registry.Registry
 func exportAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, code, version string, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, now time.Time) (string, int, error) {
 	if reg == nil || l == nil {
 		return "", 0, errors.New("missing agent export registry or ledger")
+	}
+	if err := cleanupCompletedAgentExports(l); err != nil {
+		return "", 0, err
 	}
 	var selected *registry.Framework
 	for i := range reg.Frameworks {

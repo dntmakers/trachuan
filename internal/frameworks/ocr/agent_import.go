@@ -16,11 +16,15 @@ func ImportAgentBatches(ctx context.Context, work string, reg *registry.Registry
 	if err != nil {
 		return output, err
 	}
+	return importAgentForHome(ctx, home, work, reg, code, version, run, options)
+}
+
+func importAgentForHome(ctx context.Context, home, work string, reg *registry.Registry, code, version, run string, options AgentExportOptions) (output AgentImportResult, result error) {
 	managed, err := managedForHome(home, false)
 	if err != nil {
 		return output, err
 	}
-	l, err := openLedgerState(ctx, managed, work, time.Now, true)
+	l, err := openLedgerWithContext(ctx, managed, work, time.Now)
 	if err != nil {
 		return output, err
 	}
@@ -32,6 +36,9 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	var output AgentImportResult
 	if reg == nil || l == nil || !validHex(run, 32) {
 		return output, errors.New("invalid agent import")
+	}
+	if err := cleanupCompletedAgentExports(l); err != nil {
+		return output, err
 	}
 	recovery, err := agentRecoveryPresent(l, run)
 	if err != nil {

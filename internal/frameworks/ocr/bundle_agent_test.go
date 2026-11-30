@@ -40,7 +40,11 @@ func TestAgentCheckManifest_Canonical(t *testing.T) {
 
 func TestAgentCheckBundle_RoundTrip(t *testing.T) {
 	s, work, v, _ := testBundleStore(t)
-	recipe, evidence, batches, reply := []byte("recipe"), []byte("evidence"), []byte("batches"), []byte("reply")
+	recipe, _, recipeErr := encodeAgentCheckerRecipe()
+	if recipeErr != nil {
+		t.Fatal(recipeErr)
+	}
+	evidence, batches, reply := []byte("evidence"), []byte("batches"), []byte("reply")
 	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
 	batchRef := ref(batches)
 	manifest := checkManifest{SchemaVersion: 2, Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, VisionManifestSHA256: strings.Repeat("e", 64), Recipe: ref(recipe), TermsID: v.TermsID, TermsSHA256: v.TermsSHA256, Ledger: v.Ledger, Evidence: ref(evidence), Batches: &batchRef, Replies: []fileReference{ref(reply)}}
@@ -68,7 +72,11 @@ func TestAgentCheckBundle_RejectsDamagedMembers(t *testing.T) {
 	for _, name := range []string{"missing", "extra", "link", "mode", "size", "digest", "batches"} {
 		t.Run(name, func(t *testing.T) {
 			s, work, v, _ := testBundleStore(t)
-			recipe, evidence, batches, reply := []byte("recipe"), []byte("evidence"), []byte("batches"), []byte("reply")
+			recipe, _, recipeErr := encodeAgentCheckerRecipe()
+			if recipeErr != nil {
+				t.Fatal(recipeErr)
+			}
+			evidence, batches, reply := []byte("evidence"), []byte("batches"), []byte("reply")
 			ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
 			batchRef := ref(batches)
 			manifest := checkManifest{SchemaVersion: 2, Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, VisionManifestSHA256: strings.Repeat("e", 64), Recipe: ref(recipe), TermsID: v.TermsID, TermsSHA256: v.TermsSHA256, Ledger: v.Ledger, Evidence: ref(evidence), Batches: &batchRef, Replies: []fileReference{ref(reply)}}
@@ -107,5 +115,28 @@ func TestAgentCheckBundle_RejectsDamagedMembers(t *testing.T) {
 				t.Fatal("accepted damaged bundle")
 			}
 		})
+	}
+}
+
+func TestAgentCheckBundle_RejectsAPIRecipe(t *testing.T) {
+	s, work, v, _ := testBundleStore(t)
+	recipe, _, err := encodeCheckerRecipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, batches, reply := []byte("evidence"), []byte("batches"), []byte("reply")
+	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
+	br := ref(batches)
+	m := checkManifest{SchemaVersion: 2, Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, VisionManifestSHA256: strings.Repeat("e", 64), Recipe: ref(recipe), TermsID: v.TermsID, TermsSHA256: v.TermsSHA256, Ledger: v.Ledger, Evidence: ref(evidence), Batches: &br, Replies: []fileReference{ref(reply)}}
+	raw, _, err := encodeCheckManifest(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := strings.Repeat("d", 64)
+	if err = s.publishBundle("check", key, map[string][]byte{"manifest.json": raw, "recipe.json": recipe, "check.json": evidence, "batches.json": batches, "replies/1.json": reply}); err != nil {
+		return
+	}
+	if _, err = readBundle(work, "check", key); err == nil {
+		t.Fatal("accepted API recipe in agent manifest")
 	}
 }
