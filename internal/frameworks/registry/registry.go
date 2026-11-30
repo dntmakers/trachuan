@@ -81,10 +81,8 @@ func parseRegistry(r io.Reader, table parse.Table, shapeOnly bool) (*Registry, e
 	if err := validateOCRCapNodes(node); err != nil {
 		return nil, err
 	}
-	if shapeOnly {
-		if err := validateTermsShape(node); err != nil {
-			return nil, err
-		}
+	if err := validateTermsShape(node); err != nil {
+		return nil, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

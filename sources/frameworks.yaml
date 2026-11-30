@@ -81,6 +81,23 @@ ocr_provider_terms:
     read_on: '2026-11-30'
     approved_on: '2026-11-30'
     review_until: '2027-02-28'
+  coding-agents-2026-12-01:
+    provider: coding-agents
+    operations: []
+    account_profile: coding-agents-chatgpt
+    payload: Batch JPEGs, exact Vision text or corrected text, findings, edits, instruction, schema and edition identity.
+    training_use: none
+    retention: The public help pages give no Codex-specific retention period.
+    exceptions: >-
+      Content reaches OpenAI through the subagent and can reach Anthropic through
+      the orchestrating session. The operator verifies that Improve the model for
+      everyone is off before each licensed run and submits no feedback.
+    terms_urls:
+      - https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan
+      - https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance
+    read_on: '2026-12-01'
+    approved_on: '2026-12-01'
+    review_until: '2027-02-28'
 ocr_caps:
   - code: tcvn14423
     version: '2025'

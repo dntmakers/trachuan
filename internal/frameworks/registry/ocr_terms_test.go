@@ -60,8 +60,8 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reg.OCRProviderTerms) != 4 {
-		t.Fatalf("got %d terms records, want 4", len(reg.OCRProviderTerms))
+	if len(reg.OCRProviderTerms) != 5 {
+		t.Fatalf("got %d terms records, want 5", len(reg.OCRProviderTerms))
 	}
 	term, ok := reg.OCRProviderTerms["coding-agents-2026-11-30"]
 	if !ok || term.Provider != "coding-agents" || term.Operations == nil || len(term.Operations) != 0 || term.ReadOn != "2026-11-30" || term.ApprovedOn != "2026-11-30" || term.ReviewUntil != "2027-02-28" {
@@ -105,5 +105,51 @@ func TestValidateOCRTerms_OpenAI(t *testing.T) {
 	terms.Operations[2].Path = "/v1/models/other"
 	if err := ValidateOCRTerms(map[string]OCRTerms{"openai-test": terms}); err == nil {
 		t.Fatal("accepted unexpected operation")
+	}
+}
+
+func TestOCRTerms_CorrectionRecord(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := Parse(strings.NewReader(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	term, ok := reg.OCRProviderTerms["coding-agents-2026-12-01"]
+	if !ok {
+		t.Fatal("missing correction terms")
+	}
+	records := map[string]OCRTerms{"coding-agents-2026-12-01": term}
+	if err := ValidateOCRTerms(records); err != nil {
+		t.Fatal(err)
+	}
+	term.Payload = "changed"
+	records["coding-agents-2026-12-01"] = term
+	if err := ValidateOCRTerms(records); err == nil {
+		t.Fatal("accepted modified correction terms")
+	}
+}
+
+func TestOCRTerms_RejectsNullCorrectionOperation(t *testing.T) {
+	data, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := "  coding-agents-2026-12-01:\n    provider: coding-agents\n    operations: []"
+	changed := strings.Replace(string(data), old, strings.Replace(old, "operations: []", "operations: [null]", 1), 1)
+	if changed == string(data) {
+		t.Fatal("missing correction terms fixture")
+	}
+	for name, parse := range map[string]func() error{
+		"parse":   func() error { _, err := Parse(strings.NewReader(changed)); return err },
+		"capture": func() error { _, err := ParseForCapture(strings.NewReader(changed), nil); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := parse(); err == nil {
+				t.Fatal("accepted null operation")
+			}
+		})
 	}
 }

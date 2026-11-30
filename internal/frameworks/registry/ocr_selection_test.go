@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestParse_OCRPreparation(t *testing.T) {
@@ -131,5 +133,57 @@ func TestParse_OCRRejectsMixedAndExtraCheckerFields(t *testing.T) {
 				t.Fatal("accepted malformed checker")
 			}
 		})
+	}
+}
+
+func TestParse_OCRCorrection(t *testing.T) {
+	base := strings.NewReplacer("alpha.txt", "alpha.pdf", "role: text", "role: guide", "format: txt", "format: pdf").Replace(validRegistry())
+	prefix := "    ocr:\n      schema_version: 3\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n      checkers:\n        - checker_recipe: agent-sol/framework-ocr-check-agent-1\n          checker_terms: coding-agents-2026-11-30\n"
+	pair := "        - checker_recipe: agent-sol/framework-ocr-check-corrected-1\n          checker_terms: coding-agents-2026-12-01\n"
+	correction := "      correction:\n        recipe: agent-sol/framework-ocr-correct-1\n        terms: coding-agents-2026-12-01\n        checkers:\n" + pair
+	for _, tc := range []struct {
+		name, value string
+		ok          bool
+	}{
+		{"valid", correction, true}, {"missing", "", false},
+		{"extra", correction + "        extra: value\n", false},
+		{"null correction", "      correction: null\n", false},
+		{"checker mapping", strings.Replace(correction, "checkers:\n"+pair, "checkers: {}\n", 1), false},
+		{"recipe wrong kind", strings.Replace(correction, "recipe: agent-sol/framework-ocr-correct-1", "recipe: []", 1), false},
+		{"duplicate checker key", strings.Replace(correction, "          checker_terms: coding-agents-2026-12-01\n", "          checker_recipe: agent-sol/framework-ocr-check-corrected-1\n", 1), false},
+		{"recheck wrong terms", strings.Replace(correction, "checker_terms: coding-agents-2026-12-01", "checker_terms: coding-agents-2026-11-30", 1), false},
+		{"duplicate", correction + "        terms: coding-agents-2026-12-01\n", false},
+		{"wrong recipe", strings.Replace(correction, "framework-ocr-correct-1", "wrong", 1), false},
+		{"wrong terms", strings.Replace(correction, "coding-agents-2026-12-01", "coding-agents-2026-11-30", 1), false},
+		{"api checker", strings.Replace(correction, pair, "        - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n          checker_terms: openai-api-standard-2026-11-29\n", 1), false},
+		{"empty checkers", strings.Replace(correction, "checkers:\n"+pair, "checkers: []\n", 1), false},
+		{"duplicate provider", correction + pair, false},
+		{"unknown checker field", correction + "          extra: value\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, err := Parse(strings.NewReader(base + prefix + tc.value))
+			if (err == nil) != tc.ok {
+				t.Fatalf("Parse error = %v, want success %v", err, tc.ok)
+			}
+			if err == nil {
+				data, err := yaml.Marshal(reg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				again, err := Parse(strings.NewReader(string(data)))
+				if err != nil || !reflect.DeepEqual(reg.Frameworks[0].OCR, again.Frameworks[0].OCR) {
+					t.Fatalf("round trip error = %v", err)
+				}
+			}
+		})
+	}
+	legacy := "    ocr:\n      schema_version: 1\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      checker_terms: claude-commercial-2026-11-28\n"
+	for version, mapping := range map[string]string{"1": legacy, "2": strings.Replace(prefix, "schema_version: 3", "schema_version: 2", 1)} {
+		if _, err := Parse(strings.NewReader(base + mapping)); err != nil {
+			t.Errorf("version %s rejected: %v", version, err)
+		}
+		if _, err := Parse(strings.NewReader(base + mapping + correction)); err == nil {
+			t.Errorf("version %s accepted correction", version)
+		}
 	}
 }
