@@ -7,29 +7,35 @@ import (
 )
 
 type stageShape struct {
-	dirs  map[string]bool
-	files map[string]bool
+	dirs   map[string]bool
+	files  map[string]bool
+	limits map[string]int64
 }
 
 func agentStageShape() stageShape {
-	shape := stageShape{dirs: map[string]bool{"batches": true}, files: map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true}}
+	shape := stageShape{dirs: map[string]bool{"batches": true}, files: map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true}, limits: map[string]int64{"instruction.txt": 1024 * 1024, "schema.json": 1024 * 1024, "edition.json": 1024 * 1024, "batches.json": 1024 * 1024}}
 	for batch := 1; batch <= 63; batch++ {
 		dir := "batches/" + strconv.Itoa(batch)
 		shape.dirs[dir] = true
 		shape.files[dir+"/reply.json"] = true
+		shape.limits[dir+"/reply.json"] = 16 * 1024 * 1024
 		for page := 1; page <= 8; page++ {
 			base := dir + "/" + strconv.Itoa(page)
 			shape.files[base+".jpg"] = true
 			shape.files[base+".txt"] = true
+			shape.limits[base+".jpg"] = maxPageBytes
+			shape.limits[base+".txt"] = maxPageTextBytes
 		}
 	}
 	return shape
 }
 
 func bundleStageShape() stageShape {
-	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}}
+	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}, limits: map[string]int64{"manifest.json": 1024 * 1024, "recipe.json": 1024 * 1024, "pages.jsonl": int64(maxPages) * 6_001_024, "check.json": 16 * 1024 * 1024}}
 	for i := 1; i <= maxPages; i++ {
-		shape.files["images/"+strconv.Itoa(i)+".jpg"] = true
+		name := "images/" + strconv.Itoa(i) + ".jpg"
+		shape.files[name] = true
+		shape.limits[name] = maxPageBytes
 	}
 	return shape
 }

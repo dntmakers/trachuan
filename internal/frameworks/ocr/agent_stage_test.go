@@ -26,19 +26,107 @@ func TestAgentStage_RejectsChangedFileBeforePublish(t *testing.T) {
 	}
 }
 
+func TestAgentStage_PreservesReplacedFile(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	run := strings.Repeat("b", 32)
+	var replacement string
+	err := s.publishBundleWithStage("agent", run, testAgentStageFiles(run), func(path string, _ *os.File) error {
+		replacement = filepath.Join(path, "instruction.txt")
+		if e := os.Remove(replacement); e != nil {
+			return e
+		}
+		return os.WriteFile(replacement, []byte("replacement"), 0600)
+	})
+	if err == nil {
+		t.Fatal("accepted replaced file")
+	}
+	data, err := os.ReadFile(replacement)
+	if err != nil || string(data) != "replacement" {
+		t.Fatalf("replacement removed: %q %v (work %s)", data, err, work)
+	}
+}
+
+func TestAgentStage_RejectsOversizedStaleFile(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	stale := filepath.Join(work, "ocr", "agent", ".bundle-"+strings.Repeat("a", 32), "batches", "1")
+	if err := os.MkdirAll(stale, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(stale, "1.jpg"), os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Truncate(maxPageBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	run := strings.Repeat("f", 32)
+	if err = s.publishBundle("agent", run, testAgentStageFiles(run)); err == nil {
+		t.Fatal("accepted oversized file")
+	}
+}
+
+func TestAgentStage_RejectsStaleDirectoryACL(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	stale := filepath.Join(work, "ocr", "agent", ".bundle-"+strings.Repeat("a", 32), "batches", "1")
+	if err := os.MkdirAll(stale, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("/bin/chmod", "+a", "everyone allow read", stale).CombinedOutput(); err != nil {
+		t.Fatalf("ACL: %v %s", err, out)
+	}
+	run := strings.Repeat("f", 32)
+	if err := s.publishBundle("agent", run, testAgentStageFiles(run)); err == nil {
+		t.Fatal("accepted ACL")
+	}
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("removed ACL directory: %v", err)
+	}
+}
+
+func TestAgentStage_RejectsMovedParentDuringRename(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	run := strings.Repeat("f", 32)
+	original := renamePublished
+	defer func() { renamePublished = original }()
+	renamePublished = func(fd int, from, to string, replace bool) error {
+		if e := os.Rename(filepath.Join(work, "ocr", "agent"), filepath.Join(work, "ocr", "moved")); e != nil {
+			return e
+		}
+		return original(fd, from, to, replace)
+	}
+	if err := s.publishBundle("agent", run, testAgentStageFiles(run)); err == nil {
+		t.Fatal("accepted moved parent")
+	}
+}
+
 func TestAgentStage_RejectsReplacedDirectory(t *testing.T) {
 	s, work, _, _ := testBundleStore(t)
 	run := strings.Repeat("c", 32)
 	files := testAgentStageFiles(run)
+	var replacement string
+	held := filepath.Join(filepath.Dir(work), "held")
 	err := s.publishBundleWithStage("agent", run, files, func(path string, _ *os.File) error {
 		dir := filepath.Join(path, "batches", "1")
-		if e := os.Rename(dir, filepath.Join(path, "batches", "2")); e != nil {
+		replacement = dir
+		if e := os.Rename(dir, held); e != nil {
 			return e
 		}
-		return os.Mkdir(dir, 0700)
+		if e := os.Mkdir(dir, 0700); e != nil {
+			return e
+		}
+		for _, name := range []string{"1.jpg", "1.txt", "reply.json"} {
+			if e := os.WriteFile(filepath.Join(dir, name), files["batches/1/"+name], 0600); e != nil {
+				return e
+			}
+		}
+		return nil
 	})
 	if err == nil {
 		t.Fatal("accepted replaced directory")
+	}
+	if _, err = os.Stat(filepath.Join(replacement, "1.txt")); err != nil {
+		t.Fatalf("replacement removed: %v", err)
 	}
 	if _, err = os.Lstat(filepath.Join(work, "ocr", "agent", run)); !os.IsNotExist(err) {
 		t.Fatalf("published replaced stage: %v", err)

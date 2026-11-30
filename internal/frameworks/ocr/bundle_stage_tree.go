@@ -16,6 +16,7 @@ type stageNode struct {
 	name     string
 	stat     unix.Stat_t
 	digest   [32]byte
+	limit    int64
 	dir      bool
 	children []*stageNode
 }
@@ -42,6 +43,10 @@ func (n *stageNode) open(parent *os.File) (*os.File, error) {
 	if err = stageIdentity(parent, n.name, st); err != nil {
 		_ = f.Close()
 		return nil, err
+	}
+	if n.dir && releaseverify.ValidatePrivateDirectory(f) != nil {
+		_ = f.Close()
+		return nil, errors.New("invalid stage directory")
 	}
 	if !n.dir && releaseverify.ValidatePrivateFile(f) != nil {
 		_ = f.Close()
@@ -76,9 +81,17 @@ func inspectStageNode(parent, ledger *os.File, device func(*os.File) (uint64, er
 		if releaseverify.ValidatePrivateFile(f) != nil || n.stat.Nlink != 1 {
 			return nil, errors.New("invalid stage file")
 		}
+		n.limit = shape.limits[path]
+		if n.limit <= 0 || n.stat.Size < 0 || n.stat.Size > n.limit {
+			return nil, errors.New("stage file exceeds limit")
+		}
 		h := sha256.New()
-		if _, err = io.Copy(h, f); err != nil {
-			return nil, err
+		read, e := io.Copy(h, io.LimitReader(f, n.limit+1))
+		if e != nil {
+			return nil, e
+		}
+		if read > n.limit || read != n.stat.Size {
+			return nil, errors.New("stage file changed size")
 		}
 		copy(n.digest[:], h.Sum(nil))
 		if err = stageIdentity(parent, name, n.stat); err != nil {
@@ -86,7 +99,7 @@ func inspectStageNode(parent, ledger *os.File, device func(*os.File) (uint64, er
 		}
 		return n, nil
 	}
-	if n.stat.Mode&unix.S_IFMT != unix.S_IFDIR || n.stat.Mode&07777 != 0700 || n.stat.Uid != uint32(os.Getuid()) {
+	if releaseverify.ValidatePrivateDirectory(f) != nil {
 		return nil, errors.New("invalid stage directory")
 	}
 	if err = sameBundleDevice(device, ledger, f); err != nil {
@@ -118,8 +131,12 @@ func (n *stageNode) verify(parent *os.File) error {
 	defer func() { _ = f.Close() }()
 	if !n.dir {
 		h := sha256.New()
-		if _, err = io.Copy(h, f); err != nil {
-			return err
+		read, e := io.Copy(h, io.LimitReader(f, n.limit+1))
+		if e != nil {
+			return e
+		}
+		if read > n.limit || read != n.stat.Size {
+			return errors.New("stage file changed size")
 		}
 		if !bytes.Equal(h.Sum(nil), n.digest[:]) {
 			return errors.New("stage file changed")

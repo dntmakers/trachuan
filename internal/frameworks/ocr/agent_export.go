@@ -76,7 +76,7 @@ func exportAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 		return "", 0, errors.New("OCR PDF mismatch")
 	}
 	e := captureEdition{row: captureRow{SchemaVersion: 1, Code: code, Version: version, PDFSHA256: file.SHA256}, edition: *selected, pdf: pdf}
-	row, err := captureEditionSelection(ctx, l, e, reg.OCRProviderTerms, count, layout, renderer)
+	row, err := captureVisionSelection(ctx, l, e, reg.OCRProviderTerms, count, layout, renderer)
 	if err != nil {
 		return "", 0, err
 	}

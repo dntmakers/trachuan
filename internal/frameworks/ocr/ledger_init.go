@@ -197,6 +197,9 @@ func canonicalDirectoryError(message string, err error) error {
 	return fmt.Errorf("%s: %w: %w", message, releaseverify.ErrUnsafePath, err)
 }
 func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte) error {
+	return s.writeExclusiveTracked(dir, name, data, nil)
+}
+func (s *ledgerSequence) writeExclusiveTracked(dir *os.File, name string, data []byte, created func(*os.File) error) error {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
 		return errors.New("invalid OCR state name")
 	}
@@ -206,6 +209,11 @@ func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte
 	}
 	f := os.NewFile(uintptr(fd), "OCR state")
 	defer func() { _ = f.Close() }()
+	if created != nil {
+		if err = created(f); err != nil {
+			return err
+		}
+	}
 	if err = unix.Fchmod(fd, 0600); err != nil {
 		return errors.New("cannot set OCR state mode")
 	}

@@ -180,7 +180,6 @@ func captureProofError(l *ledger, err error) error {
 
 func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
 	r := e.row
-	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
 	r.Vision.Status, r.Checker.Status = "missing", "missing"
 	checkers, err := registryCheckers(e.edition.OCR)
 	if err != nil {
@@ -195,77 +194,13 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 			r.Checker.Status = "invalid"
 		}
 	}
-	if !visionOK {
-		r.Vision.Status = "invalid"
-	}
-	if l == nil || visionTerms == "" {
-		return r, nil
-	}
-	_, recipe, err := encodeVisionRecipe()
-	if err != nil {
+	visionRow, digest, err := captureVisionSelectionDigest(ctx, l, e, terms, count, layout, renderer)
+	visionRow.Checker = r.Checker
+	r = visionRow
+	if err != nil || digest == "" {
 		return r, err
 	}
-	key, err := (visionBundleKey{Code: r.Code, Version: r.Version, PDF: r.PDFSHA256, Recipe: recipe, Terms: visionTerms}).digest()
-	if err != nil {
-		return r, err
-	}
-	r.visionKey = key
-	path, exists, err := captureDirectory(l.work, "vision", key)
-	if err != nil || !exists {
-		return r, err
-	}
-	r.Vision.Status = "invalid"
-	dir, err := releaseverify.OpenPrivateDirectory(path)
-	if err != nil {
-		return r, err
-	}
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
-	closeErr := dir.Close()
-	if closeErr != nil {
-		return r, closeErr
-	}
-	if err != nil {
-		_, failure := captureFailure(err, false)
-		return r, failure
-	}
-	manifest, err := decodeVisionManifest(data)
-	if err != nil || manifest.Code != r.Code || manifest.Version != r.Version || manifest.PDFSHA256 != r.PDFSHA256 || manifest.TermsID != e.edition.OCR.VisionTerms || manifest.TermsSHA256 != visionTerms || manifest.Recipe.SHA256 != recipe {
-		return r, nil
-	}
-	digest := hashLine(data)
-	if visionOK {
-		if err = verifyVisionBundle(l, key, terms); err == nil {
-			if count == nil || layout == nil {
-				return r, errors.New("OCR eligibility runtime missing")
-			}
-			eligibility, eligibilityErr := CheckEligibility(ctx, e.pdf, count, layout)
-			if eligibilityErr != nil {
-				return r, eligibilityErr
-			}
-			if eligibility.Eligible && eligibility.PageCount == len(manifest.Images) {
-				rendered, renderErr := RenderVisionPages(ctx, renderer, e.pdf, eligibility.PageCount)
-				if renderErr != nil && !errors.Is(renderErr, errRenderedPageCount) {
-					return r, fmt.Errorf("render OCR PDF: %w", renderErr)
-				}
-				if renderErr == nil {
-					same, compareErr := visionImagesEqual(l.work, key, rendered)
-					rendered.Close()
-					if compareErr != nil {
-						if errors.Is(compareErr, errRenderedVisionRead) {
-							return r, compareErr
-						}
-						if failure := captureProofError(l, compareErr); failure != nil {
-							return r, failure
-						}
-					} else if same {
-						r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
-					}
-				}
-			}
-		} else if ioErr := captureProofError(l, err); ioErr != nil {
-			return r, ioErr
-		}
-	}
+	key := r.visionKey
 	candidates, err = checkerCandidates(checkers, digest, terms)
 	if err != nil {
 		return r, err
@@ -292,4 +227,87 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	}
 	r.Checker.ManifestSHA256 = &checkDigest
 	return r, nil
+}
+
+func captureVisionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
+	r, _, err := captureVisionSelectionDigest(ctx, l, e, terms, count, layout, renderer)
+	return r, err
+}
+
+func captureVisionSelectionDigest(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, string, error) {
+	r := e.row
+	visionTerms, visionOK := captureTerm(terms, e.edition.OCR.VisionTerms, "google-vision")
+	r.Vision.Status = "missing"
+	if !visionOK {
+		r.Vision.Status = "invalid"
+	}
+	if l == nil || visionTerms == "" {
+		return r, "", nil
+	}
+	_, recipe, err := encodeVisionRecipe()
+	if err != nil {
+		return r, "", err
+	}
+	key, err := (visionBundleKey{Code: r.Code, Version: r.Version, PDF: r.PDFSHA256, Recipe: recipe, Terms: visionTerms}).digest()
+	if err != nil {
+		return r, "", err
+	}
+	r.visionKey = key
+	path, exists, err := captureDirectory(l.work, "vision", key)
+	if err != nil || !exists {
+		return r, "", err
+	}
+	r.Vision.Status = "invalid"
+	dir, err := releaseverify.OpenPrivateDirectory(path)
+	if err != nil {
+		return r, "", err
+	}
+	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	closeErr := dir.Close()
+	if closeErr != nil {
+		return r, "", closeErr
+	}
+	if err != nil {
+		_, failure := captureFailure(err, false)
+		return r, "", failure
+	}
+	manifest, err := decodeVisionManifest(data)
+	if err != nil || manifest.Code != r.Code || manifest.Version != r.Version || manifest.PDFSHA256 != r.PDFSHA256 || manifest.TermsID != e.edition.OCR.VisionTerms || manifest.TermsSHA256 != visionTerms || manifest.Recipe.SHA256 != recipe {
+		return r, "", nil
+	}
+	digest := hashLine(data)
+	if visionOK {
+		if err = verifyVisionBundle(l, key, terms); err == nil {
+			if count == nil || layout == nil {
+				return r, "", errors.New("OCR eligibility runtime missing")
+			}
+			eligibility, eligibilityErr := CheckEligibility(ctx, e.pdf, count, layout)
+			if eligibilityErr != nil {
+				return r, "", eligibilityErr
+			}
+			if eligibility.Eligible && eligibility.PageCount == len(manifest.Images) {
+				rendered, renderErr := RenderVisionPages(ctx, renderer, e.pdf, eligibility.PageCount)
+				if renderErr != nil && !errors.Is(renderErr, errRenderedPageCount) {
+					return r, "", fmt.Errorf("render OCR PDF: %w", renderErr)
+				}
+				if renderErr == nil {
+					same, compareErr := visionImagesEqual(l.work, key, rendered)
+					rendered.Close()
+					if compareErr != nil {
+						if errors.Is(compareErr, errRenderedVisionRead) {
+							return r, "", compareErr
+						}
+						if failure := captureProofError(l, compareErr); failure != nil {
+							return r, "", failure
+						}
+					} else if same {
+						r.Vision = captureStatus{Status: "verified", ManifestSHA256: &digest}
+					}
+				}
+			}
+		} else if ioErr := captureProofError(l, err); ioErr != nil {
+			return r, "", ioErr
+		}
+	}
+	return r, digest, nil
 }

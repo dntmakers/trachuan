@@ -75,11 +75,13 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		return errors.New("invalid created bundle stage")
 	}
 	var stage *os.File
+	var snapshot *stageNode
+	tracked := &createdStage{entries: make(map[string]createdStageEntry)}
 	published, stageReady := false, false
 	defer func() {
 		if !published {
 			if stageReady {
-				result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name, &created, shape))
+				result = errors.Join(result, tracked.remove(dir, parent, name))
 			} else {
 				result = errors.Join(result, removeEmptyCreatedStage(dir, name, created))
 			}
@@ -103,6 +105,9 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err = unix.Fchmod(fd, 0700); err != nil {
 		return err
 	}
+	if err = tracked.record("", stage, true); err != nil {
+		return err
+	}
 	stageReady = true
 	stagePath := filepath.Join(parent, name)
 	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
@@ -118,28 +123,27 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		parts := strings.Split(member, "/")
 		path := stagePath
 		target := stage
+		keyPath := ""
 		for _, component := range parts[:len(parts)-1] {
-			next, e := s.ensureChildDirectory(path, component)
-			if e != nil {
-				if target != stage {
-					_ = target.Close()
-				}
-				return e
+			if keyPath != "" {
+				keyPath += "/"
 			}
+			keyPath += component
+			next, e := tracked.directory(target, path, component, keyPath)
 			if target != stage {
 				_ = target.Close()
 			}
-			target, e = releaseverify.OpenPrivateDirectory(next)
 			if e != nil {
 				return e
 			}
-			path = next
+			target = next
+			path = filepath.Join(path, component)
 			if e = sameBundleDevice(s.bundleDevice, s.ledger.file, target); e != nil {
 				_ = target.Close()
 				return e
 			}
 		}
-		e := s.writeExclusiveAt(target, parts[len(parts)-1], data)
+		e := s.writeExclusiveTracked(target, parts[len(parts)-1], data, func(f *os.File) error { return tracked.record(member, f, false) })
 		if target != stage {
 			_ = target.Close()
 		}
@@ -154,10 +158,7 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		if kind != "vision" || sources[0].count() < 1 || sources[0].count() > maxPages {
 			return errors.New("invalid bundle image source")
 		}
-		if _, err = s.ensureChildDirectory(stagePath, "images"); err != nil {
-			return err
-		}
-		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
+		images, openErr := tracked.directory(stage, stagePath, "images", "images")
 		if openErr != nil {
 			return openErr
 		}
@@ -170,7 +171,8 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 			if readErr != nil {
 				return readErr
 			}
-			err = s.writeExclusiveAt(images, strconv.Itoa(i+1)+".jpg", data)
+			imageName := strconv.Itoa(i+1) + ".jpg"
+			err = s.writeExclusiveTracked(images, imageName, data, func(f *os.File) error { return tracked.record("images/"+imageName, f, false) })
 			release()
 			if err != nil {
 				return err
@@ -182,12 +184,15 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 			return err
 		}
 	}
-	snapshot, err := inspectStageNode(dir, s.ledger.file, s.bundleDevice, name, "", shape)
+	snapshot, err = inspectStageNode(dir, s.ledger.file, s.bundleDevice, name, "", shape)
 	if err != nil {
 		return err
 	}
 	if snapshot.stat.Dev != created.Dev || snapshot.stat.Ino != created.Ino {
 		return errors.New("created bundle stage replaced")
+	}
+	if err = tracked.matches(snapshot, ""); err != nil {
+		return err
 	}
 	expected := make(map[string]bool)
 	for member := range files {
@@ -265,7 +270,21 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	}
 	published = true
 	snapshot.name = key
-	if err = snapshot.verify(dir); err != nil {
+	destination, err := releaseverify.OpenPrivateDirectory(parent)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = destination.Close() }()
+	if err = verifyDirectoryIdentity(parent, dir); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(filepath.Join(parent, key), stage); err != nil {
+		return err
+	}
+	if err = snapshot.verify(destination); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(parent, destination); err != nil {
 		return err
 	}
 	if err = syncDirectory(dir); err != nil {

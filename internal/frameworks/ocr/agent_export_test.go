@@ -76,6 +76,22 @@ func TestAgentPublish_CleansInterruptedStage(t *testing.T) {
 	}
 }
 
+func TestAgentPublish_ReopensLedger(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	run := strings.Repeat("a", 32)
+	if err := s.publishBundle("agent", run, testAgentStageFiles(run)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ledger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedger(filepath.Join(filepath.Dir(work), "managed"), work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+}
+
 func TestAgentPublish_Layout(t *testing.T) {
 	s, work, _, files := testBundleStore(t)
 	key := strings.Repeat("e", 64)

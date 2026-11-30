@@ -39,6 +39,19 @@ func removeEmptyCreatedStage(parent *os.File, name string, created unix.Stat_t) 
 	if !bundleStageName(name) || unix.Fstatat(int(parent.Fd()), name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || current.Dev != created.Dev || current.Ino != created.Ino || current.Mode&unix.S_IFMT != unix.S_IFDIR || current.Uid != created.Uid {
 		return errors.New("created bundle stage replaced")
 	}
+	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), "created bundle stage")
+	defer func() { _ = f.Close() }()
+	var opened unix.Stat_t
+	if releaseverify.ValidatePrivateDirectory(f) != nil || unix.Fstat(fd, &opened) != nil || opened.Dev != created.Dev || opened.Ino != created.Ino {
+		return errors.New("invalid created bundle stage")
+	}
+	if err := stageIdentity(parent, name, opened); err != nil {
+		return err
+	}
 	if err := unix.Unlinkat(int(parent.Fd()), name, unix.AT_REMOVEDIR); err != nil {
 		return err
 	}

@@ -88,6 +88,19 @@ func OpenPrivateDirectory(path string) (*os.File, error) {
 	return f, nil
 }
 
+func ValidatePrivateDirectory(file *os.File) error {
+	if file == nil {
+		return errors.New("invalid private directory")
+	}
+	if err := checkWorktree(int(file.Fd())); err != nil {
+		return privateValidationError(err)
+	}
+	if err := checkOwned(int(file.Fd()), unix.S_IFDIR, 0700, true); err != nil {
+		return privateValidationError(err)
+	}
+	return nil
+}
+
 func ValidatePrivateFile(file *os.File) error {
 	if file == nil {
 		return errors.New("invalid private file")
