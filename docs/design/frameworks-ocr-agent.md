@@ -63,27 +63,36 @@ brief, substituting only the absolute batch directory and the batch's page
 count:
 
 ```text
-Act as the OCR checker for one batch. Read only the files in {dir} and its parent's instruction.txt, schema.json and edition.json. Open each of 1.jpg through {count}.jpg with an image-reading tool so its pixels reach your model, and pair it with the same-numbered .txt file. edition.json names the edition the pages must belong to. Follow instruction.txt exactly and return JSON that matches schema.json, numbering pages 1 through {count}. Write the raw JSON bytes, and nothing else, to {dir}/reply.json. Do not use OCR tools or read any other file. Reply to me with exactly three lines: your runtime model ID, the SHA-256 of reply.json, and its byte length. If you cannot view every image, write nothing and reply with one line: cannot view images.
+Act as the OCR checker for one batch. Read only the files in {dir} and {dir}/../../instruction.txt, {dir}/../../schema.json and {dir}/../../edition.json. Open each of 1.jpg through {count}.jpg with an image-reading tool so its pixels reach your model, and pair it with the same-numbered .txt file. edition.json names the edition the pages must belong to. Follow instruction.txt exactly and return JSON that matches schema.json, numbering pages 1 through {count}. Write the raw JSON bytes, and nothing else, to {dir}/reply.json. Do not use OCR tools or read any other file. Reply to me with exactly three lines: your runtime model ID, the SHA-256 of reply.json, and its byte length. If you cannot view every image, write nothing and reply with one line: cannot view images.
 ```
 
-The primary keeps each batch's reported model ID, digest and length and does not
-read `reply.json`; only the import command reads replies. A batch whose subagent
-cannot view the images, writes nothing or reports a digest that does not match
-the file is dispatched again to a fresh subagent. All batches of a run must
-report the same model ID. Before a licensed run the operator confirms the
-[terms conditions](frameworks-ocr-terms.md).
+Before every dispatch, retries included, the primary checks that the
+[terms](frameworks-ocr-terms.md) window is open and the operator has confirmed
+its conditions for this run. The primary does not read `reply.json`; only the
+import command reads replies. For each batch whose subagent reports a model ID,
+digest and length, the primary appends one line to the run's private
+`receipts.jsonl` in the run directory: canonical JSON with ordered keys `batch`,
+`model_id`, `sha256`, `size` and `dispatched_at` (UTC, taken before dispatch). A
+batch whose subagent cannot view the images, writes nothing or reports a digest
+that does not match the file is dispatched again to a fresh subagent, and its
+receipt is replaced.
 
 ## Import and proof
 
-`corpus frameworks ocr agent-import <code> <version> --run-id <id> --model-id <id>`
-takes the lock, rechecks the edition, Vision bundle, terms window and export
-(recomputed `batches.json`, every member's size and hash), and requires every
-`reply.json` to be nonempty and at most `max_reply_bytes`. It validates each
-reply with `validateCheckPayload` against that batch's exact texts in local
-order; one invalid batch fails the import and names the batch to dispatch again.
-It maps local pages to physical pages with `batches.json`, requires every
-physical page covered once, and merges coverage in physical order, findings in
-batch then original order (including rows the validator drops as equal), and
+`corpus frameworks ocr agent-import <code> <version> --run-id <id>` takes the
+lock. If the ledger already holds an `agent_check` for this run, it takes the
+recovery path below. Otherwise it rechecks the edition, Vision bundle and export
+(recomputed `batches.json`, every member's size and hash) and requires exactly
+one receipt per batch whose `sha256` and `size` match that batch's `reply.json`,
+every `dispatched_at` inside the terms window, and one model ID shared by all
+receipts; that ID is the check's model ID. Every reply is nonempty and at most
+`max_reply_bytes`. A completed check for the same key from another run refuses
+the import before any evidence is written. It validates each reply with
+`validateCheckPayload` against that batch's exact texts in local order; one
+invalid batch fails the import and names the batch to dispatch again. It maps
+local pages to physical pages with `batches.json`, requires every physical page
+covered once, and merges coverage in physical order, findings in batch then
+original order (including rows the validator drops as equal), and
 `wrong_document` true when any batch reports it. It runs the same validator on
 the merged payload against the full Vision page list; that result's findings,
 `dropped_equal` and verdict are the check result, so the missing-text threshold
@@ -92,17 +101,26 @@ applies to the whole edition.
 On success it publishes `ocr/agent-results/<run ID>/` with `batches.json`,
 `replies/<batch>.json` (exact reply bytes) and `check.json` (canonical, ordered
 keys `schema_version` (`1`), `run_id`, `check_key`, `input_sha256`, `model_id`,
-`batches_sha256`, `replies` (ordered file references) and `result`). It then
-appends one `agent_check` ledger record with the common chain fields,
-`agent_run_id`, `check_key`, `model_id`, `terms_id`, `terms_digest`, `evidence`
-(the `check.json` digest) and UTC `at`, and publishes the check bundle (agent
-manifest `schema_version` `2`: the existing ordered keys, then `batches`, a file
-reference) and the [review queue](frameworks-ocr-waivers.md) for the check
-manifest. A rerun after interruption reuses published evidence and an existing
-record; a second completion for the same key is refused. The export directory is
-removed after a successful import. The record carries no debit, send or
-reservation; [ledger capacity](frameworks-ocr-ledger.md) checks its append like
-any other record.
+`batches_sha256`, `receipts` (the ordered receipt objects), `replies` (ordered
+file references) and `result`). The canonical `check.json` must fit the existing
+16 MiB evidence bound, checked on the final bytes before publication and again
+by the proof. It then appends one `agent_check` ledger record with the common
+chain fields, `agent_run_id`, `check_key`, `model_id`, `terms_id`,
+`terms_digest`, `evidence` (the `check.json` digest) and UTC `at`, and publishes
+the check bundle and the [review queue](frameworks-ocr-waivers.md) for its
+manifest. The agent bundle manifest has `schema_version` `2`: the existing
+ordered keys, then `batches` and `replies` (file references). The bundle holds
+`batches.json` and `replies/<batch>.json`, so capture seals the raw replies with
+the bundle.
+
+The recovery path needs no export or open terms window: under the lock it finds
+the run's `agent_check` by `agent_run_id`, key and evidence digest, verifies the
+published evidence against it, keeps the bundle's ledger prefix ending at that
+record and its recorded `at`, and publishes or verifies the bundle and review
+queue. A second completion for the same key is refused. The export directory is
+removed after the bundle and queue are published. The record carries no debit,
+send or reservation; [ledger capacity](frameworks-ocr-ledger.md) checks its
+append like any other record.
 
 The proof checks the recipe and terms from the registry, the `agent_check`
 record and its chain position, the terms window at `at`, every bundle and
@@ -110,8 +128,12 @@ evidence member hash, and recomputes `batches.json` and the merged result from
 the Vision bytes and the raw replies with the same validator, comparing the
 `check.json` bytes. Capture seals the bundle and its ledger prefix under the
 [normal rules](frameworks-ocr-freeze.md#capture-and-replay); replay needs no
-agent, network or account. Registry order still selects the first verified
-check; TCVN 14423:2025 lists the agent pair third.
+agent, network or account. The selector shared by prepare, capture and the local
+gate keeps
+[registry order](frameworks-ocr-freeze.md#registry-and-scan-eligibility) across
+pairs; within the agent pair it takes the `agent_check` records for that pair
+and Vision manifest in ledger sequence order and selects the first whose
+evidence verifies, whatever its verdict.
 
 ## Rollout and tests
 
