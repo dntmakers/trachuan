@@ -2,7 +2,6 @@ package ocr
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
@@ -72,8 +71,8 @@ func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey str
 	if err != nil {
 		return nil, err
 	}
-	var evidence agentEvidence
-	if json.Unmarshal(raw, &evidence) != nil {
+	evidence, err := decodeAgentEvidence(raw, record.AgentRunID)
+	if err != nil {
 		return nil, errors.New("invalid agent evidence")
 	}
 	batches, err := read(path, "batches.json", *m.Batches, 1024*1024)

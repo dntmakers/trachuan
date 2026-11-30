@@ -68,7 +68,35 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(root, "batches", "1", "reply.json"), reply, 0600); err != nil {
 		t.Fatal(err)
 	}
-	result, err := importAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
+	oldExportSync := syncDirectory
+	cleanupPath := filepath.Join(work, "ocr", "agent", ".cleanup-"+run)
+	agentParentInfo, err := os.Stat(filepath.Dir(cleanupPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncDirectory = func(f *os.File) error {
+		info, e := f.Stat()
+		if e == nil && os.SameFile(info, agentParentInfo) {
+			if _, e = os.Stat(cleanupPath); e == nil {
+				return errors.New("rename sync failure")
+			}
+		}
+		return oldExportSync(f)
+	}
+	_, err = importAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
+	if err == nil {
+		syncDirectory = oldExportSync
+		t.Fatal("import skipped rename sync")
+	}
+	err = cleanupAgentExport(s.ledger, run)
+	syncDirectory = oldExportSync
+	if err == nil {
+		t.Fatal("retry skipped rename sync")
+	}
+	if _, err = os.Stat(filepath.Join(cleanupPath, "batches", "1", "reply.json")); err != nil {
+		t.Fatalf("retry removed content before sync: %v", err)
+	}
+	result, err := recoverAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,14 +305,15 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	thirdRoot := filepath.Join(work, "ocr", "agent", third)
-	secondReceipt, err := json.Marshal(agentReceipt{Batch: 1, ModelID: "another-model", SHA256: hashLine(reply), Size: int64(len(reply)), DispatchedAt: at.Format(time.RFC3339Nano)})
+	cleanReply := []byte(`{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[]}`)
+	secondReceipt, err := json.Marshal(agentReceipt{Batch: 1, ModelID: "another-model", SHA256: hashLine(cleanReply), Size: int64(len(cleanReply)), DispatchedAt: at.Format(time.RFC3339Nano)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(thirdRoot, "receipts.jsonl"), append(secondReceipt, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(thirdRoot, "batches", "1", "reply.json"), reply, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(thirdRoot, "batches", "1", "reply.json"), cleanReply, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = importAgentVerified(s.ledger, third, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at }); err != nil {

@@ -19,21 +19,9 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 	if err != nil {
 		return result, err
 	}
-	if !validBundleJSON(raw) || json.Unmarshal(raw, &result) != nil {
-		return result, errors.New("invalid agent evidence")
-	}
-	canonical, err := encodeAgentEvidence(result)
-	if err != nil || !bytes.Equal(raw, canonical) || result.SchemaVersion != 1 || result.RunID != run || !validHex(run, 32) || !validHex(result.CheckKey, 64) || !validHex(result.InputSHA256, 64) || !validHex(result.BatchesSHA256, 64) || result.ModelID == "" || len(result.ModelID) > 256 || !validCheckString(result.ModelID) || len(result.Receipts) == 0 || len(result.Receipts) != len(result.Replies) || len(result.Replies) > 63 {
-		return result, errors.New("invalid agent evidence")
-	}
-	for i, receipt := range result.Receipts {
-		ref := result.Replies[i]
-		if receipt.Batch != i+1 || receipt.ModelID != result.ModelID || receipt.SHA256 != ref.SHA256 || receipt.Size != ref.Size || !validFileReference(ref) || ref.Size < 1 || ref.Size > 262144 {
-			return result, errors.New("invalid agent evidence receipt")
-		}
-		if _, err = utcTime(receipt.DispatchedAt); err != nil {
-			return result, err
-		}
+	result, err = decodeAgentEvidence(raw, run)
+	if err != nil {
+		return result, err
 	}
 	batches, err := readPrivateAt(dir, "batches.json", 1024*1024)
 	if err != nil || hashLine(batches) != result.BatchesSHA256 {
@@ -48,6 +36,27 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 	}
 	if err = verifyDirectoryIdentity(path, dir); err != nil {
 		return result, err
+	}
+	return result, nil
+}
+
+func decodeAgentEvidence(raw []byte, run string) (agentEvidence, error) {
+	var result agentEvidence
+	if len(raw) > 16*1024*1024 || json.Unmarshal(raw, &result) != nil {
+		return result, errors.New("invalid agent evidence")
+	}
+	canonical, err := encodeAgentEvidence(result)
+	if err != nil || !bytes.Equal(raw, canonical) || result.SchemaVersion != 1 || result.RunID != run || !validHex(run, 32) || !validHex(result.CheckKey, 64) || !validHex(result.InputSHA256, 64) || !validHex(result.BatchesSHA256, 64) || result.ModelID == "" || len(result.ModelID) > 256 || !validCheckString(result.ModelID) || len(result.Receipts) == 0 || len(result.Receipts) != len(result.Replies) || len(result.Replies) > 63 {
+		return result, errors.New("invalid agent evidence")
+	}
+	for i, receipt := range result.Receipts {
+		ref := result.Replies[i]
+		if receipt.Batch != i+1 || receipt.ModelID != result.ModelID || receipt.SHA256 != ref.SHA256 || receipt.Size != ref.Size || !validFileReference(ref) || ref.Size < 1 || ref.Size > 262144 {
+			return result, errors.New("invalid agent evidence receipt")
+		}
+		if _, err = utcTime(receipt.DispatchedAt); err != nil {
+			return result, err
+		}
 	}
 	return result, nil
 }

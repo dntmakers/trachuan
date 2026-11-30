@@ -139,6 +139,89 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = l.Close() }()
+	apiTerms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
+	reg.OCRProviderTerms["synthetic-terms"] = apiTerms
+	apiTermsRaw, err := json.Marshal(apiTerms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, apiRecipe, err := encodeCheckerRecipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiKey := checkerKey{VisionManifest: hashLine(vision.Manifest), Recipe: apiRecipe, Terms: hashLine(apiTermsRaw)}
+	apiDigest, err := apiKey.digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []Page{{Image: jpegBytes.Bytes(), Text: "synthetic"}}
+	count, err := makeCountReceipt(l, cap, pages, apiKey, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := testBegin(l, "claude", cap, "synthetic-terms", apiKey.Terms, now, 4_640_000, pageIdentity{CheckKey: apiDigest, InputDigest: hashReceipt(count)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), l, cap, id), "checker", "synthetic-terms", apiKey.Terms, now); err != nil {
+		t.Fatal(err)
+	}
+	apiResult, err := validateCheckResponse(testMessage(t, string(reply)), pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = saveCheckEvidence(l, id, apiKey, count, pages, ClaudeUsage{Input: 123, Output: 45, Final: true}, &apiResult, "", now); err != nil {
+		t.Fatal(err)
+	}
+	if err = l.complete(id, 123, 45, now); err != nil {
+		t.Fatal(err)
+	}
+	apiFiles, err := buildCheckFiles(l, vision, cap, apiKey, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiManifest, err := decodeCheckManifest(apiFiles["manifest.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiManifest.TermsID = "synthetic-terms"
+	apiFiles["manifest.json"], _, err = encodeCheckManifest(apiManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := l.beginWriteSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = publishCheckFiles(l, seq, visionKey, apiDigest, apiFiles, reg.OCRProviderTerms, false); err != nil {
+		t.Fatal(err)
+	}
+	apiPair := registry.OCRChecker{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "synthetic-terms"}
+	agentPair := reg.Frameworks[0].OCR.Checkers[0]
+	agentKey := ""
+	for _, record := range l.records {
+		if record.Kind == "agent_check" && record.AgentRunID == run {
+			agentKey = record.CheckKey
+		}
+	}
+	for _, order := range [][]registry.OCRChecker{{apiPair, agentPair}, {agentPair, apiPair}} {
+		wantKey := apiDigest
+		if order[0] == agentPair {
+			wantKey = agentKey
+		}
+		want, e := proofCheck(l, visionKey, wantKey, reg.OCRProviderTerms)
+		if e != nil || want == nil {
+			t.Fatalf("missing proof: %v", e)
+		}
+		choices, e := checkerCandidates(order, hashLine(vision.Manifest), reg.OCRProviderTerms)
+		if e != nil {
+			t.Fatal(e)
+		}
+		index, status, selected, e := selectLiveChecker(l, visionKey, choices, reg.OCRProviderTerms)
+		if e != nil || index != 0 || status != "verified" || selected == nil || selected.binding.CheckManifestSHA256 != want.binding.CheckManifestSHA256 {
+			t.Fatalf("registry order selection: %d %s %v", index, status, e)
+		}
+	}
 	pairs := reg.Frameworks[0].OCR.Checkers
 	reg.Frameworks[0].OCR.Checkers = append(pairs, registry.OCRChecker{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "absent-claude"}, registry.OCRChecker{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: "absent-openai"})
 	if err = prepareCheck(context.Background(), l, visionKey, reg, registry.OCRCap{Code: v.Code, Version: v.Version}, 1, 0, false, time.Now, nil); err != nil {

@@ -195,6 +195,9 @@ func cleanupAgentExport(l *ledger, run string) error {
 	if err = l.lock.verify(); err != nil {
 		return err
 	}
+	if err = syncDirectory(parent); err != nil {
+		return err
+	}
 	if err = snapshot.remove(parent); err != nil {
 		return err
 	}
