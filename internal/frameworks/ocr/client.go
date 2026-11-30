@@ -112,10 +112,14 @@ func (c *Client) checkLocalFor(openAI bool) (identitySnapshot, error) {
 }
 func (c *Client) Preflight(ctx context.Context) error { _, err := c.preflight(ctx); return err }
 func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
+	return c.preflightWithKey(ctx, c.claudeKey())
+}
+
+func (c *Client) preflightWithKey(ctx context.Context, key string) (identitySnapshot, error) {
 	if err := c.validTerms(claudeTermsID); err != nil {
 		return identitySnapshot{}, err
 	}
-	if c.claudeKey() == "" {
+	if key == "" {
 		return identitySnapshot{}, errors.New("ANTHROPIC_API_KEY is required")
 	}
 	if err := c.checkScope(ctx); err != nil {
@@ -137,7 +141,7 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 		return identitySnapshot{}, errors.New("cannot create identity preflight")
 	}
 	req.GetBody = nil
-	req.Header.Set("x-api-key", c.claudeKey())
+	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.send(req, snapshot, "preflight")

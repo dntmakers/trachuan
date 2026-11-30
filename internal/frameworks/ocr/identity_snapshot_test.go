@@ -22,19 +22,22 @@ func TestPreflight_RefusesBodyAfterApprovalExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
-	var sent int
+	var sent, calls int
+	var bodyErr error
 	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
 		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
 	}, credentials: func() ([]byte, error) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
-	}, now: func() time.Time { return now }, http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	}, now: func() time.Time { return now }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
 		now = now.Add(2 * time.Second)
 		data, readErr := io.ReadAll(r.Body)
 		sent += len(data)
+		bodyErr = readErr
 		return nil, readErr
 	})}}
-	if err := c.Preflight(context.Background()); err == nil || sent != 0 {
-		t.Fatalf("sent=%d error=%v", sent, err)
+	if err := c.Preflight(context.Background()); err == nil || calls != 1 || sent != 0 || bodyErr == nil || !strings.Contains(bodyErr.Error(), "OCR terms outside approval period") {
+		t.Fatalf("calls=%d sent=%d body error=%v error=%v", calls, sent, bodyErr, err)
 	}
 }
 
@@ -115,6 +118,8 @@ func TestPreflight_RefusesExpiryDuringCredentialRead(t *testing.T) {
 	}
 	now := time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
 	calls := 0
+	var sent int64
+	var bodyErr error
 	c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
 		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
 	}, credentials: func() ([]byte, error) {
@@ -122,10 +127,12 @@ func TestPreflight_RefusesExpiryDuringCredentialRead(t *testing.T) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
 	}, now: func() time.Time { return now }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		_, readErr := io.Copy(io.Discard, r.Body)
+		var readErr error
+		sent, readErr = io.Copy(io.Discard, r.Body)
+		bodyErr = readErr
 		return nil, readErr
 	})}}
-	if _, err := c.preflight(context.Background()); err == nil || calls != 1 {
-		t.Fatalf("calls=%d error=%v", calls, err)
+	if _, err := c.preflight(context.Background()); err == nil || calls != 1 || sent != 0 || bodyErr == nil || !strings.Contains(bodyErr.Error(), "OCR terms outside approval period") {
+		t.Fatalf("calls=%d sent=%d body error=%v error=%v", calls, sent, bodyErr, err)
 	}
 }

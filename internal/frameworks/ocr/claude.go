@@ -85,7 +85,8 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}
-	matched, err := c.preflight(ctx)
+	key := c.claudeKey()
+	matched, err := c.preflightWithKey(ctx, key)
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}
@@ -98,7 +99,7 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 		return nil, ClaudeUsage{}, errors.New("cannot create Claude request")
 	}
 	req.GetBody = nil
-	req.Header.Set("x-api-key", c.claudeKey())
+	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("content-type", "application/json")
 	operation := "count"
