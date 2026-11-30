@@ -55,12 +55,11 @@ Local page numbers restart at 1. Use the existing Vision page count and per-page
 byte bounds.
 
 The canonical `batches.json` has ordered keys `schema_version` (`1`), `run_id`,
-`code`, `version`, `title`, `pdf_sha256`, `vision_manifest_sha256`,
-`input_sha256`, `check_key`, `recipe_sha256`, `terms_id`, `terms_sha256`,
-`instruction`, `schema` and `batches`. The title is the exact public registry
-`name`. `input_sha256` is the existing framed JPEG and text digest.
-`instruction` and `schema` are file references. Each `batches` item has `batch`
-(integer ID) and `pages` in physical order. Each page object has
+`code`, `version`, `pdf_sha256`, `vision_manifest_sha256`, `input_sha256`,
+`check_key`, `recipe_sha256`, `terms_id`, `terms_sha256`, `instruction`,
+`schema` and `batches`. `input_sha256` is the existing framed JPEG and text
+digest. `instruction` and `schema` are file references. Each `batches` item has
+`batch` (integer ID) and `pages` in physical order. Each page object has
 `physical_page`, `image` and `text`. Its position gives the local page number
 and file basename. Reference each file by SHA-256 and byte size. Limit the
 manifest to 1 MiB.
@@ -80,9 +79,11 @@ bindings. Revalidate the receipt and reply for any batch reused on resume.
 Write the prompt to stdin from checked in-memory bytes. Replace `{instruction}`
 and `{schema}` with the exact pinned bytes and `{count}` with the decimal batch
 page count. Replace `{edition}` with a compact JSON object with ordered keys
-`code`, `version` and `title` from the verified manifest. Replace `{texts}` with
-a compact JSON array of the exact Vision text strings in local page order. Use
-the [canonical escaping](frameworks-ocr-freeze.md#canonical-bytes-and-recipes).
+`code` and `version` from the verified manifest. The edition is identified by
+those two registry keys only, so a registry title edit changes neither the
+prompt nor the check key. Replace `{texts}` with a compact JSON array of the
+exact Vision text strings in local page order. Use the
+[canonical escaping](frameworks-ocr-freeze.md#canonical-bytes-and-recipes).
 Treat substitutions as data and expand only placeholders in the template.
 
 ```text

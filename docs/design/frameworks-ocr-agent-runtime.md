@@ -31,7 +31,12 @@ Under the OCR lock, before each batch, recheck ChatGPT sign-in, the account
 hash, the runtime binding and the current terms against the active ready.
 Require the dispatch time inside the approved UTC window. Require dispatch time
 plus the recipe timeout to be strictly before the window's exclusive end. Check
-again immediately before starting the child. Use the same rule for receipt
+again immediately before starting the child. Codex reads the shared auth file
+itself, so the runner hashes the account identity again after the child exits
+and before it writes the receipt. A different hash discards the reply, writes no
+receipt and stops the run. The residual window is a sign-in change made by the
+owner's own account on the MacBook while a batch runs; the operator does not
+change the Codex sign-in during a run. Use the same rule for receipt
 verification, using the recorded UTC dispatch time. A monotonic deadline covers
 the entire child lifetime, including CLI retries.
 
