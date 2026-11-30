@@ -235,12 +235,15 @@ without a matching activation record cannot send. Keep the count route closed.
 Use canonical JSON and store the immutable activation record at
 `ocr/activation/<sha256>.json` in the checked private work root. Limit the
 record to 1 MiB. Store only `schema_version` (`1`), `recipe_sha256`,
-`account_profile`, `page_count`, `framing_request_sha256`,
+`account_profile`, `identity_sha256`, `page_count`, `framing_request_sha256`,
 `framing_input_tokens`, `text_added_bytes`, `text_baseline_input_tokens`,
 `text_sample_input_tokens` in that order. Require valid digests, the reviewed
 profile and positive tested counts. Validate the token delta and the
-bytes-per-token gate from the stored integers. Store no credentials or request
-content. Check the other activation conditions before publication.
+bytes-per-token gate from the stored integers. `identity_sha256` hashes the
+canonical object with ordered keys `organization_id`, `project_id` of the
+verified preflight snapshot; a live prepare uses a record only when it equals
+the current preflight snapshot's hash. Store no credentials or request content.
+Check the other activation conditions before publication.
 
 Capture seals every activation record named by a debit in the frozen ledger
 prefix, at the same path relative to the snapshot. Verify the content hash,

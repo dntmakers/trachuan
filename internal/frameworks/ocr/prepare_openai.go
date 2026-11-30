@@ -26,7 +26,7 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 	if _, err := l.checkerOverrunApproval(cap); err != nil {
 		return "", err
 	}
-	activation, err := findOpenAIActivation(l.work, key.Recipe, len(pages))
+	activation, err := findOpenAIActivation(l.work, key.Recipe, len(pages), "")
 	if err != nil {
 		return "", err
 	}
@@ -50,6 +50,17 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 		return "", err
 	}
 	scope := scoped.Value(ledgerScopeKey{}).(*ledgerScope)
+	activation, err = findOpenAIActivation(l.work, key.Recipe, len(pages), openAIIdentityHash(scope.openaiIdentity))
+	if err != nil {
+		return "", err
+	}
+	debit, err = makeOpenAIDebit(l.work, pages, key, activation)
+	if err != nil {
+		return "", err
+	}
+	if err = l.checkDebitBudget("openai", cap, clock(), maxUSD, pageIdentity{MaxVision: maxPages, Reserved: debit.Reserved}, attempts); err != nil {
+		return "", err
+	}
 	identity := pageIdentity{CheckKey: debit.CheckKey, InputDigest: debit.InputDigest, PreflightID: scope.preflightID, OpenAIKey: key, OpenAIVisionKey: visionKey, OpenAIDebit: debit, RetryAllowed: retry, MaxVision: maxPages}
 	id, err := l.begin("openai", cap, openAITermsID, key.Terms, clock(), maxUSD, identity)
 	if err != nil {
@@ -62,7 +73,7 @@ func prepareOpenAICheck(ctx context.Context, l *ledger, visionKey string, reg *r
 	return successfulCheckAttempt(l, cap, key)
 }
 
-func findOpenAIActivation(work, recipe string, count int) (string, error) {
+func findOpenAIActivation(work, recipe string, count int, identity string) (string, error) {
 	entries, err := os.ReadDir(filepath.Join(work, "ocr", "activation"))
 	if err != nil {
 		return "", err
@@ -80,7 +91,7 @@ func findOpenAIActivation(work, recipe string, count int) (string, error) {
 		if readErr != nil {
 			return "", readErr
 		}
-		if activation.RecipeSHA256 == recipe && activation.PageCount == int64(count) {
+		if activation.RecipeSHA256 == recipe && activation.PageCount == int64(count) && (identity == "" || activation.IdentitySHA256 == identity) {
 			return digest, nil
 		}
 	}

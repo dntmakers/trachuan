@@ -64,7 +64,7 @@ func (c *Client) activateOpenAI(ctx context.Context, l *ledger, pageCount int, k
 	if err != nil {
 		return fail()
 	}
-	a := openAIActivation{1, recipeHash, "openai-frameworks-standard", int64(pageCount), hashLine([]byte("activation")), 1, 2, 1, 2}
+	a := openAIActivation{1, recipeHash, "openai-frameworks-standard", hashLine([]byte("activation identity")), int64(pageCount), hashLine([]byte("activation")), 1, 2, 1, 2}
 	if _, _, err = openAIPinnedAdmission(a, int64(pageCount), 0); err != nil {
 		return fail()
 	}
@@ -146,7 +146,7 @@ func (c *Client) activateOpenAI(ctx context.Context, l *ledger, pageCount int, k
 	if err != nil || check.WrongDocument || check.Verdict != "clean" || len(check.Findings) != 0 || check.DroppedEqual != 0 {
 		return fail()
 	}
-	a = openAIActivation{1, recipeHash, "openai-frameworks-standard", int64(pageCount), hashLine(body), framing.Input, int64(added), textBase.Input, textSample.Input}
+	a = openAIActivation{1, recipeHash, "openai-frameworks-standard", openAIIdentityHash(snapshot), int64(pageCount), hashLine(body), framing.Input, int64(added), textBase.Input, textSample.Input}
 	if _, _, err = openAIPinnedAdmission(a, int64(pageCount), 0); err != nil {
 		return fail()
 	}

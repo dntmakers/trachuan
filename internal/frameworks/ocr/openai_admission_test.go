@@ -46,7 +46,7 @@ func TestOpenAIAdmission_BoundsAndReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := openAIActivation{SchemaVersion: 1, RecipeSHA256: recipe, AccountProfile: "openai-frameworks-standard", PageCount: 10, FramingRequestSHA256: hashLine([]byte("request")), FramingInputTokens: 1, TextAddedBytes: 2, TextBaselineInputTokens: 1, TextSampleInputTokens: 2}
+	a := openAIActivation{SchemaVersion: 1, RecipeSHA256: recipe, AccountProfile: "openai-frameworks-standard", IdentitySHA256: hashLine([]byte("identity")), PageCount: 10, FramingRequestSHA256: hashLine([]byte("request")), FramingInputTokens: 1, TextAddedBytes: 2, TextBaselineInputTokens: 1, TextSampleInputTokens: 2}
 	cases := []struct {
 		name                               string
 		pages, vision, instruction, schema int64

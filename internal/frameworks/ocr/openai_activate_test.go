@@ -180,6 +180,9 @@ func TestActivateOpenAI(t *testing.T) {
 				if _, _, e = openAIPinnedAdmission(a, 2, 0); e != nil {
 					t.Fatal(e)
 				}
+				if a.IdentitySHA256 != hashLine([]byte(`{"organization_id":"org","project_id":"project"}`)) {
+					t.Fatalf("wrong identity digest: %s", a.IdentitySHA256)
+				}
 				if result.ImageTokenDelta != 100 || a.FramingInputTokens != 100 {
 					t.Fatalf("result=%+v record=%+v", result, a)
 				}

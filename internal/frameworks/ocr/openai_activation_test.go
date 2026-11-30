@@ -18,7 +18,7 @@ func activationFixture(t *testing.T) openAIActivation {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return openAIActivation{1, recipe, "openai-frameworks-standard", 10, hashLine([]byte("request")), 100, 20, 100, 110}
+	return openAIActivation{1, recipe, "openai-frameworks-standard", hashLine([]byte(`{"organization_id":"org","project_id":"project"}`)), 10, hashLine([]byte("request")), 100, 20, 100, 110}
 }
 
 func TestOpenAIActivation_Validation(t *testing.T) {
@@ -32,6 +32,7 @@ func TestOpenAIActivation_Validation(t *testing.T) {
 		{"schema", func(a *openAIActivation) { a.SchemaVersion = 2 }, false},
 		{"recipe", func(a *openAIActivation) { a.RecipeSHA256 = "bad" }, false},
 		{"profile", func(a *openAIActivation) { a.AccountProfile = "bad" }, false},
+		{"identity", func(a *openAIActivation) { a.IdentitySHA256 = "bad" }, false},
 		{"page count zero", func(a *openAIActivation) { a.PageCount = 0 }, false},
 		{"page count excess", func(a *openAIActivation) { a.PageCount = maxPages + 1 }, false},
 		{"request digest", func(a *openAIActivation) { a.FramingRequestSHA256 = "bad" }, false},
@@ -104,8 +105,8 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	if err != nil || got != a {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if _, err = writeOpenAIActivation(root, a); err == nil {
-		t.Fatal("replaced existing record")
+	if again, writeErr := writeOpenAIActivation(root, a); writeErr != nil || again != digest {
+		t.Fatalf("repeat write: digest=%s error=%v", again, writeErr)
 	}
 	if _, err = readOpenAIActivation(root, strings.Repeat("a", 64)); err == nil {
 		t.Fatal("accepted missing digest")
@@ -115,7 +116,7 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"schema_version":1,"recipe_sha256":"` + a.RecipeSHA256 + `","account_profile":"openai-frameworks-standard","page_count":10,"framing_request_sha256":"` + a.FramingRequestSHA256 + `","framing_input_tokens":100,"text_added_bytes":20,"text_baseline_input_tokens":100,"text_sample_input_tokens":110}`
+	want := `{"schema_version":1,"recipe_sha256":"` + a.RecipeSHA256 + `","account_profile":"openai-frameworks-standard","identity_sha256":"` + a.IdentitySHA256 + `","page_count":10,"framing_request_sha256":"` + a.FramingRequestSHA256 + `","framing_input_tokens":100,"text_added_bytes":20,"text_baseline_input_tokens":100,"text_sample_input_tokens":110}`
 	if string(data) != want {
 		t.Fatalf("unexpected canonical record %s", data)
 	}
@@ -125,6 +126,12 @@ func TestOpenAIActivation_PrivateRoundTrip(t *testing.T) {
 	}
 	if _, err = readOpenAIActivation(root, wrongDigest); err == nil {
 		t.Fatal("accepted valid record at wrong hash")
+	}
+	if err = os.WriteFile(path, []byte("different"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = writeOpenAIActivation(root, a); err == nil {
+		t.Fatal("accepted differing record")
 	}
 	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
