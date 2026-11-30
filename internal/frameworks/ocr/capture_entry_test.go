@@ -310,6 +310,10 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := `{"schema_version":1,"code":"alpha","version":"1","pdf_sha256":"3360511a4e8579dd6fa69558abd4de2c07ae4366d36cd001ddfa4b71ee37aeee","vision":{"status":"missing","manifest_sha256":null},"checker":{"status":"missing","manifest_sha256":null}}` + "\n"
+	if string(data) != want {
+		t.Fatalf("v1 selection changed: %s", data)
+	}
 	rows, err := decodeBundleSelection(data)
 	if err != nil {
 		t.Fatal(err)

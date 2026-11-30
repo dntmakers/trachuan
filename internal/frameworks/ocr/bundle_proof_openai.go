@@ -1,9 +1,7 @@
 package ocr
 
 import (
-	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
@@ -22,13 +20,7 @@ func proofOpenAIDebit(vision bundleContents, visionPath string, sealed *sealedFi
 		var data []byte
 		data, err = sealed.read("ocr/activation/"+record.ActivationSHA256+".json", 1024*1024)
 		if err == nil {
-			if json.Unmarshal(data, &activation) != nil {
-				return errors.New("invalid OpenAI activation")
-			}
-			canonical, digest, encodeErr := encodeOpenAIActivation(activation)
-			if encodeErr != nil || digest != record.ActivationSHA256 || !bytes.Equal(data, canonical) {
-				return errors.New("invalid OpenAI activation")
-			}
+			activation, err = decodeActivation(data, record.ActivationSHA256)
 		}
 	}
 	if err != nil {

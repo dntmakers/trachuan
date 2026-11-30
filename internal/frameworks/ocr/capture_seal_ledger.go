@@ -87,6 +87,11 @@ func sealLedger(source, ledgerFile *os.File, approvals approvalReader, output *o
 		return fmt.Errorf("verify OCR ledger prefix: %w", err)
 	}
 	for _, record := range records.records {
+		if record.Kind == "openai" {
+			if err = sealActivation(source, output, record, refs); err != nil {
+				return fmt.Errorf("seal OpenAI activation: %w", err)
+			}
+		}
 		if record.OverrunApproval != "" {
 			if err = sealApproval(source, output, record.OverrunApproval, approvals, refs); err != nil {
 				return err

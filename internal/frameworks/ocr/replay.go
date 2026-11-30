@@ -26,13 +26,6 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 	if reg == nil {
 		return nil, errors.New("missing registry")
 	}
-	for _, edition := range reg.Frameworks {
-		if edition.Parser != "" {
-			if err := requireLegacyChecker(edition); err != nil {
-				return nil, err
-			}
-		}
-	}
 	data, err := sealed.read("ocr/selection.jsonl", maxSelectionBytes)
 	if err != nil {
 		return nil, err
@@ -85,8 +78,26 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 			if e != nil || hashLine(b) != *row.Checker.ManifestSHA256 {
 				return nil, errors.New("checker manifest mismatch")
 			}
-			if c.Code != row.Code || c.Version != row.Version || c.PDFSHA256 != row.PDFSHA256 || c.TermsID != f.OCR.CheckerTerms {
+			if c.Code != row.Code || c.Version != row.Version || c.PDFSHA256 != row.PDFSHA256 {
 				return nil, errors.New("checker identity mismatch")
+			}
+			selected := f.OCR.Checkers
+			if f.OCR.SchemaVersion != 2 {
+				selected = []registry.OCRChecker{{CheckerTerms: f.OCR.CheckerTerms, CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1"}}
+			}
+			candidates, candidateErr := checkerCandidates(selected, c.VisionManifestSHA256, reg.OCRProviderTerms)
+			if candidateErr != nil {
+				return nil, candidateErr
+			}
+			matched := false
+			for _, candidate := range candidates {
+				if candidate.valid && candidate.termsID == c.TermsID && candidate.key.Terms == c.TermsSHA256 && candidate.key.Recipe == c.Recipe.SHA256 {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return nil, errors.New("checker selection mismatch")
 			}
 		}
 		visionDigest, layout := "", "vision"

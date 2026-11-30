@@ -354,6 +354,7 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if publishErr := publishCheckFiles(l, sequence, visionKey, debit.CheckKey, files, reg.OCRProviderTerms, false); publishErr != nil {
 			t.Fatalf("publish OpenAI bundle: %v", publishErr)
 		}
+		testSealOpenAIActivation(t, l, reg, cap, visionKey, debit.CheckKey, hashLine(files["manifest.json"]), activation)
 		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
 			t.Fatalf("verify OpenAI bundle: %v", proofErr)
 		}
