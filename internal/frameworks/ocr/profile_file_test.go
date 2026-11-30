@@ -89,3 +89,23 @@ func TestProfileFile_Read(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileFile_OpenAIOnlyValidatedWhenSelected(t *testing.T) {
+	requireOCRFS(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profiles.yaml")
+	data := "google-vision-trachuan:\n  client_email: a@example.test\n  project_id: p\nclaude-commercial-standard:\n  organization_id: o\n  workspace_id: w\nopenai-frameworks-standard:\n  invalid_field: value\n"
+	if err = os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := readProfilesMode(path, false)
+	if err != nil || len(profiles) != 2 {
+		t.Fatalf("unused OpenAI profile: %v", err)
+	}
+	if _, err = readProfilesMode(path, true); err == nil {
+		t.Fatal("accepted invalid selected OpenAI profile")
+	}
+}

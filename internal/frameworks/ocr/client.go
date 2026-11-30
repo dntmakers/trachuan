@@ -20,6 +20,7 @@ const claudeTermsID = "claude-commercial-2026-11-28"
 type Client struct {
 	terms        map[string]registry.OCRTerms
 	profiles     func() (map[string]Profile, error)
+	profileMode  func(bool) (map[string]Profile, error)
 	credentials  func() ([]byte, error)
 	now          func() time.Time
 	http         *http.Client
@@ -43,11 +44,15 @@ func NewClient(reg *registry.Registry) (*Client, error) {
 	if key == "" {
 		return nil, errors.New("ANTHROPIC_API_KEY is required")
 	}
+	return newOCRClient(reg, key), nil
+}
+
+func newOCRClient(reg *registry.Registry, key string) *Client {
 	var terms map[string]registry.OCRTerms
 	if reg != nil {
 		terms = reg.OCRProviderTerms
 	}
-	return &Client{terms: terms, capRegistry: reg, profiles: LoadProfiles, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken, requireAudit: true}, nil
+	return &Client{terms: terms, capRegistry: reg, profileMode: loadProfilesMode, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken, requireAudit: true}
 }
 func (c *Client) validTerms() error {
 	if err := registry.ValidateOCRTerms(c.terms); err != nil {
@@ -68,22 +73,33 @@ func (c *Client) validTerms() error {
 	return nil
 }
 func (c *Client) checkLocal() (identitySnapshot, error) {
-	profiles, err := c.profiles()
+	return c.checkLocalFor(true)
+}
+
+func (c *Client) checkLocalFor(openAI bool) (identitySnapshot, error) {
+	load := c.profiles
+	if c.profileMode != nil {
+		load = func() (map[string]Profile, error) { return c.profileMode(openAI) }
+	}
+	profiles, err := load()
 	if err != nil {
 		return identitySnapshot{}, err
 	}
 	googleProfile := profiles["google-vision-trachuan"]
 	claudeProfile := profiles["claude-commercial-standard"]
-	openaiProfile := profiles["openai-frameworks-standard"]
+	var openaiProfile Profile
+	if openAI {
+		openaiProfile = profiles["openai-frameworks-standard"]
+	}
 	creds, err := c.credentials()
 	if err != nil {
 		return identitySnapshot{}, errors.New("cannot read Google credentials")
 	}
-	latestProfiles, err := c.profiles()
+	latestProfiles, err := load()
 	if err != nil {
 		return identitySnapshot{}, err
 	}
-	if googleProfile != latestProfiles["google-vision-trachuan"] || claudeProfile != latestProfiles["claude-commercial-standard"] || openaiProfile != latestProfiles["openai-frameworks-standard"] {
+	if googleProfile != latestProfiles["google-vision-trachuan"] || claudeProfile != latestProfiles["claude-commercial-standard"] || (openAI && openaiProfile != latestProfiles["openai-frameworks-standard"]) {
 		return identitySnapshot{}, errors.New("OCR profiles changed during credential read")
 	}
 	snapshot := identitySnapshot{google: googleProfile, claude: claudeProfile, openai: openaiProfile, credentials: bytes.Clone(creds), credentialsDigest: sha256.Sum256(creds)}
@@ -103,7 +119,7 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	if err := validateCurrentRecipe(); err != nil {
 		return identitySnapshot{}, err
 	}
-	snapshot, err := c.checkLocal()
+	snapshot, err := c.checkLocalFor(false)
 	if err != nil {
 		return identitySnapshot{}, err
 	}

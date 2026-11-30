@@ -28,7 +28,7 @@ func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
 	if matchErr := c.checkVisionInput(ctx, bodyDigest); matchErr != nil {
 		return "", matchErr
 	}
-	matched, err := c.checkLocal()
+	matched, err := c.checkLocalFor(false)
 	if err != nil {
 		return "", err
 	}

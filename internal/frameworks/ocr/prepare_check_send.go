@@ -21,6 +21,13 @@ func prepareMissingCheck(ctx context.Context, l *ledger, visionKey string, visio
 	if err = l.reconcilePublishedEvidence(clock()); err != nil {
 		return "", err
 	}
+	_, openAIRecipe, err := encodeOpenAICheckerRecipe()
+	if err != nil {
+		return "", err
+	}
+	if key.Recipe == openAIRecipe {
+		return prepareOpenAICheck(ctx, l, visionKey, reg, cap, key, pages, maxPages, maxUSD, retry, clock, client)
+	}
 	_, _, found, err := resumeChecker(l, cap, key, pages)
 	if err != nil {
 		return "", err
@@ -96,6 +103,8 @@ func loadCheckPages(work, visionKey string, vision bundleContents) ([]Page, erro
 	return pages, nil
 }
 
+var errCheckerSuccessMissing = errors.New("checker success missing")
+
 func successfulCheckAttempt(l *ledger, cap registry.OCRCap, key checkerKey) (string, error) {
 	digest, err := key.digest()
 	if err != nil {
@@ -107,7 +116,7 @@ func successfulCheckAttempt(l *ledger, cap registry.OCRCap, key checkerKey) (str
 	}
 	id := ""
 	for _, a := range attempts {
-		if a.record.Kind == "claude" && a.record.Code == cap.Code && a.record.Version == cap.Version && a.record.PDF == cap.SourceSHA256 && a.record.CheckKey == digest && a.state == stateSucceeded && !a.superseded {
+		if (a.record.Kind == "claude" || a.record.Kind == "openai") && a.record.Code == cap.Code && a.record.Version == cap.Version && a.record.PDF == cap.SourceSHA256 && a.record.CheckKey == digest && a.state == stateSucceeded && !a.superseded {
 			if id != "" {
 				return "", errors.New("duplicate checker success")
 			}
@@ -115,7 +124,7 @@ func successfulCheckAttempt(l *ledger, cap registry.OCRCap, key checkerKey) (str
 		}
 	}
 	if id == "" {
-		return "", errors.New("checker success missing")
+		return "", errCheckerSuccessMissing
 	}
 	return id, nil
 }

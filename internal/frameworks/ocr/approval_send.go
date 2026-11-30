@@ -45,7 +45,8 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 			return err
 		}
 	}
-	actual, err := c.checkLocal()
+	openAI := operation == "openai_preflight" || operation == "openai_checker"
+	actual, err := c.checkLocalFor(openAI)
 	if err != nil {
 		return err
 	}
@@ -71,7 +72,7 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 			return termsErr
 		}
 	}
-	latest, err := c.checkLocal()
+	latest, err := c.checkLocalFor(openAI)
 	if err != nil {
 		return err
 	}

@@ -30,14 +30,19 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 			return publishReviewQueue(l, bound)
 		}
 	}
-	key := checkers[0]
-	_, claudeRecipe, err := encodeCheckerRecipe()
-	if err != nil {
-		return err
+	for _, key := range checkers {
+		err = prepareCheckKey(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, errClaudeBillingRefusal) && !errors.Is(err, errOpenAIBillingRefusal) {
+			return err
+		}
 	}
-	if key.Recipe != claudeRecipe {
-		return errors.New("OpenAI checker preparation unavailable")
-	}
+	return errors.New("all checker providers refused billing")
+}
+
+func prepareCheckKey(ctx context.Context, l *ledger, visionKey string, vision bundleContents, reg *registry.Registry, cap registry.OCRCap, key checkerKey, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
 	keyDigest, err := key.digest()
 	if err != nil {
 		return err
