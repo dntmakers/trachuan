@@ -27,6 +27,18 @@ func TestActivationFixture_Text(t *testing.T) {
 			if len(data) < tc.min || len(data) > tc.max || !utf8.Valid(data) || !norm.NFC.IsNormal(data) || bytes.Contains(data, []byte("\r")) || !bytes.HasSuffix(data, []byte("\n")) {
 				t.Fatalf("invalid text fixture: %d bytes", len(data))
 			}
+			if tc.name == "activation-vi-sample.txt" {
+				seen := make(map[string]bool)
+				for _, line := range bytes.Split(data, []byte("\n")) {
+					if utf8.RuneCount(line) >= 20 && seen[string(line)] {
+						t.Fatalf("repeated sample line: %s", line)
+					}
+					seen[string(line)] = true
+				}
+				if bytes.HasSuffix(data, []byte("\n\n")) {
+					t.Fatal("sample has trailing blank line")
+				}
+			}
 			if tc.name == "activation-vi-smallprint.txt" && (bytes.Count(data, []byte("\n")) < 15 || bytes.Count(data, []byte("\n")) > 25) {
 				t.Fatal("small print must have 15 to 25 lines")
 			}

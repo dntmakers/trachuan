@@ -33,6 +33,9 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	if reg == nil || clock == nil || termsID != googleTermsID {
 		return errors.New("invalid vision preparation")
 	}
+	if _, err := prepareCheckerSelections(reg, cap); err != nil {
+		return err
+	}
 	terms, ok := reg.OCRProviderTerms[termsID]
 	if !ok {
 		return errors.New("missing vision terms")

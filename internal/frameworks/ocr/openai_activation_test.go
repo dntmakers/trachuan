@@ -1,11 +1,13 @@
 package ocr
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/internal/releaseverify"
 )
@@ -166,6 +168,47 @@ func TestOpenAIActivation_UnreadableDirectoryFailsCapture(t *testing.T) {
 	}
 	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrPrivateIO) {
 		t.Fatalf("capture accepted unreadable activation directory: %v", err)
+	}
+}
+
+func TestOpenAIActivation_UnreadableHomeFailsCapture(t *testing.T) {
+	l, _, _ := cancellationFixture(t)
+	defer func() { _ = l.Close() }()
+	home := t.TempDir()
+	if err := os.Chmod(home, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(home, 0700) }()
+	t.Setenv("HOME", home)
+	_, err := readOpenAIActivation(l.work, strings.Repeat("a", 64))
+	if !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("home I/O error lost: %v", err)
+	}
+	if err = captureProofError(l, err); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("capture accepted unreadable home: %v", err)
+	}
+}
+
+func TestLedger_UnreadableHomeRejectsInitAndOpen(t *testing.T) {
+	l, _, now := cancellationFixture(t)
+	work := l.work
+	managed := filepath.Join(filepath.Dir(work), "managed")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	if err := os.Chmod(home, 0000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(home, 0700) }()
+	t.Setenv("HOME", home)
+	if err := validateInitState(managed, work); !errors.Is(err, releaseverify.ErrPrivateIO) {
+		t.Fatalf("init accepted unreadable home: %v", err)
+	}
+	opened, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return now })
+	if err == nil {
+		_ = opened.Close()
+		t.Fatal("open accepted unreadable home")
 	}
 }
 

@@ -24,6 +24,18 @@ func prepareVisionForTest(ctx context.Context, managed, work string, reg *regist
 	return err
 }
 
+func TestPrepareVision_RejectsUnsupportedRegistryVersion(t *testing.T) {
+	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 3}
+	if err := os.Remove(filepath.Join(managed, "work-root.json")); err != nil {
+		t.Fatal(err)
+	}
+	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
+	if err == nil || !strings.Contains(err.Error(), "unsupported OCR registry version") || *calls != 0 {
+		t.Fatalf("version 3: calls=%d error=%v", *calls, err)
+	}
+}
+
 func TestPrepareVision_VersionTwoReachesChecker(t *testing.T) {
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}}
