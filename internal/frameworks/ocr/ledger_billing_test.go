@@ -80,6 +80,47 @@ func TestLedgerReplay_BoundProviderSwitch(t *testing.T) {
 	}
 }
 
+func TestLedgerReplay_SwitchDigestStaysFixed(t *testing.T) {
+	at := "2026-12-01T00:00:00Z"
+	run := strings.Repeat("f", 32)
+	pre := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: strings.Repeat("a", 64), TermsID: openAITermsID, TermsDigest: strings.Repeat("b", 64), CheckKey: strings.Repeat("c", 64), InputDigest: strings.Repeat("d", 64), At: at}
+	first := ledgerRecord{Kind: "not_sent", RunID: run, Parent: pre.ID, Reason: "credit_balance_exhausted", At: at}
+	pre2 := pre
+	pre2.ID = strings.Repeat("2", 32)
+	second := first
+	second.Parent = pre2.ID
+	firstData, _ := json.Marshal(first)
+	secondData, _ := json.Marshal(second)
+	alternate := pre
+	alternate.ID = strings.Repeat("3", 32)
+	alternate.TermsID = claudeTermsID
+	alternate.SwitchedAfterSHA256 = hashLine(firstData)
+	alternate2 := alternate
+	alternate2.ID = strings.Repeat("4", 32)
+	alternate2.SwitchedAfterSHA256 = hashLine(secondData)
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, pre, pre2, first, second, alternate, alternate2}); err == nil {
+		t.Fatal("accepted a different switch digest")
+	}
+}
+
+func TestLedgerReplay_UnknownTermsAfterOpenAIRefusal(t *testing.T) {
+	at := "2026-12-01T00:00:00Z"
+	run := strings.Repeat("f", 32)
+	pre := ledgerRecord{Kind: "send", RunID: run, ID: strings.Repeat("1", 32), Operation: "preflight", Code: "example", Version: "2025", PDF: strings.Repeat("a", 64), TermsID: openAITermsID, TermsDigest: strings.Repeat("b", 64), CheckKey: strings.Repeat("c", 64), InputDigest: strings.Repeat("d", 64), At: at}
+	refusal := ledgerRecord{Kind: "not_sent", RunID: run, Parent: pre.ID, Reason: "credit_balance_exhausted", At: at}
+	data, err := json.Marshal(refusal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternate := pre
+	alternate.ID = strings.Repeat("2", 32)
+	alternate.TermsID = "unknown"
+	alternate.SwitchedAfterSHA256 = hashLine(data)
+	if _, err := replayLedger([]ledgerRecord{{Kind: "init"}, pre, refusal, alternate}); err == nil {
+		t.Fatal("accepted unknown alternate terms")
+	}
+}
+
 func TestLedgerReplay_SwitchedDebitAndSend(t *testing.T) {
 	at := "2026-12-01T00:00:00Z"
 	run := strings.Repeat("f", 32)

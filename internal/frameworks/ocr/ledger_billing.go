@@ -51,6 +51,9 @@ func recordBillingRefusal(ctx context.Context, reason string, at time.Time, requ
 }
 
 func (s *sendReplay) validateSwitch(record ledgerRecord) error {
+	if s.stopped[record.RunID] {
+		return errors.New("checker run stopped after provider refusal")
+	}
 	provider := claudeTermsID
 	if record.TermsID == openAITermsID {
 		provider = openAITermsID
@@ -68,10 +71,17 @@ func (s *sendReplay) validateSwitch(record ledgerRecord) error {
 	if first == provider && record.SwitchedAfterSHA256 == "" {
 		return nil
 	}
+	if record.TermsID != claudeTermsID && record.TermsID != openAITermsID {
+		return errors.New("unknown alternate checker terms")
+	}
 	refused, ok := s.refusals[record.SwitchedAfterSHA256]
 	if !ok || refused.RunID != record.RunID || refused.TermsID == provider || refused.Code != record.Code || refused.Version != record.Version || refused.PDF != record.PDF || refused.InputDigest == "" || refused.InputDigest != record.InputDigest {
 		return errors.New("invalid provider switch")
 	}
+	if binding := s.switches[record.RunID]; binding != "" && binding != record.SwitchedAfterSHA256 {
+		return errors.New("inconsistent provider switch")
+	}
+	s.switches[record.RunID] = record.SwitchedAfterSHA256
 	return nil
 }
 

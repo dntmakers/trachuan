@@ -143,6 +143,10 @@ func TestOpenAIDebit_BillingRefusalDoesNotSwitch(t *testing.T) {
 	testOpenAISettlement(t, `{"error":{"code":"credit_balance_exhausted"}}`, stateUnpriced, "unpriced_usage", false, true)
 }
 
+func TestOpenAIDebit_EarlyRefusal(t *testing.T) {
+	testOpenAISettlement(t, `{}`, stateNotSent, "", false, true, true)
+}
+
 func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string, mutate ...bool) {
 	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
@@ -192,6 +196,9 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 			return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": []string{"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
 		}
 		posts++
+		if len(mutate) > 2 && mutate[2] {
+			return &http.Response{StatusCode: 429, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+		}
 		if r.Method != http.MethodPost || r.URL.String() != "https://api.openai.com/v1/responses" {
 			t.Error("incorrect endpoint")
 		}
@@ -287,6 +294,13 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	}
 	if attempts[id].state != want {
 		t.Fatalf("state = %s, want %s", attempts[id].state, want)
+	}
+	if len(mutate) > 2 && mutate[2] {
+		last := l.records[len(l.records)-1]
+		if attempts[id].cost != 0 || last.Kind != "not_sent" || last.Reason != "" {
+			t.Fatalf("early refusal settlement: %+v %+v", last, attempts[id])
+		}
+		return
 	}
 	if billing {
 		if attempts[id].cost != debit.Reserved || attempts[id].evidence != "" {

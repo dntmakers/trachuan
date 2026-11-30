@@ -26,6 +26,8 @@ type sendReplay struct {
 	consumed    map[string]bool
 	refusals    map[string]ledgerRecord
 	providers   map[string]string
+	stopped     map[string]bool
+	switches    map[string]string
 }
 
 func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttempt) error {

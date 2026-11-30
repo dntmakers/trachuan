@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -318,7 +319,7 @@ func TestSendGate_SlowResponseKeepsUsage(t *testing.T) {
 	}
 }
 
-func TestClaudeIdentityCheckedBeforeErrorStatus(t *testing.T) {
+func TestClaudeIdentityCheckedOnPreflightBeforeRefusal(t *testing.T) {
 	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -327,8 +328,15 @@ func TestClaudeIdentityCheckedBeforeErrorStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, failureCall := range []int{1, 2} {
-		t.Run(fmt.Sprint(failureCall), func(t *testing.T) {
+	for _, tc := range []struct {
+		failureCall int
+		check       bool
+	}{
+		{1, true},
+		{2, true},
+		{2, false},
+	} {
+		t.Run(fmt.Sprintf("%d-check-%t", tc.failureCall, tc.check), func(t *testing.T) {
 			calls := 0
 			c := &Client{terms: reg.OCRProviderTerms, profiles: func() (map[string]Profile, error) {
 				return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}}, nil
@@ -341,14 +349,17 @@ func TestClaudeIdentityCheckedBeforeErrorStatus(t *testing.T) {
 				}
 				status := http.StatusOK
 				header := http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}
-				if calls == failureCall {
+				if calls == tc.failureCall {
 					status = http.StatusUnauthorized
 					header.Set("Anthropic-Organization-Id", "wrong")
 				}
 				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(`{"input_tokens":1}`)), Request: r}, nil
 			})}}
-			_, _, err := c.claudeRequest(context.Background(), []Page{{Image: []byte("image"), Text: "text"}}, true)
-			if err == nil || err.Error() != "checker identity does not match approved profile" {
+			_, _, err := c.claudeRequest(context.Background(), []Page{{Image: []byte("image"), Text: "text"}}, tc.check)
+			if (tc.failureCall == 1 || !tc.check) && (err == nil || err.Error() != "checker identity does not match approved profile") {
+				t.Fatalf("error=%v", err)
+			}
+			if tc.failureCall == 2 && tc.check && !errors.Is(err, errCheckerProviderRefusal) {
 				t.Fatalf("error=%v", err)
 			}
 		})

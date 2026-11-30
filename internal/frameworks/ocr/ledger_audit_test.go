@@ -136,6 +136,10 @@ func TestLedgerAudit_ClaudeBillingPostIncomplete(t *testing.T) {
 	testClaudeTokenCalls(t, true, true)
 }
 
+func TestLedgerAudit_ClaudeEarlyRefusal(t *testing.T) {
+	testClaudeTokenCalls(t, true, false, true)
+}
+
 func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
@@ -182,6 +186,9 @@ func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
 	}, now: func() time.Time { return now }, apiKey: "synthetic", requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
+		if calls == 4 && len(incomplete) > 1 && incomplete[1] {
+			return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+		}
 		if _, testErr := io.Copy(io.Discard, r.Body); testErr != nil {
 			return nil, testErr
 		}
@@ -219,7 +226,7 @@ func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
 			if readErr != nil {
 				return nil, readErr
 			}
-			response := &http.Response{StatusCode: 400, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(bytes.NewReader(fixture)), Request: r}
+			response := &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(fixture)), Request: r}
 			if len(incomplete) > 0 && incomplete[0] {
 				response.ContentLength = int64(len(fixture) + 1)
 			}
@@ -253,6 +260,12 @@ func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
 		}
 		last := l.records[len(l.records)-1]
 		attempt := attempts[last.ID]
+		if len(incomplete) > 1 && incomplete[1] {
+			if last.Kind != "not_sent" || last.Reason != "" || attempt.state != stateNotSent || attempt.cost != 0 {
+				t.Fatalf("early refusal settlement: %+v %+v", last, attempt)
+			}
+			return
+		}
 		if len(incomplete) > 0 && incomplete[0] {
 			if last.Kind != "uncertain" || attempt.state != stateUncertain || attempt.cost != claudeReservation {
 				t.Fatalf("incomplete refusal settlement: %+v %+v", last, attempt)

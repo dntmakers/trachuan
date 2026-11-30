@@ -39,6 +39,11 @@ func TestProviderRefusal_ReplayAndRecovery(t *testing.T) {
 	if _, err = replayLedger([]ledgerRecord{{Kind: "init"}, pre, ok, debit, send, refusal}); err == nil {
 		t.Fatal("accepted refusal without body approval")
 	}
+	retry := pre
+	retry.ID = strings.Repeat("5", 32)
+	if _, err = replayLedger(append(append([]ledgerRecord(nil), records...), retry)); err == nil {
+		t.Fatal("accepted checker preflight after provider refusal")
+	}
 	encoded, err := json.Marshal(refusal)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +60,10 @@ func TestProviderRefusal_ReplayAndRecovery(t *testing.T) {
 	if _, err = replayLedger([]ledgerRecord{{Kind: "init"}, pre, ok, debit, send, approval, forged}); err == nil {
 		t.Fatal("accepted refusal with evidence")
 	}
-	work := t.TempDir()
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err = classifyLedgerEvidence(work, records); err != nil {
 		t.Fatal(err)
 	}
@@ -66,11 +74,12 @@ func TestProviderRefusal_ReplayAndRecovery(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, debit.ID+".json"), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = classifyLedgerEvidence(work, records); err == nil {
-		t.Fatal("accepted refusal with result file")
+	classification, err := classifyLedgerEvidence(work, records)
+	if err != nil || !classification.damaged[debit.ID] {
+		t.Fatalf("refusal evidence not marked damaged: %+v %v", classification, err)
 	}
 	superseded := append(append([]ledgerRecord(nil), records...), ledgerRecord{Kind: "supersede", RunID: run, ID: debit.ID, At: at})
-	if _, err = classifyLedgerEvidence(work, superseded); err == nil {
-		t.Fatal("accepted superseded refusal with result file")
+	if _, err = classifyLedgerEvidence(work, superseded); err != nil {
+		t.Fatalf("superseded refusal blocked ledger: %v", err)
 	}
 }

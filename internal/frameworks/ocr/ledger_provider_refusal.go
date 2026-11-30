@@ -26,6 +26,7 @@ func replayProviderRefusal(record ledgerRecord, sends *sendReplay, attempts map[
 	attempt.finished = true
 	attempt.failure = "provider_refusal"
 	attempts[record.ID] = attempt
+	sends.stopped[record.RunID] = true
 	return nil
 }
 
