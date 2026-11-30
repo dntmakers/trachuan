@@ -32,6 +32,10 @@ func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
+	return c.openaiPreflightSnapshot(ctx, key, snapshot)
+}
+
+func (c *Client) openaiPreflightSnapshot(ctx context.Context, key string, snapshot identitySnapshot) error {
 	profile := snapshot.openai
 	if profile.OrganizationID == "" || profile.ProjectID == "" {
 		return errors.New("missing OpenAI identity")

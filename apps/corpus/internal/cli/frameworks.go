@@ -20,7 +20,7 @@ func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
 	isBuild := len(args) > 0 && args[0] == "build"
-	isOCR := len(args) > 0 && args[0] == "ocr"
+	isOCR := len(args) > 0 && (args[0] == "ocr" || args[0] == "ocr-activate")
 	child, isChild := ctx.Value(frameworksChildKey{}).(frameworksChild)
 	gate := child.gate
 	if (isBuild || isOCR) && !isChild {
@@ -44,11 +44,14 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	}()
 	out, errout = gate.Stdout(), gate.Stderr()
 	if isOCR {
-		gate.Classify(true)
+		gate.Classify(args[0] == "ocr")
 	} else if !isBuild {
 		gate.Classify(false)
 	}
 	if isOCR {
+		if args[0] == "ocr-activate" {
+			return runFrameworkOCRActivate(ctx, args[1:], out, errout)
+		}
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)

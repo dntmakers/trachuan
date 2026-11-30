@@ -29,6 +29,9 @@ func TestActivateOpenAI(t *testing.T) {
 		name                   string
 		wrongOK                bool
 		image, framing, sample int
+		pages                  int
+		noDestination          bool
+		flicker                bool
 		writes                 bool
 		finding                bool
 		missing                string
@@ -42,6 +45,10 @@ func TestActivateOpenAI(t *testing.T) {
 		{name: "text nonpositive", image: 200, framing: 100, sample: 100},
 		{name: "text ratio", image: 200, framing: 100, sample: 100000},
 		{name: "finding", image: 200, framing: 100, sample: 200, finding: true},
+		{name: "excess pages", pages: 100},
+		{name: "excess framing", image: 200, framing: 60000, sample: 60100},
+		{name: "missing destination", noDestination: true},
+		{name: "profile changes", flicker: true},
 		{name: "missing key", missing: "key"},
 		{name: "missing profile", missing: "profile"},
 	} {
@@ -53,15 +60,41 @@ func TestActivateOpenAI(t *testing.T) {
 			if err = os.Chmod(root, 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err = os.Mkdir(filepath.Join(root, "ocr"), 0700); err != nil {
+			managedBase, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
 				t.Fatal(err)
+			}
+			managed := filepath.Join(managedBase, "managed")
+			if err = os.Mkdir(managed, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = initializeLedger(managed, root, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+				t.Fatal(err)
+			}
+			l, err := openLedgerState(context.Background(), managed, root, func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = l.Close() }()
+			if tc.noDestination {
+				if err = os.WriteFile(filepath.Join(root, "ocr", "activation"), []byte("invalid"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err = os.Mkdir(filepath.Join(root, "ocr", "activation"), 0700); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err = os.WriteFile(filepath.Join(root, "ocr", "marker"), []byte("PRIVATE-VISION-MARKER"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			calls, posts := 0, 0
+			calls, posts, profileReads := 0, 0, 0
 			client := &Client{terms: reg.OCRProviderTerms, now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }, profiles: func() (map[string]Profile, error) {
 				p := map[string]Profile{"google-vision-trachuan": {ClientEmail: "a", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "c", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}
+				profileReads++
+				if tc.flicker && (profileReads >= 3 && profileReads <= 8) {
+					p["openai-frameworks-standard"] = Profile{OrganizationID: "org", ProjectID: "other"}
+				}
 				if tc.missing == "profile" {
 					delete(p, "openai-frameworks-standard")
 				}
@@ -128,11 +161,15 @@ func TestActivateOpenAI(t *testing.T) {
 			if tc.missing == "key" {
 				key = ""
 			}
-			result, err := client.ActivateOpenAI(context.Background(), root, 2, key)
+			pages := tc.pages
+			if pages == 0 {
+				pages = 2
+			}
+			result, err := client.activateOpenAI(context.Background(), l, pages, key)
 			if (err == nil) != tc.ok {
 				t.Fatalf("result=%+v err=%v calls=%d", result, err, calls)
 			}
-			if tc.missing != "" && calls != 0 {
+			if (tc.missing != "" || tc.pages == 100 || tc.noDestination || tc.flicker) && calls != 0 {
 				t.Fatalf("sent %d requests", calls)
 			}
 			if tc.ok {
@@ -146,8 +183,8 @@ func TestActivateOpenAI(t *testing.T) {
 				if result.ImageTokenDelta != 100 || a.FramingInputTokens != 100 {
 					t.Fatalf("result=%+v record=%+v", result, a)
 				}
-			} else if _, e := os.Stat(filepath.Join(root, "ocr", "activation")); !os.IsNotExist(e) {
-				t.Fatalf("activation published: %v", e)
+			} else if entries, e := os.ReadDir(filepath.Join(root, "ocr", "activation")); e == nil && len(entries) != 0 {
+				t.Fatal("activation published")
 			}
 		})
 	}

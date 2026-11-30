@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+
+	"golang.org/x/sys/unix"
 )
 
 //go:embed testdata/activation-vi-sample.txt
@@ -22,25 +24,48 @@ var activationSmallText string
 var activationSmallImage []byte
 
 type OpenAIActivationResult struct {
-	SHA256          string
-	Model           string
-	Detail          string
-	Width           int
-	Height          int
-	ImageTokenDelta int64
+	SHA256                  string
+	Model                   string
+	Detail                  string
+	Width                   int
+	Height                  int
+	ImageTokenDelta         int64
+	FramingInputTokens      int64
+	TextAddedBytes          int64
+	TextBaselineInputTokens int64
+	TextSampleInputTokens   int64
 }
 
-func (c *Client) ActivateOpenAI(ctx context.Context, root string, pageCount int, key string) (OpenAIActivationResult, error) {
+func (c *Client) activateOpenAI(ctx context.Context, l *ledger, pageCount int, key string) (OpenAIActivationResult, error) {
 	fail := func() (OpenAIActivationResult, error) {
 		return OpenAIActivationResult{}, errors.New("OpenAI activation failed")
 	}
-	if ctx == nil || key == "" || pageCount < 1 || pageCount > maxPages || c == nil || c.http == nil || c.now == nil || (c.profiles == nil && c.profileMode == nil) || c.credentials == nil {
+	if ctx == nil || l == nil || l.lock == nil || l.failed || key == "" || pageCount < 1 || pageCount > maxPages || c == nil || c.http == nil || c.now == nil || (c.profiles == nil && c.profileMode == nil) || c.credentials == nil {
 		return fail()
 	}
+	root := l.work
 	if err := canonicalDirectory(root); err != nil {
 		return fail()
 	}
 	if err := checkOCRDirectory(filepath.Join(root, "ocr")); err != nil {
+		return fail()
+	}
+	destination, err := (&ledgerSequence{}).ensureChildDirectory(filepath.Join(root, "ocr"), "activation")
+	if err != nil {
+		return fail()
+	}
+	if err = checkOCRDirectory(destination); err != nil {
+		return fail()
+	}
+	if err = unix.Access(destination, unix.W_OK); err != nil {
+		return fail()
+	}
+	_, recipeHash, err := encodeOpenAICheckerRecipe()
+	if err != nil {
+		return fail()
+	}
+	a := openAIActivation{1, recipeHash, "openai-frameworks-standard", int64(pageCount), hashLine([]byte("activation")), 1, 2, 1, 2}
+	if _, _, err = openAIPinnedAdmission(a, int64(pageCount), 0); err != nil {
 		return fail()
 	}
 	client := *c
@@ -50,7 +75,7 @@ func (c *Client) ActivateOpenAI(ctx context.Context, root string, pageCount int,
 	if err != nil || snapshot.openai.OrganizationID == "" || snapshot.openai.ProjectID == "" || snapshot.openai.ProjectID == "trachuan-activation-invalid-project" {
 		return fail()
 	}
-	if err = client.openaiPreflight(ctx, key); err != nil {
+	if err = client.openaiPreflightSnapshot(ctx, key, snapshot); err != nil {
 		return fail()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.openai.com/v1/models/gpt-6-astra", nil)
@@ -121,11 +146,10 @@ func (c *Client) ActivateOpenAI(ctx context.Context, root string, pageCount int,
 	if err != nil || check.WrongDocument || check.Verdict != "clean" || len(check.Findings) != 0 || check.DroppedEqual != 0 {
 		return fail()
 	}
-	_, recipeHash, err := encodeOpenAICheckerRecipe()
-	if err != nil {
+	a = openAIActivation{1, recipeHash, "openai-frameworks-standard", int64(pageCount), hashLine(body), framing.Input, int64(added), textBase.Input, textSample.Input}
+	if _, _, err = openAIPinnedAdmission(a, int64(pageCount), 0); err != nil {
 		return fail()
 	}
-	a := openAIActivation{1, recipeHash, "openai-frameworks-standard", int64(pageCount), hashLine(body), framing.Input, int64(added), textBase.Input, textSample.Input}
 	config, err := jpeg.DecodeConfig(bytes.NewReader(activationSmallImage))
 	if err != nil {
 		return fail()
@@ -134,7 +158,7 @@ func (c *Client) ActivateOpenAI(ctx context.Context, root string, pageCount int,
 	if err != nil {
 		return fail()
 	}
-	return OpenAIActivationResult{SHA256: digest, Model: recipe.Model, Detail: recipe.ImageDetail, Width: config.Width, Height: config.Height, ImageTokenDelta: delta}, nil
+	return OpenAIActivationResult{SHA256: digest, Model: recipe.Model, Detail: recipe.ImageDetail, Width: config.Width, Height: config.Height, ImageTokenDelta: delta, FramingInputTokens: framing.Input, TextAddedBytes: int64(added), TextBaselineInputTokens: textBase.Input, TextSampleInputTokens: textSample.Input}, nil
 }
 
 func (c *Client) activationRequest(ctx context.Context, snapshot identitySnapshot, key string, pages []Page, measurement bool) (OpenAIUsage, []byte, error) {

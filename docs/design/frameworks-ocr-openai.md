@@ -204,6 +204,12 @@ no evidence file. A generating billing refusal follows the ledger's
 
 ## Activation checks
 
+Activation requests use the checker’s direct guarded transport and fixed
+endpoints. They send only synthetic content, write no ledger records and charge
+no edition cap. Measurement requests set `max_output_tokens` to 16 and read only
+usage. The framing request is the largest-shape cache-write check. Image delta
+and small-print results are printed, not recorded.
+
 Before sending licensed content, use synthetic inputs in the chosen project to
 verify model access, profile headers and wrong-project rejection. Measure the
 input token delta with and without one renderer-sized synthetic JPEG. Record the
