@@ -59,6 +59,7 @@ func ValidateOCRTerms(records map[string]OCRTerms) error {
 			"claude-commercial-2026-11-28":   "4a696e696212194253cdff0065c927384b5f04a02736b8839c9310ad79cc1608",
 			"openai-api-standard-2026-11-29": "2f2a84a3bb44763e2da16331a8495dc7d08ad38728c3d6d8ebffb8238e4a26c6",
 			"coding-agents-2026-11-30":       "5fb52584076a4c612d6232da3c9ce63613dc2f80122e9deb4abdb5b87e2e33fd",
+			"coding-agents-2026-12-01":       "e3edd7d6d4fab16c9b7279e4dcb21c5649fd8b3d2a4fbf0f720c56372cb4901c",
 		}
 		if expected, ok := fingerprints[id]; ok {
 			data, err := json.Marshal(record)

@@ -12,33 +12,44 @@ type OCRChecker struct {
 	CheckerTerms  string `yaml:"checker_terms"`
 }
 
+type OCRCorrection struct {
+	Recipe   string       `yaml:"recipe"`
+	Terms    string       `yaml:"terms"`
+	Checkers []OCRChecker `yaml:"checkers"`
+}
+
 type OCR struct {
-	SchemaVersion int          `yaml:"schema_version"`
-	Source        string       `yaml:"source"`
-	VisionRecipe  string       `yaml:"vision_recipe"`
-	CheckerRecipe string       `yaml:"checker_recipe"`
-	VisionTerms   string       `yaml:"vision_terms"`
-	CheckerTerms  string       `yaml:"checker_terms"`
-	Checkers      []OCRChecker `yaml:"checkers"`
+	SchemaVersion int            `yaml:"schema_version"`
+	Source        string         `yaml:"source"`
+	VisionRecipe  string         `yaml:"vision_recipe"`
+	CheckerRecipe string         `yaml:"checker_recipe"`
+	VisionTerms   string         `yaml:"vision_terms"`
+	CheckerTerms  string         `yaml:"checker_terms"`
+	Checkers      []OCRChecker   `yaml:"checkers"`
+	Correction    *OCRCorrection `yaml:"correction,omitempty"`
 }
 
 func (o OCR) MarshalYAML() (any, error) {
-	if o.SchemaVersion != 1 && o.SchemaVersion != 2 {
+	if o.SchemaVersion != 1 && o.SchemaVersion != 2 && o.SchemaVersion != 3 {
 		return nil, fmt.Errorf("invalid OCR schema version")
 	}
 	value := struct {
-		SchemaVersion int          `yaml:"schema_version"`
-		Source        string       `yaml:"source"`
-		VisionRecipe  string       `yaml:"vision_recipe"`
-		CheckerRecipe string       `yaml:"checker_recipe,omitempty"`
-		VisionTerms   string       `yaml:"vision_terms"`
-		CheckerTerms  string       `yaml:"checker_terms,omitempty"`
-		Checkers      []OCRChecker `yaml:"checkers,omitempty"`
+		SchemaVersion int            `yaml:"schema_version"`
+		Source        string         `yaml:"source"`
+		VisionRecipe  string         `yaml:"vision_recipe"`
+		CheckerRecipe string         `yaml:"checker_recipe,omitempty"`
+		VisionTerms   string         `yaml:"vision_terms"`
+		CheckerTerms  string         `yaml:"checker_terms,omitempty"`
+		Checkers      []OCRChecker   `yaml:"checkers,omitempty"`
+		Correction    *OCRCorrection `yaml:"correction,omitempty"`
 	}{SchemaVersion: o.SchemaVersion, Source: o.Source, VisionRecipe: o.VisionRecipe, VisionTerms: o.VisionTerms}
 	if o.SchemaVersion == 1 {
 		value.CheckerRecipe, value.CheckerTerms = o.CheckerRecipe, o.CheckerTerms
 	} else {
 		value.Checkers = o.Checkers
+		if o.SchemaVersion == 3 {
+			value.Correction = o.Correction
+		}
 	}
 	return value, nil
 }
@@ -73,6 +84,12 @@ func validateOCRNodes(root *yaml.Node) error {
 				}
 				for k := 0; k+1 < len(mapping.Content); k += 2 {
 					key, value := mapping.Content[k], mapping.Content[k+1]
+					if key.Value == "correction" {
+						if err := validateCorrectionNode(value); err != nil {
+							return err
+						}
+						continue
+					}
 					if key.Value == "checkers" {
 						if value.Kind != yaml.SequenceNode {
 							return fmt.Errorf("invalid OCR checkers")
@@ -120,11 +137,17 @@ func (f Framework) validateOCR(table parse.Table) error {
 	}
 	switch o.SchemaVersion {
 	case 1:
+		if o.Correction != nil {
+			return fmt.Errorf("invalid OCR correction")
+		}
 		if o.CheckerRecipe != "claude-opus-5-5/high/framework-ocr-check-1" || !codePattern.MatchString(o.CheckerTerms) || (len(o.Checkers) != 0 && (len(o.Checkers) != 1 || o.Checkers[0] != (OCRChecker{o.CheckerRecipe, o.CheckerTerms}))) {
 			return fmt.Errorf("invalid OCR configuration")
 		}
 		o.Checkers = []OCRChecker{{o.CheckerRecipe, o.CheckerTerms}}
-	case 2:
+	case 2, 3:
+		if o.SchemaVersion == 2 && o.Correction != nil || o.SchemaVersion == 3 && !validCorrection(o.Correction) {
+			return fmt.Errorf("invalid OCR correction")
+		}
 		if o.CheckerRecipe != "" || o.CheckerTerms != "" || len(o.Checkers) < 1 || len(o.Checkers) > 3 {
 			return fmt.Errorf("invalid OCR configuration")
 		}
@@ -158,4 +181,48 @@ func (f Framework) validateOCR(table parse.Table) error {
 		}
 	}
 	return fmt.Errorf("OCR source not registered as PDF")
+}
+
+func validCorrection(c *OCRCorrection) bool {
+	return c != nil && c.Recipe == "agent-sol/framework-ocr-correct-1" && c.Terms == "coding-agents-2026-12-01" && len(c.Checkers) == 1 && c.Checkers[0] == (OCRChecker{"agent-sol/framework-ocr-check-corrected-1", "coding-agents-2026-12-01"})
+}
+
+func validateCorrectionNode(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("invalid OCR correction")
+	}
+	fields := map[string]bool{"recipe": false, "terms": false, "checkers": false}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Tag != "!!str" {
+			return fmt.Errorf("invalid OCR correction field")
+		}
+		if seen, ok := fields[key.Value]; !ok || seen {
+			return fmt.Errorf("invalid OCR correction field")
+		}
+		fields[key.Value] = true
+		if key.Value == "checkers" {
+			if value.Kind != yaml.SequenceNode {
+				return fmt.Errorf("invalid OCR correction checkers")
+			}
+			for _, item := range value.Content {
+				if item.Kind != yaml.MappingNode || len(item.Content) != 4 {
+					return fmt.Errorf("invalid OCR checker")
+				}
+				for n := 0; n < len(item.Content); n += 2 {
+					if item.Content[n].Tag != "!!str" || item.Content[n+1].Kind != yaml.ScalarNode || item.Content[n+1].Tag != "!!str" {
+						return fmt.Errorf("invalid OCR checker field")
+					}
+				}
+			}
+		} else if value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
+			return fmt.Errorf("invalid OCR correction value")
+		}
+	}
+	for _, present := range fields {
+		if !present {
+			return fmt.Errorf("missing OCR correction field")
+		}
+	}
+	return nil
 }
