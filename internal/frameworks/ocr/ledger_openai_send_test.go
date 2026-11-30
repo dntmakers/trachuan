@@ -305,6 +305,71 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	if (evidence.Result != nil) != (want == stateSucceeded) || (evidence.Usage == nil) != (want == stateUnpriced) {
 		t.Fatalf("incorrect evidence: %+v", evidence)
 	}
+	if want == stateSucceeded {
+		files, buildErr := buildCheckFiles(l, vision, cap, key, id)
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		sequence, sequenceErr := l.beginWriteSequence()
+		if sequenceErr != nil {
+			t.Fatal(sequenceErr)
+		}
+		if publishErr := publishCheckFiles(l, sequence, visionKey, debit.CheckKey, files, reg.OCRProviderTerms, false); publishErr != nil {
+			t.Fatalf("publish OpenAI bundle: %v", publishErr)
+		}
+		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
+			t.Fatalf("verify OpenAI bundle: %v", proofErr)
+		}
+		visionPath := filepath.Join(work, "ocr", "vision", visionKey)
+		activationPath := filepath.Join(work, "ocr", "activation", activation+".json")
+		activationBytes, readErr := os.ReadFile(activationPath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if writeErr := os.WriteFile(activationPath, []byte("{}"), 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr == nil {
+			t.Fatal("proof accepted altered activation")
+		}
+		if writeErr := os.WriteFile(activationPath, activationBytes, 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		for name, change := range mutations {
+			t.Run("proof "+name, func(t *testing.T) {
+				changed := attempts[id].record
+				change(&changed)
+				if proofErr := proofOpenAIDebit(vision, visionPath, nil, key, changed); proofErr == nil {
+					t.Fatal("proof accepted mismatched debit")
+				}
+			})
+		}
+		_, claudeRecipe, recipeErr := encodeCheckerRecipe()
+		if recipeErr != nil {
+			t.Fatal(recipeErr)
+		}
+		wrongKey := key
+		wrongKey.Recipe = claudeRecipe
+		claudeTerms, marshalErr := json.Marshal(reg.OCRProviderTerms[claudeTermsID])
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		wrongKey.Terms = hashLine(claudeTerms)
+		if proofErr := proofOpenAIDebit(vision, visionPath, nil, wrongKey, attempts[id].record); proofErr == nil {
+			t.Fatal("proof accepted Claude recipe for OpenAI debit")
+		}
+		wrongFiles, buildErr := buildCheckFiles(l, vision, cap, wrongKey, id)
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		wrongDigest, digestErr := wrongKey.digest()
+		if digestErr != nil {
+			t.Fatal(digestErr)
+		}
+		if publishErr := publishCheckFiles(l, sequence, visionKey, wrongDigest, wrongFiles, reg.OCRProviderTerms, false); publishErr == nil {
+			t.Fatal("published OpenAI evidence under Claude key")
+		}
+	}
 	if want == stateUnpriced {
 		if attempts[id].cost != debit.Reserved || evidence.Reason == "" {
 			t.Fatalf("unpriced cost = %d, reason = %q", attempts[id].cost, evidence.Reason)

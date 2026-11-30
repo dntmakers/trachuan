@@ -32,16 +32,21 @@ func buildCheckFiles(l *ledger, vision bundleContents, cap registry.OCRCap, key 
 	if err != nil {
 		return nil, err
 	}
-	recipe, _, err := encodeCheckerRecipe()
-	if err != nil {
-		return nil, err
+	recipe, digest, err := encodeCheckerRecipe()
+	termsID := claudeTermsID
+	if err == nil && key.Recipe != digest {
+		recipe, digest, err = encodeOpenAICheckerRecipe()
+		termsID = openAITermsID
+	}
+	if err != nil || key.Recipe != digest {
+		return nil, errors.New("invalid checker recipe")
 	}
 	prefix, err := evidencePrefix(l, map[string]bool{id: true}, "complete")
 	if err != nil {
 		return nil, err
 	}
 	ref := func(b []byte) fileReference { return fileReference{SHA256: hashLine(b), Size: int64(len(b))} }
-	manifest := checkManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, VisionManifestSHA256: hashLine(vision.Manifest), Recipe: ref(recipe), TermsID: claudeTermsID, TermsSHA256: key.Terms, Ledger: prefix, Evidence: ref(data)}
+	manifest := checkManifest{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256, VisionManifestSHA256: hashLine(vision.Manifest), Recipe: ref(recipe), TermsID: termsID, TermsSHA256: key.Terms, Ledger: prefix, Evidence: ref(data)}
 	manifestBytes, _, err := encodeCheckManifest(manifest)
 	if err != nil {
 		return nil, err

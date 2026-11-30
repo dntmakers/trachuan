@@ -10,6 +10,10 @@ func makeOpenAIDebit(root string, pages []Page, key checkerKey, activationDigest
 	if err != nil {
 		return ledgerRecord{}, err
 	}
+	return makeOpenAIDebitFromActivation(pages, key, activationDigest, activation)
+}
+
+func makeOpenAIDebitFromActivation(pages []Page, key checkerKey, activationDigest string, activation openAIActivation) (ledgerRecord, error) {
 	_, recipe, err := encodeOpenAICheckerRecipe()
 	if err != nil || key.Recipe != recipe {
 		return ledgerRecord{}, errors.New("invalid OpenAI checker recipe")
@@ -50,6 +54,10 @@ func validateOpenAIDebit(root string, pages []Page, key checkerKey, record ledge
 	if err != nil {
 		return err
 	}
+	return matchOpenAIDebit(record, expected)
+}
+
+func matchOpenAIDebit(record, expected ledgerRecord) error {
 	if record.CheckKey != expected.CheckKey || record.InputDigest != expected.InputDigest || record.RecipeSHA256 != expected.RecipeSHA256 || record.ActivationSHA256 != expected.ActivationSHA256 || record.ImageCount != expected.ImageCount || record.VisionTextBytes != expected.VisionTextBytes || record.AdmittedInputTokens != expected.AdmittedInputTokens || record.CreateBodySHA256 != expected.CreateBodySHA256 || record.Reserved != expected.Reserved {
 		return errors.New("OpenAI debit binding mismatch")
 	}
