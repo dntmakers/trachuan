@@ -77,11 +77,14 @@ func TestParse_OCRCheckerList(t *testing.T) {
 	prefix := "    ocr:\n      schema_version: 2\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n      checkers:\n"
 	claude := "        - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n          checker_terms: claude-commercial-2026-11-28\n"
 	openai := "        - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n          checker_terms: openai-api-standard-2026-11-29\n"
+	agent := "        - checker_recipe: agent-sol/framework-ocr-check-agent-1\n          checker_terms: coding-agents-2026-11-30\n"
 	for _, tc := range []struct {
 		name, pairs string
 		ok          bool
 		want        []OCRChecker
 	}{
+		{"three providers", claude + openai + agent, true, []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}, {"gpt-6-astra/high/framework-ocr-check-2", "openai-api-standard-2026-11-29"}, {"agent-sol/framework-ocr-check-agent-1", "coding-agents-2026-11-30"}}},
+		{"agent wrong terms", strings.Replace(agent, "coding-agents-2026-11-30", "other", 1), false, nil},
 		{"ordered", claude + openai, true, []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}, {"gpt-6-astra/high/framework-ocr-check-2", "openai-api-standard-2026-11-29"}}},
 		{"reverse", openai + claude, true, []OCRChecker{{"gpt-6-astra/high/framework-ocr-check-2", "openai-api-standard-2026-11-29"}, {"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}}},
 		{"single", claude, true, []OCRChecker{{"claude-opus-5-5/high/framework-ocr-check-1", "claude-commercial-2026-11-28"}}},

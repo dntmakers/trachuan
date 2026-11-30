@@ -153,6 +153,9 @@ func sealBundle(source, output *os.File, kind, key, digest string, input bool, r
 			return check, err
 		}
 		members["recipe.json"], members["check.json"] = check.Recipe, check.Evidence
+		if check.SchemaVersion == 2 {
+			members["batches.json"] = *check.Batches
+		}
 	} else {
 		var vision visionManifest
 		vision, err = decodeVisionManifest(manifest)
@@ -193,6 +196,24 @@ func sealBundle(source, output *os.File, kind, key, digest string, input bool, r
 		}
 		if err = sealMember(dir, target, name, prefix+name, ref, limit, refs); err != nil {
 			return check, err
+		}
+	}
+	if kind == "check" && check.SchemaVersion == 2 {
+		srcReplies, e := sealDirectory(dir, "replies", false)
+		if e != nil {
+			return check, e
+		}
+		defer func() { _ = srcReplies.Close() }()
+		dstReplies, e := sealDirectory(target, "replies", true)
+		if e != nil {
+			return check, e
+		}
+		defer func() { _ = dstReplies.Close() }()
+		for i, ref := range check.Replies {
+			name := strconv.Itoa(i+1) + ".json"
+			if err = sealMember(srcReplies, dstReplies, name, prefix+"replies/"+name, ref, 262144, refs); err != nil {
+				return check, err
+			}
 		}
 	}
 	if len(images) > 0 {

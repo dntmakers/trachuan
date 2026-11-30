@@ -22,7 +22,7 @@ func TestOCRCaps_ApprovedEdition(t *testing.T) {
 		t.Fatalf("got %d cap records", len(reg.OCRCaps))
 	}
 	approved, err := reg.OCRCapFor("tcvn14423", "2025", "29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932")
-	if err != nil || approved.VisionRequests != 48 || approved.ClaudeUSD != "4.64" {
+	if err != nil || approved.VisionRequests != 48 || approved.CheckerUSD != "4.64" {
 		t.Fatalf("approved cap=%+v error=%v", approved, err)
 	}
 	if _, lookupErr := reg.OCRCapFor("tcvn14423", "2025", strings.Repeat("0", 64)); lookupErr == nil {
@@ -30,7 +30,7 @@ func TestOCRCaps_ApprovedEdition(t *testing.T) {
 	}
 	for _, tc := range []struct{ from, to string }{
 		{"vision_requests: 48", "vision_requests: 0"},
-		{"claude_usd: '4.64'", "claude_usd: '4.641'"},
+		{"checker_usd: '4.64'", "checker_usd: '4.641'"},
 		{"approved_on: '2026-11-28'\n    vision_requests", "approved_on: invalid\n    vision_requests"},
 		{"source_sha256: 29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932", "source_sha256: invalid"},
 	} {
@@ -60,7 +60,7 @@ func TestOCRCaps_CheckerAndLegacyShapes(t *testing.T) {
 		{"both with null", "checker_usd: null\n    claude_usd: '4.64'", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			input := strings.Replace(string(data), "claude_usd: '4.64'", tc.replacement, 1)
+			input := strings.Replace(string(data), "checker_usd: '4.64'", tc.replacement, 1)
 			reg, err := Parse(strings.NewReader(input))
 			if (err == nil) != tc.ok {
 				t.Fatalf("Parse error %v", err)
@@ -81,15 +81,16 @@ func TestRegistry_OCRYAMLRoundTrip(t *testing.T) {
 	}
 	original := string(data)
 	v1 := "    schema_version: 1\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n    vision_terms: google-vision-2026-11-28\n    checker_terms: claude-commercial-2026-11-28"
-	v2 := "    schema_version: 2\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    vision_terms: google-vision-2026-11-28\n    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28\n      - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n        checker_terms: openai-api-standard-2026-11-29"
-	if !strings.Contains(original, v1) {
-		t.Fatal("missing v1 fixture")
+	v2 := "    schema_version: 2\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    vision_terms: google-vision-2026-11-28\n    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28\n      - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n        checker_terms: openai-api-standard-2026-11-29\n      - checker_recipe: agent-sol/framework-ocr-check-agent-1\n        checker_terms: coding-agents-2026-11-30"
+	if !strings.Contains(original, v2) {
+		t.Fatal("missing v2 fixture")
 	}
+	legacy := strings.Replace(original, "checker_usd: '4.64'", "claude_usd: '4.64'", 1)
 	for _, tc := range []struct{ name, input string }{
-		{"v1 legacy cap", original},
-		{"v1 checker cap", strings.Replace(original, "claude_usd: '4.64'", "checker_usd: '4.64'", 1)},
-		{"v2 legacy cap", strings.Replace(original, v1, v2, 1)},
-		{"v2 checker cap", strings.Replace(strings.Replace(original, v1, v2, 1), "claude_usd: '4.64'", "checker_usd: '4.64'", 1)},
+		{"v1 legacy cap", strings.Replace(legacy, v2, v1, 1)},
+		{"v1 checker cap", strings.Replace(original, v2, v1, 1)},
+		{"v2 legacy cap", legacy},
+		{"v2 checker cap", original},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg, err := Parse(strings.NewReader(tc.input))

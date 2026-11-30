@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -18,9 +17,7 @@ import (
 
 func cancellationFixture(t *testing.T) (*ledger, string, time.Time) {
 	t.Helper()
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
@@ -37,9 +34,7 @@ func cancellationFixture(t *testing.T) (*ledger, string, time.Time) {
 }
 
 func TestLedgerCancel_InitBeforeFirstWrite(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
@@ -55,9 +50,7 @@ func TestLedgerCancel_InitBeforeFirstWrite(t *testing.T) {
 
 func initResumeFixture(t *testing.T) (string, string, time.Time) {
 	t.Helper()
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
@@ -123,9 +116,7 @@ func TestLedgerCancel_InitAfterLockBeforeWrite(t *testing.T) {
 }
 
 func TestLedgerCancel_TemporaryLockCanRetry(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
@@ -152,9 +143,7 @@ func TestLedgerCancel_TemporaryLockCanRetry(t *testing.T) {
 }
 
 func TestLedgerCancel_EmptyManagedDirectoryCanRetry(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	require.NoError(t, os.Chmod(home, 0700))
@@ -174,9 +163,7 @@ func TestLedgerCancel_EmptyManagedDirectoryCanRetry(t *testing.T) {
 }
 
 func TestLedgerCancel_PublishedLockCompletesInit(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")

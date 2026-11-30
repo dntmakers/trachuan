@@ -52,7 +52,14 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir); err != nil {
 		return err
 	}
-	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent); err != nil {
+	shape := bundleStageShape()
+	switch kind {
+	case "agent":
+		shape = agentStageShape()
+	case "agent-results":
+		shape = agentEvidenceStageShape()
+	}
+	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent, shape); err != nil {
 		return err
 	}
 	var random [16]byte
@@ -71,11 +78,13 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		return errors.New("invalid created bundle stage")
 	}
 	var stage *os.File
+	var snapshot *stageNode
+	tracked := &createdStage{entries: make(map[string]createdStageEntry)}
 	published, stageReady := false, false
 	defer func() {
 		if !published {
 			if stageReady {
-				result = errors.Join(result, removeBundleStage(dir, s.ledger.file, s.bundleDevice, parent, name, &created))
+				result = errors.Join(result, tracked.remove(dir, parent, name))
 			} else {
 				result = errors.Join(result, removeEmptyCreatedStage(dir, name, created))
 			}
@@ -99,6 +108,9 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err = unix.Fchmod(fd, 0700); err != nil {
 		return err
 	}
+	if err = tracked.record("", stage, true); err != nil {
+		return err
+	}
 	stageReady = true
 	stagePath := filepath.Join(parent, name)
 	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
@@ -107,35 +119,39 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
 		return err
 	}
-	for name, data := range files {
-		if strings.HasPrefix(name, "images/") {
-			base := strings.TrimPrefix(name, "images/")
-			page, parseErr := strconv.Atoi(strings.TrimSuffix(base, ".jpg"))
-			if kind != "vision" || page < 1 || page > maxPages || parseErr != nil || base != strconv.Itoa(page)+".jpg" {
-				return errors.New("invalid bundle member")
+	for member, data := range files {
+		if !shape.files[member] {
+			return errors.New("invalid bundle member")
+		}
+		parts := strings.Split(member, "/")
+		path := stagePath
+		target := stage
+		keyPath := ""
+		for _, component := range parts[:len(parts)-1] {
+			if keyPath != "" {
+				keyPath += "/"
 			}
-			if _, err = s.ensureChildDirectory(stagePath, "images"); err != nil {
-				return err
+			keyPath += component
+			next, e := tracked.directory(target, path, component, keyPath)
+			if target != stage {
+				_ = target.Close()
 			}
-			images, e := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
 			if e != nil {
 				return e
 			}
-			e = sameBundleDevice(s.bundleDevice, s.ledger.file, images)
-			if e == nil {
-				e = s.writeExclusiveAt(images, filepath.Base(name), data)
-			}
-			_ = images.Close()
-			if e != nil {
+			target = next
+			path = filepath.Join(path, component)
+			if e = sameBundleDevice(s.bundleDevice, s.ledger.file, target); e != nil {
+				_ = target.Close()
 				return e
 			}
-		} else {
-			if name != "manifest.json" && name != "recipe.json" && name != "pages.jsonl" && name != "check.json" {
-				return errors.New("invalid bundle member")
-			}
-			if err = s.writeExclusiveAt(stage, name, data); err != nil {
-				return err
-			}
+		}
+		e := s.writeExclusiveTracked(target, parts[len(parts)-1], data, func(f *os.File) error { return tracked.record(member, f, false) })
+		if target != stage {
+			_ = target.Close()
+		}
+		if e != nil {
+			return e
 		}
 	}
 	if len(sources) > 1 {
@@ -145,10 +161,7 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		if kind != "vision" || sources[0].count() < 1 || sources[0].count() > maxPages {
 			return errors.New("invalid bundle image source")
 		}
-		if _, err = s.ensureChildDirectory(stagePath, "images"); err != nil {
-			return err
-		}
-		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
+		images, openErr := tracked.directory(stage, stagePath, "images", "images")
 		if openErr != nil {
 			return openErr
 		}
@@ -161,14 +174,52 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 			if readErr != nil {
 				return readErr
 			}
-			err = s.writeExclusiveAt(images, strconv.Itoa(i+1)+".jpg", data)
+			imageName := strconv.Itoa(i+1) + ".jpg"
+			err = s.writeExclusiveTracked(images, imageName, data, func(f *os.File) error { return tracked.record("images/"+imageName, f, false) })
 			release()
 			if err != nil {
 				return err
 			}
 		}
 	}
-	if _, err = readBundleDirectory(stagePath, kind); err != nil {
+	if kind == "agent-results" {
+		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
+			return err
+		}
+	} else if kind != "agent" {
+		if _, err = readBundleDirectory(stagePath, kind); err != nil {
+			return err
+		}
+	}
+	snapshot, err = inspectStageNode(dir, s.ledger.file, s.bundleDevice, name, "", shape)
+	if err != nil {
+		return err
+	}
+	if snapshot.stat.Dev != created.Dev || snapshot.stat.Ino != created.Ino {
+		return errors.New("created bundle stage replaced")
+	}
+	if err = tracked.matches(snapshot, ""); err != nil {
+		return err
+	}
+	expected := make(map[string]bool)
+	for member := range files {
+		expected[member] = true
+	}
+	if kind == "agent" {
+		expected, err = agentExpectedFiles(key, files)
+		if err != nil {
+			return err
+		}
+	}
+	if len(sources) == 1 && sources[0] != nil {
+		for i := 0; i < sources[0].count(); i++ {
+			expected["images/"+strconv.Itoa(i+1)+".jpg"] = true
+		}
+	}
+	if err = snapshot.exact("", expected); err != nil {
+		return err
+	}
+	if err = snapshot.sync(dir); err != nil {
 		return err
 	}
 	if err = syncDirectory(stage); err != nil {
@@ -200,6 +251,20 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 			return err
 		}
 	}
+	if err = snapshot.verify(dir); err != nil {
+		return err
+	}
+	if kind == "agent" {
+		if err = snapshot.verifyBytes(dir, "", files); err != nil {
+			return err
+		}
+	} else if kind == "agent-results" {
+		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
+			return err
+		}
+	} else if _, err = readBundleDirectory(stagePath, kind); err != nil {
+		return err
+	}
 	if kind == "vision" {
 		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
 		if openErr != nil {
@@ -215,6 +280,24 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		return err
 	}
 	published = true
+	snapshot.name = key
+	destination, err := releaseverify.OpenPrivateDirectory(parent)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = destination.Close() }()
+	if err = verifyDirectoryIdentity(parent, dir); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(filepath.Join(parent, key), stage); err != nil {
+		return err
+	}
+	if err = snapshot.verify(destination); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(parent, destination); err != nil {
+		return err
+	}
 	if err = syncDirectory(dir); err != nil {
 		return err
 	}

@@ -513,6 +513,118 @@ func TestBundleReview_RestrictiveUmask(t *testing.T) {
 	}
 }
 
+func TestBundleReview_EmptyCreatedStagePrivacy(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := releaseverify.OpenPrivateDirectory(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = parent.Close() }()
+	for _, tc := range []struct {
+		name    string
+		mode    os.FileMode
+		acl     bool
+		removed bool
+	}{
+		{"inaccessible", 0000, false, true},
+		{"owner-read", 0400, false, true},
+		{"group-access", 0710, false, false},
+		{"acl", 0000, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := ".bundle-" + strings.Repeat("b", 32)
+			path := filepath.Join(root, name)
+			if e := os.Mkdir(path, 0700); e != nil {
+				t.Fatal(e)
+			}
+			if tc.acl {
+				if out, e := exec.Command("/bin/chmod", "+a", "everyone allow read", path).CombinedOutput(); e != nil {
+					t.Fatalf("ACL: %v %s", e, out)
+				}
+			}
+			if e := os.Chmod(path, tc.mode); e != nil {
+				t.Fatal(e)
+			}
+			var created unix.Stat_t
+			if e := unix.Fstatat(int(parent.Fd()), name, &created, unix.AT_SYMLINK_NOFOLLOW); e != nil {
+				t.Fatal(e)
+			}
+			e := removeEmptyCreatedStage(parent, name, created)
+			if (e == nil) != tc.removed {
+				t.Fatalf("cleanup: %v", e)
+			}
+			if !tc.removed {
+				if e = os.Remove(path); e != nil {
+					t.Fatal(e)
+				}
+			}
+		})
+	}
+}
+
+func TestBundleReview_TrackedNarrowDirectories(t *testing.T) {
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := releaseverify.OpenPrivateDirectory(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = parent.Close() }()
+	for _, nonempty := range []bool{false, true} {
+		name := ".bundle-" + strings.Repeat("c", 32)
+		path := filepath.Join(root, name)
+		if err = os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		entries := make(map[string]createdStageEntry)
+		if nonempty {
+			if err = os.WriteFile(filepath.Join(path, "file"), []byte("x"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var st unix.Stat_t
+			if err = unix.Lstat(filepath.Join(path, "file"), &st); err != nil {
+				t.Fatal(err)
+			}
+			entries["file"] = createdStageEntry{stat: st}
+		}
+		if err = os.Chmod(path, 0000); err != nil {
+			t.Fatal(err)
+		}
+		var st unix.Stat_t
+		if err = unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			t.Fatal(err)
+		}
+		entries[""] = createdStageEntry{stat: st, dir: true}
+		err = (&createdStage{entries: entries}).remove(parent, root, name)
+		if nonempty {
+			if err == nil || !strings.Contains(err.Error(), "inaccessible nonempty created stage directory") {
+				t.Fatalf("nonempty cleanup: %v", err)
+			}
+			if err = os.Chmod(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err != nil {
+			t.Fatalf("empty cleanup: %v", err)
+		}
+	}
+}
+
 func TestBundleReview_EmptyStageCleanupRefusesReplacement(t *testing.T) {
 	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())

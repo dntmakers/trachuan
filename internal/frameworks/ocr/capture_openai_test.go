@@ -13,6 +13,7 @@ import (
 
 func testSealOpenAIActivation(t *testing.T, l *ledger, reg *registry.Registry, cap registry.OCRCap, visionKey, checkKey, checkDigest, activation string) {
 	t.Helper()
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

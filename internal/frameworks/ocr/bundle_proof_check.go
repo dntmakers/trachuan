@@ -76,12 +76,25 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 		return nil, err
 	}
 	checkKey, err := (checkerKey{VisionManifest: m.VisionManifestSHA256, Recipe: m.Recipe.SHA256, Terms: m.TermsSHA256}).digest()
+	if m.SchemaVersion == 2 {
+		if m.Ledger.Sequence < 0 || m.Ledger.Sequence >= int64(len(verified.records)) {
+			return nil, errors.New("invalid agent prefix")
+		}
+		checkKey = verified.records[m.Ledger.Sequence].CheckKey
+	}
 	if err != nil {
 		return nil, err
 	}
 	prefix, err := proofRecordsPrefix(verified, m.Ledger, "check", checkKey)
 	if err != nil {
 		return nil, err
+	}
+	if m.SchemaVersion == 2 {
+		for _, r := range verified.records[m.Ledger.Sequence+1:] {
+			if r.Kind == "agent_check" && r.CheckKey == checkKey {
+				return nil, errors.New("duplicate agent completion")
+			}
+		}
 	}
 	if err = verifyOverrunRecords(approvals, prefix.records); err != nil {
 		return nil, err
@@ -91,6 +104,9 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 
 func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
+	if m.SchemaVersion == 2 {
+		return proofAgentCheck(vision, check, path, visionKey, checkKey, terms, prefix, sealed)
+	}
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
 		return nil, errors.New("invalid vision recipe binding")

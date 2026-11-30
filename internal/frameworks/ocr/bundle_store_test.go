@@ -11,17 +11,7 @@ import (
 
 func testBundleStore(t *testing.T) (*ledgerSequence, string, visionManifest, map[string][]byte) {
 	t.Helper()
-	requireOCRFS(t)
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
-	for _, p := range []string{managed, work} {
-		if mkdirErr := os.Mkdir(p, 0700); mkdirErr != nil {
-			t.Fatal(mkdirErr)
-		}
-	}
+	managed, work := testOCRRoots(t)
 	if initErr := initializeLedger(managed, work, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); initErr != nil {
 		t.Fatal(initErr)
 	}
@@ -222,4 +212,20 @@ func TestPageTextBound(t *testing.T) {
 	if _, err = pageSetHash([]Page{{Image: []byte("synthetic"), Text: text}}); err == nil {
 		t.Fatal("accepted oversized checker page")
 	}
+}
+
+func testOCRRoots(t *testing.T) (string, string) {
+	t.Helper()
+	requireOCRFS(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
+	for _, path := range []string{managed, work} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return managed, work
 }

@@ -60,8 +60,22 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reg.OCRProviderTerms) != 3 {
-		t.Fatalf("got %d terms records, want 3", len(reg.OCRProviderTerms))
+	if len(reg.OCRProviderTerms) != 4 {
+		t.Fatalf("got %d terms records, want 4", len(reg.OCRProviderTerms))
+	}
+	term, ok := reg.OCRProviderTerms["coding-agents-2026-11-30"]
+	if !ok || term.Provider != "coding-agents" || term.Operations == nil || len(term.Operations) != 0 || term.ReadOn != "2026-11-30" || term.ApprovedOn != "2026-11-30" || term.ReviewUntil != "2027-02-28" {
+		t.Fatalf("invalid coding agents terms: %+v", term)
+	}
+	withOperation := term
+	withOperation.Operations = []OCROperation{{Origin: "https://api.openai.com", Method: "POST", Path: "/v1/responses"}}
+	if err := ValidateOCRTerms(map[string]OCRTerms{"coding-agents-test": withOperation}); err == nil {
+		t.Fatal("accepted coding agent operation")
+	}
+	withoutOperations := term
+	withoutOperations.Operations = nil
+	if err := ValidateOCRTerms(map[string]OCRTerms{"coding-agents-test": withoutOperations}); err == nil {
+		t.Fatal("accepted nil coding agent operations")
 	}
 	for _, tc := range []struct{ old, replacement string }{
 		{"Inline verified page JPEGs, paired Vision text", "Changed page JPEGs, paired Vision text"},
@@ -70,6 +84,8 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 		{"review_until: '2027-02-28'", "review_until: invalid"},
 		{"review_until: '2027-02-28'", "review_until: '2099-02-28'"},
 		{"account_profile: google-vision-trachuan", "account_profile: unknown"},
+		{"payload: Batch JPEGs, exact Vision text, instruction, schema and edition identity.", "payload: changed"},
+		{"    operations: []", "    operations: null"},
 	} {
 		changed := strings.Replace(string(data), tc.old, tc.replacement, 1)
 		if changed == string(data) {

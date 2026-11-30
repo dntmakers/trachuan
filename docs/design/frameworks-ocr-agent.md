@@ -107,9 +107,9 @@ file references) and `result`). The canonical `check.json` must fit the existing
 16 MiB evidence bound, checked on the final bytes before publication and again
 by the proof. It then appends one `agent_check` ledger record with the common
 chain fields, `agent_run_id`, `check_key`, `model_id`, `terms_id`,
-`terms_digest`, `evidence` (the `check.json` digest) and UTC `at`, and publishes
-the check bundle and the [review queue](frameworks-ocr-waivers.md) for its
-manifest. The agent bundle manifest has `schema_version` `2`: the existing
+`terms_digest`, `evidence_sha256` (the `check.json` digest) and UTC `at`, and
+publishes the check bundle and the [review queue](frameworks-ocr-waivers.md) for
+its manifest. The agent bundle manifest has `schema_version` `2`: the existing
 ordered keys, then `batches` and `replies` (file references). The bundle holds
 `batches.json` and `replies/<batch>.json`, so capture seals the raw replies with
 the bundle.

@@ -66,6 +66,23 @@ func testCaptureClaudeAfterOpenAI(t *testing.T, l *ledger, reg *registry.Registr
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "input.pdf", VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}, {CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
 	reg.Frameworks[0].Files = []registry.File{{Path: "input.pdf", SHA256: cap.SourceSHA256}}
 	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{pages[0].Image, pages[1].Image}}
+	checkPath := filepath.Join(l.work, "ocr", "check")
+	if err = os.Rename(checkPath, checkPath+"-held"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(checkPath, []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	visionRow, visionErr := captureVisionSelection(context.Background(), l, captureEdition{row: captureRow{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256}, edition: reg.Frameworks[0]}, reg.OCRProviderTerms, func(context.Context, []byte) (int, error) { return 2, nil }, func(context.Context, []byte) ([]string, error) { return []string{"", ""}, nil }, renderer)
+	if err = os.Remove(checkPath); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(checkPath+"-held", checkPath); err != nil {
+		t.Fatal(err)
+	}
+	if visionErr != nil || visionRow.Vision.Status != "verified" {
+		t.Fatalf("vision selection: %+v %v", visionRow.Vision, visionErr)
+	}
 	row, err := captureEditionSelection(context.Background(), l, captureEdition{row: captureRow{SchemaVersion: 1, Code: cap.Code, Version: cap.Version, PDFSHA256: cap.SourceSHA256}, edition: reg.Frameworks[0]}, reg.OCRProviderTerms, func(context.Context, []byte) (int, error) { return 2, nil }, func(context.Context, []byte) ([]string, error) { return []string{"", ""}, nil }, renderer)
 	if err != nil {
 		t.Fatal(err)

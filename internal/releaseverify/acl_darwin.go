@@ -19,6 +19,10 @@ func aclKinds(fd int) ([]uint32, error) {
 	if errno != 0 {
 		return nil, fmt.Errorf("inspect ACL: %w", errno)
 	}
+	return parseACL(buffer)
+}
+
+func parseACL(buffer []byte) ([]uint32, error) {
 	length := int(binary.LittleEndian.Uint32(buffer[:4]))
 	offset := int(int32(binary.LittleEndian.Uint32(buffer[4:8]))) + 4
 	size := int(binary.LittleEndian.Uint32(buffer[8:12]))
@@ -49,6 +53,28 @@ func aclKinds(fd int) ([]uint32, error) {
 	}
 	return kinds, nil
 }
+func noACLAt(dir int, name string) error {
+	path, err := unix.BytePtrFromString(name)
+	if err != nil {
+		return err
+	}
+	attr := unix.Attrlist{Bitmapcount: 5, Commonattr: unix.ATTR_CMN_EXTENDED_SECURITY}
+	buffer := make([]byte, 8192)
+	//nolint:staticcheck // x/sys has no getattrlistat wrapper.
+	_, _, errno := unix.Syscall6(unix.SYS_GETATTRLISTAT, uintptr(dir), uintptr(unsafe.Pointer(path)), uintptr(unsafe.Pointer(&attr)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), unix.FSOPT_NOFOLLOW)
+	if errno != 0 {
+		return fmt.Errorf("inspect ACL: %w", errno)
+	}
+	kinds, err := parseACL(buffer)
+	if err != nil {
+		return err
+	}
+	if len(kinds) != 0 {
+		return errors.New("ACL entry present")
+	}
+	return nil
+}
+
 func noACL(fd int) error {
 	kinds, err := aclKinds(fd)
 	if err != nil {

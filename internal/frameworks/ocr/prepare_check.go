@@ -21,7 +21,7 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return err
 	}
-	if len(selections) < 1 || len(selections) > 2 {
+	if len(selections) < 1 || len(selections) > 3 {
 		return errors.New("invalid checker selection")
 	}
 	candidates, err := checkerCandidates(selections, hashLine(vision.Manifest), reg.OCRProviderTerms)
@@ -119,12 +119,15 @@ func prepareCheckerKeys(reg *registry.Registry, cap registry.OCRCap, vision stri
 	if err != nil {
 		return nil, err
 	}
-	if len(selection) < 1 || len(selection) > 2 {
+	if len(selection) < 1 || len(selection) > 3 {
 		return nil, errors.New("invalid checker selection")
 	}
 	keys := make([]checkerKey, 0, len(selection))
 	seen := make(map[string]bool)
 	for _, selected := range selection {
+		if selected.CheckerRecipe == agentRecipeID {
+			continue
+		}
 		if seen[selected.CheckerTerms] {
 			return nil, errors.New("duplicate checker provider")
 		}
@@ -156,6 +159,9 @@ func prepareCheckerKeys(reg *registry.Registry, cap registry.OCRCap, vision stri
 			return nil, err
 		}
 		keys = append(keys, checkerKey{VisionManifest: vision, Recipe: recipe, Terms: hashLine(termBytes)})
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("agent checker evidence missing; run agent-export and agent-import")
 	}
 	return keys, nil
 }
