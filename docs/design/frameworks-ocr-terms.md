@@ -59,3 +59,25 @@ sends through 2027-02-28 UTC.
   [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
   [input counting](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count),
   [model lookup](https://developers.openai.com/api/reference/resources/models/methods/retrieve).
+- **OpenAI ChatGPT/Codex** (`openai-chatgpt-2026-11-30`, provider
+  `openai-chatgpt`, profile `codex-chatgpt-owner`). Allow local `codex exec`
+  under the owner's ChatGPT sign-in, for the registered scan's batch JPEGs,
+  exact Vision text, instruction, schema and replies. The record has
+  `operations: []` because the OCR command makes no direct HTTP requests. The
+  Codex client sends content to OpenAI. The operator verifies the approved
+  account, that **Improve the model for everyone** is off and that execution
+  stays local, with no Codex Cloud tasks. The operator submits no feedback on
+  any run. ChatGPT's training opt-out applies to new Codex conversations.
+  Submitting feedback can make the associated conversation eligible for training
+  even after opting out. The Codex and model-improvement help pages specify no
+  Codex-specific input or output retention period. OpenAI's general privacy
+  policy allows retention to provide services and meet legal, safety and other
+  stated needs, and permits content monitoring for abuse prevention. Local
+  execution and ephemeral session files carry no provider-side deletion
+  deadline. Terms read and approved on 2026-11-30, when the owner verified the
+  training setting was off. The review window ends after 2027-02-28 UTC.
+  Re-verify the settings and record the run confirmation before dispatch under
+  [Run Codex](frameworks-ocr-agent.md#run-codex).
+  [Codex with ChatGPT](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan),
+  [model improvement](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance)
+  and [privacy policy](https://openai.com/policies/privacy-policy/).

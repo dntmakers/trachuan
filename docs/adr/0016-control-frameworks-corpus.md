@@ -154,3 +154,9 @@ and its per-document gate was stored but not enforced when serving
 - 2026-11-29: an edition's total page count, like its byte size, is public
   metadata, since publishers list it; the access note owns the publication
   rules.
+- 2026-11-30: the owner approved local Codex on his ChatGPT account for OCR
+  checks of registered scans under the
+  [agent terms record](../design/frameworks-ocr-terms.md). Scan content goes
+  only to OpenAI on this route. The
+  [access note](../design/frameworks-access.md#licensed-material-and-where-it-may-be)
+  governs local output.

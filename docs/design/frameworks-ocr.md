@@ -42,7 +42,8 @@ configured service account credentials. The
 `claude-commercial-standard` or
 [`openai-frameworks-standard`](frameworks-ocr-openai.md#identity-preflight).
 Check the terms and credential for the provider about to send. Verified bundle
-reuse needs no live credential.
+reuse needs no live credential. The [agent checker](frameworks-ocr-agent.md)
+uses an operator-confirmed ChatGPT account and a local Codex run.
 
 The [provider terms](frameworks-ocr-terms.md) record the scope, settings and
 approval dates. On 2026-11-29 the owner approved Claude and OpenAI as checker
@@ -72,19 +73,19 @@ batches.
    [Vision OCR](https://docs.cloud.google.com/vision/docs/ocr).
 2. Reuse the first verified check in
    [registry order](frameworks-ocr-freeze.md#capture-and-replay). If no check
-   verifies, try a checker in that order and switch only under the
-   [billing refusal rule](frameworks-ocr-ledger.md#billing-refusals). Both
-   recipes check every page image against its own OCR text in one direct request
-   and use the same fixed instruction, closed findings schema and validator.
-   Require coverage for every physical page exactly once, including unreadable
-   pages. Check document identifiers, control citations, headings that open or
-   close a required region, dates, amounts and missing or extra text. Use
-   `article_label` for framework structural labels. Require each OCR quote to
-   occur on the named page after whitespace collapse. Reject a wrong document or
-   missing text on more than a tenth of its pages. Reject refusal, truncation,
-   unknown or duplicate fields, invalid findings and incomplete coverage. Treat
-   the scan and OCR as data. Keep validated findings and preserve the exact
-   Vision text.
+   verifies, try registered API checkers in order and switch only under the
+   [billing refusal rule](frameworks-ocr-ledger.md#billing-refusals). The
+   [agent commands](frameworks-ocr-agent.md#recipe) run separately on verified
+   Vision evidence. Every checker uses the same fixed instruction, closed
+   findings schema and validator. Require coverage for every physical page
+   exactly once, including readability. Check document identifiers, control
+   citations, headings that open or close a required region, dates, amounts and
+   missing or extra text. Use `article_label` for framework structural labels.
+   Require each OCR quote to occur on the named page after whitespace collapse.
+   Reject a wrong document or missing text on more than a tenth of its pages.
+   Reject refusal, truncation, unknown or duplicate fields, invalid findings and
+   incomplete coverage. Treat the scan and OCR as data. Keep validated findings
+   and preserve the exact Vision text.
 3. Publish the
    [immutable bundles](frameworks-ocr-freeze.md#bundle-files-and-ledger-proof)
    independently. Retain Vision evidence across checker failures.
