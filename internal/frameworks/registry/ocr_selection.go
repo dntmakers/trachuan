@@ -125,7 +125,7 @@ func (f Framework) validateOCR(table parse.Table) error {
 		}
 		o.Checkers = []OCRChecker{{o.CheckerRecipe, o.CheckerTerms}}
 	case 2:
-		if o.CheckerRecipe != "" || o.CheckerTerms != "" || len(o.Checkers) < 1 || len(o.Checkers) > 2 {
+		if o.CheckerRecipe != "" || o.CheckerTerms != "" || len(o.Checkers) < 1 || len(o.Checkers) > 3 {
 			return fmt.Errorf("invalid OCR configuration")
 		}
 		seen := map[string]bool{}
@@ -136,6 +136,8 @@ func (f Framework) validateOCR(table parse.Table) error {
 				provider = "claude"
 			case checker.CheckerRecipe == "gpt-6-astra/high/framework-ocr-check-2" && checker.CheckerTerms == "openai-api-standard-2026-11-29":
 				provider = "openai"
+			case checker.CheckerRecipe == "agent-sol/framework-ocr-check-agent-1" && checker.CheckerTerms == "coding-agents-2026-11-30":
+				provider = "coding-agents"
 			default:
 				return fmt.Errorf("invalid OCR checker")
 			}
