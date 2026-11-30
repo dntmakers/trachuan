@@ -22,7 +22,7 @@ type bundleContents struct {
 }
 
 func bundleLocation(work, kind, key string) (string, error) {
-	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && (kind != "agent" || !validHex(key, 32)) {
+	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && ((kind != "agent" && kind != "agent-results") || !validHex(key, 32)) {
 		return "", errors.New("invalid bundle location")
 	}
 	return filepath.Join(work, "ocr", kind, key), nil
@@ -80,6 +80,12 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 		expected["check.json"] = true
 		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
 			return result, err
+		}
+		if result.Check.SchemaVersion == 2 {
+			expected["batches.json"], expected["replies"] = true, true
+			if err = verifyAgentBundleMembers(sealed, dir, path, result.Check); err != nil {
+				return result, err
+			}
 		}
 	default:
 		return result, errors.New("invalid bundle kind")

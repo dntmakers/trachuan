@@ -53,8 +53,11 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 		return err
 	}
 	shape := bundleStageShape()
-	if kind == "agent" {
+	switch kind {
+	case "agent":
 		shape = agentStageShape()
+	case "agent-results":
+		shape = agentEvidenceStageShape()
 	}
 	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent, shape); err != nil {
 		return err
@@ -179,7 +182,11 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 			}
 		}
 	}
-	if kind != "agent" {
+	if kind == "agent-results" {
+		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
+			return err
+		}
+	} else if kind != "agent" {
 		if _, err = readBundleDirectory(stagePath, kind); err != nil {
 			return err
 		}
@@ -249,6 +256,10 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	}
 	if kind == "agent" {
 		if err = snapshot.verifyBytes(dir, "", files); err != nil {
+			return err
+		}
+	} else if kind == "agent-results" {
+		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
 			return err
 		}
 	} else if _, err = readBundleDirectory(stagePath, kind); err != nil {

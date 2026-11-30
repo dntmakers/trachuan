@@ -34,6 +34,10 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) i
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
+	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source), out, errout, ocr.ExportAgentBatches)
+}
+
+func agentOptions(source string) ocr.AgentExportOptions {
 	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: &ocrcheck.PopplerRenderer{}}
 	options.ReadPDF = func(file registry.File) ([]byte, error) {
 		name, e := build.CheckedSourceFile(source, file.Path)
@@ -53,7 +57,7 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) i
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeAgentExport(ctx, work, reg, args[0], args[1], options, out, errout, ocr.ExportAgentBatches)
+	return options
 }
 
 func executeAgentExport(ctx context.Context, work string, reg *registry.Registry, code, version string, options ocr.AgentExportOptions, out, errout io.Writer, export func(context.Context, string, *registry.Registry, string, string, ocr.AgentExportOptions) (string, int, error)) int {

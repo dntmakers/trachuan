@@ -6,6 +6,14 @@ import (
 	"fmt"
 )
 
+type AgentBatchError struct {
+	Batch int
+	Err   error
+}
+
+func (e *AgentBatchError) Error() string { return fmt.Sprintf("batch %d: %v", e.Batch, e.Err) }
+func (e *AgentBatchError) Unwrap() error { return e.Err }
+
 func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (validatedCheck, error) {
 	if len(batches) == 0 || len(batches) != len(replies) || len(pages) == 0 {
 		return validatedCheck{}, errors.New("invalid agent batches")
@@ -27,7 +35,7 @@ func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (va
 		}
 		valid, err := validateCheckPayload(replies[i], local)
 		if err != nil {
-			return validatedCheck{}, fmt.Errorf("batch %d: %w", batch.Batch, err)
+			return validatedCheck{}, &AgentBatchError{Batch: batch.Batch, Err: err}
 		}
 		merged.WrongDocument = merged.WrongDocument || valid.WrongDocument
 		for _, coverage := range valid.Coverage {
@@ -38,7 +46,7 @@ func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (va
 			Findings []checkFinding `json:"findings"`
 		}
 		if err := json.Unmarshal(replies[i], &original); err != nil {
-			return validatedCheck{}, fmt.Errorf("batch %d: %w", batch.Batch, err)
+			return validatedCheck{}, &AgentBatchError{Batch: batch.Batch, Err: err}
 		}
 		for _, finding := range original.Findings {
 			finding.Page = batch.Pages[finding.Page-1].PhysicalPage

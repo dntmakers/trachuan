@@ -37,6 +37,24 @@ func bundleStageShape() stageShape {
 		shape.files[name] = true
 		shape.limits[name] = maxPageBytes
 	}
+	shape.dirs["replies"] = true
+	shape.files["batches.json"] = true
+	shape.limits["batches.json"] = 1024 * 1024
+	for i := 1; i <= 63; i++ {
+		name := "replies/" + strconv.Itoa(i) + ".json"
+		shape.files[name] = true
+		shape.limits[name] = 262144
+	}
+	return shape
+}
+
+func agentEvidenceStageShape() stageShape {
+	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"check.json": true, "batches.json": true}, limits: map[string]int64{"check.json": 16 * 1024 * 1024, "batches.json": 1024 * 1024}}
+	for i := 1; i <= 63; i++ {
+		name := "replies/" + strconv.Itoa(i) + ".json"
+		shape.files[name] = true
+		shape.limits[name] = 262144
+	}
 	return shape
 }
 
