@@ -80,11 +80,12 @@ receipt is replaced.
 ## Import and proof
 
 `corpus frameworks ocr agent-import <code> <version> --run-id <id>` takes the
-lock. If the ledger already holds an `agent_check` for this run, it takes the
-recovery path below. Otherwise it rechecks the edition, Vision bundle and export
-(recomputed `batches.json`, every member's size and hash) and requires exactly
-one receipt per batch whose `sha256` and `size` match that batch's `reply.json`,
-every `dispatched_at` inside the terms window, and one model ID shared by all
+lock. If the ledger already holds an `agent_check` for this run, or
+`ocr/agent-results/<run ID>/` already exists, it takes the recovery path below.
+Otherwise it rechecks the edition, Vision bundle and export (recomputed
+`batches.json`, every member's size and hash) and requires exactly one receipt
+per batch whose `sha256` and `size` match that batch's `reply.json`, every
+`dispatched_at` inside the terms window, and one model ID shared by all
 receipts; that ID is the check's model ID. Every reply is nonempty and at most
 `max_reply_bytes`. A completed check for the same key from another run refuses
 the import before any evidence is written. It validates each reply with
@@ -113,23 +114,26 @@ ordered keys, then `batches` and `replies` (file references). The bundle holds
 `batches.json` and `replies/<batch>.json`, so capture seals the raw replies with
 the bundle.
 
-The recovery path needs no export or open terms window: under the lock it finds
-the run's `agent_check` by `agent_run_id`, key and evidence digest, verifies the
-published evidence against it, keeps the bundle's ledger prefix ending at that
-record and its recorded `at`, and publishes or verifies the bundle and review
-queue. A second completion for the same key is refused. The export directory is
-removed after the bundle and queue are published. The record carries no debit,
-send or reservation; [ledger capacity](frameworks-ocr-ledger.md) checks its
-append like any other record.
+The recovery path needs no export or open terms window. Under the lock, when
+published evidence exists without a record, it verifies that evidence for this
+run (run ID, key, receipts, replies and the recomputed result) and appends the
+one `agent_check` record for it. When the record exists, it finds it by
+`agent_run_id`, key and evidence digest and verifies the published evidence
+against it. Either way it keeps the bundle's ledger prefix ending at that record
+and its recorded `at`, and publishes or verifies the bundle and review queue. A
+second completion for the same key is refused. The export directory is removed
+after the bundle and queue are published. Tests interrupt between evidence
+publication and the record append, and between the append and the bundle.
 
 The proof checks the recipe and terms from the registry, the `agent_check`
-record and its chain position, the terms window at `at`, every bundle and
-evidence member hash, and recomputes `batches.json` and the merged result from
-the Vision bytes and the raw replies with the same validator, comparing the
-`check.json` bytes. Capture seals the bundle and its ledger prefix under the
-[normal rules](frameworks-ocr-freeze.md#capture-and-replay); replay needs no
-agent, network or account. The selector shared by prepare, capture and the local
-gate keeps
+record and its chain position, every sealed receipt's `dispatched_at` inside the
+terms window (the same rule as import; `at` is only the completion time), every
+bundle and evidence member hash, and recomputes `batches.json` and the merged
+result from the Vision bytes and the raw replies with the same validator,
+comparing the `check.json` bytes. Capture seals the bundle and its ledger prefix
+under the [normal rules](frameworks-ocr-freeze.md#capture-and-replay); replay
+needs no agent, network or account. The selector shared by prepare, capture and
+the local gate keeps
 [registry order](frameworks-ocr-freeze.md#registry-and-scan-eligibility) across
 pairs; within the agent pair it takes the `agent_check` records for that pair
 and Vision manifest in ledger sequence order and selects the first whose
