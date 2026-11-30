@@ -18,3 +18,26 @@ func TestAgentEvidence_EncodesBoundResult(t *testing.T) {
 		t.Fatal("accepted oversized evidence")
 	}
 }
+
+func TestDecodeAgentEvidence_RejectsNullResultArrays(t *testing.T) {
+	h := strings.Repeat("a", 64)
+	run := strings.Repeat("a", 32)
+	receipt := agentReceipt{Batch: 1, ModelID: "model", SHA256: h, Size: 1, DispatchedAt: "2026-12-01T00:00:00Z"}
+	for _, field := range []string{"coverage", "findings"} {
+		t.Run(field, func(t *testing.T) {
+			evidence := agentEvidence{SchemaVersion: 1, RunID: run, CheckKey: h, InputSHA256: h, ModelID: "model", BatchesSHA256: h, Receipts: []agentReceipt{receipt}, Replies: []fileReference{{SHA256: h, Size: 1}}, Result: validatedCheck{Coverage: []checkCoverage{}, Findings: []checkFinding{}, Verdict: "clean"}}
+			if field == "coverage" {
+				evidence.Result.Coverage = nil
+			} else {
+				evidence.Result.Findings = nil
+			}
+			raw, err := encodeAgentEvidence(evidence)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := decodeAgentEvidence(raw, run); err == nil {
+				t.Fatalf("accepted null %s", field)
+			}
+		})
+	}
+}

@@ -87,7 +87,7 @@ ocr_caps:
     source_sha256: 29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932
     approved_on: '2026-11-28'
     vision_requests: 48
-    claude_usd: '4.64'
+    checker_usd: '4.64'
 frameworks:
 - code: iso27001
   version: '2013'
@@ -768,9 +768,14 @@ frameworks:
     format: pdf
   parser: ''
   ocr:
-    schema_version: 1
+    schema_version: 2
     source: tcvn/tcvn-14423-2025.pdf
     vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1
-    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1
     vision_terms: google-vision-2026-11-28
-    checker_terms: claude-commercial-2026-11-28
+    checkers:
+      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1
+        checker_terms: claude-commercial-2026-11-28
+      - checker_recipe: gpt-6-astra/high/framework-ocr-check-2
+        checker_terms: openai-api-standard-2026-11-29
+      - checker_recipe: agent-sol/framework-ocr-check-agent-1
+        checker_terms: coding-agents-2026-11-30

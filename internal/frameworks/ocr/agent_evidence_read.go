@@ -46,7 +46,7 @@ func decodeAgentEvidence(raw []byte, run string) (agentEvidence, error) {
 		return result, errors.New("invalid agent evidence")
 	}
 	canonical, err := encodeAgentEvidence(result)
-	if err != nil || !bytes.Equal(raw, canonical) || result.SchemaVersion != 1 || result.RunID != run || !validHex(run, 32) || !validHex(result.CheckKey, 64) || !validHex(result.InputSHA256, 64) || !validHex(result.BatchesSHA256, 64) || result.ModelID == "" || len(result.ModelID) > 256 || !validCheckString(result.ModelID) || len(result.Receipts) == 0 || len(result.Receipts) != len(result.Replies) || len(result.Replies) > 63 {
+	if err != nil || !bytes.Equal(raw, canonical) || result.Result.Coverage == nil || result.Result.Findings == nil || result.SchemaVersion != 1 || result.RunID != run || !validHex(run, 32) || !validHex(result.CheckKey, 64) || !validHex(result.InputSHA256, 64) || !validHex(result.BatchesSHA256, 64) || result.ModelID == "" || len(result.ModelID) > 256 || !validCheckString(result.ModelID) || len(result.Receipts) == 0 || len(result.Receipts) != len(result.Replies) || len(result.Replies) > 63 {
 		return result, errors.New("invalid agent evidence")
 	}
 	for i, receipt := range result.Receipts {
