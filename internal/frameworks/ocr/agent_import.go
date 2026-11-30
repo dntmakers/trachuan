@@ -33,7 +33,8 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if reg == nil || l == nil || !validHex(run, 32) {
 		return output, errors.New("invalid agent import")
 	}
-	if err := rejectAgentRecovery(l, run); err != nil {
+	recovery, err := agentRecoveryPresent(l, run)
+	if err != nil {
 		return output, err
 	}
 	var edition *registry.Framework
@@ -100,6 +101,9 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	}
 	if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 {
 		return output, errors.New("vision bundle changed")
+	}
+	if recovery {
+		return recoverAgentVerified(l, run, row.visionKey, vision, terms, start, end, time.Now)
 	}
 	return importAgentVerified(l, run, row.visionKey, vision, terms, start, end, time.Now)
 }

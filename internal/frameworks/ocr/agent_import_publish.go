@@ -2,7 +2,6 @@ package ocr
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -28,7 +27,7 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err := rejectAgentRecovery(l, run); err != nil {
 		return output, err
 	}
-	recipeBytes, recipe, err := encodeAgentCheckerRecipe()
+	_, recipe, err := encodeAgentCheckerRecipe()
 	if err != nil {
 		return output, err
 	}
@@ -54,27 +53,11 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 			return output, errors.New("agent check already completed")
 		}
 	}
-	var parsed agentBatches
-	if json.Unmarshal(batchesBytes, &parsed) != nil {
-		return output, errors.New("invalid agent batches")
-	}
-	pages := make([]Page, len(vision.Pages))
-	for i, p := range vision.Pages {
-		pages[i] = Page{Text: p.Text}
-	}
-	result, err := mergeAgentReplies(parsed.Batches, replies, pages)
+	evidence, evidenceBytes, err := recomputeAgentEvidence(run, vision, terms, batchesBytes, replies, receipts, start, end)
 	if err != nil {
 		return output, err
 	}
-	refs := make([]fileReference, len(replies))
-	for i, reply := range replies {
-		refs[i] = fileReference{SHA256: hashLine(reply), Size: int64(len(reply))}
-	}
-	evidence := agentEvidence{SchemaVersion: 1, RunID: run, CheckKey: key, InputSHA256: vision.InputSHA256, ModelID: model, BatchesSHA256: hashLine(batchesBytes), Receipts: receipts, Replies: refs, Result: result}
-	evidenceBytes, err := encodeAgentEvidence(evidence)
-	if err != nil {
-		return output, err
-	}
+	result := evidence.Result
 	record := ledgerRecord{Kind: "agent_check", AgentRunID: run, CheckKey: key, ModelID: model, TermsID: agentTermsID, TermsDigest: terms, Evidence: hashLine(evidenceBytes), At: now().UTC().Format(time.RFC3339Nano)}
 	if err = l.checkAppendBatch([]ledgerRecord{record}); err != nil {
 		return output, err
@@ -97,38 +80,38 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err = seq.appendAgentCheck(run, key, model, agentTermsID, terms, record.Evidence, record.At); err != nil {
 		return output, err
 	}
-	prefix := ledgerPrefix{LedgerID: l.id, Sequence: int64(len(l.records) - 1), SHA256: l.head}
-	batchRef := fileReference{SHA256: hashLine(batchesBytes), Size: int64(len(batchesBytes))}
-	manifest := checkManifest{SchemaVersion: 2, Code: vision.Vision.Code, Version: vision.Vision.Version, PDFSHA256: vision.Vision.PDFSHA256, VisionManifestSHA256: hashLine(vision.Manifest), Recipe: fileReference{SHA256: hashLine(recipeBytes), Size: int64(len(recipeBytes))}, TermsID: agentTermsID, TermsSHA256: terms, Ledger: prefix, Evidence: fileReference{SHA256: hashLine(evidenceBytes), Size: int64(len(evidenceBytes))}, Batches: &batchRef, Replies: refs}
-	manifestBytes, digest, err := encodeCheckManifest(manifest)
-	if err != nil {
-		return output, err
-	}
-	members["manifest.json"], members["recipe.json"] = manifestBytes, recipeBytes
-	if err = seq.publishBundle("check", key, members); err != nil {
-		return output, err
-	}
-	if err = publishReviewQueue(l, newBoundCheck(manifest, digest, &result)); err != nil {
+	if err = finishAgentBundle(l, seq, vision, evidence, evidenceBytes, batchesBytes, replies, l.records[len(l.records)-1]); err != nil {
 		return output, err
 	}
 	if err = removeAgentExport(seq, run, batchesBytes, vision, replies, receiptsRaw); err != nil {
 		return output, err
 	}
-	return AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}, nil
+	return AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}, nil
 }
 
-func rejectAgentRecovery(l *ledger, run string) error {
+func agentRecoveryPresent(l *ledger, run string) (bool, error) {
 	for _, record := range l.records {
 		if record.Kind == "agent_check" && record.AgentRunID == run {
-			return errors.New("agent run requires recovery")
+			return true, nil
 		}
 	}
 	_, err := os.Lstat(filepath.Join(l.work, "ocr", "agent-results", run))
 	if err == nil {
-		return errors.New("agent evidence requires recovery")
+		return true, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return false, nil
+}
+
+func rejectAgentRecovery(l *ledger, run string) error {
+	present, err := agentRecoveryPresent(l, run)
+	if err != nil {
 		return err
+	}
+	if present {
+		return errors.New("agent run requires recovery")
 	}
 	return nil
 }
