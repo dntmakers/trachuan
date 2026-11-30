@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -15,9 +14,7 @@ import (
 
 func reviewFixture(t *testing.T) (*ledger, *boundCheck, string, string) {
 	t.Helper()
-	if runtime.GOOS != "darwin" {
-		t.Skip("ACL validation requires Darwin")
-	}
+	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

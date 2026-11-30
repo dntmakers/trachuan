@@ -10,6 +10,7 @@ import (
 )
 
 func TestCreatedStage_RecordsDirectoryWhenOpenFails(t *testing.T) {
+	requireOCRFS(t)
 	if os.Getenv("OCR_DIRECTORY_LIMIT_TEST") != "1" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCreatedStage_RecordsDirectoryWhenOpenFails$")
 		cmd.Env = append(os.Environ(), "OCR_DIRECTORY_LIMIT_TEST=1")

@@ -2,8 +2,6 @@ package ocr
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -58,17 +56,7 @@ func TestAgentCheckRecord_RoundTripAndReplay(t *testing.T) {
 }
 
 func TestAgentCheckRecord_LedgerReopenWithVision(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	managed, work := filepath.Join(root, "managed"), filepath.Join(root, "work")
-	if mkdirErr := os.Mkdir(managed, 0700); mkdirErr != nil {
-		t.Fatal(mkdirErr)
-	}
-	if mkdirErr := os.Mkdir(work, 0700); mkdirErr != nil {
-		t.Fatal(mkdirErr)
-	}
+	managed, work := testOCRRoots(t)
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	if initErr := initializeLedger(managed, work, now); initErr != nil {
 		t.Fatal(initErr)
