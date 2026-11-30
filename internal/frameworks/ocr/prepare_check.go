@@ -17,25 +17,47 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 	if err != nil {
 		return err
 	}
-	term, ok := reg.OCRProviderTerms[claudeTermsID]
-	if !ok {
-		return errors.New("missing checker terms")
-	}
-	termBytes, err := json.Marshal(term)
+	checkers, err := prepareCheckerKeys(reg, cap, hashLine(vision.Manifest))
 	if err != nil {
 		return err
 	}
-	_, recipeHash, err := encodeCheckerRecipe()
-	if err != nil {
-		return err
+	for _, candidate := range checkers {
+		digest, digestErr := candidate.digest()
+		if digestErr != nil {
+			return digestErr
+		}
+		if bound, proofErr := proofCheck(l, visionKey, digest, reg.OCRProviderTerms); proofErr == nil {
+			return publishReviewQueue(l, bound)
+		}
 	}
-	key := checkerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipeHash, Terms: hashLine(termBytes)}
+	if reconcileErr := l.reconcilePublishedEvidence(clock()); reconcileErr != nil {
+		return reconcileErr
+	}
+	for _, key := range checkers {
+		_, successErr := successfulCheckAttempt(l, cap, key)
+		if successErr == nil {
+			return prepareCheckKey(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+		}
+		if !errors.Is(successErr, errCheckerSuccessMissing) {
+			return successErr
+		}
+	}
+	for _, key := range checkers {
+		err = prepareCheckKey(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, errClaudeBillingRefusal) && !errors.Is(err, errOpenAIBillingRefusal) {
+			return err
+		}
+	}
+	return errors.New("all checker providers refused billing")
+}
+
+func prepareCheckKey(ctx context.Context, l *ledger, visionKey string, vision bundleContents, reg *registry.Registry, cap registry.OCRCap, key checkerKey, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
 	keyDigest, err := key.digest()
 	if err != nil {
 		return err
-	}
-	if bound, proofErr := proofCheck(l, visionKey, keyDigest, reg.OCRProviderTerms); proofErr == nil {
-		return publishReviewQueue(l, bound)
 	}
 	path := filepath.Join(l.work, "ocr", "check", keyDigest)
 	_, statErr := os.Lstat(path)
@@ -81,4 +103,58 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 		return err
 	}
 	return publishReviewQueue(l, bound)
+}
+
+func prepareCheckerKeys(reg *registry.Registry, cap registry.OCRCap, vision string) ([]checkerKey, error) {
+	selection := []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}
+	for _, edition := range reg.Frameworks {
+		if edition.Code != cap.Code || edition.Version != cap.Version || edition.OCR == nil {
+			continue
+		}
+		if edition.OCR.SchemaVersion == 2 {
+			selection = edition.OCR.Checkers
+		} else if edition.OCR.CheckerTerms != "" {
+			selection = []registry.OCRChecker{{CheckerRecipe: edition.OCR.CheckerRecipe, CheckerTerms: edition.OCR.CheckerTerms}}
+		}
+		break
+	}
+	if len(selection) < 1 || len(selection) > 2 {
+		return nil, errors.New("invalid checker selection")
+	}
+	keys := make([]checkerKey, 0, len(selection))
+	seen := make(map[string]bool)
+	for _, selected := range selection {
+		if seen[selected.CheckerTerms] {
+			return nil, errors.New("duplicate checker provider")
+		}
+		seen[selected.CheckerTerms] = true
+		term, ok := reg.OCRProviderTerms[selected.CheckerTerms]
+		if !ok {
+			return nil, errors.New("missing checker terms")
+		}
+		termBytes, err := json.Marshal(term)
+		if err != nil {
+			return nil, err
+		}
+		var recipe string
+		switch selected.CheckerRecipe {
+		case "claude-opus-5-5/high/framework-ocr-check-1":
+			if selected.CheckerTerms != claudeTermsID {
+				return nil, errors.New("invalid checker terms")
+			}
+			_, recipe, err = encodeCheckerRecipe()
+		case "gpt-6-astra/high/framework-ocr-check-2":
+			if selected.CheckerTerms != openAITermsID {
+				return nil, errors.New("invalid checker terms")
+			}
+			_, recipe, err = encodeOpenAICheckerRecipe()
+		default:
+			return nil, errors.New("invalid checker recipe")
+		}
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, checkerKey{VisionManifest: vision, Recipe: recipe, Terms: hashLine(termBytes)})
+	}
+	return keys, nil
 }

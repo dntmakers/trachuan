@@ -52,6 +52,7 @@ type ledgerRecord struct {
 	CheckKey            string       `json:"check_key,omitempty"`
 	InputDigest         string       `json:"input_sha256,omitempty"`
 	PreflightID         string       `json:"preflight_id,omitempty"`
+	SwitchedAfterSHA256 string       `json:"switched_after_sha256,omitempty"`
 	OverrunApproval     string       `json:"overrun_approval_sha256,omitempty"`
 	Evidence            string       `json:"evidence_sha256,omitempty"`
 	Failure             string       `json:"failure,omitempty"`

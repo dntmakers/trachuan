@@ -55,17 +55,24 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 	req.Header.Set("OpenAI-Project", scope.openaiIdentity.openai.ProjectID)
 	req.Header.Set("Content-Type", "application/json")
 	scope.openaiPreflight = false
+	scope.sendID = ""
 	resp, err := c.send(req, scope.openaiIdentity, "openai_checker")
-	if err != nil {
-		if wasDelivered(ctx, "checker") {
-			return errors.Join(errors.New("OpenAI request failed"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
+	if !wasDelivered(ctx, "checker") {
+		if resp != nil {
+			_ = resp.Body.Close()
 		}
-		return errors.New("OpenAI request failed")
+		return errors.Join(errors.New("OpenAI request not sent"), scope.ledger.appendOne(ledgerRecord{Kind: "not_sent", ID: scope.parent, Parent: scope.sendID, At: c.now().UTC().Format(time.RFC3339Nano)}))
+	}
+	if err != nil {
+		return errors.Join(errors.New("OpenAI request failed"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
 	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return errors.Join(errors.New("incomplete OpenAI response"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
 	}
-	return settleOpenAI(scope.ledger, attempt.record, pages, data, resp.StatusCode == http.StatusOK, c.now())
+	if resp.StatusCode != http.StatusOK {
+		return settleProviderRefusal(scope.ledger, scope.parent, c.now())
+	}
+	return settleOpenAI(scope.ledger, attempt.record, pages, data, true, c.now())
 }

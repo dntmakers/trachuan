@@ -38,6 +38,7 @@ func TestOpenAIPreflight(t *testing.T) {
 		{"wrong model", 200, "org", "project", `{"id":"wrong"}`, false, false},
 		{"non-200", 401, "org", "project", `{}`, false, false},
 		{"billing", 429, "org", "project", `{"error":{"code":"credit_balance_exhausted"}}`, true, false},
+		{"billing short length", 429, "org", "project", `{"error":{"code":"credit_balance_exhausted"}}`, false, false},
 		{"organization spend", 429, "org", "project", `{"error":{"code":"organization_spend_limit_exceeded"}}`, true, false},
 		{"project spend", 429, "org", "project", `{"error":{"code":"project_spend_limit_exceeded"}}`, true, false},
 		{"organization usage", 429, "org", "project", `{"error":{"code":"organization_usage_limit_exceeded"}}`, true, false},
@@ -63,7 +64,11 @@ func TestOpenAIPreflight(t *testing.T) {
 				if tc.name == "duplicate project" {
 					h.Add("OpenAI-Project", tc.project)
 				}
-				return &http.Response{StatusCode: tc.status, Header: h, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
+				response := &http.Response{StatusCode: tc.status, Header: h, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}
+				if tc.name == "billing short length" {
+					response.ContentLength = int64(len(tc.body) + 1)
+				}
+				return response, nil
 			})}}
 			err := c.openaiPreflight(context.Background(), "synthetic")
 			if (err == nil) != tc.ok || errors.Is(err, errOpenAIBillingRefusal) != tc.billing {
@@ -177,5 +182,64 @@ func TestOpenAIPreflight_IdentityMismatchCannotAuthorize(t *testing.T) {
 	defer func() { _ = l.Close() }()
 	if len(l.records) != 2 {
 		t.Fatalf("unexpected recovery records: %+v", l.records)
+	}
+}
+
+func TestOpenAIPreflight_RecordsBillingRefusal(t *testing.T) {
+	managed, work, _, cap, c, _, now := prepareVisionFixture(t)
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	c.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	c.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 429, Header: http.Header{"Openai-Organization": {"org"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"credit_balance_exhausted"}}`)), Request: r}, nil
+	})}
+	ctx := withCheckerScope(context.Background(), l, cap, "", strings.Repeat("b", 64), strings.Repeat("c", 64))
+	err = c.openaiPreflight(ctx, "synthetic")
+	if !errors.Is(err, errOpenAIBillingRefusal) || len(l.records) != 3 {
+		t.Fatalf("error=%v records=%+v", err, l.records)
+	}
+	refusal := l.records[2]
+	if refusal.Kind != "not_sent" || refusal.Parent != l.records[1].ID || refusal.Reason != "credit_balance_exhausted" || refusal.ID != "" {
+		t.Fatalf("refusal=%+v", refusal)
+	}
+}
+
+func TestPreflight_SwitchCarriesRefusal(t *testing.T) {
+	managed, work, _, cap, c, _, now := prepareVisionFixture(t)
+	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	c.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	fixture, err := os.ReadFile("testdata/claude-credit-refusal.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			_, _ = io.ReadAll(r.Body)
+			return &http.Response{StatusCode: 400, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(string(fixture))), Request: r}, nil
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": {"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
+	})}
+	ctx := withCheckerScope(context.Background(), l, cap, "", strings.Repeat("b", 64), strings.Repeat("c", 64))
+	if err = c.Preflight(ctx); !errors.Is(err, errClaudeBillingRefusal) {
+		t.Fatalf("Claude refusal: %v", err)
+	}
+	digest := l.head
+	if err = c.openaiPreflight(ctx, "synthetic"); err != nil {
+		t.Fatalf("alternate preflight: %v", err)
+	}
+	n := len(l.records)
+	if l.records[n-2].SwitchedAfterSHA256 != digest || l.records[n-1].SwitchedAfterSHA256 != digest {
+		t.Fatal("missing switch binding")
 	}
 }

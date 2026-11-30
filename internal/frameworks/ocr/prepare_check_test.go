@@ -99,6 +99,26 @@ func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
 	if _, err = proofCheck(l, visionKey, checkKey, reg.OCRProviderTerms); err != nil {
 		t.Fatal(err)
 	}
+	_, openAIRecipe, err := encodeOpenAICheckerRecipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	openAITerms, err := json.Marshal(reg.OCRProviderTerms[openAITermsID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongKey := checkerKey{VisionManifest: key.VisionManifest, Recipe: openAIRecipe, Terms: hashLine(openAITerms)}
+	wrongFiles, err := buildCheckFiles(l, vision, cap, wrongKey, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongDigest, err := wrongKey.digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = publishCheckFiles(l, sequence, visionKey, wrongDigest, wrongFiles, reg.OCRProviderTerms, false); err == nil {
+		t.Fatal("published Claude evidence under OpenAI key")
+	}
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -65,6 +65,13 @@ func TestOpenAIDebit_SharedCap(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				if err = l.Close(); err != nil {
+					t.Fatal(err)
+				}
+				l, err = openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			l.registry = reg
 			visionKey := filepath.Base(onlyVisionBundle(t, work))

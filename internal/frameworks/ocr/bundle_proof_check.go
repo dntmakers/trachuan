@@ -36,7 +36,7 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 	if err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix, nil)
+	return proofCheckRecords(vision, check, visionPath, path, visionKey, checkKey, terms, prefix, nil)
 }
 
 func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkDigest string, verified *verifiedRecords, approvals approvalReader, terms map[string]registry.OCRTerms) (*boundCheck, error) {
@@ -86,16 +86,21 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 	if err = verifyOverrunRecords(approvals, prefix.records); err != nil {
 		return nil, err
 	}
-	return proofCheckRecords(vision, check, path, visionKey, checkKey, terms, prefix, sealed)
+	return proofCheckRecords(vision, check, visionPath, path, visionKey, checkKey, terms, prefix, sealed)
 }
 
-func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
+func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
 		return nil, errors.New("invalid vision recipe binding")
 	}
 	checkerRecipe, checkerDigest, err := encodeCheckerRecipe()
+	provider := "claude"
+	if m.TermsID == openAITermsID {
+		checkerRecipe, checkerDigest, err = encodeOpenAICheckerRecipe()
+		provider = "openai"
+	}
 	if err != nil || m.Recipe.SHA256 != checkerDigest || m.Recipe.Size != int64(len(checkerRecipe)) {
 		return nil, errors.New("invalid checker recipe binding")
 	}
@@ -123,10 +128,16 @@ func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey s
 	for _, attempt := range attempts {
 		a := attempt
 		r := a.record
-		if r.Kind != "claude" || r.CheckKey != key || a.superseded || a.state != stateSucceeded {
+		if r.CheckKey != key || (r.Kind != "claude" && r.Kind != "openai") {
 			continue
 		}
-		if success != nil || r.Code != m.Code || r.Version != m.Version || r.PDF != m.PDFSHA256 || r.TermsID != m.TermsID || r.TermsDigest != m.TermsSHA256 || r.InputDigest != input || a.evidence != m.Evidence.SHA256 {
+		if r.Kind != provider || r.TermsID != m.TermsID || r.TermsDigest != m.TermsSHA256 {
+			return nil, errors.New("checker proof mismatch")
+		}
+		if a.superseded || a.state != stateSucceeded {
+			continue
+		}
+		if success != nil || r.Code != m.Code || r.Version != m.Version || r.PDF != m.PDFSHA256 || r.InputDigest != input || a.evidence != m.Evidence.SHA256 {
 			return nil, errors.New("checker proof mismatch")
 		}
 		success = &a
@@ -143,18 +154,37 @@ func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey s
 	if err = verifySourceMember(sealed, dir, path, "check.json", m.Evidence, 16*1024*1024, func(r io.Reader) error { var e error; evidenceBytes, e = io.ReadAll(r); return e }); err != nil {
 		return nil, err
 	}
-	var evidence checkEvidence
-	if json.Unmarshal(evidenceBytes, &evidence) != nil {
-		return nil, errors.New("invalid checker evidence")
-	}
-	canonical, err := json.Marshal(evidence)
-	if err != nil || !bytes.Equal(canonical, evidenceBytes) || !validEvidenceRecord(evidence, success.record) || evidence.Result == nil || evidence.Failure != "" {
-		return nil, errors.New("invalid checker evidence")
-	}
+	var result *validatedCheck
 	terminal := false
-	for _, r := range records {
-		if r.Kind == "complete" && r.ID == success.record.ID {
-			terminal = r.Input == evidence.Usage.Input && r.Output == evidence.Usage.Output && r.Evidence == m.Evidence.SHA256 && r.Failure == ""
+	if provider == "openai" {
+		boundKey := checkerKey{VisionManifest: m.VisionManifestSHA256, Recipe: m.Recipe.SHA256, Terms: m.TermsSHA256}
+		if err = proofOpenAIDebit(vision, visionPath, sealed, boundKey, success.record); err != nil {
+			return nil, err
+		}
+		evidence, evidenceErr := decodeOpenAIEvidence(evidenceBytes, success.record)
+		if evidenceErr != nil || evidence.Result == nil || evidence.Usage == nil || evidence.Failure != "" {
+			return nil, errors.New("invalid checker evidence")
+		}
+		result = evidence.Result
+		for _, r := range records {
+			if r.Kind == "complete" && r.ID == success.record.ID {
+				terminal = r.Usage != nil && *r.Usage == *evidence.Usage && r.Evidence == m.Evidence.SHA256 && r.Failure == ""
+			}
+		}
+	} else {
+		var evidence checkEvidence
+		if json.Unmarshal(evidenceBytes, &evidence) != nil {
+			return nil, errors.New("invalid checker evidence")
+		}
+		canonical, encodeErr := json.Marshal(evidence)
+		if encodeErr != nil || !bytes.Equal(canonical, evidenceBytes) || !validEvidenceRecord(evidence, success.record) || evidence.Result == nil || evidence.Failure != "" {
+			return nil, errors.New("invalid checker evidence")
+		}
+		result = evidence.Result
+		for _, r := range records {
+			if r.Kind == "complete" && r.ID == success.record.ID {
+				terminal = r.Input == evidence.Usage.Input && r.Output == evidence.Usage.Output && r.Evidence == m.Evidence.SHA256 && r.Failure == ""
+			}
 		}
 	}
 	if !terminal {
@@ -164,8 +194,8 @@ func proofCheckRecords(vision, check bundleContents, path, visionKey, checkKey s
 	for i, row := range vision.Pages {
 		pages[i] = Page{Text: row.Text}
 	}
-	if err = validateStoredCheck(*evidence.Result, pages); err != nil {
+	if err = validateStoredCheck(*result, pages); err != nil {
 		return nil, err
 	}
-	return newBoundCheck(m, hashLine(check.Manifest), evidence.Result), nil
+	return newBoundCheck(m, hashLine(check.Manifest), result), nil
 }

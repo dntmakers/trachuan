@@ -150,6 +150,9 @@ func (l *ledger) begin(kind string, cap registry.OCRCap, termsID, termsDigest st
 	}
 	id := hex.EncodeToString(random)
 	record := ledgerRecord{Kind: kind, ID: id, OverrunApproval: approval, Code: cap.Code, Version: cap.Version, PDF: cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: now.UTC().Format(time.RFC3339Nano)}
+	if kind == "claude" || kind == "openai" {
+		record.SwitchedAfterSHA256 = preflightBinding(l.records, pageKeys[0].PreflightID)
+	}
 	if kind == "vision" {
 		record.Bundle, record.Page, record.Image = pageKeys[0].Bundle, pageKeys[0].Page, pageKeys[0].Image
 		record.Units = 1

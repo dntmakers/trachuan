@@ -21,3 +21,12 @@ func TestReservedLedgerBytes_OpenAIPreflight(t *testing.T) {
 		})
 	}
 }
+
+func TestReservedLedgerBytes_ClaudePreflightRefusal(t *testing.T) {
+	send := ledgerRecord{Kind: "send", ID: "post", RunID: "one", Operation: "preflight", TermsID: claudeTermsID}
+	approval := ledgerRecord{Kind: "body_approved", Parent: "post", RunID: "one"}
+	got, err := reservedLedgerBytes([]ledgerRecord{send, approval})
+	if err != nil || got <= 0 || got >= freeSendReserve {
+		t.Fatalf("reserved=%d error=%v", got, err)
+	}
+}

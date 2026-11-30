@@ -3,13 +3,17 @@ package ocr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func openAIDebitFixture(t *testing.T) (string, []Page, checkerKey, ledgerRecord) {
@@ -138,6 +142,18 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	testOpenAISettlement(t, `{}`, stateUnpriced, "unpriced_usage")
 }
 
+func TestOpenAIDebit_BillingRefusalDoesNotSwitch(t *testing.T) {
+	testOpenAISettlement(t, `{"error":{"code":"credit_balance_exhausted"}}`, stateUnpriced, "unpriced_usage", false, true)
+}
+
+func TestOpenAIDebit_EarlyRefusal(t *testing.T) {
+	testOpenAISettlement(t, `{}`, stateNotSent, "", false, true, true)
+}
+
+func TestOpenAIDebit_AuditFailureReleasesReservation(t *testing.T) {
+	testOpenAISettlement(t, ``, stateNotSent, "", false, false, false, true)
+}
+
 func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string, mutate ...bool) {
 	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
@@ -187,6 +203,9 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 			return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": []string{"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
 		}
 		posts++
+		if len(mutate) > 2 && mutate[2] {
+			return &http.Response{StatusCode: 429, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+		}
 		if r.Method != http.MethodPost || r.URL.String() != "https://api.openai.com/v1/responses" {
 			t.Error("incorrect endpoint")
 		}
@@ -208,7 +227,11 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if len(mutate) != 0 && mutate[0] {
 			pages[0].Text = "counterfeit"
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+		status := http.StatusOK
+		if len(mutate) > 1 && mutate[1] {
+			status = http.StatusTooManyRequests
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}
 	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
 	if err = client.openaiPreflight(ctx, "synthetic"); err != nil {
@@ -255,7 +278,34 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	if err = client.openaiSend(ctx, "synthetic", changed); err == nil || posts != 0 {
 		t.Fatal("sent mismatched body")
 	}
-	if err = client.openaiSend(ctx, "synthetic", pages); err != nil {
+	if len(mutate) > 3 && mutate[3] {
+		client.terms = nil
+		err = client.openaiSend(ctx, "synthetic", pages)
+		if err == nil || posts != 0 {
+			t.Fatalf("audit failure sent request: %v", err)
+		}
+		attempts, err = l.attempts()
+		if err != nil {
+			t.Fatalf("replay after audit failure: %v", err)
+		}
+		last := l.records[len(l.records)-1]
+		if attempts[id].state != stateNotSent || attempts[id].cost != 0 || last.Kind != "not_sent" || last.Parent != "" {
+			t.Fatalf("reservation not released: %+v %+v", last, attempts[id])
+		}
+		return
+	}
+	err = client.openaiSend(ctx, "synthetic", pages)
+	billing := len(mutate) > 1 && mutate[1]
+	if billing {
+		if err == nil || errors.Is(err, errOpenAIBillingRefusal) {
+			t.Fatalf("billing POST did not stop: %v", err)
+		}
+		for _, record := range l.records {
+			if record.Kind == "not_sent" && record.Reason != "" {
+				t.Fatal("generating response authorized a switch")
+			}
+		}
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	if posts != 1 {
@@ -268,12 +318,148 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	if attempts[id].state != want {
 		t.Fatalf("state = %s, want %s", attempts[id].state, want)
 	}
+	if len(mutate) > 2 && mutate[2] {
+		last := l.records[len(l.records)-1]
+		if attempts[id].cost != 0 || last.Kind != "not_sent" || last.Reason != "" {
+			t.Fatalf("early refusal settlement: %+v %+v", last, attempts[id])
+		}
+		return
+	}
+	if billing {
+		if attempts[id].cost != debit.Reserved || attempts[id].evidence != "" {
+			t.Fatal("billing refusal did not retain reservation without evidence")
+		}
+		last := l.records[len(l.records)-1]
+		if last.Kind != "unpriced" || last.Failure != "provider_refusal" || last.ID != id {
+			t.Fatalf("wrong refusal settlement: %+v", last)
+		}
+		return
+	}
 	evidence, digest, err := readOpenAIEvidence(work, attempts[id].record)
 	if err != nil || digest != attempts[id].evidence || evidence.Failure != failure {
 		t.Fatalf("evidence = %+v, digest = %s, error = %v", evidence, digest, err)
 	}
 	if (evidence.Result != nil) != (want == stateSucceeded) || (evidence.Usage == nil) != (want == stateUnpriced) {
 		t.Fatalf("incorrect evidence: %+v", evidence)
+	}
+	if want == stateSucceeded {
+		files, buildErr := buildCheckFiles(l, vision, cap, key, id)
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		sequence, sequenceErr := l.beginWriteSequence()
+		if sequenceErr != nil {
+			t.Fatal(sequenceErr)
+		}
+		if publishErr := publishCheckFiles(l, sequence, visionKey, debit.CheckKey, files, reg.OCRProviderTerms, false); publishErr != nil {
+			t.Fatalf("publish OpenAI bundle: %v", publishErr)
+		}
+		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
+			t.Fatalf("verify OpenAI bundle: %v", proofErr)
+		}
+		reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{
+			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},
+			{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
+		}}
+		if reuseErr := prepareCheck(context.Background(), l, visionKey, reg, cap, 2, 4640000, false, func() time.Time { return *now }, client); reuseErr != nil || posts != 1 {
+			t.Fatalf("reuse OpenAI checker: posts=%d error=%v", posts, reuseErr)
+		}
+		reg.Frameworks[0].OCR = nil
+		visionPath := filepath.Join(work, "ocr", "vision", visionKey)
+		activationPath := filepath.Join(work, "ocr", "activation", activation+".json")
+		sealedRoot, pathErr := filepath.EvalSymlinks(t.TempDir())
+		if pathErr != nil {
+			t.Fatal(pathErr)
+		}
+		copyTree := func(src, dst string) {
+			t.Helper()
+			copyErr := filepath.WalkDir(src, func(path string, entry fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				rel, relErr := filepath.Rel(src, path)
+				if relErr != nil {
+					return relErr
+				}
+				target := filepath.Join(dst, rel)
+				if entry.IsDir() {
+					return os.MkdirAll(target, 0700)
+				}
+				data, readErr := os.ReadFile(path)
+				if readErr != nil {
+					return readErr
+				}
+				return os.WriteFile(target, data, 0600)
+			})
+			if copyErr != nil {
+				t.Fatal(copyErr)
+			}
+		}
+		visionDigest := hashLine(vision.Manifest)
+		checkDigest := hashLine(files["manifest.json"])
+		copyTree(visionPath, filepath.Join(sealedRoot, "ocr", "vision", visionDigest))
+		copyTree(filepath.Join(work, "ocr", "check", debit.CheckKey), filepath.Join(sealedRoot, "ocr", "check", checkDigest))
+		copyTree(filepath.Join(work, "ocr", "activation"), filepath.Join(sealedRoot, "ocr", "activation"))
+		verified, verifyErr := l.verifyStateRecords(l.head, len(l.records), l.head, uint64(len(l.records)-1))
+		if verifyErr != nil {
+			t.Fatal(verifyErr)
+		}
+		sealed := testSealedReader(t, sealedRoot)
+		source := sealedBundleSource{root: sealedRoot, sealed: &sealed}
+		if _, proofErr := proofCheckFromSource(source, "vision", visionDigest, checkDigest, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms); proofErr != nil {
+			t.Fatalf("sealed OpenAI proof: %v", proofErr)
+		}
+		delete(sealed.bound, "ocr/activation/"+activation+".json")
+		if _, proofErr := proofCheckFromSource(source, "vision", visionDigest, checkDigest, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms); proofErr == nil {
+			t.Fatal("sealed proof accepted unbound activation")
+		}
+		activationBytes, readErr := os.ReadFile(activationPath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if writeErr := os.WriteFile(activationPath, []byte("{}"), 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr == nil {
+			t.Fatal("proof accepted altered activation")
+		}
+		if writeErr := os.WriteFile(activationPath, activationBytes, 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		for name, change := range mutations {
+			t.Run("proof "+name, func(t *testing.T) {
+				changed := attempts[id].record
+				change(&changed)
+				if proofErr := proofOpenAIDebit(vision, visionPath, nil, key, changed); proofErr == nil {
+					t.Fatal("proof accepted mismatched debit")
+				}
+			})
+		}
+		_, claudeRecipe, recipeErr := encodeCheckerRecipe()
+		if recipeErr != nil {
+			t.Fatal(recipeErr)
+		}
+		wrongKey := key
+		wrongKey.Recipe = claudeRecipe
+		claudeTerms, marshalErr := json.Marshal(reg.OCRProviderTerms[claudeTermsID])
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		wrongKey.Terms = hashLine(claudeTerms)
+		if proofErr := proofOpenAIDebit(vision, visionPath, nil, wrongKey, attempts[id].record); proofErr == nil {
+			t.Fatal("proof accepted Claude recipe for OpenAI debit")
+		}
+		wrongFiles, buildErr := buildCheckFiles(l, vision, cap, wrongKey, id)
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		wrongDigest, digestErr := wrongKey.digest()
+		if digestErr != nil {
+			t.Fatal(digestErr)
+		}
+		if publishErr := publishCheckFiles(l, sequence, visionKey, wrongDigest, wrongFiles, reg.OCRProviderTerms, false); publishErr == nil {
+			t.Fatal("published OpenAI evidence under Claude key")
+		}
 	}
 	if want == stateUnpriced {
 		if attempts[id].cost != debit.Reserved || evidence.Reason == "" {
@@ -384,5 +570,25 @@ func TestPreflightConsumption_ProviderAndOperation(t *testing.T) {
 				t.Fatalf("valid=%v error=%v", tc.valid, err)
 			}
 		})
+	}
+}
+
+func TestProofOpenAIDebit_RejectsOversizeBeforeReadingImages(t *testing.T) {
+	root, _, key, record := openAIDebitFixture(t)
+	activation := activationFixture(t)
+	activation.PageCount = 11
+	var err error
+	record.ActivationSHA256, err = writeOpenAIActivation(root, activation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vision := bundleContents{Pages: make([]bundlePage, 11)}
+	vision.Vision.Images = make([]fileReference, 11)
+	for i := range vision.Pages {
+		vision.Vision.Images[i].Size = maxPageBytes
+	}
+	err = proofOpenAIDebit(vision, filepath.Join(root, "ocr", "vision", "missing"), nil, key, record)
+	if err == nil || !strings.Contains(err.Error(), "checker request exceeds limit") {
+		t.Fatalf("oversize proof: %v", err)
 	}
 }

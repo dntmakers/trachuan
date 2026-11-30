@@ -134,6 +134,9 @@ func runChecker(ctx context.Context, l *ledger, cap registry.OCRCap, pages []Pag
 	if !sent {
 		return nil, usage, errors.New("checker send has no audit")
 	}
+	if errors.Is(sendErr, errCheckerProviderRefusal) {
+		return nil, usage, settleProviderRefusal(l, id, clock())
+	}
 	if !usage.Final {
 		if appendErr := l.appendOne(ledgerRecord{Kind: "uncertain", ID: id, At: clock().UTC().Format(time.RFC3339Nano)}); appendErr != nil {
 			return nil, usage, appendErr

@@ -85,7 +85,8 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}
-	matched, err := c.preflight(ctx)
+	key := c.claudeKey()
+	matched, err := c.preflightWithKey(ctx, key)
 	if err != nil {
 		return nil, ClaudeUsage{}, err
 	}
@@ -98,7 +99,7 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 		return nil, ClaudeUsage{}, errors.New("cannot create Claude request")
 	}
 	req.GetBody = nil
-	req.Header.Set("x-api-key", c.apiKey)
+	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("content-type", "application/json")
 	operation := "count"
@@ -110,15 +111,25 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 		return nil, ClaudeUsage{}, errors.New("checker request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
-		return nil, ClaudeUsage{}, matchErr
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, ClaudeUsage{}, errors.New("checker request refused")
+	if !check {
+		if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
+			return nil, ClaudeUsage{}, matchErr
+		}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
-	if err != nil || len(data) > 16*1024*1024 {
+	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return nil, ClaudeUsage{}, errors.New("invalid Claude response")
+	}
+	if resp.StatusCode != http.StatusOK {
+		if check {
+			return nil, ClaudeUsage{}, errCheckerProviderRefusal
+		}
+		return nil, ClaudeUsage{}, errors.New("checker request refused")
+	}
+	if check {
+		if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
+			return nil, ClaudeUsage{}, matchErr
+		}
 	}
 	kind := countProvider
 	if check {

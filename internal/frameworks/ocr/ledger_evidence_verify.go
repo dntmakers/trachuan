@@ -18,6 +18,12 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (evidenceClassi
 		return evidenceClassification{}, err
 	}
 	for id, attempt := range attempts {
+		if attempt.failure == "provider_refusal" {
+			if files[id] && !attempt.superseded {
+				damaged[id] = true
+			}
+			continue
+		}
 		if attempt.superseded {
 			continue
 		}

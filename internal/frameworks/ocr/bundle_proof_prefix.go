@@ -26,12 +26,12 @@ func proofPrefix(l *ledger, prefix ledgerPrefix, kind, key string) (*verifiedPre
 	}
 	attempts := map[string]bool{}
 	for _, r := range verified.records {
-		if r.Kind == "vision" && kind == "vision" && r.Bundle == key || r.Kind == "claude" && kind == "check" && r.CheckKey == key {
+		if r.Kind == "vision" && kind == "vision" && r.Bundle == key || (r.Kind == "claude" || r.Kind == "openai") && kind == "check" && r.CheckKey == key {
 			attempts[r.ID] = true
 		}
 	}
 	for _, r := range verified.records[prefix.Sequence+1:] {
-		if (r.Kind == "vision" || r.Kind == "claude" || r.Kind == "supersede") && attempts[r.ID] || r.Kind == "send" && (r.Operation == "vision" || r.Operation == "checker") && attempts[r.Parent] {
+		if (r.Kind == "vision" || r.Kind == "claude" || r.Kind == "openai" || r.Kind == "supersede") && attempts[r.ID] || r.Kind == "send" && (r.Operation == "vision" || r.Operation == "checker") && attempts[r.Parent] {
 			return nil, errors.New("bundle prefix superseded")
 		}
 	}

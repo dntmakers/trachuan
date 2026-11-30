@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,41 @@ func TestProfileFile_Read(t *testing.T) {
 		}
 		if _, err := readProfiles(name); err == nil {
 			t.Fatal("accepted invalid profile file")
+		}
+	}
+}
+
+func TestProfileFile_OpenAIOnlyValidatedWhenSelected(t *testing.T) {
+	requireOCRFS(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profiles.yaml")
+	data := "google-vision-trachuan:\n  client_email: a@example.test\n  project_id: p\nclaude-commercial-standard:\n  organization_id: o\n  workspace_id: w\nopenai-frameworks-standard:\n  invalid_field: value\n"
+	if err = os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, readErr := readProfilesMode(path, false); readErr == nil {
+		t.Fatal("accepted unknown field in unused OpenAI profile")
+	}
+	if _, err = readProfilesMode(path, true); err == nil {
+		t.Fatal("accepted invalid selected OpenAI profile")
+	}
+	base := "google-vision-trachuan:\n  client_email: a@example.test\n  project_id: p\nclaude-commercial-standard:\n  organization_id: o\n  workspace_id: w\nopenai-frameworks-standard:\n  organization_id: org\n  project_id: project\n"
+	for _, bad := range []string{
+		strings.Replace(base, "client_email: a@example.test", "client_email: 123", 1),
+		strings.Replace(base, "workspace_id: w", "workspace_id: [w]", 1),
+		strings.Replace(base, "project_id: project", "project_id: 123", 1),
+		base + "openai-frameworks-standard:\n  organization_id: org\n  project_id: project\n",
+	} {
+		if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, selected := range []bool{false, true} {
+			if _, err := readProfilesMode(path, selected); err == nil {
+				t.Fatalf("accepted invalid profiles selected=%v: %s", selected, bad)
+			}
 		}
 	}
 }

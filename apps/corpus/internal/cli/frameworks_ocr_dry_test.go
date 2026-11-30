@@ -103,6 +103,21 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 			count := func(context.Context, []byte) (int, error) { return 1, nil }
 			layout := func(context.Context, []byte) ([]string, error) { return []string{tc.text}, nil }
 			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), count, layout)
+			v2 := strings.Replace(reg, "    schema_version: 1", "    schema_version: 2", 1)
+			v2 = strings.Replace(v2, "    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n", "", 1)
+			v2 = strings.Replace(v2, "    checker_terms: claude-commercial-2026-11-28", "    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28", 1)
+			v2Err := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(v2), count, layout)
+			if (v2Err == nil) != (runErr == nil) || (v2Err != nil && v2Err.Error() != runErr.Error()) {
+				t.Fatalf("version 2 dry run: %v, version 1: %v", v2Err, runErr)
+			}
+			prepareV2Err := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(v2), count, layout, false, &ineligibleRenderer{})
+			wantV2 := "ineligible PDF"
+			if tc.eligible {
+				wantV2 = "select OCR cap"
+			}
+			if prepareV2Err == nil || !strings.Contains(prepareV2Err.Error(), wantV2) {
+				t.Fatalf("version 2 prepare: %v", prepareV2Err)
+			}
 			if !tc.eligible {
 				renderer := &ineligibleRenderer{}
 				prepareErr := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(reg), count, layout, false, renderer)
@@ -138,7 +153,7 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 				}
 				return
 			}
-			if len(files) != 1 {
+			if len(files) != 2 {
 				t.Fatalf("estimates: %v", files)
 			}
 			got, readErr := os.ReadFile(files[0])
@@ -198,7 +213,7 @@ func TestFrameworkOCR_InitAsEdition(t *testing.T) {
 	}
 }
 
-func TestFrameworkOCR_RefusesCheckerListBeforeTerms(t *testing.T) {
+func TestFrameworkOCR_CheckerListReachesSourceValidation(t *testing.T) {
 	data, err := os.ReadFile("../../../../sources/frameworks.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +226,7 @@ func TestFrameworkOCR_RefusesCheckerListBeforeTerms(t *testing.T) {
 	raw := []byte(strings.Replace(string(data), v1, v2, 1))
 	for _, dry := range []bool{true, false} {
 		err := executeFrameworkOCR(context.Background(), "", "", "tcvn14423", "2025", raw, nil, nil, dry, nil)
-		if err == nil || !strings.Contains(err.Error(), "checker list not supported yet") {
+		if err == nil || !strings.Contains(err.Error(), "check source") {
 			t.Fatalf("dry=%v error=%v", dry, err)
 		}
 	}

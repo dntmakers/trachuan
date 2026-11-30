@@ -57,13 +57,16 @@ func utcTime(value string) (time.Time, error) {
 func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 	attempts := map[string]ledgerAttempt{}
 	disabledRecipes := map[string]bool{}
-	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, preflightAt: map[string]time.Time{}, consumed: map[string]bool{}}
+	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, preflightAt: map[string]time.Time{}, consumed: map[string]bool{}, refusals: map[string]ledgerRecord{}, providers: map[string]string{}, stopped: map[string]bool{}, switches: map[string]string{}}
 	sendIDs, paidSends, oauthRuns := sends.sendIDs, sends.paidSends, sends.oauthRuns
 	for i, record := range records {
 		if i == 0 {
 			continue
 		}
-		if record.Reason != "" && record.Kind != "input_bound_breach" {
+		if record.SwitchedAfterSHA256 != "" && record.Kind != "send" && record.Kind != "preflight_ok" && record.Kind != "claude" && record.Kind != "openai" {
+			return nil, errors.New("unexpected switch binding")
+		}
+		if record.Reason != "" && record.Kind != "input_bound_breach" && record.Kind != "not_sent" {
 			return nil, errors.New("unexpected breach reason")
 		}
 		if record.Usage != nil && record.Kind != "complete" {
@@ -119,6 +122,9 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 				return nil, errors.New("missing OAuth preparation")
 			}
 			if record.Kind == "claude" || record.Kind == "openai" {
+				if err := sends.validateSwitch(record); err != nil {
+					return nil, err
+				}
 				if err := sends.consumePreflight(record); err != nil {
 					return nil, err
 				}
@@ -198,42 +204,9 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			previous.evidence = record.Evidence
 			attempts[record.ID] = previous
 		case "not_sent":
-			if record != (ledgerRecord{Kind: "not_sent", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, Parent: record.Parent, At: record.At}) {
-				return nil, errors.New("invalid unsent OCR record")
-			}
-			at, err := utcTime(record.At)
-			if err != nil {
+			if err := replayUnsent(record, sends, attempts); err != nil {
 				return nil, err
 			}
-			if record.Parent != "" {
-				send, ok := sends.sendRecords[record.Parent]
-				if !ok || send.Operation == "oauth" || bodylessPreflight(send) || sends.closed[record.Parent] || send.Parent != record.ID || sends.preflightOK[record.Parent] || (record.RunID != send.RunID && sends.approved[record.Parent]) {
-					return nil, errors.New("invalid unsent OCR send")
-				}
-				started, parseErr := utcTime(send.At)
-				if parseErr != nil || at.Before(started) {
-					return nil, errors.New("invalid unsent OCR time")
-				}
-				sends.closed[record.Parent] = true
-			} else if record.ID == "" || sends.paidSendIDs[record.ID] != "" {
-				return nil, errors.New("missing unsent OCR send")
-			}
-			if record.ID == "" {
-				continue
-			}
-			previous, ok := attempts[record.ID]
-			if !ok || previous.finished || previous.abandoned || previous.evidence != "" || previous.pageEvidence != "" || previous.breach != 0 {
-				return nil, errors.New("invalid unsent OCR attempt")
-			}
-			started, err := utcTime(previous.record.At)
-			if err != nil || at.Before(started) {
-				return nil, errors.New("invalid unsent OCR time")
-			}
-			if err := previous.advance("not_sent"); err != nil {
-				return nil, err
-			}
-			previous.finished, previous.cancelled, previous.cost = true, true, 0
-			attempts[record.ID] = previous
 		case "supersede":
 			previous, ok := attempts[record.ID]
 			if !ok || previous.superseded {
@@ -277,6 +250,12 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			previous.finished, previous.failure = true, record.Failure
 			attempts[record.ID] = previous
 		case "unpriced":
+			if record.Failure == "provider_refusal" {
+				if err := replayProviderRefusal(record, sends, attempts); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			previous, ok := attempts[record.ID]
 			if !ok || (previous.record.Kind != "claude" && previous.record.Kind != "openai") || previous.finished || previous.abandoned || previous.evidence == "" || record.Evidence != previous.evidence {
 				return nil, errors.New("invalid unpriced OCR attempt")

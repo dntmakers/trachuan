@@ -17,6 +17,9 @@ func proofApprovals(records []ledgerRecord, kind, key, code, version, pdf, terms
 	operation := "vision"
 	if kind == "check" {
 		provider = "claude"
+		if termsID == openAITermsID {
+			provider = "openai"
+		}
 		operation = "checker"
 	}
 	data, err := json.Marshal(term)
@@ -36,7 +39,7 @@ func proofApprovals(records []ledgerRecord, kind, key, code, version, pdf, terms
 	approvals := map[string]ledgerRecord{}
 	closed := map[string]bool{}
 	for _, r := range records {
-		if r.Kind == "vision" && kind == "vision" && r.Bundle == key || r.Kind == "claude" && kind == "check" && r.CheckKey == key {
+		if r.Kind == "vision" && kind == "vision" && r.Bundle == key || r.Kind == provider && kind == "check" && r.CheckKey == key {
 			attempts[r.ID] = r
 		}
 		if r.Kind == "body_approved" {

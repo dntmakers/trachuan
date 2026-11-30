@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -124,6 +125,23 @@ func TestLedgerAudit_GoogleOAuthIsPinnedAndRecorded(t *testing.T) {
 }
 
 func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
+	testClaudeTokenCalls(t, false)
+}
+
+func TestLedgerAudit_ClaudeBillingPostDoesNotSwitch(t *testing.T) {
+	testClaudeTokenCalls(t, true)
+}
+
+func TestLedgerAudit_ClaudeBillingPostIncomplete(t *testing.T) {
+	testClaudeTokenCalls(t, true, true)
+}
+
+func TestLedgerAudit_ClaudeEarlyRefusal(t *testing.T) {
+	testClaudeTokenCalls(t, true, false, true)
+}
+
+func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -168,6 +186,9 @@ func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
 	}, now: func() time.Time { return now }, apiKey: "synthetic", requireAudit: true, capRegistry: testCapRegistry(cap), http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
+		if calls == 4 && len(incomplete) > 1 && incomplete[1] {
+			return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+		}
 		if _, testErr := io.Copy(io.Discard, r.Body); testErr != nil {
 			return nil, testErr
 		}
@@ -200,6 +221,17 @@ func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
 		if calls == 4 {
 			body = `{"stop_reason":"end_turn","usage":{"input_tokens":123,"output_tokens":45},"content":[{"type":"text","text":"{\"wrong_document\":false,\"coverage\":[{\"page\":1,\"readable\":true,\"missing_text\":false}],\"findings\":[]}"}]}`
 		}
+		if calls == 4 && billing {
+			fixture, readErr := os.ReadFile("testdata/claude-credit-refusal.json")
+			if readErr != nil {
+				return nil, readErr
+			}
+			response := &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(fixture)), Request: r}
+			if len(incomplete) > 0 && incomplete[0] {
+				response.ContentLength = int64(len(fixture) + 1)
+			}
+			return response, nil
+		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Anthropic-Organization-Id": {"o"}, "Anthropic-Workspace-Id": {"w"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})}}
 	pages := []Page{{Image: []byte("invented"), Text: "invented"}}
@@ -218,6 +250,38 @@ func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
 	_, usage, err := runChecker(context.Background(), l, cap, pages, count, key, claudeTermsID, hashLine(termBytes), 4_640_000, false, func() time.Time { return now }, func(ctx context.Context, actual []Page) ([]byte, ClaudeUsage, error) {
 		return c.claudeRequest(ctx, actual, true)
 	})
+	if billing {
+		if err == nil || calls != 4 {
+			t.Fatalf("billing POST did not stop: calls=%d error=%v", calls, err)
+		}
+		attempts, replayErr := l.attempts()
+		if replayErr != nil {
+			t.Fatal(replayErr)
+		}
+		last := l.records[len(l.records)-1]
+		attempt := attempts[last.ID]
+		if len(incomplete) > 1 && incomplete[1] {
+			if last.Kind != "not_sent" || last.Reason != "" || attempt.state != stateNotSent || attempt.cost != 0 {
+				t.Fatalf("early refusal settlement: %+v %+v", last, attempt)
+			}
+			return
+		}
+		if len(incomplete) > 0 && incomplete[0] {
+			if last.Kind != "uncertain" || attempt.state != stateUncertain || attempt.cost != claudeReservation {
+				t.Fatalf("incomplete refusal settlement: %+v %+v", last, attempt)
+			}
+			return
+		}
+		if last.Kind != "unpriced" || last.Failure != "provider_refusal" || attempt.state != stateUnpriced || attempt.cost != claudeReservation || attempt.evidence != "" {
+			t.Fatalf("wrong refusal settlement: %+v %+v", last, attempt)
+		}
+		for _, record := range l.records {
+			if record.Kind == "not_sent" && record.Reason != "" {
+				t.Fatal("generating response authorized a switch")
+			}
+		}
+		return
+	}
 	if err != nil || calls != 4 || !usage.Final || usage.Input != 123 || usage.Output != 45 {
 		t.Fatalf("calls=%d usage=%+v error=%v", calls, usage, err)
 	}
