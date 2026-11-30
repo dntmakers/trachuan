@@ -216,8 +216,7 @@ Verify and seal the
 [private overrun approval files](frameworks-ocr-ledger.md#private-overrun-approval)
 referenced by any record in the frozen prefix, so the sealed chain validates
 whole, at the same relative `ocr/overrun-approvals/` paths. Seal the
-[OpenAI API](frameworks-ocr-openai.md#activation-record-and-replay) and
-[agent](frameworks-ocr-agent-runtime.md#synthetic-activation) activation records
+[OpenAI API activation records](frameworks-ocr-openai.md#activation-record-and-replay)
 named in the prefix at their original relative paths. Replay uses them for
 admission and reserve checks. Bind every frozen file in the snapshot manifest,
 including the registry, PDF, selection and [waivers](frameworks-ocr-waivers.md).

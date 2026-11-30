@@ -42,8 +42,8 @@ configured service account credentials. The
 `claude-commercial-standard` or
 [`openai-frameworks-standard`](frameworks-ocr-openai.md#identity-preflight).
 Check the terms and credential for the provider about to send. Verified bundle
-reuse needs no live credential. The agent has a separate
-[ChatGPT account gate](frameworks-ocr-agent-runtime.md#account-and-dispatch).
+reuse needs no live credential. The [agent checker](frameworks-ocr-agent.md)
+uses no API credential.
 
 The [provider terms](frameworks-ocr-terms.md) record the scope, settings and
 approval dates. On 2026-11-29 the owner approved Claude and OpenAI as checker
