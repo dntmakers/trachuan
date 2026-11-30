@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func openAIDebitFixture(t *testing.T) (string, []Page, checkerKey, ledgerRecord) {
@@ -355,6 +357,14 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
 			t.Fatalf("verify OpenAI bundle: %v", proofErr)
 		}
+		reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{
+			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},
+			{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
+		}}
+		if reuseErr := prepareCheck(context.Background(), l, visionKey, reg, cap, 2, 4640000, false, func() time.Time { return *now }, client); reuseErr != nil || posts != 1 {
+			t.Fatalf("reuse OpenAI checker: posts=%d error=%v", posts, reuseErr)
+		}
+		reg.Frameworks[0].OCR = nil
 		visionPath := filepath.Join(work, "ocr", "vision", visionKey)
 		activationPath := filepath.Join(work, "ocr", "activation", activation+".json")
 		sealedRoot, pathErr := filepath.EvalSymlinks(t.TempDir())

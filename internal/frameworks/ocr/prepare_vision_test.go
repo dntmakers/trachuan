@@ -214,3 +214,14 @@ func prepareVisionFixture(t *testing.T) (string, string, *registry.Registry, reg
 	})}}
 	return managed, work, reg, cap, c, &calls, &now
 }
+
+func TestPrepareVision_VersionTwoClaudeSuccess(t *testing.T) {
+	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}}
+	transport := &fakeCheckTransport{}
+	client.http.Transport = transport
+	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client)
+	if err != nil || transport.vision != 2 || transport.count != 1 || transport.checker != 1 {
+		t.Fatalf("version 2: calls=%+v error=%v", transport, err)
+	}
+}
