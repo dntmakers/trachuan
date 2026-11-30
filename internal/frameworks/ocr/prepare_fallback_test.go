@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -180,10 +181,12 @@ func TestPrepareOpenAI_RejectsChangedIdentityBeforePost(t *testing.T) {
 	}
 	f := &fakeCheckTransport{}
 	posts := 0
+	calls := 0
 	client.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "api.openai.com" {
 			return f.RoundTrip(r)
 		}
+		calls++
 		if r.Method == http.MethodPost {
 			posts++
 			_, _ = io.Copy(io.Discard, r.Body)
@@ -195,7 +198,66 @@ func TestPrepareOpenAI_RejectsChangedIdentityBeforePost(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": {"org"}}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client)
-	if err == nil || posts != 0 {
-		t.Fatalf("changed identity: posts=%d error=%v", posts, err)
+	if err == nil || calls != 0 || posts != 0 {
+		t.Fatalf("changed identity: calls=%d posts=%d error=%v", calls, posts, err)
+	}
+}
+
+func TestPrepareOpenAI_SelectsIdentityBeforeBudget(t *testing.T) {
+	for _, project := range []string{"project", "project-B"} {
+		t.Run(project, func(t *testing.T) {
+			managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
+			reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
+			a := activationFixture(t)
+			a.PageCount = 2
+			a.FramingInputTokens = 50000
+			b := activationFixture(t)
+			b.PageCount = 2
+			b.IdentitySHA256 = hashLine([]byte(`{"organization_id":"org","project_id":"project-B"}`))
+			_, bDigest, err := encodeOpenAIActivation(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; ; i++ {
+				a.FramingRequestSHA256 = hashLine([]byte(fmt.Sprint(i)))
+				_, digest, e := encodeOpenAIActivation(a)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if digest < bDigest {
+					break
+				}
+			}
+			for _, record := range []openAIActivation{a, b} {
+				if _, writeErr := writeOpenAIActivation(work, record); writeErr != nil {
+					t.Fatal(writeErr)
+				}
+			}
+			t.Setenv("OPENAI_API_KEY", "synthetic")
+			client.profiles = func() (map[string]Profile, error) {
+				return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: project}}, nil
+			}
+			f := &fakeCheckTransport{}
+			calls := 0
+			client.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Host != "api.openai.com" {
+					return f.RoundTrip(r)
+				}
+				calls++
+				response := `{"id":"gpt-6-astra"}`
+				if r.Method == http.MethodPost {
+					_, _ = io.Copy(io.Discard, r.Body)
+					response = settlementResponse("completed", 10, 5)
+				}
+				return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": {"org"}}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+			})
+			err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 2500000, false, func() time.Time { return *now }, client)
+			if project == "project-B" && (err != nil || calls != 2) {
+				t.Fatalf("B: calls=%d error=%v", calls, err)
+			}
+			if project == "project" && (err == nil || calls != 0) {
+				t.Fatalf("A: calls=%d error=%v", calls, err)
+			}
+		})
 	}
 }
