@@ -286,3 +286,9 @@ recorded completion, is `damaged` for the bound attempt. A file with no
 identifiable owning attempt is ledger damage. Abandon refuses an adopted result,
 a published record or a damaged attempt. A resumed preparation reuses a valid
 result without another paid send.
+
+## Agent checks
+
+The [agent checker](frameworks-ocr-agent.md#import-and-proof) adds one
+`agent_check` record per completed check. It carries no debit, send or
+reservation.

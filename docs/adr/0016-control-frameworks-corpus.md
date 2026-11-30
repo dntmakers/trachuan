@@ -154,3 +154,11 @@ and its per-document gate was stored but not enforced when serving
 - 2026-11-29: an edition's total page count, like its byte size, is public
   metadata, since publishers list it; the access note owns the publication
   rules.
+- 2026-11-30: with both API accounts out of credit, the owner approved the
+  coding agents on the MacBook for OCR checks of registered scans: the primary
+  Claude Code session dispatches the `sol` subagent on his ChatGPT sign-in,
+  whose training setting he turned off
+  ([agent checker](../design/frameworks-ocr-agent.md)). The coding-agent rows of
+  the
+  [access note](../design/frameworks-access.md#licensed-material-and-where-it-may-be)
+  cover it.

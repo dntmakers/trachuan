@@ -19,10 +19,10 @@ after terms expire or a new reading is prepared.
 | `checker_terms`  | Registry terms ID for `claude`. The first send client supports `claude-commercial-2026-11-28`.    |
 
 Version 2 replaces `checker_recipe` and `checker_terms` with `checkers`, an
-ordered array of one or two closed `{checker_recipe, checker_terms}` maps with
+ordered array of one to three closed `{checker_recipe, checker_terms}` maps with
 known pairs and distinct providers. TCVN 14423:2025 lists the legacy Claude pair
-first and the [OpenAI recipe](frameworks-ocr-openai.md#recipe-and-request) with
-`openai-api-standard-2026-11-29` second. Version 1 reads as one pair.
+first, the [OpenAI API pair](frameworks-ocr-openai.md) second and the
+[agent pair](frameworks-ocr-agent.md#recipe) third. Version 1 reads as one pair.
 
 With no `parser`, `ocr.source` selects a `guide`/`pdf` or `text`/`pdf` for
 preparation only. A parser declares the `ocr_pages` input capability to take
@@ -93,7 +93,7 @@ the hash of the canonical object with ordered keys `code`, `version`,
 `pdf_sha256`, `recipe_sha256`, `terms_sha256`. The existing checker key stays
 the hash of the canonical object with ordered keys `vision_manifest`, `recipe`,
 `terms`, holding the Vision manifest, checker recipe and checker terms digests.
-The pair changes the checker key. Both pairs reuse the published Vision bundle.
+The pair changes the checker key. All pairs reuse the published Vision bundle.
 
 Keep the existing terms digest. Hash the bytes produced by marshaling the
 [`OCRTerms`](../../internal/frameworks/registry/ocr_terms.go) struct as JSON.
@@ -132,13 +132,14 @@ with unpadded decimal numbers). The image array length is the page count.
 `image_sha256`. Keep blank pages and the exact Vision text. Require at least one
 nonempty reading. The `image_sha256` must match the image reference.
 
-Check `manifest.json` has ordered keys `schema_version` (integer `1`), `code`,
-`version`, `pdf_sha256`, `vision_manifest_sha256`, `recipe` (file reference),
-`terms_id`, `terms_sha256`, `ledger` (prefix reference), `evidence` (file
-reference for `check.json`). `check.json` is the exact successful, reconciled
+Check `manifest.json` has ordered keys `schema_version` (`1` for API checks),
+`code`, `version`, `pdf_sha256`, `vision_manifest_sha256`, `recipe` (file
+reference), `terms_id`, `terms_sha256`, `ledger` (prefix reference), `evidence`
+(file reference for `check.json`). API `check.json` is the reconciled
 [closed checker evidence](frameworks-ocr-ledger.md#durable-evidence-and-recovery)
-from `calls/<attempt ID>.json`. Choose the closed evidence reader by recipe.
-Both providers use the same result validator.
+from `calls/<attempt ID>.json`. The
+[agent bundle](frameworks-ocr-agent.md#import-and-proof) adds its own manifest
+version and proof. Choose the reader by recipe.
 
 A prefix reference has ordered keys `ledger_id` (32 lowercase hex), `sequence`
 (nonnegative integer), `sha256` (ledger record digest at that sequence). Read
@@ -161,14 +162,13 @@ invalidated by supersession. Only a damaged paid attempt qualifies for
   per-page record using ordered keys `bundle`, `page`, `image_sha256`,
   `attempt`, `text` from the key, page row and ledger attempt. Its canonical
   hash must match that attempt's terminal `page` record and its anchor.
-- Check proof requires exactly one unsuperseded verified checker success for the
-  key, with matching input and evidence digests. Verify the paid `checker`
-  send's parent, provider, preflight and pinned usage rates. Recompute
-  `input_sha256` with the step-2 framing. Write the page count as an unsigned
-  64-bit big-endian integer. In physical order write each JPEG length (same
-  integer format), JPEG bytes, text UTF-8 byte length (same format), then text
-  bytes. Hash the concatenation. Revalidate the closed result against those
-  pages.
+- API check proof requires exactly one unsuperseded success for the key, with
+  matching input and evidence digests. Verify the paid `checker` send's parent,
+  provider, preflight and pinned usage rates. Recompute `input_sha256` with the
+  step-2 framing. Write the page count as an unsigned 64-bit big-endian integer.
+  In physical order write each JPEG length (same integer format), JPEG bytes,
+  text UTF-8 byte length (same format), then text bytes. Hash the concatenation.
+  Revalidate the closed result against those pages.
 - Require [body approval](frameworks-ocr-ledger.md#sends) for all paid intents
   except those proven unsent. Include superseded attempts. Verify any
   [switch binding](frameworks-ocr-ledger.md#billing-refusals) in the chain. A
@@ -216,15 +216,16 @@ Verify and seal the
 [private overrun approval files](frameworks-ocr-ledger.md#private-overrun-approval)
 referenced by any record in the frozen prefix, so the sealed chain validates
 whole, at the same relative `ocr/overrun-approvals/` paths. Seal the
-[OpenAI activation records](frameworks-ocr-openai.md#activation-record-and-replay)
-in the same prefix. Replay uses those files to recompute admission and reserve.
-Bind every frozen file in the snapshot manifest, including the registry, PDF,
-selection and [waivers](frameworks-ocr-waivers.md). Replay checks the hashes and
-file references and resolves every verified selection to its manifest and proof.
-For every verified checker, verify the bound Vision manifest, page rows and JPEG
-bytes from the verified Vision bundle or `ocr/check-input/`. Recompute
-`input_sha256` and revalidate the closed result against those inputs. Use the
-sealed selection and registry. Ignore current terms expiry and live order.
+[OpenAI API activation records](frameworks-ocr-openai.md#activation-record-and-replay)
+named in the prefix at their original relative paths. Replay uses them for
+admission and reserve checks. Bind every frozen file in the snapshot manifest,
+including the registry, PDF, selection and [waivers](frameworks-ocr-waivers.md).
+Replay checks the hashes and file references and resolves every verified
+selection to its manifest and proof. For every verified checker, verify the
+bound Vision manifest, page rows and JPEG bytes from the verified Vision bundle
+or `ocr/check-input/`. Recompute `input_sha256` and revalidate the closed result
+against those inputs. Use the sealed selection and registry. Ignore current
+terms expiry and live order.
 
 ### Recipe rollout
 
@@ -237,8 +238,8 @@ own closed shapes; nothing else changes. Snapshot 3 adds
 that capability, with `layout` and `bbox` false), and `pdf_runtime_sha256` is
 present exactly when a binding needs the PDF runtime. To adopt OCR in a local
 run on snapshot 2, explicitly rebuild from `snapshot` or start a new release ID.
-Deploy readers for both checker recipes and both registry versions before
-registering the new pair. Use the same rebuild rule to pick up new evidence,
+Deploy readers for each new checker recipe and both registry versions before
+registering a new pair. Use the same rebuild rule to pick up new evidence,
 checker order or waivers.
 
 ### Capture failures

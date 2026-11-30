@@ -59,3 +59,20 @@ sends through 2027-02-28 UTC.
   [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
   [input counting](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count),
   [model lookup](https://developers.openai.com/api/reference/resources/models/methods/retrieve).
+- **Coding agents** (`coding-agents-2026-11-30`, provider `coding-agents`). The
+  owner's primary Claude Code session dispatches the `sol` subagent, which reads
+  one batch's JPEGs, exact Vision text, instruction, schema and edition identity
+  and writes its reply locally. The record has `operations: []`: our commands
+  make no HTTP request. Content reaches OpenAI through the subagent and can
+  reach Anthropic through the orchestrating session, the providers the
+  [access note](frameworks-access.md#licensed-material-and-where-it-may-be)
+  already lists for coding agents. On 2026-11-30 the owner turned off **Improve
+  the model for everyone** on the ChatGPT account the subagent uses; the
+  operator submits no feedback (thumbs) on any run, since feedback can make a
+  conversation eligible for training after opting out, and re-verifies the
+  setting before each licensed run. The help pages give no Codex-specific
+  retention period. Terms read and approved 2026-11-30; review ends after
+  2027-02-28 UTC.
+  [Codex with ChatGPT](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
+  and
+  [model improvement](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance).
