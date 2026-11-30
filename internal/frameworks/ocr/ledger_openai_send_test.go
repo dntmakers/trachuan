@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -147,6 +148,10 @@ func TestOpenAIDebit_EarlyRefusal(t *testing.T) {
 	testOpenAISettlement(t, `{}`, stateNotSent, "", false, true, true)
 }
 
+func TestOpenAIDebit_AuditFailureReleasesReservation(t *testing.T) {
+	testOpenAISettlement(t, ``, stateNotSent, "", false, false, false, true)
+}
+
 func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string, mutate ...bool) {
 	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
@@ -271,6 +276,22 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	if err = client.openaiSend(ctx, "synthetic", changed); err == nil || posts != 0 {
 		t.Fatal("sent mismatched body")
 	}
+	if len(mutate) > 3 && mutate[3] {
+		client.terms = nil
+		err = client.openaiSend(ctx, "synthetic", pages)
+		if err == nil || posts != 0 {
+			t.Fatalf("audit failure sent request: %v", err)
+		}
+		attempts, err = l.attempts()
+		if err != nil {
+			t.Fatalf("replay after audit failure: %v", err)
+		}
+		last := l.records[len(l.records)-1]
+		if attempts[id].state != stateNotSent || attempts[id].cost != 0 || last.Kind != "not_sent" || last.Parent != "" {
+			t.Fatalf("reservation not released: %+v %+v", last, attempts[id])
+		}
+		return
+	}
 	err = client.openaiSend(ctx, "synthetic", pages)
 	billing := len(mutate) > 1 && mutate[1]
 	if billing {
@@ -336,6 +357,52 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		}
 		visionPath := filepath.Join(work, "ocr", "vision", visionKey)
 		activationPath := filepath.Join(work, "ocr", "activation", activation+".json")
+		sealedRoot, pathErr := filepath.EvalSymlinks(t.TempDir())
+		if pathErr != nil {
+			t.Fatal(pathErr)
+		}
+		copyTree := func(src, dst string) {
+			t.Helper()
+			copyErr := filepath.WalkDir(src, func(path string, entry fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				rel, relErr := filepath.Rel(src, path)
+				if relErr != nil {
+					return relErr
+				}
+				target := filepath.Join(dst, rel)
+				if entry.IsDir() {
+					return os.MkdirAll(target, 0700)
+				}
+				data, readErr := os.ReadFile(path)
+				if readErr != nil {
+					return readErr
+				}
+				return os.WriteFile(target, data, 0600)
+			})
+			if copyErr != nil {
+				t.Fatal(copyErr)
+			}
+		}
+		visionDigest := hashLine(vision.Manifest)
+		checkDigest := hashLine(files["manifest.json"])
+		copyTree(visionPath, filepath.Join(sealedRoot, "ocr", "vision", visionDigest))
+		copyTree(filepath.Join(work, "ocr", "check", debit.CheckKey), filepath.Join(sealedRoot, "ocr", "check", checkDigest))
+		copyTree(filepath.Join(work, "ocr", "activation"), filepath.Join(sealedRoot, "ocr", "activation"))
+		verified, verifyErr := l.verifyStateRecords(l.head, len(l.records), l.head, uint64(len(l.records)-1))
+		if verifyErr != nil {
+			t.Fatal(verifyErr)
+		}
+		sealed := testSealedReader(t, sealedRoot)
+		source := sealedBundleSource{root: sealedRoot, sealed: &sealed}
+		if _, proofErr := proofCheckFromSource(source, "vision", visionDigest, checkDigest, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms); proofErr != nil {
+			t.Fatalf("sealed OpenAI proof: %v", proofErr)
+		}
+		delete(sealed.bound, "ocr/activation/"+activation+".json")
+		if _, proofErr := proofCheckFromSource(source, "vision", visionDigest, checkDigest, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms); proofErr == nil {
+			t.Fatal("sealed proof accepted unbound activation")
+		}
 		activationBytes, readErr := os.ReadFile(activationPath)
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -493,5 +560,25 @@ func TestPreflightConsumption_ProviderAndOperation(t *testing.T) {
 				t.Fatalf("valid=%v error=%v", tc.valid, err)
 			}
 		})
+	}
+}
+
+func TestProofOpenAIDebit_RejectsOversizeBeforeReadingImages(t *testing.T) {
+	root, _, key, record := openAIDebitFixture(t)
+	activation := activationFixture(t)
+	activation.PageCount = 11
+	var err error
+	record.ActivationSHA256, err = writeOpenAIActivation(root, activation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vision := bundleContents{Pages: make([]bundlePage, 11)}
+	vision.Vision.Images = make([]fileReference, 11)
+	for i := range vision.Pages {
+		vision.Vision.Images[i].Size = maxPageBytes
+	}
+	err = proofOpenAIDebit(vision, filepath.Join(root, "ocr", "vision", "missing"), nil, key, record)
+	if err == nil || !strings.Contains(err.Error(), "checker request exceeds limit") {
+		t.Fatalf("oversize proof: %v", err)
 	}
 }

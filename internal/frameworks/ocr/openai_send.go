@@ -55,6 +55,7 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 	req.Header.Set("OpenAI-Project", scope.openaiIdentity.openai.ProjectID)
 	req.Header.Set("Content-Type", "application/json")
 	scope.openaiPreflight = false
+	scope.sendID = ""
 	resp, err := c.send(req, scope.openaiIdentity, "openai_checker")
 	if !wasDelivered(ctx, "checker") {
 		if resp != nil {

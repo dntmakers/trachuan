@@ -128,10 +128,16 @@ func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey
 	for _, attempt := range attempts {
 		a := attempt
 		r := a.record
-		if r.Kind != provider || r.CheckKey != key || a.superseded || a.state != stateSucceeded {
+		if r.CheckKey != key || (r.Kind != "claude" && r.Kind != "openai") {
 			continue
 		}
-		if success != nil || r.Code != m.Code || r.Version != m.Version || r.PDF != m.PDFSHA256 || r.TermsID != m.TermsID || r.TermsDigest != m.TermsSHA256 || r.InputDigest != input || a.evidence != m.Evidence.SHA256 {
+		if r.Kind != provider || r.TermsID != m.TermsID || r.TermsDigest != m.TermsSHA256 {
+			return nil, errors.New("checker proof mismatch")
+		}
+		if a.superseded || a.state != stateSucceeded {
+			continue
+		}
+		if success != nil || r.Code != m.Code || r.Version != m.Version || r.PDF != m.PDFSHA256 || r.InputDigest != input || a.evidence != m.Evidence.SHA256 {
 			return nil, errors.New("checker proof mismatch")
 		}
 		success = &a

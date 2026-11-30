@@ -418,6 +418,35 @@ func TestBundleProof_CheckSuccess(t *testing.T) {
 	if err != nil || bound == nil {
 		t.Fatalf("check proof: %v", err)
 	}
+	visionContents, err := readCheckerInput(filepath.Join(work, "ocr", "vision", visionKey), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPath := filepath.Join(work, "ocr", "check", keyDigest)
+	checkContents, err := readBundleDirectory(checkPath, "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, err := proofPrefix(l, manifest.Ledger, "check", keyDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := strings.Repeat("f", 32)
+	at := "2026-12-01T00:00:00Z"
+	debit := syntheticOpenAIDebit(t)
+	debit.Kind, debit.RunID, debit.ID = "openai", run, strings.Repeat("2", 32)
+	debit.Code, debit.Version, debit.PDF = v.Code, v.Version, v.PDFSHA256
+	debit.TermsID, debit.TermsDigest, debit.CheckKey = openAITermsID, strings.Repeat("b", 64), keyDigest
+	debit.PreflightID, debit.At = strings.Repeat("1", 32), at
+	preflight := ledgerRecord{Kind: "send", RunID: run, ID: debit.PreflightID, Operation: "preflight", Code: debit.Code, Version: debit.Version, PDF: debit.PDF, TermsID: debit.TermsID, TermsDigest: debit.TermsDigest, CheckKey: keyDigest, InputDigest: debit.InputDigest, At: at}
+	ok := ledgerRecord{Kind: "preflight_ok", RunID: run, Parent: debit.PreflightID, At: at}
+	prefix.records = append(append([]ledgerRecord{}, prefix.records...), preflight, ok, debit)
+	if _, err = replayLedger(prefix.records); err != nil {
+		t.Fatalf("fixture replay: %v", err)
+	}
+	if _, err = proofCheckRecords(visionContents, checkContents, filepath.Join(work, "ocr", "vision", visionKey), checkPath, visionKey, keyDigest, map[string]registry.OCRTerms{"synthetic-terms": terms}, prefix, nil); err == nil {
+		t.Fatal("accepted other provider attempt for checker key")
+	}
 	sealed := filepath.Join(filepath.Dir(work), "sealed-check")
 	for name, data := range files {
 		if name == "recipe.json" {

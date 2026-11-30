@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,6 +32,24 @@ func proofOpenAIDebit(vision bundleContents, visionPath string, sealed *sealedFi
 		}
 	}
 	if err != nil {
+		return err
+	}
+	if len(vision.Pages) == 0 || len(vision.Pages) > maxPages || len(vision.Pages) != len(vision.Vision.Images) {
+		return errors.New("invalid checker pages")
+	}
+	var textBytes, wireBytes int64
+	for i, row := range vision.Pages {
+		size := vision.Vision.Images[i].Size
+		if size <= 0 || size > maxPageBytes || !validPageText(row.Text) {
+			return errors.New("invalid checker page")
+		}
+		textBytes += int64(len(row.Text))
+		wireBytes += int64(base64.StdEncoding.EncodedLen(int(size))) + int64(len(row.Text))
+		if wireBytes > int64(currentOpenAIRecipe().MaxWireBytes) {
+			return errors.New("checker request exceeds limit")
+		}
+	}
+	if _, _, err = openAIPinnedAdmission(activation, int64(len(vision.Pages)), textBytes); err != nil {
 		return err
 	}
 	imagesPath := filepath.Join(visionPath, "images")
