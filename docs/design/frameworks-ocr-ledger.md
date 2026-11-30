@@ -287,8 +287,8 @@ identifiable owning attempt is ledger damage. Abandon refuses an adopted result,
 a published record or a damaged attempt. A resumed preparation reuses a valid
 result without another paid send.
 
-## Agent checks
+## Agent work
 
-The [agent checker](frameworks-ocr-agent.md#import-and-proof) adds one
-`agent_check` record per completed check. It carries no debit, send or
-reservation.
+[Agent checks](frameworks-ocr-agent.md#import-and-proof) append `agent_check`.
+[Corrected readings](frameworks-ocr-corrections.md#immutable-bundle) append
+`ocr_correction`. Neither carries a debit, send or money reservation.

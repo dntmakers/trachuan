@@ -9,6 +9,27 @@ few thousand controls) and its inputs are local files. The decision is in
 material and stays in the places of
 [licensed material](frameworks-access.md#licensed-material-and-where-it-may-be).
 
+## OCR provenance
+
+Parse 7 adds required `text_source` to each per-edition `catalogs.jsonl` row in
+ordered keys `code`, `version`, `text_source`, `nodes`. Use
+`ocr_agent_corrected` for a selected and admitted corrected reading, `ocr` for
+Vision or a blocked OCR edition, and the selected source representation for
+other editions. At load, require one catalog per release edition and compare its
+provenance to the sealed selection and OCR gate, or the selected source role and
+format for other editions. Reject a mismatch before loading. Write that value on
+the selected `source_file` row. Readers keep the older catalog shapes for their
+own parse recipes.
+
+Frameworks DDL version 2 extends the `source_file.text_source` constraint and
+stores
+[mapping evidence provenance](frameworks-links.md#mapping-evidence-provenance).
+Use the applied DDL version and digest in the build recipe and the same DDL
+version in the release row. Refuse a mismatch before signing. Deploy build,
+sign, restore and serving support for schema 2 before publishing it. Ensure old
+schema 1 releases can still be restored and read. Synthetic acceptance builds,
+signs, restores and reads a schema 2 release with corrected provenance.
+
 ## Steps
 
 | Step       | Reads                     | Writes                                                                           |
@@ -100,9 +121,9 @@ Record schemas, named in each manifest and versioned with its recipe:
 - `controls/1`: `code`, `version`, `citation`, `citation_norm`, `kind`, `parent`
   (citation or null), `ordinal`, `status`, `title` (ours), `title_original`,
   `body`, `notes[]`, `tables[]`, `supersedes`, `amends`.
-- `edges/2`: typed endpoints, admission basis, relation, source, resolution and
-  classified evidence, as in
-  [framework links](frameworks-links.md#relate-and-schema-version-1).
+- `edges/1`, `edges/2` and `edges/3`: edge records. Choose the closed decoder
+  from the sealed artifact recipe. See the
+  [relate recipe and provenance rules](frameworks-links.md#mapping-evidence-provenance).
 - `chunks/1`: `index` (`body` or `public`), `document_key`, `ordinal`,
   `citation`, `chunk_index`, `context_prefix`, `content`.
 
@@ -127,7 +148,7 @@ marker is in neither the dump nor the ordered export; a step drops and recreates
 a database only when the marker names this work directory and `<rel>`, and stops
 otherwise.
 
-**Build** recreates `frameworks_<rel>`, applies schema version 1, loads
+**Build** recreates `frameworks_<rel>`, applies the selected DDL version, loads
 versions, seals them ([data model](frameworks.md#data-model)), loads controls,
 text, chunks, vectors, lexical postings (the law [lexical](lexical.md)
 encoding), edges, evidence and gaps, creates indexes, calibrates the abstention
@@ -147,7 +168,7 @@ MacBook, outside every sync folder: its outputs and a `manifest.json` with the
 step's recipe (name, version, parameters), the SHA-256 of each input (snapshot
 files or earlier manifests) and of each output. JSON Lines rows are serialized
 canonically in a total order per schema: `controls/1` by (code, version order,
-`citation_norm`), `edges/2` by the
+`citation_norm`) and edge records by the
 [typed edge key](frameworks-links.md#kinds-and-identity), `chunks/1` by
 (`document_key`, `ordinal`).
 

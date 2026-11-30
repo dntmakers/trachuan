@@ -1,8 +1,10 @@
 # Control frameworks: OCR for scans
 
 Prepare OCR on the MacBook before the offline
-[frameworks build](frameworks-build.md). The parser reads frozen, checked Vision
-text with physical page boundaries.
+[frameworks build](frameworks-build.md). The parser reads a frozen, checked
+reading with physical page boundaries. The
+[corrected reading](frameworks-ocr-corrections.md) path can repair a Vision
+reading using the findings of a verified check.
 [ADR 0016](../adr/0016-control-frameworks-corpus.md) decision 7 permits this use
 of licensed scans under [ADR 0014](../adr/0014-ocr-on-the-write-path.md).
 [Frameworks access](frameworks-access.md#licensed-material-and-where-it-may-be)

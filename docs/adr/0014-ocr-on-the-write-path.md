@@ -84,3 +84,6 @@ serving path only.
   to "only public legal text reaches the providers": the owner's licensed
   framework scans, sent only after the providers' data-use terms are recorded in
   the framework registry.
+- 2026-12-01: [ADR 0016](0016-control-frameworks-corpus.md) lets a coding agent
+  correct the Vision text of licensed framework scans where a verified check
+  reported a discrepancy; the law corpus keeps point 3 unchanged.

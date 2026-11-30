@@ -1,10 +1,11 @@
 # Control frameworks: licensed parsers
 
 Parse only hash-verified publisher inputs. Fail the step when a parser cannot
-account for every control or its lineage. No model writes canonical text. See
-[build](frameworks-build.md) for the artifact contract and
-[measurements](../research/frameworks-parsers-2026-11.md) for registry count
-proposals. All versions here remain `licensed`.
+account for every control or its lineage. The
+[ADR 0016 exception](frameworks-ocr-corrections.md) allows checked agent edits
+to a derived OCR reading. See [build](frameworks-build.md) for the artifact
+contract and [measurements](../research/frameworks-parsers-2026-11.md) for
+registry count proposals. All versions here remain `licensed`.
 
 ## Inputs and extraction
 
@@ -37,15 +38,16 @@ details.
 
 `text_source` is the representation assigned to a source row, not proof that it
 supplied text. Use `pdf_text` for text-layer PDFs and `structured` for
-structured catalogs and mapping workbooks. `ocr` belongs to the scan path.
-`text_complete` is true only for the selected source after the parser captures
-all text in the edition's profile. Intentional exclusions do not make it
-incomplete. A failed selected parse fails the step; do not write an incomplete
-selected row and continue. Unselected source rows, including CAIQ and mapping
-workbooks, keep their representation and have `text_complete: false`, even when
-used for edges. Guides and change logs remain outside `source_file`. Bind this
-rule to the build recipe. The current loader records `structured, true` for
-every row it inserts
+structured catalogs and mapping workbooks. The
+[OCR gate](frameworks-ocr-freeze.md#parse-gate-and-gap-propagation) owns the
+scan path's provenance and completeness. For other inputs, `text_complete` is
+true only for the selected source after the parser captures all text in the
+edition's profile. Intentional exclusions do not make it incomplete. A failed
+selected parse fails the step; do not write an incomplete selected row and
+continue. Unselected source rows, including CAIQ and mapping workbooks, keep
+their representation and have `text_complete: false`, even when used for edges.
+Guides and change logs remain outside `source_file`. Bind this rule to the build
+recipe. The current loader records `structured, true` for every row it inserts
 ([build/database_sources.go:21–32](../../internal/frameworks/build/database_sources.go#L21-L32)).
 
 Use

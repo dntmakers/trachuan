@@ -51,6 +51,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: results](frameworks-results.md)                                   | Handles, inputs, search, read, mappings, diagnostics and web routes for frameworks                               |
 | [control frameworks: results and the invariant](frameworks-results-invariant.md)       | Why each results rule holds the invariant, and its tests                                                         |
 | [framework links](frameworks-links.md)                                                 | Edge kinds, mapping schema, reviewed law links and serving                                                       |
+| [framework relate recipes](frameworks-relate-recipes.md)                               | Saved edge artifact decoding, rollout and acceptance tests                                                       |
 | [downstream framework releases](frameworks-downstream.md)                              | Reduced export, signed identity and change files, and sc365 import                                               |
 | [control frameworks: evaluation](frameworks-evaluation.md)                             | Golden cases, hits, cohorts, measured recipe, release invariant check, floors                                    |
 | [control frameworks: restore](frameworks-release-restore.md)                           | What a frameworks dump may do on the host, log settings, restore steps and smoke                                 |
@@ -62,7 +63,10 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: OCR](frameworks-ocr.md)                                           | Scan preparation, provider terms, frozen evidence, waivers and the TCVN 14423 profile                            |
 | [control frameworks: OCR provider terms](frameworks-ocr-terms.md)                      | The provider data-use and retention terms behind the OCR terms records                                           |
 | [control frameworks: OCR agent checker](frameworks-ocr-agent.md)                       | Coding-agent batches, result import and replay proof                                                             |
+| [control frameworks: OCR corrected readings](frameworks-ocr-corrections.md)            | Finding-bound edits, independent re-check, selection, replay and provenance                                      |
+| [control frameworks: OCR agent dispatch](frameworks-ocr-correction-dispatch.md)        | Private command handoff, pinned batch briefs, reply bindings and receipt times                                   |
 | [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | Private review gate before enabling the edition's parser                                                         |
+| [control frameworks: OCR acceptance](frameworks-ocr-acceptance.md)                     | Edition-scoped waiver validation and temporary resolved page evidence                                            |
 | [control frameworks: OCR ledger](frameworks-ocr-ledger.md)                             | The framework OCR attempt ledger, checkpoint, caps and operator actions                                          |
 | [control frameworks: freeze OCR evidence](frameworks-ocr-freeze.md)                    | Scan opt-in, bundle formats, frozen selection, parse gate and shared output                                      |
 | [control frameworks: OCR output and signing](frameworks-ocr-output.md)                 | Shared output rules for licensed builds and OCR routes, private diagnostics and the signing boundary             |

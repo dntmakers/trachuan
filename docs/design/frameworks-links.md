@@ -95,12 +95,11 @@ normalization, collapse identical direct source rows with the same key. Fail on
 conflicting payloads under one key. A malformed law review fails validation. A
 stale law review produces no edge.
 
-Bump the mapping artifact to `edges/2` and the affected recipes. Store `kind`,
-typed endpoint keys, `relation`, `source`, `resolved`, `admission` and optional
-`evidence` with `requires[]`. `admission` is `direct`, `reviewed_key` or
-`reviewed_law`. Validate it against the independently derived key set and keep
-it in the build artifact only. Verify order, resolution and evidence
-classification when loading a saved artifact.
+Relate recipe 5 uses `edges/2`. Store `kind`, typed endpoint keys, `relation`,
+`source`, `resolved`, `admission` and optional `evidence` with `requires[]`.
+`admission` is `direct`, `reviewed_key` or `reviewed_law`. Validate it against
+the independently derived key set and keep it in the build artifact only. Verify
+order, resolution and evidence classification when loading a saved artifact.
 
 In `control_mapping`, add `kind` and the nullable `law_country`,
 `law_document_key` and `law_anchor`. A control target requires all three
@@ -130,6 +129,19 @@ Refuse any evidence row whose dependencies cannot be verified. Use a canonical
 dependency set and verify it when loading or restoring rows. A `control_law`
 edge has one evidence row, with an empty dependency set and the exact verified
 law quote. This exception applies only to the typed law evidence rule below.
+
+## Mapping evidence provenance
+
+Relate recipe 6 writes `edges/3`. Its evidence requires `text_source` (null,
+`ocr` or `ocr_agent_corrected`) and schema 2 stores it on `mapping_evidence`.
+Derive the value at build time from the verified input that supplied the
+evidence bytes. OCR evidence inherits the admitted reading's label. Use null for
+reviewed law quotes, workbook text and other non-OCR evidence. Verify the
+evidence and its provenance together on artifact reuse and load. A label
+requires a verified evidence input, independently of either endpoint. Schema 1
+rows have no stored mapping provenance.
+
+See [relate compatibility and evidence tests](frameworks-relate-recipes.md).
 
 ## Reviewed control-to-law entries
 

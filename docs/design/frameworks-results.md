@@ -164,11 +164,13 @@ its one member. A reduced hit has neither, and `text_withheld: true`.
 
 ### OCR provenance
 
-Set optional `text_source: "ocr"` on a search hit (including citation lookup),
-read unit or continuation part, or mapping edge when that object includes OCR
-text in its original title, snippet, text or evidence. A read's mapping units
-follow the edge rule. Reduced records, mapping ends and objects without OCR text
-omit the field. Apply the same rule to cached and paginated results.
+Label OCR titles, snippets and body text on hits, lookups and read units with
+[the source row's `text_source`](frameworks-build.md#ocr-provenance). On an edge
+or read mapping unit, use only its
+[evidence provenance](frameworks-links.md#mapping-evidence-provenance) and only
+when that object includes readable evidence. Reduced records, mapping ends and
+objects without OCR text omit the label. Apply this rule to cached results,
+pages and continuation parts.
 
 **Cursors** follow [continuations](#continuations).
 

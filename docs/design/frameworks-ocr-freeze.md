@@ -1,9 +1,10 @@
 # Control frameworks: freeze OCR evidence
 
-Capture verified OCR before parsing. Capture checks local inputs under the
+Capture verified OCR before parsing under the
 [build safety rules](frameworks-build.md#runs-resume-and-failure). Replay uses
-only sealed bytes and makes no provider calls. This keeps releases reproducible
-after terms expire or a new reading is prepared.
+only sealed bytes. This note defines the Vision path.
+[Corrected readings](frameworks-ocr-corrections.md) extend the registry,
+selection, proof and parse provenance.
 
 ## Registry and scan eligibility
 
@@ -105,12 +106,14 @@ an LF. Resolve the ID and approval from the registry frozen in the snapshot.
 
 ## Bundle files and ledger proof
 
-Live paths are relative to `FRAMEWORKS_WORK_DIR/ocr/`. The Vision bundle is
-`vision/<Vision key>/`; the checker bundle is `check/<checker key>/`. Each holds
-`manifest.json`, `recipe.json` and the members below. Publish each directory
-whole, with exclusive sync-and-rename under the preparation lock. Use checked
-`0700` directories and `0600` files. Refuse links and extra entries. A file
-reference is an object with `sha256`, `size`, in that order.
+Live paths are relative to `FRAMEWORKS_WORK_DIR/ocr/`. Vision uses
+`vision/<Vision key>/` and API checks use `check/<checker key>/`. The
+[agent publisher](frameworks-ocr-agent.md#publish-agent-results) owns agent
+paths. Bundles hold `manifest.json`, `recipe.json` and the members below.
+Publish each directory whole, with exclusive sync-and-rename under the
+preparation lock. Use checked `0700` directories and `0600` files. Refuse links
+and extra entries. A file reference is an object with `sha256`, `size`, in that
+order.
 
 Stage a directory under the lock in its parent, named with a fixed prefix and 32
 lowercase hex. A failed publication removes its stage before it releases the
@@ -250,26 +253,28 @@ resolve each selected terms ID and check its record separately. An absent or
 unapproved record makes that bundle `invalid`. With valid terms, an absent
 expected bundle directory is `missing`. An existing bundle with a missing
 member, bad bytes, missing or broken ledger proof, or an ineligible scan is
-`invalid`. Missing live evidence does not initialize or repair the ledger:
-capture opens it read-only under the lock, and a ledger that needs recovery or a
-checkpoint advance is a step error that the next `ocr` command resolves. With
-valid terms and no initialized OCR root, every expected bundle is `missing`.
-Unsafe paths, lock failures, other read failures and write failures are step
-errors. Missing or mismatched bytes in the sealed snapshot, or a verified
-selection that fails its frozen proof, are integrity errors.
+`invalid`. Capture opens the ledger read-only under the lock. A ledger that
+needs paid evidence recovery or a checkpoint advance fails capture. Ignore
+unreferenced agent files. With valid terms and no OCR root, bundles are
+`missing`. Unsafe paths, lock failures, other read failures and write failures
+are step errors. Missing or mismatched bytes in the sealed snapshot, or a
+verified selection that fails its frozen proof, are integrity errors.
 
 ## Parse gate and gap propagation
 
 `parse` checks the frozen statuses and proof before opening a parser. The local
 diagnostics, edges and title commands use the same readiness gate and selector
-on verified local inputs. Require verified Vision and one verified check from
-the selector. A complete `rejected` check, or a structural finding without an
-exact applicable [waiver](frameworks-ocr-waivers.md), also blocks the gate. On
-admission pass one unchanged Vision text string per physical page in order,
-including empty strings. An OCR-only edition requires no PDF extraction runtime
-at replay. A flagged check, including a valid waiver, yields one version-level
-`ocr_flagged` text gap with null citation and count 1. Use `text_source=ocr` on
-the selected source row. Only a complete parse with a `clean` check sets
+on verified local inputs. The
+[correction extension](frameworks-ocr-corrections.md#re-check-selection-and-replay)
+selects a corrected reading when eligible. Otherwise require verified Vision and
+one verified check from the selector. A complete `rejected` check, or a
+structural finding without an exact applicable
+[waiver](frameworks-ocr-waivers.md), also blocks the gate. On admission pass one
+unchanged Vision text string per physical page in order, including empty
+strings. An OCR-only edition requires no PDF extraction runtime at replay. A
+flagged check, including a valid waiver, yields one version-level `ocr_flagged`
+text gap with null citation and count 1. Use `text_source=ocr` on the selected
+source row. Only a complete parse with a `clean` check sets
 `text_complete=true`.
 
 For a blocked version, emit exactly one parse gap with keys `kind`, `code`,
