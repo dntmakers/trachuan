@@ -113,12 +113,15 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 	if matchErr := matched.claude.MatchClaude(resp.Header); matchErr != nil {
 		return nil, ClaudeUsage{}, matchErr
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, ClaudeUsage{}, errors.New("checker request refused")
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024+1))
-	if err != nil || len(data) > 16*1024*1024 {
+	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return nil, ClaudeUsage{}, errors.New("invalid Claude response")
+	}
+	if resp.StatusCode != http.StatusOK {
+		if check {
+			return nil, ClaudeUsage{}, errCheckerProviderRefusal
+		}
+		return nil, ClaudeUsage{}, errors.New("checker request refused")
 	}
 	kind := countProvider
 	if check {

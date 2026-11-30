@@ -3,6 +3,7 @@ package ocr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -138,6 +139,10 @@ func TestOpenAIDebit_Admission(t *testing.T) {
 	testOpenAISettlement(t, `{}`, stateUnpriced, "unpriced_usage")
 }
 
+func TestOpenAIDebit_BillingRefusalDoesNotSwitch(t *testing.T) {
+	testOpenAISettlement(t, `{"error":{"code":"credit_balance_exhausted"}}`, stateUnpriced, "unpriced_usage", false, true)
+}
+
 func testOpenAISettlement(t *testing.T, response string, want attemptState, failure string, mutate ...bool) {
 	t.Helper()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
@@ -208,7 +213,11 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if len(mutate) != 0 && mutate[0] {
 			pages[0].Text = "counterfeit"
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+		status := http.StatusOK
+		if len(mutate) > 1 && mutate[1] {
+			status = http.StatusTooManyRequests
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}
 	ctx := withCheckerScope(context.Background(), l, cap, "", debit.CheckKey, debit.InputDigest)
 	if err = client.openaiPreflight(ctx, "synthetic"); err != nil {
@@ -255,7 +264,18 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	if err = client.openaiSend(ctx, "synthetic", changed); err == nil || posts != 0 {
 		t.Fatal("sent mismatched body")
 	}
-	if err = client.openaiSend(ctx, "synthetic", pages); err != nil {
+	err = client.openaiSend(ctx, "synthetic", pages)
+	billing := len(mutate) > 1 && mutate[1]
+	if billing {
+		if err == nil || errors.Is(err, errOpenAIBillingRefusal) {
+			t.Fatalf("billing POST did not stop: %v", err)
+		}
+		for _, record := range l.records {
+			if record.Kind == "not_sent" && record.Reason != "" {
+				t.Fatal("generating response authorized a switch")
+			}
+		}
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	if posts != 1 {
@@ -267,6 +287,16 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 	}
 	if attempts[id].state != want {
 		t.Fatalf("state = %s, want %s", attempts[id].state, want)
+	}
+	if billing {
+		if attempts[id].cost != debit.Reserved || attempts[id].evidence != "" {
+			t.Fatal("billing refusal did not retain reservation without evidence")
+		}
+		last := l.records[len(l.records)-1]
+		if last.Kind != "unpriced" || last.Failure != "provider_refusal" || last.ID != id {
+			t.Fatalf("wrong refusal settlement: %+v", last)
+		}
+		return
 	}
 	evidence, digest, err := readOpenAIEvidence(work, attempts[id].record)
 	if err != nil || digest != attempts[id].evidence || evidence.Failure != failure {

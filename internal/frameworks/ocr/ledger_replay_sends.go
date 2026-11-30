@@ -24,6 +24,8 @@ type sendReplay struct {
 	preflightOK map[string]bool
 	preflightAt map[string]time.Time
 	consumed    map[string]bool
+	refusals    map[string]ledgerRecord
+	providers   map[string]string
 }
 
 func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttempt) error {
@@ -40,11 +42,23 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 		if _, err := utcTime(record.At); err != nil {
 			return err
 		}
-		if record != (ledgerRecord{Kind: "send", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, Parent: record.Parent, Operation: record.Operation, CheckKey: record.CheckKey, InputDigest: record.InputDigest, PreflightID: record.PreflightID, Code: record.Code, Version: record.Version, PDF: record.PDF, TermsID: record.TermsID, TermsDigest: record.TermsDigest, At: record.At}) {
+		if record != (ledgerRecord{Kind: "send", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, ID: record.ID, Parent: record.Parent, Operation: record.Operation, CheckKey: record.CheckKey, InputDigest: record.InputDigest, PreflightID: record.PreflightID, SwitchedAfterSHA256: record.SwitchedAfterSHA256, Code: record.Code, Version: record.Version, PDF: record.PDF, TermsID: record.TermsID, TermsDigest: record.TermsDigest, At: record.At}) {
 			return errors.New("invalid OCR send record")
 		}
 		if record.Operation != "preflight" && record.Operation != "count" && record.Operation != "vision" && record.Operation != "checker" && record.Operation != "oauth" {
 			return errors.New("invalid OCR send operation")
+		}
+		if record.Operation == "preflight" {
+			if err := s.validateSwitch(record); err != nil {
+				return err
+			}
+		} else if record.Operation != "count" && record.Operation != "checker" && record.SwitchedAfterSHA256 != "" {
+			return errors.New("invalid switch binding")
+		}
+		if record.Operation == "count" || record.Operation == "checker" {
+			if err := s.validateSwitch(record); err != nil {
+				return err
+			}
 		}
 		if record.Operation == "count" {
 			if err := s.consumePreflight(record); err != nil {
@@ -81,7 +95,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 			if parent.record.Kind == "vision" && (record.Operation == "preflight" || record.Operation == "count" || record.Operation == "checker") {
 				return errors.New("invalid Vision send operation")
 			}
-			if (parent.record.Kind == "claude" || parent.record.Kind == "openai") && (record.CheckKey != parent.record.CheckKey || record.InputDigest != parent.record.InputDigest || record.PreflightID != parent.record.PreflightID) {
+			if (parent.record.Kind == "claude" || parent.record.Kind == "openai") && (record.CheckKey != parent.record.CheckKey || record.InputDigest != parent.record.InputDigest || record.PreflightID != parent.record.PreflightID || record.SwitchedAfterSHA256 != parent.record.SwitchedAfterSHA256) {
 				return errors.New("checker audit key mismatch")
 			}
 			if record.Operation == "oauth" && parent.record.Kind != "vision" {
@@ -137,8 +151,11 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 		s.approvalAt[record.Parent] = at
 	case "preflight_ok":
 		preflight, ok := preflights[record.Parent]
-		if !ok || (!bodylessPreflight(preflight) && !approved[record.Parent]) || s.closed[record.Parent] || s.preflightOK[record.Parent] || preflight.RunID != record.RunID {
+		if !ok || (!bodylessPreflight(preflight) && !approved[record.Parent]) || s.closed[record.Parent] || s.preflightOK[record.Parent] || preflight.RunID != record.RunID || preflight.SwitchedAfterSHA256 != record.SwitchedAfterSHA256 {
 			return errors.New("invalid preflight success")
+		}
+		if err := s.validateSwitch(preflight); err != nil {
+			return err
 		}
 		at, err := utcTime(record.At)
 		if err != nil {
@@ -148,7 +165,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 		if err != nil || at.Before(started) || at.Before(s.approvalAt[record.Parent]) {
 			return errors.New("invalid preflight success time")
 		}
-		if record != (ledgerRecord{Kind: "preflight_ok", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, Parent: record.Parent, At: record.At}) {
+		if record != (ledgerRecord{Kind: "preflight_ok", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, Parent: record.Parent, SwitchedAfterSHA256: record.SwitchedAfterSHA256, At: record.At}) {
 			return errors.New("invalid preflight success")
 		}
 		s.preflightOK[record.Parent] = true
@@ -160,7 +177,7 @@ func (s *sendReplay) apply(record ledgerRecord, attempts map[string]ledgerAttemp
 
 func (s *sendReplay) consumePreflight(record ledgerRecord) error {
 	preflight, ok := s.preflights[record.PreflightID]
-	if !ok || !s.preflightOK[record.PreflightID] || s.consumed[record.PreflightID] || preflight.RunID != record.RunID || preflight.Code != record.Code || preflight.Version != record.Version || preflight.PDF != record.PDF || preflight.TermsID != record.TermsID || preflight.TermsDigest != record.TermsDigest || preflight.CheckKey != record.CheckKey || preflight.InputDigest != record.InputDigest {
+	if !ok || !s.preflightOK[record.PreflightID] || s.consumed[record.PreflightID] || preflight.RunID != record.RunID || preflight.Code != record.Code || preflight.Version != record.Version || preflight.PDF != record.PDF || preflight.TermsID != record.TermsID || preflight.TermsDigest != record.TermsDigest || preflight.CheckKey != record.CheckKey || preflight.InputDigest != record.InputDigest || preflight.SwitchedAfterSHA256 != record.SwitchedAfterSHA256 {
 		return errors.New("missing checker preparation")
 	}
 	validProvider := false

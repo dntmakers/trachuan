@@ -133,6 +133,12 @@ func recordSend(ctx context.Context, operation, termsID, termsDigest string, at 
 		preflightID = scope.preflightID
 	}
 	record := ledgerRecord{Kind: "send", ID: hex.EncodeToString(random), Parent: scope.parent, Operation: operation, CheckKey: key, InputDigest: input, PreflightID: preflightID, Code: scope.cap.Code, Version: scope.cap.Version, PDF: scope.cap.SourceSHA256, TermsID: termsID, TermsDigest: termsDigest, At: at.UTC().Format(time.RFC3339Nano)}
+	switch operation {
+	case "preflight":
+		record.SwitchedAfterSHA256 = switchBinding(scope.ledger.records, scope.ledger.runID, termsID)
+	case "count", "checker":
+		record.SwitchedAfterSHA256 = preflightBinding(scope.ledger.records, preflightID)
+	}
 	if err := scope.ledger.appendOne(record); err != nil {
 		return err
 	}
@@ -301,7 +307,7 @@ func recordPreflightOK(ctx context.Context, at time.Time, required bool) error {
 		}
 		return nil
 	}
-	if err := scope.ledger.appendOne(ledgerRecord{Kind: "preflight_ok", Parent: scope.sendID, At: at.UTC().Format(time.RFC3339Nano)}); err != nil {
+	if err := scope.ledger.appendOne(ledgerRecord{Kind: "preflight_ok", Parent: scope.sendID, SwitchedAfterSHA256: preflightBinding(scope.ledger.records, scope.sendID), At: at.UTC().Format(time.RFC3339Nano)}); err != nil {
 		return err
 	}
 	scope.preflightID = scope.sendID

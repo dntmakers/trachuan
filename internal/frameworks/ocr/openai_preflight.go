@@ -54,7 +54,7 @@ func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 		return errors.New("OpenAI identity mismatch")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
-	if err != nil || len(data) > 65536 {
+	if err != nil || len(data) > 65536 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return errors.New("invalid OpenAI preflight")
 	}
 	tree, err := parseProviderJSON(data, countProvider)
@@ -68,6 +68,9 @@ func (c *Client) openaiPreflight(ctx context.Context, key string) error {
 			if codeErr == nil {
 				switch code {
 				case "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "organization_usage_limit_exceeded":
+					if recordErr := recordBillingRefusal(ctx, code, c.now(), c.requireAudit); recordErr != nil {
+						return recordErr
+					}
 					return &openaiBillingRefusal{Code: code}
 				}
 			}

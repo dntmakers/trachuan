@@ -18,6 +18,13 @@ func classifyLedgerEvidence(work string, records []ledgerRecord) (evidenceClassi
 		return evidenceClassification{}, err
 	}
 	for id, attempt := range attempts {
+		if attempt.failure == "provider_refusal" {
+			path := filepath.Join(work, "ocr", "calls", id+".json")
+			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+				return evidenceClassification{}, errors.New("checker refusal has result file")
+			}
+			continue
+		}
 		if attempt.superseded {
 			continue
 		}

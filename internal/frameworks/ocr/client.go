@@ -127,12 +127,18 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 	if matchErr := snapshot.claude.MatchClaude(resp.Header); matchErr != nil {
 		return identitySnapshot{}, matchErr
 	}
-	if resp.StatusCode != http.StatusOK {
-		return identitySnapshot{}, errors.New("identity preflight refused")
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
-	if err != nil || len(data) > 65536 {
+	if err != nil || len(data) > 65536 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return identitySnapshot{}, errors.New("identity preflight failed")
+	}
+	if resp.StatusCode != http.StatusOK {
+		if claudeBillingRefusal(resp.StatusCode, data) {
+			if err := recordBillingRefusal(ctx, "claude_credit_balance", c.now(), c.requireAudit); err != nil {
+				return identitySnapshot{}, err
+			}
+			return identitySnapshot{}, errClaudeBillingRefusal
+		}
+		return identitySnapshot{}, errors.New("identity preflight refused")
 	}
 	tree, parseErr := parseProviderJSON(data, countProvider)
 	if parseErr != nil {

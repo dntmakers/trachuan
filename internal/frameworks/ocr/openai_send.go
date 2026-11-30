@@ -67,5 +67,8 @@ func (c *Client) openaiSend(ctx context.Context, key string, pages []Page) error
 	if err != nil || len(data) > 16*1024*1024 || (resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength) {
 		return errors.Join(errors.New("incomplete OpenAI response"), scope.ledger.appendOne(ledgerRecord{Kind: "uncertain", ID: scope.parent, At: c.now().UTC().Format(time.RFC3339Nano)}))
 	}
-	return settleOpenAI(scope.ledger, attempt.record, pages, data, resp.StatusCode == http.StatusOK, c.now())
+	if resp.StatusCode != http.StatusOK {
+		return settleProviderRefusal(scope.ledger, scope.parent, c.now())
+	}
+	return settleOpenAI(scope.ledger, attempt.record, pages, data, true, c.now())
 }

@@ -38,8 +38,10 @@ func validateRecordBounds(record ledgerRecord) error {
 
 func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 	remaining := map[string]int64{}
-	freeSends := map[string]bool{}
+	freeSends := map[string]int64{}
 	bodylessRuns := map[string]string{}
+	preflightSends := map[string]bool{}
+	approvedRuns := map[string]string{}
 	sendOwners := map[string]string{}
 	lastRun := ""
 	for _, record := range records {
@@ -47,6 +49,10 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 			for id := range bodylessRuns {
 				delete(freeSends, id)
 				delete(bodylessRuns, id)
+			}
+			for id := range approvedRuns {
+				delete(freeSends, id)
+				delete(approvedRuns, id)
 			}
 			lastRun = record.RunID
 		}
@@ -58,13 +64,24 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 			continue
 		}
 		if record.Kind == "send" && record.Parent == "" && (record.Operation == "preflight" || record.Operation == "count") {
-			freeSends[record.ID] = true
+			freeSends[record.ID] = freeSendReserve
+			preflightSends[record.ID] = record.Operation == "preflight"
 			if bodylessPreflight(record) {
 				bodylessRuns[record.ID] = record.RunID
 			}
 			continue
 		}
-		if (record.Kind == "body_approved" || record.Kind == "not_sent" || record.Kind == "preflight_ok") && freeSends[record.Parent] {
+		if record.Kind == "body_approved" && freeSends[record.Parent] > 0 && preflightSends[record.Parent] {
+			encoded, err := json.Marshal(record)
+			if err != nil || int64(len(encoded)+1) >= freeSends[record.Parent] {
+				return 0, errors.New("OCR free send reservation exhausted")
+			}
+			freeSends[record.Parent] -= int64(len(encoded) + 1)
+			approvedRuns[record.Parent] = record.RunID
+			continue
+		}
+		if (record.Kind == "body_approved" || record.Kind == "not_sent" || record.Kind == "preflight_ok") && freeSends[record.Parent] > 0 {
+			delete(approvedRuns, record.Parent)
 			delete(freeSends, record.Parent)
 			delete(bodylessRuns, record.Parent)
 			continue
@@ -103,7 +120,10 @@ func reservedLedgerBytes(records []ledgerRecord) (int64, error) {
 			remaining[owner] = reserved
 		}
 	}
-	total := int64(len(freeSends)) * freeSendReserve
+	var total int64
+	for _, size := range freeSends {
+		total += size
+	}
 	for _, size := range remaining {
 		total += size
 	}
