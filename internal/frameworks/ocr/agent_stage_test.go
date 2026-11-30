@@ -116,7 +116,7 @@ func TestAgentStage_RejectsReplacedDirectory(t *testing.T) {
 			return e
 		}
 		for _, name := range []string{"1.jpg", "1.txt", "reply.json"} {
-			if e := os.WriteFile(filepath.Join(dir, name), files["batches/1/"+name], 0600); e != nil {
+			if e := os.Rename(filepath.Join(held, name), filepath.Join(dir, name)); e != nil {
 				return e
 			}
 		}

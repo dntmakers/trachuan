@@ -114,7 +114,7 @@ func (c *createdStage) removeEntry(parent *os.File, parentPath, name, key string
 	if err := unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
-	if st.Dev != e.stat.Dev || st.Ino != e.stat.Ino {
+	if st.Dev != e.stat.Dev || st.Ino != e.stat.Ino || (!e.dir && st.Nlink != 1) {
 		return errors.New("created stage entry changed")
 	}
 	flags := 0
@@ -134,6 +134,7 @@ func (c *createdStage) directory(parent *os.File, parentPath, name, key string) 
 		if err := unix.Fstatat(int(parent.Fd()), name, &created, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 			return nil, err
 		}
+		c.entries[key] = createdStageEntry{stat: created, dir: true}
 	}
 	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -144,9 +145,6 @@ func (c *createdStage) directory(parent *os.File, parentPath, name, key string) 
 		var opened unix.Stat_t
 		if err = unix.Fstat(fd, &opened); err == nil && (opened.Dev != created.Dev || opened.Ino != created.Ino || opened.Mode&unix.S_IFMT != unix.S_IFDIR) {
 			err = errors.New("created stage directory changed")
-		}
-		if err == nil {
-			err = c.record(key, f, true)
 		}
 		if err == nil {
 			err = unix.Fchmod(fd, 0700)
