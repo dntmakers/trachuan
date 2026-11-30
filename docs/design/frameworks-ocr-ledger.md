@@ -290,5 +290,8 @@ result without another paid send.
 ## Agent checks
 
 The [agent checker](frameworks-ocr-agent.md#import-and-proof) adds `agent_ready`
-and `agent_check` to the existing chain protocol. These records bind the local
-run approval and validated import. They carry no debit, send or reservation.
+and `agent_check` to the chain. A ready reserves the largest encoded completion
+record including LF. On admission count the ready, all active reservations and
+its new reservation, crediting any superseded reservation only with the new
+ready's durable append. A bound completion releases the reservation. Rebuild
+these reservations on open and replay. The records carry no debit or send.

@@ -216,15 +216,17 @@ Verify and seal the
 [private overrun approval files](frameworks-ocr-ledger.md#private-overrun-approval)
 referenced by any record in the frozen prefix, so the sealed chain validates
 whole, at the same relative `ocr/overrun-approvals/` paths. Seal the
-[OpenAI activation records](frameworks-ocr-openai.md#activation-record-and-replay)
-in the same prefix. Replay uses those files to recompute admission and reserve.
-Bind every frozen file in the snapshot manifest, including the registry, PDF,
-selection and [waivers](frameworks-ocr-waivers.md). Replay checks the hashes and
-file references and resolves every verified selection to its manifest and proof.
-For every verified checker, verify the bound Vision manifest, page rows and JPEG
-bytes from the verified Vision bundle or `ocr/check-input/`. Recompute
-`input_sha256` and revalidate the closed result against those inputs. Use the
-sealed selection and registry. Ignore current terms expiry and live order.
+[OpenAI API](frameworks-ocr-openai.md#activation-record-and-replay) and
+[agent](frameworks-ocr-agent-runtime.md#synthetic-activation) activation records
+named in the prefix at their original relative paths. Replay uses them for
+admission and reserve checks. Bind every frozen file in the snapshot manifest,
+including the registry, PDF, selection and [waivers](frameworks-ocr-waivers.md).
+Replay checks the hashes and file references and resolves every verified
+selection to its manifest and proof. For every verified checker, verify the
+bound Vision manifest, page rows and JPEG bytes from the verified Vision bundle
+or `ocr/check-input/`. Recompute `input_sha256` and revalidate the closed result
+against those inputs. Use the sealed selection and registry. Ignore current
+terms expiry and live order.
 
 ### Recipe rollout
 

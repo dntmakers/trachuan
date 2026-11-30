@@ -138,7 +138,11 @@ chunks, embeddings, indexes and dumps. It may exist only in:
 | The OCR and cross-check providers, for scans only                                                                                             | see [scans](frameworks.md#scans)                                                                                                              |
 | The owner's own backups of the MacBook                                                                                                        | internal use of the owner's licensed files                                                                                                    |
 | The model providers of the coding agents run on the MacBook (Anthropic, OpenAI), until the licence terms review                               | parser acceptance and title drafting; OpenAI alone for OCR checks of registered scans under the [agent terms record](frameworks-ocr-terms.md) |
-| Those coding agents' local session logs and tool output on the MacBook's internal disk, until the licence terms review                        | the same work; deleted with the session, never synced or committed                                                                            |
+| Those coding agents' local session logs and tool output on the MacBook's internal disk, until the licence terms review                        | parser acceptance and title drafting; deleted with the session, never synced or committed                                                     |
+
+The
+[agent OCR runtime](frameworks-ocr-agent-runtime.md#outer-sandbox-and-private-output)
+keeps Codex streams and temporary files under `FRAMEWORKS_WORK_DIR`.
 
 Backups are encrypted at rest by Object Storage with Oracle-managed keys, and
 anyone who can read the backup bucket can read them, so licensed rows carry the
