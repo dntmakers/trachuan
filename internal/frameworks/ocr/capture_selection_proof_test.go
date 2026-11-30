@@ -156,7 +156,17 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		return rows[0]
 	}
 	row := capture()
-	if renderer.calls != 1 || !renderer.cleaned {
+	originalOCR := reg.Frameworks[0].OCR
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: originalOCR.Source, VisionTerms: originalOCR.VisionTerms, Checkers: []registry.OCRChecker{
+		{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "synthetic-terms"},
+		{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
+	}}
+	listRow := capture()
+	if listRow.Checker.Status != "verified" || listRow.checkKey != keyDigest {
+		t.Fatalf("first verified checker: %+v", listRow)
+	}
+	reg.Frameworks[0].OCR = originalOCR
+	if renderer.calls != 2 || !renderer.cleaned {
 		t.Fatal("render not called and released")
 	}
 	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}
