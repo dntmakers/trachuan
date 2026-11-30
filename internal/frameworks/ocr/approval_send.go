@@ -46,6 +46,12 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 		}
 	}
 	openAI := operation == "openai_preflight" || operation == "openai_checker"
+	termsID := claudeTermsID
+	if operation == "vision" {
+		termsID = googleTermsID
+	} else if openAI {
+		termsID = openAITermsID
+	}
 	actual, err := c.checkLocalFor(openAI)
 	if err != nil {
 		return err
@@ -56,7 +62,7 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 	if checkErr := c.checkScope(ctx); checkErr != nil {
 		return checkErr
 	}
-	if checkErr := c.validTerms(); checkErr != nil {
+	if checkErr := c.validTerms(termsID); checkErr != nil {
 		return checkErr
 	}
 	if body {
@@ -64,7 +70,7 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 			return checkErr
 		}
 	}
-	if checkErr := c.validTerms(); checkErr != nil {
+	if checkErr := c.validTerms(termsID); checkErr != nil {
 		return checkErr
 	}
 	if operation == "openai_preflight" || operation == "openai_checker" {
@@ -79,7 +85,7 @@ func (c *Client) approveSend(ctx context.Context, expected identitySnapshot, bod
 	if !expected.same(latest) {
 		return errors.New("OCR identity changed before body send")
 	}
-	return nil
+	return c.validTerms(termsID)
 }
 
 func (b *approvalBody) Close() error {

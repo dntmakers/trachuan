@@ -95,7 +95,36 @@ func TestClient_PreflightRefusesExpiredAndMismatchedIdentity(t *testing.T) {
 	}
 	profiles["claude-commercial-standard"] = Profile{OrganizationID: "o", WorkspaceID: "w"}
 	delete(reg.OCRProviderTerms, googleTermsID)
-	if err := client.Preflight(context.Background()); err == nil || count != 3 {
-		t.Fatalf("missing terms: calls %d error %v", count, err)
+	if err := client.Preflight(context.Background()); err != nil || count != 4 {
+		t.Fatalf("Claude preflight without Google terms: calls %d error %v", count, err)
+	}
+}
+
+func TestClient_OpenAIWithoutClaudeApproval(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	if _, err := NewClient(nil); err != nil {
+		t.Fatalf("client without Claude key: %v", err)
+	}
+	_, _, reg, _, client, _, now := prepareVisionFixture(t)
+	term := reg.OCRProviderTerms[claudeTermsID]
+	term.ReviewUntil = "2026-11-29"
+	reg.OCRProviderTerms[claudeTermsID] = term
+	client.now = func() time.Time { return *now }
+	client.requireAudit = false
+	client.profiles = func() (map[string]Profile, error) {
+		return map[string]Profile{"google-vision-trachuan": {ClientEmail: "a@example.test", ProjectID: "p"}, "claude-commercial-standard": {OrganizationID: "o", WorkspaceID: "w"}, "openai-frameworks-standard": {OrganizationID: "org", ProjectID: "project"}}, nil
+	}
+	client.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Openai-Organization": {"org"}}, Body: io.NopCloser(strings.NewReader(`{"id":"gpt-6-astra"}`)), Request: r}, nil
+	})
+	snapshot, err := client.checkLocal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.approveSend(context.Background(), snapshot, false, "openai_preflight"); err != nil {
+		t.Fatalf("approval: %v", err)
+	}
+	if err := client.openaiPreflight(context.Background(), "synthetic"); err != nil {
+		t.Fatalf("OpenAI preflight with expired Claude terms: %v", err)
 	}
 }

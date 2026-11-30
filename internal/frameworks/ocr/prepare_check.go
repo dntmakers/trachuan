@@ -30,6 +30,18 @@ func prepareCheck(ctx context.Context, l *ledger, visionKey string, reg *registr
 			return publishReviewQueue(l, bound)
 		}
 	}
+	if reconcileErr := l.reconcilePublishedEvidence(clock()); reconcileErr != nil {
+		return reconcileErr
+	}
+	for _, key := range checkers {
+		_, successErr := successfulCheckAttempt(l, cap, key)
+		if successErr == nil {
+			return prepareCheckKey(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
+		}
+		if !errors.Is(successErr, errCheckerSuccessMissing) {
+			return successErr
+		}
+	}
 	for _, key := range checkers {
 		err = prepareCheckKey(ctx, l, visionKey, vision, reg, cap, key, maxPages, maxUSD, retry, clock, client)
 		if err == nil {

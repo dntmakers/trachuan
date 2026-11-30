@@ -120,8 +120,12 @@ func TestPreflight_RefusesExpiryDuringCredentialRead(t *testing.T) {
 	}, credentials: func() ([]byte, error) {
 		now = now.Add(2 * time.Second)
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
-	}, now: func() time.Time { return now }, http: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { calls++; return nil, nil })}}
-	if _, err := c.checkLocal(); err == nil || calls != 0 {
+	}, now: func() time.Time { return now }, apiKey: "synthetic", http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		_, readErr := io.Copy(io.Discard, r.Body)
+		return nil, readErr
+	})}}
+	if _, err := c.preflight(context.Background()); err == nil || calls != 1 {
 		t.Fatalf("calls=%d error=%v", calls, err)
 	}
 }

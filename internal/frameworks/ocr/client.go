@@ -40,11 +40,7 @@ func (s identitySnapshot) same(other identitySnapshot) bool {
 }
 
 func NewClient(reg *registry.Registry) (*Client, error) {
-	key := os.Getenv("ANTHROPIC_API_KEY")
-	if key == "" {
-		return nil, errors.New("ANTHROPIC_API_KEY is required")
-	}
-	return newOCRClient(reg, key), nil
+	return newOCRClient(reg, ""), nil
 }
 
 func newOCRClient(reg *registry.Registry, key string) *Client {
@@ -54,24 +50,30 @@ func newOCRClient(reg *registry.Registry, key string) *Client {
 	}
 	return &Client{terms: terms, capRegistry: reg, profileMode: loadProfilesMode, credentials: func() ([]byte, error) { return readCredentials(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")) }, now: time.Now, http: directClient(10 * time.Minute), apiKey: key, token: googleToken, requireAudit: true}
 }
-func (c *Client) validTerms() error {
-	if err := registry.ValidateOCRTerms(c.terms); err != nil {
+func (c *Client) claudeKey() string {
+	if c.apiKey != "" {
+		return c.apiKey
+	}
+	return os.Getenv("ANTHROPIC_API_KEY")
+}
+
+func (c *Client) validTerms(id string) error {
+	terms, ok := c.terms[id]
+	if !ok {
+		return errors.New("missing OCR terms")
+	}
+	if err := registry.ValidateOCRTerms(map[string]registry.OCRTerms{id: terms}); err != nil {
 		return err
 	}
 	now := c.now().UTC()
-	for _, id := range []string{googleTermsID, claudeTermsID} {
-		terms, ok := c.terms[id]
-		if !ok {
-			return errors.New("missing OCR terms")
-		}
-		approved, e1 := time.Parse("2006-01-02", terms.ApprovedOn)
-		expiry, e2 := time.Parse("2006-01-02", terms.ReviewUntil)
-		if e1 != nil || e2 != nil || now.Before(approved) || !now.Before(expiry.AddDate(0, 0, 1)) {
-			return errors.New("OCR terms outside approval period")
-		}
+	approved, e1 := time.Parse("2006-01-02", terms.ApprovedOn)
+	expiry, e2 := time.Parse("2006-01-02", terms.ReviewUntil)
+	if e1 != nil || e2 != nil || now.Before(approved) || !now.Before(expiry.AddDate(0, 0, 1)) {
+		return errors.New("OCR terms outside approval period")
 	}
 	return nil
 }
+
 func (c *Client) checkLocal() (identitySnapshot, error) {
 	return c.checkLocalFor(true)
 }
@@ -106,13 +108,16 @@ func (c *Client) checkLocalFor(openAI bool) (identitySnapshot, error) {
 	if err := snapshot.google.MatchGoogle(snapshot.credentials); err != nil {
 		return identitySnapshot{}, err
 	}
-	if checkErr := c.validTerms(); checkErr != nil {
-		return identitySnapshot{}, checkErr
-	}
 	return snapshot, nil
 }
 func (c *Client) Preflight(ctx context.Context) error { _, err := c.preflight(ctx); return err }
 func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
+	if err := c.validTerms(claudeTermsID); err != nil {
+		return identitySnapshot{}, err
+	}
+	if c.claudeKey() == "" {
+		return identitySnapshot{}, errors.New("ANTHROPIC_API_KEY is required")
+	}
 	if err := c.checkScope(ctx); err != nil {
 		return identitySnapshot{}, err
 	}
@@ -132,7 +137,7 @@ func (c *Client) preflight(ctx context.Context) (identitySnapshot, error) {
 		return identitySnapshot{}, errors.New("cannot create identity preflight")
 	}
 	req.GetBody = nil
-	req.Header.Set("x-api-key", c.apiKey)
+	req.Header.Set("x-api-key", c.claudeKey())
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.send(req, snapshot, "preflight")

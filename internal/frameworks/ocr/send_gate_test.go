@@ -34,7 +34,7 @@ func TestSendGate_RefusesExpiryAtFinalCheck(t *testing.T) {
 		return []byte(`{"type":"service_account","client_email":"a","project_id":"p"}`), nil
 	}, now: func() time.Time {
 		checks++
-		if checks >= 4 {
+		if checks >= 3 {
 			return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
 		}
 		return time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
@@ -320,6 +320,7 @@ func TestSendGate_SlowResponseKeepsUsage(t *testing.T) {
 }
 
 func TestClaudeIdentityCheckedOnPreflightBeforeRefusal(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "synthetic")
 	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {
 		t.Fatal(err)

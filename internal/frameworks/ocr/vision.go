@@ -11,6 +11,9 @@ import (
 )
 
 func (c *Client) Recognize(ctx context.Context, image []byte) (string, error) {
+	if err := c.validTerms(googleTermsID); err != nil {
+		return "", err
+	}
 	if err := c.checkScope(ctx); err != nil {
 		return "", err
 	}

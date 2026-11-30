@@ -97,17 +97,16 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 		return errors.New("OCR edition unavailable")
 	}
 	cfg := selected.OCR
-	if cfg.SchemaVersion == 2 {
-		return errors.New("checker list not supported yet")
-	}
-	if cfg.VisionTerms != "google-vision-2026-11-28" || cfg.CheckerTerms != "claude-commercial-2026-11-28" {
+	if cfg.VisionTerms != "google-vision-2026-11-28" {
 		return errors.New("unsupported OCR terms")
 	}
 	if _, ok := reg.OCRProviderTerms[cfg.VisionTerms]; !ok {
 		return errors.New("missing OCR vision terms")
 	}
-	if _, ok := reg.OCRProviderTerms[cfg.CheckerTerms]; !ok {
-		return errors.New("missing OCR checker terms")
+	for _, checker := range cfg.Checkers {
+		if _, ok := reg.OCRProviderTerms[checker.CheckerTerms]; !ok {
+			return errors.New("missing OCR checker terms")
+		}
 	}
 	var file registry.File
 	for _, candidate := range selected.Files {

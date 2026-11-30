@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,20 @@ func TestPrepareCheck_ClaudeBillingFallbackOpenAI(t *testing.T) {
 	err = prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client)
 	if err != nil || openAI != 2 {
 		t.Fatalf("fallback: openai=%d error=%v", openAI, err)
+	}
+	bundles, err := filepath.Glob(filepath.Join(work, "ocr", "check", "*"))
+	if err != nil || len(bundles) != 1 {
+		t.Fatalf("check bundles: %v, %v", bundles, err)
+	}
+	if removeErr := os.RemoveAll(bundles[0]); removeErr != nil {
+		t.Fatal(removeErr)
+	}
+	client.http.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("unexpected provider request during recovery")
+		return nil, errors.New("unexpected request")
+	})
+	if recoverErr := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client); recoverErr != nil {
+		t.Fatalf("recover OpenAI success: %v", recoverErr)
 	}
 	l, err := openLedgerWithContext(context.Background(), managed, work, func() time.Time { return *now })
 	if err != nil {

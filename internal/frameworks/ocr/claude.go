@@ -98,7 +98,7 @@ func (c *Client) claudeRequest(ctx context.Context, pages []Page, check bool) ([
 		return nil, ClaudeUsage{}, errors.New("cannot create Claude request")
 	}
 	req.GetBody = nil
-	req.Header.Set("x-api-key", c.apiKey)
+	req.Header.Set("x-api-key", c.claudeKey())
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("content-type", "application/json")
 	operation := "count"
