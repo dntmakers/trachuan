@@ -1,7 +1,9 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
+from unittest.mock import patch
 
 REL = '20990102'
 PREVIOUS = '20990101'
@@ -172,12 +174,88 @@ elif name == 'gh':
 '''
 
 
+PG_RESTORE = r'''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+settings = json.loads(SETTINGS)
+args = sys.argv[1:]
+if settings['environment']:
+    with open(settings['environment'], 'a') as stream:
+        stream.write(json.dumps(dict(os.environ)) + '\n')
+if args == ['--version']:
+    print('pg_restore (PostgreSQL) ' + settings['version'])
+    sys.exit(0)
+if settings['pid']:
+    Path(settings['pid']).write_text(str(os.getpid()))
+time.sleep(settings['delay'])
+if settings['fail']:
+    sys.exit(1)
+archive = Path(args[-1]).read_bytes()
+if not archive.startswith(b'FAKE-PG-ARCHIVE\n'):
+    sys.exit(1)
+schema, _, rest = archive.removeprefix(b'FAKE-PG-ARCHIVE\n').partition(b'\n-- FAKE DATA --\n')
+sys.stdout.buffer.write(schema if '--schema-only' in args else rest.partition(b'\n-- FAKE END --\n')[0])
+sys.stdout.buffer.write(b'-' * settings['flood'])
+sys.stdout.flush()
+time.sleep(settings['delay_after'])
+'''
+
+
+def write_pg_restore(path, version='18.1 (synthetic)', fail=False, flood=0, delay=0, delay_after=0, environment='', pid=''):
+    settings = dict(version=version, fail=fail, flood=flood, delay=delay, delay_after=delay_after, environment=str(environment),
+                    pid=str(pid))
+    path.write_text(PG_RESTORE.replace('json.loads(SETTINGS)', 'json.loads(' + repr(json.dumps(settings)) + ')'))
+    path.chmod(0o755)
+    return path
+
+
 def install_fakes(directory):
     directory.mkdir(parents=True, exist_ok=True)
     for name in ('aws', 'gh', 'oras', 'cosign'):
         path = directory / name
         path.write_text(FAKE)
         path.chmod(0o755)
+    write_pg_restore(directory / 'pg_restore')
+
+
+def use_fake_pg_restore(test, directory):
+    install_fakes(directory)
+    patcher = patch.dict(os.environ, CORPUS_PG_RESTORE=str(directory / 'pg_restore'))
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
+def schema_sql(version, evidence=None, sources=None, release=None):
+    sources = sources or ("'structured'::text, 'pdf_text'::text, 'ocr'::text"
+                          + (", 'ocr_agent_corrected'::text" if version == 2 else ''))
+    if evidence is None:
+        evidence = (",\n    text_source text,\n    CONSTRAINT mapping_evidence_text_source_check CHECK ((text_source = ANY "
+                    "(ARRAY['ocr'::text, 'ocr_agent_corrected'::text])))") if version == 2 else ''
+    release = release or f'CHECK ((schema_version = {version}))'
+    return ('SET standard_conforming_strings = on;\n\n'
+            'CREATE TABLE public.mapping_evidence (\n    mapping_id bigint NOT NULL,\n    evidence text NOT NULL,\n'
+            '    licensed_version_ids bigint[] NOT NULL' + evidence + '\n);\n\n'
+            'CREATE TABLE public.release (\n    singleton boolean NOT NULL,\n    kind text COLLATE pg_catalog."C" NOT NULL,\n'
+            '    schema_version integer NOT NULL,\n    CONSTRAINT release_kind_check CHECK ((kind = \'frameworks\'::text)),\n'
+            '    CONSTRAINT release_schema_version_check ' + release + ',\n'
+            '    CONSTRAINT release_singleton_check CHECK (singleton)\n);\n\n'
+            'CREATE TABLE public.source_file (\n    id bigint NOT NULL,\n    text_source text NOT NULL,\n'
+            '    text_complete boolean NOT NULL,\n    CONSTRAINT source_file_id_check CHECK ((id > 0)),\n'
+            '    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY[' + sources + '])))\n);\n')
+
+
+def release_sql(version, rows=None):
+    rows = rows if rows is not None else [f't\tframeworks\t{version}']
+    return ('COPY public.release (singleton, kind, schema_version) FROM stdin;\n' + '\n'.join(rows) + '\n\\.\n\n')
+
+
+def fake_dump(version, schema=None, data=None):
+    return (b'FAKE-PG-ARCHIVE\n' + (schema if schema is not None else schema_sql(version)).encode() + b'\n-- FAKE DATA --\n'
+            + (data if data is not None else release_sql(version)).encode() + b'\n-- FAKE END --\n' + SENTINEL.encode())
 
 
 def digest(data):
@@ -210,9 +288,10 @@ def release_recipes():
                 retrieval=retrieval)
 
 
-def state(rel=REL):
+def state(rel=REL, schema_version=1):
+    from frameworks_release import SCHEMA_SHA256
     recipes = release_recipes()
-    row = dict(kind='frameworks', rel=rel, schema_version=1, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],
+    row = dict(kind='frameworks', rel=rel, schema_version=schema_version, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],
                lexical_recipe=recipes['lexical'], retrieval_recipe=recipes['retrieval'],
                snapshot_recipe=step('snapshot', public_floors='sources/frameworks-floors.yaml'),
                parse_recipe=step('parse', schema='controls/1'),
@@ -220,10 +299,11 @@ def state(rel=REL):
                embed_recipe=step('embed', embedding_recipe_hash='d' * 64),
                framework_count=2, version_count=3, control_count=1612, versions_sealed=True,
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
-    result = dict(row=row, dump=b'dump ' + SENTINEL.encode(),
+    result = dict(row=row, dump=fake_dump(schema_version),
                   build=dict(dump=dict(sha256='', size=0),
-                             recipe=step('build', **{key: copy.deepcopy(row[key]) for key in
-                                                   ('schema_version', 'dense_recipe', 'lexical_recipe')}),
+                             recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
+                                         **{key: copy.deepcopy(row[key]) for key in
+                                            ('schema_version', 'dense_recipe', 'lexical_recipe')}),
                              retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), notes=SENTINEL),
                   evaluate=dict(recipe=step('evaluate', limit=8), inputs={}, outputs={}),
                   report=dict(version=1, rel=rel, quality_pass=True, previous=None, cases=[dict(question=SENTINEL)]))

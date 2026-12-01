@@ -9,8 +9,9 @@ import tempfile
 import unittest
 
 from repositories_test_support import enable_dual_policy
-from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, digest, encoded, install_fakes,
-                                     manifest_object, object_bytes, publish_tag, rebind_build, report_hash, state, write_run)
+from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, digest, encoded, fake_dump,
+                                     install_fakes, manifest_object, object_bytes, publish_tag, rebind_build, report_hash,
+                                     state, write_run)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/corpus-upload.sh'
@@ -318,8 +319,19 @@ class FrameworksConfinementTest(UploadCase):
         self.assertTrue(all(body.startswith(upload + '/') for body in bodies))
         self.assert_clean()
 
+    def test_consistent_metadata_over_a_dump_of_another_schema_is_never_uploaded(self):
+        value = state(schema_version=2)
+        value['dump'] = fake_dump(1)
+        bind(value)
+        self.save(value)
+        result = self.upload()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('frameworks dump schema differs from release schema version', result.stderr)
+        self.assertNotIn(SENTINEL, result.stdout + result.stderr)
+        self.assertEqual([call for call in self.calls() if 'put-object' in call['args']], [])
+
     def test_multipart_parts_stay_under_the_private_directory(self):
-        self.value['dump'] = b'x' * (64 * 1024**2 + 1)
+        self.value['dump'] = fake_dump(1) + b'x' * (64 * 1024**2 + 1)
         bind(self.value)
         self.save()
         result = self.upload()

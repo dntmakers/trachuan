@@ -19,7 +19,8 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err := validateAmendments(d.versions, d.controls, d.parserTable); err != nil {
 		return err
 	}
-	if err := schema.ApplyTables(ctx, conn, embedding.DocumentRecipe1().Dimensions); err != nil {
+	schemaVersion := schema.SchemaVersion
+	if err := schema.ApplyTablesVersion(ctx, conn, schemaVersion, embedding.DocumentRecipe1().Dimensions); err != nil {
 		return hide("apply frameworks tables", err)
 	}
 	tx, err := conn.Begin(ctx)
@@ -27,7 +28,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 		return hide("begin frameworks load", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err = initializeRelease(ctx, tx, rel, d.steps); err != nil {
+	if err = initializeRelease(ctx, tx, rel, schemaVersion, d.steps); err != nil {
 		return err
 	}
 	ids := databaseIDs{versions: map[string]int64{}, controls: map[relate.Key]int64{}}

@@ -11,6 +11,15 @@ func openingProjectionRules() map[string]statementRule {
 		{"release", `SELECT kind,rel,schema_version,versions_sealed,dense_recipe,lexical_recipe,retrieval_recipe,
  chunk_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe FROM release WHERE singleton`},
 		{"catalog", `SELECT atttypmod FROM pg_attribute WHERE attrelid=$1::regclass AND attname='embedding' AND NOT attisdropped`},
+		{"catalog", `SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)
+ ||CASE WHEN a.attcollation=t.typcollation THEN '' ELSE ' COLLATE '||a.attcollation::regcollation END||' '||a.attnotnull
+ FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class r ON r.oid=a.attrelid JOIN pg_catalog.pg_type t ON t.oid='text'::regtype
+ WHERE r.relnamespace='public'::regnamespace AND r.relname IN ('source_file','mapping_evidence')
+ AND a.attname='text_source' AND a.attnum>0 AND NOT a.attisdropped
+ UNION ALL SELECT r.relname||' constraint '||c.conname||' '||pg_catalog.pg_get_constraintdef(c.oid)||' '||c.convalidated
+ FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class r ON r.oid=c.conrelid
+ WHERE r.relnamespace='public'::regnamespace AND c.contype='c'
+ AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')`},
 		{"public", `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,
  coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,'')
  FROM framework_version v JOIN framework f ON f.code=v.framework_code

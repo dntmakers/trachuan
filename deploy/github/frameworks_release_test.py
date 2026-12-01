@@ -85,6 +85,47 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, '^' + field + '$'):
                         self.check(value)
 
+    def test_schema_versions_are_closed_and_bound_to_their_ddl_digest(self):
+        self.assertEqual(set(self.module.SCHEMA_SHA256), {1, 2})
+        for version in (1, 2):
+            with self.subTest(version=version):
+                facts = self.check(state(schema_version=version))
+                self.assertEqual(facts.row['schema_version'], version)
+        for version in (0, 3, True, '2', 2.0, None):
+            with self.subTest(version=version):
+                value = state()
+                value['row']['schema_version'] = version
+                value['build']['recipe']['parameters']['schema_version'] = version
+                bind(value)
+                with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+                    self.check(value)
+
+    def test_build_recipe_schema_digest_must_be_the_applied_ddl(self):
+        changes = {
+            'other version digest': lambda p: p.update(schema_sha256=self.module.SCHEMA_SHA256[2]),
+            'unknown digest': lambda p: p.update(schema_sha256='0' * 64),
+            'missing digest': lambda p: p.pop('schema_sha256'),
+        }
+        for name, change in changes.items():
+            with self.subTest(name=name):
+                value = state()
+                change(value['build']['recipe']['parameters'])
+                bind(value)
+                with self.assertRaisesRegex(ValueError, '^schema_sha256$'):
+                    self.check(value)
+        value = state(schema_version=2)
+        value['row']['schema_version'] = 1
+        bind(value)
+        with self.assertRaisesRegex(ValueError, '^schema_version$'):
+            self.check(value)
+
+    def test_build_schema_version_must_be_an_integer_like_the_row(self):
+        value = state(schema_version=2)
+        value['build']['recipe']['parameters']['schema_version'] = 2.0
+        bind(value)
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            self.check(value)
+
     def test_row_recipe_compares_large_integers_without_rounding(self):
         value = state()
         value['row']['dense_recipe']['dimensions'] = 9007199254740992

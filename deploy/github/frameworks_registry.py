@@ -30,13 +30,20 @@ def production(repository, directory):
     return signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW)
 
 
-def release(repository, rel, directory):
+def tagged_release(repository, rel, directory):
     release_id(rel)
     tag = 'frameworks-' + rel
     digest = resolve(repository, tag)
     if digest is None:
-        raise ValueError('signed frameworks manifest missing: ' + tag)
+        return None
     obj = signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW)
     if obj['rel'] != rel:
         raise ValueError('signed frameworks manifest differs from its tag: ' + tag)
+    return obj
+
+
+def release(repository, rel, directory):
+    obj = tagged_release(repository, rel, directory)
+    if obj is None:
+        raise ValueError('signed frameworks manifest missing: frameworks-' + rel)
     return obj

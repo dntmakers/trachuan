@@ -21,6 +21,11 @@ import (
 
 func frameworkSmokeFixture(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool, string) {
 	t.Helper()
+	return frameworkSmokeFixtureVersion(t, schema.SchemaVersion, "ocr")
+}
+
+func frameworkSmokeFixtureVersion(t *testing.T, version int, textSource string) (*pgxpool.Pool, *pgxpool.Pool, string) {
+	t.Helper()
 	ctx := t.Context()
 	reader := testpg.NewBuilder(t)
 	raw := testpg.NewDatabase(t, "vector")
@@ -29,7 +34,7 @@ func frameworkSmokeFixture(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool, string) 
 		t.Fatal("open invented release")
 	}
 	t.Cleanup(admin.Close)
-	if err = schema.Apply(ctx, admin, 1024); err != nil {
+	if err = schema.ApplyVersion(ctx, admin, version, 1024); err != nil {
 		t.Fatal(err)
 	}
 	marshal := func(value any) []byte {
@@ -49,10 +54,10 @@ func frameworkSmokeFixture(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool, string) 
 	_, err = admin.Exec(ctx, `INSERT INTO release(singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
  snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at)
- VALUES(true,'frameworks','20990101',1,$1,'{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}',$2,$3,
+ VALUES(true,'frameworks','20990101',$6,$1,'{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}',$2,$3,
  $4,$5,
  '{"name":"relate","version":4,"parameters":{}}','{"name":"embed","version":1,"parameters":{}}',
- repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(snapshotRecipe), marshal(parseRecipe))
+ repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(snapshotRecipe), marshal(parseRecipe), version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +71,9 @@ func frameworkSmokeFixture(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool, string) 
  INSERT INTO public_posting(version_id,chunk_id,token,tf) VALUES(1,1,'invented',1),(1,1,'public',1),(1,1,'title',1);
  UPDATE release SET versions_sealed=true;`)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = admin.Exec(ctx, `INSERT INTO source_file VALUES(1,1,'invented.pdf','text',repeat('a',64),1,'invented',$1,false)`, textSource); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = admin.Exec(ctx, "GRANT USAGE ON SCHEMA public TO "+pgx.Identifier{reader.Role}.Sanitize()+"; GRANT SELECT ON ALL TABLES IN SCHEMA public TO "+pgx.Identifier{reader.Role}.Sanitize()); err != nil {
@@ -134,7 +142,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 	if len(transport.calls) != 2 {
 		t.Fatal("mismatched identity opened the engine")
 	}
-	if _, err = admin.Exec(t.Context(), `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=2`); err != nil {
+	if _, err = admin.Exec(t.Context(), `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=3`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = checkFrameworksDatabase(t.Context(), db, name, client); err == nil {

@@ -122,7 +122,7 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_frameworks_upload_is_refused_before_any_work(self):
         upload = importlib.import_module('frameworks_upload')
-        with patch('frameworks_upload.validate_release') as validate, patch('frameworks_upload.subprocess.run') as run, \
+        with patch('frameworks_upload.verified_release') as validate, patch('frameworks_upload.subprocess.run') as run, \
                 patch('frameworks_upload.private_directory') as private, patch('frameworks_upload.s3_endpoint') as endpoint:
             self.refused(lambda name: upload.run('20990102_1', False, name), validate, run, private, endpoint)
             self.refused(lambda name: upload.upload('20990102_1', self.path, {}, None, 'https://synthetic.invalid', name),
@@ -398,6 +398,8 @@ class FrameworksChannelTest(DualPolicyTest):
         self.value = support.state()
         support.write_objects(self.directory / 'objects', self.value)
         patcher = patch.dict(os.environ, dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'],
+                                              VERIFIED_DUMP_SHA256=self.support.digest(self.value['dump']),
+                                              VERIFIED_SCHEMA_VERSION='1',
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.path / 'registry')))
         patcher.start()
         self.addCleanup(patcher.stop)

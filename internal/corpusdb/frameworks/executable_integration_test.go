@@ -5,6 +5,7 @@ package frameworks
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"danny.vn/trachuan/internal/testpg"
@@ -12,18 +13,25 @@ import (
 )
 
 func TestExecutableSQL_RestoresSameDatabaseObjectsAsBuild(t *testing.T) {
+	for _, version := range SupportedSchemaVersions() {
+		t.Run(strconv.Itoa(version), func(t *testing.T) { requireRestoredObjects(t, version) })
+	}
+}
+
+func requireRestoredObjects(t *testing.T, version int) {
+	t.Helper()
 	ctx := t.Context()
-	built := schemaDB(t)
+	built := schemaDBVersion(t, version)
 	restored, err := pgx.Connect(ctx, testpg.NewDatabase(t, "vector"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = restored.Close(context.Background()) }()
-	tables, err := TablesSQL(1024)
+	tables, err := TablesSQL(version, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
-	executable, err := ExecutableSQL(1)
+	executable, err := ExecutableSQL(version)
 	if err != nil {
 		t.Fatal(err)
 	}

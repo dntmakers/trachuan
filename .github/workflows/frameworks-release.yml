@@ -16,7 +16,67 @@ permissions:
   contents: read
 
 jobs:
+  verify-dump:
+    if: github.ref == 'refs/heads/main'
+    environment: frameworks-release
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      dump_sha256: ${{ steps.verify.outputs.dump_sha256 }}
+      schema_version: ${{ steps.verify.outputs.schema_version }}
+    env:
+      REL: ${{ inputs.rel }}
+      REPORT_SHA256: ${{ inputs.report_sha256 }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Require main and valid release identity
+        run: |
+          [[ $GITHUB_REF == refs/heads/main ]]
+          [[ $REL =~ ^[0-9]{8}(_[0-9]{1,2})?$ ]]
+          [[ $REPORT_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          mkdir -m 700 "$RUNNER_TEMP/trachuan-frameworks-release"
+          mkdir -m 700 "$RUNNER_TEMP/trachuan-frameworks-release/tmp"
+          echo "RELEASE_DIR=$RUNNER_TEMP/trachuan-frameworks-release" >> "$GITHUB_ENV"
+          echo "TMPDIR=$RUNNER_TEMP/trachuan-frameworks-release/tmp" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install AWS CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.40.0.zip
+          printf '%s\n' 'd293743e9e79dc69dc79dcbc23e26d1258193f0dd1253ba0c09ccf56b6123c6e  awscliv2.zip' | sha256sum --check --strict
+          unzip -q awscliv2.zip
+          ./aws/install --install-dir "$RUNNER_TEMP/aws-cli" --bin-dir "$RUNNER_TEMP/aws-bin"
+          [[ $("$RUNNER_TEMP/aws-bin/aws" --version) == 'aws-cli/2.40.0 '* ]]
+          echo "$RUNNER_TEMP/aws-bin" >> "$GITHUB_PATH"
+      - name: Download frameworks objects with size checks
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.FRAMEWORKS_READ_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.FRAMEWORKS_READ_KEY_SECRET }}
+          OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
+      - name: Install PostgreSQL client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y postgresql-client-18
+      - name: Verify frameworks dump schema
+        id: verify
+        env:
+          CORPUS_PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+        run: python3 deploy/github/frameworks_verified.py verify "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"
+      - name: Delete downloaded frameworks objects
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/trachuan-frameworks-release"
+
   release:
+    needs: verify-dump
     if: github.ref == 'refs/heads/main'
     environment: frameworks-release
     concurrency:
@@ -62,12 +122,19 @@ jobs:
           OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
         run: python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
+      - name: Compare downloaded objects with the verified dump
+        env:
+          VERIFIED_DUMP_SHA256: ${{ needs.verify-dump.outputs.dump_sha256 }}
+          VERIFIED_SCHEMA_VERSION: ${{ needs.verify-dump.outputs.schema_version }}
+        run: python3 deploy/github/frameworks_verified.py compare "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
       - name: Install signing and registry tools
         run: bash deploy/github/install-tools.sh
       - name: Validate, sign, verify and publish frameworks release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
+          VERIFIED_DUMP_SHA256: ${{ needs.verify-dump.outputs.dump_sha256 }}
+          VERIFIED_SCHEMA_VERSION: ${{ needs.verify-dump.outputs.schema_version }}
         run: |
           printf '%s' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin
           trap 'oras logout ghcr.io' EXIT
