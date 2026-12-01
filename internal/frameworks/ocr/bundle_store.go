@@ -261,7 +261,7 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 	if err = snapshot.verify(dir); err != nil {
 		return err
 	}
-	if kind != "vision" {
+	if kind == "agent" || kind == "correction" || kind == "agent-results" || kind == "check" || kind == "correction-results" || kind == "corrected" {
 		if export != nil {
 			err = snapshot.verifyExportBytes(dir, "", files, export.references)
 		} else {

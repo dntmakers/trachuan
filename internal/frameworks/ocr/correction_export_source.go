@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -50,6 +51,9 @@ func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDig
 					continue
 				}
 				path, _, err = agentBundleLocation(l, *r)
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
 				if err != nil {
 					return nil, checkManifest{}, err
 				}

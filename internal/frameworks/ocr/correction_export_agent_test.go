@@ -99,4 +99,11 @@ func testCorrectionAgentSource(t *testing.T, l *ledger, visionKey, work, handoff
 	if err == nil {
 		t.Fatal("accepted damaged selected legacy check")
 	}
+	if err = os.Rename(legacy, filepath.Join(t.TempDir(), "removed")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = resolveCorrectionSource(l, visionKey, hashLine(vision.Manifest), strings.Repeat("f", 64), edition.OCR.Checkers, reg.OCRProviderTerms)
+	if err == nil || err.Error() != "source check not found" {
+		t.Fatalf("missing unrelated check blocked lookup: %v", err)
+	}
 }

@@ -31,9 +31,14 @@ func TestExportStream_RejectsStageTampering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	called := false
 	err = s.publishBundleInParentExport(parent, "agent", run, stageFiles, func(path string, _ *os.File) error {
+		called = true
 		return os.WriteFile(filepath.Join(path, "batches", "1", "1.txt"), []byte("changed"), 0600)
 	}, export)
+	if !called {
+		t.Fatalf("did not reach staged data: %v", err)
+	}
 	if err == nil {
 		t.Fatal("accepted changed staged text")
 	}
