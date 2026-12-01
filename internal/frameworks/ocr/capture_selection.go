@@ -17,6 +17,7 @@ import (
 type captureOptions struct {
 	Managed, Work string
 	Renderer      VisionRenderer
+	clock         func() time.Time
 }
 
 type captureStatus struct {
@@ -105,7 +106,11 @@ func captureSelectionState(ctx context.Context, options *captureOptions, l *ledg
 			if options == nil {
 				return nil, errors.New("OCR capture options missing")
 			}
-			l, err = openLedgerState(ctx, options.Managed, options.Work, time.Now, true)
+			clock := options.clock
+			if clock == nil {
+				clock = time.Now
+			}
+			l, err = openLedgerState(ctx, options.Managed, options.Work, clock, true)
 			if err != nil && !errors.Is(err, errOCRNotInitialized) {
 				return nil, fmt.Errorf("open OCR ledger: %w", err)
 			}
