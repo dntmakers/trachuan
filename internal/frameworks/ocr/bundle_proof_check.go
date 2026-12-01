@@ -25,6 +25,9 @@ func proofCheck(l *ledger, visionKey, checkKey string, terms map[string]registry
 		return nil, err
 	}
 	path, err := source.path("check", checkKey)
+	if record := agentCompletion(l, checkKey); record != nil {
+		path, err = agentBundlePath(l, *record)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +108,11 @@ func proofCheckFromSource(source proofBundleSource, layout, visionDigest, checkD
 func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	if m.SchemaVersion == 2 {
-		return proofAgentCheck(vision, check, path, visionKey, checkKey, terms, prefix, sealed)
+		evidenceRoot := ""
+		if sealed == nil {
+			evidenceRoot = filepath.Dir(filepath.Dir(visionPath))
+		}
+		return proofAgentCheck(vision, check, path, visionKey, checkKey, terms, prefix, sealed, evidenceRoot)
 	}
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {

@@ -12,7 +12,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader) (*boundCheck, error) {
+func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader, evidenceRoot string) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
 	vr, vd, err := encodeVisionRecipe()
 	if err != nil || v.Recipe.SHA256 != vd || v.Recipe.Size != int64(len(vr)) {
@@ -84,6 +84,23 @@ func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey str
 		replies[i], err = read(filepath.Join(path, "replies"), strconv.Itoa(i+1)+".json", ref, 262144)
 		if err != nil {
 			return nil, err
+		}
+	}
+	if sealed == nil {
+		parent, e := releaseverify.OpenPrivateDirectory(filepath.Join(evidenceRoot, "agent-results"))
+		if e != nil {
+			return nil, e
+		}
+		if e = parent.Close(); e != nil {
+			return nil, e
+		}
+		live, e := readAgentEvidenceDirectory(filepath.Join(evidenceRoot, "agent-results", record.AgentRunID), record.AgentRunID)
+		if e != nil {
+			return nil, e
+		}
+		liveBytes, e := encodeAgentEvidence(live)
+		if e != nil || hashLine(liveBytes) != record.Evidence || !bytes.Equal(liveBytes, raw) {
+			return nil, errors.New("agent live evidence mismatch")
 		}
 	}
 	computed, encoded, err := recomputeAgentEvidence(record.AgentRunID, vision, m.TermsSHA256, batches, replies, evidence.Receipts, start, end)

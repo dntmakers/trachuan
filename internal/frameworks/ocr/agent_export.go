@@ -11,13 +11,12 @@ import (
 )
 
 type AgentExportOptions struct {
-	ReadPDF                func(registry.File) ([]byte, error)
-	Count                  func(context.Context, []byte) (int, error)
-	Layout                 func(context.Context, []byte) ([]string, error)
-	Renderer               VisionRenderer
-	prepareRecoveryHandoff func([]byte) error
-	handoffCandidate       *agentHandoff
-	handoffState           *verifiedAgentState
+	ReadPDF          func(registry.File) ([]byte, error)
+	Count            func(context.Context, []byte) (int, error)
+	Layout           func(context.Context, []byte) ([]string, error)
+	Renderer         VisionRenderer
+	handoffCandidate *agentHandoff
+	handoffState     *verifiedAgentState
 }
 
 func ExportAgentBatches(ctx context.Context, work string, reg *registry.Registry, code, version string, options AgentExportOptions) (run string, count int, result error) {

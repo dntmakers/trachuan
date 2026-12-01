@@ -59,13 +59,6 @@ func selectLiveChecker(l *ledger, visionKey string, candidates []checkerCandidat
 				if e != nil || key != record.CheckKey {
 					continue
 				}
-				_, exists, e := captureDirectory(l.work, "check", key)
-				if e != nil {
-					return "", e
-				}
-				if !exists {
-					continue
-				}
 				bound, e := proofCheck(l, visionKey, key, terms)
 				if e != nil {
 					status = "invalid"

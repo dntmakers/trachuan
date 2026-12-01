@@ -96,12 +96,111 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(cleanupPath, "batches", "1", "reply.json")); err != nil {
 		t.Fatalf("retry removed content before sync: %v", err)
 	}
-	result, err := recoverAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
+	if err = cleanupCompletedAgentExports(s.ledger); err != nil {
+		t.Fatal(err)
+	}
+	completedEvidence, err := readAgentEvidenceDirectory(filepath.Join(work, "ocr", "agent-results", run), run)
 	if err != nil {
 		t.Fatal(err)
 	}
+	result := AgentImportResult{Key: completedEvidence.CheckKey, Verdict: completedEvidence.Result.Verdict}
 	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err != nil {
 		t.Fatalf("agent proof: %v", err)
+	}
+	newParent := filepath.Join(work, "ocr", "agent-bundles", "vision_check", result.Key)
+	if err = os.MkdirAll(newParent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := filepath.Join(work, "ocr", "check", result.Key)
+	if err = os.MkdirAll(filepath.Dir(oldPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.RemoveAll(oldPath); err != nil {
+		t.Fatal(err)
+	}
+	newPath := filepath.Join(newParent, run)
+	copyAgentBundle(t, newPath, oldPath)
+	manifestPath := filepath.Join(oldPath, "manifest.json")
+	original, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := decodeCheckManifest(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Ledger.SHA256 = strings.Repeat("0", 64)
+	altered, _, err := encodeCheckManifest(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(manifestPath, altered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err != nil {
+		t.Fatalf("run-specific agent proof: %v", err)
+	}
+	choicesNew, err := checkerCandidates([]registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, hashLine(vision.Manifest), map[string]registry.OCRTerms{agentTermsID: term})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if index, status, _, e := selectLiveChecker(s.ledger, visionKey, choicesNew, map[string]registry.OCRTerms{agentTermsID: term}); e != nil || index != 0 || status != "verified" {
+		t.Fatalf("run-specific selection: %d %s %v", index, status, e)
+	}
+	if err = os.Rename(newPath, newPath+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Fatal("accepted legacy bundle bound to a different record")
+	}
+	oldParent := filepath.Dir(oldPath)
+	if err = os.Rename(oldParent, oldParent+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if index, status, _, e := selectLiveChecker(s.ledger, visionKey, choicesNew, map[string]registry.OCRTerms{agentTermsID: term}); e != nil || index != -1 || status != "invalid" {
+		t.Errorf("missing committed bundle: %d %s %v", index, status, e)
+	}
+	if err = os.Rename(oldParent+"-saved", oldParent); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(manifestPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err != nil {
+		t.Fatalf("legacy agent proof: %v", err)
+	}
+	if err = os.Symlink(filepath.Join(work, "absent"), newPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted dangling run bundle link")
+	}
+	if err = os.Remove(newPath); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(newParent, newParent+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(filepath.Join(work, "missing-parent"), newParent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted dangling bundle ancestor")
+	}
+	if err = os.Remove(newParent); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(newParent+"-saved", newParent); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(newParent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted unsafe bundle ancestor")
+	}
+	if err = os.Chmod(newParent, 0700); err != nil {
+		t.Fatal(err)
 	}
 	choices, err := checkerCandidates([]registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, hashLine(vision.Manifest), map[string]registry.OCRTerms{agentTermsID: term})
 	if err != nil {
@@ -176,6 +275,9 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
+			if readErr = os.Chmod(temp, 0700); readErr != nil {
+				t.Fatal(readErr)
+			}
 			if readErr = os.Mkdir(filepath.Join(temp, "replies"), 0700); readErr != nil {
 				t.Fatal(readErr)
 			}
@@ -196,8 +298,27 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 			records := append([]ledgerRecord(nil), s.ledger.records[:forged.Check.Ledger.Sequence+1]...)
 			records[len(records)-1].Evidence = hashLine(raw)
 			prefix := &verifiedPrefix{reference: forged.Check.Ledger, kind: "check", key: result.Key, records: records}
-			if _, readErr = proofAgentCheck(vision, forged, temp, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}, prefix, nil); readErr == nil {
+			if mutation.name == "receipt outside terms" {
+				livePath := filepath.Join(work, "ocr", "agent-results", run, "check.json")
+				liveOriginal, e := os.ReadFile(livePath)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = os.WriteFile(livePath, raw, 0600); e != nil {
+					t.Fatal(e)
+				}
+				defer func() {
+					if e = os.WriteFile(livePath, liveOriginal, 0600); e != nil {
+						t.Error(e)
+					}
+				}()
+			}
+			_, readErr = proofAgentCheck(vision, forged, temp, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}, prefix, nil, filepath.Join(work, "ocr"))
+			if readErr == nil {
 				t.Fatal("accepted forged receipt")
+			}
+			if mutation.name == "receipt outside terms" && readErr.Error() != "agent evidence mismatch" {
+				t.Fatalf("receipt check not reached: %v", readErr)
 			}
 		})
 	}
@@ -224,40 +345,6 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 		t.Fatalf("export remains: %v", err)
 	}
 
-	parentInfo, err := os.Stat(filepath.Join(work, "ocr", "agent-results"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldSync := syncDirectory
-	syncDirectory = func(f *os.File) error {
-		info, e := f.Stat()
-		if e == nil && os.SameFile(info, parentInfo) {
-			return errors.New("evidence parent sync failure")
-		}
-		return oldSync(f)
-	}
-	_, syncErr := recoverAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
-	syncDirectory = oldSync
-	if syncErr == nil {
-		t.Fatal("recovery skipped evidence parent sync")
-	}
-
-	checkParent, err := os.Stat(filepath.Join(work, "ocr", "check"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	syncDirectory = func(f *os.File) error {
-		info, e := f.Stat()
-		if e == nil && os.SameFile(info, checkParent) {
-			return errors.New("bundle parent sync failure")
-		}
-		return oldSync(f)
-	}
-	_, syncErr = recoverAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
-	syncDirectory = oldSync
-	if syncErr == nil {
-		t.Fatal("recovery skipped bundle parent sync")
-	}
 	cleanup := filepath.Join(work, "ocr", "agent", ".cleanup-"+run)
 	if err = os.MkdirAll(filepath.Join(cleanup, "batches", "1"), 0700); err != nil {
 		t.Fatal(err)
@@ -268,12 +355,6 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 	_, _, _ = exportAgentLocked(context.Background(), s.ledger, &registry.Registry{}, "", "", nil, nil, nil, nil, at)
 	if _, err = os.Lstat(cleanup); !os.IsNotExist(err) {
 		t.Fatalf("next command left cleanup: %v", err)
-	}
-	if _, err = recoverAgentVerified(s.ledger, run, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = os.Lstat(cleanup); !os.IsNotExist(err) {
-		t.Fatalf("cleanup remains: %v", err)
 	}
 	second := strings.Repeat("f", 32)
 	batches, _, err = encodeAgentBatches(second, vision, recipe, agentTermsID, terms)

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/releaseverify"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
 	"os"
@@ -125,6 +127,23 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(secondExport, "batches", "1", "reply.json"), reply, 0600); err != nil {
 		t.Fatal(err)
 	}
+	invalidRun, failedRun := strings.Repeat("c", 32), strings.Repeat("d", 32)
+	for _, testRun := range []string{invalidRun, failedRun} {
+		b, _, e := encodeAgentBatches(testRun, vision, recipe, agentTermsID, hashLine(rawTerm))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = s.publishAgent(testRun, visionKey, vision, b); e != nil {
+			t.Fatal(e)
+		}
+		dir := filepath.Join(work, "ocr", "agent", testRun)
+		if e = os.WriteFile(filepath.Join(dir, "receipts.jsonl"), append(receipt, '\n'), 0600); e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(filepath.Join(dir, "batches", "1", "reply.json"), reply, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
 	managed := l.lock.path
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
@@ -207,11 +226,12 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err = os.WriteFile(batchPath, originalBatches, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), []byte("invalid\n"), 0600); err != nil {
+	invalidExport := filepath.Join(work, "ocr", "agent", invalidRun)
+	if err = os.WriteFile(filepath.Join(invalidExport, "receipts.jsonl"), []byte("invalid\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	process(v.Code, v.Version, run, 1)
-	unknownBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	process(v.Code, v.Version, invalidRun, 1)
+	unknownBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", invalidRun+".json"))
 	if err != nil || !bytes.Contains(unknownBytes, []byte(`"failed_batches":null`)) {
 		t.Fatalf("invalid file-level failure: %s %v", unknownBytes, err)
 	}
@@ -220,14 +240,15 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), append(badReceipt, '\n'), 0600); err != nil {
+	failedExport := filepath.Join(work, "ocr", "agent", failedRun)
+	if err = os.WriteFile(filepath.Join(failedExport, "receipts.jsonl"), append(badReceipt, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(export, "batches", "1", "reply.json"), badReply, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(failedExport, "batches", "1", "reply.json"), badReply, 0600); err != nil {
 		t.Fatal(err)
 	}
-	process(v.Code, v.Version, run, 1)
-	failedBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	process(v.Code, v.Version, failedRun, 1)
+	failedBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", failedRun+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,52 +256,68 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err = json.Unmarshal(failedBytes, &failed); err != nil || len(failed.FailedBatches) != 1 || failed.FailedBatches[0] != 1 || failed.OutputKey != nil {
 		t.Fatalf("invalid failed handoff: %s %v", failedBytes, err)
 	}
-	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), append(receipt, '\n'), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(failedExport, "receipts.jsonl"), append(receipt, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(export, "batches", "1", "reply.json"), reply, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(failedExport, "batches", "1", "reply.json"), reply, 0600); err != nil {
 		t.Fatal(err)
 	}
-	process(v.Code, v.Version, run, 0)
+	if _, err = importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, failedRun, opts); err == nil {
+		t.Fatal("accepted retry of failed run")
+	}
+	orphanKey, err := (agentCheckerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipe, Terms: hashLine(rawTerm), ModelID: "model"}).digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orphanPath := filepath.Join(work, "ocr", "agent-bundles", "vision_check", orphanKey, second)
+	oldSyncFile := syncFile
+	interrupted := false
+	syncFile = func(f *os.File) error {
+		if e := oldSyncFile(f); e != nil {
+			return e
+		}
+		if !interrupted && f.Name() == "OCR ledger" {
+			if _, e := os.Stat(filepath.Join(orphanPath, "manifest.json")); e == nil {
+				interrupted = true
+				return errors.New("interrupted before append")
+			}
+		}
+		return nil
+	}
+	_, interruptedErr := importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, second, opts)
+	syncFile = oldSyncFile
+	if !interrupted || interruptedErr == nil {
+		t.Fatalf("expected interruption: %v", interruptedErr)
+	}
+	oldSyncDir := syncDirectory
+	cleanupPath := filepath.Join(work, "ocr", "agent", ".cleanup-"+run)
+	syncDirectory = func(f *os.File) error {
+		if _, e := os.Stat(cleanupPath); e == nil {
+			actual, e1 := f.Stat()
+			parent, e2 := os.Stat(filepath.Dir(cleanupPath))
+			if e1 == nil && e2 == nil && os.SameFile(actual, parent) {
+				return errors.New("cleanup failure")
+			}
+		}
+		return oldSyncDir(f)
+	}
+	_, cleanupErr := importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, run, opts)
+	syncDirectory = oldSyncDir
+	if cleanupErr == nil {
+		t.Fatal("expected cleanup failure")
+	}
+	committedResult, err := os.ReadFile(resultPath)
+	if err != nil || !bytes.Contains(committedResult, []byte(`"verdict":"clean"`)) {
+		t.Fatalf("success handoff lost after cleanup failure: %s %v", committedResult, err)
+	}
 	process(v.Code, v.Version, second, 1)
 	duplicateResult, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", second+".json"))
 	if err != nil || !bytes.Contains(duplicateResult, []byte(`"failed_batches":[]`)) {
 		t.Fatalf("duplicate result: %s %v", duplicateResult, err)
 	}
 
-	evidenceBatchesPath := filepath.Join(work, "ocr", "agent-results", run, "batches.json")
-	evidenceBatches, err := os.ReadFile(evidenceBatchesPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.Remove(resultPath); err != nil {
-		t.Fatal(err)
-	}
-	tampered := bytes.Clone(evidenceBatches)
-	pos := bytes.Index(tampered, []byte(`"input_sha256":"`))
-	if pos < 0 {
-		t.Fatal("missing input digest")
-	}
-	pos += len(`"input_sha256":"`)
-	if tampered[pos] == 'a' {
-		tampered[pos] = 'b'
-	} else {
-		tampered[pos] = 'a'
-	}
-	if err = os.WriteFile(evidenceBatchesPath, tampered, 0600); err != nil {
-		t.Fatal(err)
-	}
 	if _, err = importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, run, opts); err == nil {
-		t.Fatal("accepted tampered recovery evidence")
-	}
-	if _, err = os.Stat(resultPath); !os.IsNotExist(err) {
-		t.Fatalf("unverified recovery wrote result: %v", err)
-	}
-	if err = os.WriteFile(evidenceBatchesPath, evidenceBatches, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, run, opts); err != nil {
-		t.Fatalf("recover import: %v", err)
+		t.Fatal("accepted duplicate run")
 	}
 	resultBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
 	if err != nil {
@@ -294,7 +331,7 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 		t.Fatalf("unsafe result file: %v", err)
 	}
 	var handoff agentHandoff
-	if err = json.Unmarshal(resultBytes, &handoff); err != nil || handoff.OutputKey == nil || handoff.OutputManifestSHA256 == nil || handoff.Verdict == nil || handoff.FindingCount == nil || handoff.DroppedEqual == nil || handoff.FailedBatches != nil {
+	if err = json.Unmarshal(resultBytes, &handoff); err != nil || handoff.OutputKey == nil || handoff.OutputManifestSHA256 == nil || handoff.Verdict == nil || handoff.FindingCount == nil || handoff.DroppedEqual == nil || handoff.FailedBatches == nil || len(handoff.FailedBatches) != 0 {
 		t.Fatalf("invalid import handoff: %s %v", resultBytes, err)
 	}
 
@@ -396,6 +433,81 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Checker.Status != "verified" {
 		t.Fatalf("capture selection: %+v %v", rows, err)
 	}
+	orphanManifest, err := os.ReadFile(filepath.Join(orphanPath, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(rows[0].checkPath) != run || *rows[0].Checker.ManifestSHA256 == hashLine(orphanManifest) {
+		t.Fatal("capture selected orphan bundle")
+	}
+	evidencePath := filepath.Join(work, "ocr", "agent-results", run, "check.json")
+	originalEvidence, err := os.ReadFile(evidencePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherEvidence, err := decodeAgentEvidence(originalEvidence, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherEvidence.RunID = strings.Repeat("b", 32)
+	substituted, err := encodeAgentEvidence(otherEvidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{{"missing", nil}, {"altered", append(bytes.Clone(originalEvidence), 'x')}, {"other run", substituted}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.data == nil {
+				if e := os.Remove(evidencePath); e != nil {
+					t.Fatal(e)
+				}
+			} else if e := os.WriteFile(evidencePath, tc.data, 0600); e != nil {
+				t.Fatal(e)
+			}
+			defer func() {
+				if e := os.WriteFile(evidencePath, originalEvidence, 0600); e != nil {
+					t.Error(e)
+				}
+			}()
+			if _, e := proofCheck(l, visionKey, agentKey, reg.OCRProviderTerms); e == nil {
+				t.Error("proof accepted invalid evidence")
+			}
+			selected, e := captureSelectionState(context.Background(), nil, l, true, reg, opts.ReadPDF, opts.Count, opts.Layout, opts.Renderer)
+			if e != nil || len(selected) != 1 || selected[0].Checker.Status != "invalid" {
+				t.Errorf("capture selection accepted invalid evidence: %+v %v", selected, e)
+			}
+		})
+	}
+	evidenceBatches := filepath.Join(work, "ocr", "agent-results", run, "batches.json")
+	if err = os.Rename(evidenceBatches, evidenceBatches+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(evidenceBatches+"-saved", evidenceBatches); err != nil {
+		t.Fatal(err)
+	}
+	_, unsafeErr := readAgentEvidenceDirectory(filepath.Dir(evidenceBatches), run)
+	if err = os.Remove(evidenceBatches); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(evidenceBatches+"-saved", evidenceBatches); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(unsafeErr, releaseverify.ErrUnsafePath) {
+		t.Errorf("lost unsafe evidence error: %v", unsafeErr)
+	}
+	evidenceParent := filepath.Join(work, "ocr", "agent-results")
+	if err = os.Rename(evidenceParent, evidenceParent+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	missingRows, missingErr := captureSelectionState(context.Background(), nil, l, true, reg, opts.ReadPDF, opts.Count, opts.Layout, opts.Renderer)
+	if err = os.Rename(evidenceParent+"-saved", evidenceParent); err != nil {
+		t.Fatal(err)
+	}
+	if missingErr != nil || len(missingRows) != 1 || missingRows[0].Checker.Status != "invalid" {
+		t.Errorf("missing evidence parent: %+v %v", missingRows, missingErr)
+	}
 	sealed, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -412,6 +524,10 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	defer func() { _ = output.Close() }()
 	if _, err = sealCapture(rows, source, l.file, liveApprovalReader(work), output); err != nil {
 		t.Fatal(err)
+	}
+	sealedCheck, err := os.ReadFile(filepath.Join(sealed, "ocr", "check", *rows[0].Checker.ManifestSHA256, "manifest.json"))
+	if err != nil || hashLine(sealedCheck) != *rows[0].Checker.ManifestSHA256 || bytes.Equal(sealedCheck, orphanManifest) {
+		t.Fatalf("capture sealed orphan: %v", err)
 	}
 	bound := testSealedBindings(t, sealed)
 	checks, err := VerifyReplay(sealed, reg, bound)
@@ -435,5 +551,12 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	}
 	if _, err = VerifyReplay(sealed, reg, bound); err == nil {
 		t.Fatal("accepted tampered reply")
+	}
+	if err = l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	decisions, err := localGateParsed(context.Background(), target, work, reg, nil, opts.ReadPDF, opts.Count, opts.Layout, opts.Renderer, func() time.Time { return now })
+	if err != nil || len(decisions) != 1 {
+		t.Fatalf("local gate for agent bundle: %+v %v", decisions, err)
 	}
 }

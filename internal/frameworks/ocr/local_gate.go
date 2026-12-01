@@ -105,7 +105,7 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 		if e != nil {
 			return nil, e
 		}
-		checkBundle, e := readBundle(work, "check", row.checkKey)
+		checkBundle, e := readBundleDirectory(row.checkPath, "check")
 		if e != nil {
 			return nil, e
 		}

@@ -44,6 +44,10 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err != nil {
 		return err
 	}
+	return s.publishBundleInParent(parent, kind, key, files, beforePublish, sources...)
+}
+
+func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, sources ...visionPages) (result error) {
 	dir, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
 		return err
@@ -254,16 +258,19 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	if err = snapshot.verify(dir); err != nil {
 		return err
 	}
-	if kind == "agent" {
+	if kind == "agent" || kind == "agent-results" || kind == "check" {
 		if err = snapshot.verifyBytes(dir, "", files); err != nil {
 			return err
 		}
-	} else if kind == "agent-results" {
+	}
+	if kind == "agent-results" {
 		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
 			return err
 		}
-	} else if _, err = readBundleDirectory(stagePath, kind); err != nil {
-		return err
+	} else if kind != "agent" {
+		if _, err = readBundleDirectory(stagePath, kind); err != nil {
+			return err
+		}
 	}
 	if kind == "vision" {
 		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))

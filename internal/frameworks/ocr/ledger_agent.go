@@ -36,7 +36,3 @@ func encodeAgentLedgerRecord(record ledgerRecord) ([]byte, error) {
 	}
 	return json.Marshal(agentLedgerRecord{record.Kind, record.RunID, record.Sequence, record.Previous, record.AgentRunID, record.CheckKey, record.ModelID, record.TermsID, record.TermsDigest, record.Evidence, record.At})
 }
-
-func (sequence *ledgerSequence) appendAgentCheck(run, key, model, termsID, termsDigest, evidence, at string) error {
-	return sequence.append(ledgerRecord{Kind: "agent_check", AgentRunID: run, CheckKey: key, ModelID: model, TermsID: termsID, TermsDigest: termsDigest, Evidence: evidence, At: at})
-}

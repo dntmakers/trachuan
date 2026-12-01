@@ -27,7 +27,7 @@ func inspectOCRRoot(work string) error {
 			if err := inspectHandoffDirectory(filepath.Join(work, "ocr", name)); err != nil {
 				return err
 			}
-		case "pages", "calls", "vision", "check", "review", "retired", "overrun-approvals", "activation", "agent", "agent-results":
+		case "pages", "calls", "vision", "check", "review", "retired", "overrun-approvals", "activation", "agent", "agent-results", "agent-bundles":
 			child, err := releaseverify.OpenPrivateDirectory(filepath.Join(work, "ocr", name))
 			if err != nil {
 				return errors.New("invalid OCR directory")

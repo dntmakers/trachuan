@@ -23,11 +23,15 @@ type AgentImportResult struct {
 }
 
 func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, verified ...func()) (AgentImportResult, error) {
+	return importAgentVerifiedWithState(l, run, visionKey, vision, terms, start, end, now, nil, verified...)
+}
+
+func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, state *verifiedAgentState, verified ...func()) (AgentImportResult, error) {
 	var output AgentImportResult
 	if !validHex(run, 32) {
 		return output, errors.New("invalid agent run")
 	}
-	if err := rejectAgentRecovery(l, run); err != nil {
+	if err := rejectUsedAgentRun(l, run); err != nil {
 		return output, err
 	}
 	_, recipe, err := encodeAgentCheckerRecipe()
@@ -80,6 +84,11 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err = l.checkAppendBatch([]ledgerRecord{record}); err != nil {
 		return output, err
 	}
+	record.RunID, record.Previous, record.Sequence = l.runID, l.head, uint64(len(l.records))
+	bundleFiles, bound, err := prepareAgentBundle(l, vision, evidence, evidenceBytes, batchesBytes, replies, record)
+	if err != nil {
+		return output, err
+	}
 	seq, err := l.beginWriteSequence()
 	if err != nil {
 		return output, err
@@ -95,41 +104,56 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err = seq.publishBundle("agent-results", run, members); err != nil {
 		return output, err
 	}
-	if err = seq.appendAgentCheck(run, key, model, agentTermsID, terms, record.Evidence, record.At); err != nil {
+	evidenceDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-results"), run, agentEvidenceStageShape(), members)
+	if err != nil {
 		return output, err
 	}
-	if err = finishAgentBundle(l, seq, vision, evidence, evidenceBytes, batchesBytes, replies, l.records[len(l.records)-1]); err != nil {
+	defer func() { _ = evidenceDir.parent.Close() }()
+	if err = seq.publishAgentCheckBundle(run, key, bundleFiles); err != nil {
+		return output, err
+	}
+	bundleDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", key), run, bundleStageShape(), bundleFiles)
+	if err != nil {
+		return output, err
+	}
+	defer func() { _ = bundleDir.parent.Close() }()
+	if err = seq.syncAgentAncestors(key); err != nil {
+		return output, err
+	}
+	if err = errors.Join(evidenceDir.verify(), bundleDir.verify()); err != nil {
+		return output, err
+	}
+	if err = seq.append(record); err != nil {
+		return output, err
+	}
+	output = AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}
+	if state != nil && state.identityVerified {
+		state.committed = true
+		if _, err = finishAgentImport(l, state, output, nil); err != nil {
+			return output, err
+		}
+	}
+	if err = publishReviewQueue(l, bound); err != nil {
 		return output, err
 	}
 	if err = removeAgentExport(seq, run, batchesBytes, vision, replies, receiptsRaw); err != nil {
 		return output, err
 	}
-	return AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}, nil
+	return output, nil
 }
 
-func agentRecoveryPresent(l *ledger, run string) (bool, error) {
+func rejectUsedAgentRun(l *ledger, run string) error {
 	for _, record := range l.records {
 		if record.Kind == "agent_check" && record.AgentRunID == run {
-			return true, nil
+			return errors.New("agent run already completed")
 		}
 	}
 	_, err := os.Lstat(filepath.Join(l.work, "ocr", "agent-results", run))
 	if err == nil {
-		return true, nil
+		return errors.New("agent run already used")
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	return false, nil
-}
-
-func rejectAgentRecovery(l *ledger, run string) error {
-	present, err := agentRecoveryPresent(l, run)
-	if err != nil {
 		return err
-	}
-	if present {
-		return errors.New("agent run requires recovery")
 	}
 	return nil
 }

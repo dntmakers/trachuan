@@ -16,7 +16,7 @@ type verifiedAgentState struct {
 	handoff          agentHandoff
 	identityVerified bool
 	batchesVerified  bool
-	recovery         bool
+	committed        bool
 }
 
 type agentHandoff struct {
@@ -131,16 +131,47 @@ func prepareAgentHandoff(l *ledger, h agentHandoff) error {
 		return readErr
 	}
 	if readErr == nil {
-		var previous agentHandoff
-		if json.Unmarshal(existing, &previous) != nil {
-			return errors.New("invalid existing handoff result")
-		}
-		canonical, marshalErr := json.Marshal(previous)
-		if marshalErr != nil || !bytes.Equal(canonical, existing) || previous.SchemaVersion != 1 || previous.RunID != h.RunID || previous.Operation != h.Operation || previous.Code != h.Code || previous.Version != h.Version || previous.InputManifestSHA256 != h.InputManifestSHA256 || !slices.Equal(previous.BatchPageCounts, h.BatchPageCounts) || !validHandoffOutputs(previous) {
-			return errors.New("invalid existing handoff result")
-		}
+		return validateAgentHandoffOutcome(existing, h)
 	}
 	return nil
+}
+
+func validateAgentHandoffOutcome(existing []byte, h agentHandoff) error {
+	var previous agentHandoff
+	if json.Unmarshal(existing, &previous) != nil {
+		return errors.New("invalid existing handoff result")
+	}
+	canonical, err := json.Marshal(previous)
+	if err != nil || !bytes.Equal(canonical, existing) || previous.SchemaVersion != 1 || previous.RunID != h.RunID || previous.Operation != h.Operation || previous.Code != h.Code || previous.Version != h.Version || previous.InputManifestSHA256 != h.InputManifestSHA256 || !slices.Equal(previous.BatchPageCounts, h.BatchPageCounts) || !validHandoffOutputs(previous) {
+		return errors.New("invalid existing handoff result")
+	}
+	return nil
+}
+
+func rejectAgentHandoffOutcome(l *ledger, h agentHandoff) error {
+	path := filepath.Join(l.work, "ocr", "handoff-results")
+	dir, err := releaseverify.OpenPrivateDirectory(path)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	data, err := readPrivateAt(dir, h.RunID+".json", 1024*1024)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err = validateAgentHandoffOutcome(data, h); err != nil {
+		return err
+	}
+	if err = verifyDirectoryIdentity(path, dir); err != nil {
+		return err
+	}
+	return errors.New("agent run already has an outcome")
 }
 
 func writeAgentHandoff(l *ledger, state *verifiedAgentState) error {

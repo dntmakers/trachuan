@@ -11,6 +11,24 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
+func (s *ledgerSequence) publishAgentCheckBundle(run, key string, files map[string][]byte) error {
+	if s == nil || s.ledger == nil || s.ledger.lock == nil || !validHex(run, 32) || !validHex(key, 64) {
+		return errors.New("invalid agent bundle identity")
+	}
+	if err := s.ledger.verifyState(s.ledger.head, len(s.ledger.records), s.ledger.head, uint64(len(s.ledger.records)-1)); err != nil {
+		return err
+	}
+	parent := filepath.Join(s.ledger.work, "ocr")
+	for _, name := range []string{"agent-bundles", "vision_check", key} {
+		var err error
+		parent, err = s.ensureChildDirectory(parent, name)
+		if err != nil {
+			return err
+		}
+	}
+	return s.publishBundleInParent(parent, "check", run, files, nil)
+}
+
 func (s *ledgerSequence) publishAgent(run, visionKey string, bundle bundleContents, batches []byte) error {
 	if !validHex(run, 32) {
 		return errors.New("invalid agent run")
