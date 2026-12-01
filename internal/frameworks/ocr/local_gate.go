@@ -34,7 +34,7 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 		input, e := extractor.Extract(ctx, data, true, false)
 		return input.Layout, e
 	}
-	return localGateParsed(ctx, managed, work, reg, waiver, read, count, layout, s.Renderer)
+	return localGateParsed(ctx, managed, work, reg, waiver, read, count, layout, s.Renderer, nil)
 }
 
 func readLocalWaivers(source string) ([]byte, error) {
@@ -62,7 +62,7 @@ func readLocalWaivers(source string) ([]byte, error) {
 	return waiver, err
 }
 
-func localGateParsed(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (decisions map[EditionKey]GateDecision, resultErr error) {
+func localGateParsed(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (decisions map[EditionKey]GateDecision, resultErr error) {
 	var waivers *waiverFile
 	if waiverBytes != nil {
 		var err error
@@ -71,7 +71,10 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 			return nil, fmt.Errorf("parse OCR waivers: %w", err)
 		}
 	}
-	l, err := openLedgerState(ctx, managed, work, time.Now, true)
+	if clock == nil {
+		clock = time.Now
+	}
+	l, err := openLedgerState(ctx, managed, work, clock, true)
 	if err != nil && !errors.Is(err, errOCRNotInitialized) {
 		return nil, fmt.Errorf("open OCR ledger: %w", err)
 	}

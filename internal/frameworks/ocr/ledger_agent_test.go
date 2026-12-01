@@ -92,7 +92,7 @@ func TestAgentCheckRecord_LedgerReopenWithVision(t *testing.T) {
 	if closeErr := l.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
-	l, err = openLedger(managed, work)
+	l, err = openLedgerAt(managed, work, now)
 	if err != nil {
 		t.Fatal(err)
 	}

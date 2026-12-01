@@ -111,7 +111,7 @@ func TestLedger_AdvancesLaggingCheckpoint(t *testing.T) {
 		t.Fatal(testErr)
 	}
 	events := traceRecoverySync(t, work)
-	l, err = openLedger(managed, work)
+	l, err = openLedgerAt(managed, work, now)
 	if err != nil {
 		t.Fatal(err)
 	}
