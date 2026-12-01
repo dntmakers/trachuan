@@ -58,7 +58,10 @@ func decodeCheckerRecipe(data []byte) (checkerRecipe, error) {
 		if openaiErr != nil || !bytes.Equal(data, openai) {
 			agent, _, agentErr := encodeAgentCheckerRecipe()
 			if agentErr != nil || !bytes.Equal(data, agent) {
-				return recipe, errors.New("invalid checker recipe")
+				corrected, _, correctedErr := encodeCorrectedCheckRecipe()
+				if correctedErr != nil || !bytes.Equal(data, corrected) {
+					return recipe, errors.New("invalid checker recipe")
+				}
 			}
 		}
 	}

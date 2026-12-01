@@ -42,19 +42,21 @@ func importCorrectionWithLedger(ctx context.Context, l *ledger, reg *registry.Re
 	if l == nil || reg == nil || now == nil || !validHex(run, 32) {
 		return output, errors.New("invalid correction import")
 	}
-	var completed *ledgerRecord
-	for i := range l.records {
-		if l.records[i].AgentRunID == run {
-			if l.records[i].Kind != "ocr_correction" || completed != nil {
-				return output, errors.New("correction run already completed")
-			}
-			completed = &l.records[i]
-		}
+	completed, err := completedAgentRun(l, run)
+	if err != nil {
+		return output, correctionImportPhase("ledger", err)
 	}
 	if completed != nil {
-		return recoverCorrectionHandoff(ctx, l, reg, code, version, options, *completed)
+		if completed.Kind != "ocr_correction" {
+			return output, correctionImportPhase("ledger", errors.New("correction run belongs to another operation"))
+		}
+		recovered, e := recoverAgentOutcome(ctx, l, reg, code, version, options, *completed)
+		if e != nil {
+			return output, correctionImportPhase("recover", e)
+		}
+		return CorrectionImportResult{Key: recovered.key, Pages: recovered.pages, Edits: recovered.edits}, nil
 	}
-	if err := rejectUsedCorrectionRun(l, run); err != nil {
+	if err = rejectUsedCorrectionRun(l, run); err != nil {
 		return output, correctionImportPhase("ledger", err)
 	}
 	handoff, err := readCorrectionHandoff(l.work, run, code, version)

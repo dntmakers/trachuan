@@ -2,7 +2,6 @@ package ocr
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
@@ -14,6 +13,8 @@ func agentResultKinds(operation string) (string, string, error) {
 		return "agent-results", "check", nil
 	case "correction":
 		return "correction-results", "corrected", nil
+	case "corrected_check":
+		return "agent-results", "check", nil
 	}
 	return "", "", errors.New("invalid agent operation")
 }
@@ -45,8 +46,8 @@ func (s *ledgerSequence) publishAgentResult(operation, run, key string, evidence
 	if err = s.syncAgentAncestors(operation, key); err != nil {
 		return err
 	}
-	if operation == "correction" && verifyDependencies == nil {
-		return errors.New("missing correction dependency proof")
+	if operation != "vision_check" && verifyDependencies == nil {
+		return errors.New("missing agent dependency proof")
 	}
 	if verifyDependencies != nil {
 		if err = verifyDependencies(); err != nil {
@@ -81,45 +82,41 @@ func (s *ledgerSequence) publishAgentBundle(operation, run, key string, files ma
 }
 
 func (s *ledgerSequence) publishAgent(run, visionKey string, bundle bundleContents, batches []byte) error {
+	return s.publishReadingExport(run, visionCheckerReading(visionKey, bundle), bundle, batches)
+}
+
+func (s *ledgerSequence) publishReadingExport(run string, reading checkerReading, vision bundleContents, batches []byte) error {
 	if !validHex(run, 32) {
 		return errors.New("invalid agent run")
 	}
-	current, err := readBundle(s.ledger.work, "vision", visionKey)
+	current, err := readBundle(s.ledger.work, "vision", reading.visionKey)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(current.Manifest, bundle.Manifest) || current.InputSHA256 != bundle.InputSHA256 {
+	if !bytes.Equal(current.Manifest, vision.Manifest) || current.InputSHA256 != vision.InputSHA256 || len(current.Pages) != len(reading.pages) || len(current.Vision.Images) != len(reading.images) {
 		return errors.New("vision bundle changed")
 	}
-	var parsed agentBatches
-	if json.Unmarshal(batches, &parsed) != nil || parsed.RunID != run || parsed.VisionManifestSHA256 != hashLine(bundle.Manifest) || len(parsed.Batches) != (len(current.Pages)+7)/8 {
+	for i, image := range current.Vision.Images {
+		if reading.images[i] != image {
+			return errors.New("vision bundle changed")
+		}
+	}
+	parsed, files, err := agentExportMembers(batches)
+	if err != nil || parsed.RunID != run || len(parsed.Batches) != (len(reading.pages)+7)/8 {
 		return errors.New("invalid agent batches")
 	}
-	canonical, _, err := encodeAgentBatches(run, current, parsed.RecipeSHA256, parsed.TermsID, parsed.TermsSHA256)
+	canonical, _, err := encodeReadingBatches(run, reading, parsed.RecipeSHA256, parsed.TermsID, parsed.TermsSHA256)
 	if err != nil || !bytes.Equal(canonical, batches) {
 		return errors.New("invalid agent batches")
 	}
-	edition, err := json.Marshal(struct {
-		Code    string `json:"code"`
-		Version string `json:"version"`
-	}{current.Vision.Code, current.Vision.Version})
-	if err != nil {
-		return err
-	}
-	handoff, err := encodeAgentHandoff(parsed)
-	if err != nil {
-		return err
-	}
-	files := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": batches, "handoff.json": handoff}
-	export := &exportStage{imagePath: filepath.Join(s.ledger.work, "ocr", "vision", visionKey, "images"), references: map[string]fileReference{}}
+	export := &exportStage{imagePath: filepath.Join(s.ledger.work, "ocr", "vision", reading.visionKey, "images"), references: map[string]fileReference{}}
 	for i, batch := range parsed.Batches {
 		prefix := "batches/" + strconv.Itoa(i+1) + "/"
-		files[prefix+"reply.json"] = []byte{}
 		for j, page := range batch.Pages {
 			name := prefix + strconv.Itoa(j+1)
 			files[name+".jpg"], files[name+".txt"] = nil, nil
 			export.references[name+".jpg"], export.references[name+".txt"] = page.Image, page.Text
-			export.pages = append(export.pages, exportPage{i + 1, j + 1, page.PhysicalPage, page.Image, page.Text, current.Pages[page.PhysicalPage-1].Text})
+			export.pages = append(export.pages, exportPage{i + 1, j + 1, page.PhysicalPage, page.Image, page.Text, reading.pages[page.PhysicalPage-1].Text})
 		}
 	}
 	return s.publishExport("agent", run, files, export)

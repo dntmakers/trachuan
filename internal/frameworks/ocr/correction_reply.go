@@ -9,33 +9,42 @@ import (
 
 const maxCorrectionReplyBytes = 262144
 
-func decodeCorrectionReply(raw, binding []byte, pages int) ([]correctionEdit, error) {
-	invalid := func() ([]correctionEdit, error) { return nil, errors.New("invalid correction reply") }
-	var expected correctionBinding
-	if json.Unmarshal(binding, &expected) != nil || pages < 1 || pages > 8 {
-		return invalid()
-	}
-	if len(raw) == 0 || len(raw) > maxCorrectionReplyBytes || !validJSONUnicode(raw) {
-		return invalid()
+func decodeBoundReply(raw, binding []byte, payload string) (json.RawMessage, error) {
+	invalid := errors.New("invalid bound reply")
+	var expected replyBinding
+	if json.Unmarshal(binding, &expected) != nil || len(raw) == 0 || len(raw) > maxCorrectionReplyBytes || !validJSONUnicode(raw) {
+		return nil, invalid
 	}
 	if _, err := steprecipe.CanonicalJSON(raw); err != nil {
-		return invalid()
+		return nil, invalid
 	}
-	fields, err := exactCheckObject(raw, "binding", "edits")
+	fields, err := exactCheckObject(raw, "binding", payload)
 	if err != nil {
-		return invalid()
+		return nil, invalid
 	}
 	echo, err := exactCheckObject(fields["binding"], "run_id", "operation", "batch_input_sha256")
 	if err != nil {
-		return invalid()
+		return nil, invalid
 	}
 	run, e1 := readCheckValue[string](echo["run_id"])
 	operation, e2 := readCheckValue[string](echo["operation"])
 	input, e3 := readCheckValue[string](echo["batch_input_sha256"])
 	if e1 != nil || e2 != nil || e3 != nil || run != expected.RunID || operation != expected.Operation || input != expected.BatchInputSHA256 {
+		return nil, invalid
+	}
+	return fields[payload], nil
+}
+
+func decodeCorrectionReply(raw, binding []byte, pages int) ([]correctionEdit, error) {
+	invalid := func() ([]correctionEdit, error) { return nil, errors.New("invalid correction reply") }
+	if pages < 1 || pages > 8 {
 		return invalid()
 	}
-	items, err := checkArray(fields["edits"])
+	payload, err := decodeBoundReply(raw, binding, "edits")
+	if err != nil {
+		return invalid()
+	}
+	items, err := checkArray(payload)
 	if err != nil || len(items) > pages*64 {
 		return invalid()
 	}

@@ -38,14 +38,22 @@ func encodeAgentCheckerRecipe() ([]byte, string, error) {
 }
 
 type agentCheckerKey struct {
-	VisionManifest string `json:"vision_manifest"`
-	Recipe         string `json:"recipe"`
-	Terms          string `json:"terms"`
-	ModelID        string `json:"model_id"`
+	VisionManifest    string `json:"vision_manifest,omitempty"`
+	CorrectedManifest string `json:"corrected_manifest,omitempty"`
+	Recipe            string `json:"recipe"`
+	Terms             string `json:"terms"`
+	ModelID           string `json:"model_id"`
+}
+
+func readingCheckerKey(reading checkerReading, recipe, terms, model string) agentCheckerKey {
+	if reading.operation == "corrected_check" {
+		return agentCheckerKey{CorrectedManifest: reading.manifest, Recipe: recipe, Terms: terms, ModelID: model}
+	}
+	return agentCheckerKey{VisionManifest: reading.manifest, Recipe: recipe, Terms: terms, ModelID: model}
 }
 
 func (key agentCheckerKey) digest() (string, error) {
-	if !validHex(key.VisionManifest, 64) || !validHex(key.Recipe, 64) || !validHex(key.Terms, 64) || key.ModelID == "" || !utf8.ValidString(key.ModelID) {
+	if validHex(key.VisionManifest, 64) == validHex(key.CorrectedManifest, 64) || (key.VisionManifest != "" && key.CorrectedManifest != "") || !validHex(key.Recipe, 64) || !validHex(key.Terms, 64) || key.ModelID == "" || !utf8.ValidString(key.ModelID) {
 		return "", errors.New("invalid agent checker key")
 	}
 	data, err := json.Marshal(key)

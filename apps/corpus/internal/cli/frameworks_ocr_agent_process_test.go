@@ -26,6 +26,9 @@ func TestAgentImport_ProcessOutput(t *testing.T) {
 		{"bad arguments", []string{"agent-import"}, 2},
 		{"missing configuration", []string{"agent-import", "code", "version", "--run-id", "0123456789abcdef0123456789abcdef"}, 1},
 		{"export bad arguments", []string{"agent-export"}, 2},
+		{"corrected export bad arguments", []string{"agent-export", "code", "version", "--handoff"}, 2},
+		{"corrected export wrong option", []string{"agent-export", "code", "version", "--run-id", "0123456789abcdef0123456789abcdef"}, 2},
+		{"corrected export missing configuration", []string{"agent-export", "code", "version", "--handoff", "0123456789abcdef0123456789abcdef"}, 1},
 		{"correction bad arguments", []string{"correction-import"}, 2},
 		{"correction missing configuration", []string{"correction-import", "code", "version", "--run-id", "0123456789abcdef0123456789abcdef"}, 1},
 	} {
