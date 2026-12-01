@@ -2,11 +2,14 @@ package ocr
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -22,7 +25,15 @@ type sealedCorrection struct {
 
 func (f *correctedFixture) sealCorrection(t *testing.T, waivers []byte) *sealedCorrection {
 	t.Helper()
-	reg := f.captureRegistry()
+	s, err := f.sealWith(t, f.captureRegistry(), waivers, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (f *correctedFixture) sealWith(t *testing.T, reg *registry.Registry, waivers []byte, edit func([]captureRow)) (*sealedCorrection, error) {
+	t.Helper()
 	var parsed *waiverFile
 	if waivers != nil {
 		var err error
@@ -31,6 +42,20 @@ func (f *correctedFixture) sealCorrection(t *testing.T, waivers []byte) *sealedC
 		}
 	}
 	rows := f.captureRows(t, reg, 2, parsed)
+	if edit != nil {
+		edit(rows)
+	}
+	out := privateOutput(t)
+	refs, err := sealCapturedRows(f.l, rows, reg, f.work, out, selectionPolicy{version: 2, waivers: parsed})
+	s := &sealedCorrection{correctedFixture: f, reg: reg, out: out, refs: refs, row: rows[0]}
+	if rows[0].Vision.ManifestSHA256 != nil {
+		s.vision = *rows[0].Vision.ManifestSHA256
+	}
+	return s, err
+}
+
+func privateOutput(t *testing.T) string {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -39,11 +64,7 @@ func (f *correctedFixture) sealCorrection(t *testing.T, waivers []byte) *sealedC
 	if err = os.Mkdir(out, 0700); err != nil {
 		t.Fatal(err)
 	}
-	refs, err := sealCapturedRows(f.l, rows, reg, f.work, out, waivers, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &sealedCorrection{correctedFixture: f, reg: reg, out: out, refs: refs, row: rows[0], vision: *rows[0].Vision.ManifestSHA256}
+	return out
 }
 
 func (s *sealedCorrection) bound() map[string]string {
@@ -111,4 +132,132 @@ func TestCaptureCorrection_Waivers(t *testing.T) {
 	if _, err = ocrGateVersion(s.out, s.reg, s.bound(), checkWaiver, 2); err == nil {
 		t.Fatal("replay accepted a malformed exact waiver of the chosen correction")
 	}
+}
+
+func (f *correctedFixture) claudeVisionCheck(t *testing.T, at time.Time) string {
+	t.Helper()
+	terms := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
+	f.reg.OCRProviderTerms["synthetic-terms"] = terms
+	raw, err := json.Marshal(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, recipe, err := encodeCheckerRecipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := checkerKey{VisionManifest: hashLine(f.vision.Manifest), Recipe: recipe, Terms: hashLine(raw)}
+	digest, err := key.digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := f.vision.Vision
+	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
+	pages := []Page{{Image: f.jpegs[0], Text: f.vision.Pages[0].Text}}
+	count, err := makeCountReceipt(f.l, cap, pages, key, 123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := testBegin(f.l, "claude", cap, "synthetic-terms", key.Terms, at, 4_640_000, pageIdentity{CheckKey: digest, InputDigest: hashReceipt(count)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = testPaidSend(withLedgerScope(context.Background(), f.l, cap, id), "checker", "synthetic-terms", key.Terms, at); err != nil {
+		t.Fatal(err)
+	}
+	result, err := validateCheckResponse(testMessage(t, cleanCheckResult(1)), pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = saveCheckEvidence(f.l, id, key, count, pages, ClaudeUsage{Input: 123, Output: 45, Final: true}, &result, "", at); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.l.complete(id, 123, 45, at); err != nil {
+		t.Fatal(err)
+	}
+	files, err := buildCheckFiles(f.l, f.vision, cap, key, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := decodeCheckManifest(files["manifest.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.TermsID = "synthetic-terms"
+	if files["manifest.json"], _, err = encodeCheckManifest(m); err != nil {
+		t.Fatal(err)
+	}
+	seq, err := f.l.beginWriteSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = publishCheckFiles(f.l, seq, f.visionKey, digest, files, f.reg.OCRProviderTerms, false); err != nil {
+		t.Fatal(err)
+	}
+	return hashLine(files["manifest.json"])
+}
+
+func TestCaptureCorrection_ReplayGateRefusesDifferentDecision(t *testing.T) {
+	f := newCorrectedFixture(t, false)
+	f.checkedCorrection(t)
+	_, err := f.sealWith(t, f.captureRegistry(), nil, func(rows []captureRow) {
+		rows[0].correction.choice.decision.Pages = []string{"Article 7 section x"}
+	})
+	if err == nil || !strings.Contains(err.Error(), "differs from capture") {
+		t.Fatalf("published a selection the replay gate decides differently: %v", err)
+	}
+}
+
+func TestCaptureCorrection_SealsIndependentVisionCheck(t *testing.T) {
+	f := newCorrectedFixture(t, false)
+	checkRecord := f.checkedCorrection(t)
+	api := f.claudeVisionCheck(t, f.at.Add(3*time.Minute))
+	run := f.visionRun(t, "vision-model", f.at.Add(4*time.Minute))
+	if _, err := f.importCheck(run, f.at.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	f.reg.Frameworks[0].OCR.Checkers = append([]registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "synthetic-terms"}}, f.reg.Frameworks[0].OCR.Checkers...)
+	s := f.sealCorrection(t, nil)
+	if *s.row.Checker.ManifestSHA256 != api || s.row.correction == nil || s.row.correction.choice.sourceCheckManifestSHA256 != f.source || api == f.source {
+		t.Fatalf("row: %+v", s.row)
+	}
+	for _, path := range []string{"ocr/check/" + api + "/check.json", "ocr/check/" + f.source + "/replies/1.json", "ocr/check/" + s.row.correction.choice.checkManifestSHA256 + "/replies/1.json"} {
+		if _, ok := s.refs[path]; !ok {
+			t.Errorf("missing sealed %s", path)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(s.out, "ocr", "check", api, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := decodeCheckManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := os.ReadFile(filepath.Join(s.out, "ocr", "ledger.jsonl"))
+	lines := int64(bytes.Count(ledger, []byte{'\n'}))
+	if err != nil || m.Ledger.Sequence <= int64(checkRecord.Sequence) || lines != m.Ledger.Sequence+1 || lines >= int64(len(f.l.records)) {
+		t.Fatalf("ledger prefix %d, Vision check %d, corrected check %d, live %d: %v", lines, m.Ledger.Sequence, checkRecord.Sequence, len(f.l.records), err)
+	}
+	if _, err = ocrGateVersion(s.out, s.reg, s.bound(), nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("source check", func(t *testing.T) {
+		out := copySealedOutput(t, s.out)
+		selection := filepath.Join(out, "ocr", "selection.jsonl")
+		raw, err := os.ReadFile(selection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := bytes.Replace(raw, []byte(`"source_check_manifest_sha256":"`+f.source), []byte(`"source_check_manifest_sha256":"`+api), 1)
+		if bytes.Equal(raw, changed) {
+			t.Fatal("no source digest")
+		}
+		if err = os.WriteFile(selection, changed, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ocrGateVersion(out, s.reg, testSealedBindings(t, out), nil, 2); err == nil || !strings.Contains(err.Error(), "ineligible source check") {
+			t.Fatalf("accepted another verified Vision check as source: %v", err)
+		}
+	})
 }

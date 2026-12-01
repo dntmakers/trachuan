@@ -187,6 +187,9 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
+	if m.Recipe.Version == 4 && !hasCorrectionOptIn(result.registry) {
+		return nil, fmt.Errorf("snapshot 4 requires an OCR correction opt-in")
+	}
 	return result, nil
 }
 

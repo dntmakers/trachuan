@@ -110,7 +110,7 @@ func captureParsedWith(ctx context.Context, reg *registry.Registry, managed, wor
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	refs, err := sealCapturedRows(l, rows, reg, workRoot, outDir, waiverBytes, selection)
+	refs, err := sealCapturedRows(l, rows, reg, workRoot, outDir, policy)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func captureParsedWith(ctx context.Context, reg *registry.Registry, managed, wor
 	return files, nil
 }
 
-func sealCapturedRows(l *ledger, rows []captureRow, reg *registry.Registry, workRoot, outDir string, waiverBytes []byte, selection int) (map[string]fileReference, error) {
+func sealCapturedRows(l *ledger, rows []captureRow, reg *registry.Registry, workRoot, outDir string, policy selectionPolicy) (map[string]fileReference, error) {
 	output, err := releaseverify.OpenPrivateDirectory(outDir)
 	if err != nil {
 		return nil, fmt.Errorf("open capture output: %w", err)
@@ -144,8 +144,8 @@ func sealCapturedRows(l *ledger, rows []captureRow, reg *registry.Registry, work
 	if err != nil {
 		return nil, fmt.Errorf("seal OCR capture: %w", err)
 	}
-	if selection == 2 {
-		if err = verifyCapturedSelection(outDir, reg, refs, waiverBytes, rows); err != nil {
+	if policy.version == 2 {
+		if err = verifyCapturedSelection(outDir, reg, refs, policy.waivers, rows); err != nil {
 			return nil, err
 		}
 	}

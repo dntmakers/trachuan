@@ -116,7 +116,7 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 		if hashLine(contents.Manifest) != checkBundle.Check.VisionManifestSHA256 || hashLine(checkBundle.Manifest) != *row.Checker.ManifestSHA256 || (row.Vision.Status == "verified" && hashLine(contents.Manifest) != *row.Vision.ManifestSHA256) || check.binding.CheckManifestSHA256 != *row.Checker.ManifestSHA256 {
 			return nil, errors.New("OCR evidence changed during gate")
 		}
-		decision, e := gateDecision(check, contents.Pages, waivers, row.Vision.Status == "verified")
+		decision, e := fallbackDecision(check, contents.Pages, waivers, row.Vision.Status == "verified", row.optIn)
 		if e != nil {
 			return nil, fmt.Errorf("validate OCR waiver: %w", e)
 		}

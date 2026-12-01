@@ -100,15 +100,12 @@ func newRunRecipePair() recipePair { return recipePair{snapshot: 3, parse: 6} }
 
 func correctionRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
 
-func runRecipePair(requested recipePair, table parse.Table, step string, exists bool, frozen *snapshotParseInputs, r *recipe) (recipePair, error) {
+func runRecipePair(requested recipePair, step string, exists bool, frozen *snapshotParseInputs, r *recipe, reg *registry.Registry) (recipePair, error) {
 	pair := requested
 	if pair == (recipePair{}) {
 		pair = newRunRecipePair()
-		if step == "snapshot" && !exists {
-			var err error
-			if pair, err = sourceRecipePair(table); err != nil {
-				return pair, err
-			}
+		if step == "snapshot" && !exists && hasCorrectionOptIn(reg) {
+			pair = correctionRecipePair()
 		}
 	}
 	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
@@ -126,21 +123,28 @@ func runRecipePair(requested recipePair, table parse.Table, step string, exists 
 	return pair, nil
 }
 
-func sourceRecipePair(table parse.Table) (recipePair, error) {
+func sourceRegistry(table parse.Table, choose bool) ([]byte, *registry.Registry, error) {
 	data, err := readFile("sources/frameworks.yaml")
-	if err != nil {
-		return recipePair{}, err
+	if err != nil || !choose {
+		return data, nil, err
 	}
 	reg, err := registry.ParseForCapture(bytes.NewReader(data), table)
 	if err != nil {
-		return recipePair{}, hide("validate registry", err)
+		return nil, nil, hide("validate registry", err)
+	}
+	return data, reg, nil
+}
+
+func hasCorrectionOptIn(reg *registry.Registry) bool {
+	if reg == nil {
+		return false
 	}
 	for _, v := range releaseVersions(reg) {
 		if v.OCR != nil && v.OCR.SchemaVersion == 3 {
-			return correctionRecipePair(), nil
+			return true
 		}
 	}
-	return newRunRecipePair(), nil
+	return false
 }
 
 func captureSnapshot(ctx context.Context, request OCRCaptureRequest, capture OCRCapture, stage *stagedOutputs) error {

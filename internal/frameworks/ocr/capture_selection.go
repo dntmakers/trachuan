@@ -37,6 +37,7 @@ type captureRow struct {
 	checkPath     string
 	checkRoot     string
 	correction    *captureCorrection
+	optIn         bool
 }
 
 type captureEdition struct {
@@ -199,7 +200,8 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 
 func captureEditionSelectionWith(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, policy selectionPolicy) (captureRow, error) {
 	r, err := captureVisionCheckSelection(ctx, l, e, terms, count, layout, renderer)
-	if err != nil || policy.version != 2 || e.edition.OCR.SchemaVersion != 3 || r.Vision.Status != "verified" {
+	r.optIn = policy.version == 2 && e.edition.OCR.SchemaVersion == 3
+	if err != nil || !r.optIn || r.Vision.Status != "verified" {
 		return r, err
 	}
 	r.correction, err = liveCorrection(l, r.visionKey, *r.Vision.ManifestSHA256, e.edition, terms, policy.waivers)

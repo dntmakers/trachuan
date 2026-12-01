@@ -103,17 +103,20 @@ func sealReplies(dir, target *os.File, prefix string, replies []fileReference, r
 	return nil
 }
 
-func verifyCapturedSelection(root string, reg *registry.Registry, refs map[string]fileReference, waivers []byte, rows []captureRow) error {
+func verifyCapturedSelection(root string, reg *registry.Registry, refs map[string]fileReference, waivers *waiverFile, rows []captureRow) error {
 	bound := make(map[string]string, len(refs))
 	for path, ref := range refs {
 		bound[path] = ref.SHA256
 	}
-	decisions, err := ocrGateVersion(root, reg, bound, waivers, 2)
+	decisions, err := ocrGateParsed(root, reg, bound, waivers, 2, true)
 	if err != nil {
 		return fmt.Errorf("verify sealed OCR selection: %w", err)
 	}
 	for _, row := range rows {
 		decision := decisions[EditionKey{Code: row.Code, Version: row.Version}]
+		if !row.optIn {
+			continue
+		}
 		if (row.correction != nil) != decision.Corrected || (row.correction != nil && !slices.Equal(decision.Pages, row.correction.choice.decision.Pages)) {
 			return errors.New("sealed OCR selection differs from capture")
 		}

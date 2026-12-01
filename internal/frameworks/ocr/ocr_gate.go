@@ -27,6 +27,24 @@ func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string
 			return nil, fmt.Errorf("parse OCR waivers: %w", err)
 		}
 	}
+	return ocrGateParsed(root, reg, bound, waivers, version, false)
+}
+
+func optInEditions(reg *registry.Registry, version int) map[EditionKey]bool {
+	optIn := make(map[EditionKey]bool)
+	if reg == nil || version != 2 {
+		return optIn
+	}
+	for _, f := range reg.Frameworks {
+		if f.Parser != "" && f.OCR != nil && f.OCR.SchemaVersion == 3 {
+			optIn[EditionKey{Code: f.Code, Version: f.Version}] = true
+		}
+	}
+	return optIn
+}
+
+func ocrGateParsed(root string, reg *registry.Registry, bound map[string]string, waivers *waiverFile, version int, optInOnly bool) (map[EditionKey]GateDecision, error) {
+	optIn := optInEditions(reg, version)
 	sealed := selectionReader(root, reg, bound)
 	checks, err := verifyReplayVersion(root, reg, bound, version)
 	if err != nil {
@@ -46,7 +64,7 @@ func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string
 		key := EditionKey{Code: row.Code, Version: row.Version}
 		decisions[key] = GateDecision{}
 		selected := checks[key]
-		if selected == nil {
+		if selected == nil || (optInOnly && !optIn[key]) {
 			continue
 		}
 		check := selected.check
@@ -60,6 +78,10 @@ func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string
 			}
 			decision.Corrected = true
 			decisions[key] = decision
+			continue
+		}
+		pair := row.Vision.Status == "verified" && row.Checker.Status == "verified"
+		if optIn[key] && !pair {
 			continue
 		}
 		layout := "vision"
@@ -90,13 +112,20 @@ func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string
 		if err != nil {
 			return nil, err
 		}
-		decision, err := gateDecision(check, contents.Pages, waivers, row.Vision.Status == "verified" && row.Checker.Status == "verified")
+		decision, err := fallbackDecision(check, contents.Pages, waivers, pair, optIn[key])
 		if err != nil {
 			return nil, fmt.Errorf("validate OCR waiver: %w", err)
 		}
 		decisions[key] = decision
 	}
 	return decisions, nil
+}
+
+func fallbackDecision(check *boundCheck, input []bundlePage, waivers *waiverFile, pair, optIn bool) (GateDecision, error) {
+	if optIn && (!pair || check == nil || check.result == nil || !checkComplete(check.result, len(input))) {
+		return GateDecision{}, nil
+	}
+	return gateDecision(check, input, waivers, pair)
 }
 
 func gateDecision(check *boundCheck, input []bundlePage, waivers *waiverFile, pair bool) (GateDecision, error) {

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/relate"
@@ -54,7 +55,11 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 	if d.controls, err = readStepRows[Control](frozen, base, "parse", "controls.jsonl"); err != nil {
 		return d, err
 	}
-	catalogs, err := readStepRows[catalog](frozen, base, "parse", "catalogs.jsonl")
+	rawCatalogs, err := d.state.read(base, "parse", "catalogs.jsonl")
+	if err != nil {
+		return d, err
+	}
+	catalogs, err := decodeCatalogs(rawCatalogs, steprecipe.OCRSelection(frozen.manifest.Recipe.Version))
 	if err != nil {
 		return d, err
 	}

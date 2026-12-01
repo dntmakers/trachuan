@@ -16,6 +16,8 @@ import (
 
 const correctedOCRRegistry = "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 3\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: invented-vision\n      checkers:\n        - checker_recipe: agent-sol/framework-ocr-check-agent-1\n          checker_terms: coding-agents-2026-11-30\n      correction:\n        recipe: agent-sol/framework-ocr-correct-1\n        terms: coding-agents-2026-12-01\n        checkers:\n          - checker_recipe: agent-sol/framework-ocr-check-corrected-1\n            checker_terms: coding-agents-2026-12-01\n"
 
+const legacyOCRRegistry = "    parse_source: fw-alpha.json\n    ocr:\n      schema_version: 1\n      source: fw-alpha.json\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: invented-vision\n      checker_terms: invented-checker\n"
+
 func correctedOCRRun(t *testing.T, decision OCRGateDecision) (string, string, *fakeCapture, RunOptions, []byte) {
 	t.Helper()
 	work := fixture(t)
@@ -175,4 +177,70 @@ func TestRunStepCorrectedOCRBuildChecksTextSource(t *testing.T) {
 			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
 		})
 	}
+}
+
+func TestDecodeCatalogsParseSevenShape(t *testing.T) {
+	good := `{"code":"a","version":"1","text_source":"ocr","nodes":[]}` + "\n"
+	rows, err := decodeCatalogs([]byte(good+good), 2)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	for _, line := range []string{
+		`{"code":"a","version":"1","text_source":"ocr","text_source":"ocr_agent_corrected","nodes":[]}`,
+		`{"code":"a","version":"1","Text_Source":"ocr","nodes":[]}`,
+		`{"code":"a","version":"1","text_source":"ocr","TEXT_SOURCE":"ocr_agent_corrected","nodes":[]}`,
+		`{"code":"a","version":"1","nodes":[]}`,
+		`{"code":"a","version":"1","text_source":"ocr","nodes":[],"extra":1}`,
+	} {
+		_, err = decodeCatalogs([]byte(good+line+"\n"), 2)
+		require.Error(t, err, line)
+	}
+	_, err = decodeCatalogs([]byte(`{"code":"a","version":"1","nodes":[]}`+"\n"), 1)
+	require.NoError(t, err)
+}
+
+func TestSnapshotFourUsesOneRegistryRead(t *testing.T) {
+	base, source, capture, opts, _ := correctedOCRRun(t, OCRGateDecision{})
+	chosen, err := os.ReadFile("sources/frameworks.yaml")
+	require.NoError(t, err)
+	plain := bytes.Replace(chosen, []byte("schema_version: 3"), []byte("schema_version: 9"), 1)
+	require.NoError(t, os.WriteFile("sources/frameworks.yaml", plain, 0600))
+	out := filepath.Join(base, "snapshot-once")
+	require.NoError(t, os.Mkdir(out, 0700))
+	out, err = checkedDir(out)
+	require.NoError(t, err)
+	_, err = snapshotWithRegistry(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), correctionRecipePair(), capture, nil, chosen)
+	require.NoError(t, err)
+	frozen, err := os.ReadFile(filepath.Join(out, "sources", "frameworks.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, chosen, frozen)
+	require.Equal(t, chosen, capture.request.Registry)
+	without := bytes.Replace(chosen, []byte(correctedOCRRegistry), []byte(legacyOCRRegistry), 1)
+	require.NotEqual(t, chosen, without)
+	other := filepath.Join(base, "snapshot-without")
+	require.NoError(t, os.Mkdir(other, 0700))
+	other, err = checkedDir(other)
+	require.NoError(t, err)
+	_, err = snapshotWithRegistry(context.Background(), other, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(other), correctionRecipePair(), capture, nil, without)
+	require.ErrorContains(t, err, "requires an OCR correction opt-in")
+}
+
+func TestReadSnapshotFourRequiresOptIn(t *testing.T) {
+	base, source, _, opts, _ := correctedOCRRun(t, OCRGateDecision{})
+	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	path := filepath.Join(base, "snapshot", "sources", "frameworks.yaml")
+	frozen, err := os.ReadFile(path)
+	require.NoError(t, err)
+	without := bytes.Replace(frozen, []byte(correctedOCRRegistry), []byte(legacyOCRRegistry), 1)
+	require.NotEqual(t, frozen, without)
+	require.NoError(t, os.WriteFile(path, without, 0600))
+	raw, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
+	require.NoError(t, err)
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(raw, &m))
+	m["outputs"].(map[string]any)["sources/frameworks.yaml"] = digest(without)
+	raw, err = json.Marshal(m)
+	require.NoError(t, err)
+	_, err = readSnapshotWithManifest(base, opts.ParserTable, raw)
+	require.ErrorContains(t, err, "requires an OCR correction opt-in")
 }

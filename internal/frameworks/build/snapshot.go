@@ -70,6 +70,10 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 	if err != nil {
 		return nil, err
 	}
+	return snapshotWithRegistry(ctx, dir, sourceDir, work, table, stage, pair, capture, count, data)
+}
+
+func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
 	selection := steprecipe.OCRSelection(pair.snapshot)
 	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
@@ -77,6 +81,9 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 	}
 	if len(releaseVersions(reg)) == 0 {
 		return nil, fmt.Errorf("no release versions")
+	}
+	if selection == 2 && !hasCorrectionOptIn(reg) {
+		return nil, fmt.Errorf("snapshot 4 requires an OCR correction opt-in")
 	}
 	if err = writeFile(dir, "sources/frameworks.yaml", data, stage); err != nil {
 		return nil, err
