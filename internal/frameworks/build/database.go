@@ -43,7 +43,7 @@ type buildManifest struct {
 }
 
 func databaseRecipe() map[string]any {
-	hash, _ := schema.SchemaSHA256(embedding.DocumentRecipe1().Dimensions)
+	hash, _ := schema.SchemaSHA256(schema.SchemaVersion, embedding.DocumentRecipe1().Dimensions)
 	return map[string]any{
 		"schema_version": schema.SchemaVersion, "schema_sha256": hash,
 		"dense_recipe": denseRecipe(), "lexical_recipe": lexical.Recipe1(),

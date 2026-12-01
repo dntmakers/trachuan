@@ -21,7 +21,7 @@ func TestExecutableSQL_SeparatesTrustedObjects(t *testing.T) {
 			t.Fatalf("executable SQL contains %s", forbidden)
 		}
 	}
-	for _, version := range []int{-1, 0, 2} {
+	for _, version := range []int{-1, 0, 3} {
 		if _, err := ExecutableSQL(version); err == nil {
 			t.Fatalf("accepted version %d", version)
 		}

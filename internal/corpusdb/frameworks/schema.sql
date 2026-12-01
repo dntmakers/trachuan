@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS source_file (
  role text NOT NULL CONSTRAINT source_file_role_check CHECK (role IN ('text','catalog','mapping')),
  sha256 text COLLATE "C" NOT NULL CONSTRAINT source_file_sha256_check CHECK (sha256 ~ '^[0-9a-f]{64}$'),
  size bigint NOT NULL CONSTRAINT source_file_size_check CHECK (size >= 0), licence_kind text NOT NULL,
- text_source text NOT NULL CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr')),
+ text_source text NOT NULL CONSTRAINT source_file_text_source_check CHECK (text_source IN ({{text_sources}})),
  text_complete boolean NOT NULL,
  CONSTRAINT source_file_identity_key UNIQUE (version_id,name,sha256)
 );
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS control_mapping (
 
 CREATE TABLE IF NOT EXISTS mapping_evidence (
  mapping_id bigint PRIMARY KEY CONSTRAINT mapping_evidence_mapping_fkey REFERENCES control_mapping(id),
- evidence text NOT NULL, licensed_version_ids bigint[] NOT NULL
+ evidence text NOT NULL, licensed_version_ids bigint[] NOT NULL{{evidence_provenance}}
 );
 
 CREATE TABLE IF NOT EXISTS quality_gap (
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS release (
  singleton boolean PRIMARY KEY CONSTRAINT release_singleton_check CHECK (singleton),
  kind text COLLATE "C" NOT NULL CONSTRAINT release_kind_check CHECK (kind = 'frameworks'),
  rel text COLLATE "C" NOT NULL UNIQUE,
- schema_version integer NOT NULL CONSTRAINT release_schema_version_check CHECK (schema_version = 1),
+ schema_version integer NOT NULL CONSTRAINT release_schema_version_check CHECK (schema_version = {{schema_version}}),
  dense_recipe jsonb NOT NULL CONSTRAINT release_dense_recipe_check CHECK (jsonb_typeof(dense_recipe) = 'object'),
  chunk_recipe jsonb NOT NULL CONSTRAINT release_chunk_recipe_check CHECK (jsonb_typeof(chunk_recipe) = 'object'),
  lexical_recipe jsonb NOT NULL CONSTRAINT release_lexical_recipe_check CHECK (jsonb_typeof(lexical_recipe) = 'object'),

@@ -13,6 +13,11 @@ import (
 
 func schemaDB(t *testing.T) *pgx.Conn {
 	t.Helper()
+	return schemaDBVersion(t, SchemaVersion)
+}
+
+func schemaDBVersion(t *testing.T, version int) *pgx.Conn {
+	t.Helper()
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, testpg.NewDatabase(t, "vector"))
 	if err != nil {
@@ -23,7 +28,7 @@ func schemaDB(t *testing.T) *pgx.Conn {
 			t.Error(err)
 		}
 	})
-	if err := Apply(ctx, conn, 1024); err != nil {
+	if err := ApplyVersion(ctx, conn, version, 1024); err != nil {
 		t.Fatal(err)
 	}
 	return conn
@@ -31,8 +36,13 @@ func schemaDB(t *testing.T) *pgx.Conn {
 
 func seedUnsealed(t *testing.T, conn *pgx.Conn) {
 	t.Helper()
+	seedUnsealedVersion(t, conn, SchemaVersion)
+}
+
+func seedUnsealedVersion(t *testing.T, conn *pgx.Conn, version int) {
+	t.Helper()
 	//nolint:misspell // Match the registry field names.
-	_, err := conn.Exec(context.Background(), releaseFixtureSQL(t)+`
+	_, err := conn.Exec(context.Background(), releaseFixtureSQLVersion(t, version)+`
  INSERT INTO framework(id,code,name,publisher,aliases) VALUES
  (1,'fw-alpha','Framework Alpha','Invented publisher','{alpha}'),(2,'fw-beta','Framework Beta','Invented publisher','{beta}');
  INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES

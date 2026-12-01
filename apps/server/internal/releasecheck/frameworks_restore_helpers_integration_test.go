@@ -15,7 +15,10 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const frameworksExecutableObjects = `SELECT kind, definition FROM (
@@ -149,4 +152,22 @@ func frameworksObjects(t *testing.T, conn interface {
 		t.Fatal(err)
 	}
 	return found
+}
+
+func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embedding.Client, rel string) ([]serve.SourceStatus, int) {
+	t.Helper()
+	var version int
+	if err := pool.QueryRow(t.Context(), `SELECT schema_version FROM release WHERE singleton`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	query := embedding.QueryRecipe1()
+	engine, err := serve.Open(t.Context(), pool, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{CursorKey: []byte(strings.Repeat("k", 32))})
+	if err != nil {
+		t.Fatalf("open restored frameworks engine: %v", err)
+	}
+	status, err := engine.CorpusStatus(t.Context(), serve.StatusRequest{Release: rel}, serve.Caller{Readable: func(string, string) bool { return true }})
+	if err != nil {
+		t.Fatalf("read restored frameworks status: %v", err)
+	}
+	return status.Versions["fw:fw-alpha:1"].Sources, version
 }

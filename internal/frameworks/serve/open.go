@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
@@ -34,6 +35,9 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
  chunk_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe FROM release WHERE singleton`).Scan(
 		&kind, &e.release, &schemaVersion, &sealed, &dense, &lex, &retrievalRecipe, &steps[0], &steps[1], &steps[2], &steps[3], &steps[4])
 	if err != nil || validateIdentity(kind, e.release, schemaVersion, sealed) != nil {
+		return nil, ErrUnavailable
+	}
+	if schema.CheckSchema(ctx, db, schemaVersion) != nil {
 		return nil, ErrUnavailable
 	}
 	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.recipe.validate() != nil || e.lexical != lexical.Recipe1() {
@@ -71,7 +75,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 }
 
 func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {
-	if kind != "frameworks" || schemaVersion != schema.SchemaVersion || !sealed || !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
+	if kind != "frameworks" || !slices.Contains(schema.SupportedSchemaVersions(), schemaVersion) || !sealed || !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
 		return ErrUnavailable
 	}
 	return nil

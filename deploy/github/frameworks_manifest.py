@@ -1,6 +1,6 @@
 from frameworks_recipe_shapes import check_recipe_shapes
 from frameworks_recipes import decode
-from frameworks_release import HASH, RELEASE, object_key, release_id
+from frameworks_release import HASH, RELEASE, object_key, release_id, schema_version
 from manifest import canonical, positive, require_match
 from repositories import require_listed
 
@@ -22,7 +22,7 @@ def validate_manifest(obj):
     if obj['database'] != 'frameworks_' + obj['rel']:
         raise ValueError('frameworks database differs from release')
     positive(obj['sequence'], 'frameworks sequence')
-    positive(obj['schema_version'], 'frameworks schema version')
+    schema_version(obj['schema_version'])
     dump, report = obj['dump'], obj['report']
     if not isinstance(dump, dict) or set(dump) != {'object', 'sha256', 'size'}:
         raise ValueError('invalid frameworks dump fields')

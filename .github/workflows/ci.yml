@@ -135,13 +135,6 @@ jobs:
       - run: make sqlc-check
       - run: go mod tidy -diff
       - run: make test
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
-      - run: bash deploy/github/actionlint.sh
-      - run: bash deploy/host/render-units-test.sh
-      - run: python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json
-        timeout-minutes: 3
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -149,6 +142,20 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-${{ github.sha }}
+  deploy:
+    needs: [preflight]
+    if: needs.preflight.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
+      - run: bash deploy/github/actionlint.sh
+      - run: bash deploy/host/render-units-test.sh
+      - run: python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json
+        timeout-minutes: 3
   integration:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
@@ -389,7 +396,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [preflight, static, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu]
+    needs: [preflight, static, deploy, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -398,6 +405,7 @@ jobs:
       PREFLIGHT: ${{ needs.preflight.result }}
       GO: ${{ needs.preflight.outputs.go }}
       STATIC: ${{ needs.static.result }}
+      DEPLOY: ${{ needs.deploy.result }}
       INTEGRATION: ${{ needs.integration.result }}
       E2E: ${{ needs.e2e.result }}
       DOCEMBED_NEEDED: ${{ needs.preflight.outputs.docembed }}
@@ -463,9 +471,9 @@ jobs:
             exit 1
           fi
           if [ "$GO" = true ]; then
-            test "$STATIC" = success && test "$INTEGRATION" = success
+            test "$STATIC" = success && test "$DEPLOY" = success && test "$INTEGRATION" = success
           elif [ "$GO" = false ]; then
-            test "$STATIC" = skipped && test "$INTEGRATION" = skipped
+            test "$STATIC" = skipped && test "$DEPLOY" = skipped && test "$INTEGRATION" = skipped
           else
             exit 1
           fi

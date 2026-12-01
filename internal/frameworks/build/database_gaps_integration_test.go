@@ -31,7 +31,7 @@ func TestDatabase_GoGapKindsInsertWithTheirClasses(t *testing.T) {
 		}
 		steps[step] = stepProvenance{Recipe: r, InputHash: stepInputHash(nil)}
 	}
-	require.NoError(t, initializeRelease(ctx, conn, "20990101", steps))
+	require.NoError(t, initializeRelease(ctx, conn, "20990101", schema.SchemaVersion, steps))
 	//nolint:misspell // Match the registry field names.
 	_, err := conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-alpha','Invented','Invented','{}');
  INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES

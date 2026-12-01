@@ -12,10 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type releaseRecorder struct{ args []any }
+type releaseRecorder struct {
+	sql  string
+	args []any
+}
 
-func (r *releaseRecorder) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
-	r.args = args
+func (r *releaseRecorder) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	r.sql, r.args = sql, args
 	return pgconn.CommandTag{}, nil
 }
 
@@ -34,7 +37,7 @@ func TestBuildRecipe_RejectsPreviousCalibrationPolicy(t *testing.T) {
 func TestRelease_BootstrapRecipe(t *testing.T) {
 	r := &releaseRecorder{}
 	steps := map[string]stepProvenance{"snapshot": {Recipe: stepRecipe("snapshot")}, "parse": {Recipe: stepRecipe("parse")}}
-	require.NoError(t, initializeRelease(context.Background(), r, "20990101", steps))
+	require.NoError(t, initializeRelease(context.Background(), r, "20990101", 1, steps))
 	encoded, err := json.Marshal(r.args)
 	require.NoError(t, err)
 	var args []json.RawMessage
@@ -63,6 +66,6 @@ func TestRelease_BootstrapRecipe(t *testing.T) {
 func TestReleaseRejectsMixedVersionsBeforeInsert(t *testing.T) {
 	r := &releaseRecorder{}
 	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 5}}}
-	require.Error(t, initializeRelease(context.Background(), r, "20990101", steps))
+	require.Error(t, initializeRelease(context.Background(), r, "20990101", 1, steps))
 	require.Nil(t, r.args)
 }

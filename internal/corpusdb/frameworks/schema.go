@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-const SchemaVersion = 1
-
 var ErrUnsupportedDimensions = errors.New("unsupported vector dimensions")
+
+const applyLockName = "trachuan frameworks schema"
 
 type DB interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
@@ -35,28 +35,30 @@ var evidence string
 //go:embed indexes.sql
 var indexes string
 
-func TablesSQL(dimensions int) (string, error) {
+func TablesSQL(version, dimensions int) (string, error) {
+	ddl, err := ddlFor(version)
+	if err != nil {
+		return "", err
+	}
 	if dimensions != 1024 {
 		return "", fmt.Errorf("dimensions %d: %w", dimensions, ErrUnsupportedDimensions)
 	}
-	return strings.ReplaceAll(schema, "{{dimensions}}", "1024"), nil
+	return ddl.render(strings.ReplaceAll(schema, "{{dimensions}}", "1024"), version), nil
 }
 
-func SupportedSchemaVersions() []int { return []int{SchemaVersion} }
-
 func ExecutableSQL(version int) (string, error) {
-	if version != SchemaVersion {
-		return "", fmt.Errorf("unsupported frameworks schema version %d", version)
+	if _, err := ddlFor(version); err != nil {
+		return "", err
 	}
 	return views + versions + evidence, nil
 }
 
-func rendered(dimensions int) (string, error) {
-	tables, err := TablesSQL(dimensions)
+func rendered(version, dimensions int) (string, error) {
+	tables, err := TablesSQL(version, dimensions)
 	if err != nil {
 		return "", err
 	}
-	executable, err := ExecutableSQL(SchemaVersion)
+	executable, err := ExecutableSQL(version)
 	if err != nil {
 		return "", err
 	}
@@ -64,19 +66,32 @@ func rendered(dimensions int) (string, error) {
 }
 
 func Apply(ctx context.Context, db DB, dimensions int) error {
-	if err := ApplyTables(ctx, db, dimensions); err != nil {
+	return ApplyVersion(ctx, db, SchemaVersion, dimensions)
+}
+
+func ApplyVersion(ctx context.Context, db DB, version, dimensions int) error {
+	if err := ApplyTablesVersion(ctx, db, version, dimensions); err != nil {
 		return err
 	}
 	return ApplyIndexes(ctx, db)
 }
 
 func ApplyTables(ctx context.Context, db DB, dimensions int) error {
-	sql, err := rendered(dimensions)
+	return ApplyTablesVersion(ctx, db, SchemaVersion, dimensions)
+}
+
+func ApplyTablesVersion(ctx context.Context, db DB, version, dimensions int) error {
+	sql, err := rendered(version, dimensions)
 	if err != nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, sql); err != nil {
-		return fmt.Errorf("apply frameworks schema (requires vector extension): %w", err)
+	guard, err := guardSQL(version)
+	if err != nil {
+		return err
+	}
+	lock := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('" + applyLockName + "',0));\n"
+	if _, err := db.Exec(ctx, lock+guard+"\n"+sql); err != nil {
+		return fmt.Errorf("apply frameworks schema version %d (requires vector extension): %w", version, err)
 	}
 	return nil
 }
@@ -88,8 +103,8 @@ func ApplyIndexes(ctx context.Context, db DB) error {
 	return nil
 }
 
-func SchemaSHA256(dimensions int) (string, error) {
-	sql, err := rendered(dimensions)
+func SchemaSHA256(version, dimensions int) (string, error) {
+	sql, err := rendered(version, dimensions)
 	if err != nil {
 		return "", err
 	}

@@ -69,7 +69,7 @@ func checkRuleSources(rule statementRule, classes map[string]relationClass) erro
 	sources := regexp.MustCompile(`\b(?:FROM|JOIN) ([a-z_][a-z0-9_]*)\b`).FindAllStringSubmatch(normalizeSQL(rule.sql), -1)
 	for _, source := range sources {
 		name := source[1]
-		if rule.kind == "catalog" && name == "pg_attribute" {
+		if rule.kind == "catalog" && (name == "pg_attribute" || name == "pg_catalog") {
 			continue
 		}
 		switch classes[name] {

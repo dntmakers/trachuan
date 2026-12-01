@@ -10,6 +10,7 @@ from .deploy_verify import accepted, flags, match, positive
 FIELDS = {'kind', 'version', 'corpus_kind', 'repository', 'commit', 'rel', 'database', 'sequence', 'previous',
           'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts'}
 REPORT = ('schema_versions', 'retrieval_recipe_versions', 'lexical_recipe_versions', 'query_recipe_hash')
+SCHEMA_VERSIONS = (1, 2)
 
 
 def manifest(data, rules):
@@ -26,8 +27,9 @@ def manifest(data, rules):
         match(RELEASE, obj['previous'], 'frameworks previous release')
     if obj['database'] != 'frameworks_' + obj['rel']:
         raise ValueError('frameworks database mismatch')
-    for field in ('sequence', 'schema_version'):
-        positive(obj[field], 'frameworks ' + field)
+    positive(obj['sequence'], 'frameworks sequence')
+    if type(obj['schema_version']) is not int or obj['schema_version'] not in SCHEMA_VERSIONS:
+        raise ValueError('unsupported frameworks schema version')
     dump = obj['dump']
     if not isinstance(dump, dict) or set(dump) != {'object', 'sha256', 'size'}:
         raise ValueError('invalid frameworks dump fields')

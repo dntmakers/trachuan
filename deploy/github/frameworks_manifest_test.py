@@ -41,6 +41,14 @@ class FrameworksManifestTest(unittest.TestCase):
         self.assertEqual(set(json.loads(data)), self.module.FIELDS)
         self.assertEqual(self.module.FIELDS, HOST.FIELDS)
 
+    def test_signer_and_host_accept_the_same_schema_versions(self):
+        self.assertEqual(set(self.release.SCHEMA_SHA256), set(HOST.SCHEMA_VERSIONS))
+        for version in HOST.SCHEMA_VERSIONS:
+            with self.subTest(version=version):
+                data = self.document(state(schema_version=version))
+                self.assertEqual(self.module.read_manifest(data)['schema_version'], version)
+                self.assertEqual(HOST.manifest(data, RULES)['schema_version'], version)
+
     def test_previous_is_the_named_release(self):
         value = state()
         value['report']['previous'] = dict(rel=PREVIOUS, report_sha256='b' * 64)
@@ -72,6 +80,7 @@ class FrameworksManifestTest(unittest.TestCase):
                    lambda m: m.update(rel='bad'), lambda m: m.update(database='frameworks_20990103'),
                    lambda m: m.update(previous='bad'), lambda m: m.update(sequence=0),
                    lambda m: m.update(sequence=True), lambda m: m.update(schema_version=0),
+                   lambda m: m.update(schema_version=3), lambda m: m.update(schema_version=True),
                    lambda m: m['dump'].update(object='vn/x/corpus.dump'), lambda m: m['dump'].update(sha256='x'),
                    lambda m: m['dump'].update(size=0), lambda m: m['dump'].update(extra=1),
                    lambda m: m['report'].update(quality_pass=False), lambda m: m['report'].update(sha256='x'),

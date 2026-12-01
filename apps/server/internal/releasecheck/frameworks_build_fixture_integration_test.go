@@ -1,0 +1,136 @@
+//go:build integration
+
+package releasecheck
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/testframeworks"
+	"danny.vn/trachuan/internal/testpg"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type builtFrameworks struct{ conn *pgx.Conn }
+
+func (d builtFrameworks) Build(ctx context.Context, r build.DatabaseRequest, load func(context.Context, *pgx.Conn) error) error {
+	if err := load(ctx, d.conn); err != nil {
+		return err
+	}
+	return os.WriteFile(r.DumpPath, []byte("invented build dump"), 0600)
+}
+
+func (builtFrameworks) Evaluate(context.Context, build.EvaluationRequest) (build.EvaluationResult, error) {
+	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
+}
+
+type builtFrameworksEmbedder struct{}
+
+func (builtFrameworksEmbedder) Recipe() string              { return "invented-frameworks/1" }
+func (builtFrameworksEmbedder) Check(context.Context) error { return nil }
+
+func (builtFrameworksEmbedder) Build(_ context.Context, _ string, chunks []build.Chunk, _ string) (build.EmbedResult, error) {
+	rows := make([]build.Vector, 0, len(chunks))
+	var vectors []byte
+	for _, c := range chunks {
+		hash := sha256.Sum256([]byte(c.Content + " " + c.ContextPrefix))
+		values := make([]float32, embedding.QueryRecipe1().Dimensions)
+		values[0] = 1
+		rows = append(rows, build.Vector{Ordinal: c.Ordinal, TokenCount: 4, InputSHA256: hex.EncodeToString(hash[:]), Values: values})
+		for _, value := range values {
+			vectors = binary.LittleEndian.AppendUint32(vectors, math.Float32bits(value))
+		}
+	}
+	raw, err := json.Marshal(rows)
+	return build.EmbedResult{Index: raw, Vectors: vectors, Rows: len(rows)}, err
+}
+
+func (e builtFrameworksEmbedder) Validate(ctx context.Context, artifact build.EmbedArtifact, key string, chunks []build.Chunk, hash string) error {
+	_, err := e.Read(ctx, artifact, key, chunks, hash)
+	return err
+}
+
+func (builtFrameworksEmbedder) Read(_ context.Context, artifact build.EmbedArtifact, _ string, chunks []build.Chunk, _ string) ([]build.Vector, error) {
+	var rows []build.Vector
+	if json.Unmarshal(artifact.Index, &rows) != nil || len(rows) != len(chunks) {
+		return nil, errors.New("invalid invented index")
+	}
+	return rows, nil
+}
+
+func builtFrameworksSources(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	for _, dir := range []string{filepath.Join(source, "trachuan"), filepath.Join(root, "sources")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", source)
+	t.Setenv("FRAMEWORKS_WORK_DIR", filepath.Join(root, "work"))
+	t.Setenv("TMPDIR", root)
+	var registry, titles strings.Builder
+	registry.WriteString("frameworks:\n")
+	titles.WriteString("code,version,citation,title\n")
+	for i, code := range []string{"fw-alpha", "fw-beta"} {
+		access := map[bool]string{true: "free", false: "licensed"}[i == 1]
+		data := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":"Invented family %s","controls":[{"id":"a-1","title":"Invented control security title","parts":[{"prose":"Invented control security safeguard."}]},{"id":"a-2","title":"Invented second control","parts":[{"prose":"Invented second safeguard."}]},{"id":"a-3","title":"Invented third control","parts":[{"prose":"Invented third safeguard."}]}]}]}}`, code))
+		name := code + ".json"
+		if err := os.WriteFile(filepath.Join(source, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		//nolint:misspell // Registry field names follow the schema.
+		fmt.Fprintf(&registry, "  - code: %s\n    version: '1'\n    name: Invented %s\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: public-domain\n    licence_url: https://example.invalid/license\n    released: '2099-01-01'\n    ordinal: %d\n    aliases: ['%s standard']\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 4\n    files:\n      - path: %s\n        sha256: %x\n        size: %d\n        role: catalog\n        format: json\n", code, code, access, i+1, code, name, sha256.Sum256(data), len(data))
+		for _, citation := range []string{"A", "A-1", "A-2", "A-3"} {
+			fmt.Fprintf(&titles, "%s,1,%s,Invented safeguard\n", code, citation)
+		}
+	}
+	for path, text := range map[string]string{filepath.Join(root, "sources/frameworks.yaml"): registry.String(), filepath.Join(source, "trachuan/titles.csv"): titles.String()} {
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func frameworkBuildFixture(t *testing.T, rel string) *pgxpool.Pool {
+	t.Helper()
+	ctx := t.Context()
+	raw := testpg.NewDatabase(t, "vector")
+	if !t.Run("build", func(t *testing.T) {
+		conn, err := pgx.Connect(t.Context(), raw)
+		if err != nil {
+			t.Fatal("connect invented build database")
+		}
+		builtFrameworksSources(t)
+		var progress bytes.Buffer
+		err = build.RunWithOptions(t.Context(), rel, &progress, builtFrameworksEmbedder{}, builtFrameworks{conn: conn}, testframeworks.RunOptions())
+		_ = conn.Close(context.Background())
+		if err != nil {
+			t.Fatalf("build invented frameworks release: %v", err)
+		}
+	}) {
+		t.FailNow()
+	}
+	pool, err := pgxpool.New(ctx, raw)
+	if err != nil {
+		t.Fatal("open invented build database")
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
