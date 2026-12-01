@@ -143,7 +143,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
 	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
-	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer}
+	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer, clock: func() time.Time { return now }}
 	reader := func(registry.File) ([]byte, error) { return pdf, nil }
 	count := func(context.Context, []byte) (int, error) { return 1, nil }
 	layout := func(context.Context, []byte) ([]string, error) { return []string{""}, nil }
@@ -232,7 +232,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if gateErr != nil || !decisions[EditionKey{Code: v.Code, Version: v.Version}].Admitted || decisions[EditionKey{Code: v.Code, Version: v.Version}].Flagged || len(decisions[EditionKey{Code: v.Code, Version: v.Version}].Pages) != 1 || decisions[EditionKey{Code: v.Code, Version: v.Version}].Pages[0] != "synthetic" {
 		t.Fatalf("gate decision: %+v, %v", decisions, gateErr)
 	}
-	local, localErr := localGateParsed(context.Background(), managed, work, reg, nil, reader, count, layout, renderer)
+	local, localErr := localGateParsed(context.Background(), managed, work, reg, nil, reader, count, layout, renderer, options.clock)
 	if localErr != nil || !reflect.DeepEqual(local, decisions) {
 		t.Fatalf("local gate differs from sealed: %+v vs %+v, %v", local, decisions, localErr)
 	}
@@ -240,7 +240,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	largeWaiver = append(largeWaiver, bytes.Repeat([]byte("x"), 16*1024*1024-len(largeWaiver))...)
 	for _, size := range []int{16 * 1024 * 1024, 16*1024*1024 + 1} {
 		input := append(bytes.Clone(largeWaiver), 'x')[:size]
-		_, localLimitErr := localGateParsed(context.Background(), managed, work, reg, input, reader, count, layout, renderer)
+		_, localLimitErr := localGateParsed(context.Background(), managed, work, reg, input, reader, count, layout, renderer, options.clock)
 		_, sealedLimitErr := OCRGate(sealed, reg, testSealedBindings(t, sealed), input)
 		if (localLimitErr != nil) != (size > 16*1024*1024) || (sealedLimitErr != nil) != (size > 16*1024*1024) {
 			t.Fatalf("waiver size %d: local %v sealed %v", size, localLimitErr, sealedLimitErr)
@@ -248,7 +248,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	}
 	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}
 	waiver := waiverYAML(waiverBinding{Code: v.Code, Version: v.Version, PDFSHA256: v.PDFSHA256, CheckManifestSHA256: *row.Checker.ManifestSHA256}, strings.Repeat("a", 64), "reading", "reason")
-	if _, err = localGateParsed(context.Background(), managed, work, reg, waiver, reader, count, layout, renderer); err == nil {
+	if _, err = localGateParsed(context.Background(), managed, work, reg, waiver, reader, count, layout, renderer, options.clock); err == nil {
 		t.Fatal("accepted invalid waiver coverage with blocked Vision")
 	}
 	renderer.pages = [][]byte{jpegBytes.Bytes()}
