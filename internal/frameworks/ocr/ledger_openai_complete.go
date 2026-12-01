@@ -11,6 +11,9 @@ func (record ledgerRecord) MarshalJSON() ([]byte, error) {
 	if record.Kind == "agent_check" {
 		return encodeAgentLedgerRecord(record)
 	}
+	if record.Kind == "ocr_correction" {
+		return encodeCorrectionLedgerRecord(record)
+	}
 	data, err := json.Marshal(ledgerRecordJSON(record))
 	if err != nil || record.Kind != "complete" || record.Usage == nil || record.Cost != 0 {
 		return data, err

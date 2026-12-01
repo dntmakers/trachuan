@@ -61,3 +61,13 @@ func TestAgentHandoff_CollectsAllInvalidReplies(t *testing.T) {
 		t.Fatalf("failed batches %v: %v", failed, err)
 	}
 }
+
+func TestAgentHandoff_OutcomeCheckWithoutResultsDirectory(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	if _, err := os.Lstat(filepath.Join(work, "ocr", "handoff-results")); !os.IsNotExist(err) {
+		t.Fatalf("fixture already has a results directory: %v", err)
+	}
+	if err := rejectAgentHandoffOutcome(s.ledger, agentHandoff{RunID: strings.Repeat("c", 32)}); err != nil {
+		t.Fatalf("first import on a fresh work root: %v", err)
+	}
+}

@@ -34,17 +34,31 @@ func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
 	return path, nil
 }
 
+func agentCompletionOperation(record ledgerRecord) (string, string, bool) {
+	switch record.Kind {
+	case "agent_check":
+		return "vision_check", record.CheckKey, true
+	case "ocr_correction":
+		return "correction", record.CorrectionKey, true
+	}
+	return "", "", false
+}
+
 func agentBundleLocation(l *ledger, record ledgerRecord) (string, bool, error) {
-	if l == nil || record.Kind != "agent_check" || !validHex(record.CheckKey, 64) || !validHex(record.AgentRunID, 32) || record.Sequence >= uint64(len(l.records)) || l.records[record.Sequence] != record {
+	operation, key, ok := agentCompletionOperation(record)
+	if l == nil || !ok || !validHex(key, 64) || !validHex(record.AgentRunID, 32) || record.Sequence >= uint64(len(l.records)) || l.records[record.Sequence] != record {
 		return "", false, errors.New("invalid agent completion")
 	}
-	path := filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", record.CheckKey, record.AgentRunID)
-	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-bundles", "vision_check", record.CheckKey, record.AgentRunID})
+	path := filepath.Join(l.work, "ocr", "agent-bundles", operation, key, record.AgentRunID)
+	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-bundles", operation, key, record.AgentRunID})
 	if err != nil {
 		return "", false, err
 	}
 	if exists {
 		return path, false, nil
+	}
+	if operation != "vision_check" {
+		return "", false, os.ErrNotExist
 	}
 	path = filepath.Join(l.work, "ocr", "check", record.CheckKey)
 	exists, err = checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"check", record.CheckKey})
@@ -92,8 +106,16 @@ func checkedAgentPath(root string, parts []string) (bool, error) {
 }
 
 func agentCompletion(l *ledger, key string) *ledgerRecord {
+	return completionFor(l, "agent_check", key)
+}
+
+func correctionCompletion(l *ledger, key string) *ledgerRecord {
+	return completionFor(l, "ocr_correction", key)
+}
+
+func completionFor(l *ledger, kind, key string) *ledgerRecord {
 	for i := range l.records {
-		if l.records[i].Kind == "agent_check" && l.records[i].CheckKey == key {
+		if _, k, ok := agentCompletionOperation(l.records[i]); ok && l.records[i].Kind == kind && k == key {
 			return &l.records[i]
 		}
 	}

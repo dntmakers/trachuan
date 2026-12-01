@@ -45,15 +45,18 @@ func (p *publishedAgentDirectory) verify() error {
 	return errors.Join(verifyDirectoryIdentity(p.parentPath, p.parent), p.node.verify(p.parent), p.node.verifyBytes(p.parent, "", p.files))
 }
 
-func (s *ledgerSequence) syncAgentAncestors(key string) error {
+func (s *ledgerSequence) syncAgentAncestors(operation, key string) error {
+	results, _, err := agentResultKinds(operation)
+	if err != nil {
+		return err
+	}
 	root := filepath.Join(s.ledger.work, "ocr")
-	for _, path := range []string{root, filepath.Join(root, "agent-results"), filepath.Join(root, "agent-bundles"), filepath.Join(root, "agent-bundles", "vision_check"), filepath.Join(root, "agent-bundles", "vision_check", key)} {
-		dir, err := releaseverify.OpenPrivateDirectory(path)
-		if err != nil {
-			return err
+	for _, path := range []string{root, filepath.Join(root, results), filepath.Join(root, "agent-bundles"), filepath.Join(root, "agent-bundles", operation), filepath.Join(root, "agent-bundles", operation, key)} {
+		dir, openErr := releaseverify.OpenPrivateDirectory(path)
+		if openErr != nil {
+			return openErr
 		}
-		err = errors.Join(syncDirectory(dir), dir.Close())
-		if err != nil {
+		if err = errors.Join(syncDirectory(dir), dir.Close()); err != nil {
 			return err
 		}
 	}

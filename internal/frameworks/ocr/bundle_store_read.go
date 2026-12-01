@@ -22,7 +22,7 @@ type bundleContents struct {
 }
 
 func bundleLocation(work, kind, key string) (string, error) {
-	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && ((kind != "agent" && kind != "agent-results" && kind != "correction") || !validHex(key, 32)) {
+	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && ((kind != "agent" && kind != "agent-results" && kind != "correction" && kind != "correction-results") || !validHex(key, 32)) {
 		return "", errors.New("invalid bundle location")
 	}
 	return filepath.Join(work, "ocr", kind, key), nil

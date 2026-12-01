@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func agentImportProcess(t *testing.T, home, work string, reg *registry.Registry, pdf, image []byte) func(string, string, string, int) {
+func agentImportProcessBinary(t *testing.T) (string, string) {
 	t.Helper()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is unavailable on PATH")
@@ -76,12 +76,25 @@ func (processFixtureRenderer) RenderJPEG(context.Context, []byte, int) ([]string
 	if err = os.WriteFile(exportOverlay, exportSource, 0600); err != nil {
 		t.Fatal(err)
 	}
+	correctionPath := filepath.Join(root, "internal/frameworks/ocr/correction_import.go")
+	correctionSource, err := os.ReadFile(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(correctionSource, []byte("time.Now")) {
+		t.Fatal("correction import clock changed")
+	}
+	correctionSource = bytes.ReplaceAll(correctionSource, []byte("time.Now"), []byte("func() time.Time { return time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC) }"))
+	correctionOverlay := filepath.Join(dir, "correction.go")
+	if err = os.WriteFile(correctionOverlay, correctionSource, 0600); err != nil {
+		t.Fatal(err)
+	}
 	tracePath := filepath.Join(root, "apps/corpus/internal/cli/frameworks_gctrace_fixture.go")
 	traceOverlay := filepath.Join(dir, "trace.go")
 	if err = os.WriteFile(traceOverlay, []byte("package cli\nimport \"os\"\nfunc init() { _ = os.Setenv(\"GODEBUG\", \"gctrace=1\") }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{accountPath: accountOverlay, cliPath: cliOverlay, exportPath: exportOverlay, tracePath: traceOverlay}})
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{accountPath: accountOverlay, cliPath: cliOverlay, exportPath: exportOverlay, correctionPath: correctionOverlay, tracePath: traceOverlay}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +109,13 @@ func (processFixtureRenderer) RenderJPEG(context.Context, []byte, int) ([]string
 	if data, buildErr := build.CombinedOutput(); buildErr != nil {
 		t.Fatalf("build CLI: %v %s", buildErr, data)
 	}
+	return binary, dir
+}
+
+func agentImportProcess(t *testing.T, home, work string, reg *registry.Registry, pdf, image []byte) func(string, string, string, int) {
+	t.Helper()
+	binary, dir := agentImportProcessBinary(t)
+	var err error
 	fixture := filepath.Join(dir, "fixture")
 	sources := filepath.Join(fixture, "sources")
 	source := filepath.Join(dir, "source")

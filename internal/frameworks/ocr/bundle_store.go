@@ -60,15 +60,7 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir); err != nil {
 		return err
 	}
-	shape := bundleStageShape()
-	switch kind {
-	case "agent":
-		shape = agentStageShape()
-	case "correction":
-		shape = correctionStageShape()
-	case "agent-results":
-		shape = agentEvidenceStageShape()
-	}
+	shape := stageShapeFor(kind)
 	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent, shape); err != nil {
 		return err
 	}
@@ -200,14 +192,8 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 			}
 		}
 	}
-	if kind == "agent-results" {
-		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
-			return err
-		}
-	} else if kind != "agent" && kind != "correction" {
-		if _, err = readBundleDirectory(stagePath, kind); err != nil {
-			return err
-		}
+	if err = validateStagedBundle(stagePath, kind, key); err != nil {
+		return err
 	}
 	snapshot, err = inspectStageNode(dir, s.ledger.file, s.bundleDevice, name, "", shape)
 	if err != nil {
@@ -275,7 +261,7 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 	if err = snapshot.verify(dir); err != nil {
 		return err
 	}
-	if kind == "agent" || kind == "correction" || kind == "agent-results" || kind == "check" {
+	if kind != "vision" {
 		if export != nil {
 			err = snapshot.verifyExportBytes(dir, "", files, export.references)
 		} else {
@@ -285,14 +271,8 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 			return err
 		}
 	}
-	if kind == "agent-results" {
-		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
-			return err
-		}
-	} else if kind != "agent" && kind != "correction" {
-		if _, err = readBundleDirectory(stagePath, kind); err != nil {
-			return err
-		}
+	if err = validateStagedBundle(stagePath, kind, key); err != nil {
+		return err
 	}
 	if kind == "vision" {
 		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))

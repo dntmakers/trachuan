@@ -19,7 +19,7 @@ import (
 func TestCorrectionExport_VerifiedSource(t *testing.T) {
 	finding := `{"page":1,"kind":"date","ocr":"synthetic","pdf":"replacement","note":"synthetic","affects_structure":"not_applicable"}`
 	for _, tc := range []struct {
-		name, response string
+		name, response  string
 		accept, expired bool
 	}{
 		{"flagged", `{"wrong_document":false,"coverage":[{"page":1,"readable":true,"missing_text":false}],"findings":[` + finding + `]}`, true, false},
@@ -105,7 +105,10 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	}
 	terms := sourceRegistry.OCRProviderTerms["claude-commercial-2026-11-28"]
 	termID := "claude-commercial-2026-11-28"
-	if expired { termID = "synthetic-terms"; terms.ReviewUntil = "2026-12-01" }
+	if expired {
+		termID = "synthetic-terms"
+		terms.ReviewUntil = "2026-12-01"
+	}
 	tb, err := json.Marshal(terms)
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +210,9 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	if expired {
 		reg.OCRProviderTerms[termID] = terms
 		for i := range reg.Frameworks[0].OCR.Checkers {
-			if reg.Frameworks[0].OCR.Checkers[i].CheckerRecipe == "claude-opus-5-5/high/framework-ocr-check-1" { reg.Frameworks[0].OCR.Checkers[i].CheckerTerms = termID }
+			if reg.Frameworks[0].OCR.Checkers[i].CheckerRecipe == "claude-opus-5-5/high/framework-ocr-check-1" {
+				reg.Frameworks[0].OCR.Checkers[i].CheckerTerms = termID
+			}
 		}
 	}
 	handoff := strings.Repeat("b", 32)

@@ -69,6 +69,9 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		if len(args) > 1 && args[1] == "agent-import" {
 			return runAgentImport(ctx, args[2:], out, errout)
 		}
+		if len(args) > 1 && args[1] == "correction-import" {
+			return runCorrectionImport(ctx, args[2:], out, errout)
+		}
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
