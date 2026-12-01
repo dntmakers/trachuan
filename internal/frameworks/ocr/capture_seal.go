@@ -15,11 +15,18 @@ import (
 )
 
 func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals approvalReader, output *os.File) (map[string]fileReference, error) {
-	selections := make([]bundleSelection, len(rows))
-	for i, r := range rows {
-		selections[i] = bundleSelection{SchemaVersion: r.SchemaVersion, Code: r.Code, Version: r.Version, PDFSHA256: r.PDFSHA256, Vision: bundleStatus(r.Vision), Checker: bundleStatus(r.Checker)}
+	selections := make([]correctedSelection, len(rows))
+	version := 1
+	if len(rows) > 0 {
+		version = rows[0].SchemaVersion
 	}
-	data, _, err := encodeBundleSelection(selections)
+	for i, r := range rows {
+		selections[i] = correctedSelection{SchemaVersion: r.SchemaVersion, Code: r.Code, Version: r.Version, PDFSHA256: r.PDFSHA256, Vision: bundleStatus(r.Vision), Checker: bundleStatus(r.Checker)}
+		if c := r.correction; c != nil {
+			selections[i].Correction = &bundleCorrection{ManifestSHA256: c.choice.manifestSHA256, SourceCheckManifestSHA256: c.choice.sourceCheckManifestSHA256, CheckManifestSHA256: c.choice.checkManifestSHA256}
+		}
+	}
+	data, err := encodeSelection(selections, version)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +73,13 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 			if _, err = sealBundle(source, ocr, "vision", row.visionKey, check.VisionManifestSHA256, true, refs); err != nil {
 				return nil, err
 			}
+		}
+		if row.correction != nil {
+			correction, e := sealCorrection(source, ocr, row, refs)
+			if e != nil {
+				return nil, e
+			}
+			prefixes = append(prefixes, correction...)
 		}
 	}
 	if len(prefixes) > 0 {
@@ -133,27 +147,41 @@ func sealWrite(dir *os.File, name string, r io.Reader) (result error) {
 }
 
 func sealResolvedCheck(source, output *os.File, root, path, digest string, refs map[string]fileReference) (checkManifest, error) {
+	dir, closeAll, err := openResolvedDirectory(source, root, path)
+	defer closeAll()
+	if err != nil {
+		return checkManifest{}, err
+	}
+	return sealBundleDirectory(dir, output, "check", digest, false, refs)
+}
+
+func openResolvedDirectory(source *os.File, root, path string) (*os.File, func(), error) {
+	var opened []*os.File
+	closeAll := func() {
+		for _, f := range opened {
+			_ = f.Close()
+		}
+	}
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || filepath.IsAbs(rel) {
-		return checkManifest{}, errors.New("invalid resolved check path")
+		return nil, closeAll, errors.New("invalid resolved bundle path")
 	}
 	dir := source
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		if part == "" || part == "." || part == ".." {
-			return checkManifest{}, errors.New("invalid resolved check path")
+			return nil, closeAll, errors.New("invalid resolved bundle path")
 		}
 		next, e := sealDirectory(dir, part, false)
 		if e != nil {
-			return checkManifest{}, e
+			return nil, closeAll, e
 		}
+		opened = append(opened, next)
 		if e = releaseverify.ValidatePrivateDirectory(next); e != nil {
-			_ = next.Close()
-			return checkManifest{}, e
+			return nil, closeAll, e
 		}
-		defer func() { _ = next.Close() }()
 		dir = next
 	}
-	return sealBundleDirectory(dir, output, "check", digest, false, refs)
+	return dir, closeAll, nil
 }
 
 func sealBundle(source, output *os.File, kind, key, digest string, input bool, refs map[string]fileReference) (checkManifest, error) {
@@ -191,7 +219,7 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 			return check, err
 		}
 		members["recipe.json"], members["check.json"] = check.Recipe, check.Evidence
-		if check.SchemaVersion == 2 {
+		if check.SchemaVersion >= 2 {
 			members["batches.json"] = *check.Batches
 		}
 	} else {
@@ -236,22 +264,9 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 			return check, err
 		}
 	}
-	if kind == "check" && check.SchemaVersion == 2 {
-		srcReplies, e := sealDirectory(dir, "replies", false)
-		if e != nil {
-			return check, e
-		}
-		defer func() { _ = srcReplies.Close() }()
-		dstReplies, e := sealDirectory(target, "replies", true)
-		if e != nil {
-			return check, e
-		}
-		defer func() { _ = dstReplies.Close() }()
-		for i, ref := range check.Replies {
-			name := strconv.Itoa(i+1) + ".json"
-			if err = sealMember(srcReplies, dstReplies, name, prefix+"replies/"+name, ref, 262144, refs); err != nil {
-				return check, err
-			}
+	if kind == "check" && check.SchemaVersion >= 2 {
+		if err = sealReplies(dir, target, prefix, check.Replies, refs); err != nil {
+			return check, err
 		}
 	}
 	if len(images) > 0 {

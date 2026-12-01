@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"errors"
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -9,11 +10,15 @@ import (
 
 type GateDecision = build.OCRGateDecision
 
-func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
-	return OCRGate(root, reg, bound, waiverBytes)
+func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, selection int) (map[EditionKey]GateDecision, error) {
+	return ocrGateVersion(root, reg, bound, waiverBytes, selection)
 }
 
 func OCRGate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
+	return ocrGateVersion(root, reg, bound, waiverBytes, 1)
+}
+
+func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, version int) (map[EditionKey]GateDecision, error) {
 	var waivers *waiverFile
 	if waiverBytes != nil {
 		var err error
@@ -23,7 +28,7 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 		}
 	}
 	sealed := selectionReader(root, reg, bound)
-	checks, err := VerifyReplay(root, reg, bound)
+	checks, err := verifyReplayVersion(root, reg, bound, version)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +36,7 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 	if err != nil {
 		return nil, err
 	}
-	rows, err := decodeBundleSelection(data)
+	rows, err := decodeSelection(data, version)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +45,21 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 	for _, row := range rows {
 		key := EditionKey{Code: row.Code, Version: row.Version}
 		decisions[key] = GateDecision{}
-		check := checks[key]
-		if check == nil {
+		selected := checks[key]
+		if selected == nil {
+			continue
+		}
+		check := selected.check
+		if selected.pages != nil {
+			decision, e := gateDecision(check, selected.pages, waivers, true)
+			if e != nil {
+				return nil, fmt.Errorf("validate OCR waiver: %w", e)
+			}
+			if !decision.Admitted {
+				return nil, errors.New("OCR snapshot integrity: selected correction is not admitted")
+			}
+			decision.Corrected = true
+			decisions[key] = decision
 			continue
 		}
 		layout := "vision"

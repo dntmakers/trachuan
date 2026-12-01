@@ -12,6 +12,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 func readRegistry(path string, tables ...parse.Table) (*registry.Registry, error) {
@@ -69,7 +70,8 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 	if err != nil {
 		return nil, err
 	}
-	reg, err := parseSnapshotRegistry(data, table, pair.snapshot == 3)
+	selection := steprecipe.OCRSelection(pair.snapshot)
+	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
@@ -114,6 +116,7 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 		return nil, hide("open private inputs", err)
 	}
 	defer func() { _ = root.Close() }()
+	var waivers []byte
 	for _, name := range optionalPrivateInputs() {
 		checked, err := checkedSourceFile(sourceDir, name)
 		if err != nil {
@@ -133,6 +136,7 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 		var readErr error
 		if name == "trachuan/ocr-waivers.yaml" {
 			privateData, readErr = ReadOCRWaiver(root, checked)
+			waivers = privateData
 		} else {
 			privateData, readErr = root.ReadFile(checked)
 		}
@@ -146,12 +150,13 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 	if err := writeRows(dir, "gaps.jsonl", []Gap{}, stage); err != nil {
 		return nil, err
 	}
-	if pair.snapshot == 3 {
-		if err := captureSnapshot(ctx, dir, work, data, table, capture, count, stage); err != nil {
+	if selection != 0 {
+		request := OCRCaptureRequest{Registry: data, Waivers: waivers, Table: table, Work: work, Output: dir, Count: count, Selection: selection}
+		if err := captureSnapshot(ctx, request, capture, stage); err != nil {
 			return nil, err
 		}
 	}
-	return snapshotInputsWithMode(dir, table, pair.snapshot == 3)
+	return snapshotInputsWithMode(dir, table, selection != 0)
 }
 
 func CheckedSourceFile(source, name string) (string, error) {

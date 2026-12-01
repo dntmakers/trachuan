@@ -36,6 +36,7 @@ type captureRow struct {
 	checkKey      string
 	checkPath     string
 	checkRoot     string
+	correction    *captureCorrection
 }
 
 type captureEdition struct {
@@ -52,7 +53,14 @@ func captureSelection(ctx context.Context, options *captureOptions, reg *registr
 	return captureSelectionState(ctx, options, nil, false, reg, read, count, layout, renderer)
 }
 
-func captureSelectionState(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (result []captureRow, resultErr error) {
+func captureSelectionState(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) ([]captureRow, error) {
+	return captureSelectionWith(ctx, options, l, preopened, reg, read, count, layout, renderer, selectionPolicy{version: 1})
+}
+
+func captureSelectionWith(ctx context.Context, options *captureOptions, l *ledger, preopened bool, reg *registry.Registry, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, policy selectionPolicy) (result []captureRow, resultErr error) {
+	if policy.version != 1 && policy.version != 2 {
+		return nil, errors.New("unsupported OCR selection version")
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -117,8 +125,8 @@ func captureSelectionState(ctx context.Context, options *captureOptions, l *ledg
 			}
 			opened = true
 		}
-		e := captureEdition{row: captureRow{SchemaVersion: 1, Code: f.Code, Version: f.Version, PDFSHA256: pdfDigest}, edition: f, pdf: pdf}
-		row, err := captureEditionSelection(ctx, l, e, reg.OCRProviderTerms, count, layout, renderer)
+		e := captureEdition{row: captureRow{SchemaVersion: policy.version, Code: f.Code, Version: f.Version, PDFSHA256: pdfDigest}, edition: f, pdf: pdf}
+		row, err := captureEditionSelectionWith(ctx, l, e, reg.OCRProviderTerms, count, layout, renderer, policy)
 		if err != nil {
 			return nil, err
 		}
@@ -186,6 +194,19 @@ func captureProofError(l *ledger, err error) error {
 }
 
 func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
+	return captureEditionSelectionWith(ctx, l, e, terms, count, layout, renderer, selectionPolicy{version: 1})
+}
+
+func captureEditionSelectionWith(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, policy selectionPolicy) (captureRow, error) {
+	r, err := captureVisionCheckSelection(ctx, l, e, terms, count, layout, renderer)
+	if err != nil || policy.version != 2 || e.edition.OCR.SchemaVersion != 3 || r.Vision.Status != "verified" {
+		return r, err
+	}
+	r.correction, err = liveCorrection(l, r.visionKey, *r.Vision.ManifestSHA256, e.edition, terms, policy.waivers)
+	return r, err
+}
+
+func captureVisionCheckSelection(ctx context.Context, l *ledger, e captureEdition, terms map[string]registry.OCRTerms, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer) (captureRow, error) {
 	r := e.row
 	r.Vision.Status, r.Checker.Status = "missing", "missing"
 	checkers, err := registryCheckers(e.edition.OCR)

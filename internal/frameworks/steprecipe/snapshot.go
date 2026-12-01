@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 )
 
 type SnapshotRecipe struct {
@@ -31,17 +32,22 @@ func ValidateSnapshotRecipe(raw []byte) error {
 		return invalid()
 	}
 	var version int
-	if json.Unmarshal(root["version"], &version) != nil || (version != 2 && version != 3) {
+	if json.Unmarshal(root["version"], &version) != nil || version < 2 || version > 4 {
 		return invalid()
 	}
+	selection := OCRSelection(version)
+	count := 3
+	if selection != 0 {
+		count = 4
+	}
 	var params map[string]json.RawMessage
-	if json.Unmarshal(root["parameters"], &params) != nil || len(params) != version+1 {
+	if json.Unmarshal(root["parameters"], &params) != nil || len(params) != count {
 		return invalid()
 	}
 	if string(params["public_floors"]) != `"sources/frameworks-floors.yaml"` || string(params["previous_report"]) != `"trachuan/previous-report.json"` {
 		return invalid()
 	}
-	if version == 3 && string(params["ocr_selection"]) != "1" {
+	if selection != 0 && string(params["ocr_selection"]) != strconv.Itoa(selection) {
 		return invalid()
 	}
 	var gaps map[string]GapRule
@@ -58,7 +64,17 @@ func ValidateSnapshotRecipe(raw []byte) error {
 }
 
 func ValidPair(snapshot, parse int) bool {
-	return snapshot == 2 && parse == 5 || snapshot == 3 && parse == 6
+	return snapshot == 2 && parse == 5 || snapshot == 3 && parse == 6 || snapshot == 4 && parse == 7
+}
+
+func OCRSelection(snapshot int) int {
+	switch snapshot {
+	case 3:
+		return 1
+	case 4:
+		return 2
+	}
+	return 0
 }
 
 type GapRule struct {

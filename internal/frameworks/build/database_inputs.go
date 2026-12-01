@@ -54,6 +54,13 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 	if d.controls, err = readStepRows[Control](frozen, base, "parse", "controls.jsonl"); err != nil {
 		return d, err
 	}
+	catalogs, err := readStepRows[catalog](frozen, base, "parse", "catalogs.jsonl")
+	if err != nil {
+		return d, err
+	}
+	if err = verifyCatalogTextSources(frozen, catalogs); err != nil {
+		return d, err
+	}
 	caseData, err := frozen.read("trachuan/golden.csv", true)
 	if err != nil {
 		return d, err

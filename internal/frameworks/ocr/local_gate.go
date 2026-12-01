@@ -86,7 +86,7 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 			}
 		}()
 	}
-	rows, err := captureSelectionState(ctx, nil, l, true, reg, read, count, layout, renderer)
+	rows, err := captureSelectionWith(ctx, nil, l, true, reg, read, count, layout, renderer, selectionPolicy{version: 2, waivers: waivers})
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +94,10 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 	for _, row := range rows {
 		key := EditionKey{Code: row.Code, Version: row.Version}
 		decisions[key] = GateDecision{}
+		if row.correction != nil {
+			decisions[key] = row.correction.choice.decision
+			continue
+		}
 		if row.Checker.Status != "verified" {
 			continue
 		}

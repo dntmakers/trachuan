@@ -21,17 +21,24 @@ type CapturedFile = build.CapturedFile
 
 type CaptureService struct{ Renderer VisionRenderer }
 
-func (s CaptureService) Capture(ctx context.Context, data []byte, table parse.Table, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	return Capture(ctx, data, table, work, output, count, s.Renderer)
+func (s CaptureService) Capture(ctx context.Context, request build.OCRCaptureRequest) ([]CapturedFile, error) {
+	return captureRequest(ctx, request, s.Renderer)
 }
 
-func (CaptureService) Verify(root string, reg *registry.Registry, bound map[string]string) error {
-	_, err := VerifyReplay(root, reg, bound)
+func (CaptureService) Verify(root string, reg *registry.Registry, bound map[string]string, selection int) error {
+	_, err := verifyReplayVersion(root, reg, bound, selection)
 	return err
 }
 
 func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
-	reg, err := registry.ParseForCapture(bytes.NewReader(registryBytes), table)
+	return captureRequest(ctx, build.OCRCaptureRequest{Registry: registryBytes, Table: table, Work: workRoot, Output: outDir, Count: pageCounter, Selection: 1}, renderer)
+}
+
+func captureRequest(ctx context.Context, request build.OCRCaptureRequest, renderer VisionRenderer) ([]CapturedFile, error) {
+	if request.Selection != 1 && request.Selection != 2 {
+		return nil, errors.New("unsupported OCR selection version")
+	}
+	reg, err := registry.ParseForCapture(bytes.NewReader(request.Registry), request.Table)
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
 	}
@@ -45,7 +52,7 @@ func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workR
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		if err = build.WriteEmptyOCRSelection(outDir); err != nil {
+		if err = build.WriteEmptyOCRSelection(request.Output); err != nil {
 			return nil, fmt.Errorf("seal OCR capture: %w", err)
 		}
 		if err = ctx.Err(); err != nil {
@@ -58,10 +65,22 @@ func Capture(ctx context.Context, registryBytes []byte, table parse.Table, workR
 		return nil, err
 	}
 	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
-	return captureParsed(ctx, reg, managed, workRoot, outDir, pageCounter, renderer)
+	return captureParsedWith(ctx, reg, managed, request.Work, request.Output, request.Count, renderer, request.Waivers, request.Selection)
 }
 
-func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) (files []CapturedFile, resultErr error) {
+func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer) ([]CapturedFile, error) {
+	return captureParsedWith(ctx, reg, managed, workRoot, outDir, pageCounter, renderer, nil, 1)
+}
+
+func captureParsedWith(ctx context.Context, reg *registry.Registry, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error), renderer VisionRenderer, waiverBytes []byte, selection int) (files []CapturedFile, resultErr error) {
+	policy := selectionPolicy{version: selection}
+	if selection == 2 && waiverBytes != nil {
+		waivers, err := parseWaivers(waiverBytes, reg)
+		if err != nil {
+			return nil, fmt.Errorf("parse OCR waivers: %w", err)
+		}
+		policy.waivers = waivers
+	}
 	l, err := openLedgerState(ctx, managed, workRoot, time.Now, true)
 	if err != nil && !errors.Is(err, errOCRNotInitialized) {
 		return nil, fmt.Errorf("open OCR ledger: %w", err)
@@ -84,13 +103,29 @@ func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoo
 		defer cancel()
 		return doc.Layout()
 	}
-	rows, err := captureSelectionState(ctx, nil, l, true, reg, read, pageCounter, layout, renderer)
+	rows, err := captureSelectionWith(ctx, nil, l, true, reg, read, pageCounter, layout, renderer, policy)
 	if err != nil {
 		return nil, err
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
+	refs, err := sealCapturedRows(l, rows, reg, workRoot, outDir, waiverBytes, selection)
+	if err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	files = make([]CapturedFile, 0, len(refs))
+	for name, ref := range refs {
+		files = append(files, CapturedFile{Path: name, Size: ref.Size, SHA256: ref.SHA256})
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	return files, nil
+}
+
+func sealCapturedRows(l *ledger, rows []captureRow, reg *registry.Registry, workRoot, outDir string, waiverBytes []byte, selection int) (map[string]fileReference, error) {
 	output, err := releaseverify.OpenPrivateDirectory(outDir)
 	if err != nil {
 		return nil, fmt.Errorf("open capture output: %w", err)
@@ -109,13 +144,10 @@ func captureParsed(ctx context.Context, reg *registry.Registry, managed, workRoo
 	if err != nil {
 		return nil, fmt.Errorf("seal OCR capture: %w", err)
 	}
-	if err = ctx.Err(); err != nil {
-		return nil, err
+	if selection == 2 {
+		if err = verifyCapturedSelection(outDir, reg, refs, waiverBytes, rows); err != nil {
+			return nil, err
+		}
 	}
-	files = make([]CapturedFile, 0, len(refs))
-	for name, ref := range refs {
-		files = append(files, CapturedFile{Path: name, Size: ref.Size, SHA256: ref.SHA256})
-	}
-	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	return files, nil
+	return refs, nil
 }

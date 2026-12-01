@@ -208,21 +208,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 	}
 	r := stepRecipe(step)
-	pair := options.recipePair
-	if pair == (recipePair{}) {
-		pair = newRunRecipePair()
-	}
-	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
-		return fmt.Errorf("invalid recipe pair")
-	}
-	if step == "snapshot" {
-		if exists {
-			pair.snapshot = parseInputs.manifest.Recipe.Version
-		}
-		r.Version = pair.snapshot
-		if pair.snapshot == 3 {
-			r.Parameters["ocr_selection"] = 1
-		}
+	pair, err := runRecipePair(options.recipePair, options.ParserTable, step, exists, parseInputs, &r)
+	if err != nil {
+		return err
 	}
 	pdfIdentity := ""
 	pdfRequired := false
@@ -246,8 +234,8 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if err != nil {
 			return err
 		}
-		if parseInputs.manifest.Recipe.Version == 3 {
-			r, err = parseRecipeSix(r, options.ParserTable)
+		if selection := steprecipe.OCRSelection(parseInputs.manifest.Recipe.Version); selection != 0 {
+			r, err = parseRecipeOCR(r, options.ParserTable, selection)
 			if err != nil {
 				return err
 			}

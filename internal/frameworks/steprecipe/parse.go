@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -205,11 +206,11 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if json.Unmarshal(raw, &header) != nil {
 		return invalid()
 	}
-	if header.Name == "parse" && header.Version == 6 {
+	if header.Name == "parse" && (header.Version == 6 || header.Version == 7) {
 		if len(fields) != 3 {
 			return invalid()
 		}
-		return validateParse6(fields["parameters"], table)
+		return validateParse6(fields["parameters"], table, strconv.Itoa(header.Version-5))
 	}
 	var p ParseRecipe
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -231,14 +232,14 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	return nil
 }
 
-func validateParse6(raw []byte, table parse.Table) error {
+func validateParse6(raw []byte, table parse.Table, gate string) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
 		return invalid()
 	}
-	for _, name := range []string{"ocr_gate", "ocr_waivers"} {
-		if string(fields[name]) != "1" {
+	for name, want := range map[string]string{"ocr_gate": gate, "ocr_waivers": "1"} {
+		if string(fields[name]) != want {
 			return invalid()
 		}
 		delete(fields, name)

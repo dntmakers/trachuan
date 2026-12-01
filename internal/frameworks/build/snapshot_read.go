@@ -183,7 +183,7 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err != nil {
 		return nil, err
 	}
-	result.registry, err = parseSnapshotRegistry(data, table, m.Recipe.Version == 3)
+	result.registry, err = parseSnapshotRegistry(data, table, steprecipe.OCRSelection(m.Recipe.Version) != 0)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
@@ -193,7 +193,7 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 func (result *snapshotParseInputs) loadParseInputs() error {
 	var err error
 	var data []byte
-	if result.manifest.Recipe.Version == 3 {
+	if steprecipe.OCRSelection(result.manifest.Recipe.Version) != 0 {
 		result.waivers, err = result.read("trachuan/ocr-waivers.yaml", true)
 		if err != nil {
 			return err
@@ -272,8 +272,8 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 
 func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs map[string]*string) error {
 	expected.Version = frozen.manifest.Recipe.Version
-	if frozen.manifest.Recipe.Version == 3 {
-		expected.Parameters["ocr_selection"] = 1
+	if selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version); selection != 0 {
+		expected.Parameters["ocr_selection"] = selection
 	}
 	raw, err := json.Marshal(frozen.manifest.Recipe)
 	if err != nil || steprecipe.ValidateSnapshotRecipe(raw) != nil {
