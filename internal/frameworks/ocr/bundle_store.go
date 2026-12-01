@@ -47,7 +47,11 @@ func (s *ledgerSequence) publishBundleWithStage(kind, key string, files map[stri
 	return s.publishBundleInParent(parent, kind, key, files, beforePublish, sources...)
 }
 
-func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, sources ...visionPages) (result error) {
+func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, sources ...visionPages) error {
+	return s.publishBundleInParentExport(parent, kind, key, files, beforePublish, nil, sources...)
+}
+
+func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, export *exportStage, sources ...visionPages) (result error) {
 	dir, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
 		return err
@@ -60,6 +64,8 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 	switch kind {
 	case "agent":
 		shape = agentStageShape()
+	case "correction":
+		shape = correctionStageShape()
 	case "agent-results":
 		shape = agentEvidenceStageShape()
 	}
@@ -124,6 +130,9 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 		return err
 	}
 	for member, data := range files {
+		if export != nil && export.references[member].SHA256 != "" {
+			continue
+		}
 		if !shape.files[member] {
 			return errors.New("invalid bundle member")
 		}
@@ -158,6 +167,11 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 			return e
 		}
 	}
+	if export != nil {
+		if err = s.writeExportPages(stage, stagePath, tracked, export); err != nil {
+			return err
+		}
+	}
 	if len(sources) > 1 {
 		return errors.New("invalid bundle image sources")
 	}
@@ -190,7 +204,7 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
 			return err
 		}
-	} else if kind != "agent" {
+	} else if kind != "agent" && kind != "correction" {
 		if _, err = readBundleDirectory(stagePath, kind); err != nil {
 			return err
 		}
@@ -209,11 +223,14 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 	for member := range files {
 		expected[member] = true
 	}
-	if kind == "agent" {
+	switch kind {
+	case "agent":
 		expected, err = agentExpectedFiles(key, files)
-		if err != nil {
-			return err
-		}
+	case "correction":
+		expected, err = correctionExpectedFiles(key, files)
+	}
+	if err != nil {
+		return err
 	}
 	if len(sources) == 1 && sources[0] != nil {
 		for i := 0; i < sources[0].count(); i++ {
@@ -258,8 +275,13 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 	if err = snapshot.verify(dir); err != nil {
 		return err
 	}
-	if kind == "agent" || kind == "agent-results" || kind == "check" {
-		if err = snapshot.verifyBytes(dir, "", files); err != nil {
+	if kind == "agent" || kind == "correction" || kind == "agent-results" || kind == "check" {
+		if export != nil {
+			err = snapshot.verifyExportBytes(dir, "", files, export.references)
+		} else {
+			err = snapshot.verifyBytes(dir, "", files)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -267,7 +289,7 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 		if _, err = readAgentEvidenceDirectory(stagePath, key); err != nil {
 			return err
 		}
-	} else if kind != "agent" {
+	} else if kind != "agent" && kind != "correction" {
 		if _, err = readBundleDirectory(stagePath, kind); err != nil {
 			return err
 		}

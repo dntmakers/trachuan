@@ -12,24 +12,12 @@ import (
 )
 
 func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
-	if l == nil || record.Kind != "agent_check" || !validHex(record.CheckKey, 64) || !validHex(record.AgentRunID, 32) || record.Sequence >= uint64(len(l.records)) || l.records[record.Sequence] != record {
-		return "", errors.New("invalid agent completion")
-	}
-	path := filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", record.CheckKey, record.AgentRunID)
-	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-bundles", "vision_check", record.CheckKey, record.AgentRunID})
+	path, legacy, err := agentBundleLocation(l, record)
 	if err != nil {
 		return "", err
 	}
-	if exists {
+	if !legacy {
 		return path, nil
-	}
-	path = filepath.Join(l.work, "ocr", "check", record.CheckKey)
-	exists, err = checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"check", record.CheckKey})
-	if err != nil {
-		return "", err
-	}
-	if !exists {
-		return "", os.ErrNotExist
 	}
 	bundle, err := readBundleDirectory(path, "check")
 	if err != nil {
@@ -44,6 +32,29 @@ func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
 		return "", errors.New("legacy agent bundle record mismatch")
 	}
 	return path, nil
+}
+
+func agentBundleLocation(l *ledger, record ledgerRecord) (string, bool, error) {
+	if l == nil || record.Kind != "agent_check" || !validHex(record.CheckKey, 64) || !validHex(record.AgentRunID, 32) || record.Sequence >= uint64(len(l.records)) || l.records[record.Sequence] != record {
+		return "", false, errors.New("invalid agent completion")
+	}
+	path := filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", record.CheckKey, record.AgentRunID)
+	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-bundles", "vision_check", record.CheckKey, record.AgentRunID})
+	if err != nil {
+		return "", false, err
+	}
+	if exists {
+		return path, false, nil
+	}
+	path = filepath.Join(l.work, "ocr", "check", record.CheckKey)
+	exists, err = checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"check", record.CheckKey})
+	if err != nil {
+		return "", false, err
+	}
+	if !exists {
+		return "", false, os.ErrNotExist
+	}
+	return path, true, nil
 }
 
 func checkedAgentPath(root string, parts []string) (bool, error) {

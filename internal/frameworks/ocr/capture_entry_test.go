@@ -214,7 +214,7 @@ func TestReplay_RejectsUnknownOCRVersionWithoutVerifiedBundle(t *testing.T) {
 	if _, err = sealCapture([]captureRow{row}, nil, nil, nil, out); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "a", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 3, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: row.PDFSHA256}}}}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "a", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 4, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: row.PDFSHA256}}}}}
 	if _, err = VerifyReplay(root, reg, testSealedBindings(t, root)); err == nil {
 		t.Fatal("accepted unknown OCR version")
 	}

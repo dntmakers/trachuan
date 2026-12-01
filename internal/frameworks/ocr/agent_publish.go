@@ -4,11 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"path/filepath"
 	"strconv"
-
-	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func (s *ledgerSequence) publishAgentCheckBundle(run, key string, files map[string][]byte) error {
@@ -60,30 +57,16 @@ func (s *ledgerSequence) publishAgent(run, visionKey string, bundle bundleConten
 		return err
 	}
 	files := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": batches, "handoff.json": handoff}
-	dir, err := releaseverify.OpenPrivateDirectory(filepath.Join(s.ledger.work, "ocr", "vision", visionKey, "images"))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	for i, page := range current.Pages {
-		f, e := openPrivateAt(dir, strconv.Itoa(i+1)+".jpg")
-		if e != nil {
-			return e
-		}
-		data, e := io.ReadAll(io.LimitReader(f, maxPageBytes+1))
-		_ = f.Close()
-		if e != nil {
-			return e
-		}
-		ref := current.Vision.Images[i]
-		if int64(len(data)) != ref.Size || hashLine(data) != ref.SHA256 {
-			return errors.New("vision image changed")
-		}
-		prefix := "batches/" + strconv.Itoa(i/8+1) + "/"
-		number := strconv.Itoa(i%8 + 1)
-		files[prefix+number+".jpg"] = data
-		files[prefix+number+".txt"] = []byte(page.Text)
+	export := &exportStage{imagePath: filepath.Join(s.ledger.work, "ocr", "vision", visionKey, "images"), references: map[string]fileReference{}}
+	for i, batch := range parsed.Batches {
+		prefix := "batches/" + strconv.Itoa(i+1) + "/"
 		files[prefix+"reply.json"] = []byte{}
+		for j, page := range batch.Pages {
+			name := prefix + strconv.Itoa(j+1)
+			files[name+".jpg"], files[name+".txt"] = nil, nil
+			export.references[name+".jpg"], export.references[name+".txt"] = page.Image, page.Text
+			export.pages = append(export.pages, exportPage{i + 1, j + 1, page.PhysicalPage, page.Image, page.Text, current.Pages[page.PhysicalPage-1].Text})
+		}
 	}
-	return s.publishBundle("agent", run, files)
+	return s.publishExport("agent", run, files, export)
 }
