@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -158,20 +159,144 @@ func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
 	}
 }
 
-func TestCorrectedCheckImport_CleansInterruptedExportRemoval(t *testing.T) {
+func TestCorrectedCheckImport_CleansOnlyTheRunsExport(t *testing.T) {
 	f, r := committedCorrectedCheck(t)
-	spare := f.exportCheck(t)
 	parent := filepath.Join(f.work, "ocr", "agent")
-	if err := os.Rename(filepath.Join(parent, spare), filepath.Join(parent, ".cleanup-"+r.AgentRunID)); err != nil {
+	cleanup := filepath.Join(parent, ".cleanup-"+r.AgentRunID)
+	other := f.exportCheck(t)
+	if err := os.Rename(filepath.Join(parent, other), cleanup); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(parent, ".cleanup-"+r.AgentRunID, "receipts.jsonl"), []byte("{}\n"), 0600); err != nil {
+	if err := cleanupCompletedAgentExports(f.l); err == nil {
+		t.Fatal("cleanup accepted another run's export")
+	}
+	if _, err := os.Stat(filepath.Join(cleanup, "batches.json")); err != nil {
+		t.Fatalf("another run's export was removed: %v", err)
+	}
+	if err := os.RemoveAll(cleanup); err != nil {
 		t.Fatal(err)
 	}
-	if err := cleanupCompletedAgentExports(f.l); err != nil {
+	batches, err := os.ReadFile(filepath.Join(f.work, "ocr", "agent-results", r.AgentRunID, "batches.json"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
-		t.Fatalf("cleanup left %v: %v", entries, err)
+	for name, files := range map[string]map[string][]byte{
+		"partial with descriptor": {"batches.json": batches, "batches/1/reply.json": []byte("{}")},
+		"descriptor removed last": {},
+	} {
+		if err = os.MkdirAll(filepath.Join(cleanup, "batches", "1"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		for path, data := range files {
+			if err = os.WriteFile(filepath.Join(cleanup, path), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = cleanupCompletedAgentExports(f.l); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err = os.Lstat(cleanup); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: cleanup left the export: %v", name, err)
+		}
+	}
+	if err = os.MkdirAll(filepath.Join(cleanup, "batches", "1"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(cleanup, "batches", "1", "reply.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = cleanupCompletedAgentExports(f.l); err == nil {
+		t.Fatal("cleanup removed files without a descriptor")
+	}
+}
+
+func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
+	f := newCorrectedFixture(t, true)
+	second := f.export(t)
+	replies := [][]byte{f.reply(t, second, second, "correction", 1, f.edits(t, second, 1, "7", "8")), f.reply(t, second, second, "correction", 2, "")}
+	f.write(t, second, replies, []correctionReceipt{{"second-model", f.at.Add(time.Minute)}, {"second-model", f.at.Add(time.Minute)}})
+	if _, err := f.importAt(second, f.at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	records := f.correctionRecords()
+	if len(records) != 2 {
+		t.Fatalf("expected two corrections, got %d", len(records))
+	}
+	recordB, manifestB, _ := f.correctionReading(t, records[1])
+	run := f.exportCheck(t)
+	f.writeCheck(t, run, "sol-model", [][]byte{f.envelope(t, run, run, "corrected_check", 1, cleanCheckResult(8)), f.envelope(t, run, run, "corrected_check", 2, cleanCheckResult(2))}, f.at.Add(2*time.Hour))
+	if _, err := f.importCheck(run, f.at.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	checks := f.checkRecords()
+	if len(checks) != 1 || checks[0].Sequence <= recordB.Sequence {
+		t.Fatalf("unexpected check records %+v", checks)
+	}
+	checkA := checks[0]
+	if _, err := f.proveCheck(checkA); err != nil {
+		t.Fatalf("check bound to A: %v", err)
+	}
+	checkers, terms := f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms
+	inA, err := correctedCheckInputFor(f.l, f.visionKey, f.vision, f.manifest, checkA.Sequence, checkers, terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inB, err := correctedCheckInputFor(f.l, f.visionKey, f.vision, manifestB, checkA.Sequence, checkers, terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inA.check.reading.input == inB.check.reading.input || inA.check.reading.pages[9].Text == inB.check.reading.pages[9].Text || inB.correctionAt.After(f.at.Add(2*time.Hour)) {
+		t.Fatal("corrections A and B do not differ within one receipt window")
+	}
+	path, err := agentBundlePath(f.l, checkA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := readBundleDirectory(path, "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := readAgentCheckMembers(path, bundle.Check)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = verifyCorrectedCheckBundle(f.l.id, checkA, inA, bundle, members); err != nil {
+		t.Fatalf("check bound to A: %v", err)
+	}
+	if _, err = verifyCorrectedCheckBundle(f.l.id, checkA, inB, bundle, members); err == nil {
+		t.Fatal("accepted a check of A paired with B")
+	}
+	forged := checkA
+	forged.CorrectedManifestSHA256 = manifestB
+	if _, err = f.proveCheck(forged); err == nil {
+		t.Fatal("proof accepted a check of A recorded as B")
+	}
+	visionDigest := hashLine(f.vision.Manifest)
+	bundleA := filepath.Join(f.work, "ocr", "agent-bundles", "correction", f.correction.CorrectionKey, f.correction.AgentRunID)
+	manifestA, err := os.ReadFile(filepath.Join(bundleA, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(bundleA, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	found, err := correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records)))
+	if err != nil || found != recordB {
+		t.Fatalf("lookup stopped at a missing manifest: %+v %v", found, err)
+	}
+	if _, err = correctedCheckInputFor(f.l, f.visionKey, f.vision, manifestB, uint64(len(f.l.records)), checkers, terms); err != nil {
+		t.Fatalf("full proof of B: %v", err)
+	}
+	if err = os.WriteFile(filepath.Join(bundleA, "manifest.json"), manifestA, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(bundleA, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records))); err == nil {
+		t.Fatal("lookup ignored an unsafe candidate")
+	}
+	if err = os.Chmod(bundleA, 0700); err != nil {
+		t.Fatal(err)
 	}
 }

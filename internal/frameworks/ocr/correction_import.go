@@ -50,7 +50,7 @@ func importCorrectionWithLedger(ctx context.Context, l *ledger, reg *registry.Re
 		if completed.Kind != "ocr_correction" {
 			return output, correctionImportPhase("ledger", errors.New("correction run belongs to another operation"))
 		}
-		recovered, e := recoverAgentOutcome(ctx, l, reg, code, version, options, *completed)
+		recovered, e := recoverAgentOutcome(l, reg, code, version, *completed)
 		if e != nil {
 			return output, correctionImportPhase("recover", e)
 		}
@@ -172,51 +172,23 @@ func importCorrectionVerified(l *ledger, run string, in correctionInput, state *
 	if err != nil || !bytes.Equal(current.Manifest, in.vision.Manifest) || current.InputSHA256 != in.vision.InputSHA256 {
 		return output, correctionImportPhase("vision", errors.New("vision bundle changed"))
 	}
-	if err = seq.publishAgentResult("correction", run, computed.key, evidence, bundle, record, verifyDependencies); err != nil {
+	commit := agentCommit{operation: "correction", run: run, key: computed.key, evidence: evidence, bundle: bundle, record: record, dependencies: verifyDependencies}
+	if err = seq.commitAgentRun(commit, state); err != nil {
 		return output, correctionImportPhase("publish", err)
 	}
-	output = CorrectionImportResult{Key: computed.key, Pages: len(computed.pages), Edits: computed.rows}
-	state.committed = true
-	state.manifest = bytes.Clone(bundle["manifest.json"])
-	return finishCorrectionImport(l, state, output, nil)
+	return CorrectionImportResult{Key: computed.key, Pages: len(computed.pages), Edits: computed.rows}, nil
 }
 
 func finishCorrectionImport(l *ledger, state *verifiedAgentState, output CorrectionImportResult, result error) (CorrectionImportResult, error) {
-	if !state.identityVerified {
+	if result == nil || state.committed || !state.identityVerified {
 		return output, result
 	}
 	h := state.handoff
-	if result == nil {
-		manifest, err := committedCorrectionManifest(l, output.Key)
-		if err == nil && !bytes.Equal(manifest, state.manifest) {
-			err = errors.New("committed correction manifest changed")
-		}
-		if err != nil {
-			return output, err
-		}
-		digest := hashLine(state.manifest)
-		h.OutputKey, h.OutputManifestSHA256 = &output.Key, &digest
-	} else if state.batchesVerified {
+	if state.batchesVerified {
 		h.FailedBatches = []int{}
 	} else {
 		h.FailedBatches = agentFailedBatches(result)
 	}
 	state.handoff = h
 	return output, errors.Join(result, writeAgentHandoff(l, state))
-}
-
-func committedCorrectionManifest(l *ledger, key string) ([]byte, error) {
-	record := correctionCompletion(l, key)
-	if record == nil {
-		return nil, errors.New("missing correction completion")
-	}
-	path, err := agentBundlePath(l, *record)
-	if err != nil {
-		return nil, err
-	}
-	bundle, err := readCorrectedBundleDirectory(path, nil)
-	if err != nil {
-		return nil, err
-	}
-	return bundle.manifestBytes, nil
 }

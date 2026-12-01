@@ -33,18 +33,9 @@ func completedAgentRun(l *ledger, run string) (*ledgerRecord, error) {
 }
 
 func editionVision(ctx context.Context, l *ledger, reg *registry.Registry, code, version string, options AgentExportOptions) (*registry.Framework, string, bundleContents, error) {
-	var edition *registry.Framework
-	for i := range reg.Frameworks {
-		f := &reg.Frameworks[i]
-		if f.Code == code && f.Version == version {
-			if edition != nil {
-				return nil, "", bundleContents{}, errors.New("duplicate edition")
-			}
-			edition = f
-		}
-	}
-	if edition == nil || edition.OCR == nil {
-		return nil, "", bundleContents{}, errors.New("missing OCR edition")
+	edition, err := ocrEdition(reg, code, version)
+	if err != nil {
+		return nil, "", bundleContents{}, err
 	}
 	var file *registry.File
 	for i := range edition.Files {
@@ -84,7 +75,7 @@ func editionVision(ctx context.Context, l *ledger, reg *registry.Registry, code,
 	return edition, row.visionKey, vision, nil
 }
 
-func recoverAgentOutcome(ctx context.Context, l *ledger, reg *registry.Registry, code, version string, options AgentExportOptions, record ledgerRecord) (recoveredRun, error) {
+func recoverAgentOutcome(l *ledger, reg *registry.Registry, code, version string, record ledgerRecord) (recoveredRun, error) {
 	var out recoveredRun
 	if l == nil || reg == nil {
 		return out, errors.New("invalid agent recovery")
@@ -93,7 +84,7 @@ func recoverAgentOutcome(ctx context.Context, l *ledger, reg *registry.Registry,
 	if !ok {
 		return out, errors.New("invalid agent completion")
 	}
-	edition, visionKey, vision, err := editionVision(ctx, l, reg, code, version, options)
+	edition, visionKey, vision, err := recoveryVision(l, reg, code, version, operation)
 	if err != nil {
 		return out, err
 	}
@@ -158,13 +149,85 @@ func recoverAgentOutcome(ctx context.Context, l *ledger, reg *registry.Registry,
 	if err = rejectAgentHandoffOutcome(l, handoff); err != nil {
 		return out, err
 	}
-	if bound != nil {
-		if err = publishReviewQueue(l, bound); err != nil {
-			return out, err
+	out.key = key
+	state := &verifiedAgentState{handoff: handoff, identityVerified: true, batchesVerified: true, committed: true}
+	return out, publishAgentOutcome(l, state, key, manifest, bound)
+}
+
+func recoveryVision(l *ledger, reg *registry.Registry, code, version, operation string) (*registry.Framework, string, bundleContents, error) {
+	var edition *registry.Framework
+	var err error
+	switch operation {
+	case "corrected_check":
+		edition, err = correctedCheckEdition(reg, code, version)
+	case "correction":
+		edition, err = correctionEdition(reg, code, version)
+	default:
+		edition, err = ocrEdition(reg, code, version)
+	}
+	if err != nil {
+		return nil, "", bundleContents{}, err
+	}
+	var file *registry.File
+	for i := range edition.Files {
+		f := &edition.Files[i]
+		if f.Path == edition.OCR.Source {
+			if file != nil {
+				return nil, "", bundleContents{}, errors.New("duplicate PDF")
+			}
+			file = f
 		}
 	}
-	out.key = key
-	digest := hashLine(manifest)
-	handoff.OutputKey, handoff.OutputManifestSHA256 = &out.key, &digest
-	return out, writeAgentHandoff(l, &verifiedAgentState{handoff: handoff, identityVerified: true, batchesVerified: true, committed: true, manifest: manifest})
+	if file == nil || file.Format != "pdf" || !validHex(file.SHA256, 64) {
+		return nil, "", bundleContents{}, errors.New("missing OCR PDF")
+	}
+	terms, ok := captureTerm(reg.OCRProviderTerms, edition.OCR.VisionTerms, "google-vision")
+	if !ok {
+		return nil, "", bundleContents{}, errors.New("invalid Vision terms")
+	}
+	_, recipe, err := encodeVisionRecipe()
+	if err != nil {
+		return nil, "", bundleContents{}, err
+	}
+	key, err := (visionBundleKey{Code: code, Version: version, PDF: file.SHA256, Recipe: recipe, Terms: terms}).digest()
+	if err != nil {
+		return nil, "", bundleContents{}, err
+	}
+	vision, err := readVerifiedVisionBundle(l, key, reg.OCRProviderTerms)
+	if err != nil {
+		return nil, "", bundleContents{}, err
+	}
+	v := vision.Vision
+	if v.Code != code || v.Version != version || v.PDFSHA256 != file.SHA256 || v.TermsID != edition.OCR.VisionTerms || v.TermsSHA256 != terms {
+		return nil, "", bundleContents{}, errors.New("vision bundle mismatch")
+	}
+	return edition, key, vision, nil
+}
+
+func ocrEdition(reg *registry.Registry, code, version string) (*registry.Framework, error) {
+	var edition *registry.Framework
+	for i := range reg.Frameworks {
+		f := &reg.Frameworks[i]
+		if f.Code == code && f.Version == version {
+			if edition != nil {
+				return nil, errors.New("duplicate edition")
+			}
+			edition = f
+		}
+	}
+	if edition == nil || edition.OCR == nil {
+		return nil, errors.New("missing OCR edition")
+	}
+	return edition, nil
+}
+
+func correctionEdition(reg *registry.Registry, code, version string) (*registry.Framework, error) {
+	edition, err := ocrEdition(reg, code, version)
+	if err != nil {
+		return nil, err
+	}
+	if edition.OCR.SchemaVersion != 3 || edition.OCR.Correction == nil || edition.OCR.Correction.Recipe != correctionRecipeID || edition.OCR.Correction.Terms != correctionTermsID {
+		return nil, errors.New("invalid correction registry")
+	}
+	return edition, nil
 }

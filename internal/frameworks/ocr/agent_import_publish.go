@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -100,22 +101,15 @@ func importPlanVerified(l *ledger, run string, plan agentImportPlan, now func() 
 	if err != nil || !bytes.Equal(currentVision.Manifest, plan.vision.Manifest) || currentVision.InputSHA256 != plan.vision.InputSHA256 {
 		return output, errors.New("vision bundle changed")
 	}
-	if err = seq.publishAgentResult(reading.operation, run, evidence.CheckKey, members, bundleFiles, record, plan.dependencies); err != nil {
+	if state == nil {
+		state = &verifiedAgentState{}
+	}
+	commit := agentCommit{operation: reading.operation, run: run, key: evidence.CheckKey, evidence: members, bundle: bundleFiles, record: record, dependencies: plan.dependencies, review: bound}
+	if err = seq.commitAgentRun(commit, state); err != nil {
 		return output, err
 	}
 	result := evidence.Result
 	output = AgentImportResult{Key: evidence.CheckKey, Verdict: result.Verdict, Pages: len(reading.pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}
-	if state != nil {
-		state.committed = true
-	}
-	if err = publishReviewQueue(l, bound); err != nil {
-		return output, err
-	}
-	if state != nil && state.identityVerified {
-		if _, err = finishAgentImport(l, state, output, nil); err != nil {
-			return output, err
-		}
-	}
 	if err = removeAgentExport(seq, run, batchesBytes, replies, receiptsRaw); err != nil {
 		return output, err
 	}
@@ -170,6 +164,9 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, replies 
 	if err = seq.ledger.lock.verify(); err != nil {
 		return err
 	}
+	if err = bindAgentExportSnapshot(snapshot, hashLine(batches)); err != nil {
+		return err
+	}
 	if err = snapshot.verify(parent); err != nil {
 		return err
 	}
@@ -187,7 +184,7 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, replies 
 	return syncDirectory(parent)
 }
 
-func cleanupAgentExport(l *ledger, run string) error {
+func cleanupAgentExport(l *ledger, run, batchesDigest string) error {
 	parentPath := filepath.Join(l.work, "ocr", "agent")
 	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -212,6 +209,9 @@ func cleanupAgentExport(l *ledger, run string) error {
 	if err != nil {
 		return err
 	}
+	if err = bindAgentExportSnapshot(snapshot, batchesDigest); err != nil {
+		return err
+	}
 	if err = l.lock.verify(); err != nil {
 		return err
 	}
@@ -222,4 +222,33 @@ func cleanupAgentExport(l *ledger, run string) error {
 		return err
 	}
 	return syncDirectory(parent)
+}
+
+func bindAgentExportSnapshot(snapshot *stageNode, batchesDigest string) error {
+	if snapshot == nil || !snapshot.dir || !validHex(batchesDigest, 64) {
+		return errors.New("invalid agent export snapshot")
+	}
+	for i, child := range snapshot.children {
+		if child.name != "batches.json" {
+			continue
+		}
+		if child.dir || hex.EncodeToString(child.digest[:]) != batchesDigest {
+			return errors.New("agent export belongs to another run")
+		}
+		snapshot.children = append(append(snapshot.children[:i:i], snapshot.children[i+1:]...), child)
+		return nil
+	}
+	var files func(*stageNode) bool
+	files = func(n *stageNode) bool {
+		for _, child := range n.children {
+			if !child.dir || files(child) {
+				return true
+			}
+		}
+		return false
+	}
+	if files(snapshot) {
+		return errors.New("agent export lost its descriptor")
+	}
+	return nil
 }

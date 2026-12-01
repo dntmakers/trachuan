@@ -3,12 +3,15 @@ package ocr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 type correctedFixture struct {
@@ -20,7 +23,30 @@ type correctedFixture struct {
 
 func newCorrectedFixture(t *testing.T, multipleBatches bool) *correctedFixture {
 	t.Helper()
-	f, record := committedCorrection(t, multipleBatches)
+	if multipleBatches {
+		return newCorrectedFixtureFor(t, correctionTexts(10), correctionFindingPages())
+	}
+	return newCorrectedFixtureFor(t, correctionTexts(1), []int{1})
+}
+
+func newCorrectedFixtureFor(t *testing.T, texts []string, findingPages []int) *correctedFixture {
+	t.Helper()
+	f := newCorrectionFixture(t, texts, findingPages)
+	run, _ := f.validRun(t)
+	if _, err := f.importAt(run, f.sourceAt.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	records := f.correctionRecords()
+	if len(records) != 1 {
+		t.Fatal("missing correction record")
+	}
+	c := &correctedFixture{correctionFixture: f}
+	c.correction, c.manifest, c.at = c.correctionReading(t, records[0])
+	return c
+}
+
+func (f *correctedFixture) correctionReading(t *testing.T, record ledgerRecord) (ledgerRecord, string, time.Time) {
+	t.Helper()
 	path, err := agentBundlePath(f.l, record)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +59,86 @@ func newCorrectedFixture(t *testing.T, multipleBatches bool) *correctedFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &correctedFixture{correctionFixture: f, correction: record, manifest: hashLine(bundle.manifestBytes), at: at}
+	return record, hashLine(bundle.manifestBytes), at
+}
+
+func (f *correctedFixture) correctionRun(t *testing.T, model string, at time.Time) string {
+	t.Helper()
+	run := f.export(t)
+	parsed, _ := f.batches(t, run)
+	replies := make([][]byte, len(parsed.Batches))
+	receipts := make([]correctionReceipt, len(parsed.Batches))
+	for i := range parsed.Batches {
+		replies[i] = f.reply(t, run, run, "correction", i+1, f.edits(t, run, i+1, "7", "8"))
+		receipts[i] = correctionReceipt{model, at}
+	}
+	f.write(t, run, replies, receipts)
+	return run
+}
+
+func (f *correctedFixture) visionRun(t *testing.T, model string, at time.Time) string {
+	t.Helper()
+	run, _, err := exportAgentLocked(context.Background(), f.l, f.reg, f.code, f.version, f.opts.ReadPDF, f.opts.Count, f.opts.Layout, f.opts.Renderer, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, _ := f.checkBatches(t, run)
+	replies := make([][]byte, len(parsed.Batches))
+	for i, batch := range parsed.Batches {
+		replies[i] = []byte(cleanCheckResult(len(batch.Pages)))
+	}
+	f.writeCheck(t, run, model, replies, at)
+	return run
+}
+
+func (f *correctedFixture) reopen(t *testing.T, at time.Time) {
+	t.Helper()
+	managed, work := f.l.lock.path, f.work
+	if err := f.l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedgerAt(managed, work, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	f.l = l
+}
+
+type failingRenderer struct{ t *testing.T }
+
+func (r failingRenderer) Preflight(context.Context) error {
+	r.t.Error("recovery used the renderer")
+	return errors.New("renderer used")
+}
+
+func (r failingRenderer) Versions(context.Context) (string, string, error) {
+	r.t.Error("recovery used the renderer")
+	return "", "", errors.New("renderer used")
+}
+
+func (r failingRenderer) RenderJPEG(context.Context, []byte, int) ([]string, func(), error) {
+	r.t.Error("recovery used the renderer")
+	return nil, nil, errors.New("renderer used")
+}
+
+func failingOptions(t *testing.T) AgentExportOptions {
+	t.Helper()
+	return AgentExportOptions{
+		ReadPDF: func(registry.File) ([]byte, error) {
+			t.Error("recovery read the PDF")
+			return nil, errors.New("PDF used")
+		},
+		Count: func(context.Context, []byte) (int, error) {
+			t.Error("recovery counted pages")
+			return 0, errors.New("count used")
+		},
+		Layout: func(context.Context, []byte) ([]string, error) {
+			t.Error("recovery read the layout")
+			return nil, errors.New("layout used")
+		},
+		Renderer: failingRenderer{t},
+	}
 }
 
 func (f *correctedFixture) request(t *testing.T, operation, input string) string {

@@ -102,12 +102,25 @@ func (processFixtureRenderer) RenderJPEG(context.Context, []byte, int) ([]string
 	if err = os.WriteFile(correctedOverlay, correctedSource, 0600); err != nil {
 		t.Fatal(err)
 	}
+	importPath := filepath.Join(root, "internal/frameworks/ocr/agent_import.go")
+	importSource, err := os.ReadFile(importPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(importSource, []byte("options, time.Now)")) {
+		t.Fatal("agent import clock changed")
+	}
+	importSource = bytes.Replace(importSource, []byte("options, time.Now)"), []byte("options, func() time.Time { return time.Date(2026, 12, 1, 4, 0, 0, 0, time.UTC) })"), 1)
+	importOverlay := filepath.Join(dir, "import.go")
+	if err = os.WriteFile(importOverlay, importSource, 0600); err != nil {
+		t.Fatal(err)
+	}
 	tracePath := filepath.Join(root, "apps/corpus/internal/cli/frameworks_gctrace_fixture.go")
 	traceOverlay := filepath.Join(dir, "trace.go")
 	if err = os.WriteFile(traceOverlay, []byte("package cli\nimport \"os\"\nfunc init() { _ = os.Setenv(\"GODEBUG\", \"gctrace=1\") }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{accountPath: accountOverlay, cliPath: cliOverlay, exportPath: exportOverlay, correctionPath: correctionOverlay, correctedPath: correctedOverlay, tracePath: traceOverlay}})
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{accountPath: accountOverlay, cliPath: cliOverlay, exportPath: exportOverlay, correctionPath: correctionOverlay, correctedPath: correctedOverlay, importPath: importOverlay, tracePath: traceOverlay}})
 	if err != nil {
 		t.Fatal(err)
 	}

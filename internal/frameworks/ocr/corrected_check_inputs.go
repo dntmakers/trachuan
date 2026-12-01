@@ -26,18 +26,9 @@ type correctedCheckInput struct {
 }
 
 func correctedCheckEdition(reg *registry.Registry, code, version string) (*registry.Framework, error) {
-	var edition *registry.Framework
-	for i := range reg.Frameworks {
-		f := &reg.Frameworks[i]
-		if f.Code == code && f.Version == version {
-			if edition != nil {
-				return nil, errors.New("duplicate edition")
-			}
-			edition = f
-		}
-	}
-	if edition == nil || edition.OCR == nil || edition.OCR.SchemaVersion != 3 || edition.OCR.Correction == nil || edition.OCR.Correction.Recipe != correctionRecipeID || edition.OCR.Correction.Terms != correctionTermsID {
-		return nil, errors.New("invalid correction registry")
+	edition, err := correctionEdition(reg, code, version)
+	if err != nil {
+		return nil, err
 	}
 	found := false
 	for _, pair := range edition.OCR.Correction.Checkers {
@@ -133,8 +124,14 @@ func correctionForManifest(l *ledger, visionDigest, manifest string, before uint
 		}
 		data, readErr := readPrivateAt(dir, "manifest.json", 1024*1024)
 		identityErr := verifyDirectoryIdentity(path, dir)
-		if err = errors.Join(readErr, identityErr, dir.Close()); err != nil {
+		if err = errors.Join(identityErr, dir.Close()); err != nil {
 			return ledgerRecord{}, err
+		}
+		if readErr != nil {
+			if failure := captureProofError(l, readErr); failure != nil {
+				return ledgerRecord{}, failure
+			}
+			continue
 		}
 		if hashLine(data) != manifest {
 			continue

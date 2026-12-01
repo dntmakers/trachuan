@@ -44,7 +44,7 @@ func importAgentWithLedger(ctx context.Context, l *ledger, reg *registry.Registr
 		if completed.Kind != "agent_check" {
 			return output, errors.New("agent run belongs to another operation")
 		}
-		recovered, e := recoverAgentOutcome(ctx, l, reg, code, version, options, *completed)
+		recovered, e := recoverAgentOutcome(l, reg, code, version, *completed)
 		if e != nil {
 			return output, e
 		}
@@ -73,42 +73,17 @@ func importAgentWithLedger(ctx context.Context, l *ledger, reg *registry.Registr
 }
 
 func finishAgentImport(l *ledger, verified *verifiedAgentState, output AgentImportResult, result error) (AgentImportResult, error) {
-	if !verified.identityVerified {
+	if result == nil || verified.committed || !verified.identityVerified {
 		return output, result
 	}
 	handoff := verified.handoff
-	if result == nil {
-		var bundle bundleContents
-		var e error
-		if record := agentCompletion(l, output.Key); record != nil {
-			var path string
-			path, e = agentBundlePath(l, *record)
-			if e == nil {
-				bundle, e = readBundleDirectory(path, "check")
-			}
-		} else {
-			e = errors.New("missing agent completion")
-		}
-		if e != nil {
-			result = e
-			if verified.batchesVerified {
-				handoff.FailedBatches = []int{}
-			} else {
-				handoff.FailedBatches = nil
-			}
-		} else {
-			digest := hashLine(bundle.Manifest)
-			handoff.OutputKey, handoff.OutputManifestSHA256 = &output.Key, &digest
-			handoff.Verdict, handoff.FindingCount, handoff.DroppedEqual = &output.Verdict, &output.Findings, &output.DroppedEqual
-		}
-	} else if verified.batchesVerified {
+	if verified.batchesVerified {
 		handoff.FailedBatches = []int{}
 	} else {
 		handoff.FailedBatches = agentFailedBatches(result)
 	}
 	verified.handoff = handoff
-	result = errors.Join(result, writeAgentHandoff(l, verified))
-	return output, result
+	return output, errors.Join(result, writeAgentHandoff(l, verified))
 }
 
 func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, code, version, run string, options AgentExportOptions, now func() time.Time) (AgentImportResult, error) {

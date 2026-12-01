@@ -3,6 +3,9 @@ package ocr
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -14,7 +17,9 @@ import (
 )
 
 func TestCorrectedCheckExport_AllPagesWithCorrectedText(t *testing.T) {
-	f := newCorrectedFixture(t, true)
+	texts := correctionTexts(10)
+	texts[1] = ""
+	f := newCorrectedFixtureFor(t, texts, correctionFindingPages())
 	run := f.exportCheck(t)
 	files := readTree(t, filepath.Join(f.work, "ocr", "agent", run))
 	parsed, raw := f.checkBatches(t, run)
@@ -26,15 +31,25 @@ func TestCorrectedCheckExport_AllPagesWithCorrectedText(t *testing.T) {
 	if !strings.HasPrefix(string(raw), prefix) || parsed.RecipeSHA256 != recipeDigest || parsed.TermsID != correctionTermsID || len(parsed.Batches) != 2 || len(parsed.Batches[0].Pages) != 8 || len(parsed.Batches[1].Pages) != 2 || parsed.Batches[1].Pages[1].PhysicalPage != 10 {
 		t.Fatalf("unexpected batches: %s", raw)
 	}
-	bound, err := proofCorrection(f.l, f.correction, f.visionKey, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms)
-	if err != nil {
-		t.Fatal(err)
+	expected := sha256.New()
+	length := func(n int) {
+		var b [8]byte
+		binary.BigEndian.PutUint64(b[:], uint64(n))
+		expected.Write(b[:])
 	}
-	input, err := readingInputDigest(filepath.Join(f.work, "ocr", "vision", f.visionKey, "images"), f.vision.Vision.Images, bound.pages, nil)
-	if err != nil || parsed.InputSHA256 != input || input == f.vision.InputSHA256 {
-		t.Fatalf("input digest %s vision %s: %v", parsed.InputSHA256, f.vision.InputSHA256, err)
+	length(len(texts))
+	for i, text := range texts {
+		if i != 1 {
+			text = strings.Replace(text, "7", "8", 1)
+		}
+		length(len(f.jpegs[i]))
+		expected.Write(f.jpegs[i])
+		length(len(text))
+		expected.Write([]byte(text))
 	}
-	texts := correctionTexts(10)
+	if parsed.InputSHA256 != hex.EncodeToString(expected.Sum(nil)) || parsed.InputSHA256 == f.vision.InputSHA256 {
+		t.Fatalf("input digest %s vision %s", parsed.InputSHA256, f.vision.InputSHA256)
+	}
 	want := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(correctedCheckSchema), "recipe.json": recipe, "batches.json": raw, "edition.json": []byte(`{"code":"` + f.code + `","version":"` + f.version + `"}`)}
 	for i, batch := range parsed.Batches {
 		dir := "batches/" + strconv.Itoa(i+1) + "/"

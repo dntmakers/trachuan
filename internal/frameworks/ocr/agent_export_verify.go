@@ -75,8 +75,10 @@ func readAgentExport(root string, expected []byte) ([][]byte, []byte, error) {
 			return nil, nil, errors.New("agent export member mismatch")
 		}
 	}
-	receipts, err := readPrivateAt(dir, "receipts.jsonl", 63*2048)
-	if err != nil {
+	receipts, err := readPrivateAtAllowEmpty(dir, "receipts.jsonl", 63*2048, true)
+	if errors.Is(err, os.ErrNotExist) {
+		delete(entries, "receipts.jsonl")
+	} else if err != nil {
 		return nil, nil, err
 	}
 	if err = bundleEntries(dir, entries); err != nil {

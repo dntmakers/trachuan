@@ -15,12 +15,13 @@ func TestAgentRecovery_RebuildsMissingSuccessOutcome(t *testing.T) {
 	f, checkRecord := committedCorrectedCheck(t)
 	at := f.at.Add(2 * time.Hour)
 	vision := strings.Repeat("5", 32)
+	options := failingOptions(t)
 	agentImport := func(run string) (string, error) {
-		result, err := importAgentWithLedger(context.Background(), f.l, f.reg, f.code, f.version, run, f.opts, func() time.Time { return at })
+		result, err := importAgentWithLedger(context.Background(), f.l, f.reg, f.code, f.version, run, options, func() time.Time { return at })
 		return result.Key, err
 	}
 	correctionImport := func(run string) (string, error) {
-		result, err := f.importAt(run, at)
+		result, err := importCorrectionWithLedger(context.Background(), f.l, f.reg, f.code, f.version, run, options, func() time.Time { return at })
 		return result.Key, err
 	}
 	for _, tc := range []struct {

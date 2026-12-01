@@ -88,7 +88,7 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 		syncDirectory = oldExportSync
 		t.Fatal("import skipped rename sync")
 	}
-	err = cleanupAgentExport(s.ledger, run)
+	err = cleanupAgentExport(s.ledger, run, hashLine(batches))
 	syncDirectory = oldExportSync
 	if err == nil {
 		t.Fatal("retry skipped rename sync")
@@ -350,6 +350,9 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(cleanup, "batches", "1", "reply.json"), reply, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(cleanup, "batches.json"), batches, 0600); err != nil {
 		t.Fatal(err)
 	}
 	_, _, _ = exportAgentLocked(context.Background(), s.ledger, &registry.Registry{}, "", "", nil, nil, nil, nil, at)

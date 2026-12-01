@@ -71,7 +71,7 @@ func cleanupCompletedAgentExports(l *ledger) error {
 				return e
 			}
 		}
-		if err = cleanupAgentExport(l, record.AgentRunID); err != nil {
+		if err = cleanupAgentExport(l, record.AgentRunID, evidence.BatchesSHA256); err != nil {
 			return err
 		}
 	}

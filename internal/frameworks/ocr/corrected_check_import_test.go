@@ -12,18 +12,6 @@ import (
 	"time"
 )
 
-func (f *correctedFixture) reopen(t *testing.T, at time.Time) {
-	t.Helper()
-	managed, work := f.l.lock.path, f.work
-	if err := f.l.Close(); err != nil {
-		t.Fatal(err)
-	}
-	var err error
-	if f.l, err = openLedgerAt(managed, work, at); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCorrectedCheckImport_EndToEnd(t *testing.T) {
 	f := newCorrectedFixture(t, true)
 	run, replies := f.cleanRun(t)
@@ -112,6 +100,33 @@ func TestCorrectedCheckImport_ReplyBindings(t *testing.T) {
 				t.Fatalf("accepted a mismatched reply: %v", err)
 			}
 			if outcome := f.outcome(t, run); outcome.OutputKey != nil || !slices.Equal(outcome.FailedBatches, []int{1}) {
+				t.Fatalf("unexpected outcome %+v", outcome)
+			}
+		})
+	}
+}
+
+func TestCorrectedCheckImport_MissingReceiptsFailEveryBatch(t *testing.T) {
+	f := newCorrectedFixture(t, true)
+	for name, receipts := range map[string]*[]byte{"missing": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			run := f.exportCheck(t)
+			f.writeCheck(t, run, "sol-model", [][]byte{f.envelope(t, run, run, "corrected_check", 1, cleanCheckResult(8)), f.envelope(t, run, run, "corrected_check", 2, cleanCheckResult(2))}, f.at.Add(time.Minute))
+			path := filepath.Join(f.work, "ocr", "agent", run, "receipts.jsonl")
+			var err error
+			if receipts == nil {
+				err = os.Remove(path)
+			} else {
+				err = os.WriteFile(path, *receipts, 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := len(f.l.records)
+			if _, err = f.importCheck(run, f.at.Add(time.Hour)); err == nil || len(f.l.records) != before {
+				t.Fatalf("accepted a run without receipts: %v", err)
+			}
+			if outcome := f.outcome(t, run); !slices.Equal(outcome.FailedBatches, []int{1, 2}) {
 				t.Fatalf("unexpected outcome %+v", outcome)
 			}
 		})
