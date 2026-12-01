@@ -32,18 +32,19 @@ type visionManifest struct {
 }
 
 type checkManifest struct {
-	SchemaVersion        int             `json:"schema_version"`
-	Code                 string          `json:"code"`
-	Version              string          `json:"version"`
-	PDFSHA256            string          `json:"pdf_sha256"`
-	VisionManifestSHA256 string          `json:"vision_manifest_sha256"`
-	Recipe               fileReference   `json:"recipe"`
-	TermsID              string          `json:"terms_id"`
-	TermsSHA256          string          `json:"terms_sha256"`
-	Ledger               ledgerPrefix    `json:"ledger"`
-	Evidence             fileReference   `json:"evidence"`
-	Batches              *fileReference  `json:"batches,omitempty"`
-	Replies              []fileReference `json:"replies,omitempty"`
+	SchemaVersion           int             `json:"schema_version"`
+	Code                    string          `json:"code"`
+	Version                 string          `json:"version"`
+	PDFSHA256               string          `json:"pdf_sha256"`
+	VisionManifestSHA256    string          `json:"vision_manifest_sha256,omitempty"`
+	CorrectedManifestSHA256 string          `json:"corrected_manifest_sha256,omitempty"`
+	Recipe                  fileReference   `json:"recipe"`
+	TermsID                 string          `json:"terms_id"`
+	TermsSHA256             string          `json:"terms_sha256"`
+	Ledger                  ledgerPrefix    `json:"ledger"`
+	Evidence                fileReference   `json:"evidence"`
+	Batches                 *fileReference  `json:"batches,omitempty"`
+	Replies                 []fileReference `json:"replies,omitempty"`
 }
 
 func validFileReference(ref fileReference) bool { return validHex(ref.SHA256, 64) && ref.Size >= 0 }
@@ -67,7 +68,8 @@ func encodeVisionManifest(v visionManifest) ([]byte, string, error) {
 }
 
 func encodeCheckManifest(v checkManifest) ([]byte, string, error) {
-	if !validManifestIdentity(1, v.Code, v.Version, v.PDFSHA256, v.TermsID, v.TermsSHA256, v.Recipe, v.Ledger) || !validHex(v.VisionManifestSHA256, 64) || !validFileReference(v.Evidence) {
+	corrected := v.SchemaVersion == 3
+	if !validManifestIdentity(1, v.Code, v.Version, v.PDFSHA256, v.TermsID, v.TermsSHA256, v.Recipe, v.Ledger) || validHex(v.VisionManifestSHA256, 64) == corrected || validHex(v.CorrectedManifestSHA256, 64) != corrected || (corrected && v.VisionManifestSHA256 != "") || (!corrected && v.CorrectedManifestSHA256 != "") || !validFileReference(v.Evidence) {
 		return nil, "", errors.New("invalid check manifest")
 	}
 	switch v.SchemaVersion {
@@ -75,7 +77,7 @@ func encodeCheckManifest(v checkManifest) ([]byte, string, error) {
 		if v.Batches != nil || v.Replies != nil {
 			return nil, "", errors.New("unexpected agent check fields")
 		}
-	case 2:
+	case 2, 3:
 		if v.Batches == nil || !validFileReference(*v.Batches) || v.Batches.Size < 1 || v.Batches.Size > 1024*1024 || len(v.Replies) < 1 || len(v.Replies) > 63 {
 			return nil, "", errors.New("invalid agent check fields")
 		}

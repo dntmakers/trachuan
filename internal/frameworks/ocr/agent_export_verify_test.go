@@ -32,13 +32,13 @@ func TestAgentExportVerify_RejectsTamperedMember(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(root, "batches", "1", "reply.json"), []byte("reply"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = readAgentExport(root, batches, bundle); err != nil {
+	if _, _, err = readAgentExport(root, batches); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(root, "batches", "1", "1.txt"), []byte("damaged"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = readAgentExport(root, batches, bundle); err == nil {
+	if _, _, err = readAgentExport(root, batches); err == nil {
 		t.Fatal("accepted damaged export")
 	}
 }
@@ -88,7 +88,7 @@ func TestAgentExportVerify_MissingBatchIsAttributed(t *testing.T) {
 	if err = os.RemoveAll(filepath.Join(root, "batches", "2")); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = readAgentExport(root, batches, vision)
+	_, _, err = readAgentExport(root, batches)
 	failed := agentFailedBatches(err)
 	if len(failed) != 1 || failed[0] != 2 {
 		t.Fatalf("missing batch: %v, %v", failed, err)

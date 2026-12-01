@@ -7,42 +7,81 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func readAgentExport(root string, expected []byte, vision bundleContents) ([][]byte, []byte, error) {
+func agentExportMembers(raw []byte) (agentBatches, map[string][]byte, error) {
+	var batches agentBatches
+	if json.Unmarshal(raw, &batches) != nil {
+		return batches, nil, errors.New("invalid batches")
+	}
+	operation, _, err := agentBatchesOperation(batches)
+	if err != nil {
+		return batches, nil, err
+	}
+	edition, err := json.Marshal(struct {
+		Code    string `json:"code"`
+		Version string `json:"version"`
+	}{batches.Code, batches.Version})
+	if err != nil {
+		return batches, nil, err
+	}
+	handoff, err := encodeAgentHandoff(batches)
+	if err != nil {
+		return batches, nil, err
+	}
+	members := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": raw, "handoff.json": handoff}
+	if operation == "corrected_check" {
+		recipe, digest, e := encodeCorrectedCheckRecipe()
+		if e != nil || digest != batches.RecipeSHA256 {
+			return batches, nil, errors.New("invalid corrected check recipe")
+		}
+		members["recipe.json"], members["schema.json"] = recipe, []byte(correctedCheckSchema)
+	}
+	for i := range batches.Batches {
+		prefix := "batches/" + strconv.Itoa(i+1) + "/"
+		members[prefix+"reply.json"] = []byte{}
+		if operation == "corrected_check" {
+			binding, e := encodeReplyBinding(batches.RunID, operation, raw, i+1)
+			if e != nil {
+				return batches, nil, e
+			}
+			members[prefix+"binding.json"] = binding
+		}
+	}
+	return batches, members, nil
+}
+
+func readAgentExport(root string, expected []byte) ([][]byte, []byte, error) {
 	dir, err := releaseverify.OpenPrivateDirectory(root)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = dir.Close() }()
-	var batches agentBatches
-	if json.Unmarshal(expected, &batches) != nil {
-		return nil, nil, errors.New("invalid batches")
-	}
-	edition, err := json.Marshal(struct {
-		Code    string `json:"code"`
-		Version string `json:"version"`
-	}{vision.Vision.Code, vision.Vision.Version})
+	batches, members, err := agentExportMembers(expected)
 	if err != nil {
 		return nil, nil, err
 	}
-	handoff, err := encodeAgentHandoff(batches)
-	if err != nil {
-		return nil, nil, err
-	}
-	for name, want := range map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": expected, "handoff.json": handoff} {
+	entries := map[string]bool{"receipts.jsonl": true, "batches": true}
+	for name, want := range members {
+		if strings.HasPrefix(name, "batches/") {
+			continue
+		}
+		entries[name] = true
 		data, e := readPrivateAt(dir, name, int64(len(want)))
 		if e != nil || !bytes.Equal(data, want) {
 			return nil, nil, errors.New("agent export member mismatch")
 		}
 	}
-	receipts, err := readPrivateAt(dir, "receipts.jsonl", 63*2048)
-	if err != nil {
+	receipts, err := readPrivateAtAllowEmpty(dir, "receipts.jsonl", 63*2048, true)
+	if errors.Is(err, os.ErrNotExist) {
+		delete(entries, "receipts.jsonl")
+	} else if err != nil {
 		return nil, nil, err
 	}
-	if err = bundleEntries(dir, map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true, "handoff.json": true, "receipts.jsonl": true, "batches": true}); err != nil {
+	if err = bundleEntries(dir, entries); err != nil {
 		return nil, nil, err
 	}
 	batchesPath := filepath.Join(root, "batches")
@@ -57,7 +96,7 @@ func readAgentExport(root string, expected []byte, vision bundleContents) ([][]b
 	for i, batch := range batches.Batches {
 		name := strconv.Itoa(i + 1)
 		expectedDirs[name] = true
-		reply, e := readAgentBatch(filepath.Join(batchesPath, name), batch)
+		reply, e := readAgentBatch(filepath.Join(batchesPath, name), batch, members["batches/"+name+"/binding.json"])
 		if e != nil {
 			failures = append(failures, &AgentBatchError{Batch: batch.Batch, Err: e})
 			if _, statErr := os.Lstat(filepath.Join(batchesPath, name)); errors.Is(statErr, os.ErrNotExist) {
@@ -81,13 +120,20 @@ func readAgentExport(root string, expected []byte, vision bundleContents) ([][]b
 	return replies, receipts, nil
 }
 
-func readAgentBatch(path string, batch agentBatch) ([]byte, error) {
+func readAgentBatch(path string, batch agentBatch, binding []byte) ([]byte, error) {
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
 	expected := map[string]bool{"reply.json": true}
+	if binding != nil {
+		expected["binding.json"] = true
+		data, e := readPrivateAt(dir, "binding.json", int64(len(binding)))
+		if e != nil || !bytes.Equal(data, binding) {
+			return nil, errors.New("agent batch binding mismatch")
+		}
+	}
 	for i, page := range batch.Pages {
 		n := strconv.Itoa(i + 1)
 		for suffix, ref := range map[string]fileReference{".jpg": page.Image, ".txt": page.Text} {

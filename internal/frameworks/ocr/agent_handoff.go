@@ -38,10 +38,11 @@ type agentHandoff struct {
 }
 
 func newAgentHandoff(batches agentBatches) (agentHandoff, error) {
-	if !validHex(batches.RunID, 32) || !validHex(batches.VisionManifestSHA256, 64) || batches.Code == "" || batches.Version == "" || len(batches.Batches) == 0 {
+	operation, input, err := agentBatchesOperation(batches)
+	if err != nil || !validHex(batches.RunID, 32) || batches.Code == "" || batches.Version == "" || len(batches.Batches) == 0 {
 		return agentHandoff{}, errors.New("invalid handoff identity")
 	}
-	h := agentHandoff{SchemaVersion: 1, RunID: batches.RunID, Operation: "vision_check", Code: batches.Code, Version: batches.Version, InputManifestSHA256: batches.VisionManifestSHA256, BatchPageCounts: []int{}, FailedBatches: []int{}}
+	h := agentHandoff{SchemaVersion: 1, RunID: batches.RunID, Operation: operation, Code: batches.Code, Version: batches.Version, InputManifestSHA256: input, BatchPageCounts: []int{}, FailedBatches: []int{}}
 	for _, batch := range batches.Batches {
 		h.BatchPageCounts = append(h.BatchPageCounts, len(batch.Pages))
 	}

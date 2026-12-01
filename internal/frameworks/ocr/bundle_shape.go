@@ -14,13 +14,17 @@ type stageShape struct {
 
 func agentStageShape() stageShape {
 	shape := stageShape{dirs: map[string]bool{"batches": true}, files: map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true}, limits: map[string]int64{"instruction.txt": 1024 * 1024, "schema.json": 1024 * 1024, "edition.json": 1024 * 1024, "batches.json": 1024 * 1024}}
-	shape.files["handoff.json"] = true
-	shape.limits["handoff.json"] = 1024 * 1024
+	for _, name := range []string{"handoff.json", "recipe.json"} {
+		shape.files[name] = true
+		shape.limits[name] = 1024 * 1024
+	}
 	for batch := 1; batch <= 63; batch++ {
 		dir := "batches/" + strconv.Itoa(batch)
 		shape.dirs[dir] = true
 		shape.files[dir+"/reply.json"] = true
 		shape.limits[dir+"/reply.json"] = 16 * 1024 * 1024
+		shape.files[dir+"/binding.json"] = true
+		shape.limits[dir+"/binding.json"] = 1024 * 1024
 		for page := 1; page <= 8; page++ {
 			base := dir + "/" + strconv.Itoa(page)
 			shape.files[base+".jpg"] = true
@@ -34,15 +38,10 @@ func agentStageShape() stageShape {
 
 func correctionStageShape() stageShape {
 	shape := agentStageShape()
-	shape.files["recipe.json"] = true
-	shape.limits["recipe.json"] = 1024 * 1024
 	for batch := 1; batch <= 63; batch++ {
-		prefix := "batches/" + strconv.Itoa(batch) + "/"
-		for _, name := range []string{"findings.json", "binding.json"} {
-			shape.files[prefix+name] = true
-			shape.limits[prefix+name] = 1024 * 1024
-		}
-		shape.limits[prefix+"findings.json"] = int64(maxCorrectionFindingsBytes)
+		name := "batches/" + strconv.Itoa(batch) + "/findings.json"
+		shape.files[name] = true
+		shape.limits[name] = int64(maxCorrectionFindingsBytes)
 	}
 	return shape
 }
@@ -80,7 +79,11 @@ func agentExpectedFiles(run string, files map[string][]byte) (map[string]bool, e
 	if json.Unmarshal(files["batches.json"], &batches) != nil || batches.RunID != run || len(batches.Batches) < 1 || len(batches.Batches) > 63 {
 		return nil, errors.New("invalid agent batches")
 	}
+	bound := batches.CorrectedManifestSHA256 != ""
 	expected := map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true, "handoff.json": true}
+	if bound {
+		expected["recipe.json"] = true
+	}
 	pages := 0
 	for i, batch := range batches.Batches {
 		if batch.Batch != i+1 || len(batch.Pages) < 1 || len(batch.Pages) > 8 || (i < len(batches.Batches)-1 && len(batch.Pages) != 8) {
@@ -92,6 +95,9 @@ func agentExpectedFiles(run string, files map[string][]byte) (map[string]bool, e
 		}
 		prefix := "batches/" + strconv.Itoa(i+1) + "/"
 		expected[prefix+"reply.json"] = true
+		if bound {
+			expected[prefix+"binding.json"] = true
+		}
 		for j := range batch.Pages {
 			expected[prefix+strconv.Itoa(j+1)+".jpg"] = true
 			expected[prefix+strconv.Itoa(j+1)+".txt"] = true

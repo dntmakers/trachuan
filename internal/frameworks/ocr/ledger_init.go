@@ -70,6 +70,7 @@ type ledgerRecord struct {
 	CorrectionKey             string       `json:"correction_key,omitempty"`
 	VisionManifestSHA256      string       `json:"vision_manifest_sha256,omitempty"`
 	SourceCheckManifestSHA256 string       `json:"source_check_manifest_sha256,omitempty"`
+	CorrectedManifestSHA256   string       `json:"corrected_manifest_sha256,omitempty"`
 }
 type ledger struct {
 	ctx       context.Context

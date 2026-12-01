@@ -18,6 +18,10 @@ type correctionRequest struct {
 }
 
 func readCorrectionRequest(work, id, code, version string) (correctionRequest, error) {
+	return readHandoffRequest(work, id, code, version, "correction")
+}
+
+func readHandoffRequest(work, id, code, version, operation string) (correctionRequest, error) {
 	var request correctionRequest
 	if !validHex(id, 32) {
 		return request, errors.New("invalid handoff ID")
@@ -33,11 +37,11 @@ func readCorrectionRequest(work, id, code, version string) (correctionRequest, e
 		return request, err
 	}
 	if json.Unmarshal(data, &request) != nil {
-		return correctionRequest{}, errors.New("invalid correction request")
+		return correctionRequest{}, errors.New("invalid handoff request")
 	}
 	canonical, err := json.Marshal(request)
-	if err != nil || !bytes.Equal(data, canonical) || request.SchemaVersion != 1 || request.Code != code || request.Version != version || request.Operation != "correction" || !validHex(request.InputManifestSHA256, 64) {
-		return correctionRequest{}, errors.New("invalid correction request")
+	if err != nil || !bytes.Equal(data, canonical) || request.SchemaVersion != 1 || request.Code != code || request.Version != version || request.Operation != operation || !validHex(request.InputManifestSHA256, 64) {
+		return correctionRequest{}, errors.New("invalid handoff request")
 	}
 	if err = verifyDirectoryIdentity(path, dir); err != nil {
 		return correctionRequest{}, err

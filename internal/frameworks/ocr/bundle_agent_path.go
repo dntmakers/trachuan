@@ -37,6 +37,9 @@ func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
 func agentCompletionOperation(record ledgerRecord) (string, string, bool) {
 	switch record.Kind {
 	case "agent_check":
+		if record.CorrectedManifestSHA256 != "" {
+			return "corrected_check", record.CheckKey, true
+		}
 		return "vision_check", record.CheckKey, true
 	case "ocr_correction":
 		return "correction", record.CorrectionKey, true

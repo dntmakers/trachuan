@@ -19,9 +19,24 @@ type agentLedgerRecord struct {
 	At          string `json:"at"`
 }
 
+type correctedCheckLedgerRecord struct {
+	Kind                    string `json:"kind"`
+	RunID                   string `json:"run_id"`
+	Sequence                uint64 `json:"sequence"`
+	Previous                string `json:"previous"`
+	AgentRunID              string `json:"agent_run_id"`
+	CheckKey                string `json:"check_key"`
+	ModelID                 string `json:"model_id"`
+	CorrectedManifestSHA256 string `json:"corrected_manifest_sha256"`
+	TermsID                 string `json:"terms_id"`
+	TermsDigest             string `json:"terms_digest"`
+	Evidence                string `json:"evidence_sha256"`
+	At                      string `json:"at"`
+}
+
 func validateAgentLedgerRecord(record ledgerRecord) error {
-	clean := ledgerRecord{Kind: "agent_check", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, AgentRunID: record.AgentRunID, CheckKey: record.CheckKey, ModelID: record.ModelID, TermsID: record.TermsID, TermsDigest: record.TermsDigest, Evidence: record.Evidence, At: record.At}
-	if record != clean || !validHex(record.RunID, 32) || !validHex(record.Previous, 64) || !validHex(record.AgentRunID, 32) || !validHex(record.CheckKey, 64) || !validHex(record.TermsDigest, 64) || !validHex(record.Evidence, 64) || record.ModelID == "" || record.TermsID == "" || !validCheckString(record.ModelID) || !validCheckString(record.TermsID) || len(record.ModelID) > 256 || len(record.TermsID) > 256 {
+	clean := ledgerRecord{Kind: "agent_check", RunID: record.RunID, Sequence: record.Sequence, Previous: record.Previous, AgentRunID: record.AgentRunID, CheckKey: record.CheckKey, ModelID: record.ModelID, CorrectedManifestSHA256: record.CorrectedManifestSHA256, TermsID: record.TermsID, TermsDigest: record.TermsDigest, Evidence: record.Evidence, At: record.At}
+	if record != clean || (record.CorrectedManifestSHA256 != "" && !validHex(record.CorrectedManifestSHA256, 64)) || !validHex(record.RunID, 32) || !validHex(record.Previous, 64) || !validHex(record.AgentRunID, 32) || !validHex(record.CheckKey, 64) || !validHex(record.TermsDigest, 64) || !validHex(record.Evidence, 64) || record.ModelID == "" || record.TermsID == "" || !validCheckString(record.ModelID) || !validCheckString(record.TermsID) || len(record.ModelID) > 256 || len(record.TermsID) > 256 {
 		return errors.New("invalid agent check record")
 	}
 	if _, err := utcTime(record.At); err != nil {
@@ -33,6 +48,9 @@ func validateAgentLedgerRecord(record ledgerRecord) error {
 func encodeAgentLedgerRecord(record ledgerRecord) ([]byte, error) {
 	if err := validateAgentLedgerRecord(record); err != nil {
 		return nil, err
+	}
+	if record.CorrectedManifestSHA256 != "" {
+		return json.Marshal(correctedCheckLedgerRecord{record.Kind, record.RunID, record.Sequence, record.Previous, record.AgentRunID, record.CheckKey, record.ModelID, record.CorrectedManifestSHA256, record.TermsID, record.TermsDigest, record.Evidence, record.At})
 	}
 	return json.Marshal(agentLedgerRecord{record.Kind, record.RunID, record.Sequence, record.Previous, record.AgentRunID, record.CheckKey, record.ModelID, record.TermsID, record.TermsDigest, record.Evidence, record.At})
 }
@@ -103,6 +121,9 @@ func rejectAgentFields(record ledgerRecord) error {
 	}
 	if record.Kind != "ocr_correction" && (record.CorrectionKey != "" || record.VisionManifestSHA256 != "" || record.SourceCheckManifestSHA256 != "") {
 		return errors.New("unexpected correction fields")
+	}
+	if record.Kind != "agent_check" && record.CorrectedManifestSHA256 != "" {
+		return errors.New("unexpected corrected check fields")
 	}
 	return nil
 }

@@ -78,7 +78,11 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 		if e != nil {
 			return result, e
 		}
-		if (result.Check.SchemaVersion == 2) != (result.Check.Recipe.SHA256 == agentDigest) {
+		_, correctedDigest, e := encodeCorrectedCheckRecipe()
+		if e != nil {
+			return result, e
+		}
+		if (result.Check.SchemaVersion == 2) != (result.Check.Recipe.SHA256 == agentDigest) || (result.Check.SchemaVersion == 3) != (result.Check.Recipe.SHA256 == correctedDigest) {
 			return result, errors.New("checker recipe schema mismatch")
 		}
 		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
@@ -88,7 +92,7 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
 			return result, err
 		}
-		if result.Check.SchemaVersion == 2 {
+		if result.Check.SchemaVersion >= 2 {
 			expected["batches.json"], expected["replies"] = true, true
 			if err = verifyAgentBundleMembers(sealed, dir, path, result.Check); err != nil {
 				return result, err
