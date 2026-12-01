@@ -96,9 +96,11 @@ func readCorrectionRun(work, run string, in correctionInput) ([]byte, [][]byte, 
 			return nil, nil, nil, errors.New("correction export member mismatch")
 		}
 	}
-	receipts, err := readPrivateAt(dir, "receipts.jsonl", 63*2048)
-	if err != nil {
-		return nil, nil, nil, err
+	receipts, err := readPrivateAtAllowEmpty(dir, "receipts.jsonl", 63*2048, true)
+	if errors.Is(err, os.ErrNotExist) {
+		delete(expected, "receipts.jsonl")
+	} else if err != nil {
+		return nil, nil, nil, correctionImportPhase("receipts", err)
 	}
 	if err = bundleEntries(dir, expected); err != nil {
 		return nil, nil, nil, err
@@ -161,15 +163,18 @@ func readCorrectionBatch(path string, batch correctionBatch, binding, findings [
 		for suffix, ref := range map[string]fileReference{".jpg": page.Image, ".txt": page.Text} {
 			name := strconv.Itoa(i+1) + suffix
 			expected[name] = true
-			data, e := readPrivateAtAllowEmpty(dir, name, ref.Size, true)
-			if e != nil || int64(len(data)) != ref.Size || hashLine(data) != ref.SHA256 {
+			limit := int64(maxPageBytes)
+			if suffix == ".txt" {
+				limit = maxPageTextBytes
+			}
+			if e := verifyBundleMemberAllowEmpty(dir, name, ref, limit, suffix == ".txt", nil); e != nil {
 				return nil, errors.New("correction batch member mismatch")
 			}
 		}
 	}
 	reply, err := readPrivateAt(dir, "reply.json", maxCorrectionReplyBytes)
 	if err != nil {
-		return nil, err
+		return nil, correctionImportPhase("replies", err)
 	}
 	if err = bundleEntries(dir, expected); err != nil {
 		return nil, err

@@ -60,7 +60,7 @@ func computeCorrection(in correctionInput, run string, batches []byte, replies [
 	start, end := correctionReceiptWindow(in, at)
 	ordered, model, receiptErr := validateAgentReceipts(receipts, replies, start, end)
 	edits, replyErr := correctionBatchEdits(in, run, batches, parsed, replies)
-	if err = errors.Join(prior, receiptErr, replyErr); err != nil {
+	if err = errors.Join(prior, correctionImportPhase("receipts", receiptErr), correctionImportPhase("replies", replyErr)); err != nil {
 		return out, err
 	}
 	if verified != nil {
@@ -68,7 +68,7 @@ func computeCorrection(in correctionInput, run string, batches []byte, replies [
 	}
 	rows, pages, pagesDigest, err := proveCorrectionEdits(in.vision.Pages, in.findings, edits)
 	if err != nil {
-		return out, err
+		return out, correctionImportPhase("edits", err)
 	}
 	editBytes, err := encodeCorrectionEditRows(rows)
 	if err != nil {
@@ -105,7 +105,10 @@ func correctionBatchEdits(in correctionInput, run string, batches []byte, parsed
 			physical = append(physical, edit)
 		}
 		if err == nil && len(physical) > 0 {
-			_, _, _, err = proveCorrectionEdits(in.vision.Pages, in.findings, physical)
+			err = validateCorrectionBatchEdits(in.vision.Pages, in.findings, physical)
+		}
+		if err == nil && len(physical) > 1024-len(all) {
+			err = errors.New("too many correction edits")
 		}
 		if err != nil {
 			failures = append(failures, &AgentBatchError{Batch: batch.Batch, Err: err})

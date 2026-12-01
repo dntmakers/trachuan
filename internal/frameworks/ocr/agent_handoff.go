@@ -18,6 +18,7 @@ type verifiedAgentState struct {
 	identityVerified bool
 	batchesVerified  bool
 	committed        bool
+	manifest         []byte
 }
 
 type agentHandoff struct {

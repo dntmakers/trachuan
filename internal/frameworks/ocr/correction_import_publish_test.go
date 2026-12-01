@@ -1,12 +1,153 @@
 package ocr
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestCorrectionImport_RejectsDependencyTamperingAtBarrier(t *testing.T) {
+	for _, dependency := range []string{"source", "vision"} {
+		t.Run(dependency, func(t *testing.T) {
+			f := newCorrectionFixture(t, correctionTexts(1), []int{1})
+			run, _ := f.validRun(t)
+			var path string
+			if dependency == "vision" {
+				path = filepath.Join(f.work, "ocr", "vision", f.visionKey, "pages.jsonl")
+			} else {
+				matches, err := filepath.Glob(filepath.Join(f.work, "ocr", "agent-bundles", "vision_check", "*", "*", "check.json"))
+				if err != nil || len(matches) != 1 {
+					t.Fatalf("source check: %v %v", matches, err)
+				}
+				path = matches[0]
+			}
+			oldSync := syncFile
+			t.Cleanup(func() { syncFile = oldSync })
+			changed := false
+			syncFile = func(file *os.File) error {
+				if err := oldSync(file); err != nil {
+					return err
+				}
+				published, err := filepath.Glob(filepath.Join(f.work, "ocr", "agent-bundles", "correction", "*", run, "manifest.json"))
+				if err != nil || len(published) == 0 || changed {
+					return err
+				}
+				a, e1 := file.Stat()
+				b, e2 := f.l.file.Stat()
+				if e1 == nil && e2 == nil && os.SameFile(a, b) {
+					data, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					data[0] ^= 1
+					changed = true
+					return os.WriteFile(path, data, 0600)
+				}
+				return nil
+			}
+			before := len(f.l.records)
+			_, err := f.importAt(run, f.sourceAt.Add(time.Hour))
+			syncFile = oldSync
+			if !changed || err == nil || len(f.l.records) != before {
+				t.Fatalf("changed=%t err=%v records=%d want=%d", changed, err, len(f.l.records), before)
+			}
+		})
+	}
+}
+
+func TestCorrectionImport_RejectsChangedManifestAfterAppend(t *testing.T) {
+	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
+	run, _ := f.validRun(t)
+	ledgerInfo, statErr := f.l.file.Stat()
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	oldSync := syncFile
+	t.Cleanup(func() { syncFile = oldSync })
+	changed := false
+	syncFile = func(file *os.File) error {
+		if err := oldSync(file); err != nil {
+			return err
+		}
+		info, err := file.Stat()
+		if err != nil || changed || !os.SameFile(info, ledgerInfo) || info.Size() <= ledgerInfo.Size() {
+			return err
+		}
+		matches, err := filepath.Glob(filepath.Join(f.work, "ocr", "agent-bundles", "correction", "*", run, "manifest.json"))
+		if err != nil || len(matches) != 1 {
+			return errors.New("missing published manifest")
+		}
+		data, err := os.ReadFile(matches[0])
+		if err != nil {
+			return err
+		}
+		var manifest correctionManifest
+		if err = json.Unmarshal(data, &manifest); err != nil {
+			return err
+		}
+		manifest.PagesSHA256 = strings.Repeat("a", 64)
+		data, _, err = encodeCorrectionManifest(manifest)
+		if err != nil {
+			return err
+		}
+		changed = true
+		return os.WriteFile(matches[0], data, 0600)
+	}
+	_, err := f.importAt(run, f.sourceAt.Add(time.Hour))
+	syncFile = oldSync
+	if !changed || err == nil {
+		t.Fatalf("changed=%t err=%v", changed, err)
+	}
+	path := filepath.Join(f.work, "ocr", "handoff-results", run+".json")
+	if _, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("wrote outcome after manifest changed: %v", err)
+	}
+}
+
+func TestCorrectionImport_RecoversMissingSuccessHandoff(t *testing.T) {
+	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
+	run, _ := f.validRun(t)
+	at := f.sourceAt.Add(time.Hour)
+	want, err := f.importAt(run, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(f.work, "ocr", "handoff-results", run+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.RemoveAll(filepath.Join(f.work, "ocr", "correction", run)); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.l.records)
+	got, err := f.importAt(run, at)
+	if err != nil || got != want || len(f.l.records) != before {
+		t.Fatalf("recovery got=%+v want=%+v records=%d/%d err=%v", got, want, len(f.l.records), before, err)
+	}
+	outcome := f.outcome(t, run)
+	if outcome.OutputKey == nil || *outcome.OutputKey != want.Key {
+		t.Fatalf("missing success outcome: %+v", outcome)
+	}
+	if _, err = f.importAt(run, at); err == nil || len(f.l.records) != before {
+		t.Fatal("accepted a completed run with an outcome")
+	}
+	if err = os.Remove(filepath.Join(f.work, "ocr", "handoff-results", run+".json")); err != nil {
+		t.Fatal(err)
+	}
+	evidence := filepath.Join(f.work, "ocr", "correction-results", run, "correction.json")
+	if err = os.WriteFile(evidence, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.importAt(run, at); err == nil || len(f.l.records) != before {
+		t.Fatal("recovered an unproven completion")
+	}
+	if _, err = os.Lstat(filepath.Join(f.work, "ocr", "handoff-results", run+".json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("wrote outcome for unproven completion: %v", err)
+	}
+}
 
 func TestCorrectionImport_InterruptedBeforeAppend(t *testing.T) {
 	f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())

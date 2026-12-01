@@ -28,6 +28,13 @@ func proofCorrection(l *ledger, record ledgerRecord, visionKey string, checkers 
 	if err != nil {
 		return nil, err
 	}
+	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"correction-results", record.AgentRunID})
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, errors.New("missing correction evidence")
+	}
 	live, err := readCorrectionEvidenceDirectory(filepath.Join(l.work, "ocr", "correction-results", record.AgentRunID), record.AgentRunID)
 	if err != nil {
 		return nil, err

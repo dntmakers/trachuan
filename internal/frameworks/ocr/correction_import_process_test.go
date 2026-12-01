@@ -50,6 +50,33 @@ func TestCorrectionImport_ProcessOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	handoffPath := filepath.Join(f.work, "ocr", "correction", run, "handoff.json")
+	handoff, err := os.ReadFile(handoffPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(handoffPath, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad := exec.Command(binary, "frameworks", "ocr", "correction-import", f.code, f.version, "--run-id", run)
+	bad.Dir = fixture
+	bad.Env = append(os.Environ(), "HOME="+home, "FRAMEWORKS_WORK_DIR="+f.work, "FRAMEWORKS_SOURCE_DIR="+source, "TEST_AGENT_IMAGE="+filepath.Join(dir, "page.jpg"))
+	var badOut, badErr bytes.Buffer
+	bad.Stdout, bad.Stderr = &badOut, &badErr
+	if err = bad.Run(); err == nil || badOut.Len() != 0 || badErr.Len() != 0 {
+		t.Fatalf("broken handoff: %v stdout %q stderr %q", err, badOut.String(), badErr.String())
+	}
+	logs, err := filepath.Glob(filepath.Join(f.work, "diagnostics", "*.log"))
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("missing private diagnostic: %v %v", logs, err)
+	}
+	diagnostic, err := os.ReadFile(logs[0])
+	if err != nil || !bytes.Contains(diagnostic, []byte("phase=handoff")) {
+		t.Fatalf("missing handoff phase: %q %v", diagnostic, err)
+	}
+	if err = os.WriteFile(handoffPath, handoff, 0600); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command(binary, "frameworks", "ocr", "correction-import", f.code, f.version, "--run-id", run)
 	cmd.Dir = fixture
 	cmd.Env = append(os.Environ(), "HOME="+home, "FRAMEWORKS_WORK_DIR="+f.work, "FRAMEWORKS_SOURCE_DIR="+source, "TEST_AGENT_IMAGE="+filepath.Join(dir, "page.jpg"))

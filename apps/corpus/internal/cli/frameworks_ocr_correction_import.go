@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -19,23 +21,38 @@ func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writ
 	}
 	source, work, err := build.PrepareSafety()
 	if err != nil {
-		_, _ = fmt.Fprintln(errout, "correction import failed")
+		failCorrectionImport(errout, "safety", err)
 		return 1
 	}
 	raw, err := os.ReadFile("sources/frameworks.yaml")
 	if err != nil {
-		_, _ = fmt.Fprintln(errout, "correction import failed")
+		failCorrectionImport(errout, "registry-read", err)
 		return 1
 	}
 	reg, err := registry.Parse(bytes.NewReader(raw))
 	if err != nil {
-		_, _ = fmt.Fprintln(errout, "correction import failed")
+		failCorrectionImport(errout, "registry-parse", err)
 		return 1
 	}
 	_, err = ocr.ImportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source))
 	if err != nil {
-		_, _ = fmt.Fprintln(errout, "correction import failed")
+		failCorrectionImport(errout, ocr.CorrectionImportPhase(err), err)
 		return 1
 	}
 	return 0
+}
+
+func failCorrectionImport(errout io.Writer, phase string, err error) {
+	class := "error"
+	switch {
+	case errors.Is(err, context.Canceled):
+		class = "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		class = "deadline"
+	case errors.Is(err, fs.ErrNotExist):
+		class = "not-found"
+	case errors.Is(err, fs.ErrPermission):
+		class = "permission"
+	}
+	_, _ = fmt.Fprintf(errout, "correction import failed: phase=%s class=%s\n", phase, class)
 }

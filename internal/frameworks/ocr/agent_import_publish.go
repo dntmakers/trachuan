@@ -101,7 +101,7 @@ func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundl
 	if err != nil || !bytes.Equal(currentVision.Manifest, vision.Manifest) || currentVision.InputSHA256 != vision.InputSHA256 {
 		return output, errors.New("vision bundle changed")
 	}
-	if err = seq.publishAgentResult("vision_check", run, key, members, bundleFiles, record); err != nil {
+	if err = seq.publishAgentResult("vision_check", run, key, members, bundleFiles, record, nil); err != nil {
 		return output, err
 	}
 	output = AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}

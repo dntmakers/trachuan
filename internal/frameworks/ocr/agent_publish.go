@@ -18,7 +18,7 @@ func agentResultKinds(operation string) (string, string, error) {
 	return "", "", errors.New("invalid agent operation")
 }
 
-func (s *ledgerSequence) publishAgentResult(operation, run, key string, evidence, bundle map[string][]byte, record ledgerRecord) error {
+func (s *ledgerSequence) publishAgentResult(operation, run, key string, evidence, bundle map[string][]byte, record ledgerRecord, verifyDependencies func() error) error {
 	results, kind, err := agentResultKinds(operation)
 	if err != nil {
 		return err
@@ -44,6 +44,14 @@ func (s *ledgerSequence) publishAgentResult(operation, run, key string, evidence
 	defer func() { _ = bundleDir.parent.Close() }()
 	if err = s.syncAgentAncestors(operation, key); err != nil {
 		return err
+	}
+	if operation == "correction" && verifyDependencies == nil {
+		return errors.New("missing correction dependency proof")
+	}
+	if verifyDependencies != nil {
+		if err = verifyDependencies(); err != nil {
+			return err
+		}
 	}
 	if err = errors.Join(evidenceDir.verify(), bundleDir.verify()); err != nil {
 		return err

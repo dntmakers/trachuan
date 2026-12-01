@@ -47,17 +47,17 @@ func importCorrectionInputs(ctx context.Context, l *ledger, reg *registry.Regist
 	e := captureEdition{row: captureRow{SchemaVersion: 1, Code: code, Version: version, PDFSHA256: file.SHA256}, edition: *edition, pdf: pdf}
 	row, err := captureVisionSelection(ctx, l, e, reg.OCRProviderTerms, options.Count, options.Layout, options.Renderer)
 	if err != nil {
-		return in, err
+		return in, correctionImportPhase("vision", err)
 	}
 	if row.Vision.Status != "verified" || row.Vision.ManifestSHA256 == nil {
-		return in, errors.New("vision bundle not verified")
+		return in, correctionImportPhase("vision", errors.New("vision bundle not verified"))
 	}
 	vision, err := readBundle(l.work, "vision", row.visionKey)
 	if err != nil {
-		return in, err
+		return in, correctionImportPhase("vision", err)
 	}
 	if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 {
-		return in, errors.New("vision bundle changed")
+		return in, correctionImportPhase("vision", errors.New("vision bundle changed"))
 	}
 	return correctionInputFor(l, row.visionKey, vision, sourceDigest, edition.OCR.Checkers, reg.OCRProviderTerms)
 }
@@ -84,17 +84,17 @@ func correctionInputFor(l *ledger, visionKey string, vision bundleContents, sour
 	if bound.result == nil || bound.result.WrongDocument || len(bound.result.Findings) == 0 {
 		return in, errors.New("ineligible source check")
 	}
-	at, sequence, err := latestProofRecord(l, vision.Vision.Ledger, source.Ledger)
+	at, sequence, err := latestProofRecord(l, visionKey, vision.Vision.Ledger, source)
 	if err != nil {
 		return in, err
 	}
 	return correctionInput{visionKey: visionKey, vision: vision, sourceDigest: sourceDigest, findings: bound.result.Findings, termsDigest: digest, termsStart: start, termsEnd: end.AddDate(0, 0, 1), inputAt: at, proofSequence: sequence}, nil
 }
 
-func latestProofRecord(l *ledger, prefixes ...ledgerPrefix) (time.Time, uint64, error) {
+func latestProofRecord(l *ledger, visionKey string, visionPrefix ledgerPrefix, source checkManifest) (time.Time, uint64, error) {
 	var latest time.Time
 	var sequence uint64
-	for _, prefix := range prefixes {
+	for _, prefix := range []ledgerPrefix{visionPrefix, source.Ledger} {
 		if prefix.LedgerID != l.id || prefix.Sequence < 0 || prefix.Sequence >= int64(len(l.records)) {
 			return time.Time{}, 0, errors.New("invalid proof prefix")
 		}
@@ -103,14 +103,58 @@ func latestProofRecord(l *ledger, prefixes ...ledgerPrefix) (time.Time, uint64, 
 		if err != nil || hashLine(raw) != prefix.SHA256 {
 			return time.Time{}, 0, errors.New("proof prefix mismatch")
 		}
-		at, err := utcTime(record.At)
+		sequence = max(sequence, record.Sequence)
+	}
+	visionAttempts, err := replayLedger(l.records[:visionPrefix.Sequence+1])
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	checkAttempts, err := replayLedger(l.records[:source.Ledger.Sequence+1])
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	var checkKey string
+	if source.SchemaVersion == 2 {
+		checkKey = l.records[source.Ledger.Sequence].CheckKey
+	} else {
+		checkKey, err = (checkerKey{VisionManifest: source.VisionManifestSHA256, Recipe: source.Recipe.SHA256, Terms: source.TermsSHA256}).digest()
 		if err != nil {
 			return time.Time{}, 0, err
 		}
-		if at.After(latest) {
-			latest = at
+	}
+	visionCount, checkCount := 0, 0
+	for _, record := range l.records[:sequence+1] {
+		selected := false
+		if record.Kind == "page" && int64(record.Sequence) <= visionPrefix.Sequence {
+			attempt, ok := visionAttempts[record.ID]
+			selected = ok && attempt.record.Kind == "vision" && attempt.record.Bundle == visionKey && attempt.state == stateSucceeded && !attempt.superseded
+			if selected {
+				visionCount++
+			}
 		}
-		sequence = max(sequence, record.Sequence)
+		if record.Kind == "complete" && int64(record.Sequence) <= source.Ledger.Sequence {
+			attempt, ok := checkAttempts[record.ID]
+			selected = ok && (attempt.record.Kind == "claude" || attempt.record.Kind == "openai") && attempt.record.CheckKey == checkKey && attempt.state == stateSucceeded && !attempt.superseded
+			if selected {
+				checkCount++
+			}
+		}
+		if source.SchemaVersion == 2 && int64(record.Sequence) == source.Ledger.Sequence && record.Kind == "agent_check" && record.CheckKey == checkKey {
+			selected = true
+			checkCount++
+		}
+		if selected {
+			at, err := utcTime(record.At)
+			if err != nil {
+				return time.Time{}, 0, err
+			}
+			if at.After(latest) {
+				latest = at
+			}
+		}
+	}
+	if visionCount == 0 || checkCount != 1 {
+		return time.Time{}, 0, errors.New("missing proof terminal")
 	}
 	return latest, sequence, nil
 }

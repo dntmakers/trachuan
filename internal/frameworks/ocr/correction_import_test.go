@@ -208,10 +208,10 @@ func TestCorrectionImport_ReceiptWindowAndModel(t *testing.T) {
 }
 
 func TestCorrectionImport_NoEffectiveEdit(t *testing.T) {
-	f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())
+	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
 	run := f.export(t)
-	replies := [][]byte{f.reply(t, run, run, "correction", 1, ""), f.reply(t, run, run, "correction", 2, "")}
-	f.write(t, run, replies, []correctionReceipt{{"sol-model", f.sourceAt}, {"sol-model", f.sourceAt}})
+	replies := [][]byte{f.reply(t, run, run, "correction", 1, "")}
+	f.write(t, run, replies, []correctionReceipt{{"sol-model", f.sourceAt}})
 	before := len(f.l.records)
 	if _, err := f.importAt(run, f.sourceAt.Add(time.Hour)); err == nil {
 		t.Fatal("accepted a run with no effective edit")

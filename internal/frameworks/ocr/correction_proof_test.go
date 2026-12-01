@@ -10,9 +10,13 @@ import (
 	"time"
 )
 
-func committedCorrection(t *testing.T) (*correctionFixture, ledgerRecord) {
+func committedCorrection(t *testing.T, multipleBatches bool) (*correctionFixture, ledgerRecord) {
 	t.Helper()
-	f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())
+	pages, findings := correctionTexts(1), []int{1}
+	if multipleBatches {
+		pages, findings = correctionTexts(10), correctionFindingPages()
+	}
+	f := newCorrectionFixture(t, pages, findings)
 	run, _ := f.validRun(t)
 	if _, err := f.importAt(run, f.sourceAt.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -72,6 +76,11 @@ func TestCorrectionProof_RefusesTampering(t *testing.T) {
 		"vision": func(t *testing.T, f *correctionFixture, r ledgerRecord) {
 			replaceInFile(t, filepath.Join(f.work, "ocr", "vision", f.visionKey, "pages.jsonl"), `Article 7 section x"`, `Article 9 section x"`)
 		},
+		"live evidence parent permissions": func(t *testing.T, f *correctionFixture, r ledgerRecord) {
+			if err := os.Chmod(filepath.Join(f.work, "ocr", "correction-results"), 0755); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"missing live evidence": func(t *testing.T, f *correctionFixture, r ledgerRecord) {
 			if err := os.RemoveAll(filepath.Join(f.work, "ocr", "correction-results", r.AgentRunID)); err != nil {
 				t.Fatal(err)
@@ -79,7 +88,7 @@ func TestCorrectionProof_RefusesTampering(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, record := committedCorrection(t)
+			f, record := committedCorrection(t, name == "live evidence reply")
 			if err := f.proof(record); err != nil {
 				t.Fatalf("control proof: %v", err)
 			}
@@ -92,7 +101,7 @@ func TestCorrectionProof_RefusesTampering(t *testing.T) {
 }
 
 func TestCorrectionProof_RefusesWrongBindings(t *testing.T) {
-	f, record := committedCorrection(t)
+	f, record := committedCorrection(t, false)
 	if _, err := proofCorrection(f.l, record, strings.Repeat("f", 64), f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted another edition's Vision key")
 	}
@@ -144,7 +153,11 @@ func TestCorrectionProof_RecomputesForgedRecords(t *testing.T) {
 		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())
+			pages, findings := correctionTexts(1), []int{1}
+			if tc.name == "reply bound to another run" {
+				pages, findings = correctionTexts(10), correctionFindingPages()
+			}
+			f := newCorrectionFixture(t, pages, findings)
 			run, _ := f.validRun(t)
 			at := f.sourceAt.Add(time.Hour)
 			input, err := importCorrectionInputs(context.Background(), f.l, f.reg, f.code, f.version, f.source, f.opts)
@@ -184,7 +197,7 @@ func TestCorrectionProof_RecomputesForgedRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = seq.publishAgentResult("correction", run, output.key, evidence, bundle, record); err != nil {
+			if err = seq.publishAgentResult("correction", run, output.key, evidence, bundle, record, func() error { return nil }); err != nil {
 				t.Fatal(err)
 			}
 			err = f.proof(f.l.records[len(f.l.records)-1])
