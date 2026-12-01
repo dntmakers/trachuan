@@ -23,6 +23,10 @@ type AgentImportResult struct {
 }
 
 func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, verified ...func()) (AgentImportResult, error) {
+	return importAgentVerifiedWithState(l, run, visionKey, vision, terms, start, end, now, nil, verified...)
+}
+
+func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, state *verifiedAgentState, verified ...func()) (AgentImportResult, error) {
 	var output AgentImportResult
 	if !validHex(run, 32) {
 		return output, errors.New("invalid agent run")
@@ -100,11 +104,34 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err = seq.publishBundle("agent-results", run, members); err != nil {
 		return output, err
 	}
+	evidenceDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-results"), run, agentEvidenceStageShape(), members)
+	if err != nil {
+		return output, err
+	}
+	defer func() { _ = evidenceDir.parent.Close() }()
 	if err = seq.publishAgentCheckBundle(run, key, bundleFiles); err != nil {
+		return output, err
+	}
+	bundleDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", key), run, bundleStageShape(), bundleFiles)
+	if err != nil {
+		return output, err
+	}
+	defer func() { _ = bundleDir.parent.Close() }()
+	if err = seq.syncAgentAncestors(key); err != nil {
+		return output, err
+	}
+	if err = errors.Join(evidenceDir.verify(), bundleDir.verify()); err != nil {
 		return output, err
 	}
 	if err = seq.append(record); err != nil {
 		return output, err
+	}
+	output = AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}
+	if state != nil && state.identityVerified {
+		state.committed = true
+		if _, err = finishAgentImport(l, state, output, nil); err != nil {
+			return output, err
+		}
 	}
 	if err = publishReviewQueue(l, bound); err != nil {
 		return output, err
@@ -112,7 +139,7 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 	if err = removeAgentExport(seq, run, batchesBytes, vision, replies, receiptsRaw); err != nil {
 		return output, err
 	}
-	return AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}, nil
+	return output, nil
 }
 
 func rejectUsedAgentRun(l *ledger, run string) error {

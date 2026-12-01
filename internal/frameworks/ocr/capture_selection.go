@@ -34,7 +34,8 @@ type captureRow struct {
 	Checker       captureStatus `json:"checker"`
 	visionKey     string
 	checkKey      string
-	checkRun      string
+	checkPath     string
+	checkRoot     string
 }
 
 type captureEdition struct {
@@ -226,17 +227,15 @@ func captureEditionSelection(ctx context.Context, l *ledger, e captureEdition, t
 	if err != nil {
 		return r, err
 	}
-	checkPath, err := bundleLocation(l.work, "check", r.checkKey)
+	r.checkPath, err = bundleLocation(l.work, "check", r.checkKey)
 	if record := agentCompletion(l, r.checkKey); record != nil {
-		checkPath, err = agentBundlePath(l, *record)
-		if err == nil && filepath.Base(checkPath) == record.AgentRunID {
-			r.checkRun = record.AgentRunID
-		}
+		r.checkPath, err = agentBundlePath(l, *record)
 	}
 	if err != nil {
 		return r, err
 	}
-	check, err := readBundleDirectory(checkPath, "check")
+	r.checkRoot = filepath.Join(l.work, "ocr")
+	check, err := readBundleDirectory(r.checkPath, "check")
 	if err != nil {
 		return r, err
 	}

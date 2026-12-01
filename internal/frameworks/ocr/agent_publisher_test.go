@@ -212,6 +212,131 @@ func TestAgentPublisher_InterruptedBeforeAppend(t *testing.T) {
 	if _, err = importAgentVerified(s.ledger, fourth, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at }); err == nil || len(s.ledger.records) != previousCount+1 {
 		t.Fatalf("duplicate committed run: %v", err)
 	}
+	for i, member := range []string{"evidence", "bundle"} {
+		runID := strings.Repeat(string(rune('6'+i)), 32)
+		model := "published-" + member
+		publisherExport(t, s, runID, visionKey, vision, terms, at)
+		path := filepath.Join(work, "ocr", "agent", runID, "receipts.jsonl")
+		data, e := os.ReadFile(path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(path, []byte(strings.Replace(string(data), `"model_id":"model"`, `"model_id":"`+model+`"`, 1)), 0600); e != nil {
+			t.Fatal(e)
+		}
+		newKey, e := (agentCheckerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipe, Terms: terms, ModelID: model}).digest()
+		if e != nil {
+			t.Fatal(e)
+		}
+		evidencePath := filepath.Join(work, "ocr", "agent-results", runID, "check.json")
+		checkPath := filepath.Join(work, "ocr", "agent-bundles", "vision_check", newKey, runID, "check.json")
+		count := len(s.ledger.records)
+		changed := false
+		syncDirectory = func(f *os.File) error {
+			if !changed {
+				_, e1 := os.Stat(evidencePath)
+				_, e2 := os.Stat(checkPath)
+				if e1 == nil && e2 == nil {
+					target := evidencePath
+					if member == "bundle" {
+						target = checkPath
+					}
+					data, readErr := os.ReadFile(target)
+					if readErr != nil {
+						return readErr
+					}
+					data[0] ^= 1
+					if writeErr := os.WriteFile(target, data, 0600); writeErr != nil {
+						return writeErr
+					}
+					changed = true
+				}
+			}
+			return oldSync(f)
+		}
+		_, e = importAgentVerified(s.ledger, runID, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
+		syncDirectory = oldSync
+		if !changed || e == nil || len(s.ledger.records) != count {
+			t.Fatalf("published %s altered: changed=%t error=%v", member, changed, e)
+		}
+	}
+	syncModel := "sync-model"
+	syncKey, err := (agentCheckerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipe, Terms: terms, ModelID: syncModel}).digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{strings.Repeat("8", 32), strings.Repeat("9", 32)} {
+		publisherExport(t, s, id, visionKey, vision, terms, at)
+		path := filepath.Join(work, "ocr", "agent", id, "receipts.jsonl")
+		data, e := os.ReadFile(path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(path, []byte(strings.Replace(string(data), `"model_id":"model"`, `"model_id":"`+syncModel+`"`, 1)), 0600); e != nil {
+			t.Fatal(e)
+		}
+		root := filepath.Join(work, "ocr")
+		parents := []string{root, filepath.Join(root, "agent-results"), filepath.Join(root, "agent-bundles"), filepath.Join(root, "agent-bundles", "vision_check"), filepath.Join(root, "agent-bundles", "vision_check", syncKey)}
+		seen := make(map[string]bool)
+		failed, barrier := false, false
+		ledgerInfo, e := s.ledger.file.Stat()
+		if e != nil {
+			t.Fatal(e)
+		}
+		ledgerSize := ledgerInfo.Size()
+		syncFile = func(f *os.File) error {
+			info, statErr := f.Stat()
+			if statErr != nil {
+				return statErr
+			}
+			if i == 1 && os.SameFile(info, ledgerInfo) && info.Size() == ledgerSize && len(seen) == len(parents) {
+				barrier = true
+			}
+			return oldSyncFile(f)
+		}
+		count := len(s.ledger.records)
+		syncDirectory = func(f *os.File) error {
+			actual, statErr := f.Stat()
+			if statErr != nil {
+				return statErr
+			}
+			for _, parent := range parents {
+				info, statErr := os.Stat(parent)
+				if statErr == nil && os.SameFile(actual, info) {
+					if i == 0 && parent == parents[3] {
+						if _, e = os.Stat(parents[4]); e == nil {
+							failed = true
+							return errors.New("ancestor sync failure")
+						}
+					}
+					if i == 1 && len(s.ledger.records) == count {
+						if _, e = os.Stat(filepath.Join(parents[4], id, "manifest.json")); e == nil {
+							seen[parent] = true
+						}
+					}
+				}
+			}
+			return oldSync(f)
+		}
+		_, e = importAgentVerified(s.ledger, id, visionKey, vision, terms, at, at.AddDate(0, 0, 1), func() time.Time { return at })
+		syncDirectory, syncFile = oldSync, oldSyncFile
+		if i == 0 && (!failed || e == nil) {
+			t.Fatalf("expected ancestor sync failure: %v", e)
+		}
+		if i == 1 {
+			if e != nil {
+				t.Fatal(e)
+			}
+			if !barrier {
+				t.Error("missing full sync after ancestor syncs before append")
+			}
+			for _, parent := range parents {
+				if !seen[parent] {
+					t.Errorf("ancestor not synced before append: %s", parent)
+				}
+			}
+		}
+	}
 	parallelRuns := []string{strings.Repeat("1", 32), strings.Repeat("2", 32)}
 	for _, parallelRun := range parallelRuns {
 		publisherExport(t, s, parallelRun, visionKey, vision, terms, at)

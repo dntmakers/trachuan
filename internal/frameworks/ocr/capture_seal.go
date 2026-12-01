@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
+	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
 )
 
@@ -35,8 +38,10 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 		var check checkManifest
 		if row.Checker.Status == "verified" {
 			var e error
-			if row.checkRun != "" {
-				check, e = sealAgentBundle(source, ocr, row.checkKey, row.checkRun, *row.Checker.ManifestSHA256, refs)
+			if row.checkPath != "" {
+				if e = verifyDirectoryIdentity(row.checkRoot, source); e == nil {
+					check, e = sealResolvedCheck(source, ocr, row.checkRoot, row.checkPath, *row.Checker.ManifestSHA256, refs)
+				}
 			} else {
 				check, e = sealBundle(source, ocr, "check", row.checkKey, *row.Checker.ManifestSHA256, false, refs)
 			}
@@ -101,7 +106,7 @@ func sealDirectory(parent *os.File, name string, create bool) (*os.File, error) 
 		_ = unix.Close(fd)
 		return nil, err
 	}
-	if st.Uid != uint32(os.Getuid()) || st.Mode&0777 != 0700 {
+	if st.Uid != uint32(os.Getuid()) || st.Mode&07777 != 0700 {
 		_ = unix.Close(fd)
 		return nil, errors.New("invalid seal directory permissions")
 	}
@@ -127,15 +132,23 @@ func sealWrite(dir *os.File, name string, r io.Reader) (result error) {
 	return syncDirectory(dir)
 }
 
-func sealAgentBundle(source, output *os.File, key, run, digest string, refs map[string]fileReference) (checkManifest, error) {
-	if !validHex(key, 64) || !validHex(run, 32) || !validHex(digest, 64) {
-		return checkManifest{}, errors.New("invalid sealed agent bundle identity")
+func sealResolvedCheck(source, output *os.File, root, path, digest string, refs map[string]fileReference) (checkManifest, error) {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == "." || filepath.IsAbs(rel) {
+		return checkManifest{}, errors.New("invalid resolved check path")
 	}
 	dir := source
-	for _, name := range []string{"agent-bundles", "vision_check", key, run} {
-		next, err := sealDirectory(dir, name, false)
-		if err != nil {
-			return checkManifest{}, err
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." || part == ".." {
+			return checkManifest{}, errors.New("invalid resolved check path")
+		}
+		next, e := sealDirectory(dir, part, false)
+		if e != nil {
+			return checkManifest{}, e
+		}
+		if e = releaseverify.ValidatePrivateDirectory(next); e != nil {
+			_ = next.Close()
+			return checkManifest{}, e
 		}
 		defer func() { _ = next.Close() }()
 		dir = next

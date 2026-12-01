@@ -78,15 +78,17 @@ func TestAgentCheckRecord_LedgerReopenWithVision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	entry := ledgerRecord{Kind: "agent_check", AgentRunID: run, CheckKey: digest, ModelID: "model", TermsID: "terms", TermsDigest: digest, Evidence: digest, At: now.Format(time.RFC3339Nano)}
 	l.sizeLimit = info.Size() + 1
-	if appendErr := sequence.appendAgentCheck(run, digest, "model", "terms", digest, digest, now.Format(time.RFC3339Nano)); appendErr == nil {
+	if appendErr := sequence.append(entry); appendErr == nil {
 		t.Fatal("accepted agent check over ledger capacity")
 	}
 	l.sizeLimit = 0
-	if appendErr := sequence.appendAgentCheck(run, digest, "model", "terms", digest, digest, now.Format(time.RFC3339Nano)); appendErr != nil {
+	if appendErr := sequence.append(entry); appendErr != nil {
 		t.Fatal(appendErr)
 	}
-	if appendErr := sequence.appendAgentCheck(strings.Repeat("1", 32), digest, "model", "terms", digest, digest, now.Format(time.RFC3339Nano)); appendErr == nil {
+	entry.AgentRunID = strings.Repeat("1", 32)
+	if appendErr := sequence.append(entry); appendErr == nil {
 		t.Fatal("accepted second check key")
 	}
 	if closeErr := l.Close(); closeErr != nil {

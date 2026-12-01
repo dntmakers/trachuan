@@ -3,10 +3,12 @@ package ocr
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/releaseverify"
+	"golang.org/x/sys/unix"
 )
 
 func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
@@ -14,18 +16,20 @@ func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
 		return "", errors.New("invalid agent completion")
 	}
 	path := filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", record.CheckKey, record.AgentRunID)
-	if _, err := os.Lstat(path); err == nil {
-		return path, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	path = filepath.Join(l.work, "ocr", "check", record.CheckKey)
-	parent, err := releaseverify.OpenPrivateDirectory(filepath.Dir(path))
+	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-bundles", "vision_check", record.CheckKey, record.AgentRunID})
 	if err != nil {
 		return "", err
 	}
-	if err = parent.Close(); err != nil {
+	if exists {
+		return path, nil
+	}
+	path = filepath.Join(l.work, "ocr", "check", record.CheckKey)
+	exists, err = checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"check", record.CheckKey})
+	if err != nil {
 		return "", err
+	}
+	if !exists {
+		return "", os.ErrNotExist
 	}
 	bundle, err := readBundleDirectory(path, "check")
 	if err != nil {
@@ -40,6 +44,40 @@ func agentBundlePath(l *ledger, record ledgerRecord) (string, error) {
 		return "", errors.New("legacy agent bundle record mismatch")
 	}
 	return path, nil
+}
+
+func checkedAgentPath(root string, parts []string) (bool, error) {
+	dir, err := releaseverify.OpenPrivateDirectory(root)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = dir.Close() }()
+	for _, part := range parts {
+		var st unix.Stat_t
+		if err = unix.Fstatat(int(dir.Fd()), part, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if errors.Is(err, unix.ENOENT) {
+				return false, nil
+			}
+			return false, fmt.Errorf("inspect agent bundle: %w: %w", releaseverify.ErrPrivateIO, err)
+		}
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Mode&07777 != 0700 || st.Uid != uint32(unix.Getuid()) {
+			return false, fmt.Errorf("invalid agent bundle directory: %w", releaseverify.ErrUnsafePath)
+		}
+		next, e := sealDirectory(dir, part, false)
+		if e != nil {
+			return false, e
+		}
+		if e = releaseverify.ValidatePrivateDirectory(next); e != nil {
+			_ = next.Close()
+			return false, e
+		}
+		if e = dir.Close(); e != nil {
+			_ = next.Close()
+			return false, e
+		}
+		dir = next
+	}
+	return true, nil
 }
 
 func agentCompletion(l *ledger, key string) *ledgerRecord {

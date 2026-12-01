@@ -24,7 +24,10 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 		return result, err
 	}
 	batches, err := readPrivateAt(dir, "batches.json", 1024*1024)
-	if err != nil || hashLine(batches) != result.BatchesSHA256 {
+	if err != nil {
+		return result, err
+	}
+	if hashLine(batches) != result.BatchesSHA256 {
 		return result, errors.New("invalid agent evidence batches")
 	}
 	ref := fileReference{SHA256: result.BatchesSHA256, Size: int64(len(batches))}

@@ -169,6 +169,39 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err != nil {
 		t.Fatalf("legacy agent proof: %v", err)
 	}
+	if err = os.Symlink(filepath.Join(work, "absent"), newPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted dangling run bundle link")
+	}
+	if err = os.Remove(newPath); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(newParent, newParent+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(filepath.Join(work, "missing-parent"), newParent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted dangling bundle ancestor")
+	}
+	if err = os.Remove(newParent); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(newParent+"-saved", newParent); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(newParent, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = proofCheck(s.ledger, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}); err == nil {
+		t.Error("accepted unsafe bundle ancestor")
+	}
+	if err = os.Chmod(newParent, 0700); err != nil {
+		t.Fatal(err)
+	}
 	choices, err := checkerCandidates([]registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, hashLine(vision.Manifest), map[string]registry.OCRTerms{agentTermsID: term})
 	if err != nil {
 		t.Fatal(err)
@@ -242,6 +275,9 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
+			if readErr = os.Chmod(temp, 0700); readErr != nil {
+				t.Fatal(readErr)
+			}
 			if readErr = os.Mkdir(filepath.Join(temp, "replies"), 0700); readErr != nil {
 				t.Fatal(readErr)
 			}
@@ -262,8 +298,27 @@ func TestAgentImportVerified_PublishesEvidenceAndBundle(t *testing.T) {
 			records := append([]ledgerRecord(nil), s.ledger.records[:forged.Check.Ledger.Sequence+1]...)
 			records[len(records)-1].Evidence = hashLine(raw)
 			prefix := &verifiedPrefix{reference: forged.Check.Ledger, kind: "check", key: result.Key, records: records}
-			if _, readErr = proofAgentCheck(vision, forged, temp, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}, prefix, nil, filepath.Join(work, "ocr")); readErr == nil {
+			if mutation.name == "receipt outside terms" {
+				livePath := filepath.Join(work, "ocr", "agent-results", run, "check.json")
+				liveOriginal, e := os.ReadFile(livePath)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = os.WriteFile(livePath, raw, 0600); e != nil {
+					t.Fatal(e)
+				}
+				defer func() {
+					if e = os.WriteFile(livePath, liveOriginal, 0600); e != nil {
+						t.Error(e)
+					}
+				}()
+			}
+			_, readErr = proofAgentCheck(vision, forged, temp, visionKey, result.Key, map[string]registry.OCRTerms{agentTermsID: term}, prefix, nil, filepath.Join(work, "ocr"))
+			if readErr == nil {
 				t.Fatal("accepted forged receipt")
+			}
+			if mutation.name == "receipt outside terms" && readErr.Error() != "agent evidence mismatch" {
+				t.Fatalf("receipt check not reached: %v", readErr)
 			}
 		})
 	}

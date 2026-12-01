@@ -40,10 +40,16 @@ func importAgentForHome(ctx context.Context, home, work string, reg *registry.Re
 	if err != nil {
 		return output, err
 	}
+	if err = rejectAgentHandoffOutcome(l, handoff); err != nil {
+		return output, err
+	}
 	verified := &verifiedAgentState{}
 	options.handoffCandidate = &handoff
 	options.handoffState = verified
 	output, result = importAgentLocked(ctx, l, reg, code, version, run, options)
+	if verified.committed {
+		return output, result
+	}
 	return finishAgentImport(l, verified, output, result)
 }
 
@@ -189,7 +195,7 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 		}
 		*options.handoffState = verifiedAgentState{handoff: expected, identityVerified: true}
 	}
-	return importAgentVerified(l, run, row.visionKey, vision, terms, start, end, time.Now, func() {
+	return importAgentVerifiedWithState(l, run, row.visionKey, vision, terms, start, end, time.Now, options.handoffState, func() {
 		if options.handoffState != nil && options.handoffState.identityVerified {
 			options.handoffState.batchesVerified = true
 		}
