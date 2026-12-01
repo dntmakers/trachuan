@@ -21,7 +21,7 @@ import (
 func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
 	unix.Umask(0077)
 	var exportOutput bytes.Buffer
-	isExport := len(args) > 1 && args[0] == "ocr" && args[1] == "agent-export"
+	isExport := len(args) > 1 && args[0] == "ocr" && (args[1] == "agent-export" || args[1] == "correction-export")
 	gateOut, gateErr := out, errout
 	if isExport {
 		gateOut, gateErr = &exportOutput, io.Discard
