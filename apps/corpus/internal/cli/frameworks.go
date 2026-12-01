@@ -43,7 +43,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		restoreLogger()
 	}()
 	out, errout = gate.Stdout(), gate.Stderr()
-	if isOCR && (args[0] != "ocr" || len(args) <= 1 || args[1] != "agent-export") {
+	if isOCR && (args[0] != "ocr" || len(args) <= 1 || (args[1] != "agent-export" && args[1] != "correction-export")) {
 		gate.Classify(args[0] == "ocr")
 	} else if !isOCR && !isBuild {
 		gate.Classify(false)
@@ -59,8 +59,18 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 			}
 			return status
 		}
+		if len(args) > 1 && args[1] == "correction-export" {
+			status := runCorrectionExport(ctx, args[2:], out, errout)
+			if status == 0 {
+				gate.Classify(false)
+			}
+			return status
+		}
 		if len(args) > 1 && args[1] == "agent-import" {
 			return runAgentImport(ctx, args[2:], out, errout)
+		}
+		if len(args) > 1 && args[1] == "correction-import" {
+			return runCorrectionImport(ctx, args[2:], out, errout)
 		}
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}

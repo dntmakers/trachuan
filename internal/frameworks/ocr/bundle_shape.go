@@ -32,6 +32,21 @@ func agentStageShape() stageShape {
 	return shape
 }
 
+func correctionStageShape() stageShape {
+	shape := agentStageShape()
+	shape.files["recipe.json"] = true
+	shape.limits["recipe.json"] = 1024 * 1024
+	for batch := 1; batch <= 63; batch++ {
+		prefix := "batches/" + strconv.Itoa(batch) + "/"
+		for _, name := range []string{"findings.json", "binding.json"} {
+			shape.files[prefix+name] = true
+			shape.limits[prefix+name] = 1024 * 1024
+		}
+		shape.limits[prefix+"findings.json"] = int64(maxCorrectionFindingsBytes)
+	}
+	return shape
+}
+
 func bundleStageShape() stageShape {
 	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}, limits: map[string]int64{"manifest.json": 1024 * 1024, "recipe.json": 1024 * 1024, "pages.jsonl": int64(maxPages) * 6_001_024, "check.json": 16 * 1024 * 1024}}
 	for i := 1; i <= maxPages; i++ {
@@ -91,4 +106,55 @@ func agentExpectedFiles(run string, files map[string][]byte) (map[string]bool, e
 		}
 	}
 	return expected, nil
+}
+
+func correctionEvidenceStageShape() stageShape {
+	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"correction.json": true, "batches.json": true, "edits.jsonl": true}, limits: map[string]int64{"correction.json": maxCheckEvidenceBytes, "batches.json": 1024 * 1024, "edits.jsonl": maxCorrectionEditBytes}}
+	for i := 1; i <= 63; i++ {
+		name := "replies/" + strconv.Itoa(i) + ".json"
+		shape.files[name] = true
+		shape.limits[name] = maxCorrectionReplyBytes
+	}
+	return shape
+}
+
+func correctedBundleStageShape() stageShape {
+	shape := correctionEvidenceStageShape()
+	for _, name := range []string{"manifest.json", "recipe.json"} {
+		shape.files[name] = true
+		shape.limits[name] = 1024 * 1024
+	}
+	return shape
+}
+
+func stageShapeFor(kind string) stageShape {
+	switch kind {
+	case "agent":
+		return agentStageShape()
+	case "correction":
+		return correctionStageShape()
+	case "agent-results":
+		return agentEvidenceStageShape()
+	case "correction-results":
+		return correctionEvidenceStageShape()
+	case "corrected":
+		return correctedBundleStageShape()
+	}
+	return bundleStageShape()
+}
+
+func validateStagedBundle(path, kind, key string) error {
+	var err error
+	switch kind {
+	case "agent", "correction":
+	case "agent-results":
+		_, err = readAgentEvidenceDirectory(path, key)
+	case "correction-results":
+		_, err = readCorrectionEvidenceDirectory(path, key)
+	case "corrected":
+		_, err = readCorrectedBundleDirectory(path, nil)
+	default:
+		_, err = readBundleDirectory(path, kind)
+	}
+	return err
 }

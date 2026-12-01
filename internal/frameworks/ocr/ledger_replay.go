@@ -57,16 +57,15 @@ func utcTime(value string) (time.Time, error) {
 func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 	attempts := map[string]ledgerAttempt{}
 	disabledRecipes := map[string]bool{}
-	agentKeys := map[string]bool{}
-	agentRuns := map[string]bool{}
+	agents := newAgentReplay()
 	sends := &sendReplay{sendIDs: map[string]bool{}, sendRecords: map[string]ledgerRecord{}, approved: map[string]bool{}, approvalAt: map[string]time.Time{}, closed: map[string]bool{}, paidSends: map[string]bool{}, paidSendIDs: map[string]string{}, oauthRuns: map[string]bool{}, preflights: map[string]ledgerRecord{}, preflightOK: map[string]bool{}, preflightAt: map[string]time.Time{}, consumed: map[string]bool{}, refusals: map[string]ledgerRecord{}, providers: map[string]string{}, stopped: map[string]bool{}, switches: map[string]string{}}
 	sendIDs, paidSends, oauthRuns := sends.sendIDs, sends.paidSends, sends.oauthRuns
 	for i, record := range records {
 		if i == 0 {
 			continue
 		}
-		if record.Kind != "agent_check" && (record.AgentRunID != "" || record.ModelID != "") {
-			return nil, errors.New("unexpected agent check fields")
+		if err := rejectAgentFields(record); err != nil {
+			return nil, err
 		}
 		if record.SwitchedAfterSHA256 != "" && record.Kind != "send" && record.Kind != "preflight_ok" && record.Kind != "claude" && record.Kind != "openai" {
 			return nil, errors.New("unexpected switch binding")
@@ -81,15 +80,10 @@ func replayLedger(records []ledgerRecord) (map[string]ledgerAttempt, error) {
 			return nil, errors.New("invalid OCR run ID")
 		}
 		switch record.Kind {
-		case "agent_check":
-			if err := validateAgentLedgerRecord(record); err != nil {
+		case "agent_check", "ocr_correction":
+			if err := agents.add(record); err != nil {
 				return nil, err
 			}
-			if agentKeys[record.CheckKey] || agentRuns[record.AgentRunID] {
-				return nil, errors.New("duplicate agent check")
-			}
-			agentKeys[record.CheckKey] = true
-			agentRuns[record.AgentRunID] = true
 		case "vision", "claude", "openai":
 			if !validHex(record.ID, 32) || !validHex(record.PDF, 64) || !validHex(record.TermsDigest, 64) || record.Code == "" || record.Version == "" || record.TermsID == "" || record.LedgerID != "" || record.Protocol != "" || record.Cost != 0 || record.Input != 0 || record.Output != 0 || record.Account != "" || record.Operation != "" || record.Parent != "" {
 				return nil, errors.New("invalid OCR attempt")

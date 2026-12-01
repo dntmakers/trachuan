@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ type verifiedAgentState struct {
 	identityVerified bool
 	batchesVerified  bool
 	committed        bool
+	manifest         []byte
 }
 
 type agentHandoff struct {
@@ -151,7 +153,7 @@ func validateAgentHandoffOutcome(existing []byte, h agentHandoff) error {
 func rejectAgentHandoffOutcome(l *ledger, h agentHandoff) error {
 	path := filepath.Join(l.work, "ocr", "handoff-results")
 	dir, err := releaseverify.OpenPrivateDirectory(path)
-	if errors.Is(err, unix.ENOENT) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {

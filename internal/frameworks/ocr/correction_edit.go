@@ -35,6 +35,10 @@ type correctionResolved struct {
 }
 
 func proveCorrectionEdits(pages []bundlePage, findings []checkFinding, edits []correctionEdit) ([]correctionEditRow, []bundlePage, string, error) {
+	return proveCorrectionEditsMode(pages, findings, edits, true)
+}
+
+func proveCorrectionEditsMode(pages []bundlePage, findings []checkFinding, edits []correctionEdit, requireReading bool) ([]correctionEditRow, []bundlePage, string, error) {
 	fail := func() ([]correctionEditRow, []bundlePage, string, error) {
 		return nil, nil, "", errors.New("invalid correction edits")
 	}
@@ -178,6 +182,9 @@ func proveCorrectionEdits(pages []bundlePage, findings []checkFinding, edits []c
 		}
 		i = j
 	}
+	if !requireReading {
+		return rows, out, "", nil
+	}
 	if !changed {
 		return fail()
 	}
@@ -194,7 +201,7 @@ func proveCorrectionEdits(pages []bundlePage, findings []checkFinding, edits []c
 		_, _ = h.Write(data)
 		_, _ = h.Write([]byte{'\n'})
 	}
-	if !nonempty {
+	if requireReading && !nonempty {
 		return fail()
 	}
 	return rows, out, hex.EncodeToString(h.Sum(nil)), nil

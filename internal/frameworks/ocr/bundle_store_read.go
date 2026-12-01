@@ -22,7 +22,7 @@ type bundleContents struct {
 }
 
 func bundleLocation(work, kind, key string) (string, error) {
-	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && ((kind != "agent" && kind != "agent-results") || !validHex(key, 32)) {
+	if (kind != "vision" && kind != "check" || !validHex(key, 64)) && ((kind != "agent" && kind != "agent-results" && kind != "correction" && kind != "correction-results") || !validHex(key, 32)) {
 		return "", errors.New("invalid bundle location")
 	}
 	return filepath.Join(work, "ocr", kind, key), nil
@@ -104,7 +104,11 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 }
 
 func verifyBundleMember(dir *os.File, name string, ref fileReference, limit int64, consume func(io.Reader) error) error {
-	if ref.Size < 1 || ref.Size > limit {
+	return verifyBundleMemberAllowEmpty(dir, name, ref, limit, false, consume)
+}
+
+func verifyBundleMemberAllowEmpty(dir *os.File, name string, ref fileReference, limit int64, allowEmpty bool, consume func(io.Reader) error) error {
+	if ref.Size < 0 || (!allowEmpty && ref.Size == 0) || ref.Size > limit {
 		return errors.New("invalid bundle member size")
 	}
 	file, err := openPrivateAt(dir, name)

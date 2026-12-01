@@ -10,7 +10,7 @@ func registryCheckers(ocr *registry.OCR) ([]registry.OCRChecker, error) {
 	switch ocr.SchemaVersion {
 	case 1:
 		return []registry.OCRChecker{{CheckerTerms: ocr.CheckerTerms, CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1"}}, nil
-	case 2:
+	case 2, 3:
 		return ocr.Checkers, nil
 	default:
 		return nil, errors.New("unsupported OCR registry version")
