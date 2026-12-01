@@ -35,7 +35,11 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 		var check checkManifest
 		if row.Checker.Status == "verified" {
 			var e error
-			check, e = sealBundle(source, ocr, "check", row.checkKey, *row.Checker.ManifestSHA256, false, refs)
+			if row.checkRun != "" {
+				check, e = sealAgentBundle(source, ocr, row.checkKey, row.checkRun, *row.Checker.ManifestSHA256, refs)
+			} else {
+				check, e = sealBundle(source, ocr, "check", row.checkKey, *row.Checker.ManifestSHA256, false, refs)
+			}
 			if e != nil {
 				return nil, e
 			}
@@ -123,6 +127,22 @@ func sealWrite(dir *os.File, name string, r io.Reader) (result error) {
 	return syncDirectory(dir)
 }
 
+func sealAgentBundle(source, output *os.File, key, run, digest string, refs map[string]fileReference) (checkManifest, error) {
+	if !validHex(key, 64) || !validHex(run, 32) || !validHex(digest, 64) {
+		return checkManifest{}, errors.New("invalid sealed agent bundle identity")
+	}
+	dir := source
+	for _, name := range []string{"agent-bundles", "vision_check", key, run} {
+		next, err := sealDirectory(dir, name, false)
+		if err != nil {
+			return checkManifest{}, err
+		}
+		defer func() { _ = next.Close() }()
+		dir = next
+	}
+	return sealBundleDirectory(dir, output, "check", digest, false, refs)
+}
+
 func sealBundle(source, output *os.File, kind, key, digest string, input bool, refs map[string]fileReference) (checkManifest, error) {
 	var check checkManifest
 	if !validHex(key, 64) || !validHex(digest, 64) {
@@ -138,6 +158,11 @@ func sealBundle(source, output *os.File, kind, key, digest string, input bool, r
 		return check, err
 	}
 	defer func() { _ = dir.Close() }()
+	return sealBundleDirectory(dir, output, kind, digest, input, refs)
+}
+
+func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, refs map[string]fileReference) (checkManifest, error) {
+	var check checkManifest
 	manifest, err := readPrivateAt(dir, "manifest.json", 1024*1024)
 	if err != nil {
 		return check, err

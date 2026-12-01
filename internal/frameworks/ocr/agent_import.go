@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -33,44 +31,17 @@ func importAgentForHome(ctx context.Context, home, work string, reg *registry.Re
 		return output, err
 	}
 	defer func() { result = errors.Join(result, l.Close()) }()
+	for _, record := range l.records {
+		if record.Kind == "agent_check" && record.AgentRunID == run {
+			return output, errors.New("agent run already completed")
+		}
+	}
 	handoff, err := readAgentHandoff(work, run, code, version)
-	verified := &verifiedAgentState{}
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return output, err
-		}
-		if _, statErr := os.Lstat(filepath.Join(work, "ocr", "agent", run)); !errors.Is(statErr, os.ErrNotExist) {
-			return output, errors.New("agent handoff missing")
-		}
-		present, checkErr := agentRecoveryPresent(l, run)
-		if checkErr != nil || !present {
-			return output, errors.Join(err, checkErr)
-		}
-	} else {
-		options.handoffCandidate = &handoff
+		return output, err
 	}
-	options.prepareRecoveryHandoff = func(data []byte) error {
-		var batches agentBatches
-		if json.Unmarshal(data, &batches) != nil {
-			return errors.New("invalid recovery batches")
-		}
-		candidate, e := newAgentHandoff(batches)
-		if e != nil || candidate.RunID != run || candidate.Code != code || candidate.Version != version {
-			return errors.New("invalid recovery handoff")
-		}
-		if options.handoffCandidate != nil {
-			want, e1 := json.Marshal(candidate)
-			got, e2 := json.Marshal(options.handoffCandidate)
-			if e1 != nil || e2 != nil || !bytes.Equal(want, got) {
-				return errors.New("agent handoff does not match verified evidence")
-			}
-		}
-		if e = prepareAgentHandoff(l, candidate); e != nil {
-			return e
-		}
-		*verified = verifiedAgentState{handoff: candidate, identityVerified: true, recovery: true}
-		return nil
-	}
+	verified := &verifiedAgentState{}
+	options.handoffCandidate = &handoff
 	options.handoffState = verified
 	output, result = importAgentLocked(ctx, l, reg, code, version, run, options)
 	return finishAgentImport(l, verified, output, result)
@@ -82,7 +53,17 @@ func finishAgentImport(l *ledger, verified *verifiedAgentState, output AgentImpo
 	}
 	handoff := verified.handoff
 	if result == nil {
-		bundle, e := readBundle(l.work, "check", output.Key)
+		var bundle bundleContents
+		var e error
+		if record := agentCompletion(l, output.Key); record != nil {
+			var path string
+			path, e = agentBundlePath(l, *record)
+			if e == nil {
+				bundle, e = readBundleDirectory(path, "check")
+			}
+		} else {
+			e = errors.New("missing agent completion")
+		}
 		if e != nil {
 			result = e
 			if verified.batchesVerified {
@@ -100,9 +81,6 @@ func finishAgentImport(l *ledger, verified *verifiedAgentState, output AgentImpo
 	} else {
 		handoff.FailedBatches = agentFailedBatches(result)
 	}
-	if verified.recovery {
-		handoff.FailedBatches = agentFailedBatches(result)
-	}
 	verified.handoff = handoff
 	result = errors.Join(result, writeAgentHandoff(l, verified))
 	return output, result
@@ -116,8 +94,7 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if err := cleanupCompletedAgentExports(l); err != nil {
 		return output, err
 	}
-	recovery, err := agentRecoveryPresent(l, run)
-	if err != nil {
+	if err := rejectUsedAgentRun(l, run); err != nil {
 		return output, err
 	}
 	var edition *registry.Framework
@@ -185,7 +162,7 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 {
 		return output, errors.New("vision bundle changed")
 	}
-	if !recovery && options.handoffCandidate != nil && options.handoffState != nil {
+	if options.handoffCandidate != nil && options.handoffState != nil {
 		_, recipe, e := encodeAgentCheckerRecipe()
 		if e != nil {
 			return output, e
@@ -211,9 +188,6 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 			return output, e
 		}
 		*options.handoffState = verifiedAgentState{handoff: expected, identityVerified: true}
-	}
-	if recovery {
-		return recoverAgentVerified(l, run, row.visionKey, vision, terms, start, end, time.Now, options.prepareRecoveryHandoff)
 	}
 	return importAgentVerified(l, run, row.visionKey, vision, terms, start, end, time.Now, func() {
 		if options.handoffState != nil && options.handoffState.identityVerified {

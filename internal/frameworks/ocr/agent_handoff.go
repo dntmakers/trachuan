@@ -16,7 +16,6 @@ type verifiedAgentState struct {
 	handoff          agentHandoff
 	identityVerified bool
 	batchesVerified  bool
-	recovery         bool
 }
 
 type agentHandoff struct {

@@ -20,7 +20,11 @@ func cleanupCompletedAgentExports(l *ledger) error {
 		} else if err != nil {
 			return err
 		}
-		check, err := readBundle(l.work, "check", record.CheckKey)
+		bundlePath, err := agentBundlePath(l, record)
+		if err != nil {
+			return err
+		}
+		check, err := readBundleDirectory(bundlePath, "check")
 		if err != nil {
 			return err
 		}
@@ -53,8 +57,8 @@ func cleanupCompletedAgentExports(l *ledger) error {
 		if readErr != nil || closeErr != nil || !bytes.Equal(queue, expected) {
 			return errors.New("cleanup review queue mismatch")
 		}
-		for _, parentPath := range []string{"agent-results", "check", "review"} {
-			parent, e := releaseverify.OpenPrivateDirectory(filepath.Join(l.work, "ocr", parentPath))
+		for _, parentPath := range []string{filepath.Join(l.work, "ocr", "agent-results"), filepath.Dir(bundlePath), filepath.Join(l.work, "ocr", "review")} {
+			parent, e := releaseverify.OpenPrivateDirectory(parentPath)
 			if e != nil {
 				return e
 			}
