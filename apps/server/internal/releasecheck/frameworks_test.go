@@ -19,7 +19,7 @@ func TestDescribeFrameworks_ClosedShapeAndRunningQueryHash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `{"schema_versions":[1],"retrieval_recipe_versions":[2],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}`
+		want := `{"schema_versions":[1,2],"retrieval_recipe_versions":[2],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}`
 		if string(raw) != want {
 			t.Fatalf("unexpected report: %s", raw)
 		}
@@ -57,7 +57,9 @@ func TestFrameworksReleaseIdentity_RequiresSupportedSchemaAndMatchingName(t *tes
 		{"frameworks_20990101_99", "20990101_99", 1, true},
 		{"frameworks_20990101_123", "20990101_123", 1, false},
 		{"frameworks_20990101", "20990102", 1, false},
-		{"frameworks_20990101", "20990101", 2, false},
+		{"frameworks_20990101", "20990101", 2, true},
+		{"frameworks_20990101", "20990101", 0, false},
+		{"frameworks_20990101", "20990101", 3, false},
 		{"corpus_vn_20990101", "20990101", 1, false},
 	} {
 		if validFrameworksIdentity(tc.name, tc.rel, tc.version) != tc.valid {

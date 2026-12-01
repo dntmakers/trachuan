@@ -12,6 +12,8 @@ HASH = r'[0-9a-f]{64}'
 LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
           'report.json': 16 * 1024**2, 'release.json': 16 * 1024**2}
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
+SCHEMA_SHA256 = {1: 'fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15',
+                 2: '997cb745b8f018d113748b232a7bccc1f20438e94eaeaaeaa578e67ec2ca2fff'}
 
 
 class Facts(NamedTuple):
@@ -30,6 +32,12 @@ def release_id(rel):
 
 def report_id(value):
     require_match(HASH, value, 'report SHA-256')
+
+
+def schema_version(value):
+    if type(value) is not int or value not in SCHEMA_SHA256:
+        raise ValueError('unsupported frameworks schema version')
+    return value
 
 
 def object_key(rel, name):
@@ -117,6 +125,11 @@ def validate_release(rel, paths):
         if (not isinstance(source, dict) or field not in source or field not in comparison_row
                 or not same_json(comparison_row[field], source[field])):
             raise ValueError(field)
+    version = schema_version(comparison_row['schema_version'])
+    if schema_version(parameters['schema_version']) != version:
+        raise ValueError('schema_version')
+    if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
+        raise ValueError('schema_sha256')
     check_recipes(report, row_numbers, build_numbers, evaluate_numbers)
     if 'previous' not in report:
         raise ValueError('report previous reference missing')

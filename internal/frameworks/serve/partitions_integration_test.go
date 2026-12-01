@@ -37,7 +37,7 @@ func TestOpen_LoadsEveryPartitionWithoutPrivateText(t *testing.T) {
 	trace.reset()
 	reopened, err := Open(context.WithValue(context.Background(), openingTraceKey{}, true), e.db, syntheticQuery{}, Options{CursorKey: e.key})
 	require.NoError(t, err)
-	require.Len(t, trace.snapshot(), 10)
+	require.Len(t, trace.snapshot(), 11)
 	trace.assertProjection(t, nil)
 	for _, v := range reopened.versions {
 		part := reopened.partitions[v.id]

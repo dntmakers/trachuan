@@ -8,7 +8,8 @@ from frameworks_cli import guarded
 from frameworks_manifest import document
 from frameworks_paths import private_directory, release_directory, source_file
 from frameworks_previous import require_active
-from frameworks_release import BUCKET, object_key, release_id, validate_release
+from frameworks_release import BUCKET, object_key, release_id
+from frameworks_verified import verified_release
 from object_store import s3_endpoint
 from repositories import require_listed, write_repository
 
@@ -73,7 +74,7 @@ def run(rel, dry_run, repository):
     endpoint = s3_endpoint()
     base = release_directory(rel)
     paths = {name: source_file(base, relative) for name, relative in SOURCES.items()}
-    facts = validate_release(rel, paths)
+    facts = verified_release(rel, paths)
     document(repository, '0' * 40, 1, rel, facts)
     if dry_run:
         print_plan(rel, facts.report_sha256, repository)

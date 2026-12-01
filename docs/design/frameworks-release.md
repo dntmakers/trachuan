@@ -81,13 +81,14 @@ downloaded report with any other hash; the report binds the dump and
 upload and signing. It does not bind `release.json` or `evaluate.json`, so the
 job compares the release row's schema version and dense, lexical and retrieval
 recipes with the report-bound `build.json` and refuses any difference, and
-applies the closed recipe shapes the host verifier also applies. A forged count
-or extension version can still be signed, but it never activates: the host
-compares counts with the restored database and the extension versions with the
-image, and a schema or query hash the server does not support ends in `waiting`.
-Signing a released `rel` again uses `report.sha256` from its signed manifest. A
-workflow of its own gives the kind its own certificate identity and its own
-`run_number` sequence. The job:
+applies the closed recipe shapes the host verifier also applies. The uploader
+and a prior read-only `verify-dump` job check the dump's release row and DDL
+with `pg_restore` 18; signing refuses any other dump SHA-256 or schema version.
+A forged count or extension version can still be signed, but it never activates:
+the host compares counts with the restored database and the extension versions
+with the image, and a schema or query hash the server does not support ends in
+`waiting`. A workflow of its own gives the kind its own certificate identity and
+its own `run_number` sequence. The job:
 
 1. HEADs and downloads the seven objects into `$RUNNER_TEMP` with the law job's
    size bounds and range checks.
@@ -130,8 +131,8 @@ workflow of its own gives the kind its own certificate identity and its own
 
 4. Signs it keyless with `cosign sign-blob --bundle` and pushes `manifest.json`
    and `manifest.sigstore.json` to `ghcr.io/dntmakers/trachuan-corpus-release`,
-   tagged `frameworks-<rel>` and `frameworks-production`, moving the production
-   tag only above the current verified frameworks sequence.
+   tagged `frameworks-<rel>` and `frameworks-production`, each moved only above
+   its verified sequence; for `frameworks-<rel>` it refuses before signing.
 5. Deletes `$RUNNER_TEMP`'s copies in a step that always runs. It uploads no
    workflow artifact and caches nothing.
 

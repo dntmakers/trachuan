@@ -34,7 +34,7 @@ func TestApply_RejectsUnsupportedDimensions(t *testing.T) {
 		if len(db.statements) != 0 {
 			t.Fatal("unsupported dimensions reached database")
 		}
-		if _, err := SchemaSHA256(dimensions); !errors.Is(err, ErrUnsupportedDimensions) {
+		if _, err := SchemaSHA256(SchemaVersion, dimensions); !errors.Is(err, ErrUnsupportedDimensions) {
 			t.Errorf("hash(%d) = %v", dimensions, err)
 		}
 	}
@@ -51,12 +51,16 @@ func TestApply_RendersBothIndexesWithoutANN(t *testing.T) {
 	if strings.Contains(db.statements[0], "{{") || strings.Count(db.statements[0], "vector(1024)") != 2 {
 		t.Fatal("body and public vectors were not rendered")
 	}
-	sql := strings.Join(db.statements, "")
+	ddl, err := rendered(SchemaVersion, 1024)
+	if err != nil || !strings.HasSuffix(db.statements[0], ddl) {
+		t.Fatal("tables statement does not end with the versioned DDL")
+	}
+	sql := ddl + db.statements[1]
 	if strings.Contains(sql, "hnsw") || strings.Contains(sql, "ivfflat") {
 		t.Fatal("exact scan schema created ANN")
 	}
 	sum := sha256.Sum256([]byte(sql))
-	got, err := SchemaSHA256(1024)
+	got, err := SchemaSHA256(SchemaVersion, 1024)
 	if err != nil || got != hex.EncodeToString(sum[:]) {
 		t.Fatalf("hash = %q, error = %v", got, err)
 	}

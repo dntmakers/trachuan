@@ -46,14 +46,16 @@ read cannot change anything that caller observes.
 
 ## Data model
 
-A release database `frameworks_<rel>` (schema version 1):
+A release database `frameworks_<rel>` (schema version 1 or 2; schema 2 adds the
+corrected OCR text source, see
+[corrected readings](frameworks-ocr-corrections.md#parse-serving-and-rollout)):
 
 - `release`: singleton with schema version, recipes, the recipe and input hashes
   of each step from `snapshot` through `embed`, and counts.
 - `framework`, `framework_version`: registry fields, `access`, lineage
   (`supersedes`, `amends`).
 - `source_file`: role, SHA-256, licence kind, text source (`structured`,
-  `pdf_text`, `ocr`), completeness.
+  `pdf_text`, `ocr`, and in schema 2 `ocr_agent_corrected`), completeness.
 - `control`: version, parent, ordinal, `citation`, `citation_norm`, kind,
   `title` (ours), `title_original`, `body`, status.
 - `control_mapping`: typed endpoint keys, relation, mapping source and

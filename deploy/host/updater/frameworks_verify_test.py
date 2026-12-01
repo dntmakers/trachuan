@@ -82,7 +82,8 @@ class FrameworksVerificationTest(unittest.TestCase):
                    dict(rel='2099010'), dict(rel='20990102_123'), dict(rel='20990102-1'),
                    dict(database='corpus_vn_20990102'), dict(database='frameworks_20990103'),
                    dict(previous='bad'), dict(previous=''), dict(sequence=0), dict(sequence=True),
-                   dict(schema_version=0), dict(dump=dict(self.m['dump'], object='vn/20990102/corpus.dump')),
+                   dict(schema_version=0), dict(schema_version=3), dict(schema_version=True), dict(schema_version='2'),
+                   dict(dump=dict(self.m['dump'], object='vn/20990102/corpus.dump')),
                    dict(dump=dict(self.m['dump'], sha256='bad')), dict(dump=dict(self.m['dump'], size=0)),
                    dict(dump=dict(self.m['dump'], extra=1)), dict(report=dict(self.m['report'], quality_pass=False)),
                    dict(report=dict(self.m['report'], extra=1)), dict(build_artifact_sha256='bad'),
@@ -104,6 +105,16 @@ class FrameworksVerificationTest(unittest.TestCase):
             v.manifest(canonical(dict(self.m, country='vn')), self.rules)
         with self.assertRaises(ValueError):
             v.manifest(FIXTURE.read_bytes() + b'\n', self.rules)
+
+    def test_schema_versions_are_closed_and_wait_for_image_support(self):
+        self.assertEqual(v.SCHEMA_VERSIONS, (1, 2))
+        two = dict(self.m, schema_version=2)
+        self.assertEqual(v.manifest(canonical(two), self.rules), two)
+        report = description(two)
+        self.assertFalse(v.compatible(two, report))
+        self.assertTrue(v.compatible(two, dict(report, schema_versions=[1, 2])))
+        self.assertTrue(v.compatible(self.m, dict(report, schema_versions=[1, 2])))
+        self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[2])))
 
     def test_manifest_refuses_unknown_recipe_fields(self):
         recipes = json.loads(json.dumps(self.m['recipes']))

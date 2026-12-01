@@ -57,3 +57,13 @@ func TestWritableRecipePair(t *testing.T) {
 		}
 	}
 }
+
+func TestInitializeRelease_StoresTheAppliedSchemaVersion(t *testing.T) {
+	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 6}}}
+	for _, version := range []int{1, 2} {
+		db := &releaseRecorder{}
+		require.NoError(t, initializeRelease(context.Background(), db, "20990101", version, steps))
+		require.Contains(t, db.sql, "VALUES(true,'frameworks',$1,$2,")
+		require.Equal(t, []any{"20990101", version}, db.args[:2])
+	}
+}

@@ -85,7 +85,8 @@ the release.
 
 The uploader takes `FRAMEWORKS_WORK_DIR/<rel>/` and needs the AWS CLI profile,
 `OCI_S3_ENDPOINT`, `flock`, `oras`, signed-in `gh` and cosign v3.1.4, as for law
-([release a corpus](release-restore.md#release-a-corpus)). It shares the law
+([release a corpus](release-restore.md#release-a-corpus)), plus `pg_restore` 18
+(`CORPUS_PG_RESTORE`, set above) to check the dump's schema. It shares the law
 uploader's lock and never overwrites a prefix.
 
 ```sh
