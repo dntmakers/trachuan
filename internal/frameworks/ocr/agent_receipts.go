@@ -21,32 +21,45 @@ func validateAgentReceipts(raw []byte, replies [][]byte, start, end time.Time) (
 		return invalid()
 	}
 	lines := bytes.Split(raw[:len(raw)-1], []byte{'\n'})
-	if len(lines) != len(replies) {
-		return invalid()
-	}
 	result := make([]agentReceipt, len(replies))
 	seen := make([]bool, len(replies))
 	model := ""
+	failed := make([]bool, len(replies))
 	for _, line := range lines {
 		var receipt agentReceipt
 		if !validBundleJSON(line) || json.Unmarshal(line, &receipt) != nil {
 			return invalid()
 		}
 		canonical, err := json.Marshal(receipt)
-		if err != nil || !bytes.Equal(canonical, line) || receipt.Batch < 1 || receipt.Batch > len(replies) || seen[receipt.Batch-1] || receipt.ModelID == "" || len(receipt.ModelID) > 256 || !validCheckString(receipt.ModelID) {
+		if err != nil || !bytes.Equal(canonical, line) || receipt.Batch < 1 || receipt.Batch > len(replies) {
 			return invalid()
+		}
+		if seen[receipt.Batch-1] {
+			failed[receipt.Batch-1] = true
 		}
 		reply := replies[receipt.Batch-1]
 		dispatched, err := utcTime(receipt.DispatchedAt)
 		if err != nil || dispatched.Before(start) || !dispatched.Before(end) || len(reply) == 0 || len(reply) > 262144 || receipt.Size != int64(len(reply)) || receipt.SHA256 != hashLine(reply) {
-			return invalid()
+			failed[receipt.Batch-1] = true
 		}
-		if model != "" && model != receipt.ModelID {
+		if receipt.ModelID == "" || len(receipt.ModelID) > 256 || !validCheckString(receipt.ModelID) {
+			failed[receipt.Batch-1] = true
+		} else if model != "" && model != receipt.ModelID {
 			return invalid()
+		} else {
+			model = receipt.ModelID
 		}
-		model = receipt.ModelID
 		seen[receipt.Batch-1] = true
 		result[receipt.Batch-1] = receipt
+	}
+	var failures []error
+	for i, present := range seen {
+		if !present || failed[i] {
+			failures = append(failures, &AgentBatchError{Batch: i + 1, Err: errors.New("invalid agent receipts")})
+		}
+	}
+	if len(failures) != 0 {
+		return nil, "", errors.Join(failures...)
 	}
 	return result, model, nil
 }

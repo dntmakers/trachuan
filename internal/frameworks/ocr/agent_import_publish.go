@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -21,7 +22,7 @@ type AgentImportResult struct {
 	DroppedEqual int
 }
 
-func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time) (AgentImportResult, error) {
+func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, verified ...func()) (AgentImportResult, error) {
 	var output AgentImportResult
 	if !validHex(run, 32) {
 		return output, errors.New("invalid agent run")
@@ -38,13 +39,28 @@ func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents
 		return output, err
 	}
 	root := filepath.Join(l.work, "ocr", "agent", run)
-	replies, receiptsRaw, err := readAgentExport(root, batchesBytes, vision)
-	if err != nil {
+	replies, receiptsRaw, readErr := readAgentExport(root, batchesBytes, vision)
+	if readErr != nil && agentFailedBatches(readErr) == nil {
+		return output, readErr
+	}
+	receipts, model, receiptErr := validateAgentReceipts(receiptsRaw, replies, start, end)
+	var parsed agentBatches
+	if json.Unmarshal(batchesBytes, &parsed) != nil {
+		return output, errors.New("invalid agent batches")
+	}
+	pages := make([]Page, len(vision.Pages))
+	for i, page := range vision.Pages {
+		pages[i] = Page{Text: page.Text}
+	}
+	_, replyErr := mergeAgentReplies(parsed.Batches, replies, pages)
+	if err = errors.Join(readErr, receiptErr, replyErr); err != nil {
 		return output, err
 	}
-	receipts, model, err := validateAgentReceipts(receiptsRaw, replies, start, end)
-	if err != nil {
-		return output, err
+	if len(verified) > 1 {
+		return output, errors.New("invalid batch verification callback")
+	}
+	if len(verified) == 1 && verified[0] != nil {
+		verified[0]()
 	}
 	key, err := (agentCheckerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipe, Terms: terms, ModelID: model}).digest()
 	if err != nil {

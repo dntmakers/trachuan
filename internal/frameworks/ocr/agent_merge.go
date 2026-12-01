@@ -24,6 +24,7 @@ func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (va
 		Findings      []checkFinding  `json:"findings"`
 	}{Coverage: make([]checkCoverage, len(pages)), Findings: []checkFinding{}}
 	seen := make([]bool, len(pages))
+	var failures []error
 	for i, batch := range batches {
 		local := make([]Page, len(batch.Pages))
 		for j, ref := range batch.Pages {
@@ -35,7 +36,8 @@ func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (va
 		}
 		valid, err := validateCheckPayload(replies[i], local)
 		if err != nil {
-			return validatedCheck{}, &AgentBatchError{Batch: batch.Batch, Err: err}
+			failures = append(failures, &AgentBatchError{Batch: batch.Batch, Err: err})
+			continue
 		}
 		merged.WrongDocument = merged.WrongDocument || valid.WrongDocument
 		for _, coverage := range valid.Coverage {
@@ -46,12 +48,16 @@ func mergeAgentReplies(batches []agentBatch, replies [][]byte, pages []Page) (va
 			Findings []checkFinding `json:"findings"`
 		}
 		if err := json.Unmarshal(replies[i], &original); err != nil {
-			return validatedCheck{}, &AgentBatchError{Batch: batch.Batch, Err: err}
+			failures = append(failures, &AgentBatchError{Batch: batch.Batch, Err: err})
+			continue
 		}
 		for _, finding := range original.Findings {
 			finding.Page = batch.Pages[finding.Page-1].PhysicalPage
 			merged.Findings = append(merged.Findings, finding)
 		}
+	}
+	if len(failures) != 0 {
+		return validatedCheck{}, errors.Join(failures...)
 	}
 	for _, covered := range seen {
 		if !covered {

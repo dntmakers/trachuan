@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -19,7 +20,13 @@ import (
 
 func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
 	unix.Umask(0077)
-	gate := output.New(out, errout, len(args) > 0 && args[0] == "build")
+	var exportOutput bytes.Buffer
+	isExport := len(args) > 1 && args[0] == "ocr" && args[1] == "agent-export"
+	gateOut, gateErr := out, errout
+	if isExport {
+		gateOut, gateErr = &exportOutput, io.Discard
+	}
+	gate := output.New(gateOut, gateErr, len(args) > 0 && args[0] == "build")
 	defer func() {
 		gate.Close()
 		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
@@ -51,7 +58,23 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		}
 	}
 	cmd.Env = append(cmd.Env, output.ChildEnvName()+"="+hex.EncodeToString(token))
-	return runFrameworkProcess(ctx, cmd, gate, token)
+	status := runFrameworkProcess(ctx, cmd, gate, token)
+	if !isExport || status != 0 {
+		return status
+	}
+	data := exportOutput.Bytes()
+	if len(data) != 33 || data[32] != '\n' {
+		return 1
+	}
+	for _, c := range data[:32] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return 1
+		}
+	}
+	if _, err = out.Write(data); err != nil {
+		return 1
+	}
+	return 0
 }
 
 func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, token []byte) int {

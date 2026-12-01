@@ -61,11 +61,11 @@ func agentOptions(source string) ocr.AgentExportOptions {
 }
 
 func executeAgentExport(ctx context.Context, work string, reg *registry.Registry, code, version string, options ocr.AgentExportOptions, out, errout io.Writer, export func(context.Context, string, *registry.Registry, string, string, ocr.AgentExportOptions) (string, int, error)) int {
-	run, count, err := export(ctx, work, reg, code, version, options)
+	run, _, err := export(ctx, work, reg, code, version, options)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
-	_, _ = fmt.Fprintf(out, "%s %d\n", run, count)
+	_, _ = fmt.Fprintf(out, "%s\n", run)
 	return 0
 }

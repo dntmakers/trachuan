@@ -37,7 +37,11 @@ func (s *ledgerSequence) publishAgent(run, visionKey string, bundle bundleConten
 	if err != nil {
 		return err
 	}
-	files := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": batches}
+	handoff, err := encodeAgentHandoff(parsed)
+	if err != nil {
+		return err
+	}
+	files := map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": edition, "batches.json": batches, "handoff.json": handoff}
 	dir, err := releaseverify.OpenPrivateDirectory(filepath.Join(s.ledger.work, "ocr", "vision", visionKey, "images"))
 	if err != nil {
 		return err

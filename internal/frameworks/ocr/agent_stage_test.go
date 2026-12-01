@@ -175,7 +175,7 @@ func TestAgentStage_RejectsIncompleteExport(t *testing.T) {
 }
 
 func testAgentStageFiles(run string) map[string][]byte {
-	return map[string][]byte{"instruction.txt": []byte("original"), "schema.json": {}, "edition.json": {}, "batches.json": []byte(`{"run_id":"` + run + `","batches":[{"batch":1,"pages":[{}]}]}`), "batches/1/1.txt": []byte("original"), "batches/1/1.jpg": {}, "batches/1/reply.json": {}}
+	return map[string][]byte{"instruction.txt": []byte("original"), "schema.json": {}, "edition.json": {}, "handoff.json": []byte("handoff"), "batches.json": []byte(`{"run_id":"` + run + `","batches":[{"batch":1,"pages":[{}]}]}`), "batches/1/1.txt": []byte("original"), "batches/1/1.jpg": {}, "batches/1/reply.json": {}}
 }
 
 func TestAgentStage_500PagesLimitedDescriptors(t *testing.T) {
@@ -193,7 +193,7 @@ func TestAgentStage_500PagesLimitedDescriptors(t *testing.T) {
 	s, _, _, _ := testBundleStore(t)
 	run := strings.Repeat("e", 32)
 	b := agentBatches{RunID: run}
-	files := map[string][]byte{"instruction.txt": {}, "schema.json": {}, "edition.json": {}}
+	files := map[string][]byte{"instruction.txt": {}, "schema.json": {}, "edition.json": {}, "handoff.json": []byte("handoff")}
 	for i := 0; i < 500; i++ {
 		if i%8 == 0 {
 			b.Batches = append(b.Batches, agentBatch{Batch: i/8 + 1})

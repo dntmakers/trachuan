@@ -37,7 +37,7 @@ func runAgentImport(ctx context.Context, args []string, out, errout io.Writer) i
 }
 
 func executeAgentImport(ctx context.Context, work string, reg *registry.Registry, code, version, run string, options ocr.AgentExportOptions, out, errout io.Writer, importer func(context.Context, string, *registry.Registry, string, string, string, ocr.AgentExportOptions) (ocr.AgentImportResult, error)) int {
-	result, err := importer(ctx, work, reg, code, version, run, options)
+	_, err := importer(ctx, work, reg, code, version, run, options)
 	if err != nil {
 		var batch *ocr.AgentBatchError
 		if errors.As(err, &batch) {
@@ -47,6 +47,5 @@ func executeAgentImport(ctx context.Context, work string, reg *registry.Registry
 		}
 		return 1
 	}
-	_, _ = fmt.Fprintf(out, "%s %s %d %d %d\n", result.Key, result.Verdict, result.Pages, result.Findings, result.DroppedEqual)
 	return 0
 }

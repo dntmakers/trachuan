@@ -14,6 +14,8 @@ type stageShape struct {
 
 func agentStageShape() stageShape {
 	shape := stageShape{dirs: map[string]bool{"batches": true}, files: map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true}, limits: map[string]int64{"instruction.txt": 1024 * 1024, "schema.json": 1024 * 1024, "edition.json": 1024 * 1024, "batches.json": 1024 * 1024}}
+	shape.files["handoff.json"] = true
+	shape.limits["handoff.json"] = 1024 * 1024
 	for batch := 1; batch <= 63; batch++ {
 		dir := "batches/" + strconv.Itoa(batch)
 		shape.dirs[dir] = true
@@ -63,7 +65,7 @@ func agentExpectedFiles(run string, files map[string][]byte) (map[string]bool, e
 	if json.Unmarshal(files["batches.json"], &batches) != nil || batches.RunID != run || len(batches.Batches) < 1 || len(batches.Batches) > 63 {
 		return nil, errors.New("invalid agent batches")
 	}
-	expected := map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true}
+	expected := map[string]bool{"instruction.txt": true, "schema.json": true, "edition.json": true, "batches.json": true, "handoff.json": true}
 	pages := 0
 	for i, batch := range batches.Batches {
 		if batch.Batch != i+1 || len(batch.Pages) < 1 || len(batch.Pages) > 8 || (i < len(batches.Batches)-1 && len(batch.Pages) != 8) {
