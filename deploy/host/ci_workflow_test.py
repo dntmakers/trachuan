@@ -80,10 +80,12 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
         self.assertIn('test "$AGENTEVAL" = success', aggregate)
         self.assertIn('test "$AGENTEVAL" = skipped', aggregate)
 
-    def test_required_static_job_runs_all_deploy_checks(self):
+    def test_required_deploy_job_runs_all_deploy_checks(self):
         workflow = WORKFLOW.read_text()
-        static = workflow.split('\n  static:\n', 1)[1].split('\n  integration:\n', 1)[0]
-        commands = re.findall(r'      - run: (.+)', static)
+        static = workflow.split('\n  static:\n', 1)[1].split('\n  deploy:\n', 1)[0]
+        deploy = workflow.split('\n  deploy:\n', 1)[1].split('\n  integration:\n', 1)[0]
+        self.assertNotIn('python3 -m unittest', static)
+        commands = re.findall(r'      - run: (.+)', deploy)
         for command in ["PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'",
@@ -91,8 +93,11 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
                         'bash deploy/host/render-units-test.sh',
                         'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json']:
             self.assertIn(command, commands)
-        self.assertIn("if: needs.preflight.outputs.go == 'true'", static)
-        self.assertIn('test "$STATIC" = success', workflow.split('\n  ci:\n', 1)[1])
+        self.assertIn("if: needs.preflight.outputs.go == 'true'", deploy)
+        aggregate = workflow.split('\n  ci:\n', 1)[1]
+        self.assertIn('DEPLOY: ${{ needs.deploy.result }}', aggregate)
+        self.assertIn('test "$STATIC" = success && test "$DEPLOY" = success', aggregate)
+        self.assertIn('test "$STATIC" = skipped && test "$DEPLOY" = skipped', aggregate)
 
 
 if __name__ == '__main__':

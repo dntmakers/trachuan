@@ -33,12 +33,16 @@ type correctionOutput struct {
 }
 
 func correctionReceiptWindow(in correctionInput, at time.Time) (time.Time, time.Time) {
-	start, end := in.termsStart, at.Add(time.Nanosecond)
-	if in.inputAt.After(start) {
-		start = in.inputAt
+	return boundReceiptWindow(in.termsStart, in.termsEnd, in.inputAt, at)
+}
+
+func boundReceiptWindow(termsStart, termsEnd, inputAt, at time.Time) (time.Time, time.Time) {
+	start, end := termsStart, at.Add(time.Nanosecond)
+	if inputAt.After(start) {
+		start = inputAt
 	}
-	if in.termsEnd.Before(end) {
-		end = in.termsEnd
+	if termsEnd.Before(end) {
+		end = termsEnd
 	}
 	return start, end
 }

@@ -31,12 +31,26 @@ func importAgentForHome(ctx context.Context, home, work string, reg *registry.Re
 		return output, err
 	}
 	defer func() { result = errors.Join(result, l.Close()) }()
-	for _, record := range l.records {
-		if record.Kind == "agent_check" && record.AgentRunID == run {
-			return output, errors.New("agent run already completed")
-		}
+	return importAgentWithLedger(ctx, l, reg, code, version, run, options, time.Now)
+}
+
+func importAgentWithLedger(ctx context.Context, l *ledger, reg *registry.Registry, code, version, run string, options AgentExportOptions, now func() time.Time) (AgentImportResult, error) {
+	var output AgentImportResult
+	completed, err := completedAgentRun(l, run)
+	if err != nil {
+		return output, err
 	}
-	handoff, err := readAgentHandoff(work, run, code, version)
+	if completed != nil {
+		if completed.Kind != "agent_check" {
+			return output, errors.New("agent run belongs to another operation")
+		}
+		recovered, e := recoverAgentOutcome(l, reg, code, version, *completed)
+		if e != nil {
+			return output, e
+		}
+		return AgentImportResult{Key: recovered.key, Verdict: recovered.verdict, Pages: recovered.pages, Findings: recovered.findings, DroppedEqual: recovered.dropped}, nil
+	}
+	handoff, err := readAgentHandoff(l.work, run, code, version)
 	if err != nil {
 		return output, err
 	}
@@ -44,9 +58,14 @@ func importAgentForHome(ctx context.Context, home, work string, reg *registry.Re
 		return output, err
 	}
 	verified := &verifiedAgentState{}
-	options.handoffCandidate = &handoff
-	options.handoffState = verified
-	output, result = importAgentLocked(ctx, l, reg, code, version, run, options)
+	var result error
+	if handoff.Operation == "corrected_check" {
+		output, result = importCorrectedCheckLocked(ctx, l, reg, code, version, run, options, handoff, verified, now)
+	} else {
+		options.handoffCandidate = &handoff
+		options.handoffState = verified
+		output, result = importAgentLocked(ctx, l, reg, code, version, run, options, now)
+	}
 	if verified.committed {
 		return output, result
 	}
@@ -54,45 +73,20 @@ func importAgentForHome(ctx context.Context, home, work string, reg *registry.Re
 }
 
 func finishAgentImport(l *ledger, verified *verifiedAgentState, output AgentImportResult, result error) (AgentImportResult, error) {
-	if !verified.identityVerified {
+	if result == nil || verified.committed || !verified.identityVerified {
 		return output, result
 	}
 	handoff := verified.handoff
-	if result == nil {
-		var bundle bundleContents
-		var e error
-		if record := agentCompletion(l, output.Key); record != nil {
-			var path string
-			path, e = agentBundlePath(l, *record)
-			if e == nil {
-				bundle, e = readBundleDirectory(path, "check")
-			}
-		} else {
-			e = errors.New("missing agent completion")
-		}
-		if e != nil {
-			result = e
-			if verified.batchesVerified {
-				handoff.FailedBatches = []int{}
-			} else {
-				handoff.FailedBatches = nil
-			}
-		} else {
-			digest := hashLine(bundle.Manifest)
-			handoff.OutputKey, handoff.OutputManifestSHA256 = &output.Key, &digest
-			handoff.Verdict, handoff.FindingCount, handoff.DroppedEqual = &output.Verdict, &output.Findings, &output.DroppedEqual
-		}
-	} else if verified.batchesVerified {
+	if verified.batchesVerified {
 		handoff.FailedBatches = []int{}
 	} else {
 		handoff.FailedBatches = agentFailedBatches(result)
 	}
 	verified.handoff = handoff
-	result = errors.Join(result, writeAgentHandoff(l, verified))
-	return output, result
+	return output, errors.Join(result, writeAgentHandoff(l, verified))
 }
 
-func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, code, version, run string, options AgentExportOptions) (AgentImportResult, error) {
+func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, code, version, run string, options AgentExportOptions, now func() time.Time) (AgentImportResult, error) {
 	var output AgentImportResult
 	if reg == nil || l == nil || !validHex(run, 32) {
 		return output, errors.New("invalid agent import")
@@ -195,7 +189,7 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 		}
 		*options.handoffState = verifiedAgentState{handoff: expected, identityVerified: true}
 	}
-	return importAgentVerifiedWithState(l, run, row.visionKey, vision, terms, start, end, time.Now, options.handoffState, func() {
+	return importAgentVerifiedWithState(l, run, row.visionKey, vision, terms, start, end, now, options.handoffState, func() {
 		if options.handoffState != nil && options.handoffState.identityVerified {
 			options.handoffState.batchesVerified = true
 		}

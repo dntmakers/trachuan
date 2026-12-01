@@ -105,12 +105,13 @@ objects), `replies` (ordered file references) and `result`). The canonical
 `check.json` must fit the existing 16 MiB evidence bound, checked on the final
 bytes before publication and again by the proof. The publisher appends one
 `agent_check` with common chain fields, `agent_run_id`, `check_key`, `model_id`,
-`terms_id`, `terms_digest`, `evidence_sha256` (the `check.json` digest) and UTC
-`at`. The Vision check manifest uses the existing ordered check manifest keys,
-then `batches` and `replies` (file references). Recipe 1 uses manifest version
-`2`. Include the [review queue](frameworks-ocr-waivers.md) for the check
-manifest. Capture seals `batches.json`, the raw selected replies and their
-receipts with the bundle.
+for a corrected re-check `corrected_manifest_sha256`, then `terms_id`,
+`terms_digest`, `evidence_sha256` (the `check.json` digest) and UTC `at`. The
+Vision check manifest uses the existing ordered check manifest keys, then
+`batches` and `replies` (file references). Recipe 1 uses manifest version `2`.
+Include the [review queue](frameworks-ocr-waivers.md) for the check manifest.
+Capture seals `batches.json`, the raw selected replies and their receipts with
+the bundle.
 
 The proof checks the recipe and terms from the registry, the `agent_check`
 record and its chain position, receipts under their recipe's rules, and every

@@ -2,7 +2,7 @@ package ocr
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,11 +22,27 @@ type AgentImportResult struct {
 	DroppedEqual int
 }
 
+type agentImportPlan struct {
+	check        readingCheck
+	vision       bundleContents
+	window       func(time.Time) (time.Time, time.Time)
+	dependencies func() error
+}
+
 func importAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, verified ...func()) (AgentImportResult, error) {
 	return importAgentVerifiedWithState(l, run, visionKey, vision, terms, start, end, now, nil, verified...)
 }
 
 func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, state *verifiedAgentState, verified ...func()) (AgentImportResult, error) {
+	check, err := visionReadingCheck(visionKey, vision, terms)
+	if err != nil {
+		return AgentImportResult{}, err
+	}
+	plan := agentImportPlan{check: check, vision: vision, window: func(time.Time) (time.Time, time.Time) { return start, end }}
+	return importPlanVerified(l, run, plan, now, state, verified...)
+}
+
+func importPlanVerified(l *ledger, run string, plan agentImportPlan, now func() time.Time, state *verifiedAgentState, verified ...func()) (AgentImportResult, error) {
 	var output AgentImportResult
 	if !validHex(run, 32) {
 		return output, errors.New("invalid agent run")
@@ -34,58 +50,42 @@ func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundl
 	if err := rejectUsedAgentRun(l, run); err != nil {
 		return output, err
 	}
-	_, recipe, err := encodeAgentCheckerRecipe()
-	if err != nil {
-		return output, err
-	}
-	batchesBytes, _, err := encodeAgentBatches(run, vision, recipe, agentTermsID, terms)
-	if err != nil {
-		return output, err
-	}
-	root := filepath.Join(l.work, "ocr", "agent", run)
-	replies, receiptsRaw, readErr := readAgentExport(root, batchesBytes, vision)
-	if readErr != nil && agentFailedBatches(readErr) == nil {
-		return output, readErr
-	}
-	receipts, model, receiptErr := validateAgentReceipts(receiptsRaw, replies, start, end)
-	var parsed agentBatches
-	if json.Unmarshal(batchesBytes, &parsed) != nil {
-		return output, errors.New("invalid agent batches")
-	}
-	pages := make([]Page, len(vision.Pages))
-	for i, page := range vision.Pages {
-		pages[i] = Page{Text: page.Text}
-	}
-	_, replyErr := mergeAgentReplies(parsed.Batches, replies, pages)
-	if err = errors.Join(readErr, receiptErr, replyErr); err != nil {
-		return output, err
-	}
 	if len(verified) > 1 {
 		return output, errors.New("invalid batch verification callback")
 	}
-	if len(verified) == 1 && verified[0] != nil {
-		verified[0]()
+	check, reading := plan.check, plan.check.reading
+	batchesBytes, _, err := encodeReadingBatches(run, reading, check.recipeDigest, check.termsID, check.terms)
+	if err != nil {
+		return output, err
 	}
-	key, err := (agentCheckerKey{VisionManifest: hashLine(vision.Manifest), Recipe: recipe, Terms: terms, ModelID: model}).digest()
+	replies, receiptsRaw, readErr := readAgentExport(filepath.Join(l.work, "ocr", "agent", run), batchesBytes)
+	if readErr != nil && agentFailedBatches(readErr) == nil {
+		return output, readErr
+	}
+	at := now().UTC()
+	start, end := plan.window(at)
+	var callback func()
+	if len(verified) == 1 {
+		callback = verified[0]
+	}
+	evidence, evidenceBytes, err := computeReadingEvidence(run, check, batchesBytes, replies, receiptsRaw, start, end, readErr, callback)
 	if err != nil {
 		return output, err
 	}
 	for _, r := range l.records {
-		if r.Kind == "agent_check" && r.CheckKey == key {
+		if r.Kind == "agent_check" && r.CheckKey == evidence.CheckKey {
 			return output, errors.New("agent check already completed")
 		}
 	}
-	evidence, evidenceBytes, err := recomputeAgentEvidence(run, vision, terms, batchesBytes, replies, receipts, start, end)
-	if err != nil {
-		return output, err
+	record := ledgerRecord{Kind: "agent_check", AgentRunID: run, CheckKey: evidence.CheckKey, ModelID: evidence.ModelID, TermsID: check.termsID, TermsDigest: check.terms, Evidence: hashLine(evidenceBytes), At: at.Format(time.RFC3339Nano)}
+	if reading.operation == "corrected_check" {
+		record.CorrectedManifestSHA256 = reading.manifest
 	}
-	result := evidence.Result
-	record := ledgerRecord{Kind: "agent_check", AgentRunID: run, CheckKey: key, ModelID: model, TermsID: agentTermsID, TermsDigest: terms, Evidence: hashLine(evidenceBytes), At: now().UTC().Format(time.RFC3339Nano)}
 	if err = l.checkAppendBatch([]ledgerRecord{record}); err != nil {
 		return output, err
 	}
 	record.RunID, record.Previous, record.Sequence = l.runID, l.head, uint64(len(l.records))
-	bundleFiles, bound, err := prepareAgentBundle(l, vision, evidence, evidenceBytes, batchesBytes, replies, record)
+	bundleFiles, bound, err := prepareAgentBundle(l, check, evidence, evidenceBytes, batchesBytes, replies, record)
 	if err != nil {
 		return output, err
 	}
@@ -97,24 +97,20 @@ func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundl
 	for i, reply := range replies {
 		members["replies/"+strconv.Itoa(i+1)+".json"] = reply
 	}
-	currentVision, err := readBundle(l.work, "vision", visionKey)
-	if err != nil || !bytes.Equal(currentVision.Manifest, vision.Manifest) || currentVision.InputSHA256 != vision.InputSHA256 {
+	currentVision, err := readBundle(l.work, "vision", reading.visionKey)
+	if err != nil || !bytes.Equal(currentVision.Manifest, plan.vision.Manifest) || currentVision.InputSHA256 != plan.vision.InputSHA256 {
 		return output, errors.New("vision bundle changed")
 	}
-	if err = seq.publishAgentResult("vision_check", run, key, members, bundleFiles, record, nil); err != nil {
+	if state == nil {
+		state = &verifiedAgentState{}
+	}
+	commit := agentCommit{operation: reading.operation, run: run, key: evidence.CheckKey, evidence: members, bundle: bundleFiles, record: record, dependencies: plan.dependencies, review: bound}
+	if err = seq.commitAgentRun(commit, state); err != nil {
 		return output, err
 	}
-	output = AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}
-	if state != nil && state.identityVerified {
-		state.committed = true
-		if _, err = finishAgentImport(l, state, output, nil); err != nil {
-			return output, err
-		}
-	}
-	if err = publishReviewQueue(l, bound); err != nil {
-		return output, err
-	}
-	if err = removeAgentExport(seq, run, batchesBytes, vision, replies, receiptsRaw); err != nil {
+	result := evidence.Result
+	output = AgentImportResult{Key: evidence.CheckKey, Verdict: result.Verdict, Pages: len(reading.pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}
+	if err = removeAgentExport(seq, run, batchesBytes, replies, receiptsRaw); err != nil {
 		return output, err
 	}
 	return output, nil
@@ -136,7 +132,7 @@ func rejectUsedAgentRun(l *ledger, run string) error {
 	return nil
 }
 
-func removeAgentExport(seq *ledgerSequence, run string, batches []byte, vision bundleContents, replies [][]byte, receipts []byte) error {
+func removeAgentExport(seq *ledgerSequence, run string, batches []byte, replies [][]byte, receipts []byte) error {
 	parentPath := filepath.Join(seq.ledger.work, "ocr", "agent")
 	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
 	if err != nil {
@@ -150,7 +146,7 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, vision b
 	if err != nil {
 		return err
 	}
-	current, currentReceipts, err := readAgentExport(filepath.Join(parentPath, run), batches, vision)
+	current, currentReceipts, err := readAgentExport(filepath.Join(parentPath, run), batches)
 	if err != nil {
 		return err
 	}
@@ -166,6 +162,9 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, vision b
 		return err
 	}
 	if err = seq.ledger.lock.verify(); err != nil {
+		return err
+	}
+	if err = bindAgentExportSnapshot(snapshot, hashLine(batches)); err != nil {
 		return err
 	}
 	if err = snapshot.verify(parent); err != nil {
@@ -185,7 +184,7 @@ func removeAgentExport(seq *ledgerSequence, run string, batches []byte, vision b
 	return syncDirectory(parent)
 }
 
-func cleanupAgentExport(l *ledger, run string) error {
+func cleanupAgentExport(l *ledger, run, batchesDigest string) error {
 	parentPath := filepath.Join(l.work, "ocr", "agent")
 	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -210,6 +209,9 @@ func cleanupAgentExport(l *ledger, run string) error {
 	if err != nil {
 		return err
 	}
+	if err = bindAgentExportSnapshot(snapshot, batchesDigest); err != nil {
+		return err
+	}
 	if err = l.lock.verify(); err != nil {
 		return err
 	}
@@ -220,4 +222,33 @@ func cleanupAgentExport(l *ledger, run string) error {
 		return err
 	}
 	return syncDirectory(parent)
+}
+
+func bindAgentExportSnapshot(snapshot *stageNode, batchesDigest string) error {
+	if snapshot == nil || !snapshot.dir || !validHex(batchesDigest, 64) {
+		return errors.New("invalid agent export snapshot")
+	}
+	for i, child := range snapshot.children {
+		if child.name != "batches.json" {
+			continue
+		}
+		if child.dir || hex.EncodeToString(child.digest[:]) != batchesDigest {
+			return errors.New("agent export belongs to another run")
+		}
+		snapshot.children = append(append(snapshot.children[:i:i], snapshot.children[i+1:]...), child)
+		return nil
+	}
+	var files func(*stageNode) bool
+	files = func(n *stageNode) bool {
+		for _, child := range n.children {
+			if !child.dir || files(child) {
+				return true
+			}
+		}
+		return false
+	}
+	if files(snapshot) {
+		return errors.New("agent export lost its descriptor")
+	}
+	return nil
 }

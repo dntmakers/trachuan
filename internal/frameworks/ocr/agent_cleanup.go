@@ -29,7 +29,11 @@ func cleanupCompletedAgentExports(l *ledger) error {
 			return err
 		}
 		m := check.Check
-		if m.SchemaVersion != 2 || m.Ledger.LedgerID != l.id || m.Ledger.Sequence != int64(record.Sequence) || m.Evidence.SHA256 != record.Evidence || m.TermsID != record.TermsID || m.TermsSHA256 != record.TermsDigest {
+		version := 2
+		if record.CorrectedManifestSHA256 != "" {
+			version = 3
+		}
+		if m.SchemaVersion != version || m.CorrectedManifestSHA256 != record.CorrectedManifestSHA256 || m.Ledger.LedgerID != l.id || m.Ledger.Sequence != int64(record.Sequence) || m.Evidence.SHA256 != record.Evidence || m.TermsID != record.TermsID || m.TermsSHA256 != record.TermsDigest {
 			return errors.New("cleanup agent record mismatch")
 		}
 		evidence, err := readAgentEvidenceDirectory(filepath.Join(l.work, "ocr", "agent-results", record.AgentRunID), record.AgentRunID)
@@ -67,7 +71,7 @@ func cleanupCompletedAgentExports(l *ledger) error {
 				return e
 			}
 		}
-		if err = cleanupAgentExport(l, record.AgentRunID); err != nil {
+		if err = cleanupAgentExport(l, record.AgentRunID, evidence.BatchesSHA256); err != nil {
 			return err
 		}
 	}

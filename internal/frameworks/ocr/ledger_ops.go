@@ -16,6 +16,11 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+type ledgerAppendUncertainError struct{ err error }
+
+func (e *ledgerAppendUncertainError) Error() string { return e.err.Error() }
+func (e *ledgerAppendUncertainError) Unwrap() error { return e.err }
+
 func (sequence *ledgerSequence) append(record ledgerRecord) error {
 	l := sequence.ledger
 	if l.failed {
@@ -46,24 +51,24 @@ func (sequence *ledgerSequence) append(record ledgerRecord) error {
 	n, err := l.file.Write(line)
 	if err != nil || n != len(line) {
 		l.failed = true
-		return errors.New("cannot write OCR ledger")
+		return &ledgerAppendUncertainError{errors.New("cannot write OCR ledger")}
 	}
 	if err = syncFile(l.file); err != nil {
 		l.failed = true
-		return errors.New("cannot sync OCR ledger")
+		return &ledgerAppendUncertainError{errors.New("cannot sync OCR ledger")}
 	}
 	newHead := hashLine(data)
 	if verifyErr := l.verifyState(newHead, len(records), l.head, uint64(len(l.records)-1)); verifyErr != nil {
 		l.failed = true
-		return verifyErr
+		return &ledgerAppendUncertainError{verifyErr}
 	}
 	if err = sequence.writeCheckpointAt(l.lock.dir, l.id, record.Sequence, newHead); err != nil {
 		l.failed = true
-		return err
+		return &ledgerAppendUncertainError{err}
 	}
 	if verifyErr := l.verifyState(newHead, len(records), newHead, record.Sequence); verifyErr != nil {
 		l.failed = true
-		return verifyErr
+		return &ledgerAppendUncertainError{verifyErr}
 	}
 	l.head = newHead
 	l.records = records

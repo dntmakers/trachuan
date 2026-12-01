@@ -15,8 +15,8 @@ import (
 )
 
 func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) int {
-	if len(args) != 2 {
-		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-export <code> <version>")
+	if len(args) != 2 && (len(args) != 4 || args[2] != "--handoff") {
+		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-export <code> <version> [--handoff <id>]")
 		return 2
 	}
 	source, work, err := build.PrepareSafety()
@@ -34,7 +34,14 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) i
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
-	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source), out, errout, ocr.ExportAgentBatches)
+	export := ocr.ExportAgentBatches
+	if len(args) == 4 {
+		handoff := args[3]
+		export = func(ctx context.Context, work string, reg *registry.Registry, code, version string, options ocr.AgentExportOptions) (string, int, error) {
+			return ocr.ExportCorrectedCheckBatches(ctx, work, reg, code, version, handoff, options)
+		}
+	}
+	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source), out, errout, export)
 }
 
 func agentOptions(source string) ocr.AgentExportOptions {

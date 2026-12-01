@@ -8,13 +8,17 @@ import (
 	"strconv"
 )
 
-type correctionBinding struct {
+type replyBinding struct {
 	RunID            string `json:"run_id"`
 	Operation        string `json:"operation"`
 	BatchInputSHA256 string `json:"batch_input_sha256"`
 }
 
 func encodeCorrectionBinding(run string, batches []byte, batch int) ([]byte, error) {
+	return encodeReplyBinding(run, "correction", batches, batch)
+}
+
+func encodeReplyBinding(run, operation string, batches []byte, batch int) ([]byte, error) {
 	input, err := json.Marshal(struct {
 		BatchesSHA256 string `json:"batches_sha256"`
 		Batch         int    `json:"batch"`
@@ -22,7 +26,7 @@ func encodeCorrectionBinding(run string, batches []byte, batch int) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(correctionBinding{run, "correction", hashLine(input)})
+	return json.Marshal(replyBinding{run, operation, hashLine(input)})
 }
 func correctionExpectedFiles(run string, files map[string][]byte) (map[string]bool, error) {
 	var batches correctionBatches
