@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,28 @@ func TestAgentReceipts_RequireEveryBatchAndOneModel(t *testing.T) {
 	one, two := makeLine(1, "model"), makeLine(2, "model")
 	if _, _, err := validateAgentReceipts(append(append([]byte{}, two...), one...), replies, start, start.AddDate(0, 0, 1)); err != nil {
 		t.Fatal(err)
+	}
+	badOne := []byte(strings.Replace(string(one), hashLine(replies[0]), strings.Repeat("a", 64), 1))
+	badTwo := []byte(strings.Replace(string(two), hashLine(replies[1]), strings.Repeat("b", 64), 1))
+	_, _, bothErr := validateAgentReceipts(append(badOne, badTwo...), replies, start, start.AddDate(0, 0, 1))
+	joined, ok := bothErr.(interface{ Unwrap() []error })
+	if !ok || len(joined.Unwrap()) != 2 {
+		t.Fatalf("failed batches: %v", bothErr)
+	}
+	_, _, missingErr := validateAgentReceipts(one, replies, start, start.AddDate(0, 0, 1))
+	var missingBatch *AgentBatchError
+	if !errors.As(missingErr, &missingBatch) || missingBatch.Batch != 2 {
+		t.Fatalf("missing receipt error: %v", missingErr)
+	}
+	_, _, emptyModelErr := validateAgentReceipts(append(append([]byte{}, one...), makeLine(2, "")...), replies, start, start.AddDate(0, 0, 1))
+	var emptyModelBatch *AgentBatchError
+	if !errors.As(emptyModelErr, &emptyModelBatch) || emptyModelBatch.Batch != 2 {
+		t.Fatalf("empty model error: %v", emptyModelErr)
+	}
+	_, _, mixedErr := validateAgentReceipts(append(append([]byte{}, one...), makeLine(2, "other")...), replies, start, start.AddDate(0, 0, 1))
+	var mixedBatch *AgentBatchError
+	if mixedErr == nil || errors.As(mixedErr, &mixedBatch) {
+		t.Fatalf("mixed model error: %v", mixedErr)
 	}
 	for _, bad := range [][]byte{one, append(append([]byte{}, one...), one...), append(append([]byte{}, one...), makeLine(2, "other")...)} {
 		if _, _, err := validateAgentReceipts(bad, replies, start, start.AddDate(0, 0, 1)); err == nil {

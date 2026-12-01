@@ -111,7 +111,11 @@ func TestAgentPublish_Layout(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(work, "ocr", "agent", run)
-	for name, want := range map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": []byte(`{"code":"example","version":"1"}`), "batches.json": manifest, "batches/1/1.jpg": files["images/1.jpg"], "batches/1/1.txt": []byte("synthetic"), "batches/1/reply.json": {}} {
+	handoff, readErr := os.ReadFile(filepath.Join(dir, "handoff.json"))
+	if readErr != nil || !strings.Contains(string(handoff), `"operation":"vision_check"`) || !strings.Contains(string(handoff), `"batch_page_counts":[1]`) {
+		t.Fatalf("invalid handoff: %s %v", handoff, readErr)
+	}
+	for name, want := range map[string][]byte{"instruction.txt": []byte(Instruction), "schema.json": []byte(Schema), "edition.json": []byte(`{"code":"example","version":"1"}`), "batches.json": manifest, "handoff.json": handoff, "batches/1/1.jpg": files["images/1.jpg"], "batches/1/1.txt": []byte("synthetic"), "batches/1/reply.json": {}} {
 		path := filepath.Join(dir, name)
 		got, e := os.ReadFile(path)
 		if e != nil || !bytes.Equal(got, want) {

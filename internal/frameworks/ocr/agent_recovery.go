@@ -11,7 +11,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time) (AgentImportResult, error) {
+func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContents, terms string, start, end time.Time, now func() time.Time, prepare ...func([]byte) error) (AgentImportResult, error) {
 	var output AgentImportResult
 	parentPath := filepath.Join(l.work, "ocr", "agent-results")
 	parent, err := releaseverify.OpenPrivateDirectory(parentPath)
@@ -74,6 +74,18 @@ func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContent
 	if err = snapshot.verify(parent); err != nil {
 		return output, err
 	}
+	current, err := readBundle(l.work, "vision", visionKey)
+	if err != nil || !bytes.Equal(current.Manifest, vision.Manifest) || current.InputSHA256 != vision.InputSHA256 {
+		return output, errors.New("vision bundle changed")
+	}
+	if len(prepare) > 1 {
+		return output, errors.New("invalid handoff preparation")
+	}
+	if len(prepare) == 1 && prepare[0] != nil {
+		if err = prepare[0](batches); err != nil {
+			return output, err
+		}
+	}
 	var record *ledgerRecord
 	for i := range l.records {
 		r := &l.records[i]
@@ -89,10 +101,6 @@ func recoverAgentVerified(l *ledger, run, visionKey string, vision bundleContent
 			}
 			record = r
 		}
-	}
-	current, err := readBundle(l.work, "vision", visionKey)
-	if err != nil || !bytes.Equal(current.Manifest, vision.Manifest) || current.InputSHA256 != vision.InputSHA256 {
-		return output, errors.New("vision bundle changed")
 	}
 	seq, err := l.beginWriteSequence()
 	if err != nil {

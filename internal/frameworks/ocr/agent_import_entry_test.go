@@ -29,7 +29,7 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	}
 	files["pages.jsonl"] = pageData
 	v.Pages = fileReference{SHA256: hashLine(pageData), Size: int64(len(pageData))}
-	pdf := []byte("synthetic PDF")
+	pdf := agentSyntheticPDF()
 	v.PDFSHA256 = hashLine(pdf)
 	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()
 	if recipeErr != nil {
@@ -110,6 +110,21 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(export, "batches", "1", "reply.json"), reply, 0600); err != nil {
 		t.Fatal(err)
 	}
+	second := strings.Repeat("b", 32)
+	secondBatches, _, err := encodeAgentBatches(second, vision, recipe, agentTermsID, hashLine(rawTerm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.publishAgent(second, visionKey, vision, secondBatches); err != nil {
+		t.Fatal(err)
+	}
+	secondExport := filepath.Join(work, "ocr", "agent", second)
+	if err = os.WriteFile(filepath.Join(secondExport, "receipts.jsonl"), append(receipt, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(secondExport, "batches", "1", "reply.json"), reply, 0600); err != nil {
+		t.Fatal(err)
+	}
 	managed := l.lock.path
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
@@ -130,8 +145,157 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, agentTermsID: term}}
 	opts := AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return pdf, nil }, Count: func(context.Context, []byte) (int, error) { return 1, nil }, Layout: func(context.Context, []byte) ([]string, error) { return []string{""}, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}}
+	process := agentImportProcess(t, home, work, reg, pdf, jpegBytes.Bytes())
+	process(v.Code, v.Version, strings.Repeat("f", 32), 1)
+	handoffPath := filepath.Join(export, "handoff.json")
+	handoffBytes, err := os.ReadFile(handoffPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(handoffPath); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	if _, err = os.Stat(filepath.Join(work, "ocr", "handoff-results", run+".json")); !os.IsNotExist(err) {
+		t.Fatalf("legacy export produced handoff: %v", err)
+	}
+	if err = os.WriteFile(handoffPath, handoffBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	resultPath := filepath.Join(work, "ocr", "handoff-results", run+".json")
+	if err = os.MkdirAll(filepath.Dir(resultPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(resultPath, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	if _, err = os.Stat(export); err != nil {
+		t.Fatalf("export removed after invalid result: %v", err)
+	}
+	if err = os.Remove(resultPath); err != nil {
+		t.Fatal(err)
+	}
+	batchPath := filepath.Join(export, "batches.json")
+	originalBatches, err := os.ReadFile(batchPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongDigest := strings.Repeat("f", 64)
+	badBatches := bytes.Replace(originalBatches, []byte(hashLine(vision.Manifest)), []byte(wrongDigest), 1)
+	badHandoff := bytes.Replace(handoffBytes, []byte(hashLine(vision.Manifest)), []byte(wrongDigest), 1)
+	if err = os.WriteFile(batchPath, badBatches, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(handoffPath, badHandoff, 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	if _, err = os.Stat(resultPath); !os.IsNotExist(err) {
+		t.Fatalf("unverified vision wrote result: %v", err)
+	}
+	if err = os.WriteFile(handoffPath, handoffBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(batchPath, originalBatches, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(batchPath, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	if err = os.WriteFile(batchPath, originalBatches, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), []byte("invalid\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	unknownBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	if err != nil || !bytes.Contains(unknownBytes, []byte(`"failed_batches":null`)) {
+		t.Fatalf("invalid file-level failure: %s %v", unknownBytes, err)
+	}
+	badReply := []byte(`{"invalid":true}`)
+	badReceipt, err := json.Marshal(agentReceipt{Batch: 1, ModelID: "model", SHA256: hashLine(badReply), Size: int64(len(badReply)), DispatchedAt: now.Format(time.RFC3339Nano)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), append(badReceipt, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(export, "batches", "1", "reply.json"), badReply, 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 1)
+	failedBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed agentHandoff
+	if err = json.Unmarshal(failedBytes, &failed); err != nil || len(failed.FailedBatches) != 1 || failed.FailedBatches[0] != 1 || failed.OutputKey != nil {
+		t.Fatalf("invalid failed handoff: %s %v", failedBytes, err)
+	}
+	if err = os.WriteFile(filepath.Join(export, "receipts.jsonl"), append(receipt, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(export, "batches", "1", "reply.json"), reply, 0600); err != nil {
+		t.Fatal(err)
+	}
+	process(v.Code, v.Version, run, 0)
+	process(v.Code, v.Version, second, 1)
+	duplicateResult, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", second+".json"))
+	if err != nil || !bytes.Contains(duplicateResult, []byte(`"failed_batches":[]`)) {
+		t.Fatalf("duplicate result: %s %v", duplicateResult, err)
+	}
+
+	evidenceBatchesPath := filepath.Join(work, "ocr", "agent-results", run, "batches.json")
+	evidenceBatches, err := os.ReadFile(evidenceBatchesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(resultPath); err != nil {
+		t.Fatal(err)
+	}
+	tampered := bytes.Clone(evidenceBatches)
+	pos := bytes.Index(tampered, []byte(`"input_sha256":"`))
+	if pos < 0 {
+		t.Fatal("missing input digest")
+	}
+	pos += len(`"input_sha256":"`)
+	if tampered[pos] == 'a' {
+		tampered[pos] = 'b'
+	} else {
+		tampered[pos] = 'a'
+	}
+	if err = os.WriteFile(evidenceBatchesPath, tampered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, run, opts); err == nil {
+		t.Fatal("accepted tampered recovery evidence")
+	}
+	if _, err = os.Stat(resultPath); !os.IsNotExist(err) {
+		t.Fatalf("unverified recovery wrote result: %v", err)
+	}
+	if err = os.WriteFile(evidenceBatchesPath, evidenceBatches, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = importAgentForHome(context.Background(), home, work, reg, v.Code, v.Version, run, opts); err != nil {
-		t.Fatalf("import entry point: %v", err)
+		t.Fatalf("recover import: %v", err)
+	}
+	resultBytes, err := os.ReadFile(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(work, "ocr", "handoff-results", run+".json"))
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() > 1024*1024 {
+		t.Fatalf("invalid result file: %v", err)
+	}
+	if _, err = readOCRPrivateFile(filepath.Join(work, "ocr", "handoff-results", run+".json"), 1024*1024); err != nil {
+		t.Fatalf("unsafe result file: %v", err)
+	}
+	var handoff agentHandoff
+	if err = json.Unmarshal(resultBytes, &handoff); err != nil || handoff.OutputKey == nil || handoff.OutputManifestSHA256 == nil || handoff.Verdict == nil || handoff.FindingCount == nil || handoff.DroppedEqual == nil || handoff.FailedBatches != nil {
+		t.Fatalf("invalid import handoff: %s %v", resultBytes, err)
 	}
 
 	l, err = openLedgerWithContext(context.Background(), target, work, time.Now)
