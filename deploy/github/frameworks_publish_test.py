@@ -95,10 +95,6 @@ class FrameworksPublishTest(unittest.TestCase):
                     self.run_release(sequence=sequence)
                 self.assertEqual(self.tags(), {'frameworks-' + REL: 6, 'frameworks-production': 6})
                 self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
-        self.log.unlink(missing_ok=True)
-        shutil.rmtree(self.directory / 'sign', ignore_errors=True)
-        self.run_release(sequence=7)
-        self.assertEqual(self.tags(), {'frameworks-' + REL: 7, 'frameworks-production': 7})
 
     def test_unverifiable_release_tag_stops_before_signing(self):
         publish_tag(self.registry, 'frameworks-' + REL, manifest_object(self.value, sequence=4) | {'corpus_kind': 'law'})

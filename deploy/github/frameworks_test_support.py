@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 from unittest.mock import patch
 
 REL = '20990102'
@@ -174,41 +175,31 @@ elif name == 'gh':
 '''
 
 
-PG_RESTORE = r'''#!/usr/bin/env python3
-import json
-import os
-from pathlib import Path
-import sys
-import time
-
-settings = json.loads(SETTINGS)
-args = sys.argv[1:]
-if settings['environment']:
-    with open(settings['environment'], 'a') as stream:
-        stream.write(json.dumps(dict(os.environ)) + '\n')
-if args == ['--version']:
-    print('pg_restore (PostgreSQL) ' + settings['version'])
-    sys.exit(0)
-if settings['pid']:
-    Path(settings['pid']).write_text(str(os.getpid()))
-time.sleep(settings['delay'])
-if settings['fail']:
-    sys.exit(1)
-archive = Path(args[-1]).read_bytes()
-if not archive.startswith(b'FAKE-PG-ARCHIVE\n'):
-    sys.exit(1)
-schema, _, rest = archive.removeprefix(b'FAKE-PG-ARCHIVE\n').partition(b'\n-- FAKE DATA --\n')
-sys.stdout.buffer.write(schema if '--schema-only' in args else rest.partition(b'\n-- FAKE END --\n')[0])
-sys.stdout.buffer.write(b'-' * settings['flood'])
-sys.stdout.flush()
-time.sleep(settings['delay_after'])
-'''
-
-
-def write_pg_restore(path, version='18.1 (synthetic)', fail=False, flood=0, delay=0, delay_after=0, environment='', pid=''):
-    settings = dict(version=version, fail=fail, flood=flood, delay=delay, delay_after=delay_after, environment=str(environment),
-                    pid=str(pid))
-    path.write_text(PG_RESTORE.replace('json.loads(SETTINGS)', 'json.loads(' + repr(json.dumps(settings)) + ')'))
+def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False, pid=''):
+    lines = ['#!/bin/sh',
+             'if [ "$1" = --version ]; then',
+             '  printf \'%s\\n\' ' + shlex.quote('pg_restore (PostgreSQL) ' + version),
+             '  exit 0',
+             'fi']
+    if pid:
+        lines.append('printf %s "$$" > ' + shlex.quote(str(pid)))
+    if fail:
+        lines.append('exit 1')
+    lines += ['for archive; do :; done',
+              'case " $* " in *" --schema-only "*) printing=1 ;; *) printing=0 ;; esac',
+              '{',
+              '  IFS= read -r line && [ "$line" = FAKE-PG-ARCHIVE ] || exit 1',
+              '  while IFS= read -r line; do',
+              '    case $line in',
+              '      "-- FAKE DATA --") [ $printing = 1 ] && break; printing=1; continue ;;',
+              '      "-- FAKE END --") break ;;',
+              '    esac',
+              '    [ $printing = 1 ] && printf \'%s\\n\' "$line"',
+              '  done',
+              '} < "$archive"']
+    if linger:
+        lines.append('exec sleep 60')
+    path.write_text('\n'.join(lines) + '\n')
     path.chmod(0o755)
     return path
 

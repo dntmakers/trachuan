@@ -31,16 +31,16 @@ def environment():
     return {'PATH': os.environ.get('PATH', os.defpath), 'LC_ALL': 'C', 'TZ': 'UTC'}
 
 
-def collect(process):
-    deadline = time.monotonic() + TIMEOUT
+def collect(process, clock=time.monotonic, selector=selectors.DefaultSelector):
+    deadline = clock() + TIMEOUT
     chunks, size = [], 0
-    with selectors.DefaultSelector() as selector:
-        selector.register(process.stdout, selectors.EVENT_READ)
+    with selector() as ready:
+        ready.register(process.stdout, selectors.EVENT_READ)
         while True:
-            remaining = deadline - time.monotonic()
+            remaining = deadline - clock()
             if remaining <= 0:
                 raise ValueError('pg_restore timed out reading the frameworks dump')
-            if not selector.select(remaining):
+            if not ready.select(remaining):
                 continue
             chunk = os.read(process.stdout.fileno(), 65536)
             if not chunk:
@@ -49,7 +49,7 @@ def collect(process):
             if size > LIMIT:
                 raise ValueError('frameworks dump listing exceeds size limit')
             chunks.append(chunk)
-    remaining = deadline - time.monotonic()
+    remaining = deadline - clock()
     if remaining <= 0:
         raise ValueError('pg_restore timed out reading the frameworks dump')
     try:

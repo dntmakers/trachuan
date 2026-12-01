@@ -2,9 +2,8 @@ import importlib
 import json
 import os
 from pathlib import Path
-import shutil
+import subprocess
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +11,32 @@ from frameworks_test_support import SENTINEL, fake_dump, release_sql, schema_sql
 
 
 COREFOUNDATION_CHILD_VARIABLES = {'__CF_USER_TEXT_ENCODING'}
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class FakeSelector:
+    def __init__(self, clock, ready):
+        self.clock, self.ready = clock, list(ready)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exception):
+        return False
+
+    def register(self, stream, events):
+        self.stream = stream
+
+    def select(self, timeout):
+        self.clock.now += 1 if self.ready else timeout
+        return [(self.stream, None)] if self.ready and self.ready.pop(0) else []
 
 
 class FrameworksDumpTest(unittest.TestCase):
@@ -85,32 +110,39 @@ class FrameworksDumpTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.refused(fake_dump(1, data=data), 1, 'release row differs')
 
-    def test_pg_restore_must_be_version_18_or_newer_and_succeed(self):
-        for version in ('16.4 (Ubuntu 16.4-1)', '17.2', 'unknown'):
-            with self.subTest(version=version):
-                self.fake(version=version)
-                self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
-        self.fake(version='19.0')
-        self.module.check_dump(self.dump(fake_dump(1)), 1)
+    def test_pg_restore_must_be_version_18_or_newer(self):
+        for output, accepted in (('pg_restore (PostgreSQL) 18.1 (Ubuntu 18.1-1.pgdg24.04+1)\n', True),
+                                 ('pg_restore (PostgreSQL) 19.0\n', True), ('pg_restore (PostgreSQL) 18\n', True),
+                                 ('pg_restore (PostgreSQL) 17.2\n', False), ('pg_restore (PostgreSQL) 16.4 (Ubuntu)\n', False),
+                                 ('pg_restore 18.1\n', False), ('unknown', False), ('', False)):
+            with self.subTest(output=output), patch.object(self.module, 'run', return_value=output) as run:
+                if accepted:
+                    self.assertEqual(self.module.program(), os.environ['CORPUS_PG_RESTORE'])
+                else:
+                    with self.assertRaisesRegex(ValueError, 'pg_restore 18 or newer is required'):
+                        self.module.program()
+                run.assert_called_once_with([os.environ['CORPUS_PG_RESTORE'], '--version'])
+        self.fake(version='16.4 (Ubuntu 16.4-1)')
+        self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
+
+    def test_failing_or_unreadable_archives_are_refused(self):
         self.fake(fail=True)
         self.refused(fake_dump(1), 1, 'could not read')
         self.fake()
         self.refused(b'not an archive ' + SENTINEL.encode(), 1, 'could not read')
         with self.assertRaisesRegex(ValueError, 'invalid frameworks dump'):
             self.module.check_dump(self.path / 'missing.dump', 1)
-        self.fake(flood=self.module.LIMIT)
-        self.refused(fake_dump(1), 1, 'exceeds size limit')
 
     def test_child_environment_holds_no_inherited_secrets(self):
-        captured = self.path / 'environment.jsonl'
-        self.fake(environment=captured)
+        capture = self.path / 'environment'
+        capture.write_text('#!/usr/bin/env python3\nimport json, os\nprint(json.dumps(dict(os.environ)))\n')
+        capture.chmod(0o755)
         secrets = dict(GITHUB_TOKEN='SECRET-1', ACTIONS_ID_TOKEN_REQUEST_URL='SECRET-2', ACTIONS_ID_TOKEN_REQUEST_TOKEN='SECRET-3',
                        AWS_ACCESS_KEY_ID='SECRET-4', AWS_SECRET_ACCESS_KEY='SECRET-5', FRAMEWORKS_READ_KEY_ID='SECRET-6',
                        OCI_SECRET_VALUE='SECRET-7', COSIGN_KEY='SECRET-8', FAKE_LOG='SECRET-9')
         with patch.dict(os.environ, secrets):
-            self.module.check_dump(self.dump(fake_dump(1)), 1)
-        environments = [json.loads(line) for line in captured.read_text().splitlines()]
-        self.assertEqual(len(environments), 3)
+            environments = [json.loads(self.module.run([str(capture), '--version'])),
+                            json.loads(self.module.run([str(capture), '--schema-only', '--file=-'], self.dump(fake_dump(1))))]
         for environment in environments:
             self.assertEqual(set(environment) - COREFOUNDATION_CHILD_VARIABLES, {'PATH', 'LC_ALL', 'TZ'})
             self.assertEqual((environment['LC_ALL'], environment['TZ']), ('C', 'UTC'))
@@ -118,17 +150,57 @@ class FrameworksDumpTest(unittest.TestCase):
             self.assertFalse([key for key in environment if key.startswith('AWS_') or '_KEY' in key or '_SECRET' in key])
             self.assertNotIn('SECRET-', json.dumps(environment))
 
-    def test_one_deadline_bounds_reading_and_waiting_and_reaps_the_child(self):
-        for name, settings in (('silent', dict(delay=60)), ('lingering', dict(delay_after=60))):
+    def collect(self, ready, written=b'', closed=True, code=0, wait_error=False):
+        clock, waits = FakeClock(), []
+        reader, writer = os.pipe()
+        os.write(writer, written)
+        if closed:
+            os.close(writer)
+        else:
+            self.addCleanup(os.close, writer)
+
+        class Process:
+            stdout = os.fdopen(reader, 'rb')
+
+            def wait(self, timeout):
+                waits.append(timeout)
+                if wait_error:
+                    raise subprocess.TimeoutExpired('pg_restore', timeout)
+                return code
+
+        process = Process()
+        self.addCleanup(process.stdout.close)
+        try:
+            return self.module.collect(process, clock, lambda: FakeSelector(clock, ready)), waits, clock
+        except ValueError as error:
+            return error, waits, clock
+
+    def test_one_deadline_bounds_reading_and_waiting(self):
+        timeout = self.module.TIMEOUT
+        result, waits, clock = self.collect(ready=[True, True], written=b'listing')
+        self.assertEqual(result, (0, b'listing'))
+        self.assertEqual(waits, [timeout - 2])
+        for name, settings in (('silent child', dict(ready=[], closed=False)),
+                               ('lingering child', dict(ready=[True], written=b'partial', closed=False)),
+                               ('slow exit', dict(ready=[True, True], written=b'listing', wait_error=True))):
             with self.subTest(name=name):
-                pid = self.path / (name + '.pid')
-                self.fake(pid=pid, **settings)
-                started = time.monotonic()
-                with patch.object(self.module, 'TIMEOUT', 0.5):
-                    self.refused(fake_dump(1), 1, 'timed out')
-                self.assertLess(time.monotonic() - started, 30)
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int(pid.read_text()), 0)
+                error, waits, clock = self.collect(**settings)
+                self.assertIsInstance(error, ValueError)
+                self.assertEqual(str(error), 'pg_restore timed out reading the frameworks dump')
+                self.assertLessEqual(clock.now, timeout + len(settings['ready']))
+                self.assertTrue(all(wait <= timeout for wait in waits))
+        with patch.object(self.module, 'LIMIT', 4):
+            error, waits, _ = self.collect(ready=[True], written=b'listing')
+        self.assertEqual(str(error), 'frameworks dump listing exceeds size limit')
+        self.assertEqual(waits, [])
+
+    def test_a_refused_child_is_killed_and_reaped(self):
+        pid = self.path / 'child.pid'
+        self.fake(pid=pid, linger=True)
+        with patch.object(self.module, 'LIMIT', 256):
+            self.refused(fake_dump(1), 1, 'exceeds size limit')
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid.read_text()), 0)
 
     def test_missing_pg_restore_is_refused_and_path_is_the_fallback(self):
         with patch.dict(os.environ, CORPUS_PG_RESTORE=str(self.path / 'missing')):
@@ -136,8 +208,8 @@ class FrameworksDumpTest(unittest.TestCase):
         environment = {key: value for key, value in os.environ.items() if key != 'CORPUS_PG_RESTORE'}
         with patch.dict(os.environ, environment | dict(PATH=str(self.path / 'empty')), clear=True):
             self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
-        python = os.path.dirname(shutil.which('python3'))
-        with patch.dict(os.environ, environment | dict(PATH=str(self.path / 'bin') + os.pathsep + python), clear=True):
+        system = os.pathsep.join([str(self.path / 'bin'), '/usr/bin', '/bin'])
+        with patch.dict(os.environ, environment | dict(PATH=system), clear=True):
             self.module.check_dump(self.dump(fake_dump(1)), 1)
 
 

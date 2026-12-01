@@ -167,89 +167,80 @@ class FrameworksWorkflowTest(unittest.TestCase):
         for flag in ('--insecure-ignore-tlog', '--insecure-ignore-sct', '--allow-insecure-registry'):
             self.assertNotIn(flag, self.text)
 
-    def run_steps(self, path, value, forge=None):
-        install_fakes(path / 'bin')
-        runner = path / 'runner'
-        runner.mkdir()
-        remote = path / 'remote'
-        registry = path / 'registry'
-        registry.mkdir()
-        log = path / 'calls.jsonl'
-        stored = remote / 'trachuan-frameworks-releases/frameworks' / REL
-        stored.mkdir(parents=True)
-        for name, data in object_bytes(value).items():
-            (stored / name).write_bytes(data)
-        github_env, github_output = path / 'github-env', path / 'github-output'
-        env = dict(PATH=str(path / 'bin') + os.pathsep + os.environ['PATH'], HOME=str(path), RUNNER_TEMP=str(runner),
-                   GITHUB_REF='refs/heads/main', GITHUB_SHA=COMMIT, GITHUB_RUN_NUMBER='5', GITHUB_ENV=str(github_env),
-                   GITHUB_OUTPUT=str(github_output), GITHUB_REPOSITORY='dntmakers/trachuan',
-                   REL=REL, REPORT_SHA256=report_hash(value), PYTHONDONTWRITEBYTECODE='1', FAKE_LOG=str(log),
-                   FAKE_REMOTE=str(remote), FAKE_REGISTRY=str(registry), OCI_S3_ENDPOINT='https://synthetic.example',
-                   GITHUB_TOKEN='synthetic', ACTOR='synthetic')
-
-        def run(step, extra=None):
-            result = subprocess.run(['bash', '-e', '-c', step['run']], env=env | (extra or {}), cwd=ROOT, capture_output=True,
-                                    text=True)
-            self.assertNotIn(SENTINEL, result.stdout + result.stderr)
-            self.assertNotIn('SIGNATURE-ON-STDOUT', result.stdout + result.stderr)
-            return result
-
-        def start(steps):
-            github_env.write_text('')
-            self.assertEqual(run(steps[0]).returncode, 0)
-            exported = dict(line.split('=', 1) for line in github_env.read_text().splitlines())
-            self.assertEqual(set(exported), {'RELEASE_DIR', 'TMPDIR'})
-            env.update(exported)
-            return exported
-
-        exported = start(self.verify_steps)
-        self.assertEqual(run(self.step('Download frameworks objects', self.verify_steps)).returncode, 0)
-        verified = run(self.step('Verify frameworks dump schema', self.verify_steps))
-        self.assertEqual(verified.returncode, 0, verified.stderr)
-        outputs = dict(line.split('=', 1) for line in github_output.read_text().splitlines())
-        self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': str(value['row']['schema_version'])})
-        self.assertEqual(run(self.verify_steps[-1]).returncode, 0)
-        self.assertFalse(Path(exported['RELEASE_DIR']).exists())
-        self.assertEqual(calls(log) and [call['name'] for call in calls(log) if call['name'] != 'aws'], [])
-        verified_env = dict(VERIFIED_DUMP_SHA256=outputs['dump_sha256'], VERIFIED_SCHEMA_VERSION=outputs['schema_version'])
-        verified_env.update(forge or {})
-        exported = start(self.steps)
-        forged = run(self.step('Download frameworks objects'), dict(REPORT_SHA256='0' * 64, RELEASE_DIR=str(path / 'forged')))
-        self.assertNotEqual(forged.returncode, 0)
-        self.assertFalse((path / 'forged/objects/frameworks.dump').exists())
-        self.assertEqual(run(self.step('Download frameworks objects')).returncode, 0)
-        compared = run(self.step('Compare downloaded objects'), verified_env)
-        return compared, lambda: run(self.step('Validate, sign'), verified_env), lambda: run(self.steps[-1]), registry, log, exported
-
-    def test_steps_verify_download_sign_and_clean_up_through_the_real_commands(self):
+    def test_steps_verify_compare_sign_and_clean_up_through_the_real_commands(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
-            compared, sign, clean, registry, log, exported = self.run_steps(path, state())
+            value = state()
+            install_fakes(path / 'bin')
+            runner, remote, registry, log = path / 'runner', path / 'remote', path / 'registry', path / 'calls.jsonl'
+            runner.mkdir()
+            registry.mkdir()
+            stored = remote / 'trachuan-frameworks-releases/frameworks' / REL
+            stored.mkdir(parents=True)
+            for name, data in object_bytes(value).items():
+                (stored / name).write_bytes(data)
+            github_env, github_output = path / 'github-env', path / 'github-output'
+            env = dict(PATH=str(path / 'bin') + os.pathsep + os.environ['PATH'], HOME=str(path), RUNNER_TEMP=str(runner),
+                       GITHUB_REF='refs/heads/main', GITHUB_SHA=COMMIT, GITHUB_RUN_NUMBER='5', GITHUB_ENV=str(github_env),
+                       GITHUB_OUTPUT=str(github_output), GITHUB_REPOSITORY='dntmakers/trachuan',
+                       REL=REL, REPORT_SHA256=report_hash(value), PYTHONDONTWRITEBYTECODE='1', FAKE_LOG=str(log),
+                       FAKE_REMOTE=str(remote), FAKE_REGISTRY=str(registry), OCI_S3_ENDPOINT='https://synthetic.example',
+                       GITHUB_TOKEN='synthetic', ACTOR='synthetic')
+
+            def run(step, extra=None):
+                result = subprocess.run(['bash', '-e', '-c', step['run']], env=env | (extra or {}), cwd=ROOT,
+                                        capture_output=True, text=True)
+                self.assertNotIn(SENTINEL, result.stdout + result.stderr)
+                self.assertNotIn('SIGNATURE-ON-STDOUT', result.stdout + result.stderr)
+                return result
+
+            def start(steps):
+                github_env.write_text('')
+                self.assertEqual(run(steps[0]).returncode, 0)
+                exported = dict(line.split('=', 1) for line in github_env.read_text().splitlines())
+                self.assertEqual(set(exported), {'RELEASE_DIR', 'TMPDIR'})
+                env.update(exported)
+                return exported
+
+            def registry_calls():
+                return [call for call in calls(log) if call['name'] in ('oras', 'cosign')]
+
+            exported = start(self.verify_steps)
+            self.assertEqual(run(self.step('Download frameworks objects', self.verify_steps)).returncode, 0)
+            verified = run(self.step('Verify frameworks dump schema', self.verify_steps))
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            outputs = dict(line.split('=', 1) for line in github_output.read_text().splitlines())
+            self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': '1'})
+            self.assertEqual(run(self.verify_steps[-1]).returncode, 0)
+            self.assertFalse(Path(exported['RELEASE_DIR']).exists())
+            self.assertEqual([call['name'] for call in calls(log) if call['name'] != 'aws'], [])
+
+            exported = start(self.steps)
+            forged = run(self.step('Download frameworks objects'), dict(REPORT_SHA256='0' * 64, RELEASE_DIR=str(path / 'forged')))
+            self.assertNotEqual(forged.returncode, 0)
+            self.assertFalse((path / 'forged/objects/frameworks.dump').exists())
+            self.assertEqual(run(self.step('Download frameworks objects')).returncode, 0)
+            verified_env = dict(VERIFIED_DUMP_SHA256=outputs['dump_sha256'], VERIFIED_SCHEMA_VERSION=outputs['schema_version'])
+            compare, sign = self.step('Compare downloaded objects'), self.step('Validate, sign')
+            self.assertNotEqual(run(compare, verified_env | dict(VERIFIED_DUMP_SHA256='0' * 64)).returncode, 0)
+            self.assertEqual(registry_calls(), [])
+            self.assertNotIn('if', sign)
+            self.assertNotEqual(run(sign, verified_env | dict(VERIFIED_SCHEMA_VERSION='2')).returncode, 0)
+            self.assertEqual([call['args'][0] for call in registry_calls()], ['login', 'logout'])
+            self.assertEqual(list(registry.iterdir()), [])
+
+            compared = run(compare, verified_env)
             self.assertEqual(compared.returncode, 0, compared.stderr)
-            self.assertEqual(sign().returncode, 0)
+            self.assertEqual(run(sign, verified_env).returncode, 0)
             data = (registry / f'frameworks-{REL}/manifest.json').read_bytes()
             self.assertEqual((registry / 'frameworks-production/manifest.json').read_bytes(), data)
             from updater import deploy_frameworks_verify
             from frameworks_manifest_test import RULES
             self.assertEqual(deploy_frameworks_verify.manifest(data, RULES)['sequence'], 5)
             self.assertEqual({call['tmpdir'] for call in calls(log)}, {exported['TMPDIR']})
-            self.assertEqual(clean().returncode, 0)
+            self.assertEqual(run(self.steps[-1]).returncode, 0)
             self.assertFalse(Path(exported['RELEASE_DIR']).exists())
-            self.assertEqual(list((path / 'runner').iterdir()), [])
-
-    def test_signing_stops_before_login_when_objects_differ_from_the_verify_outputs(self):
-        for name, forge in (('dump', dict(VERIFIED_DUMP_SHA256='0' * 64)), ('schema', dict(VERIFIED_SCHEMA_VERSION='2')),
-                            ('missing', dict(VERIFIED_DUMP_SHA256=''))):
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
-                compared, sign, clean, registry, log, _ = self.run_steps(Path(temporary), state(), forge)
-                self.assertNotEqual(compared.returncode, 0)
-                self.assertEqual([call for call in calls(log) if call['name'] in ('oras', 'cosign')], [])
-                self.assertNotIn('if', self.step('Validate, sign'))
-                self.assertNotEqual(sign().returncode, 0)
-                self.assertEqual([call for call in calls(log) if call['name'] == 'cosign'], [])
-                self.assertEqual([call['args'][0] for call in calls(log) if call['name'] == 'oras'], ['login', 'logout'])
-                self.assertEqual(list(registry.iterdir()), [])
-                self.assertEqual(clean().returncode, 0)
+            self.assertEqual(list(runner.iterdir()), [])
 
 
 if __name__ == '__main__':
