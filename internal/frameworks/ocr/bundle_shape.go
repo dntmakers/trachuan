@@ -32,6 +32,21 @@ func agentStageShape() stageShape {
 	return shape
 }
 
+func correctionStageShape() stageShape {
+	shape := agentStageShape()
+	shape.files["recipe.json"] = true
+	shape.limits["recipe.json"] = 1024 * 1024
+	for batch := 1; batch <= 63; batch++ {
+		prefix := "batches/" + strconv.Itoa(batch) + "/"
+		for _, name := range []string{"findings.json", "binding.json"} {
+			shape.files[prefix+name] = true
+			shape.limits[prefix+name] = 1024 * 1024
+		}
+		shape.limits[prefix+"findings.json"] = int64(maxCorrectionFindingsBytes)
+	}
+	return shape
+}
+
 func bundleStageShape() stageShape {
 	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}, limits: map[string]int64{"manifest.json": 1024 * 1024, "recipe.json": 1024 * 1024, "pages.jsonl": int64(maxPages) * 6_001_024, "check.json": 16 * 1024 * 1024}}
 	for i := 1; i <= maxPages; i++ {
