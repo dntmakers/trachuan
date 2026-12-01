@@ -116,15 +116,22 @@ func checkUsable(bound *boundCheck, pageCount int, file *waiverFile) (bool, erro
 			delete(expected, f.FindingSHA256)
 		}
 	}
-	if check.WrongDocument || (check.Verdict != "clean" && check.Verdict != "flagged") || pageCount < 1 || len(check.Coverage) != pageCount {
+	if !checkComplete(check, pageCount) {
 		return false, nil
+	}
+	return len(findings) == 0 || selected != nil, nil
+}
+
+func checkComplete(check *validatedCheck, pageCount int) bool {
+	if check.WrongDocument || (check.Verdict != "clean" && check.Verdict != "flagged") || pageCount < 1 || len(check.Coverage) != pageCount {
+		return false
 	}
 	seen := make([]bool, pageCount)
 	for _, c := range check.Coverage {
 		if c.Page < 1 || c.Page > pageCount || seen[c.Page-1] || !c.Readable {
-			return false, nil
+			return false
 		}
 		seen[c.Page-1] = true
 	}
-	return len(findings) == 0 || selected != nil, nil
+	return true
 }
