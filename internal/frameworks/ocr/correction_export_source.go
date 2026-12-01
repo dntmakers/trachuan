@@ -10,11 +10,17 @@ import (
 )
 
 func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+	bound, _, err := resolveCorrectionSourceBundle(l, visionKey, visionDigest, sourceDigest, checkers, terms)
+	return bound, err
+}
+
+func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDigest string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, checkManifest, error) {
 	candidates, err := checkerCandidates(checkers, visionDigest, terms)
 	if err != nil {
-		return nil, err
+		return nil, checkManifest{}, err
 	}
 	var found *boundCheck
+	var foundManifest checkManifest
 	for _, candidate := range candidates {
 		if !candidate.valid {
 			continue
@@ -33,7 +39,7 @@ func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest st
 		} else {
 			key, e := candidate.key.digest()
 			if e != nil {
-				return nil, e
+				return nil, checkManifest{}, e
 			}
 			keys = append(keys, key)
 		}
@@ -49,13 +55,13 @@ func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest st
 					continue
 				}
 				if err != nil {
-					return nil, err
+					return nil, checkManifest{}, err
 				}
 			} else {
 				var exists bool
 				path, exists, err = captureDirectory(l.work, "check", key)
 				if err != nil {
-					return nil, err
+					return nil, checkManifest{}, err
 				}
 				if !exists {
 					continue
@@ -63,17 +69,17 @@ func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest st
 			}
 			dir, e := releaseverify.OpenPrivateDirectory(filepath.Clean(path))
 			if e != nil {
-				return nil, e
+				return nil, checkManifest{}, e
 			}
 			manifest, e := readPrivateAt(dir, "manifest.json", 1024*1024)
 			identityErr := verifyDirectoryIdentity(path, dir)
 			closeErr := dir.Close()
 			if identityErr != nil || closeErr != nil {
-				return nil, errors.Join(identityErr, closeErr)
+				return nil, checkManifest{}, errors.Join(identityErr, closeErr)
 			}
 			if e != nil {
 				if failure := captureProofError(l, e); failure != nil {
-					return nil, failure
+					return nil, checkManifest{}, failure
 				}
 				continue
 			}
@@ -83,37 +89,37 @@ func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest st
 			if candidate.agent {
 				verifiedPath, verifyErr := agentBundlePath(l, *agentCompletion(l, key))
 				if verifyErr != nil {
-					return nil, verifyErr
+					return nil, checkManifest{}, verifyErr
 				}
 				if verifiedPath != path {
-					return nil, errors.New("source check path changed")
+					return nil, checkManifest{}, errors.New("source check path changed")
 				}
 			}
 			check, e := readBundleDirectory(filepath.Clean(path), "check")
 			if e != nil {
-				return nil, e
+				return nil, checkManifest{}, e
 			}
 			if hashLine(check.Manifest) != sourceDigest {
-				return nil, errors.New("source check changed")
+				return nil, checkManifest{}, errors.New("source check changed")
 			}
 			if check.Check.TermsID != candidate.termsID || check.Check.TermsSHA256 != candidate.key.Terms || check.Check.Recipe.SHA256 != candidate.key.Recipe || check.Check.VisionManifestSHA256 != visionDigest {
-				return nil, errors.New("source check mismatch")
+				return nil, checkManifest{}, errors.New("source check mismatch")
 			}
 			bound, e := proofCheck(l, visionKey, key, terms)
 			if e != nil {
-				return nil, e
+				return nil, checkManifest{}, e
 			}
 			if bound.binding.CheckManifestSHA256 != sourceDigest {
-				return nil, errors.New("source check changed")
+				return nil, checkManifest{}, errors.New("source check changed")
 			}
 			if found != nil {
-				return nil, errors.New("duplicate source check")
+				return nil, checkManifest{}, errors.New("duplicate source check")
 			}
-			found = bound
+			found, foundManifest = bound, check.Check
 		}
 	}
 	if found == nil {
-		return nil, errors.New("source check not found")
+		return nil, checkManifest{}, errors.New("source check not found")
 	}
-	return found, nil
+	return found, foundManifest, nil
 }

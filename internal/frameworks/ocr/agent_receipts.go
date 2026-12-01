@@ -17,7 +17,17 @@ type agentReceipt struct {
 
 func validateAgentReceipts(raw []byte, replies [][]byte, start, end time.Time) ([]agentReceipt, string, error) {
 	invalid := func() ([]agentReceipt, string, error) { return nil, "", errors.New("invalid agent receipts") }
-	if len(replies) == 0 || len(replies) > 63 || len(raw) > 63*2048 || len(raw) == 0 || raw[len(raw)-1] != '\n' || !start.Before(end) {
+	if len(replies) == 0 || len(replies) > 63 || len(raw) > 63*2048 || !start.Before(end) {
+		return invalid()
+	}
+	if len(raw) == 0 {
+		failures := make([]error, len(replies))
+		for i := range failures {
+			failures[i] = &AgentBatchError{Batch: i + 1, Err: errors.New("missing agent receipt")}
+		}
+		return nil, "", errors.Join(failures...)
+	}
+	if raw[len(raw)-1] != '\n' {
 		return invalid()
 	}
 	lines := bytes.Split(raw[:len(raw)-1], []byte{'\n'})

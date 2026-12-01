@@ -101,29 +101,7 @@ func importAgentVerifiedWithState(l *ledger, run, visionKey string, vision bundl
 	if err != nil || !bytes.Equal(currentVision.Manifest, vision.Manifest) || currentVision.InputSHA256 != vision.InputSHA256 {
 		return output, errors.New("vision bundle changed")
 	}
-	if err = seq.publishBundle("agent-results", run, members); err != nil {
-		return output, err
-	}
-	evidenceDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-results"), run, agentEvidenceStageShape(), members)
-	if err != nil {
-		return output, err
-	}
-	defer func() { _ = evidenceDir.parent.Close() }()
-	if err = seq.publishAgentCheckBundle(run, key, bundleFiles); err != nil {
-		return output, err
-	}
-	bundleDir, err := inspectPublishedAgent(seq, filepath.Join(l.work, "ocr", "agent-bundles", "vision_check", key), run, bundleStageShape(), bundleFiles)
-	if err != nil {
-		return output, err
-	}
-	defer func() { _ = bundleDir.parent.Close() }()
-	if err = seq.syncAgentAncestors(key); err != nil {
-		return output, err
-	}
-	if err = errors.Join(evidenceDir.verify(), bundleDir.verify()); err != nil {
-		return output, err
-	}
-	if err = seq.append(record); err != nil {
+	if err = seq.publishAgentResult("vision_check", run, key, members, bundleFiles, record, nil); err != nil {
 		return output, err
 	}
 	output = AgentImportResult{Key: key, Verdict: result.Verdict, Pages: len(vision.Pages), Findings: len(result.Findings), DroppedEqual: result.DroppedEqual}

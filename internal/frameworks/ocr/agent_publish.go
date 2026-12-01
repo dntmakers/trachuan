@@ -8,22 +8,76 @@ import (
 	"strconv"
 )
 
-func (s *ledgerSequence) publishAgentCheckBundle(run, key string, files map[string][]byte) error {
+func agentResultKinds(operation string) (string, string, error) {
+	switch operation {
+	case "vision_check":
+		return "agent-results", "check", nil
+	case "correction":
+		return "correction-results", "corrected", nil
+	}
+	return "", "", errors.New("invalid agent operation")
+}
+
+func (s *ledgerSequence) publishAgentResult(operation, run, key string, evidence, bundle map[string][]byte, record ledgerRecord, verifyDependencies func() error) error {
+	results, kind, err := agentResultKinds(operation)
+	if err != nil {
+		return err
+	}
+	if recordOperation, recordKey, ok := agentCompletionOperation(record); !ok || recordOperation != operation || recordKey != key || record.AgentRunID != run {
+		return errors.New("agent record does not match publication")
+	}
+	if err = s.publishBundle(results, run, evidence); err != nil {
+		return err
+	}
+	evidenceDir, err := inspectPublishedAgent(s, filepath.Join(s.ledger.work, "ocr", results), run, stageShapeFor(results), evidence)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = evidenceDir.parent.Close() }()
+	if err = s.publishAgentBundle(operation, run, key, bundle); err != nil {
+		return err
+	}
+	bundleDir, err := inspectPublishedAgent(s, filepath.Join(s.ledger.work, "ocr", "agent-bundles", operation, key), run, stageShapeFor(kind), bundle)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = bundleDir.parent.Close() }()
+	if err = s.syncAgentAncestors(operation, key); err != nil {
+		return err
+	}
+	if operation == "correction" && verifyDependencies == nil {
+		return errors.New("missing correction dependency proof")
+	}
+	if verifyDependencies != nil {
+		if err = verifyDependencies(); err != nil {
+			return err
+		}
+	}
+	if err = errors.Join(evidenceDir.verify(), bundleDir.verify()); err != nil {
+		return err
+	}
+	return s.append(record)
+}
+
+func (s *ledgerSequence) publishAgentBundle(operation, run, key string, files map[string][]byte) error {
+	_, kind, err := agentResultKinds(operation)
+	if err != nil {
+		return err
+	}
 	if s == nil || s.ledger == nil || s.ledger.lock == nil || !validHex(run, 32) || !validHex(key, 64) {
 		return errors.New("invalid agent bundle identity")
 	}
-	if err := s.ledger.verifyState(s.ledger.head, len(s.ledger.records), s.ledger.head, uint64(len(s.ledger.records)-1)); err != nil {
+	if err = s.ledger.verifyState(s.ledger.head, len(s.ledger.records), s.ledger.head, uint64(len(s.ledger.records)-1)); err != nil {
 		return err
 	}
 	parent := filepath.Join(s.ledger.work, "ocr")
-	for _, name := range []string{"agent-bundles", "vision_check", key} {
-		var err error
+	for _, name := range []string{"agent-bundles", operation, key} {
 		parent, err = s.ensureChildDirectory(parent, name)
 		if err != nil {
 			return err
 		}
 	}
-	return s.publishBundleInParent(parent, "check", run, files, nil)
+	return s.publishBundleInParent(parent, kind, run, files, nil)
 }
 
 func (s *ledgerSequence) publishAgent(run, visionKey string, bundle bundleContents, batches []byte) error {
