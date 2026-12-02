@@ -5,6 +5,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -311,5 +312,62 @@ func TestBuild_NoKnowledgeFilesWithoutEntries(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			t.Fatalf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
+	law := knowledgeFileYAML()
+	before := strings.Replace(knowledgeControlLaw, "law-link", "aaa-link", 1)
+	after := strings.Replace(knowledgeControlLaw, "law-link", "zzz-link", 1)
+	var baseline []string
+	var baselineOrdinals string
+	for _, tc := range []struct {
+		name, input string
+		shift       int
+	}{
+		{"law only", law, 0}, {"link after", law + after, 0}, {"link before", before + law, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fixture(t)
+			knowledgeDocuments(t, f, true)
+			knowledgeBaselineDocument(t, f)
+			input := knowledgeInputFile(t, tc.input)
+			counts, err := knowledgeLoad(t, f, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(counts.knowledge.Records) != 5 || len(counts.knowledge.Rows) != 2 {
+				t.Fatalf("report = %+v", counts.knowledge)
+			}
+			queries := []string{
+				`SELECT to_jsonb(r) - 'artifact_sha256' - 'ordinal' AS row FROM relation r ORDER BY id`,
+				`SELECT * FROM document ORDER BY id`,
+				`SELECT * FROM validity_decision ORDER BY document_id,ordinal`,
+				`SELECT * FROM provision_validity ORDER BY id`,
+				`SELECT * FROM coverage_gap ORDER BY id`,
+			}
+			var results []string
+			for _, query := range queries {
+				results = append(results, knowledgeTable(t, f, query))
+			}
+			report, err := json.Marshal(counts.knowledge.Records)
+			if err != nil {
+				t.Fatal(err)
+			}
+			results = append(results, string(report))
+			reviews, err := encodeValidityReview(counts.validity.reviews)
+			if err != nil {
+				t.Fatal(err)
+			}
+			results = append(results, string(reviews))
+			ordinals := knowledgeTable(t, f, fmt.Sprintf(`SELECT ordinal - %d AS ordinal FROM relation WHERE method='reviewed' ORDER BY id`, tc.shift))
+			if baseline == nil {
+				baseline, baselineOrdinals = results, ordinals
+				return
+			}
+			if !reflect.DeepEqual(results, baseline) || ordinals != baselineOrdinals {
+				t.Fatalf("law results differ: got %v / %s, want %v / %s", results, ordinals, baseline, baselineOrdinals)
+			}
+		})
 	}
 }

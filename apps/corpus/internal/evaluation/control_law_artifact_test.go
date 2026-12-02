@@ -1,9 +1,6 @@
 package evaluation
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 const controlLawArtifact = `- id: law-link
   kind: control_law_link
@@ -18,9 +15,9 @@ const controlLawArtifact = `- id: law-link
   reviewed: {date: "2099-11-18", by: owner, method: human}
 `
 
-func TestControlLawArtifactRefused(t *testing.T) {
-	_, err := BindWarningCases(nil, "vn", []byte(controlLawArtifact), []byte("[]"))
-	if err == nil || !strings.Contains(err.Error(), "cannot be validated against a law release yet") {
-		t.Fatalf("err = %v", err)
+func TestControlLawArtifact_IgnoredByLaw(t *testing.T) {
+	got, err := BindWarningCases(nil, "vn", []byte(controlLawArtifact), []byte("[]"))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got = %+v, err = %v", got, err)
 	}
 }

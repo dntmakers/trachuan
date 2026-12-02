@@ -69,11 +69,15 @@ func TestKnowledgeCheck_ListsControlLawLinks(t *testing.T) {
 	}
 }
 
-func TestKnowledgeCheck_ReleaseRefusesControlLawLinks(t *testing.T) {
-	knowledgeDir(t, cliControlLaw)
-	code, _, errout := execKnowledge(t, "check", "vn", "20990101")
-	if code != 1 || !strings.Contains(errout, "control_law_link entries cannot be validated against a law release yet") {
-		t.Fatalf("code=%d err=%q", code, errout)
+func TestKnowledgeCheck_ReleaseIgnoresControlLawLinks(t *testing.T) {
+	file, err := knowledge.Parse("vn", []byte(cliControlLaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := &fakeKnowledgeRelease{present: true}
+	var out, errout bytes.Buffer
+	if code := checkKnowledgeRelease(context.Background(), db, file, "vn", "20990101", &out, &errout); code != 0 || db.reads != 0 || !strings.Contains(out.String(), "applied 0, redundant 0, stale 0") {
+		t.Fatalf("code=%d out=%q err=%q reads=%d", code, out.String(), errout.String(), db.reads)
 	}
 }
 

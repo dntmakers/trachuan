@@ -55,24 +55,6 @@ type ControlLawLink struct {
 	Reviewed                                     Reviewed
 }
 
-func ParseRelease(country string, data []byte) (File, error) {
-	file, err := Parse(country, data)
-	if err != nil {
-		return File{}, err
-	}
-	if err = file.ValidateForRelease(); err != nil {
-		return File{}, err
-	}
-	return file, nil
-}
-
-func (f File) ValidateForRelease() error {
-	if len(f.ControlLawLinks) > 0 {
-		return fmt.Errorf("control_law_link entries cannot be validated against a law release yet")
-	}
-	return nil
-}
-
 type controlLawIdentity struct {
 	control                               ControlKey
 	targetKey, targetAnchor, relationKind string

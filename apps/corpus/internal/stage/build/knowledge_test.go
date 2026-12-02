@@ -49,9 +49,7 @@ func TestReadKnowledge_RequiresFileAndRefusesInvalid(t *testing.T) {
 	}
 }
 
-func TestReadKnowledge_RefusesControlLawLinks(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "vn-knowledge.yaml")
-	data := `- id: law-link
+const knowledgeControlLaw = `- id: law-link
   kind: control_law_link
   target: {key: "vn:vbpl:1", anchor: "dieu-1"}
   claim: {control: {code: nist, version: "1", citation: AC-1}, relation_kind: related}
@@ -63,12 +61,31 @@ func TestReadKnowledge_RefusesControlLawLinks(t *testing.T) {
     control_sha256: "sha256:4444444444444444444444444444444444444444444444444444444444444444"
   reviewed: {date: "2099-11-18", by: owner, method: human}
 `
-	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+
+func TestReadKnowledge_AcceptsControlLawLinks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vn-knowledge.yaml")
+	if err := os.WriteFile(path, []byte(knowledgeControlLaw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := ReadKnowledge("vn", path)
-	if err == nil || !strings.Contains(err.Error(), "control_law_link entries cannot be validated against a law release yet") {
-		t.Fatalf("err = %v", err)
+	input, err := ReadKnowledge("vn", path)
+	if err != nil || len(input.file.ControlLawLinks) != 1 {
+		t.Fatalf("input = %+v, err = %v", input, err)
+	}
+	dir := t.TempDir()
+	if err = writeKnowledgeArtifact(dir, input, knowledge.Report{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = knowledgeArtifactHash("vn", dir); err != nil {
+		t.Fatal(err)
+	}
+	invalid := strings.Replace(knowledgeControlLaw, "relation_kind: related", "relation_kind: cites", 1)
+	if err = os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, want := knowledge.Parse("vn", []byte(invalid))
+	_, err = ReadKnowledge("vn", path)
+	if want == nil || err == nil || err.Error() != want.Error() {
+		t.Fatalf("build error = %v, validator error = %v", err, want)
 	}
 }
 
