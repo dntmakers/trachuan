@@ -7,12 +7,14 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type catalog struct {
-	Code    string       `json:"code"`
-	Version string       `json:"version"`
-	Nodes   []parse.Node `json:"nodes"`
+	Code       string       `json:"code"`
+	Version    string       `json:"version"`
+	TextSource string       `json:"text_source,omitempty"`
+	Nodes      []parse.Node `json:"nodes"`
 }
 
 func parseStep(ctx context.Context, base, dir string) error {
@@ -43,12 +45,13 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 	var catalogs []catalog
 	var gaps []Gap
 	var decisions map[OCREditionKey]OCRGateDecision
-	if frozen.manifest.Recipe.Version == 3 {
+	selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version)
+	if selection != 0 {
 		if frozen.ocr == nil {
 			return fmt.Errorf("OCR gate unavailable")
 		}
 		var err error
-		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers)
+		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers, selection)
 		if err != nil {
 			return fmt.Errorf("OCR gate: %w", err)
 		}
@@ -72,15 +75,23 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		}
 		var pages []string
 		entry, _ := table.Requirements(v.Parser)
-		if entry.OCRPages && frozen.manifest.Recipe.Version == 3 {
-			decision, exists := decisions[OCREditionKey{Code: v.Code, Version: v.Version}]
+		var decision OCRGateDecision
+		if entry.OCRPages && selection != 0 {
+			var exists bool
+			decision, exists = decisions[OCREditionKey{Code: v.Code, Version: v.Version}]
 			if !exists {
 				return fmt.Errorf("OCR gate decision missing")
 			}
+		}
+		textSource := ""
+		if selection == 2 {
+			textSource = catalogTextSource(file, entry.OCRPages, decision)
+		}
+		if entry.OCRPages && selection != 0 {
 			if !decision.Admitted {
 				titleCatalog.blocked[OCREditionKey{Code: v.Code, Version: v.Version}] = true
 				gaps = append(gaps, Gap{Kind: "ocr_blocked", Code: v.Code, Version: v.Version, Count: 1})
-				catalogs = append(catalogs, catalog{v.Code, v.Version, []parse.Node{}})
+				catalogs = append(catalogs, catalog{v.Code, v.Version, textSource, []parse.Node{}})
 				continue
 			}
 			if decision.Flagged {
@@ -95,7 +106,7 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		if lineageErr := validateLineage(result.Nodes); lineageErr != nil {
 			return lineageErr
 		}
-		catalogs = append(catalogs, catalog{v.Code, v.Version, result.Nodes})
+		catalogs = append(catalogs, catalog{v.Code, v.Version, textSource, result.Nodes})
 		titleCatalog.add(v, result.Nodes)
 	}
 	titles, err := titleCatalog.validate(titles, false)

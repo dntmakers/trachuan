@@ -15,6 +15,7 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"golang.org/x/sys/unix"
 )
@@ -208,21 +209,16 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 	}
 	r := stepRecipe(step)
-	pair := options.recipePair
-	if pair == (recipePair{}) {
-		pair = newRunRecipePair()
-	}
-	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
-		return fmt.Errorf("invalid recipe pair")
-	}
-	if step == "snapshot" {
-		if exists {
-			pair.snapshot = parseInputs.manifest.Recipe.Version
+	var registryData []byte
+	var sourceReg *registry.Registry
+	if step == "snapshot" && !exists {
+		if registryData, sourceReg, err = sourceRegistry(options.ParserTable, options.recipePair == (recipePair{})); err != nil {
+			return err
 		}
-		r.Version = pair.snapshot
-		if pair.snapshot == 3 {
-			r.Parameters["ocr_selection"] = 1
-		}
+	}
+	pair, err := runRecipePair(options.recipePair, step, exists, parseInputs, &r, sourceReg)
+	if err != nil {
+		return err
 	}
 	pdfIdentity := ""
 	pdfRequired := false
@@ -246,8 +242,8 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if err != nil {
 			return err
 		}
-		if parseInputs.manifest.Recipe.Version == 3 {
-			r, err = parseRecipeSix(r, options.ParserTable)
+		if selection := steprecipe.OCRSelection(parseInputs.manifest.Recipe.Version); selection != 0 {
+			r, err = parseRecipeOCR(r, options.ParserTable, selection)
 			if err != nil {
 				return err
 			}
@@ -332,7 +328,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 
 	switch step {
 	case "snapshot":
-		inputs, err = snapshotWithCapture(ctx, tmp, source, request.WorkDir, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter)
+		inputs, err = snapshotWithRegistry(ctx, tmp, source, request.WorkDir, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, registryData)
 	case "parse":
 		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, options.ParserTable, parseInputs)
 	case "relate":

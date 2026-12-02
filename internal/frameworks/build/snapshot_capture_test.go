@@ -22,27 +22,32 @@ type fakeCapture struct {
 	verifyFailure error
 	verifySwap    bool
 	selection     []byte
-	verifyReal    func(string, *registry.Registry, map[string]string) error
+	verifyReal    func(string, *registry.Registry, map[string]string, int) error
 	validateTable bool
 	gateCalls     int
 	gateDecisions map[OCREditionKey]OCRGateDecision
 	gateWaivers   []byte
+	gateSelection int
+	request       OCRCaptureRequest
+	verifyVersion int
 }
 
-func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers []byte) (map[OCREditionKey]OCRGateDecision, error) {
+func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers []byte, selection int) (map[OCREditionKey]OCRGateDecision, error) {
 	f.gateCalls++
 	f.gateWaivers = bytes.Clone(waivers)
+	f.gateSelection = selection
 	return f.gateDecisions, nil
 }
 
-func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string) error {
+func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[string]string, selection int) error {
 	f.verifyCalls++
+	f.verifyVersion = selection
 	if f.verifySwap {
 		if err := os.WriteFile(filepath.Join(root, "ocr", "selection.jsonl"), nil, 0600); err != nil {
 			return err
 		}
 		if f.verifyReal != nil {
-			return f.verifyReal(root, reg, bound)
+			return f.verifyReal(root, reg, bound, selection)
 		}
 		data, err := os.ReadFile(filepath.Join(root, "ocr", "selection.jsonl"))
 		if err != nil {
@@ -55,7 +60,9 @@ func (f *fakeCapture) Verify(root string, reg *registry.Registry, bound map[stri
 	return f.verifyFailure
 }
 
-func (f *fakeCapture) Capture(_ context.Context, raw []byte, table parse.Table, _, dir string, _ func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
+func (f *fakeCapture) Capture(_ context.Context, request OCRCaptureRequest) ([]CapturedFile, error) {
+	raw, table, dir := request.Registry, request.Table, request.Output
+	f.request = request
 	f.calls++
 	if f.validateTable {
 		if _, err := registry.ParseWithTable(bytes.NewReader(raw), table); err != nil {
@@ -147,7 +154,7 @@ func TestSnapshotCapture_SelectionSwapAfterManifestCheck(t *testing.T) {
 	SelectionSwapWithVerifierForTest(t, nil)
 }
 
-func SelectionSwapWithVerifierForTest(t *testing.T, verify func(string, *registry.Registry, map[string]string) error) {
+func SelectionSwapWithVerifierForTest(t *testing.T, verify func(string, *registry.Registry, map[string]string, int) error) {
 	t.Helper()
 	work := fixture(t)
 	source, _, err := prepare()

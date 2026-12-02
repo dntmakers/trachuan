@@ -7,7 +7,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
-func parseRecipeSix(r recipe, table parse.Table) (recipe, error) {
+func parseRecipeOCR(r recipe, table parse.Table, gate int) (recipe, error) {
 	data, err := json.Marshal(r.Parameters)
 	if err != nil {
 		return recipe{}, err
@@ -32,7 +32,7 @@ func parseRecipeSix(r recipe, table parse.Table) (recipe, error) {
 		}
 		binding["ocr_pages"] = entry.OCRPages
 	}
-	params["ocr_gate"], params["ocr_waivers"] = 1, 1
-	r.Version, r.Parameters = 6, params
+	params["ocr_gate"], params["ocr_waivers"] = gate, 1
+	r.Version, r.Parameters = 5+gate, params
 	return r, nil
 }

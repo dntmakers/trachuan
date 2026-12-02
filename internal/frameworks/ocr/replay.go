@@ -14,15 +14,32 @@ type EditionKey = build.OCREditionKey
 
 type BoundCheck = boundCheck
 
+type replayedSelection struct {
+	check *boundCheck
+	pages []bundlePage
+}
+
 func VerifyReplay(root string, reg *registry.Registry, bound map[string]string) (map[EditionKey]*BoundCheck, error) {
-	checks, err := verifyReplay(root, reg, selectionReader(root, reg, bound))
+	selections, err := verifyReplayVersion(root, reg, bound, 1)
 	if err != nil {
-		return nil, fmt.Errorf("OCR snapshot integrity: %w", err)
+		return nil, err
+	}
+	checks := make(map[EditionKey]*BoundCheck, len(selections))
+	for key, selection := range selections {
+		checks[key] = selection.check
 	}
 	return checks, nil
 }
 
-func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) (map[EditionKey]*BoundCheck, error) {
+func verifyReplayVersion(root string, reg *registry.Registry, bound map[string]string, version int) (map[EditionKey]*replayedSelection, error) {
+	selections, err := verifyReplay(root, reg, selectionReader(root, reg, bound), version)
+	if err != nil {
+		return nil, fmt.Errorf("OCR snapshot integrity: %w", err)
+	}
+	return selections, nil
+}
+
+func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, version int) (map[EditionKey]*replayedSelection, error) {
 	if reg == nil {
 		return nil, errors.New("missing registry")
 	}
@@ -30,7 +47,7 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := decodeBundleSelection(data)
+	rows, err := decodeSelection(data, version)
 	if err != nil {
 		return nil, err
 	}
@@ -49,12 +66,11 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 	if len(rows) != len(editions) {
 		return nil, errors.New("selection editions mismatch")
 	}
-	checks := make(map[EditionKey]*BoundCheck)
+	checks := make(map[EditionKey]*replayedSelection)
 	source := sealedBundleSource{root: root, sealed: &sealed}
 	for i, row := range rows {
 		f := editions[i]
-		selected, err := registryCheckers(f.OCR)
-		if err != nil {
+		if _, err = registryCheckers(f.OCR); err != nil {
 			return nil, err
 		}
 		var pdf string
@@ -66,6 +82,9 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 		}
 		if row.Code != f.Code || row.Version != f.Version || row.PDFSHA256 != pdf {
 			return nil, errors.New("selection identity mismatch")
+		}
+		if row.Correction != nil && f.OCR.SchemaVersion != 3 {
+			return nil, errors.New("correction selected without opt-in")
 		}
 		var v visionManifest
 		var c checkManifest
@@ -85,16 +104,9 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 			if c.Code != row.Code || c.Version != row.Version || c.PDFSHA256 != row.PDFSHA256 {
 				return nil, errors.New("checker identity mismatch")
 			}
-			candidates, candidateErr := checkerCandidates(selected, c.VisionManifestSHA256, reg.OCRProviderTerms)
-			if candidateErr != nil {
-				return nil, candidateErr
-			}
-			matched := false
-			for _, candidate := range candidates {
-				if candidate.valid && candidate.termsID == c.TermsID && candidate.key.Terms == c.TermsSHA256 && candidate.key.Recipe == c.Recipe.SHA256 {
-					matched = true
-					break
-				}
+			matched, matchErr := sealedCheckerMatches(f, c.VisionManifestSHA256, c, reg.OCRProviderTerms)
+			if matchErr != nil {
+				return nil, matchErr
 			}
 			if !matched {
 				return nil, errors.New("checker selection mismatch")
@@ -138,12 +150,20 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader) 
 				return nil, e
 			}
 		}
+		key := EditionKey{Code: row.Code, Version: row.Version}
 		if row.Checker.Status == "verified" {
 			check, e := proofCheckFromSource(source, layout, visionDigest, *row.Checker.ManifestSHA256, verified, sealedApprovalReader(sealed), reg.OCRProviderTerms)
 			if e != nil {
 				return nil, e
 			}
-			checks[EditionKey{Code: row.Code, Version: row.Version}] = check
+			checks[key] = &replayedSelection{check: check}
+		}
+		if row.Correction != nil {
+			check, pages, e := verifySealedCorrection(source, f, *row.Correction, visionDigest, verified, reg.OCRProviderTerms)
+			if e != nil {
+				return nil, e
+			}
+			checks[key] = &replayedSelection{check: check, pages: pages}
 		}
 	}
 	return checks, nil

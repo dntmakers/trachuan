@@ -152,7 +152,7 @@ func TestRecipePairVersions(t *testing.T) {
 	for _, tc := range []struct {
 		snapshot, parse int
 		valid           bool
-	}{{2, 5, true}, {3, 6, true}, {2, 6, false}, {3, 5, false}, {1, 5, false}, {3, 7, false}} {
+	}{{2, 5, true}, {3, 6, true}, {4, 7, true}, {2, 6, false}, {3, 5, false}, {1, 5, false}, {3, 7, false}, {4, 6, false}, {2, 7, false}} {
 		require.Equal(t, tc.valid, ValidPair(tc.snapshot, tc.parse))
 	}
 }
@@ -200,4 +200,53 @@ func TestParseSixRejectsBindingDifferentFromParser(t *testing.T) {
 			delete(params, "pdf_runtime_sha256")
 		})
 	}
+}
+
+func TestValidateParseRecipeVersionSeven(t *testing.T) {
+	p := NewParseRecipe([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	var recipe map[string]any
+	require.NoError(t, json.Unmarshal(raw, &recipe))
+	recipe["version"] = 7
+	params := recipe["parameters"].(map[string]any)
+	params["ocr_gate"], params["ocr_waivers"] = 2, 1
+	params["parsers"].([]any)[0].(map[string]any)["ocr_pages"] = false
+	raw, err = json.Marshal(recipe)
+	require.NoError(t, err)
+	require.NoError(t, ValidateParseRecipe(raw))
+	for _, tc := range []struct{ old, replacement string }{
+		{`"ocr_gate":2`, `"ocr_gate":1`},
+		{`"ocr_waivers":1,`, ``},
+		{`"ocr_pages":false,`, ``},
+		{`"version":7`, `"version":6`},
+		{`"version":7`, `"version":8`},
+	} {
+		changed := strings.Replace(string(raw), tc.old, tc.replacement, 1)
+		require.NotEqual(t, string(raw), changed)
+		require.Error(t, ValidateParseRecipe([]byte(changed)))
+	}
+}
+
+func TestValidateSnapshotRecipeVersionFour(t *testing.T) {
+	recipe := NewSnapshotRecipe()
+	recipe.Version = 4
+	recipe.Parameters["ocr_selection"] = 2
+	raw, err := json.Marshal(recipe)
+	require.NoError(t, err)
+	require.NoError(t, ValidateSnapshotRecipe(raw))
+	for _, tc := range []struct{ old, replacement string }{
+		{`"ocr_selection":2`, `"ocr_selection":1`},
+		{`"version":4`, `"version":3`},
+		{`"version":4`, `"version":5`},
+		{`,"ocr_selection":2`, ``},
+	} {
+		changed := strings.Replace(string(raw), tc.old, tc.replacement, 1)
+		require.NotEqual(t, string(raw), changed)
+		require.Error(t, ValidateSnapshotRecipe([]byte(changed)))
+	}
+	recipe.Version = 3
+	raw, err = json.Marshal(recipe)
+	require.NoError(t, err)
+	require.Error(t, ValidateSnapshotRecipe(raw))
 }

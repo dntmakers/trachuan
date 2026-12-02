@@ -173,7 +173,7 @@ func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 	current, err := pdfParseRecipe(pdf, identity)
 	require.NoError(t, err)
 	require.Equal(t, identity, current.Parameters["pdf_runtime_sha256"])
-	versionSix, err := parseRecipeSix(current, nil)
+	versionSix, err := parseRecipeOCR(current, nil, 1)
 	require.NoError(t, err)
 	require.Equal(t, identity, versionSix.Parameters["pdf_runtime_sha256"])
 	encoded, err := json.Marshal(versionSix)

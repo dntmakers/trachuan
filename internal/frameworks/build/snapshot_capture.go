@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 const MaxOCRWaiverBytes = 16 * 1024 * 1024
@@ -24,33 +26,44 @@ type OCREditionKey struct {
 }
 
 type OCRGateDecision struct {
-	Admitted bool
-	Flagged  bool
-	Pages    []string
+	Admitted  bool
+	Flagged   bool
+	Corrected bool
+	Pages     []string
+}
+
+type OCRCaptureRequest struct {
+	Registry  []byte
+	Waivers   []byte
+	Table     parse.Table
+	Work      string
+	Output    string
+	Count     func(context.Context, []byte) (int, error)
+	Selection int
 }
 
 type OCRCapture interface {
-	Capture(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
-	Verify(string, *registry.Registry, map[string]string) error
-	Gate(string, *registry.Registry, map[string]string, []byte) (map[OCREditionKey]OCRGateDecision, error)
+	Capture(context.Context, OCRCaptureRequest) ([]CapturedFile, error)
+	Verify(string, *registry.Registry, map[string]string, int) error
+	Gate(string, *registry.Registry, map[string]string, []byte, int) (map[OCREditionKey]OCRGateDecision, error)
 }
 
-type OCRCaptureFunc func(context.Context, []byte, parse.Table, string, string, func(context.Context, []byte) (int, error)) ([]CapturedFile, error)
+type OCRCaptureFunc func(context.Context, OCRCaptureRequest) ([]CapturedFile, error)
 
-func (f OCRCaptureFunc) Capture(ctx context.Context, registry []byte, table parse.Table, work, output string, count func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	return f(ctx, registry, table, work, output, count)
+func (f OCRCaptureFunc) Capture(ctx context.Context, request OCRCaptureRequest) ([]CapturedFile, error) {
+	return f(ctx, request)
 }
 
-func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry, _ map[string]string) error {
+func (f OCRCaptureFunc) Verify(_ string, _ *registry.Registry, _ map[string]string, _ int) error {
 	return fmt.Errorf("OCR verifier unavailable")
 }
 
-func (f OCRCaptureFunc) Gate(_ string, _ *registry.Registry, _ map[string]string, _ []byte) (map[OCREditionKey]OCRGateDecision, error) {
+func (f OCRCaptureFunc) Gate(_ string, _ *registry.Registry, _ map[string]string, _ []byte, _ int) (map[OCREditionKey]OCRGateDecision, error) {
 	return nil, fmt.Errorf("OCR gate unavailable")
 }
 
 func verifyReadSnapshot(frozen *snapshotParseInputs, capture OCRCapture) error {
-	if frozen.manifest.Recipe.Version != 3 {
+	if steprecipe.OCRSelection(frozen.manifest.Recipe.Version) == 0 {
 		return nil
 	}
 	validation := *frozen
@@ -68,13 +81,14 @@ func verifyReadSnapshot(frozen *snapshotParseInputs, capture OCRCapture) error {
 }
 
 func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
-	if frozen.manifest.Recipe.Version != 3 {
+	selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version)
+	if selection == 0 {
 		return nil
 	}
 	if capture == nil {
 		return fmt.Errorf("OCR verifier unavailable")
 	}
-	if err := capture.Verify(frozen.dir, frozen.registry, frozen.manifest.Outputs); err != nil {
+	if err := capture.Verify(frozen.dir, frozen.registry, frozen.manifest.Outputs, selection); err != nil {
 		return fmt.Errorf("verify OCR snapshot: %w", err)
 	}
 	return nil
@@ -84,11 +98,61 @@ type recipePair struct{ snapshot, parse int }
 
 func newRunRecipePair() recipePair { return recipePair{snapshot: 3, parse: 6} }
 
-func captureSnapshot(ctx context.Context, dir, work string, data []byte, table parse.Table, capture OCRCapture, count func(context.Context, []byte) (int, error), stage *stagedOutputs) error {
+func correctionRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
+
+func runRecipePair(requested recipePair, step string, exists bool, frozen *snapshotParseInputs, r *recipe, reg *registry.Registry) (recipePair, error) {
+	pair := requested
+	if pair == (recipePair{}) {
+		pair = newRunRecipePair()
+		if step == "snapshot" && !exists && hasCorrectionOptIn(reg) {
+			pair = correctionRecipePair()
+		}
+	}
+	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
+		return pair, fmt.Errorf("invalid recipe pair")
+	}
+	if step == "snapshot" {
+		if exists {
+			pair.snapshot = frozen.manifest.Recipe.Version
+		}
+		r.Version = pair.snapshot
+		if selection := steprecipe.OCRSelection(pair.snapshot); selection != 0 {
+			r.Parameters["ocr_selection"] = selection
+		}
+	}
+	return pair, nil
+}
+
+func sourceRegistry(table parse.Table, choose bool) ([]byte, *registry.Registry, error) {
+	data, err := readFile("sources/frameworks.yaml")
+	if err != nil || !choose {
+		return data, nil, err
+	}
+	reg, err := registry.ParseForCapture(bytes.NewReader(data), table)
+	if err != nil {
+		return nil, nil, hide("validate registry", err)
+	}
+	return data, reg, nil
+}
+
+func hasCorrectionOptIn(reg *registry.Registry) bool {
+	if reg == nil {
+		return false
+	}
+	for _, v := range releaseVersions(reg) {
+		if v.OCR != nil && v.OCR.SchemaVersion == 3 {
+			return true
+		}
+	}
+	return false
+}
+
+func captureSnapshot(ctx context.Context, request OCRCaptureRequest, capture OCRCapture, stage *stagedOutputs) error {
 	if capture == nil {
 		return fmt.Errorf("OCR capture unavailable")
 	}
-	files, err := capture.Capture(ctx, data, table, work, dir, count)
+	dir := request.Output
+	files, err := capture.Capture(ctx, request)
 	if err != nil {
 		return fmt.Errorf("capture OCR: %w", err)
 	}

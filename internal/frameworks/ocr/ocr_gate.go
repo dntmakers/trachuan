@@ -1,6 +1,7 @@
 package ocr
 
 import (
+	"errors"
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -9,11 +10,15 @@ import (
 
 type GateDecision = build.OCRGateDecision
 
-func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
-	return OCRGate(root, reg, bound, waiverBytes)
+func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, selection int) (map[EditionKey]GateDecision, error) {
+	return ocrGateVersion(root, reg, bound, waiverBytes, selection)
 }
 
 func OCRGate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
+	return ocrGateVersion(root, reg, bound, waiverBytes, 1)
+}
+
+func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, version int) (map[EditionKey]GateDecision, error) {
 	var waivers *waiverFile
 	if waiverBytes != nil {
 		var err error
@@ -22,8 +27,26 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 			return nil, fmt.Errorf("parse OCR waivers: %w", err)
 		}
 	}
+	return ocrGateParsed(root, reg, bound, waivers, version, false)
+}
+
+func optInEditions(reg *registry.Registry, version int) map[EditionKey]bool {
+	optIn := make(map[EditionKey]bool)
+	if reg == nil || version != 2 {
+		return optIn
+	}
+	for _, f := range reg.Frameworks {
+		if f.Parser != "" && f.OCR != nil && f.OCR.SchemaVersion == 3 {
+			optIn[EditionKey{Code: f.Code, Version: f.Version}] = true
+		}
+	}
+	return optIn
+}
+
+func ocrGateParsed(root string, reg *registry.Registry, bound map[string]string, waivers *waiverFile, version int, optInOnly bool) (map[EditionKey]GateDecision, error) {
+	optIn := optInEditions(reg, version)
 	sealed := selectionReader(root, reg, bound)
-	checks, err := VerifyReplay(root, reg, bound)
+	checks, err := verifyReplayVersion(root, reg, bound, version)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +54,7 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 	if err != nil {
 		return nil, err
 	}
-	rows, err := decodeBundleSelection(data)
+	rows, err := decodeSelection(data, version)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +63,25 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 	for _, row := range rows {
 		key := EditionKey{Code: row.Code, Version: row.Version}
 		decisions[key] = GateDecision{}
-		check := checks[key]
-		if check == nil {
+		selected := checks[key]
+		if selected == nil || (optInOnly && !optIn[key]) {
+			continue
+		}
+		check := selected.check
+		if selected.pages != nil {
+			decision, e := gateDecision(check, selected.pages, waivers, true)
+			if e != nil {
+				return nil, fmt.Errorf("validate OCR waiver: %w", e)
+			}
+			if !decision.Admitted {
+				return nil, errors.New("OCR snapshot integrity: selected correction is not admitted")
+			}
+			decision.Corrected = true
+			decisions[key] = decision
+			continue
+		}
+		pair := row.Vision.Status == "verified" && row.Checker.Status == "verified"
+		if optIn[key] && !pair {
 			continue
 		}
 		layout := "vision"
@@ -72,13 +112,20 @@ func OCRGate(root string, reg *registry.Registry, bound map[string]string, waive
 		if err != nil {
 			return nil, err
 		}
-		decision, err := gateDecision(check, contents.Pages, waivers, row.Vision.Status == "verified" && row.Checker.Status == "verified")
+		decision, err := fallbackDecision(check, contents.Pages, waivers, pair, optIn[key])
 		if err != nil {
 			return nil, fmt.Errorf("validate OCR waiver: %w", err)
 		}
 		decisions[key] = decision
 	}
 	return decisions, nil
+}
+
+func fallbackDecision(check *boundCheck, input []bundlePage, waivers *waiverFile, pair, optIn bool) (GateDecision, error) {
+	if optIn && (!pair || check == nil || check.result == nil || !checkComplete(check.result, len(input))) {
+		return GateDecision{}, nil
+	}
+	return gateDecision(check, input, waivers, pair)
 }
 
 func gateDecision(check *boundCheck, input []bundlePage, waivers *waiverFile, pair bool) (GateDecision, error) {
