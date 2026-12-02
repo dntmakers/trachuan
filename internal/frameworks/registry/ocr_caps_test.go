@@ -82,15 +82,18 @@ func TestRegistry_OCRYAMLRoundTrip(t *testing.T) {
 	original := string(data)
 	v1 := "    schema_version: 1\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n    vision_terms: google-vision-2026-11-28\n    checker_terms: claude-commercial-2026-11-28"
 	v2 := "    schema_version: 2\n    source: tcvn/tcvn-14423-2025.pdf\n    vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n    vision_terms: google-vision-2026-11-28\n    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28\n      - checker_recipe: gpt-6-astra/high/framework-ocr-check-2\n        checker_terms: openai-api-standard-2026-11-29\n      - checker_recipe: agent-sol/framework-ocr-check-agent-1\n        checker_terms: coding-agents-2026-11-30"
-	if !strings.Contains(original, v2) {
-		t.Fatal("missing v2 fixture")
+	v3 := strings.Replace(v2, "schema_version: 2", "schema_version: 3", 1) + "\n    correction:\n      recipe: agent-sol/framework-ocr-correct-1\n      terms: coding-agents-2026-12-01\n      checkers:\n        - checker_recipe: agent-sol/framework-ocr-check-corrected-1\n          checker_terms: coding-agents-2026-12-01"
+	if !strings.Contains(original, v3) {
+		t.Fatal("missing v3 fixture")
 	}
 	legacy := strings.Replace(original, "checker_usd: '4.64'", "claude_usd: '4.64'", 1)
 	for _, tc := range []struct{ name, input string }{
-		{"v1 legacy cap", strings.Replace(legacy, v2, v1, 1)},
-		{"v1 checker cap", strings.Replace(original, v2, v1, 1)},
-		{"v2 legacy cap", legacy},
-		{"v2 checker cap", original},
+		{"v1 legacy cap", strings.Replace(legacy, v3, v1, 1)},
+		{"v1 checker cap", strings.Replace(original, v3, v1, 1)},
+		{"v2 legacy cap", strings.Replace(legacy, v3, v2, 1)},
+		{"v2 checker cap", strings.Replace(original, v3, v2, 1)},
+		{"v3 legacy cap", legacy},
+		{"v3 checker cap", original},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg, err := Parse(strings.NewReader(tc.input))
