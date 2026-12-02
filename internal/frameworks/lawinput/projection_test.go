@@ -239,15 +239,34 @@ func TestProjection_ValidationRules(t *testing.T) {
 		}
 	})
 
-	t.Run("out-of-order-ancestors-kind-rank", func(t *testing.T) {
+	t.Run("unusual-valid-nesting-accepted", func(t *testing.T) {
 		p := sampleProjection()
 		p.Targets[0].Anchor = "dieu-5/khoan-2"
 		p.Targets[0].Ancestors = []ProjectedAncestor{
-			{Anchor: "dieu-5", Heading: "D5"},
-			{Anchor: "chuong-1", Heading: "C1"},
+			{Anchor: "chuong-1", Heading: "Chương I"},
+			{Anchor: "chuong-1/muc-1", Heading: "Mục 1"},
+			{Anchor: "tieu-muc-1", Heading: "Tiểu mục 1"},
+			{Anchor: "dieu-5", Heading: "Điều 5"},
 		}
-		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
-			t.Fatal("accepted out-of-order kind-ranked ancestor chain")
+		raw, marshalErr := MarshalProjection(p)
+		if marshalErr != nil {
+			t.Fatalf("MarshalProjection(tieu-muc chain): %v", marshalErr)
+		}
+		if _, parseErr := ParseProjection(raw); parseErr != nil {
+			t.Fatalf("ParseProjection(tieu-muc chain): %v", parseErr)
+		}
+
+		p2 := sampleProjection()
+		p2.Targets[0].Anchor = "chuong-1"
+		p2.Targets[0].Ancestors = []ProjectedAncestor{
+			{Anchor: "dieu-1", Heading: "Attached"},
+		}
+		raw2, marshalErr := MarshalProjection(p2)
+		if marshalErr != nil {
+			t.Fatalf("MarshalProjection(dieu->chuong): %v", marshalErr)
+		}
+		if _, parseErr := ParseProjection(raw2); parseErr != nil {
+			t.Fatalf("ParseProjection(dieu->chuong): %v", parseErr)
 		}
 	})
 

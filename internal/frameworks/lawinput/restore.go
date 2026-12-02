@@ -116,9 +116,11 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	return out, nil
 }
 
+var errUnverifiedRelease = errors.New("missing verified law release")
+
 func validateVerifiedForRestore(v *Verified) error {
 	if v == nil || !v.verified || v.dumpFile == nil {
-		return errors.New("missing verified law release")
+		return errUnverifiedRelease
 	}
 	if v.release.SchemaVersion != 9 {
 		return fmt.Errorf("unsupported law schema version %d", v.release.SchemaVersion)

@@ -1,6 +1,7 @@
 package lawreview
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -34,11 +35,133 @@ func TestAnchorTree_ResolveAndSuffix(t *testing.T) {
 	}
 }
 
-func TestCopyVerifiedFile_UsesTempDirAndRejectsSameSizeTamper(t *testing.T) {
-	base := t.TempDir()
+func validTestRelease(t *testing.T) (Release, Config, string) {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	srcPath := filepath.Join(base, "corpus.dump")
 	payload := []byte("synthetic-dump-payload")
-	if err := os.WriteFile(srcPath, payload, 0600); err != nil {
+	if err = os.WriteFile(srcPath, payload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	r := Release{
+		Country:        "vn",
+		Rel:            "20990101",
+		ManifestSHA256: strings.Repeat("a", 64),
+		DumpObject:     "vn/20990101/corpus.dump",
+		DumpPath:       srcPath,
+		DumpSHA256:     hex.EncodeToString(sum[:]),
+		DumpSize:       int64(len(payload)),
+		SchemaVersion:  9,
+		Extensions:     map[string]string{"vector": "0.8.0", "ltree": "1.3"},
+		Recipes: Recipes{
+			Dense:     []byte(`{"version":1}`),
+			Chunk:     []byte(`{"version":1}`),
+			Lexical:   []byte(`{"version":1}`),
+			Retrieval: []byte(`{"version":1}`),
+		},
+	}
+	cfg := Config{
+		BuilderURL:  "postgres://192.0.2.1/postgres",
+		BuilderRole: "corpus_builder",
+		Template:    "corpus_template",
+		PgRestore:   "pg_restore",
+	}
+	return r, cfg, base
+}
+
+func TestFreeze_DumpFileAndTempDirPairing(t *testing.T) {
+	r, cfg, base := validTestRelease(t)
+	f, err := os.Open(r.DumpPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	tempRoot := filepath.Join(base, "work-tmp")
+	if err = os.Mkdir(tempRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(base, "link-tmp")
+	if err = os.Symlink(tempRoot, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	notDir := filepath.Join(base, "not-dir")
+	if err = os.WriteFile(notDir, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("dumpfile-without-tempdir", func(t *testing.T) {
+		rFile := r
+		rFile.DumpFile = f
+		_, freezeErr := Freeze(context.Background(), rFile, nil, cfg)
+		if freezeErr == nil || !strings.Contains(freezeErr.Error(), "must be set together") {
+			t.Fatalf("expected pairing error, got %v", freezeErr)
+		}
+	})
+
+	t.Run("tempdir-without-dumpfile", func(t *testing.T) {
+		cfgWithDir := cfg
+		cfgWithDir.TempDir = tempRoot
+		_, freezeErr := Freeze(context.Background(), r, nil, cfgWithDir)
+		if freezeErr == nil || !strings.Contains(freezeErr.Error(), "must be set together") {
+			t.Fatalf("expected pairing error, got %v", freezeErr)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		dir  string
+	}{
+		{"relative", "work/tmp"},
+		{"unclean", tempRoot + "/../work-tmp"},
+		{"root", "/"},
+		{"missing", filepath.Join(base, "missing")},
+		{"file", notDir},
+		{"symlink", linkDir},
+	} {
+		t.Run("invalid-tempdir-"+tc.name, func(t *testing.T) {
+			rFile := r
+			rFile.DumpFile = f
+			cfgBad := cfg
+			cfgBad.TempDir = tc.dir
+			_, freezeErr := Freeze(context.Background(), rFile, nil, cfgBad)
+			if freezeErr == nil || !strings.Contains(freezeErr.Error(), "temporary directory") {
+				t.Fatalf("expected temporary directory error for %q, got %v", tc.dir, freezeErr)
+			}
+		})
+	}
+
+	t.Run("valid-pair-passes-copy-guard", func(t *testing.T) {
+		rFile := r
+		rFile.DumpFile = f
+		cfgGood := cfg
+		cfgGood.TempDir = tempRoot
+		_, freezeErr := Freeze(context.Background(), rFile, nil, cfgGood)
+		if freezeErr == nil || strings.Contains(freezeErr.Error(), "temporary directory") || strings.Contains(freezeErr.Error(), "copy law dump") {
+			t.Fatalf("expected valid DumpFile+TempDir to pass copy and fail on builder endpoint, got %v", freezeErr)
+		}
+	})
+
+	t.Run("unchanged-path-mode", func(t *testing.T) {
+		_, freezeErr := Freeze(context.Background(), r, nil, cfg)
+		if freezeErr == nil || strings.Contains(freezeErr.Error(), "temporary directory") || strings.Contains(freezeErr.Error(), "copy law dump") {
+			t.Fatalf("expected path-based mode to pass copy and fail on builder endpoint, got %v", freezeErr)
+		}
+	})
+}
+
+func TestCopyVerifiedFile_UsesTempDirAndRejectsSameSizeTamper(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcPath := filepath.Join(base, "corpus.dump")
+	payload := []byte("synthetic-dump-payload")
+	if err = os.WriteFile(srcPath, payload, 0600); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(payload)

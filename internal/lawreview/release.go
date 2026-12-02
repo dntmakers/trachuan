@@ -60,6 +60,9 @@ func Freeze(ctx context.Context, release Release, links []knowledge.ControlLawLi
 			return nil, fmt.Errorf("target country does not match release")
 		}
 	}
+	if (release.DumpFile == nil) != (cfg.TempDir == "") {
+		return nil, fmt.Errorf("dump file and temporary directory must be set together")
+	}
 	var (
 		path    string
 		cleanup func()
@@ -77,9 +80,34 @@ func Freeze(ctx context.Context, release Release, links []knowledge.ControlLawLi
 	return restoreSnapshot(ctx, cfg, path, release, links)
 }
 
+func validateTempDir(path string) error {
+	if path == "" || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
+		return fmt.Errorf("temporary directory must be a clean absolute path")
+	}
+	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open root for temporary directory: %w", err)
+	}
+	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+		if part == "" {
+			continue
+		}
+		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(fd)
+		if openErr != nil {
+			return fmt.Errorf("invalid temporary directory: %w", openErr)
+		}
+		fd = next
+	}
+	return unix.Close(fd)
+}
+
 func copyVerifiedFile(tempDir string, source *os.File, digest string, size int64) (string, func(), error) {
 	if source == nil || size < 0 || size == int64(^uint64(0)>>1) {
 		return "", nil, fmt.Errorf("invalid dump identity")
+	}
+	if err := validateTempDir(tempDir); err != nil {
+		return "", nil, err
 	}
 	var st unix.Stat_t
 	if err := unix.Fstat(int(source.Fd()), &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Size != size {

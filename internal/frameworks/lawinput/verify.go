@@ -111,18 +111,29 @@ func verifyWith(ctx context.Context, sel Selection, verify verifierFunc) (*Verif
 	if err != nil {
 		return nil, fmt.Errorf("read law bundle: %w", err)
 	}
-	dumpFile, err := openRegularAt(int(dir.Fd()), "corpus.dump")
+	dumpFile, _, err := openRegularAt(int(dir.Fd()), "corpus.dump")
 	if err != nil {
 		return nil, fmt.Errorf("open law dump: %w", err)
 	}
-	keepDump := false
-	defer func() {
-		if !keepDump {
-			_ = dumpFile.Close()
-		}
-	}()
+	verified, err := verifyOpened(ctx, sel.Country, sel.Rel, manifestBytes, bundleBytes, dumpFile, verify)
+	if err != nil {
+		_ = dumpFile.Close()
+		return nil, err
+	}
+	return verified, nil
+}
 
-	result, err := verify(ctx, releaseverify.Law, sel.Country, sel.Rel, manifestBytes, bundleBytes)
+func verifyOpened(ctx context.Context, country, rel string, manifestBytes, bundleBytes []byte, dumpFile *os.File, verify verifierFunc) (*Verified, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("verify law input: %w", err)
+	}
+	if verify == nil {
+		return nil, errors.New("verify law input: verifier unavailable")
+	}
+	if !validCountry(country) || !validRelease(rel) || dumpFile == nil {
+		return nil, errors.New("verify law input: invalid verified input")
+	}
+	result, err := verify(ctx, releaseverify.Law, country, rel, manifestBytes, bundleBytes)
 	if err != nil {
 		return nil, fmt.Errorf("verify law signature: %w", err)
 	}
@@ -133,7 +144,7 @@ func verifyWith(ctx context.Context, sel Selection, verify verifierFunc) (*Verif
 	if result.SHA256 != hex.EncodeToString(manifestSum[:]) {
 		return nil, errors.New("verify law signature: manifest hash mismatch")
 	}
-	verified, err := extractVerifiedMetadata(sel, result)
+	verified, err := extractVerifiedMetadata(Selection{Country: country, Rel: rel}, result)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +156,6 @@ func verifyWith(ctx context.Context, sel Selection, verify verifierFunc) (*Verif
 	}
 	verified.dumpFile = dumpFile
 	verified.verified = true
-	keepDump = true
 	return verified, nil
 }
 

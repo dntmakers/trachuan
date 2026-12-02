@@ -97,6 +97,20 @@ func stubVerifier(m releaseverify.Manifest, wantCountry, wantRel string, wantMan
 	}
 }
 
+func openTempDump(t *testing.T, content []byte) *os.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "corpus.dump")
+	if err := os.WriteFile(path, content, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
 func TestVerifyWith_InputGuardsCrossPlatform(t *testing.T) {
 	noop := func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
 		return nil, errors.New("unexpected verifier call")
@@ -117,17 +131,15 @@ func TestVerifyWith_InputGuardsCrossPlatform(t *testing.T) {
 	}
 }
 
-func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
-	requireOCRFS(t)
+func TestVerifyOpened_ValidAndBufferBinding(t *testing.T) {
 	dump := []byte("synthetic-custom-dump-bytes")
 	m, mBytes, mSHA := syntheticManifest("20990101", 9, dump)
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
-	dir := writePreparedDir(t, mBytes, bundle, dump)
+	dumpFile := openTempDump(t, dump)
 
-	sel := Selection{Country: "vn", Rel: "20990101", Dir: dir}
-	verified, err := verifyWith(context.Background(), sel, stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA))
+	verified, err := verifyOpened(context.Background(), "vn", "20990101", mBytes, bundle, dumpFile, stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA))
 	if err != nil {
-		t.Fatalf("verifyWith: %v", err)
+		t.Fatalf("verifyOpened: %v", err)
 	}
 	defer func() { _ = verified.Close() }()
 
@@ -135,16 +147,10 @@ func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
 	if rel.Country != "vn" || rel.Rel != "20990101" || rel.Sequence != 7 || rel.SchemaVersion != 9 || rel.ManifestSHA256 != mSHA || rel.DumpSize != int64(len(dump)) {
 		t.Fatalf("unexpected release entry: %+v", rel)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "manifest.json"), []byte("swapped"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, "manifest.sigstore.json"), []byte("swapped"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	gotManifest := verified.ManifestBytes()
 	gotBundle := verified.BundleBytes()
 	if !bytes.Equal(gotManifest, mBytes) || !bytes.Equal(gotBundle, bundle) {
-		t.Fatal("verified buffers were not preserved after disk swap")
+		t.Fatal("verified buffers mismatch")
 	}
 	gotManifest[0] ^= 0xff
 	gotBundle[0] ^= 0xff
@@ -153,12 +159,11 @@ func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
 	}
 }
 
-func TestVerifyWith_RefusesSchema8AfterSignatureCheck(t *testing.T) {
-	requireOCRFS(t)
+func TestVerifyOpened_RefusesSchema8AfterSignatureCheck(t *testing.T) {
 	dump := []byte("schema-8-dump")
 	m, mBytes, mSHA := syntheticManifest("20990101", 8, dump)
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
-	dir := writePreparedDir(t, mBytes, bundle, dump)
+	dumpFile := openTempDump(t, dump)
 
 	called := false
 	inner := stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA)
@@ -166,7 +171,7 @@ func TestVerifyWith_RefusesSchema8AfterSignatureCheck(t *testing.T) {
 		called = true
 		return inner(ctx, kind, country, rel, manifest, b)
 	}
-	verified, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify)
+	verified, err := verifyOpened(context.Background(), "vn", "20990101", mBytes, bundle, dumpFile, verify)
 	if !called {
 		t.Fatal("signature verifier was not called before schema check")
 	}
@@ -181,6 +186,61 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 	m, mBytes, mSHA := syntheticManifest("20990101", 9, dump)
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
 	verify := stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA)
+
+	t.Run("valid-and-buffer-preserved-after-disk-swap", func(t *testing.T) {
+		dir := writePreparedDir(t, mBytes, bundle, dump)
+		verified, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify)
+		if err != nil {
+			t.Fatalf("verifyWith: %v", err)
+		}
+		defer func() { _ = verified.Close() }()
+		if err = os.WriteFile(filepath.Join(dir, "manifest.json"), []byte("swapped"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, "manifest.sigstore.json"), []byte("swapped"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(verified.ManifestBytes(), mBytes) || !bytes.Equal(verified.BundleBytes(), bundle) {
+			t.Fatal("verified buffers were not preserved after disk swap")
+		}
+	})
+
+	t.Run("sticky-dir-user-owned", func(t *testing.T) {
+		dir := writePreparedDir(t, mBytes, bundle, dump)
+		if err := os.Chmod(dir, 0700|os.ModeSticky); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+			t.Fatal("accepted user-owned sticky directory")
+		}
+	})
+
+	t.Run("sticky-dir-world-writable", func(t *testing.T) {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "/private/tmp"}, verify); err == nil {
+			t.Fatal("accepted root-owned sticky world-writable directory")
+		}
+	})
+
+	t.Run("empty-manifest", func(t *testing.T) {
+		dir := writePreparedDir(t, nil, bundle, dump)
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+			t.Fatal("accepted empty manifest")
+		}
+	})
+
+	t.Run("oversized-manifest", func(t *testing.T) {
+		dir := writePreparedDir(t, bytes.Repeat([]byte("a"), int(MaxManifestBytes)+1), bundle, dump)
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+			t.Fatal("accepted oversized manifest")
+		}
+	})
+
+	t.Run("oversized-bundle", func(t *testing.T) {
+		dir := writePreparedDir(t, mBytes, bytes.Repeat([]byte("b"), int(MaxBundleBytes)+1), dump)
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+			t.Fatal("accepted oversized bundle")
+		}
+	})
 
 	t.Run("missing-file", func(t *testing.T) {
 		dir := writePreparedDir(t, mBytes, bundle, dump)

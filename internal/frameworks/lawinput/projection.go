@@ -273,48 +273,14 @@ func validateAncestorChain(ancestors []ProjectedAncestor, targetAnchor string) e
 		return errors.New("duplicate anchor in law projection ancestry")
 	}
 	chain = append(chain, targetAnchor)
-	maxRank := 0
 	for i, cur := range chain {
 		for j := i + 1; j < len(chain); j++ {
 			if strings.HasPrefix(cur, chain[j]+"/") {
 				return errors.New("out-of-order ancestor chain in law projection")
 			}
 		}
-		if rank := anchorKindRank(cur); rank > 0 {
-			if rank < maxRank {
-				return errors.New("out-of-order ancestor chain in law projection")
-			}
-			maxRank = rank
-		}
 	}
 	return nil
-}
-
-func anchorKindRank(anchor string) int {
-	segment := anchor
-	if i := strings.LastIndexByte(anchor, '/'); i >= 0 {
-		segment = anchor[i+1:]
-	}
-	kind, _, ok := strings.Cut(segment, "-")
-	if !ok {
-		return 0
-	}
-	switch kind {
-	case "phan":
-		return 1
-	case "chuong":
-		return 2
-	case "muc":
-		return 3
-	case "dieu":
-		return 4
-	case "khoan":
-		return 5
-	case "diem":
-		return 6
-	default:
-		return 0
-	}
 }
 
 func validateProjectedDocument(d ProjectedDocument) error {

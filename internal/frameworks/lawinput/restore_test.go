@@ -2,7 +2,10 @@ package lawinput
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +18,9 @@ import (
 func syntheticVerifiedInMemory(t *testing.T) *Verified {
 	t.Helper()
 	base := t.TempDir()
+	payload := []byte("dump")
 	dumpPath := filepath.Join(base, "corpus.dump")
-	if err := os.WriteFile(dumpPath, []byte("dump"), 0600); err != nil {
+	if err := os.WriteFile(dumpPath, payload, 0600); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(dumpPath)
@@ -24,6 +28,7 @@ func syntheticVerifiedInMemory(t *testing.T) *Verified {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
+	sum := sha256.Sum256(payload)
 	return &Verified{
 		verified: true,
 		release: ReleaseEntry{
@@ -31,8 +36,8 @@ func syntheticVerifiedInMemory(t *testing.T) *Verified {
 			Rel:            "20990101",
 			Sequence:       1,
 			ManifestSHA256: strings.Repeat("a", 64),
-			DumpSHA256:     strings.Repeat("b", 64),
-			DumpSize:       4,
+			DumpSHA256:     hex.EncodeToString(sum[:]),
+			DumpSize:       int64(len(payload)),
 			SchemaVersion:  9,
 		},
 		manifestBytes: []byte(`{}`),
@@ -51,32 +56,35 @@ func syntheticVerifiedInMemory(t *testing.T) *Verified {
 
 func TestRestore_RefusesUnverifiedOrClosed(t *testing.T) {
 	ctx := context.Background()
-	target := []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}
-	cfg := RestoreConfig{TempDir: t.TempDir()}
 
-	if _, err := Restore(ctx, nil, target, cfg); err == nil {
-		t.Fatal("accepted nil Verified")
+	valid := syntheticVerifiedInMemory(t)
+	if _, err := Restore(ctx, valid, nil, RestoreConfig{}); err != nil {
+		t.Fatalf("accepted control failed: %v", err)
 	}
-	if _, err := Restore(ctx, &Verified{}, target, cfg); err == nil {
-		t.Fatal("accepted zero Verified")
+
+	if _, err := Restore(ctx, nil, nil, RestoreConfig{}); !errors.Is(err, errUnverifiedRelease) {
+		t.Fatalf("nil Verified: got %v, want %v", err, errUnverifiedRelease)
+	}
+	if _, err := Restore(ctx, &Verified{}, nil, RestoreConfig{}); !errors.Is(err, errUnverifiedRelease) {
+		t.Fatalf("zero Verified: got %v, want %v", err, errUnverifiedRelease)
 	}
 	unconstructed := syntheticVerifiedInMemory(t)
 	unconstructed.verified = false
-	if _, err := Restore(ctx, unconstructed, target, cfg); err == nil {
-		t.Fatal("accepted unverified struct")
+	if _, err := Restore(ctx, unconstructed, nil, RestoreConfig{}); !errors.Is(err, errUnverifiedRelease) {
+		t.Fatalf("unverified struct: got %v, want %v", err, errUnverifiedRelease)
 	}
 	noFile := syntheticVerifiedInMemory(t)
 	_ = noFile.dumpFile.Close()
 	noFile.dumpFile = nil
-	if _, err := Restore(ctx, noFile, target, cfg); err == nil {
-		t.Fatal("accepted Verified without open dumpFile")
+	if _, err := Restore(ctx, noFile, nil, RestoreConfig{}); !errors.Is(err, errUnverifiedRelease) {
+		t.Fatalf("Verified without dumpFile: got %v, want %v", err, errUnverifiedRelease)
 	}
 	closed := syntheticVerifiedInMemory(t)
 	if err := closed.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Restore(ctx, closed, target, cfg); err == nil {
-		t.Fatal("accepted closed Verified")
+	if _, err := Restore(ctx, closed, nil, RestoreConfig{}); !errors.Is(err, errUnverifiedRelease) {
+		t.Fatalf("closed Verified: got %v, want %v", err, errUnverifiedRelease)
 	}
 }
 
@@ -97,6 +105,16 @@ func TestRestore_RefusesInvalidTempDir(t *testing.T) {
 	if err = os.Symlink(realDir, linkDir); err != nil {
 		t.Fatal(err)
 	}
+	regularFile := filepath.Join(base, "file")
+	if err = os.WriteFile(regularFile, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	baseCfg := RestoreConfig{
+		BuilderURL: "postgres://192.0.2.1/postgres",
+		Template:   "corpus_template",
+		PgRestore:  "pg_restore",
+	}
 
 	for _, tc := range []struct {
 		name string
@@ -104,15 +122,31 @@ func TestRestore_RefusesInvalidTempDir(t *testing.T) {
 	}{
 		{"empty", ""},
 		{"relative", "work/tmp"},
+		{"unclean", realDir + "/../real"},
 		{"missing", filepath.Join(base, "missing")},
+		{"file", regularFile},
 		{"symlink", linkDir},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, restoreErr := Restore(ctx, v, target, RestoreConfig{TempDir: tc.dir}); restoreErr == nil {
-				t.Fatalf("accepted invalid TempDir %q", tc.dir)
+			cfg := baseCfg
+			cfg.TempDir = tc.dir
+			if _, restoreErr := Restore(ctx, v, target, cfg); !errors.Is(restoreErr, errInvalidTempDir) {
+				t.Fatalf("TempDir %q: got %v, want %v", tc.dir, restoreErr, errInvalidTempDir)
 			}
 		})
 	}
+
+	t.Run("valid-control-passes-tempdir-guard", func(t *testing.T) {
+		if checkErr := checkNoSymlinkDirectory(realDir); checkErr != nil {
+			t.Fatalf("checkNoSymlinkDirectory(realDir): %v", checkErr)
+		}
+		cfg := baseCfg
+		cfg.TempDir = realDir
+		_, restoreErr := Restore(ctx, v, target, cfg)
+		if restoreErr == nil || errors.Is(restoreErr, errInvalidTempDir) || !strings.Contains(restoreErr.Error(), "local endpoint") {
+			t.Fatalf("expected valid TempDir to pass guard and fail on remote builder endpoint, got %v", restoreErr)
+		}
+	})
 }
 
 func TestBuildProjection_ErrorsExcludeLawText(t *testing.T) {

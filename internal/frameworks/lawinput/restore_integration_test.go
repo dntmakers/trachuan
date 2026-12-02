@@ -170,7 +170,7 @@ VALUES
 	}
 }
 
-func (f syntheticFixture) prepareForRel(t *testing.T, schemaVersion int, rel string) (Selection, verifierFunc, string) {
+func (f syntheticFixture) prepareForRel(t *testing.T, schemaVersion int, rel string) ([]byte, []byte, *os.File, verifierFunc, string) {
 	t.Helper()
 	var denseObj, chunkObj, lexicalObj, retrievalObj map[string]any
 	for _, pair := range []struct {
@@ -216,17 +216,24 @@ func (f syntheticFixture) prepareForRel(t *testing.T, schemaVersion int, rel str
 	mSum := sha256.Sum256(mBytes)
 	mSHA := hex.EncodeToString(mSum[:])
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
-	dir := writePreparedDir(t, mBytes, bundle, f.dumpBytes)
-	sel := Selection{Country: "vn", Rel: rel, Dir: dir}
-	return sel, stubVerifier(m, "vn", rel, mBytes, bundle, mSHA), filepath.Join(dir, "corpus.dump")
+	dumpPath := filepath.Join(t.TempDir(), "corpus.dump")
+	if err = os.WriteFile(dumpPath, f.dumpBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	dumpFile, err := os.Open(dumpPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dumpFile.Close() })
+	return mBytes, bundle, dumpFile, stubVerifier(m, "vn", rel, mBytes, bundle, mSHA), dumpPath
 }
 
 func (f syntheticFixture) verified(t *testing.T) (*Verified, string) {
 	t.Helper()
-	sel, verify, dumpPath := f.prepareForRel(t, 9, f.rel)
-	v, err := verifyWith(context.Background(), sel, verify)
+	mBytes, bundle, dumpFile, verify, dumpPath := f.prepareForRel(t, 9, f.rel)
+	v, err := verifyOpened(context.Background(), "vn", f.rel, mBytes, bundle, dumpFile, verify)
 	if err != nil {
-		t.Fatalf("verifyWith: %v", err)
+		t.Fatalf("verifyOpened: %v", err)
 	}
 	t.Cleanup(func() { _ = v.Close() })
 	return v, dumpPath
@@ -280,7 +287,6 @@ func readLines(path string) []string {
 }
 
 func TestRestore_ProjectionAndGuards(t *testing.T) {
-	requireOCRFS(t)
 	ctx := context.Background()
 	f := buildSyntheticLawDump(t)
 
@@ -319,8 +325,8 @@ exec %q "$@"
 	}
 
 	t.Run("schema-8-refused-at-verify-before-db", func(t *testing.T) {
-		sel, verify, _ := f.prepareForRel(t, 8, f.rel)
-		v8, verifyErr := verifyWith(ctx, sel, verify)
+		mBytes, bundle, dumpFile, verify, _ := f.prepareForRel(t, 8, f.rel)
+		v8, verifyErr := verifyOpened(ctx, "vn", f.rel, mBytes, bundle, dumpFile, verify)
 		if verifyErr == nil || v8 != nil {
 			t.Fatalf("accepted schema 8: v=%v err=%v", v8, verifyErr)
 		}
@@ -489,10 +495,10 @@ exec %q "$@"
 
 	t.Run("scratch-db-cleaned-on-failure", func(t *testing.T) {
 		_ = os.Remove(dbLog)
-		sel, verify, _ := f.prepareForRel(t, 9, "20991231")
-		mismatched, verifyErr := verifyWith(ctx, sel, verify)
+		mBytes, bundle, dumpFile, verify, _ := f.prepareForRel(t, 9, "20991231")
+		mismatched, verifyErr := verifyOpened(ctx, "vn", "20991231", mBytes, bundle, dumpFile, verify)
 		if verifyErr != nil {
-			t.Fatalf("verifyWith(mismatched rel): %v", verifyErr)
+			t.Fatalf("verifyOpened(mismatched rel): %v", verifyErr)
 		}
 		defer func() { _ = mismatched.Close() }()
 		_, restoreErr := Restore(ctx, mismatched, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg)

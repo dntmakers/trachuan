@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errInvalidTempDir = errors.New("invalid restore temporary directory")
+
 func openInputDirectory(path string) (*os.File, error) {
 	if !validInputDirPath(path) {
 		return nil, errors.New("law input directory must be a clean absolute path")
@@ -44,20 +46,25 @@ func openInputDirectory(path string) (*os.File, error) {
 		}
 		fd = next
 	}
-	if _, checkErr := releaseverify.CheckDirectoryAncestor(fd); checkErr != nil {
+	sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
+	if checkErr != nil {
 		_ = unix.Close(fd)
 		return nil, fmt.Errorf("unsafe law input directory: %w", checkErr)
+	}
+	if sticky {
+		_ = unix.Close(fd)
+		return nil, errors.New("law input directory must not be sticky or world-writable")
 	}
 	return os.NewFile(uintptr(fd), "law input directory"), nil
 }
 
 func checkNoSymlinkDirectory(path string) error {
 	if !validInputDirPath(path) {
-		return errors.New("restore temporary directory must be a clean absolute path")
+		return fmt.Errorf("%w: must be a clean absolute path", errInvalidTempDir)
 	}
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return fmt.Errorf("open root for temporary directory: %w", err)
+		return fmt.Errorf("%w: open root: %w", errInvalidTempDir, err)
 	}
 	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
 		if part == "" {
@@ -66,11 +73,14 @@ func checkNoSymlinkDirectory(path string) error {
 		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		_ = unix.Close(fd)
 		if openErr != nil {
-			return fmt.Errorf("open restore temporary directory: %w", openErr)
+			return fmt.Errorf("%w: %w", errInvalidTempDir, openErr)
 		}
 		fd = next
 	}
-	return unix.Close(fd)
+	if err = unix.Close(fd); err != nil {
+		return fmt.Errorf("%w: %w", errInvalidTempDir, err)
+	}
+	return nil
 }
 
 func checkInputEntries(dirFD int) error {
@@ -102,29 +112,32 @@ func checkInputEntries(dirFD int) error {
 	return nil
 }
 
-func openRegularAt(dirFD int, name string) (*os.File, error) {
+func openRegularAt(dirFD int, name string) (*os.File, unix.Stat_t, error) {
 	fd, err := unix.Openat(dirFD, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", name, err)
+		return nil, unix.Stat_t{}, fmt.Errorf("open %s: %w", name, err)
 	}
 	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG {
+	if err = unix.Fstat(fd, &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Getuid()) {
 		_ = unix.Close(fd)
-		return nil, fmt.Errorf("%s must be a regular file", name)
+		return nil, unix.Stat_t{}, fmt.Errorf("%s must be a regular file owned by current user", name)
 	}
 	if err = unix.SetNonblock(fd, false); err != nil {
 		_ = unix.Close(fd)
-		return nil, fmt.Errorf("configure %s: %w", name, err)
+		return nil, unix.Stat_t{}, fmt.Errorf("configure %s: %w", name, err)
 	}
-	return os.NewFile(uintptr(fd), name), nil
+	return os.NewFile(uintptr(fd), name), st, nil
 }
 
 func readRegularAt(dirFD int, name string, limit int64) ([]byte, error) {
-	f, err := openRegularAt(dirFD, name)
+	f, st, err := openRegularAt(dirFD, name)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	if st.Size <= 0 || st.Size > limit {
+		return nil, fmt.Errorf("invalid %s size", name)
+	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", name, err)
