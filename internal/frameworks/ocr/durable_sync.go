@@ -9,7 +9,7 @@ import (
 )
 
 var syncFile = syncFilePlatform
-var syncDirectory = func(file *os.File) error { return file.Sync() }
+var syncDirectory = syncDirectoryPlatform
 var renamePublished = func(dir int, from, to string, replace bool) error {
 	if replace {
 		return unix.Renameat(dir, from, dir, to)
@@ -33,3 +33,5 @@ func syncPrivateAt(dir *os.File, name string) error {
 	}
 	return syncFile(file)
 }
+
+func syncDirectoryPlatform(file *os.File) error { return file.Sync() }
