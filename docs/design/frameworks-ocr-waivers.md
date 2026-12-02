@@ -74,5 +74,7 @@ trigger the coverage error below.
    entry as a whole only after these checks pass.
 4. Only an otherwise usable complete check can pass the OCR gate with a waiver.
    A rejected, missing or incomplete check stays blocked. A valid waiver leaves
-   the check flagged and passes the exact reading checked to the parser. For a
-   corrected reading, bind its own check, never the source check.
+   the check flagged and resolves its blocking findings for the OCR gate. For a
+   corrected reading, bind its own check, never the source check. The
+   [approval gate](frameworks-ocr-approvals.md#parser-input) governs parser
+   input.

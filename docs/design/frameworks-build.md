@@ -46,7 +46,8 @@ signs, restores and reads a schema 2 release with corrected provenance.
 consume: the registry, the source files of the versions in the release (through
 the hash-checking reader), our paraphrased titles, the
 [OCR selection and verified evidence](frameworks-ocr-freeze.md#capture-and-replay),
-the golden cases with their review file, the public floors
+[OCR parser approvals](frameworks-ocr-approvals.md#snapshot-and-rollout), the
+golden cases with their review file, the public floors
 (`sources/frameworks-floors.yaml`) and the private floors
 ([evaluation](frameworks-evaluation.md)) and the gap kind table. It also freezes
 the [admitted edge inputs](frameworks-links.md#public-edge-inputs),

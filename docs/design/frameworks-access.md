@@ -167,9 +167,10 @@ that [results](frameworks-results.md#diagnostics-and-counts) serves), no value
 derived from a licensed file is published. In Git, the registry holds no
 character counts, no counts by kind or section, no tree shape and no titles
 taken from a licensed file. Machine OCR evidence for licensed scans is written
-under `FRAMEWORKS_WORK_DIR/ocr/`, where it can be reproduced. Reviewer readings
-of licensed text (OCR waivers) are knowledge and are versioned in the private
-repository, in `FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml`, a non-source
-path the reader ignores as a source; the owner commits them and no worker writes
-there. A build reads both only through its snapshot. Tests and fixtures use
+under `FRAMEWORKS_WORK_DIR/ocr/`, where it can be reproduced. The owner versions
+reviewer readings and OCR parser approvals in the private repository at
+`FRAMEWORKS_SOURCE_DIR/trachuan/ocr-waivers.yaml` and
+`FRAMEWORKS_SOURCE_DIR/trachuan/ocr-approvals.yaml`. Only the owner writes these
+private inputs, which sit outside the registry source list. A build reads OCR
+evidence, waivers and approvals through its snapshot. Tests and fixtures use
 invented frameworks.

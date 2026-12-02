@@ -173,3 +173,6 @@ and its per-document gate was stored but not enforced when serving
   allow another correction from a corrected reading's own verified check. Every
   edit still answers a finding, and the snapshot seals the proof back to Vision
   before the parser can use the admitted reading.
+- 2026-12-02: the snapshot freezes the owner's
+  [private reading approval](../design/frameworks-ocr-approvals.md) for each
+  admitted OCR parser input, bound to the edition, PDF and exact page stream.

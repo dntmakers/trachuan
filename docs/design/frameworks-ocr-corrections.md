@@ -234,8 +234,8 @@ verify the entire selected chain.
 
 ## Parse, serving and rollout
 
-Parse 7 uses `parameters.ocr_gate: 2` and the rest of the Parse 6 parameters.
-Pass the resolved text in physical order, including blank pages. The verdict
+[Private approval](frameworks-ocr-approvals.md#parser-input) gates the selected
+reading before it reaches an OCR parser. For an approved reading the verdict
 still controls `text_complete` and `ocr_flagged`. Citations use the parser's
 validated identities and page numbers of the same registered PDF. The page
 images, original Vision reading, source findings and edits remain inspectable in
@@ -245,8 +245,8 @@ reading's provenance. Parse 7 and frameworks database schema 2 use
 private snapshot. [Serving](frameworks-results.md#ocr-provenance) applies the
 same label and access rules at every depth.
 
-Land compatible registry, ledger, snapshot 4 and parse 7 readers before
-registration. Keep the snapshot 2/parse 5 and snapshot 3/parse 6 reader pairs.
+Land compatible registry and ledger readers before registration. Follow the
+[4/7 rollout for all new OCR parser runs](frameworks-ocr-approvals.md#snapshot-and-rollout).
 Deploy schema 2 readers before publishing a schema 2 release. Opt in after
 synthetic acceptance and rebuild from `snapshot` or start a new release ID. The
 correction and agent re-check use the approved sign-in, no extra Vision sends or
@@ -278,8 +278,8 @@ version 3 registry mapping and all existing reader pairs.
   of the chosen candidate. Refuse wrong-document and invalid source checks.
 - Run the [shared publication tests](frameworks-ocr-agent.md#rollout-and-tests).
   Refuse altered terms, bindings, edit rows or page digests. Replay with
-  unchanged JPEGs, expired terms and no live store. Retain legacy replay and
-  signing refusal for a blocked edition.
+  unchanged JPEGs, expired terms and no live store. Retain signing refusal for a
+  blocked edition.
 - Select a passing second round that keeps round one's edits and fixes a
   blocking finding on a previously untouched page. Skip round two and select a
   passing round one when round two is rejected or has unwaived blocking
@@ -296,4 +296,4 @@ version 3 registry mapping and all existing reader pairs.
   a child receipt before its base re-check completes. Accept the maximum depth
   and refuse one more at export, import and replay.
 - Replay a two-round snapshot offline. Refuse a missing or altered ancestor.
-  Replay a legacy single-round snapshot with its original sealed bytes.
+  Replay an unchanged legacy single-round correction bundle in a new snapshot 4.
