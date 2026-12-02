@@ -24,6 +24,9 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
         self.assertEqual(facts.row['version_count'], 3)
         self.assertIs(type(facts.row['control_count']), int)
         self.assertIsNone(facts.report['previous'])
+        self.assertEqual(facts.downstream, dict(version=1,
+                                                identity_sha256=self.value['build']['downstream']['identity_sha256'],
+                                                changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
     def refuse(self, change):
@@ -174,9 +177,38 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                               'release.json': 16 * 1024**2})
         for rel in ('20990102', '20990102_1', '20990102_12'):
             self.module.release_id(rel)
-        for rel in ('2099010', '20990102_', '20990102_123', '20990102\n', 'x'):
+        for rel in ('2099010', '20990102_', '20990102_0', '20990102_01', '20990102_123', '20990230', '00000101', '20990102\n', 'x'):
             with self.subTest(rel=rel), self.assertRaises(ValueError):
                 self.module.release_id(rel)
+
+    def test_build_downstream_is_required_and_closed(self):
+        good = state()
+        good['build']['downstream']['previous'] = dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64)
+        rebind_build(good)
+        self.assertEqual(self.check(good).downstream['version'], 1)
+        changes = [
+            lambda b: b.pop('downstream'),
+            lambda b: b.update(downstream=None),
+            lambda b: b['downstream'].update(version=2),
+            lambda b: b['downstream'].update(version=True),
+            lambda b: b['downstream'].update(identity_sha256='E' * 64),
+            lambda b: b['downstream'].update(changes_sha256='short'),
+            lambda b: b['downstream'].update(extra=1),
+            lambda b: b['downstream'].pop('previous'),
+            lambda b: b['downstream'].update(previous='20990101'),
+            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64)),
+            lambda b: b['downstream'].update(previous=dict(rel='20990101_0', manifest_sha256='1' * 64, identity_sha256='2' * 64)),
+            lambda b: b['downstream'].update(previous=dict(rel='20990230', manifest_sha256='1' * 64, identity_sha256='2' * 64)),
+            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='A' * 64, identity_sha256='2' * 64)),
+            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='bad')),
+            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64, extra=1)),
+        ]
+        for index, change in enumerate(changes):
+            value = state()
+            change(value['build'])
+            rebind_build(value)
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                self.check(value)
 
 
 if __name__ == '__main__':

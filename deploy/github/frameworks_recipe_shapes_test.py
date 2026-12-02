@@ -73,12 +73,12 @@ class RecipeShapesTest(unittest.TestCase):
                 self.refused(change)
 
     def test_numbers_outside_float_range_are_refused_with_field_path(self):
-        for number in (int(sys.float_info.max), -int(sys.float_info.max), sys.float_info.max):
+        for number in (9007199254740992, -9007199254740992, int(sys.float_info.max), -int(sys.float_info.max), sys.float_info.max):
             recipes = copy.deepcopy(self.recipes)
             recipes['retrieval']['rrf']['dense_weight'] = number
             with self.subTest(number=number):
                 self.module.check_recipe_shapes(recipes)
-        for number in (10**400, -(10**400), int(sys.float_info.max) + 1, -int(sys.float_info.max) - 1):
+        for number in (9007199254740993, -9007199254740993, 10**400, -(10**400), int(sys.float_info.max) + 1, -int(sys.float_info.max) - 1):
             recipes = copy.deepcopy(self.recipes)
             recipes['retrieval']['rrf']['dense_weight'] = number
             with self.subTest(number=number), self.assertRaisesRegex(

@@ -89,8 +89,16 @@ class FrameworksManifestTest(unittest.TestCase):
                    lambda m: m['counts'].update(controls=0), lambda m: m['counts'].update(extra=1),
                    lambda m: m['recipes'].pop('chunk'), lambda m: m['recipes'].update(chunk={}),
                    lambda m: m['recipes']['dense'].pop('query_hash'),
+                   lambda m: m['recipes']['dense']['query'].update(extra=1),
                    lambda m: m['recipes']['lexical'].update(version=0),
-                   lambda m: m['recipes']['retrieval'].pop('version')]
+                   lambda m: m['recipes']['lexical'].update(k1=9007199254740993),
+                   lambda m: m['recipes']['retrieval'].pop('version'),
+                   lambda m: m.pop('downstream'),
+                   lambda m: m['downstream'].update(version=2),
+                   lambda m: m['downstream'].update(version=True),
+                   lambda m: m['downstream'].update(identity_sha256='A' * 64),
+                   lambda m: m['downstream'].update(changes_sha256='bad'),
+                   lambda m: m['downstream'].update(extra=1)]
         for index, change in enumerate(changes):
             value = copy.deepcopy(good)
             change(value)
@@ -106,6 +114,12 @@ class FrameworksManifestTest(unittest.TestCase):
             self.module.read_manifest(data + b'\n')
         with self.assertRaises(ValueError):
             self.module.read_manifest(json.dumps(json.loads(data)).encode())
+        with self.assertRaises(ValueError):
+            self.module.read_manifest(b'{' + b' ' * (1024 * 1024) + b'}')
+        with self.assertRaises(ValueError):
+            self.module.read_manifest(b'{"kind":' + b'[' * 900 + b'1' + b']' * 900 + b'}')
+        with self.assertRaises(ValueError):
+            self.module.read_manifest(data.replace(b'"sequence":3', b'"sequence":' + b'9' * 4301))
 
     def test_law_manifest_is_refused(self):
         law = (ROOT / 'deploy/host/updater/fixtures/corpus-manifest.json').read_bytes().rstrip(b'\n')

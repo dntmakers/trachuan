@@ -213,8 +213,8 @@ func TestSyntheticSigstore_FrameworksRejectsLawSigner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof := filepath.Join(root, "internal/releaseverify/testdata/release-manifests/frameworks/sigstore")
-	manifest, err := os.ReadFile(filepath.Join(root, "internal/releaseverify/testdata/release-manifests/frameworks/valid.json"))
+	proof := filepath.Join(root, "deploy/testdata/release-manifests/frameworks/sigstore")
+	manifest, err := os.ReadFile(filepath.Join(root, "deploy/testdata/release-manifests/frameworks/valid.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

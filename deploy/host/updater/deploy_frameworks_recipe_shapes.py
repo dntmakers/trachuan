@@ -1,6 +1,5 @@
 import math
 import re
-import sys
 
 
 def text(value):
@@ -21,7 +20,11 @@ def integer(value):
 
 def number(value):
     if type(value) is int:
-        return abs(value) <= sys.float_info.max
+        try:
+            converted = float(value)
+        except OverflowError:
+            return False
+        return math.isfinite(converted) and int(converted) == value
     return type(value) is float and math.isfinite(value)
 
 

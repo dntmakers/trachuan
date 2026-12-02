@@ -1,20 +1,29 @@
+from datetime import date
 import hashlib
 from pathlib import Path
 
+from .deploy_corpus_verify import decode_strict
 from .deploy_frameworks_recipe_shapes import check_recipe_shapes
-from .deploy_frameworks_sql import RELEASE
-from .deploy_io import canonical, decode, read_json_bytes
+from .deploy_io import canonical, JSON_LIMIT, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive
 
 
+RELEASE = r'[0-9]{8}(?:_[1-9][0-9]?)?'
 FIELDS = {'kind', 'version', 'corpus_kind', 'repository', 'commit', 'rel', 'database', 'sequence', 'previous',
-          'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts'}
+          'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts', 'downstream'}
 REPORT = ('schema_versions', 'retrieval_recipe_versions', 'lexical_recipe_versions', 'query_recipe_hash')
 SCHEMA_VERSIONS = (1, 2)
 
 
+def release_name(value, field='frameworks release'):
+    match(RELEASE, value, field)
+    date(int(value[:4]), int(value[4:6]), int(value[6:8]))
+
+
 def manifest(data, rules):
-    obj = decode(data, 'frameworks manifest')
+    if not isinstance(data, (bytes, bytearray)) or len(data) > JSON_LIMIT:
+        raise ValueError('frameworks manifest too large')
+    obj = decode_strict(data, 'frameworks manifest', max_depth=900)
     if not isinstance(obj, dict) or set(obj) != FIELDS:
         raise ValueError('invalid frameworks manifest fields')
     accepted(obj['repository'], rules, 'frameworks repository')
@@ -22,9 +31,9 @@ def manifest(data, rules):
         if type(obj[key]) is not type(value) or obj[key] != value:
             raise ValueError('invalid frameworks ' + key)
     match('[0-9a-f]{40}', obj['commit'], 'frameworks commit')
-    match(RELEASE, obj['rel'], 'frameworks release')
+    release_name(obj['rel'], 'frameworks release')
     if obj['previous'] is not None:
-        match(RELEASE, obj['previous'], 'frameworks previous release')
+        release_name(obj['previous'], 'frameworks previous release')
     if obj['database'] != 'frameworks_' + obj['rel']:
         raise ValueError('frameworks database mismatch')
     positive(obj['sequence'], 'frameworks sequence')
@@ -51,6 +60,13 @@ def manifest(data, rules):
         raise ValueError('invalid frameworks counts')
     for field in ('versions', 'controls'):
         positive(counts[field], 'frameworks ' + field + ' count')
+    downstream = obj['downstream']
+    if not isinstance(downstream, dict) or set(downstream) != {'version', 'identity_sha256', 'changes_sha256'}:
+        raise ValueError('invalid frameworks downstream fields')
+    if type(downstream['version']) is not int or downstream['version'] != 1:
+        raise ValueError('invalid frameworks downstream version')
+    match('[0-9a-f]{64}', downstream['identity_sha256'], 'downstream identity hash')
+    match('[0-9a-f]{64}', downstream['changes_sha256'], 'downstream changes hash')
     check_recipe_shapes(obj['recipes'])
     if canonical(obj) != data:
         raise ValueError('frameworks manifest is not canonical JSON')

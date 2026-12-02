@@ -79,9 +79,11 @@ class FrameworksVerificationTest(unittest.TestCase):
         recipes = self.m['recipes']
         changes = [dict(corpus_kind='law'), dict(corpus_kind=None), dict(kind='trachuan.image-release'),
                    dict(version=True), dict(repository='attacker/repo'), dict(commit='short'),
-                   dict(rel='2099010'), dict(rel='20990102_123'), dict(rel='20990102-1'),
+                   dict(rel='2099010'), dict(rel='20990102_0'), dict(rel='20990102_01'),
+                   dict(rel='20990102_123'), dict(rel='20990230'), dict(rel='00000101'), dict(rel='20990102-1'),
                    dict(database='corpus_vn_20990102'), dict(database='frameworks_20990103'),
-                   dict(previous='bad'), dict(previous=''), dict(sequence=0), dict(sequence=True),
+                   dict(previous='bad'), dict(previous=''), dict(previous='20990101_0'),
+                   dict(previous='20990101_01'), dict(previous='20990230'), dict(previous='00000101'), dict(sequence=0), dict(sequence=True),
                    dict(schema_version=0), dict(schema_version=3), dict(schema_version=True), dict(schema_version='2'),
                    dict(dump=dict(self.m['dump'], object='vn/20990102/corpus.dump')),
                    dict(dump=dict(self.m['dump'], sha256='bad')), dict(dump=dict(self.m['dump'], size=0)),
@@ -90,6 +92,11 @@ class FrameworksVerificationTest(unittest.TestCase):
                    dict(extensions=dict(vector='0.8.1', plpython3u='1.0')), dict(extensions=dict(vector='x', ltree='1.3')),
                    dict(counts=dict(versions=3)), dict(counts=dict(versions=3, controls=1612, text=1)),
                    dict(counts=dict(versions=0, controls=1612)), dict(counts=dict(versions=3, controls=True)),
+                   dict(downstream=dict(self.m['downstream'], version=2)),
+                   dict(downstream=dict(self.m['downstream'], version=True)),
+                   dict(downstream=dict(self.m['downstream'], identity_sha256='A' * 64)),
+                   dict(downstream=dict(self.m['downstream'], changes_sha256='bad')),
+                   dict(downstream=dict(self.m['downstream'], extra=1)),
                    dict(recipes={k: recipes[k] for k in ('dense', 'chunk', 'lexical')}),
                    dict(recipes=dict(recipes, extra={'version': 1})), dict(recipes=dict(recipes, chunk={})),
                    dict(recipes=dict(recipes, dense=dict(recipes['dense'], query_hash='bad'))),
@@ -98,13 +105,19 @@ class FrameworksVerificationTest(unittest.TestCase):
         for change in changes:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 v.manifest(canonical(dict(self.m, **change)), self.rules)
-        for key in ('counts', 'previous', 'corpus_kind'):
+        for key in ('counts', 'previous', 'corpus_kind', 'downstream'):
             with self.subTest(missing=key), self.assertRaises(ValueError):
                 v.manifest(canonical({k: x for k, x in self.m.items() if k != key}), self.rules)
         with self.assertRaises(ValueError):
             v.manifest(canonical(dict(self.m, country='vn')), self.rules)
         with self.assertRaises(ValueError):
             v.manifest(FIXTURE.read_bytes() + b'\n', self.rules)
+        with self.assertRaises(ValueError):
+            v.manifest(b'{' + b' ' * (1024 * 1024) + b'}', self.rules)
+        with self.assertRaises(ValueError):
+            v.manifest(b'{"kind":' + b'[' * 900 + b'1' + b']' * 900 + b'}', self.rules)
+        with self.assertRaises(ValueError):
+            v.manifest(FIXTURE.read_bytes().replace(b'"sequence":3', b'"sequence":' + b'9' * 4301), self.rules)
 
     def test_schema_versions_are_closed_and_wait_for_image_support(self):
         self.assertEqual(v.SCHEMA_VERSIONS, (1, 2))

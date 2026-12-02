@@ -292,6 +292,7 @@ def state(rel=REL, schema_version=1):
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
     result = dict(row=row, dump=fake_dump(schema_version),
                   build=dict(dump=dict(sha256='', size=0),
+                             downstream=dict(version=1, identity_sha256='e' * 64, changes_sha256='f' * 64, previous=None),
                              recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
@@ -359,7 +360,9 @@ def manifest_object(value, sequence=3, commit=COMMIT, rel=None):
                 extensions=copy.deepcopy(row['extensions']),
                 recipes=dict(dense=copy.deepcopy(row['dense_recipe']), chunk=copy.deepcopy(row['chunk_recipe']),
                              lexical=copy.deepcopy(row['lexical_recipe']), retrieval=copy.deepcopy(row['retrieval_recipe'])),
-                counts=dict(versions=row['version_count'], controls=row['control_count']))
+                counts=dict(versions=row['version_count'], controls=row['control_count']),
+                downstream=dict(version=1, identity_sha256=value['build']['downstream']['identity_sha256'],
+                                changes_sha256=value['build']['downstream']['changes_sha256']))
 
 
 def publish_tag(registry, tag, manifest):
