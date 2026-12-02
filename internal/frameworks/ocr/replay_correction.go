@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
-	"danny.vn/trachuan/internal/releaseverify"
 )
 
 type sealedChainSource struct {
@@ -139,7 +138,7 @@ func (s sealedChainSource) correctedSource(_ *correctionChain, digest string) (l
 	if err != nil || record.CorrectedManifestSHA256 != m.CorrectedManifestSHA256 {
 		return ledgerRecord{}, bundleContents{}, agentCheckMembers{}, errors.Join(err, errors.New("sealed corrected check record mismatch"))
 	}
-	members, err := sealedAgentCheckMembers(s.source.sealed, path, m)
+	members, err := readAgentCheckMembers(s.source.sealed, path, m)
 	return record, bundle, members, err
 }
 
@@ -174,26 +173,6 @@ func sealedRecord(verified *verifiedRecords, prefix ledgerPrefix, kind string) (
 		return ledgerRecord{}, errors.New("sealed ledger reference mismatch")
 	}
 	return record, nil
-}
-
-func sealedAgentCheckMembers(sealed *sealedFileReader, path string, m checkManifest) (agentCheckMembers, error) {
-	var members agentCheckMembers
-	if m.Batches == nil {
-		return members, errors.New("missing agent check batches")
-	}
-	dir, err := releaseverify.OpenPrivateDirectory(path)
-	if err != nil {
-		return members, err
-	}
-	defer func() { _ = dir.Close() }()
-	if members.evidence, err = readCorrectionMember(sealed, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
-		return members, err
-	}
-	if members.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
-		return members, err
-	}
-	members.replies, err = readCorrectionReplies(sealed, path, m.Replies)
-	return members, err
 }
 
 func sealedCheckerMatches(edition registry.Framework, visionDigest string, c checkManifest, terms map[string]registry.OCRTerms) (bool, error) {

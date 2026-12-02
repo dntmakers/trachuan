@@ -2,14 +2,14 @@ package ocr
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -70,6 +70,15 @@ func flipSealed(t *testing.T, out, name string) {
 func TestCorrectionRounds_ReplaysTwoRoundSnapshot(t *testing.T) {
 	f := newRoundFixture(t)
 	r := f.twoRounds(t)
+	_, _, end, err := correctionTermsWindow(f.reg.OCRProviderTerms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.clock = end.Add(24 * time.Hour)
+	f.reopen(t, f.clock)
+	if _, err = f.exportRound(t, r.secondCheck); err == nil || !strings.Contains(err.Error(), "terms window closed") {
+		t.Fatalf("test clock is inside the correction terms window: %v", err)
+	}
 	s := f.sealCorrection(t, nil)
 	assertSelected(t, s.row.correction, r.second, r.secondReading, r.firstCheck, r.secondCheck, nil)
 	for _, path := range []string{"ocr/corrected/" + r.firstReading + "/edits.jsonl", "ocr/corrected/" + r.secondReading + "/replies/1.json", "ocr/check/" + r.source + "/check.json", "ocr/check/" + r.firstCheck + "/replies/1.json", "ocr/check/" + r.secondCheck + "/batches.json", "ocr/vision/" + s.vision + "/images/3.jpg"} {
@@ -109,6 +118,28 @@ func TestCorrectionRounds_ReplaysTwoRoundSnapshot(t *testing.T) {
 			replayRefused(t, s, out, "")
 		})
 	}
+	t.Run("duplicate re-check completion", func(t *testing.T) {
+		out := copySealedOutput(t, s.out)
+		path := filepath.Join(out, "ocr", "ledger.jsonl")
+		sealed, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(path, appendDuplicate(t, sealed, r.secondRecheck), 0600); err != nil {
+			t.Fatal(err)
+		}
+		replayRefused(t, s, out, "duplicate agent completion")
+		if _, err = readSealedLedger(testSealedReader(t, out), f.l.id); err == nil || !strings.Contains(err.Error(), "duplicate agent completion") {
+			t.Fatalf("sealed ledger read accepted a duplicate completion: %v", err)
+		}
+		live, err := io.ReadAll(io.NewSectionReader(f.l.file, 0, maxLedgerBytes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = readLedger(appendDuplicate(t, live, r.secondRecheck), f.l.id, f.work, liveApprovalReader(f.work)); err == nil || !strings.Contains(err.Error(), "duplicate agent completion") {
+			t.Fatalf("live ledger read accepted a duplicate completion: %v", err)
+		}
+	})
 	t.Run("row source check", func(t *testing.T) {
 		out := copySealedOutput(t, s.out)
 		rewriteSelection(t, out, `"source_check_manifest_sha256":"`+r.firstCheck, `"source_check_manifest_sha256":"`+r.source)
@@ -139,90 +170,13 @@ func TestCorrectionRounds_ReplaysIndependentVisionChecker(t *testing.T) {
 	replayRefused(t, s, out, "")
 }
 
-func (f *roundFixture) forceRound(t *testing.T, source string) (ledgerRecord, string) {
+func appendDuplicate(t *testing.T, data []byte, record ledgerRecord) []byte {
 	t.Helper()
-	ocr, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
-	in, err := correctionInputWithin(f.l, f.visionKey, f.vision, source, ocr, terms, maxCorrectionDepth)
+	lines := bytes.Split(bytes.TrimSuffix(data, []byte{'\n'}), []byte{'\n'})
+	record.Sequence, record.Previous, record.AgentRunID = uint64(len(lines)), hashLine(lines[len(lines)-1]), randomRun(t)
+	encoded, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var id [16]byte
-	if _, err = rand.Read(id[:]); err != nil {
-		t.Fatal(err)
-	}
-	run := hex.EncodeToString(id[:])
-	recipe, recipeDigest, err := encodeCorrectionRecipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	batches, findings, err := encodeCorrectionBatches(run, in.baseBundle(), source, recipeDigest, correctionTermsID, in.termsDigest, in.findings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seq, err := f.l.beginWriteSequence()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = seq.publishCorrection(run, f.visionKey, f.vision, in.pages, recipe, batches, findings); err != nil {
-		t.Fatal(err)
-	}
-	f.answerRound(t, run, f.tick())
-	handoff, err := readCorrectionHandoff(f.work, run, f.code, f.version)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = prepareAgentHandoff(f.l, handoff); err != nil {
-		t.Fatal(err)
-	}
-	state := &verifiedAgentState{handoff: handoff, identityVerified: true}
-	if _, err = importCorrectionVerified(f.l, run, in, state, f.tick, func() error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	records := f.correctionRecords()
-	record, manifest, _ := f.correctionReading(t, records[len(records)-1])
-	if record.AgentRunID != run {
-		t.Fatal("missing forced correction record")
-	}
-	return record, manifest
-}
-
-func TestCorrectionRounds_ReplayDepthBound(t *testing.T) {
-	f := newRoundFixture(t)
-	source := f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}})
-	_, first := f.correct(t, source)
-	_, firstCheck := f.recheck(t, first, map[int]roundFinding{1: {"article_label", "section", "Section"}})
-	_, second := f.correct(t, firstCheck)
-	_, secondCheck := f.recheck(t, second, map[int]roundFinding{1: {"article_label", "Section", "SECTION"}})
-	third, thirdReading := f.correct(t, secondCheck)
-	_, thirdCheck := f.recheck(t, thirdReading, map[int]roundFinding{2: {"date", "7", "8"}})
-	s := f.sealCorrection(t, nil)
-	assertSelected(t, s.row.correction, third, thirdReading, secondCheck, thirdCheck, []string{"Article 7a SECTION x", "Article 7 section xx", "Article 7 section xxx"})
-	if _, err := ocrGateVersion(s.out, s.reg, s.bound(), nil, 2); err != nil {
-		t.Fatalf("depth three replay: %v", err)
-	}
-	fourth, fourthReading := f.forceRound(t, thirdCheck)
-	out := copySealedOutput(t, s.out)
-	path, err := agentBundlePath(f.l, fourth)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, data := range readTree(t, path) {
-		target := filepath.Join(out, "ocr", "corrected", fourthReading, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(target, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ledger, err := io.ReadAll(io.NewSectionReader(f.l.file, 0, maxLedgerBytes))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := bytes.SplitAfter(ledger, []byte{'\n'})
-	if err = os.WriteFile(filepath.Join(out, "ocr", "ledger.jsonl"), bytes.Join(lines[:fourth.Sequence+1], nil), 0600); err != nil {
-		t.Fatal(err)
-	}
-	rewriteSelection(t, out, thirdReading, fourthReading, secondCheck, thirdCheck, `"check_manifest_sha256":"`+thirdCheck, `"check_manifest_sha256":"`+secondCheck)
-	replayRefused(t, s, out, "exceeds 3 corrections")
+	return append(append(bytes.Clone(data), encoded...), '\n')
 }

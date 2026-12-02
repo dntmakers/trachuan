@@ -87,10 +87,12 @@ func TestCorrectionRounds_SkipsUnusableLaterRounds(t *testing.T) {
 	waiver := f.blockingWaiver(t, blockedRecord, blockedCheck)
 	assertSelected(t, f.selected(t, waiver), blocked, blockedReading, firstCheck, blockedCheck, []string{"Article 7a section x", "Article 7 section xx", "Article 6 section xxx"})
 
+	deeper, deeperReading := f.correct(t, firstCheck)
 	later, laterReading := f.correct(t, source)
-	_, laterCheck := f.recheck(t, laterReading, nil)
-	if later.Sequence <= blocked.Sequence {
-		t.Fatal("depth one correction does not follow the depth two correction")
+	laterRecord, laterCheck := f.recheck(t, laterReading, nil)
+	deeperRecord, _ := f.recheck(t, deeperReading, nil)
+	if deeper.Sequence >= later.Sequence || laterRecord.Sequence >= deeperRecord.Sequence {
+		t.Fatal("correction and re-check commit orders are not opposite")
 	}
 	assertSelected(t, f.selected(t, waiver), later, laterReading, source, laterCheck, []string{"Article 7a section x", "Article 7 section xx", "Article 9 section xxx"})
 }

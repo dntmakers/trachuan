@@ -147,10 +147,5 @@ func (c *correctionChain) proveCorrectedCheck(record ledgerRecord, bundle bundle
 	if c.ocr.Correction == nil || record.Kind != "agent_check" || !correctedCheckerPaired(c.ocr.Correction.Checkers, record, c.terms) {
 		return nil, errors.New("corrected check record mismatch")
 	}
-	for _, r := range c.source.view().records {
-		if r.Kind == "agent_check" && r.CheckKey == record.CheckKey && r.Sequence != record.Sequence {
-			return nil, errors.New("duplicate corrected check completion")
-		}
-	}
 	return verifyCorrectedCheckBundle(c.source.view().id, record, in, bundle, members)
 }

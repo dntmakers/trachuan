@@ -17,32 +17,23 @@ type agentCheckMembers struct {
 }
 
 func proofCorrectedCheck(l *ledger, record ledgerRecord, visionKey string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (*boundCheck, error) {
-	if l == nil || l.lock == nil || l.failed {
+	if l == nil || l.lock == nil || l.failed || ocr == nil {
 		return nil, errors.New("invalid corrected check proof")
 	}
 	vision, err := readVerifiedVisionBundle(l, visionKey, terms)
 	if err != nil {
 		return nil, err
 	}
-	bound, _, _, err := proofCorrectedCheckWithin(l, record, visionKey, vision, ocr, terms, maxCorrectionDepth)
-	return bound, err
-}
-
-func proofCorrectedCheckWithin(l *ledger, record ledgerRecord, visionKey string, vision bundleContents, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (*boundCheck, correctedCheckInput, checkManifest, error) {
-	var in correctedCheckInput
-	if ocr == nil {
-		return nil, in, checkManifest{}, errors.New("invalid corrected check proof")
-	}
 	bundle, members, err := loadLiveCorrectedCheck(l, record)
 	if err != nil {
-		return nil, in, checkManifest{}, err
+		return nil, err
 	}
 	c := liveChain(l, visionKey, vision, ocr, terms)
-	if in, err = c.correctedCheckInput(record.CorrectedManifestSHA256, record.Sequence, limit); err != nil {
-		return nil, in, checkManifest{}, err
+	in, err := c.correctedCheckInput(record.CorrectedManifestSHA256, record.Sequence, maxCorrectionDepth)
+	if err != nil {
+		return nil, err
 	}
-	bound, err := c.proveCorrectedCheck(record, bundle, members, in)
-	return bound, in, bundle.Check, err
+	return c.proveCorrectedCheck(record, bundle, members, in)
 }
 
 func verifyCorrectedCheckBundle(ledgerID string, record ledgerRecord, in correctedCheckInput, bundle bundleContents, members agentCheckMembers) (*boundCheck, error) {
@@ -85,7 +76,7 @@ func verifyCorrectedCheckBundle(ledgerID string, record ledgerRecord, in correct
 	return newBoundCheck(m, hashLine(bundle.Manifest), &computed.Result), nil
 }
 
-func readAgentCheckMembers(path string, m checkManifest) (agentCheckMembers, error) {
+func readAgentCheckMembers(sealed *sealedFileReader, path string, m checkManifest) (agentCheckMembers, error) {
 	var members agentCheckMembers
 	if m.Batches == nil {
 		return members, errors.New("missing agent check batches")
@@ -95,13 +86,13 @@ func readAgentCheckMembers(path string, m checkManifest) (agentCheckMembers, err
 		return members, err
 	}
 	defer func() { _ = dir.Close() }()
-	if members.evidence, err = readCorrectionMember(nil, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
+	if members.evidence, err = readCorrectionMember(sealed, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
 		return members, err
 	}
-	if members.batches, err = readCorrectionMember(nil, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
+	if members.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
 		return members, err
 	}
-	if members.replies, err = readCorrectionReplies(nil, path, m.Replies); err != nil {
+	if members.replies, err = readCorrectionReplies(sealed, path, m.Replies); err != nil {
 		return members, err
 	}
 	return members, verifyDirectoryIdentity(path, dir)

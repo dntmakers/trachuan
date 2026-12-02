@@ -126,7 +126,7 @@ func recoverAgentOutcome(l *ledger, reg *registry.Registry, code, version string
 		if e != nil || hashLine(bundle.Manifest) != bound.binding.CheckManifestSHA256 || bound.result == nil {
 			return out, errors.New("agent check bundle changed")
 		}
-		members, e := readAgentCheckMembers(path, bundle.Check)
+		members, e := readAgentCheckMembers(nil, path, bundle.Check)
 		if e != nil {
 			return out, e
 		}

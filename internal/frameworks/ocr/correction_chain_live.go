@@ -89,7 +89,7 @@ func loadLiveCorrectedCheck(l *ledger, record ledgerRecord) (bundleContents, age
 	if err != nil {
 		return bundleContents{}, agentCheckMembers{}, err
 	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
+	members, err := readAgentCheckMembers(nil, path, bundle.Check)
 	if err != nil {
 		return bundleContents{}, agentCheckMembers{}, err
 	}

@@ -142,7 +142,7 @@ func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
+	members, err := readAgentCheckMembers(nil, path, bundle.Check)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
+	members, err := readAgentCheckMembers(nil, path, bundle.Check)
 	if err != nil {
 		t.Fatal(err)
 	}
