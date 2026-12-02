@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -94,7 +95,15 @@ func TestCorrectionRounds_ReplaysTwoRoundSnapshot(t *testing.T) {
 	if err = os.Rename(f.work, moved); err != nil {
 		t.Fatal(err)
 	}
-	decisions, err := ocrGateVersion(s.out, s.reg, s.bound(), nil, 2)
+	var decisions map[EditionKey]GateDecision
+	synctest.Test(t, func(t *testing.T) {
+		//nolint:forbidigo // advances the synctest bubble's virtual clock past the correction terms window; no real wait
+		time.Sleep(time.Until(f.clock))
+		if !time.Now().After(end) {
+			t.Fatalf("bubble clock %v is inside the correction terms window", time.Now())
+		}
+		decisions, err = ocrGateVersion(s.out, s.reg, s.bound(), nil, 2)
+	})
 	if e := os.Rename(moved, f.work); e != nil {
 		t.Fatal(e)
 	}
