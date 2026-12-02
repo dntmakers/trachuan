@@ -13,7 +13,7 @@ func runReleaseInput(ctx context.Context, args []string, _ io.Writer, stderr io.
 }
 func runReleaseInputWith(ctx context.Context, args []string, stderr io.Writer, fetch func(context.Context, releasefetch.Request) error) int {
 	usage := func() int {
-		_, _ = fmt.Fprintln(stderr, "usage: corpus release-input fetch <cc> <rel> --out <dir> [--local-dump <file>]")
+		_, _ = fmt.Fprintln(stderr, "usage: corpus release-input fetch <cc> <rel> --out <dir> [--local-dump <file>] | corpus release-input fetch frameworks <rel> --out <dir>")
 		return 2
 	}
 	if len(args) < 3 || args[0] != "fetch" {

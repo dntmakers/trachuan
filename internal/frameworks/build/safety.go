@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -70,15 +73,39 @@ func realPath(path string) (string, error) {
 func CheckedDirectory(path string) (string, error) { return checkedDir(path) }
 
 func checkedDir(path string) (string, error) {
+	homes, err := syncHomes(os.UserHomeDir, user.LookupId, os.Getuid())
+	if err != nil {
+		return "", err
+	}
+	return checkedDirWithHomes(path, homes...)
+}
+
+func syncHomes(userHome func() (string, error), lookup func(string) (*user.User, error), uid int) ([]string, error) {
+	home, err := userHome()
+	if err != nil {
+		return nil, hide("resolve home", err)
+	}
+	homes := []string{home}
+	account, err := lookup(strconv.Itoa(uid))
+	if err != nil {
+		var unknown user.UnknownUserIdError
+		if errors.As(err, &unknown) {
+			return homes, nil
+		}
+		return nil, hide("resolve account home", err)
+	}
+	if account != nil && account.HomeDir != "" {
+		homes = append(homes, account.HomeDir)
+	}
+	return homes, nil
+}
+
+func checkedDirWithHomes(path string, homes ...string) (string, error) {
 	path, err := realPath(path)
 	if err != nil {
 		return "", err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", hide("resolve home", err)
-	}
-	if err := checkSync(path, home); err != nil {
+	if err = checkSync(path, homes...); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -94,11 +121,45 @@ func contained(path, root string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func checkSync(path, home string) error {
-	home, err := realPath(home)
-	if err != nil {
-		return err
+func checkSync(path string, homes ...string) error {
+	resolvedHomes := make([]string, 0, len(homes))
+	for i, home := range homes {
+		if home == "" {
+			continue
+		}
+		if _, err := os.Stat(home); i > 0 && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		realHome, err := realPath(home)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(resolvedHomes, realHome) {
+			continue
+		}
+		resolvedHomes = append(resolvedHomes, realHome)
 	}
+	for _, home := range resolvedHomes {
+		if err := checkHomeSync(path, home); err != nil {
+			return err
+		}
+	}
+	for ancestor := path; ; ancestor = filepath.Dir(ancestor) {
+		if info, err := os.Lstat(filepath.Join(ancestor, ".dropbox")); err == nil {
+			if !info.IsDir() || !slices.Contains(resolvedHomes, ancestor) {
+				return fmt.Errorf("sync folder refused: %s", ancestor)
+			}
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return hide("inspect sync marker", err)
+		}
+		if filepath.Dir(ancestor) == ancestor {
+			break
+		}
+	}
+	return nil
+}
+
+func checkHomeSync(path, home string) error {
 	roots := []string{"Library/Mobile Documents", "Library/CloudStorage", "Dropbox", "Google Drive", "Desktop", "Documents"}
 	entries, err := os.ReadDir(home)
 	if err != nil {
@@ -134,32 +195,20 @@ func checkSync(path, home string) error {
 		var clients map[string]struct {
 			Path string `json:"path"`
 		}
-		if err := json.Unmarshal(data, &clients); err != nil {
+		if err = json.Unmarshal(data, &clients); err != nil {
 			return hide("decode sync configuration", err)
 		}
 		for _, client := range clients {
 			if client.Path == "" {
 				continue
 			}
-			root, err := realPath(client.Path)
-			if err != nil {
-				return err
+			root, rootErr := realPath(client.Path)
+			if rootErr != nil {
+				return rootErr
 			}
 			if inside(path, root) {
 				return fmt.Errorf("sync folder refused: %s", root)
 			}
-		}
-	}
-	for ancestor := path; ; ancestor = filepath.Dir(ancestor) {
-		if info, err := os.Lstat(filepath.Join(ancestor, ".dropbox")); err == nil {
-			if !info.IsDir() || ancestor != home {
-				return fmt.Errorf("sync folder refused: %s", ancestor)
-			}
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return hide("inspect sync marker", err)
-		}
-		if filepath.Dir(ancestor) == ancestor {
-			break
 		}
 	}
 	return nil
