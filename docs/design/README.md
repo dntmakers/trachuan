@@ -65,7 +65,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: OCR agent checker](frameworks-ocr-agent.md)                       | Coding-agent batches, result import and replay proof                                                             |
 | [control frameworks: OCR corrected readings](frameworks-ocr-corrections.md)            | Finding-bound edits, independent re-check, selection, replay and provenance                                      |
 | [control frameworks: OCR agent dispatch](frameworks-ocr-correction-dispatch.md)        | Private command handoff, pinned batch briefs, reply bindings and receipt times                                   |
-| [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | Private review gate before enabling the edition's parser                                                         |
+| [control frameworks: TCVN 14423 OCR profile](frameworks-ocr-tcvn14423.md)              | Private review gate and the enabled OCR parser                                                                   |
 | [control frameworks: OCR acceptance](frameworks-ocr-acceptance.md)                     | Edition-scoped waiver validation and temporary resolved page evidence                                            |
 | [control frameworks: OCR ledger](frameworks-ocr-ledger.md)                             | The framework OCR attempt ledger, checkpoint, caps and operator actions                                          |
 | [control frameworks: freeze OCR evidence](frameworks-ocr-freeze.md)                    | Scan opt-in, bundle formats, frozen selection, parse gate and shared output                                      |

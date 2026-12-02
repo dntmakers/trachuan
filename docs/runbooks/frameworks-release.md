@@ -57,6 +57,20 @@ and writes under `FRAMEWORKS_WORK_DIR/<rel>/`. Both must be absolute and outside
 every synced folder; the command refuses iCloud Drive, Dropbox, Google Drive,
 OneDrive, `~/Desktop` and `~/Documents`.
 
+Before building, check that the image the host runs can read what this release
+needs. A release with an agent-corrected OCR reading needs the readers for
+snapshot 4, parse 7, frameworks schema 2 and every parser the registry names.
+Compare the serving tag with the commit that added the newest of them:
+
+```sh
+git merge-base --is-ancestor "$READER_COMMIT" "$SERVING_TAG" && echo supported
+```
+
+If the serving image is older, tag and deploy a new image before building the
+release. A release published to an older image does not activate: the host keeps
+it `waiting` on a schema, recipe or query hash reason, or the smoke test fails
+when only a parser binding is missing ([activation](#activation-on-the-host)).
+
 ```sh
 set -a; . ./.env; set +a
 export FRAMEWORKS_SOURCE_DIR=/absolute/path/to/compliary-private

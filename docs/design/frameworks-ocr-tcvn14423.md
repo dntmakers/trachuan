@@ -9,6 +9,11 @@ reading with the registered PDF. Record the region bounds, citation and parent
 rules, reading order and verified expected control count in the checked private
 work directory.
 
-At the registry enablement step, enable the dedicated parser, promote the
-registered PDF to `text`/`pdf`, set `parse_source` and `expected_controls`, and
-remove the transcription from the registry. Keep it as a private review aid.
+## Enabled parser
+
+The registry names the parser `tcvn14423-2025-ocr` for this edition and no
+longer registers the transcription, which stays a private review aid. The
+[registry rules](frameworks-ocr-freeze.md#registry-and-scan-eligibility) own the
+entry's fields. The parser receives only a reading with a matching
+[private approval](frameworks-ocr-approvals.md); a new reading needs a new
+approval entry before the edition builds again.
