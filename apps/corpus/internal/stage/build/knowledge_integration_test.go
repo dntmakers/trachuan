@@ -12,11 +12,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/source"
 	"danny.vn/trachuan/apps/corpus/internal/stage/chunk"
+	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/knowledge"
 	"danny.vn/trachuan/internal/retrieval"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -315,11 +319,66 @@ func TestBuild_NoKnowledgeFilesWithoutEntries(t *testing.T) {
 	}
 }
 
+func readKnowledgeTimeline(t *testing.T, f *loadFixture, counts Counts, handle string) []retrieval.Unit {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, f.corpus.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	now, err := time.Parse("2006-01-02", f.asOf())
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, document := embedding.QueryRecipe1(), f.recipes.Dense
+	hash := strings.Repeat("a", 64)
+	release := retrieval.Release{
+		Country:            "vn",
+		Rel:                f.run.Rel,
+		SchemaVersion:      corpusdb.SchemaVersion,
+		DenseRecipe:        retrieval.DenseRecipe{Version: 1, Model: query.Model, Dimensions: query.Dimensions, Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash()},
+		ChunkRecipe:        json.RawMessage(`{}`),
+		LexicalRecipe:      f.recipes.Lexical,
+		RetrievalRecipe:    retrieval.Recipe4(),
+		LexicalStats:       counts.LexicalStats,
+		SourceManifestHash: hash,
+		BuildInputHash:     hash,
+		BuildRecipeHash:    hash,
+		EvaluationSummary:  json.RawMessage(`{}`),
+		BuiltAt:            now,
+	}
+	engine, err := retrieval.OpenDraft(ctx, pool, structureEmbedder{}, release, retrieval.Options{Now: func() time.Time { return now }, Profile: "evaluation"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	flag := true
+	item := retrieval.ReadItem{Handle: handle, Timeline: &flag}
+	var units []retrieval.Unit
+	for {
+		res, readErr := engine.Read(ctx, retrieval.ReadRequest{Release: f.run.Rel, Items: []retrieval.ReadItem{item}})
+		if readErr != nil || len(res.Items) != 1 || res.Items[0].Error != "" {
+			t.Fatalf("read timeline %s: %+v, %v", handle, res, readErr)
+		}
+		page := res.Items[0]
+		units = append(units, page.Units...)
+		if page.Next == "" {
+			if !page.Complete {
+				t.Fatalf("incomplete timeline %s: %+v", handle, page)
+			}
+			break
+		}
+		item = retrieval.ReadItem{Next: page.Next}
+	}
+	return units
+}
+
 func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 	law := knowledgeFileYAML()
 	before := strings.Replace(knowledgeControlLaw, "law-link", "aaa-link", 1)
 	after := strings.Replace(knowledgeControlLaw, "law-link", "zzz-link", 1)
 	var baseline []string
+	var baselineTimeline []retrieval.Unit
 	var baselineOrdinals string
 	for _, tc := range []struct {
 		name, input string
@@ -342,24 +401,12 @@ func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 			if len(counts.validity.partialDocuments) != 1 || len(counts.validity.partialDocuments[0].Acting) == 0 {
 				t.Fatalf("partial documents = %+v", counts.validity.partialDocuments)
 			}
+			timeline := readKnowledgeTimeline(t, f, counts, "vn:vbpl:1")
+			if len(timeline) != 5 {
+				t.Fatalf("timeline = %+v", timeline)
+			}
 			queries := []string{
 				`SELECT to_jsonb(r) - 'artifact_sha256' - 'ordinal' AS row FROM relation r ORDER BY id`,
-				`WITH events AS (
- SELECT dates.kind, dates.date, dates.rank, ''::text AS actor_key, ''::text AS actor_number,
- NULL::date AS issued, NULL::date AS eff_from, NULL::date AS eff_to, false AS in_release,
- NULL::bigint AS target_provision_id, NULL::text AS target_node_id, ''::text AS method,
- ''::text AS source_key, ''::text AS artifact_sha256, 0 AS ordinal
- FROM document d CROSS JOIN LATERAL (VALUES
- ('issued',d.issue_date,0),('effective_from',d.eff_from,1),('effective_to',d.eff_to,2)
- ) dates(kind,date,rank) WHERE d.key='vn:vbpl:1' AND dates.date IS NOT NULL
- UNION ALL
- SELECT r.kind, a.issue_date, 3+array_position(ARRAY['repeals','replaces','suspends','amends_supplements','consolidates'],r.kind),
- COALESCE(a.key,r.source_key), COALESCE(a.number,r.source_number), a.issue_date,a.eff_from,a.eff_to,
- a.id IS NOT NULL, r.target_provision_id,r.target_node_id,r.method,r.source_key,r.artifact_sha256,r.ordinal
- FROM relation r JOIN document d ON d.id=r.target_document_id LEFT JOIN document a ON a.id=r.source_document_id
- WHERE d.key='vn:vbpl:1' AND r.kind=ANY(ARRAY['repeals','replaces','suspends','amends_supplements','consolidates'])
- ) SELECT kind,date,actor_key,actor_number,issued,eff_from,eff_to,in_release,target_provision_id,target_node_id,method
- FROM events ORDER BY date ASC NULLS LAST,rank,source_key COLLATE "C",artifact_sha256 COLLATE "C",ordinal`,
 				`SELECT * FROM document ORDER BY id`,
 				`SELECT * FROM validity_decision ORDER BY document_id,ordinal`,
 				`SELECT * FROM provision_validity ORDER BY id`,
@@ -381,11 +428,11 @@ func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 			results = append(results, string(reviews))
 			ordinals := knowledgeTable(t, f, fmt.Sprintf(`SELECT ordinal - %d AS ordinal FROM relation WHERE method='reviewed' ORDER BY id`, tc.shift))
 			if baseline == nil {
-				baseline, baselineOrdinals = results, ordinals
+				baseline, baselineTimeline, baselineOrdinals = results, timeline, ordinals
 				return
 			}
-			if !reflect.DeepEqual(results, baseline) || ordinals != baselineOrdinals {
-				t.Fatalf("law results differ: got %v / %s, want %v / %s", results, ordinals, baseline, baselineOrdinals)
+			if !reflect.DeepEqual(results, baseline) || !reflect.DeepEqual(timeline, baselineTimeline) || ordinals != baselineOrdinals {
+				t.Fatalf("law results differ: got %v / %+v / %s, want %v / %+v / %s", results, timeline, ordinals, baseline, baselineTimeline, baselineOrdinals)
 			}
 		})
 	}
