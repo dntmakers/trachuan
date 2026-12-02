@@ -79,7 +79,7 @@ func TestSchemaVersions_EvidenceProvenanceOnlyInSchemaTwo(t *testing.T) {
 	if _, err := two.Exec(context.Background(), `UPDATE release SET versions_sealed=true`); err != nil {
 		t.Fatal(err)
 	}
-	insert := `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids,text_source) VALUES(1,'Invented evidence','{1}',$1)`
+	insert := `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source) VALUES(1,'cross_version','Invented evidence','{1}',$1)`
 	for _, value := range []any{nil, "ocr", "ocr_agent_corrected"} {
 		if err := execRolledBack(t, two, insert, value); err != nil {
 			t.Fatalf("schema 2 refused evidence provenance %v: %v", value, err)
@@ -88,7 +88,7 @@ func TestSchemaVersions_EvidenceProvenanceOnlyInSchemaTwo(t *testing.T) {
 	for _, value := range []string{"structured", "pdf_text", "", "bad"} {
 		requireViolation(t, execRolledBack(t, two, insert, value), "23514", "mapping_evidence_text_source_check")
 	}
-	if err := execRolledBack(t, two, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES(1,'Invented evidence','{1}')`); err != nil {
+	if err := execRolledBack(t, two, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented evidence','{1}')`); err != nil {
 		t.Fatalf("schema 2 requires evidence provenance: %v", err)
 	}
 	one := schemaDBVersion(t, 1)

@@ -53,6 +53,14 @@ func ExecutableSQL(version int) (string, error) {
 	return views + versions + evidence, nil
 }
 
+func IndexesSQL(version int) (string, error) {
+	ddl, err := ddlFor(version)
+	if err != nil {
+		return "", err
+	}
+	return ddl.renderIndexes(indexes), nil
+}
+
 func rendered(version, dimensions int) (string, error) {
 	tables, err := TablesSQL(version, dimensions)
 	if err != nil {
@@ -73,7 +81,7 @@ func ApplyVersion(ctx context.Context, db DB, version, dimensions int) error {
 	if err := ApplyTablesVersion(ctx, db, version, dimensions); err != nil {
 		return err
 	}
-	return ApplyIndexes(ctx, db)
+	return ApplyIndexesVersion(ctx, db, version)
 }
 
 func ApplyTables(ctx context.Context, db DB, dimensions int) error {
@@ -97,7 +105,15 @@ func ApplyTablesVersion(ctx context.Context, db DB, version, dimensions int) err
 }
 
 func ApplyIndexes(ctx context.Context, db DB) error {
-	if _, err := db.Exec(ctx, indexes); err != nil {
+	return ApplyIndexesVersion(ctx, db, SchemaVersion)
+}
+
+func ApplyIndexesVersion(ctx context.Context, db DB, version int) error {
+	sql, err := IndexesSQL(version)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, sql); err != nil {
 		return fmt.Errorf("create frameworks indexes: %w", err)
 	}
 	return nil
@@ -108,6 +124,10 @@ func SchemaSHA256(version, dimensions int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(sql + indexes))
+	idx, err := IndexesSQL(version)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(sql + idx))
 	return hex.EncodeToString(sum[:]), nil
 }
