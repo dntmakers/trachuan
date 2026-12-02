@@ -1,8 +1,10 @@
 import { safeNext } from '../api/next'
+import { isDocumentKey } from './document-key'
 
 const codePattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 const versionPattern = /^[0-9a-z]+([.+-][0-9a-z]+)*$/
 const citationPattern = /^[!-~]+(?: [!-~]+)*$/
+const lawAnchorPattern = /^[a-z]+-[^/\s\p{C}~#?%\\]+(?:\/[a-z]+-[^/\s\p{C}~#?%\\]+)*$/u
 
 export function versionHandle(code: string, version: string): string | undefined {
   return codePattern.test(code) && versionPattern.test(version) ? `fw:${code}:${version}` : undefined
@@ -24,6 +26,12 @@ export function controlPath(handle: string, citation: string): string | undefine
   const path = versionPath(handle)
   if (!path) return undefined
   return `${path}/control?${new URLSearchParams({ citation })}`
+}
+
+export function lawProvisionPath(country: string, key: string, anchor: string, release: string): string | undefined {
+  if (country !== 'vn' || !isDocumentKey(key) || !/^[0-9]{8}(?:_[0-9]{1,2})?$/.test(release)) return undefined
+  if (typeof anchor !== 'string' || anchor.includes('..') || anchor !== anchor.toLowerCase() || !lawAnchorPattern.test(anchor)) return undefined
+  return `/vn/documents/${key}?release=${encodeURIComponent(release)}#${encodeURI(anchor)}`
 }
 
 export function frameworkNext(path: string): string {

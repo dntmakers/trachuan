@@ -4,11 +4,14 @@ import { Lock } from '@lucide/vue'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import type { Language } from '../../i18n'
-import { controlPath, versionPath } from '../utils/framework-handles'
+import { controlPath, lawProvisionPath, versionPath } from '../utils/framework-handles'
 import FrameworkAccess from './FrameworkAccess.vue'
 
 type Unit = components['schemas']['FrameworkReadUnit']
-type End = components['schemas']['FrameworkMappingEnd']
+type ResolvedEnd = components['schemas']['FrameworkMappingResolvedEnd']
+type ControlEnd = components['schemas']['FrameworkMappingEnd']
+type LawEnd = components['schemas']['FrameworkMappingLawEnd']
+type End = ControlEnd | LawEnd
 const props = defineProps<{ units: Unit[], handle: string }>()
 const language = useState<Language>('language', () => 'vi')
 const labels = computed(() => frameworkMessages(language.value))
@@ -23,7 +26,10 @@ const units = computed(() => {
   }
   return joined
 })
-function endPath(end: End) { return end.handle ? controlPath(end.handle, end.citation) : undefined }
+function isLawEnd(end: End): end is LawEnd { return 'country' in end }
+function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in end }
+function endPath(end: ControlEnd) { return isResolvedEnd(end) ? controlPath(end.handle, end.citation) : undefined }
+function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>
 <template>
   <div>
@@ -52,7 +58,7 @@ function endPath(end: End) { return end.handle ? controlPath(end.handle, end.cit
       <div v-else-if="['title_original', 'body', 'note', 'table'].includes(unit.kind)" class="container fw-content"><p class="fw-source">{{ unit.text }}</p></div>
       <div v-else-if="unit.edge" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'mapping'" class="fw-section-title">{{ labels.mappings }}</h2>
-        <div class="fw-row"><div v-for="(end, key) in [unit.edge.from, unit.edge.to]" :key="key"><p class="fw-meta"><NuxtLink v-if="endPath(end)" :to="endPath(end)" class="fw-mono">{{ end.citation }}</NuxtLink><span v-else class="fw-mono">{{ end.code }} {{ end.citation }}</span> · {{ end.version }}</p><p v-if="end.handle && end.title" class="fw-title">{{ end.title }}</p></div><p class="fw-meta">{{ labels.relation[unit.edge.relation] }} · {{ unit.edge.source }}</p><p v-if="unit.edge.evidence" class="fw-source">{{ unit.edge.evidence }}</p></div>
+        <div class="fw-row"><div v-for="(end, key) in ([unit.edge.from, unit.edge.to] as End[])" :key="key"><template v-if="isLawEnd(end)"><p class="fw-meta">{{ labels.lawProvision }} · <NuxtLink v-if="lawPath(end)" :to="lawPath(end)" class="fw-mono">{{ end.key }}#{{ end.anchor }}</NuxtLink><span v-else class="fw-mono">{{ end.key }}#{{ end.anchor }}</span></p></template><template v-else><p class="fw-meta"><NuxtLink v-if="endPath(end)" :to="endPath(end)" class="fw-mono">{{ end.citation }}</NuxtLink><span v-else class="fw-mono">{{ isResolvedEnd(end) ? end.citation : `${end.code} ${end.citation}` }}</span> · {{ end.version }}</p><p v-if="isResolvedEnd(end) && end.title" class="fw-title">{{ end.title }}</p></template></div><p class="fw-meta">{{ labels.relation[unit.edge.relation] }} · {{ unit.edge.source }}</p><p v-if="unit.edge.evidence" class="fw-source">{{ unit.edge.evidence }}</p></div>
       </div>
       <div v-else-if="unit.outline" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'outline'" class="fw-section-title">{{ labels.children }}</h2>

@@ -10,9 +10,11 @@ import (
 )
 
 type frameworkAdapter struct {
-	request any
-	release string
-	steps   []string
+	request   any
+	release   string
+	steps     []string
+	edges     []serve.MappingEdge
+	readUnits []serve.ReadUnit
 }
 
 func (f *frameworkAdapter) ResolveFrameworks(_ context.Context, rel string) (FrameworkLease, error) {
@@ -35,7 +37,7 @@ func (f *frameworkAdapter) Search(_ context.Context, r serve.Request, c serve.Ca
 }
 
 func (f *frameworkAdapter) Read(_ context.Context, r serve.ReadRequest, c serve.Caller) (serve.ReadResponse, error) {
-	return serve.ReadResponse{Metadata: f.metadata(r, c), Items: []serve.ReadItemResult{{Complete: true}}}, nil
+	return serve.ReadResponse{Metadata: f.metadata(r, c), Items: []serve.ReadItemResult{{Complete: true, Units: f.readUnits}}}, nil
 }
 
 func (f *frameworkAdapter) CorpusStatus(_ context.Context, r serve.StatusRequest, c serve.Caller) (serve.StatusResponse, error) {
@@ -47,7 +49,7 @@ func (f *frameworkAdapter) QualityGaps(_ context.Context, r serve.GapsRequest, c
 }
 
 func (f *frameworkAdapter) Mappings(_ context.Context, r serve.MappingsRequest, c serve.Caller) (serve.MappingsResponse, error) {
-	return serve.MappingsResponse{Metadata: f.metadata(r, c)}, nil
+	return serve.MappingsResponse{Metadata: f.metadata(r, c), Edges: f.edges}, nil
 }
 
 func TestFrameworkAdapter_ForwardsInputsAndEngineMetadataWithoutCaching(t *testing.T) {
@@ -88,4 +90,54 @@ func TestFrameworkAdapter_ForwardsInputsAndEngineMetadataWithoutCaching(t *testi
 			}
 		}
 	}
+}
+
+func TestFrameworkMappings_TypedEdgesLawEqualPairAndRelations(t *testing.T) {
+	from := serve.MappingEnd{Handle: "fw:fw-alpha:1#A", Citation: "A", Version: "fw:fw-alpha:1", Title: "Invented"}
+	resolvedTo := serve.MappingEnd{Handle: "fw:fw-alpha:1#B", Citation: "B", Version: "fw:fw-alpha:1", Title: "Invented B"}
+	lawTo := serve.MappingEnd{Country: "vn", Key: "vn:vbpl:invented-1", Anchor: "dieu-5", Release: "20990101"}
+	lawEdge := serve.MappingEdge{Kind: "control_law", From: from, To: lawTo, Relation: "related", Source: "reviewed-knowledge", Resolved: true, Evidence: "Invented law quote."}
+	withinEdge := serve.MappingEdge{Kind: "within_version", From: from, To: resolvedTo, Relation: "moved-to", Source: "invented", Resolved: true}
+
+	f := &frameworkAdapter{edges: []serve.MappingEdge{lawEdge}, readUnits: []serve.ReadUnit{{Kind: "mapping", Edge: &lawEdge}}}
+	h := newHarness(t, func(c *Config) {
+		c.Frameworks = true
+		c.FrameworkResolver = f
+		c.FrameworkAccess = func(context.Context, int64, []string) (serve.Caller, error) { return serve.Caller{}, nil }
+	})
+
+	res := callTool(t, h, "mappings", map[string]any{"corpus": "frameworks", "handle": "fw:fw-alpha:1#A"})
+	if res.IsError {
+		t.Fatalf("law edge mappings call failed: %+v", res)
+	}
+	edges := resultJSON(t, res)["edges"].([]any)
+	first := edges[0].(map[string]any)
+	if first["kind"] != "control_law" || first["to"].(map[string]any)["release"] != "20990101" {
+		t.Fatalf("unexpected law edge: %+v", first)
+	}
+
+	readRes := callTool(t, h, "read", map[string]any{"corpus": "frameworks", "items": []any{map[string]any{"handle": "fw:fw-alpha:1#A"}}})
+	if readRes.IsError {
+		t.Fatalf("law edge read call failed: %+v", readRes)
+	}
+
+	f.edges = []serve.MappingEdge{withinEdge}
+	f.steps = nil
+	withinRes := callTool(t, h, "mappings", map[string]any{"corpus": "frameworks", "from": "fw:fw-alpha:1", "to": "fw:fw-alpha:1", "relation": []string{"moved-to"}})
+	if withinRes.IsError {
+		t.Fatalf("within_version equal pair call failed: %+v", withinRes)
+	}
+	wantReq := serve.MappingsRequest{From: "fw:fw-alpha:1", To: "fw:fw-alpha:1", Relations: []string{"moved-to"}}
+	if !reflect.DeepEqual(f.request, wantReq) {
+		t.Fatalf("unexpected forwarded request: %+v", f.request)
+	}
+
+	f.steps = nil
+	wantError(t, callTool(t, h, "mappings", map[string]any{"corpus": "frameworks", "handle": "fw:fw-alpha:1#A", "relation": []string{"unknown"}}), "invalid_request")
+	if len(f.steps) != 0 {
+		t.Fatalf("unknown relation reached engine: %v", f.steps)
+	}
+
+	f.edges = []serve.MappingEdge{{Kind: "control_law", From: from, To: serve.MappingEnd{Country: "vn", Key: "vn:vbpl:invented-1", Anchor: "dieu-5", Release: "20990101", Citation: "bad"}, Relation: "related", Source: "reviewed-knowledge", Resolved: true}}
+	wantError(t, callTool(t, h, "mappings", map[string]any{"corpus": "frameworks", "handle": "fw:fw-alpha:1#A"}), "unavailable")
 }

@@ -108,7 +108,7 @@ func registerTools(s *mcp.Server, cfg Config) {
 	register(s, cfg, "changes", "Compare corpus records with the previous release.", cfg.changes)
 	if cfg.Frameworks {
 		input, output, call := frameworkToolCall(cfg, "mappings", nil, nil, nil)
-		registerHandler(s, cfg, "mappings", "Read mapping edges at a framework control or between framework versions.", input, output, call, &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true})
+		registerHandler(s, cfg, "mappings", "Read mapping edges at a framework control (including reviewed law links) or between framework versions (equal handles select within-version edges).", input, output, call, &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true})
 	}
 	no := false
 	registerAnnotated(s, cfg, "report_issue", "Report a corpus defect using structured fields only.", cfg.reportIssue,

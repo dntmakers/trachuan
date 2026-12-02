@@ -30,7 +30,7 @@ func openingProjectionRules() map[string]statementRule {
  count(*) FILTER (WHERE ends.outgoing AND m.resolved),count(*) FILTER (WHERE ends.outgoing AND NOT m.resolved)
  FROM control_mapping m CROSS JOIN LATERAL (VALUES
  (m.from_code,m.from_version,m.from_citation,m.from_version_id,true),(m.to_code,m.to_version,m.to_citation,m.to_version_id,false))
- AS ends(code,version,citation,version_id,outgoing) GROUP BY ends.code,ends.version,ends.citation`},
+ AS ends(code,version,citation,version_id,outgoing) WHERE ends.code IS NOT NULL GROUP BY ends.code,ends.version,ends.citation`},
 		{"openIndex", `SELECT id,version_id,control_id,ordinal,token_count FROM body_chunk`},
 		{"public", `SELECT id,version_id,control_id,0,token_count FROM public_chunk`},
 		{"openIndex", `SELECT version_id,chunk_id,token,tf FROM body_posting`},

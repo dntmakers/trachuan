@@ -14,7 +14,7 @@ type schemaRelation struct {
 func classifyRelations(relations []schemaRelation) map[string]relationClass {
 	publicTables := map[string]bool{
 		"framework": true, "framework_version": true, "control": true,
-		"control_mapping": true, "public_chunk": true, "public_posting": true,
+		"control_mapping": true, "mapping_law_basis": true, "public_chunk": true, "public_posting": true,
 	}
 	byName := map[string]schemaRelation{}
 	for _, relation := range relations {

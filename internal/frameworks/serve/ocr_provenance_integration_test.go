@@ -10,8 +10,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const schemaTwoConversion = `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+const schemaTwoConversion = `CREATE TABLE mapping_law_basis (
+ country text COLLATE "C" PRIMARY KEY CONSTRAINT mapping_law_basis_country_check CHECK (country ~ '^[a-z]{2}$'),
+ rel text COLLATE "C" NOT NULL CONSTRAINT mapping_law_basis_rel_check CHECK (rel ~ '^[0-9]{8}(_[0-9]{1,2})?$')
+);
+ ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
  ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected'));
+ ALTER TABLE control_mapping ADD COLUMN kind text COLLATE "C" NOT NULL DEFAULT 'cross_version';
+ ALTER TABLE control_mapping ALTER COLUMN kind DROP DEFAULT;
+ ALTER TABLE control_mapping ADD COLUMN law_country text COLLATE "C" REFERENCES mapping_law_basis(country);
+ ALTER TABLE control_mapping ADD COLUMN law_document_key text COLLATE "C";
+ ALTER TABLE control_mapping ADD COLUMN law_anchor text COLLATE "C";
+ ALTER TABLE control_mapping ALTER COLUMN to_code DROP NOT NULL, ALTER COLUMN to_version DROP NOT NULL, ALTER COLUMN to_citation DROP NOT NULL;
  ALTER TABLE mapping_evidence ADD COLUMN text_source text CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'));
  ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=2;
  ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 2)`

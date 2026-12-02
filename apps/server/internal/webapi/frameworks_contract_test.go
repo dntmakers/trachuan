@@ -94,3 +94,58 @@ func TestFrameworks_SearchRequestContract(t *testing.T) {
 		}
 	}
 }
+
+func TestFrameworks_MappingsTypedEdgesContract(t *testing.T) {
+	c, err := contracttest.Load()
+	require.NoError(t, err)
+	coverage := contracttest.NewCoverage(c, []string{"/api/v1/frameworks/mappings"})
+	from := serve.MappingEnd{Handle: "fw:fw-alpha:1#A", Citation: "A", Version: "fw:fw-alpha:1", Title: "Invented title"}
+	resolvedTo := serve.MappingEnd{Handle: "fw:fw-alpha:1#B", Citation: "B", Version: "fw:fw-alpha:1", Title: "Invented target"}
+	unresolvedTo := serve.MappingEnd{Code: "fw-delta", Citation: "X-1", Version: "1"}
+	lawTo := serve.MappingEnd{Country: "vn", Key: "vn:vbpl:invented-1", Anchor: "dieu-5", Release: "20990101"}
+
+	for _, tc := range []struct {
+		name  string
+		query string
+		edges []serve.MappingEdge
+	}{
+		{
+			name:  "within_version equal pair moved-to",
+			query: "from=fw:fw-alpha:1&to=fw:fw-alpha:1&relation=moved-to",
+			edges: []serve.MappingEdge{{Kind: "within_version", From: from, To: resolvedTo, Relation: "moved-to", Source: "invented", Resolved: true}},
+		},
+		{
+			name:  "within_version incorporated-into",
+			query: "from=fw:fw-alpha:1&to=fw:fw-alpha:1&relation=incorporated-into",
+			edges: []serve.MappingEdge{{Kind: "within_version", From: from, To: resolvedTo, Relation: "incorporated-into", Source: "invented", Resolved: true}},
+		},
+		{
+			name:  "cross_version unresolved",
+			query: "handle=fw%3Afw-alpha%3A1%23A&relation=intersects",
+			edges: []serve.MappingEdge{{Kind: "cross_version", From: from, To: unresolvedTo, Relation: "intersects", Source: "invented", Resolved: false}},
+		},
+		{
+			name:  "control_law",
+			query: "handle=fw%3Afw-alpha%3A1%23A&relation=related",
+			edges: []serve.MappingEdge{{Kind: "control_law", From: from, To: lawTo, Relation: "related", Source: "reviewed-knowledge", Resolved: true, Evidence: "Invented law quote."}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, resolver := frameworkHarness(true)
+			resolver.engine.edges = tc.edges
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, webRequest("GET", "/api/v1/frameworks/mappings?"+tc.query, ""))
+			require.Equal(t, 200, w.Code, w.Body.String())
+			coverage.Check(t, "GET", "/api/v1/frameworks/mappings", w)
+			require.Equal(t, 1, resolver.calls)
+		})
+	}
+
+	h, resolver := frameworkHarness(true)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, webRequest("GET", "/api/v1/frameworks/mappings?handle=fw%3Afw-alpha%3A1%23A&relation=unknown", ""))
+	require.Equal(t, 400, w.Code)
+	require.JSONEq(t, `{"error":{"code":"invalid_request","message":"Invalid request."}}`, w.Body.String())
+	require.Zero(t, resolver.calls)
+	coverage.Check(t, "GET", "/api/v1/frameworks/mappings", w)
+}
