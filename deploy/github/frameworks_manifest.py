@@ -76,6 +76,6 @@ def document(repository, commit, sequence, rel, facts):
                extensions=row.get('extensions'),
                recipes={name: row.get(name + '_recipe') for name in ('dense', 'chunk', 'lexical', 'retrieval')},
                counts=dict(versions=row.get('version_count'), controls=row.get('control_count')),
-               downstream=dict(facts.downstream))
+               downstream=facts.downstream)
     validate_manifest(obj)
     return canonical(obj)

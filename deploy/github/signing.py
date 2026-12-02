@@ -85,7 +85,7 @@ def verify(path, bundle, repository, workflow, ref, commit, release=False):
         require_match(pattern, ref, 'workflow ref')
         identity = ['--certificate-identity',
                     f'https://github.com/{repository}/.github/workflows/{workflow}@{ref}']
-    if not release and workflow == 'corpus-release.yml':
+    if not release and workflow in ('corpus-release.yml', 'frameworks-release.yml'):
         current_bundle(bundle)
     subprocess.run(['cosign', 'verify-blob', '--bundle', str(bundle), *identity,
                     '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com',

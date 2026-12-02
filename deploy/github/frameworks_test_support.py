@@ -167,7 +167,9 @@ elif name == 'cosign':
     if os.getenv('FAKE_BAD_SIGNATURE') and args[0] == 'verify-blob':
         sys.exit(1)
     if args[0] == 'sign-blob':
-        Path(option('--bundle')).write_bytes(b'{"synthetic":"bundle"}')
+        Path(option('--bundle')).write_bytes(
+            b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json",'
+            b'"verificationMaterial":{"certificate":{},"tlogEntries":[{}]},"messageSignature":{}}')
         print('SIGNATURE-ON-STDOUT')
 elif name == 'gh':
     if os.getenv('FAKE_FAIL_DISPATCH'):
@@ -369,7 +371,9 @@ def publish_tag(registry, tag, manifest):
     directory = Path(registry) / tag
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'manifest.json').write_bytes(canonical(manifest))
-    (directory / 'manifest.sigstore.json').write_bytes(b'{"synthetic":"previous bundle"}')
+    (directory / 'manifest.sigstore.json').write_bytes(
+        b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json",'
+        b'"verificationMaterial":{"certificate":{},"tlogEntries":[{}]},"messageSignature":{}}')
 
 
 def calls(log):

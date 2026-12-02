@@ -65,7 +65,7 @@ print(json.dumps(result))`
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := 0
+	actual := map[string]bool{}
 	for _, entry := range entries {
 		if entry.IsDir() {
 			if entry.Name() != "sigstore" {
@@ -73,9 +73,15 @@ print(json.dumps(result))`
 			}
 			continue
 		}
-		files++
+		if entry.Name() != "expected.json" {
+			actual[entry.Name()] = true
+		}
 	}
-	if files != len(expected)+1 || len(readers) != len(expected) {
+	wantNames := map[string]bool{}
+	for name := range expected {
+		wantNames[name] = true
+	}
+	if !reflect.DeepEqual(actual, wantNames) || len(readers) != len(expected) {
 		t.Fatal("fixture set differs from decisions")
 	}
 	for name, want := range expected {
@@ -144,7 +150,7 @@ print(json.dumps(result))`
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := 0
+	actual := map[string]bool{}
 	for _, entry := range entries {
 		if entry.IsDir() {
 			if entry.Name() != "sigstore" {
@@ -152,9 +158,15 @@ print(json.dumps(result))`
 			}
 			continue
 		}
-		files++
+		if entry.Name() != "expected.json" {
+			actual[entry.Name()] = true
+		}
 	}
-	if files != len(expected)+1 || len(readers) != len(expected) {
+	wantNames := map[string]bool{}
+	for name := range expected {
+		wantNames[name] = true
+	}
+	if !reflect.DeepEqual(actual, wantNames) || len(readers) != len(expected) {
 		t.Fatal("fixture set differs from decisions")
 	}
 	for name, want := range expected {

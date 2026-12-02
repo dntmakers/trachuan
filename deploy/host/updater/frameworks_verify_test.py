@@ -79,8 +79,6 @@ class FrameworksVerificationTest(unittest.TestCase):
         recipes = self.m['recipes']
         changes = [dict(corpus_kind='law'), dict(corpus_kind=None), dict(kind='trachuan.image-release'),
                    dict(version=True), dict(repository='attacker/repo'), dict(commit='short'),
-                   dict(rel='2099010'), dict(rel='20990102_0'), dict(rel='20990102_01'),
-                   dict(rel='20990102_123'), dict(rel='20990230'), dict(rel='00000101'), dict(rel='20990102-1'),
                    dict(database='corpus_vn_20990102'), dict(database='frameworks_20990103'),
                    dict(previous='bad'), dict(previous=''), dict(previous='20990101_0'),
                    dict(previous='20990101_01'), dict(previous='20990230'), dict(previous='00000101'), dict(sequence=0), dict(sequence=True),
@@ -105,19 +103,50 @@ class FrameworksVerificationTest(unittest.TestCase):
         for change in changes:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 v.manifest(canonical(dict(self.m, **change)), self.rules)
+        for rel in ('2099010', '20990102_0', '20990102_01', '20990102_123', '20990230', '00000101', '20990102-1'):
+            with self.subTest(rel=rel), self.assertRaises(ValueError):
+                v.manifest(canonical(dict(self.m, rel=rel, database='frameworks_' + rel,
+                                          dump=dict(self.m['dump'], object='frameworks/' + rel + '/frameworks.dump'))),
+                           self.rules)
         for key in ('counts', 'previous', 'corpus_kind', 'downstream'):
             with self.subTest(missing=key), self.assertRaises(ValueError):
                 v.manifest(canonical({k: x for k, x in self.m.items() if k != key}), self.rules)
         with self.assertRaises(ValueError):
             v.manifest(canonical(dict(self.m, country='vn')), self.rules)
-        with self.assertRaises(ValueError):
-            v.manifest(FIXTURE.read_bytes() + b'\n', self.rules)
-        with self.assertRaises(ValueError):
-            v.manifest(b'{' + b' ' * (1024 * 1024) + b'}', self.rules)
-        with self.assertRaises(ValueError):
+        raw = FIXTURE.read_bytes()
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
+            v.manifest(raw + b'\n', self.rules)
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
+            v.manifest(raw + b' ' * (1024 * 1024 - len(raw)), self.rules)
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest too large$'):
+            v.manifest(raw + b' ' * (1024 * 1024 + 1 - len(raw)), self.rules)
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest fields$'):
+            v.manifest(b'{"kind":' + b'[' * 899 + b'1' + b']' * 899 + b'}', self.rules)
+        with self.assertRaisesRegex(ValueError, '^JSON nesting limit$'):
             v.manifest(b'{"kind":' + b'[' * 900 + b'1' + b']' * 900 + b'}', self.rules)
-        with self.assertRaises(ValueError):
-            v.manifest(FIXTURE.read_bytes().replace(b'"sequence":3', b'"sequence":' + b'9' * 4301), self.rules)
+        self.assertEqual(v.manifest(raw.replace(b'"sequence":3', b'"sequence":' + b'9' * 4300), self.rules)['rel'], self.m['rel'])
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest JSON$') as caught:
+            v.manifest(raw.replace(b'"sequence":3', b'"sequence":' + b'9' * 4301), self.rules)
+        self.assertIn('JSON integer too long', str(caught.exception.__cause__))
+
+    def test_manifest_refuses_policy_without_frameworks_identity(self):
+        no_block = dict(self.rules)
+        no_block.pop('frameworks')
+        missing_repo = dict(self.rules, frameworks=dict(self.rules['frameworks'], identity={'other/repo': '^x$'}))
+        empty_identity = dict(self.rules, frameworks=dict(self.rules['frameworks'],
+                                                          identity={self.m['repository']: ''}))
+        for name, bad_rules in (('no-block', no_block), ('missing-repo', missing_repo), ('empty', empty_identity)):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, '^frameworks policy identity missing$'):
+                v.manifest(FIXTURE.read_bytes(), bad_rules)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            path.joinpath('manifest.json').write_bytes(FIXTURE.read_bytes())
+            path.joinpath('manifest.sigstore.json').write_bytes(
+                (Path(__file__).resolve().parents[2] / 'testdata/release-manifests/frameworks/sigstore/valid.json').read_bytes())
+            calls = []
+            with self.assertRaisesRegex(ValueError, '^frameworks policy identity missing$'):
+                v.verify(path, no_block, calls.append)
+            self.assertEqual(calls, [])
 
     def test_schema_versions_are_closed_and_wait_for_image_support(self):
         self.assertEqual(v.SCHEMA_VERSIONS, (1, 2))
@@ -165,11 +194,31 @@ class FrameworksVerificationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             law_manifest(canonical(dict(law, corpus_kind='frameworks')), self.rules)
 
+    def test_frameworks_rejects_legacy_and_ambiguous_bundles_before_cosign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            path.joinpath('manifest.json').write_bytes(FIXTURE.read_bytes())
+            spoofed = (Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/sigstore/spoofed-legacy.json').read_bytes()
+            values = (('empty-object', b'{}', '^unsupported frameworks bundle format$'),
+                      ('legacy', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.2+json"}', '^unsupported frameworks bundle format$'),
+                      ('spoofed-legacy', spoofed, '^unsupported frameworks bundle format$'),
+                      ('duplicate', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","mediaType":"bad"}', '^invalid frameworks bundle JSON$'),
+                      ('nonfinite', b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","nested":{"x":NaN}}', '^invalid frameworks bundle JSON$'),
+                      ('utf16', '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}'.encode('utf-16'), 'codec'),
+                      ('oversized', b' ' * (2 * 1024 * 1024 + 1), '^frameworks bundle too large$'))
+            for name, data, pattern in values:
+                path.joinpath('manifest.sigstore.json').write_bytes(data)
+                calls = []
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, pattern):
+                    v.verify(path, self.rules, lambda args: calls.append(args))
+                self.assertEqual(calls, [])
+
     def test_signature_uses_frameworks_identity_main_ref_and_commit(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             path.joinpath('manifest.json').write_bytes(FIXTURE.read_bytes())
-            path.joinpath('manifest.sigstore.json').write_bytes(b'{}')
+            path.joinpath('manifest.sigstore.json').write_bytes(
+                (Path(__file__).resolve().parents[2] / 'testdata/release-manifests/frameworks/sigstore/valid.json').read_bytes())
             calls = []
             digest, obj = v.verify(path, self.rules, lambda args: calls.append(args))
             self.assertEqual(obj, self.m)

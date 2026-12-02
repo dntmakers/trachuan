@@ -2,7 +2,7 @@ from datetime import date
 import hashlib
 from pathlib import Path
 
-from .deploy_corpus_verify import decode_strict
+from .deploy_corpus_verify import bundle_shape, decode_strict
 from .deploy_frameworks_recipe_shapes import check_recipe_shapes
 from .deploy_io import canonical, JSON_LIMIT, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive
@@ -26,7 +26,11 @@ def manifest(data, rules):
     obj = decode_strict(data, 'frameworks manifest', max_depth=900)
     if not isinstance(obj, dict) or set(obj) != FIELDS:
         raise ValueError('invalid frameworks manifest fields')
-    accepted(obj['repository'], rules, 'frameworks repository')
+    repository = accepted(obj['repository'], rules, 'frameworks repository')
+    block = rules.get('frameworks') if isinstance(rules, dict) else None
+    identities = block.get('identity') if isinstance(block, dict) else None
+    if not isinstance(identities, dict) or not isinstance(identities.get(repository), str) or not identities[repository]:
+        raise ValueError('frameworks policy identity missing')
     for key, value in dict(kind='trachuan.corpus-release', version=1, corpus_kind='frameworks').items():
         if type(obj[key]) is not type(value) or obj[key] != value:
             raise ValueError('invalid frameworks ' + key)
@@ -77,9 +81,14 @@ def verify(directory, rules, runner):
     path = Path(directory) / 'manifest.json'
     data = read_json_bytes(path, 'frameworks manifest')
     obj = manifest(data, rules)
+    bundle = Path(directory) / 'manifest.sigstore.json'
+    raw = read_json_bytes(bundle, 'frameworks bundle', limit=2 * 1024 * 1024)
+    value = decode_strict(raw.decode('utf-8'), 'frameworks bundle', max_depth=900)
+    if not bundle_shape(value):
+        raise ValueError('unsupported frameworks bundle format')
     identity = dict(rules, frameworks_identity=rules['frameworks']['identity'])
     runner(['/usr/local/libexec/trachuan/bin/cosign', 'verify-blob', '--bundle',
-            str(Path(directory) / 'manifest.sigstore.json'),
+            str(bundle),
             *flags(identity, 'frameworks', obj['repository'], 'refs/heads/main', obj['commit']), str(path)])
     return hashlib.sha256(data).hexdigest(), obj
 
