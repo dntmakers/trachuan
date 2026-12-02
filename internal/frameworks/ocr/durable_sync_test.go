@@ -22,6 +22,7 @@ func TestLedgerInit_DurablePublicationOrder(t *testing.T) {
 	if testErr := os.Mkdir(work, 0700); testErr != nil {
 		t.Fatal(testErr)
 	}
+	usePlatformSync(t)
 	fileSync, dirSync, rename := syncFile, syncDirectory, renamePublished
 	defer func() { syncFile, syncDirectory, renamePublished = fileSync, dirSync, rename }()
 	var events []string
@@ -52,6 +53,7 @@ func TestLedgerInit_DurablePublicationOrder(t *testing.T) {
 
 func traceRecoverySync(t *testing.T, directory string) *[]string {
 	t.Helper()
+	usePlatformSync(t)
 	fileSync, dirSync, rename := syncFile, syncDirectory, renamePublished
 	t.Cleanup(func() { syncFile, syncDirectory, renamePublished = fileSync, dirSync, rename })
 	events := []string{}
