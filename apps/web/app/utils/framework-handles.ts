@@ -30,7 +30,7 @@ export function controlPath(handle: string, citation: string): string | undefine
 
 export function lawProvisionPath(country: string, key: string, anchor: string, release: string): string | undefined {
   if (country !== 'vn' || !isDocumentKey(key) || !/^[0-9]{8}(?:_[0-9]{1,2})?$/.test(release)) return undefined
-  if (!anchor.isWellFormed() || anchor.includes('..') || anchor !== anchor.toLowerCase() || !lawAnchorPattern.test(anchor)) return undefined
+  if (typeof anchor !== 'string' || anchor.includes('..') || anchor !== anchor.toLowerCase() || !lawAnchorPattern.test(anchor)) return undefined
   return `/vn/documents/${key}?release=${encodeURIComponent(release)}#${encodeURI(anchor)}`
 }
 
