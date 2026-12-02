@@ -42,6 +42,9 @@ func TestControlLawArtifact_LeavesFindingsUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(decisions) != 1 || decisions[0].ID != "decision-one" || decisions[0].Key != "sha256:"+strings.Repeat("1", 64) || decisions[0].Fingerprint != "sha256:"+strings.Repeat("2", 64) || decisions[0].Semantics != 1 || decisions[0].FirstRel != "20991118_1" {
+			t.Fatalf("decisions = %+v", decisions)
+		}
 		file, err := compute(computeInput{Rel: "20991118_1", Decisions: decisions})
 		if err != nil {
 			t.Fatal(err)

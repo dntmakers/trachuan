@@ -29,12 +29,15 @@ func BindWarningCases(cases []WarningCase, country string, source, report []byte
 		}
 	}
 	claims := map[string]knowledge.Claim{}
-	decisions := map[string]bool{}
+	wrongKind := map[string]bool{}
 	for _, claim := range file.Claims {
 		claims[claim.ID] = claim
 	}
 	for _, decision := range file.Decisions {
-		decisions[decision.ID] = true
+		wrongKind[decision.ID] = true
+	}
+	for _, link := range file.ControlLawLinks {
+		wrongKind[link.ID] = true
 	}
 	for id, row := range rows {
 		claim, ok := claims[id]
@@ -51,7 +54,7 @@ func BindWarningCases(cases []WarningCase, country string, source, report []byte
 	for _, c := range cases {
 		result := WarningResult{EntryID: c.EntryID, Outcome: "missing", Search: []WarningSearch{}}
 		claim, ok := claims[c.EntryID]
-		if decisions[c.EntryID] {
+		if wrongKind[c.EntryID] {
 			return nil, fmt.Errorf("warning entry %q has wrong kind", c.EntryID)
 		}
 		if ok {

@@ -1,6 +1,9 @@
 package evaluation
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const controlLawArtifact = `- id: law-link
   kind: control_law_link
@@ -15,9 +18,17 @@ const controlLawArtifact = `- id: law-link
   reviewed: {date: "2099-11-18", by: owner, method: human}
 `
 
-func TestControlLawArtifact_IgnoredByLaw(t *testing.T) {
-	got, err := BindWarningCases(nil, "vn", []byte(controlLawArtifact), []byte("[]"))
-	if err != nil || len(got) != 0 {
+func TestControlLawArtifact_WarningBindings(t *testing.T) {
+	caseRow := WarningCase{EntryID: "effect-example", Target: "vn:vbpl:1#dieu-5", Acting: "vn:vbpl:2#dieu-30/khoan-2", RelationKind: "repeals"}
+	source := append(warningKnowledge(), []byte(controlLawArtifact)...)
+	report := []byte(`[{"id":"effect-example","kind":"provision_effect","target_key":"vn:vbpl:1","outcome":"applied"}]`)
+	got, err := BindWarningCases([]WarningCase{caseRow}, "vn", source, report)
+	if err != nil || len(got) != 1 || got[0].Outcome != "applied" {
 		t.Fatalf("got = %+v, err = %v", got, err)
+	}
+	caseRow.EntryID = "law-link"
+	_, err = BindWarningCases([]WarningCase{caseRow}, "vn", source, report)
+	if err == nil || !strings.Contains(err.Error(), `warning entry "law-link" has wrong kind`) {
+		t.Fatalf("wrong kind error = %v", err)
 	}
 }

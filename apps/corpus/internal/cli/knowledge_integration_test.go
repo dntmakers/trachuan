@@ -91,9 +91,9 @@ INSERT INTO provision VALUES (10,1,NULL,'t','dieu-5','Tiêu đề','Văn bản �
 ` + acting + `    target:
 ` + target + `  reviewed: { date: "2099-11-18", by: "primary", method: "human" }
 `
-	knowledgeDir(t, entry)
+	knowledgeDir(t, entry+cliControlLaw)
 	code, out, errout = execKnowledge(t, "check", "vn", rel)
-	if code != 0 || !strings.Contains(out, "effect-mau\tprovision_effect\tvn:vbpl:1\tapplied") {
+	if code != 0 || (!strings.Contains(out, "effect-mau\tprovision_effect\tvn:vbpl:1\tapplied") || !strings.Contains(out, "1 control-law links") || !strings.Contains(out, "applied 1, redundant 0, stale 0")) {
 		t.Fatalf("check code=%d out=%q err=%q", code, out, errout)
 	}
 	if _, err = db.Exec(ctx, `UPDATE provision SET text='Văn bản đã đổi.' WHERE id=10`); err != nil {

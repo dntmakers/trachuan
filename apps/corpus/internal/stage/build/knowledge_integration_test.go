@@ -339,8 +339,27 @@ func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 			if len(counts.knowledge.Records) != 5 || len(counts.knowledge.Rows) != 2 {
 				t.Fatalf("report = %+v", counts.knowledge)
 			}
+			if len(counts.validity.partialDocuments) != 1 || len(counts.validity.partialDocuments[0].Acting) == 0 {
+				t.Fatalf("partial documents = %+v", counts.validity.partialDocuments)
+			}
 			queries := []string{
 				`SELECT to_jsonb(r) - 'artifact_sha256' - 'ordinal' AS row FROM relation r ORDER BY id`,
+				`WITH events AS (
+ SELECT dates.kind, dates.date, dates.rank, ''::text AS actor_key, ''::text AS actor_number,
+ NULL::date AS issued, NULL::date AS eff_from, NULL::date AS eff_to, false AS in_release,
+ NULL::bigint AS target_provision_id, NULL::text AS target_node_id, ''::text AS method,
+ ''::text AS source_key, ''::text AS artifact_sha256, 0 AS ordinal
+ FROM document d CROSS JOIN LATERAL (VALUES
+ ('issued',d.issue_date,0),('effective_from',d.eff_from,1),('effective_to',d.eff_to,2)
+ ) dates(kind,date,rank) WHERE d.key='vn:vbpl:1' AND dates.date IS NOT NULL
+ UNION ALL
+ SELECT r.kind, a.issue_date, 3+array_position(ARRAY['repeals','replaces','suspends','amends_supplements','consolidates'],r.kind),
+ COALESCE(a.key,r.source_key), COALESCE(a.number,r.source_number), a.issue_date,a.eff_from,a.eff_to,
+ a.id IS NOT NULL, r.target_provision_id,r.target_node_id,r.method,r.source_key,r.artifact_sha256,r.ordinal
+ FROM relation r JOIN document d ON d.id=r.target_document_id LEFT JOIN document a ON a.id=r.source_document_id
+ WHERE d.key='vn:vbpl:1' AND r.kind=ANY(ARRAY['repeals','replaces','suspends','amends_supplements','consolidates'])
+ ) SELECT kind,date,actor_key,actor_number,issued,eff_from,eff_to,in_release,target_provision_id,target_node_id,method
+ FROM events ORDER BY date ASC NULLS LAST,rank,source_key COLLATE "C",artifact_sha256 COLLATE "C",ordinal`,
 				`SELECT * FROM document ORDER BY id`,
 				`SELECT * FROM validity_decision ORDER BY document_id,ordinal`,
 				`SELECT * FROM provision_validity ORDER BY id`,
@@ -355,7 +374,7 @@ func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 				t.Fatal(err)
 			}
 			results = append(results, string(report))
-			reviews, err := encodeValidityReview(counts.validity.reviews)
+			reviews, err := encodeValidityReview(counts.validity.reviews, counts.validity.partialDocuments)
 			if err != nil {
 				t.Fatal(err)
 			}
