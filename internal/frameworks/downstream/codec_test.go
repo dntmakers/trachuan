@@ -369,4 +369,17 @@ func TestWrite_RefusesDuplicatesNilAndContradictions(t *testing.T) {
 	}
 	require.Error(t, downstream.WriteChanges(&buf, contraLineage))
 	require.Empty(t, buf.Bytes())
+
+	contraControl := downstream.Changes{
+		Header: baseHeader,
+		Records: []downstream.ChangeRecord{
+			{Kind: downstream.ChangeControlAdded, ControlID: controlKeyPtr("fw-a", "1.0", "A-1")},
+			{Kind: downstream.ChangeControlRemoved, ControlID: controlKeyPtr("fw-a", "1.0", "A-1")},
+		},
+	}
+	require.ErrorContains(t, downstream.WriteChanges(&buf, contraControl), "control")
+	require.Empty(t, buf.Bytes())
+
+	oneControl := downstream.Changes{Header: baseHeader, Records: contraControl.Records[:1]}
+	require.NoError(t, downstream.WriteChanges(&buf, oneControl))
 }
