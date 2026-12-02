@@ -159,12 +159,13 @@ object: `id`, `control_kind`, `parent`, `path`, `ordinal`, `title`, `status`,
 `supersedes` and `amends`. `id`, `parent` and the two lineage fields are control
 keys `{code, version, citation}`; `parent`, `supersedes` and `amends` are null
 when absent. `path` is the array of ancestor citations from the root to the
-parent, empty for a root. `title` is the approved display title, the empty
-string when there is none. Use the existing knowledge hash format and the
-canonical JSON encoding of [release changes](release-changes-encoding.md#lines).
-The input excludes publisher text, private fingerprints and incident edges.
-Changing the encoding requires a contract version change. The entry id records
-review history. The public edge identity remains stable if that id changes.
+parent, empty for a root. `ordinal` and `title` are the served values: `ordinal`
+counts from 1 and `title` is the display title, empty when there is none. Use
+the knowledge hash format and the canonical JSON encoding of
+[release changes](release-changes-encoding.md#lines). The input excludes control
+body text, private fingerprints and incident edges. Changing the encoding
+requires a contract version change. The entry id records review history. The
+public edge identity remains stable if that id changes.
 
 The reviewer approves a public association using the public control record and
 the anchored law text. Use no control quote, paraphrase, private digest or free
