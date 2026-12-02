@@ -42,6 +42,7 @@ func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn, changed: changed}, testframeworks.RunOptions(), openFixtureCalibration)
 	require.NoError(t, err)
 	require.NoError(t, populateSchemaTwoEdges(ctx, conn, changed))
+	require.NoError(t, execFixture(ctx, conn, `ANALYZE control_mapping, mapping_law_basis, mapping_evidence`))
 	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
 	classes := readRelationClasses(t, conn)
 	require.NoError(t, conn.Close(ctx))
@@ -101,7 +102,11 @@ func populateSchemaTwoEdges(ctx context.Context, conn *pgx.Conn, changed bool) e
  (7,'cross_version','fw-alpha','2','A-1','fw-delta','1','X-1','intersects','invented-cross-unresolved',2,NULL,false),
  (8,'cross_version','fw-alpha','2','A-1','zz-other','1','Z-1','related','invented-cross-zz',2,NULL,false),
  (9,'cross_version','fw-beta','1','A-1','fw-alpha','2','A-1','related','invented-reverse',3,2,true),
- (10,'cross_version','fw-alpha','1','A-1','fw-alpha','2','A-1','equivalent','invented-earlier-from',1,2,true)`)
+ (10,'cross_version','fw-alpha','1','A-1','fw-alpha','2','A-1','equivalent','invented-earlier-from',1,2,true),
+ (14,'within_version','fw-alpha','2','A-2','fw-alpha','2','A-3','related','invented-within-same-ends-a',2,2,true),
+ (15,'within_version','fw-alpha','2','A-2','fw-alpha','2','A-3','related','invented-within-same-ends-b',2,2,true),
+ (16,'cross_version','fw-alpha','2','A-2','fw-beta','1','A-1','related','invented-cross-a2-a',2,3,true),
+ (17,'cross_version','fw-alpha','2','A-2','fw-beta','1','A-1','related','invented-cross-a2-b',2,3,true)`)
 	if err != nil {
 		return err
 	}
@@ -211,21 +216,34 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 	t.Run("equal and unequal pairs exclude law edges", func(t *testing.T) {
 		same, err := a.Mappings(ctx, MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-alpha:2"}, reduced)
 		require.NoError(t, err)
-		require.Len(t, same.Edges, 3)
+		require.Len(t, same.Edges, 5)
 		for _, edge := range same.Edges {
 			require.Equal(t, "within_version", edge.Kind)
 			require.Empty(t, edge.To.Country)
 		}
-		require.Equal(t, []string{"invented-within-moved", "invented-within-inc", "invented-within-rel"}, []string{same.Edges[0].Source, same.Edges[1].Source, same.Edges[2].Source})
+		require.Equal(t, []string{
+			"invented-within-moved",
+			"invented-within-inc",
+			"invented-within-same-ends-a",
+			"invented-within-same-ends-b",
+			"invented-within-rel",
+		}, []string{same.Edges[0].Source, same.Edges[1].Source, same.Edges[2].Source, same.Edges[3].Source, same.Edges[4].Source})
 
 		forward, err := a.Mappings(ctx, MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-beta:1"}, reduced)
 		require.NoError(t, err)
-		require.Len(t, forward.Edges, 2)
+		require.Len(t, forward.Edges, 4)
 		for _, edge := range forward.Edges {
 			require.Equal(t, "cross_version", edge.Kind)
 			require.Equal(t, "fw:fw-alpha:2", edge.From.Version)
 			require.Equal(t, "fw:fw-beta:1", edge.To.Version)
 		}
+		require.Equal(t, []string{
+			"invented-cross-eq",
+			"invented-cross-sub",
+			"invented-cross-a2-a",
+			"invented-cross-a2-b",
+		}, []string{forward.Edges[0].Source, forward.Edges[1].Source, forward.Edges[2].Source, forward.Edges[3].Source})
+
 		reverse, err := a.Mappings(ctx, MappingsRequest{From: "fw:fw-beta:1", To: "fw:fw-alpha:2"}, reduced)
 		require.NoError(t, err)
 		require.Len(t, reverse.Edges, 1)
@@ -234,6 +252,42 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 		freePair, err := a.Mappings(ctx, MappingsRequest{From: "fw:fw-beta:1", To: "fw:fw-beta:1"}, reduced)
 		require.NoError(t, err)
 		require.Empty(t, freePair.Edges)
+	})
+
+	t.Run("pair limit 1 paging matches unpaged order", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			req  MappingsRequest
+			want int
+		}{
+			{"equal pair", MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-alpha:2"}, 5},
+			{"unequal pair", MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-beta:1"}, 4},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				unpaged, err := a.Mappings(ctx, tc.req, reduced)
+				require.NoError(t, err)
+				require.Len(t, unpaged.Edges, tc.want)
+				require.Empty(t, unpaged.NextCursor)
+
+				var paged []MappingEdge
+				req := tc.req
+				req.Limit = 1
+				for page := 0; ; page++ {
+					require.Less(t, page, 20)
+					traceA.reset()
+					res, pageErr := a.Mappings(ctx, req, reduced)
+					require.NoError(t, pageErr)
+					traceA.assertProjection(t, a.project(reduced).readable)
+					require.Len(t, res.Edges, 1)
+					paged = append(paged, res.Edges[0])
+					if res.NextCursor == "" {
+						break
+					}
+					req.Cursor = res.NextCursor
+				}
+				require.Equal(t, unpaged.Edges, paged)
+			})
+		}
 	})
 
 	t.Run("all seven relations filter and unknown fails", func(t *testing.T) {
@@ -311,10 +365,10 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 	t.Run("hit counts and status counts include all three kinds", func(t *testing.T) {
 		status, err := a.CorpusStatus(ctx, StatusRequest{}, reduced)
 		require.NoError(t, err)
-		require.Equal(t, Counts{Controls: 16, EdgesResolved: 11, EdgesUnresolved: 2}, status.Totals)
+		require.Equal(t, Counts{Controls: 16, EdgesResolved: 15, EdgesUnresolved: 2}, status.Totals)
 		require.Equal(t, 1, status.Versions["fw:fw-alpha:1"].EdgesResolved)
 		require.Equal(t, 0, status.Versions["fw:fw-alpha:1"].EdgesUnresolved)
-		require.Equal(t, 8, status.Versions["fw:fw-alpha:2"].EdgesResolved)
+		require.Equal(t, 12, status.Versions["fw:fw-alpha:2"].EdgesResolved)
 		require.Equal(t, 2, status.Versions["fw:fw-alpha:2"].EdgesUnresolved)
 		require.Equal(t, 2, status.Versions["fw:fw-beta:1"].EdgesResolved)
 		require.Equal(t, 0, status.Versions["fw:fw-beta:1"].EdgesUnresolved)
@@ -322,9 +376,9 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 		wantMappings := map[string]int{
 			"fw:fw-alpha:1#A-1": 1,
 			"fw:fw-alpha:2#A-1": 11,
-			"fw:fw-alpha:2#A-2": 2,
-			"fw:fw-alpha:2#A-3": 2,
-			"fw:fw-beta:1#A-1":  3,
+			"fw:fw-alpha:2#A-2": 6,
+			"fw:fw-alpha:2#A-3": 4,
+			"fw:fw-beta:1#A-1":  5,
 			"fw:fw-beta:1#A-2":  1,
 			"fw:fw-gamma:1#A-1": 1,
 		}
@@ -385,11 +439,37 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 		_, err = tx.Exec(ctx, transactionSettingsSQL)
 		require.NoError(t, err)
 		for _, tc := range []struct {
-			name, sql, wantIndex string
-			args                 []any
+			name, sql           string
+			wantIndexes         []string
+			wantKeysetIndexCond bool
+			args                []any
 		}{
-			{"handle", mappingsHandleSQLV2, "control_mapping_from", []any{"fw-alpha", "2", "A-1", []string{}, false, "", "", "", false, "", "", "", "", "", 2}},
-			{"pair", mappingsPairSQLV2, "control_mapping_version_pair", []any{"fw-alpha", "2", "fw-alpha", "2", []string{}, false, "", "", "", "", 2}},
+			{
+				name:        "handle first page",
+				sql:         mappingsHandleSQLV2,
+				wantIndexes: []string{"control_mapping_from", "control_mapping_to"},
+				args:        []any{"fw-alpha", "2", "A-1", []string{}, false, "", "", "", false, "", "", "", "", "", 2},
+			},
+			{
+				name:                "handle after cursor",
+				sql:                 mappingsHandleSQLV2,
+				wantIndexes:         []string{"control_mapping_from", "control_mapping_to"},
+				wantKeysetIndexCond: true,
+				args:                []any{"fw-alpha", "2", "A-1", []string{}, true, "fw-alpha", "2", "A-1", false, "fw-beta", "1", "A-1", "equivalent", "invented-cross-eq", 2},
+			},
+			{
+				name:        "pair first page",
+				sql:         mappingsPairSQLV2,
+				wantIndexes: []string{"control_mapping_version_pair"},
+				args:        []any{"fw-alpha", "2", "fw-alpha", "2", []string{}, false, "", "", "", "", 2},
+			},
+			{
+				name:                "pair after cursor",
+				sql:                 mappingsPairSQLV2,
+				wantIndexes:         []string{"control_mapping_version_pair"},
+				wantKeysetIndexCond: true,
+				args:                []any{"fw-alpha", "2", "fw-beta", "1", []string{}, true, "A-1", "A-2", "subset", "invented-cross-sub", 2},
+			},
 		} {
 			rows, qErr := tx.Query(ctx, "EXPLAIN "+tc.sql, tc.args...)
 			require.NoError(t, qErr, tc.name)
@@ -402,7 +482,19 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 			require.NoError(t, rows.Err())
 			rows.Close()
 			plan := strings.Join(lines, "\n")
-			require.Contains(t, plan, tc.wantIndex, tc.name+": "+plan)
+			for _, idx := range tc.wantIndexes {
+				require.Contains(t, plan, idx, tc.name+": "+plan)
+			}
+			if tc.wantKeysetIndexCond {
+				foundKeyset := false
+				for _, line := range lines {
+					if strings.Contains(line, "Index Cond:") && strings.Contains(line, "ROW(") && strings.Contains(line, "> ROW(") {
+						foundKeyset = true
+						break
+					}
+				}
+				require.True(t, foundKeyset, tc.name+": "+plan)
+			}
 			require.NotContains(t, plan, "Seq Scan on control_mapping", tc.name+": "+plan)
 		}
 	})

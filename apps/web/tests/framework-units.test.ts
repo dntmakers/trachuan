@@ -97,3 +97,17 @@ it('renders law ends with reader links, unresolved control ends, and new relatio
     vi.unstubAllGlobals()
   }
 })
+
+it('renders a law end with a refused anchor as plain text without a link or error', () => {
+  vi.stubGlobal('useState', () => ({ value: 'en' }))
+  const from = { handle: 'fw:fw-alpha:2.1#A-1', citation: 'A-1', version: 'fw:fw-alpha:2.1' }
+  const units = [
+    { kind: 'mapping', edge: { kind: 'control_law' as const, from, to: { country: 'vn', key: 'vn:vbpl:invented-1', anchor: 'dieu-\uD800#bad', release: '20990101' }, relation: 'related' as const, source: 'reviewed-knowledge', resolved: true } },
+  ]
+  const wrapper = mount(FrameworkUnits, { props: { handle: from.handle, units }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+  expect(wrapper.text()).toContain('Legal provision')
+  expect(wrapper.text()).toContain('vn:vbpl:invented-1#dieu-\uD800#bad')
+  const links = wrapper.findAll('a').map(link => link.attributes('href'))
+  expect(links.some(href => href?.includes('/vn/documents/'))).toBe(false)
+  vi.unstubAllGlobals()
+})

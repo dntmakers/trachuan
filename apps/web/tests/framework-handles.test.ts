@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { controlHandle, controlPath, frameworkNext, versionPath } from '../app/utils/framework-handles'
+import { controlHandle, controlPath, frameworkNext, lawProvisionPath, versionPath } from '../app/utils/framework-handles'
 import { safeNext } from '../app/api/next'
 
 describe('framework identities', () => {
@@ -27,4 +27,31 @@ it.each(['A?1', 'A%3F1'])('keeps a question mark in citation %s', (citation) => 
   expect(frameworkNext(input)).toBe(expected)
   expect(safeNext(input)).toBe(expected)
   expect(new URL(frameworkNext(input), 'https://example.test').searchParams.get('citation')).toBe('A?1')
+})
+
+describe('lawProvisionPath', () => {
+  it.each([
+    ['dieu-5', '/vn/documents/vn:vbpl:invented-1?release=20990101#dieu-5'],
+    ['dieu-10/khoan-1', '/vn/documents/vn:vbpl:invented-1?release=20990101#dieu-10/khoan-1'],
+    ['dieu-5/diem-đ', '/vn/documents/vn:vbpl:invented-1?release=20990101#dieu-5/diem-%C4%91'],
+  ])('accepts canonical law anchor %s', (anchor, want) => {
+    expect(lawProvisionPath('vn', 'vn:vbpl:invented-1', anchor, '20990101')).toBe(want)
+  })
+
+  it.each([
+    ['hash', 'dieu-5#extra'],
+    ['query', 'dieu-5?x=1'],
+    ['percent', 'dieu-5%20'],
+    ['backslash', 'dieu-5\\x'],
+    ['dot-dot segment', 'dieu-5/..'],
+    ['dot-dot in value', 'dieu-5..6'],
+    ['ascii uppercase', 'Dieu-5'],
+    ['unicode uppercase', 'dieu-5/diem-Đ'],
+    ['empty', ''],
+    ['lone surrogate', 'dieu-\uD800'],
+    ['ambiguous suffix', 'dieu-5~2'],
+  ])('refuses malformed anchor (%s) without throwing', (_name, anchor) => {
+    expect(() => lawProvisionPath('vn', 'vn:vbpl:invented-1', anchor, '20990101')).not.toThrow()
+    expect(lawProvisionPath('vn', 'vn:vbpl:invented-1', anchor, '20990101')).toBeUndefined()
+  })
 })
