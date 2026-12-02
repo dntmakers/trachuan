@@ -91,18 +91,18 @@ func testCorrectionAgentSource(t *testing.T, l *ledger, visionKey, work, handoff
 	if err = os.WriteFile(filepath.Join(legacy, "check.json"), []byte("damaged"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = resolveCorrectionSource(l, visionKey, hashLine(vision.Manifest), strings.Repeat("f", 64), edition.OCR.Checkers, reg.OCRProviderTerms)
+	_, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(vision.Manifest), strings.Repeat("f", 64), edition.OCR.Checkers, reg.OCRProviderTerms)
 	if err == nil || err.Error() != "source check not found" {
 		t.Fatalf("unrelated legacy check blocked lookup: %v", err)
 	}
-	_, err = resolveCorrectionSource(l, visionKey, hashLine(vision.Manifest), hashLine(check.Manifest), edition.OCR.Checkers, reg.OCRProviderTerms)
+	_, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(vision.Manifest), hashLine(check.Manifest), edition.OCR.Checkers, reg.OCRProviderTerms)
 	if err == nil {
 		t.Fatal("accepted damaged selected legacy check")
 	}
 	if err = os.Rename(legacy, filepath.Join(t.TempDir(), "removed")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = resolveCorrectionSource(l, visionKey, hashLine(vision.Manifest), strings.Repeat("f", 64), edition.OCR.Checkers, reg.OCRProviderTerms)
+	_, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(vision.Manifest), strings.Repeat("f", 64), edition.OCR.Checkers, reg.OCRProviderTerms)
 	if err == nil || err.Error() != "source check not found" {
 		t.Fatalf("missing unrelated check blocked lookup: %v", err)
 	}

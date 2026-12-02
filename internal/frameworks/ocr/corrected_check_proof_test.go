@@ -129,7 +129,7 @@ func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
 	if found, err := correctionForManifest(f.l, visionDigest, f.manifest, f.correction.Sequence+1); err != nil || found != f.correction {
 		t.Fatalf("correction lookup: %+v %v", found, err)
 	}
-	checkers, terms := f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms
+	checkers, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
 	in, err := correctedCheckInputFor(f.l, f.visionKey, f.vision, f.manifest, r.Sequence, checkers, terms)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
+	members, err := readAgentCheckMembers(nil, path, bundle.Check)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
 	if _, err := f.proveCheck(checkA); err != nil {
 		t.Fatalf("check bound to A: %v", err)
 	}
-	checkers, terms := f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms
+	checkers, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
 	inA, err := correctedCheckInputFor(f.l, f.visionKey, f.vision, f.manifest, checkA.Sequence, checkers, terms)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
+	members, err := readAgentCheckMembers(nil, path, bundle.Check)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,8 +293,11 @@ func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
 	if err = os.Chmod(bundleA, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records))); err == nil {
-		t.Fatal("lookup ignored an unsafe candidate")
+	if found, err = correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records))); err != nil || found != recordB {
+		t.Fatalf("lookup stopped at an unsafe candidate: %+v %v", found, err)
+	}
+	if _, err = correctionForManifest(f.l, visionDigest, f.manifest, uint64(len(f.l.records))); err == nil {
+		t.Fatal("lookup matched an unsafe candidate")
 	}
 	if err = os.Chmod(bundleA, 0700); err != nil {
 		t.Fatal(err)

@@ -92,7 +92,7 @@ func TestCorrectionImport_EndToEnd(t *testing.T) {
 	if outcome.Operation != "correction" || outcome.OutputKey == nil || *outcome.OutputKey != result.Key || outcome.OutputManifestSHA256 == nil || *outcome.OutputManifestSHA256 != hashLine(manifest) || outcome.FailedBatches == nil || len(outcome.FailedBatches) != 0 || outcome.Verdict != nil || outcome.FindingCount != nil || outcome.DroppedEqual != nil || outcome.InputManifestSHA256 != f.source || !slices.Equal(outcome.BatchPageCounts, []int{8, 1}) {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
-	bound, err := proofCorrection(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms)
+	bound, err := proofCorrection(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms)
 	if err != nil {
 		t.Fatal(err)
 	}

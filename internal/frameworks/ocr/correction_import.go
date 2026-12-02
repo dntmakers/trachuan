@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -100,7 +101,7 @@ func importCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if err != nil {
 		return output, err
 	}
-	batches, _, err := encodeCorrectionBatches(run, in.vision, in.sourceDigest, recipe, correctionTermsID, in.termsDigest, in.findings)
+	batches, _, err := encodeCorrectionBatches(run, in.baseBundle(), in.sourceDigest, recipe, correctionTermsID, in.termsDigest, in.findings)
 	if err != nil {
 		return output, correctionImportPhase("batches", err)
 	}
@@ -131,8 +132,14 @@ func importCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 		}
 		for _, edition := range reg.Frameworks {
 			if edition.Code == code && edition.Version == version && edition.OCR != nil {
-				_, err = correctionInputFor(l, in.visionKey, vision, in.sourceDigest, edition.OCR.Checkers, reg.OCRProviderTerms)
-				return err
+				again, e := correctionInputFor(l, in.visionKey, vision, in.sourceDigest, edition.OCR, reg.OCRProviderTerms)
+				if e != nil {
+					return e
+				}
+				if again.inputSHA256 != in.inputSHA256 || again.proofSequence != in.proofSequence || again.depth != in.depth || !slices.Equal(again.pages, in.pages) {
+					return errors.New("correction base changed")
+				}
+				return nil
 			}
 		}
 		return errors.New("missing correction edition")

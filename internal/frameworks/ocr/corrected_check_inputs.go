@@ -1,11 +1,10 @@
 package ocr
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -23,6 +22,8 @@ type correctedCheckInput struct {
 	termsStart   time.Time
 	termsEnd     time.Time
 	correctionAt time.Time
+	depth        int
+	links        []chainLink
 }
 
 func correctedCheckEdition(reg *registry.Registry, code, version string) (*registry.Framework, error) {
@@ -54,51 +55,25 @@ func correctedCheckInputs(ctx context.Context, l *ledger, reg *registry.Registry
 	if err != nil {
 		return in, err
 	}
-	return correctedCheckInputFor(l, visionKey, vision, manifest, uint64(len(l.records)), edition.OCR.Checkers, reg.OCRProviderTerms)
+	return correctedCheckInputFor(l, visionKey, vision, manifest, uint64(len(l.records)), edition.OCR, reg.OCRProviderTerms)
 }
 
-func correctedCheckInputFor(l *ledger, visionKey string, vision bundleContents, manifest string, before uint64, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (correctedCheckInput, error) {
-	var in correctedCheckInput
-	digest, ok := captureTerm(terms, correctionTermsID, "coding-agents")
-	if !ok {
-		return in, errors.New("invalid corrected check terms")
-	}
-	term := terms[correctionTermsID]
-	start, err := time.Parse("2006-01-02", term.ApprovedOn)
+func correctedCheckInputFor(l *ledger, visionKey string, vision bundleContents, manifest string, before uint64, ocr *registry.OCR, terms map[string]registry.OCRTerms) (correctedCheckInput, error) {
+	verified, err := readVerifiedVisionBundle(l, visionKey, terms)
 	if err != nil {
-		return in, err
+		return correctedCheckInput{}, err
 	}
-	end, err := time.Parse("2006-01-02", term.ReviewUntil)
-	if err != nil {
-		return in, err
+	if !bytes.Equal(verified.Manifest, vision.Manifest) || verified.InputSHA256 != vision.InputSHA256 {
+		return correctedCheckInput{}, errors.New("vision bundle changed")
 	}
-	record, err := correctionForManifest(l, hashLine(vision.Manifest), manifest, before)
-	if err != nil {
-		return in, err
+	return correctedCheckInputWithin(l, visionKey, verified, manifest, before, ocr, terms, maxCorrectionDepth)
+}
+
+func correctedCheckInputWithin(l *ledger, visionKey string, vision bundleContents, manifest string, before uint64, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (correctedCheckInput, error) {
+	if l == nil || ocr == nil {
+		return correctedCheckInput{}, errors.New("invalid corrected reading")
 	}
-	bound, err := proofCorrection(l, record, visionKey, checkers, terms)
-	if err != nil {
-		return in, err
-	}
-	if bound.manifestSHA256 != manifest {
-		return in, errors.New("corrected reading changed")
-	}
-	input, err := readingInputDigest(filepath.Join(l.work, "ocr", "vision", visionKey, "images"), vision.Vision.Images, bound.pages, nil)
-	if err != nil {
-		return in, err
-	}
-	at, err := utcTime(record.At)
-	if err != nil {
-		return in, err
-	}
-	_, recipe, err := encodeCorrectedCheckRecipe()
-	if err != nil {
-		return in, err
-	}
-	v := vision.Vision
-	reading := checkerReading{operation: "corrected_check", code: v.Code, version: v.Version, pdf: v.PDFSHA256, manifest: manifest, input: input, visionKey: visionKey, images: v.Images, pages: bound.pages}
-	check := readingCheck{reading: reading, recipeDigest: recipe, termsID: correctionTermsID, terms: digest}
-	return correctedCheckInput{visionKey: visionKey, vision: vision, correction: record, check: check, termsStart: start, termsEnd: end.AddDate(0, 0, 1), correctionAt: at}, nil
+	return liveChain(l, visionKey, vision, ocr, terms).correctedCheckInput(manifest, before, limit)
 }
 
 func correctionForManifest(l *ledger, visionDigest, manifest string, before uint64) (ledgerRecord, error) {
@@ -111,29 +86,8 @@ func correctionForManifest(l *ledger, visionDigest, manifest string, before uint
 		if r.Kind != "ocr_correction" || r.VisionManifestSHA256 != visionDigest {
 			continue
 		}
-		path, err := agentBundlePath(l, r)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return ledgerRecord{}, err
-		}
-		dir, err := releaseverify.OpenPrivateDirectory(path)
-		if err != nil {
-			return ledgerRecord{}, err
-		}
-		data, readErr := readPrivateAt(dir, "manifest.json", 1024*1024)
-		identityErr := verifyDirectoryIdentity(path, dir)
-		if err = errors.Join(identityErr, dir.Close()); err != nil {
-			return ledgerRecord{}, err
-		}
-		if readErr != nil {
-			if failure := captureProofError(l, readErr); failure != nil {
-				return ledgerRecord{}, failure
-			}
-			continue
-		}
-		if hashLine(data) != manifest {
+		digest, ok := agentManifestDigest(l, r)
+		if !ok || digest != manifest {
 			continue
 		}
 		if found != nil {

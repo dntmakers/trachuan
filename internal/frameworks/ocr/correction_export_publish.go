@@ -74,13 +74,16 @@ func correctionExpectedFiles(run string, files map[string][]byte) (map[string]bo
 	}
 	return expected, nil
 }
-func (s *ledgerSequence) publishCorrection(run, visionKey string, vision bundleContents, recipe, batches []byte, findings map[int][]byte) error {
+func (s *ledgerSequence) publishCorrection(run, visionKey string, vision bundleContents, pages []bundlePage, recipe, batches []byte, findings map[int][]byte) error {
 	current, err := readBundle(s.ledger.work, "vision", visionKey)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(current.Manifest, vision.Manifest) || current.InputSHA256 != vision.InputSHA256 {
 		return errors.New("vision bundle changed")
+	}
+	if len(pages) != len(current.Pages) {
+		return errors.New("correction base changed")
 	}
 	var parsed correctionBatches
 	if json.Unmarshal(batches, &parsed) != nil || parsed.RunID != run || parsed.VisionManifestSHA256 != hashLine(current.Manifest) || parsed.RecipeSHA256 != hashLine(recipe) {
@@ -118,13 +121,14 @@ func (s *ledgerSequence) publishCorrection(run, visionKey string, vision bundleC
 			}
 			idx := p.PhysicalPage - 1
 			ref := current.Vision.Images[idx]
-			if p.Image != ref || p.Text.SHA256 != hashLine([]byte(current.Pages[idx].Text)) || p.Text.Size != int64(len(current.Pages[idx].Text)) {
+			text := pages[idx].Text
+			if p.Image != ref || pages[idx].Page != p.PhysicalPage || pages[idx].ImageSHA256 != ref.SHA256 || p.Text.SHA256 != hashLine([]byte(text)) || p.Text.Size != int64(len(text)) {
 				return errors.New("correction page changed")
 			}
 			name := prefix + strconv.Itoa(j+1)
 			files[name+".jpg"], files[name+".txt"] = nil, nil
 			export.references[name+".jpg"], export.references[name+".txt"] = p.Image, p.Text
-			export.pages = append(export.pages, exportPage{i + 1, j + 1, p.PhysicalPage, p.Image, p.Text, current.Pages[idx].Text})
+			export.pages = append(export.pages, exportPage{i + 1, j + 1, p.PhysicalPage, p.Image, p.Text, text})
 		}
 	}
 	return s.publishExport("correction", run, files, export)

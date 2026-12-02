@@ -153,7 +153,10 @@ func (f *correctedFixture) claudeVisionCheck(t *testing.T, at time.Time) string 
 	}
 	v := f.vision.Vision
 	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: 1, ClaudeUSD: "4.64"}
-	pages := []Page{{Image: f.jpegs[0], Text: f.vision.Pages[0].Text}}
+	pages := make([]Page, len(f.vision.Pages))
+	for i, page := range f.vision.Pages {
+		pages[i] = Page{Image: f.jpegs[i], Text: page.Text}
+	}
 	count, err := makeCountReceipt(f.l, cap, pages, key, 123)
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +168,7 @@ func (f *correctedFixture) claudeVisionCheck(t *testing.T, at time.Time) string 
 	if err = testPaidSend(withLedgerScope(context.Background(), f.l, cap, id), "checker", "synthetic-terms", key.Terms, at); err != nil {
 		t.Fatal(err)
 	}
-	result, err := validateCheckResponse(testMessage(t, cleanCheckResult(1)), pages)
+	result, err := validateCheckResponse(testMessage(t, cleanCheckResult(len(pages))), pages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +259,7 @@ func TestCaptureCorrection_SealsIndependentVisionCheck(t *testing.T) {
 		if err = os.WriteFile(selection, changed, 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = ocrGateVersion(out, s.reg, testSealedBindings(t, out), nil, 2); err == nil || !strings.Contains(err.Error(), "ineligible source check") {
+		if _, err = ocrGateVersion(out, s.reg, testSealedBindings(t, out), nil, 2); err == nil || !strings.Contains(err.Error(), "selection source check mismatch") {
 			t.Fatalf("accepted another verified Vision check as source: %v", err)
 		}
 	})

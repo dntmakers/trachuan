@@ -29,7 +29,7 @@ func committedCorrection(t *testing.T, multipleBatches bool) (*correctionFixture
 }
 
 func (f *correctionFixture) proof(record ledgerRecord) error {
-	_, err := proofCorrection(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms)
+	_, err := proofCorrection(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms)
 	return err
 }
 
@@ -102,7 +102,7 @@ func TestCorrectionProof_RefusesTampering(t *testing.T) {
 
 func TestCorrectionProof_RefusesWrongBindings(t *testing.T) {
 	f, record := committedCorrection(t, false)
-	if _, err := proofCorrection(f.l, record, strings.Repeat("f", 64), f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms); err == nil {
+	if _, err := proofCorrection(f.l, record, strings.Repeat("f", 64), f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted another edition's Vision key")
 	}
 	if _, err := proofCorrection(f.l, record, f.visionKey, nil, f.reg.OCRProviderTerms); err == nil {

@@ -18,6 +18,14 @@ type correctionInput struct {
 	termsEnd      time.Time
 	inputAt       time.Time
 	proofSequence uint64
+	pages         []bundlePage
+	inputSHA256   string
+	depth         int
+	links         []chainLink
+}
+
+func (in correctionInput) baseBundle() bundleContents {
+	return correctionBase{pages: in.pages, inputSHA256: in.inputSHA256}.bundle(in.vision)
 }
 
 type correctionOutput struct {
@@ -53,7 +61,7 @@ func computeCorrection(in correctionInput, run string, batches []byte, replies [
 	if err != nil {
 		return out, err
 	}
-	expected, _, err := encodeCorrectionBatches(run, in.vision, in.sourceDigest, recipe, correctionTermsID, in.termsDigest, in.findings)
+	expected, _, err := encodeCorrectionBatches(run, in.baseBundle(), in.sourceDigest, recipe, correctionTermsID, in.termsDigest, in.findings)
 	if err != nil || !bytes.Equal(expected, batches) {
 		return out, errors.New("correction batches mismatch")
 	}
@@ -70,7 +78,7 @@ func computeCorrection(in correctionInput, run string, batches []byte, replies [
 	if verified != nil {
 		verified()
 	}
-	rows, pages, pagesDigest, err := proveCorrectionEdits(in.vision.Pages, in.findings, edits)
+	rows, pages, pagesDigest, err := proveCorrectionEdits(in.pages, in.findings, edits)
 	if err != nil {
 		return out, correctionImportPhase("edits", err)
 	}
@@ -109,7 +117,7 @@ func correctionBatchEdits(in correctionInput, run string, batches []byte, parsed
 			physical = append(physical, edit)
 		}
 		if err == nil && len(physical) > 0 {
-			err = validateCorrectionBatchEdits(in.vision.Pages, in.findings, physical)
+			err = validateCorrectionBatchEdits(in.pages, in.findings, physical)
 		}
 		if err == nil && len(physical) > 1024-len(all) {
 			err = errors.New("too many correction edits")

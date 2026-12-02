@@ -240,7 +240,7 @@ func (f *correctedFixture) checkRecords() []ledgerRecord {
 }
 
 func (f *correctedFixture) proveCheck(record ledgerRecord) (*boundCheck, error) {
-	return proofCorrectedCheck(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms)
+	return proofCorrectedCheck(f.l, record, f.visionKey, f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms)
 }
 
 func readTree(t *testing.T, root string) map[string][]byte {

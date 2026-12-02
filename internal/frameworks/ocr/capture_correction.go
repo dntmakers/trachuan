@@ -18,8 +18,15 @@ type captureCorrection struct {
 	checkRecord ledgerRecord
 	root        string
 	path        string
-	sourcePath  string
 	checkPath   string
+	chain       []chainBundle
+	links       []chainLink
+}
+
+type chainBundle struct {
+	kind   string
+	digest string
+	path   string
 }
 
 func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.Framework, terms map[string]registry.OCRTerms, waivers *waiverFile) (*captureCorrection, error) {
@@ -32,7 +39,7 @@ func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.
 		if record.Kind != "ocr_correction" || record.VisionManifestSHA256 != visionDigest {
 			continue
 		}
-		bound, err := proofCorrection(l, record, visionKey, edition.OCR.Checkers, terms)
+		bound, err := proofCorrection(l, record, visionKey, edition.OCR, terms)
 		if err != nil {
 			if failure := captureProofError(l, err); failure != nil {
 				return nil, failure
@@ -44,7 +51,7 @@ func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.
 			return nil, err
 		}
 		candidates = append(candidates, correctionCandidate{sequence: int64(record.Sequence), manifestSHA256: bound.manifestSHA256, sourceCheckManifestSHA256: record.SourceCheckManifestSHA256, checkStatus: status, check: check, pages: bound.pages})
-		found[bound.manifestSHA256] = &captureCorrection{record: record, checkRecord: checkRecord}
+		found[bound.manifestSHA256] = &captureCorrection{record: record, checkRecord: checkRecord, links: bound.links}
 	}
 	choice, ok, err := selectCorrection(candidates, waivers)
 	if err != nil || !ok {
@@ -60,12 +67,30 @@ func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.
 	if selected.checkPath, err = agentBundlePath(l, selected.checkRecord); err != nil {
 		return nil, err
 	}
-	_, source, err := resolveCorrectionSourceBundle(l, visionKey, visionDigest, choice.sourceCheckManifestSHA256, edition.OCR.Checkers, terms)
-	if err != nil {
-		return nil, err
-	}
-	selected.sourcePath, err = liveCheckPath(l, source)
+	selected.chain, err = liveChainBundles(l, selected.links)
 	return selected, err
+}
+
+func liveChainBundles(l *ledger, links []chainLink) ([]chainBundle, error) {
+	if len(links) < 2 || links[len(links)-1].check != nil {
+		return nil, errors.New("invalid correction chain")
+	}
+	bundles := make([]chainBundle, 0, len(links)-1)
+	for _, link := range links[:len(links)-1] {
+		b := chainBundle{kind: "corrected", digest: link.digest}
+		var err error
+		if link.check != nil {
+			b.kind = "check"
+			b.path, err = liveCheckPath(l, *link.check)
+		} else {
+			b.path, err = agentBundlePath(l, link.record)
+		}
+		if err != nil {
+			return nil, err
+		}
+		bundles = append(bundles, b)
+	}
+	return bundles, nil
 }
 
 func liveCorrectedCheck(l *ledger, visionKey, manifest string, edition registry.Framework, terms map[string]registry.OCRTerms) (string, *boundCheck, ledgerRecord, error) {
@@ -91,7 +116,7 @@ func liveCorrectedCheck(l *ledger, visionKey, manifest string, edition registry.
 			if e != nil || key != record.CheckKey {
 				continue
 			}
-			check, e := proofCorrectedCheck(l, record, visionKey, edition.OCR.Checkers, terms)
+			check, e := proofCorrectedCheck(l, record, visionKey, edition.OCR, terms)
 			if e != nil {
 				if failure := captureProofError(l, e); failure != nil {
 					return "", failure
@@ -115,7 +140,7 @@ func liveCheckPath(l *ledger, m checkManifest) (string, error) {
 		}
 		return bundleLocation(l.work, "check", key)
 	}
-	if m.SchemaVersion != 2 || m.Ledger.LedgerID != l.id || m.Ledger.Sequence < 0 || m.Ledger.Sequence >= int64(len(l.records)) {
+	if (m.SchemaVersion != 2 && m.SchemaVersion != 3) || m.Ledger.LedgerID != l.id || m.Ledger.Sequence < 0 || m.Ledger.Sequence >= int64(len(l.records)) {
 		return "", errors.New("invalid source check reference")
 	}
 	return agentBundlePath(l, l.records[m.Ledger.Sequence])

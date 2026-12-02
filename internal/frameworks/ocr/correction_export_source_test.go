@@ -225,10 +225,10 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	}
 	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
 	opts := AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return pdf, nil }, Count: func(context.Context, []byte) (int, error) { return 1, nil }, Layout: func(context.Context, []byte) ([]string, error) { return []string{""}, nil }, Renderer: renderer}
-	if _, err = resolveCorrectionSource(l, visionKey, hashLine(files["manifest.json"]), strings.Repeat("f", 64), reg.Frameworks[0].OCR.Checkers, reg.OCRProviderTerms); err == nil {
+	if _, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(files["manifest.json"]), strings.Repeat("f", 64), reg.Frameworks[0].OCR.Checkers, reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted another source manifest")
 	}
-	if _, err = resolveCorrectionSource(l, visionKey, hashLine(files["manifest.json"]), hashLine(manifestBytes), nil, reg.OCRProviderTerms); err == nil {
+	if _, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(files["manifest.json"]), hashLine(manifestBytes), nil, reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted unregistered checker")
 	}
 	if _, _, err = exportCorrectionLocked(context.Background(), l, reg, v.Code, v.Version, handoff, opts, time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC)); err == nil {

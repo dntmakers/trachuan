@@ -9,11 +9,6 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func resolveCorrectionSource(l *ledger, visionKey, visionDigest, sourceDigest string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, error) {
-	bound, _, err := resolveCorrectionSourceBundle(l, visionKey, visionDigest, sourceDigest, checkers, terms)
-	return bound, err
-}
-
 func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDigest string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, checkManifest, error) {
 	candidates, err := checkerCandidates(checkers, visionDigest, terms)
 	if err != nil {
@@ -119,7 +114,7 @@ func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDig
 		}
 	}
 	if found == nil {
-		return nil, checkManifest{}, errors.New("source check not found")
+		return nil, checkManifest{}, errSourceCheckNotFound
 	}
 	return found, foundManifest, nil
 }

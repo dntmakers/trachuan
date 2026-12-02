@@ -25,7 +25,7 @@ func TestCorrectionPublish_Layout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.publishCorrection(run, key, vision, recipe, batches, findings); err != nil {
+	if err = s.publishCorrection(run, key, vision, vision.Pages, recipe, batches, findings); err != nil {
 		t.Fatal(err)
 	}
 	root := filepath.Join(work, "ocr", "correction", run)
@@ -35,7 +35,7 @@ func TestCorrectionPublish_Layout(t *testing.T) {
 			t.Fatalf("%s: %v", name, e)
 		}
 	}
-	if err = s.publishCorrection(run, key, vision, recipe, batches, findings); err == nil {
+	if err = s.publishCorrection(run, key, vision, vision.Pages, recipe, batches, findings); err == nil {
 		t.Fatal("replaced run")
 	}
 	if err = ensureCorrectionRunUnused(s.ledger, run); err == nil {

@@ -59,36 +59,18 @@ func importCorrectionInputs(ctx context.Context, l *ledger, reg *registry.Regist
 	if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 {
 		return in, correctionImportPhase("vision", errors.New("vision bundle changed"))
 	}
-	return correctionInputFor(l, row.visionKey, vision, sourceDigest, edition.OCR.Checkers, reg.OCRProviderTerms)
+	return correctionInputFor(l, row.visionKey, vision, sourceDigest, edition.OCR, reg.OCRProviderTerms)
 }
 
-func correctionInputFor(l *ledger, visionKey string, vision bundleContents, sourceDigest string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (correctionInput, error) {
-	var in correctionInput
-	digest, ok := captureTerm(terms, correctionTermsID, "coding-agents")
-	if !ok {
-		return in, errors.New("invalid correction terms")
+func correctionInputFor(l *ledger, visionKey string, vision bundleContents, sourceDigest string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (correctionInput, error) {
+	return correctionInputWithin(l, visionKey, vision, sourceDigest, ocr, terms, maxCorrectionDepth-1)
+}
+
+func correctionInputWithin(l *ledger, visionKey string, vision bundleContents, sourceDigest string, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (correctionInput, error) {
+	if l == nil || ocr == nil {
+		return correctionInput{}, errors.New("invalid correction base")
 	}
-	term := terms[correctionTermsID]
-	start, err := time.Parse("2006-01-02", term.ApprovedOn)
-	if err != nil {
-		return in, err
-	}
-	end, err := time.Parse("2006-01-02", term.ReviewUntil)
-	if err != nil {
-		return in, err
-	}
-	bound, source, err := resolveCorrectionSourceBundle(l, visionKey, hashLine(vision.Manifest), sourceDigest, checkers, terms)
-	if err != nil {
-		return in, err
-	}
-	if bound.result == nil || bound.result.WrongDocument || len(bound.result.Findings) == 0 {
-		return in, errors.New("ineligible source check")
-	}
-	at, sequence, err := latestProofRecord(l, visionKey, vision.Vision.Ledger, source)
-	if err != nil {
-		return in, err
-	}
-	return correctionInput{visionKey: visionKey, vision: vision, sourceDigest: sourceDigest, findings: bound.result.Findings, termsDigest: digest, termsStart: start, termsEnd: end.AddDate(0, 0, 1), inputAt: at, proofSequence: sequence}, nil
+	return liveChain(l, visionKey, vision, ocr, terms).correctionInput(sourceDigest, limit)
 }
 
 func latestProofRecord(l *ledger, visionKey string, visionPrefix ledgerPrefix, source checkManifest) (time.Time, uint64, error) {

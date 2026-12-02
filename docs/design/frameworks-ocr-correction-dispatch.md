@@ -19,12 +19,14 @@ the checked work root. Its ordered keys are `schema_version` (`1`), `code`,
 `input_manifest_sha256`. For `correction` it names the source check. Resolve the
 exact digest with the existing Vision check lookup, then among committed
 `agent_check` records that carry `corrected_manifest_sha256`. Consider each
-completion once. Refuse a missing or ambiguous match. Its manifest version and
-reading binding identify the [base](frameworks-ocr-corrections.md#base-reading).
-For `corrected_check` it names the corrected reading. Require the request
-identity and operation to match the command and verify the referenced evidence
-under the OCR lock. IDs are 32 lowercase hex. Manifest digests travel only in
-checked private files.
+completion once. A committed candidate whose bundle is missing or unreadable is
+not a match and invalidates only itself. Refuse a missing or ambiguous match.
+Its manifest version and reading binding identify the
+[base](frameworks-ocr-corrections.md#base-reading). For `corrected_check` it
+names the corrected reading, resolved among committed `ocr_correction` records
+under the same candidate rule. Require the request identity and operation to
+match the command and verify the referenced evidence under the OCR lock. IDs are
+32 lowercase hex. Manifest digests travel only in checked private files.
 
 Publish a private `handoff.json` inside each run directory before reporting the
 run. Write the import outcome under `ocr/handoff-results/<run ID>.json`. Its

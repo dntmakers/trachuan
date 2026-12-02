@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"slices"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -17,51 +16,24 @@ type agentCheckMembers struct {
 	replies  [][]byte
 }
 
-func proofCorrectedCheck(l *ledger, record ledgerRecord, visionKey string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, error) {
-	if l == nil || l.lock == nil || l.failed || record.Kind != "agent_check" || !validHex(record.CorrectedManifestSHA256, 64) {
+func proofCorrectedCheck(l *ledger, record ledgerRecord, visionKey string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+	if l == nil || l.lock == nil || l.failed || ocr == nil {
 		return nil, errors.New("invalid corrected check proof")
-	}
-	path, err := agentBundlePath(l, record)
-	if err != nil {
-		return nil, err
-	}
-	bundle, err := readBundleDirectory(path, "check")
-	if err != nil {
-		return nil, err
-	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
-	if err != nil {
-		return nil, err
-	}
-	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-results", record.AgentRunID})
-	if err != nil {
-		return nil, err
-	}
-	if !exists {
-		return nil, errors.New("missing corrected check evidence")
-	}
-	live, err := readAgentEvidenceDirectory(filepath.Join(l.work, "ocr", "agent-results", record.AgentRunID), record.AgentRunID)
-	if err != nil {
-		return nil, err
-	}
-	liveBytes, err := encodeAgentEvidence(live)
-	if err != nil || !bytes.Equal(liveBytes, members.evidence) {
-		return nil, errors.New("corrected check live evidence mismatch")
 	}
 	vision, err := readVerifiedVisionBundle(l, visionKey, terms)
 	if err != nil {
 		return nil, err
 	}
-	in, err := correctedCheckInputFor(l, visionKey, vision, record.CorrectedManifestSHA256, record.Sequence, checkers, terms)
+	bundle, members, err := loadLiveCorrectedCheck(l, record)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range l.records[:record.Sequence] {
-		if r.Kind == "agent_check" && r.CheckKey == record.CheckKey {
-			return nil, errors.New("duplicate corrected check completion")
-		}
+	c := liveChain(l, visionKey, vision, ocr, terms)
+	in, err := c.correctedCheckInput(record.CorrectedManifestSHA256, record.Sequence, maxCorrectionDepth)
+	if err != nil {
+		return nil, err
 	}
-	return verifyCorrectedCheckBundle(l.id, record, in, bundle, members)
+	return c.proveCorrectedCheck(record, bundle, members, in)
 }
 
 func verifyCorrectedCheckBundle(ledgerID string, record ledgerRecord, in correctedCheckInput, bundle bundleContents, members agentCheckMembers) (*boundCheck, error) {
@@ -104,7 +76,7 @@ func verifyCorrectedCheckBundle(ledgerID string, record ledgerRecord, in correct
 	return newBoundCheck(m, hashLine(bundle.Manifest), &computed.Result), nil
 }
 
-func readAgentCheckMembers(path string, m checkManifest) (agentCheckMembers, error) {
+func readAgentCheckMembers(sealed *sealedFileReader, path string, m checkManifest) (agentCheckMembers, error) {
 	var members agentCheckMembers
 	if m.Batches == nil {
 		return members, errors.New("missing agent check batches")
@@ -114,13 +86,13 @@ func readAgentCheckMembers(path string, m checkManifest) (agentCheckMembers, err
 		return members, err
 	}
 	defer func() { _ = dir.Close() }()
-	if members.evidence, err = readCorrectionMember(nil, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
+	if members.evidence, err = readCorrectionMember(sealed, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
 		return members, err
 	}
-	if members.batches, err = readCorrectionMember(nil, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
+	if members.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
 		return members, err
 	}
-	if members.replies, err = readCorrectionReplies(nil, path, m.Replies); err != nil {
+	if members.replies, err = readCorrectionReplies(sealed, path, m.Replies); err != nil {
 		return members, err
 	}
 	return members, verifyDirectoryIdentity(path, dir)
