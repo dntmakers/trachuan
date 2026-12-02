@@ -785,7 +785,7 @@ frameworks:
     format: pdf
   parser: ''
   ocr:
-    schema_version: 2
+    schema_version: 3
     source: tcvn/tcvn-14423-2025.pdf
     vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1
     vision_terms: google-vision-2026-11-28
@@ -796,3 +796,9 @@ frameworks:
         checker_terms: openai-api-standard-2026-11-29
       - checker_recipe: agent-sol/framework-ocr-check-agent-1
         checker_terms: coding-agents-2026-11-30
+    correction:
+      recipe: agent-sol/framework-ocr-correct-1
+      terms: coding-agents-2026-12-01
+      checkers:
+        - checker_recipe: agent-sol/framework-ocr-check-corrected-1
+          checker_terms: coding-agents-2026-12-01
