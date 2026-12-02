@@ -42,14 +42,16 @@ type buildManifest struct {
 	CaseCounts        []GoldenCaseCount `json:"case_counts"`
 }
 
-func buildRecipe(schemaVersion int) recipe {
-	return recipe{Name: "build", Version: 2, Parameters: databaseRecipe(schemaVersion)}
+const buildSchemaVersion = 2
+
+func buildRecipe() recipe {
+	return recipe{Name: "build", Version: 2, Parameters: databaseRecipe()}
 }
 
-func databaseRecipe(schemaVersion int) map[string]any {
-	hash, _ := schema.SchemaSHA256(schemaVersion, embedding.DocumentRecipe1().Dimensions)
+func databaseRecipe() map[string]any {
+	hash, _ := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 	return map[string]any{
-		"schema_version": schemaVersion, "schema_sha256": hash,
+		"schema_version": buildSchemaVersion, "schema_sha256": hash,
 		"dense_recipe": denseRecipe(), "lexical_recipe": lexical.Recipe1(),
 		"gap_kinds": gapKinds(), "loader_version": 2,
 		"source_provenance": "source-selection/2",
@@ -75,7 +77,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err = writableRecipePair(data.steps); err != nil {
 		return err
 	}
-	if !sameRecipe(buildRecipe(data.schemaVersion()), expected) {
+	if !sameRecipe(buildRecipe(), expected) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	var stage *stagedOutputs

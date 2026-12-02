@@ -18,7 +18,7 @@ func (db *sourceFileCapture) Exec(_ context.Context, _ string, args ...any) (pgc
 }
 
 func TestSourceProvenanceRecipe(t *testing.T) {
-	require.Equal(t, "source-selection/2", databaseRecipe(1)["source_provenance"])
+	require.Equal(t, "source-selection/2", databaseRecipe()["source_provenance"])
 	require.NotContains(t, stepRecipe("parse").Parameters, "csa_parser")
 }
 
@@ -111,22 +111,6 @@ func TestLoadSourceFiles_SelectedRowTakesTheCatalogTextSource(t *testing.T) {
 			require.Equal(t, "pdf_text", db.rows[0][7])
 			require.Equal(t, "selected.pdf", db.rows[1][2])
 			require.Equal(t, source, db.rows[1][7])
-		})
-	}
-}
-
-func TestDatabaseInputs_SchemaVersionFollowsCorrectedProvenance(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		sources map[string]string
-		want    int
-	}{
-		{"no catalog provenance", nil, 1},
-		{"Vision and other sources", map[string]string{"a:1": "ocr", "b:1": "structured", "c:1": "pdf_text"}, 1},
-		{"corrected reading", map[string]string{"a:1": "ocr", "b:1": "ocr_agent_corrected"}, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, databaseInputs{textSources: tc.sources}.schemaVersion())
 		})
 	}
 }

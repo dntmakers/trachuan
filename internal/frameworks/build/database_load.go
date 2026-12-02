@@ -19,8 +19,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err := validateAmendments(d.versions, d.controls, d.parserTable); err != nil {
 		return err
 	}
-	schemaVersion := d.schemaVersion()
-	if err := schema.ApplyTablesVersion(ctx, conn, schemaVersion, embedding.DocumentRecipe1().Dimensions); err != nil {
+	if err := schema.ApplyTablesVersion(ctx, conn, buildSchemaVersion, embedding.DocumentRecipe1().Dimensions); err != nil {
 		return hide("apply frameworks tables", err)
 	}
 	tx, err := conn.Begin(ctx)
@@ -28,7 +27,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 		return hide("begin frameworks load", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err = initializeRelease(ctx, tx, rel, schemaVersion, d.steps); err != nil {
+	if err = initializeRelease(ctx, tx, rel, d.steps); err != nil {
 		return err
 	}
 	ids := databaseIDs{versions: map[string]int64{}, controls: map[relate.Key]int64{}}
@@ -48,13 +47,13 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err = loadChunks(ctx, tx, base, d, ids, embedder); err != nil {
 		return err
 	}
-	if err = loadEdges(ctx, tx, schemaVersion, d, ids); err != nil {
+	if err = loadEdges(ctx, tx, d, ids); err != nil {
 		return err
 	}
 	if err = loadGaps(ctx, tx, d, ids); err != nil {
 		return err
 	}
-	if err = schema.ApplyIndexesVersion(ctx, tx, schemaVersion); err != nil {
+	if err = schema.ApplyIndexesVersion(ctx, tx, buildSchemaVersion); err != nil {
 		return hide("apply frameworks indexes", err)
 	}
 	if _, err = tx.Exec(ctx, `UPDATE release SET framework_count=$1,version_count=$2,control_count=$3`, frameworkCount, len(d.versions), len(d.controls)); err != nil {

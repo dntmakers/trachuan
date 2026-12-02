@@ -7,7 +7,6 @@ import (
 	"io"
 	"slices"
 
-	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
@@ -84,15 +83,6 @@ func catalogTextSources(catalogs []catalog) map[string]string {
 	return sources
 }
 
-func schemaVersionFor(textSources map[string]string) int {
-	for _, source := range textSources {
-		if source == "ocr_agent_corrected" {
-			return 2
-		}
-	}
-	return schema.SchemaVersion
-}
-
 func (s *snapshotParseInputs) catalogProvenance(base string) (map[string]string, error) {
 	if s.textSources != nil {
 		return s.textSources, nil
@@ -110,14 +100,6 @@ func (s *snapshotParseInputs) catalogProvenance(base string) (map[string]string,
 	}
 	s.textSources = catalogTextSources(catalogs)
 	return s.textSources, nil
-}
-
-func (s *snapshotParseInputs) buildSchemaVersion(base string) (int, error) {
-	sources, err := s.catalogProvenance(base)
-	if err != nil {
-		return 0, err
-	}
-	return schemaVersionFor(sources), nil
 }
 
 func decodeCatalogs(raw []byte, selection int) ([]catalog, error) {

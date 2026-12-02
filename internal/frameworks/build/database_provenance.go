@@ -27,7 +27,7 @@ func writableRecipePair(steps map[string]stepProvenance) error {
 	return nil
 }
 
-func initializeRelease(ctx context.Context, db schema.DB, rel string, schemaVersion int, steps map[string]stepProvenance) error {
+func initializeRelease(ctx context.Context, db schema.DB, rel string, steps map[string]stepProvenance) error {
 	if err := writableRecipePair(steps); err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func initializeRelease(ctx context.Context, db schema.DB, rel string, schemaVers
  snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at)
  VALUES(true,'frameworks',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,0,0,0,$16)`,
-		rel, schemaVersion, denseRecipe(), steps["chunk"].Recipe, lexical.Recipe1(), bootstrapRetrievalRecipe(),
+		rel, buildSchemaVersion, denseRecipe(), steps["chunk"].Recipe, lexical.Recipe1(), bootstrapRetrievalRecipe(),
 		steps["snapshot"].Recipe, steps["parse"].Recipe, steps["relate"].Recipe, steps["embed"].Recipe,
 		steps["snapshot"].InputHash, steps["parse"].InputHash, steps["relate"].InputHash, steps["chunk"].InputHash, steps["embed"].InputHash,
 		time.Now().UTC())

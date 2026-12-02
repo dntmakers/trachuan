@@ -143,5 +143,3 @@ func gapSubject(g Gap) string {
 	}
 	return "fw:" + g.Code + ":" + g.Version
 }
-
-func (d databaseInputs) schemaVersion() int { return schemaVersionFor(d.textSources) }

@@ -33,25 +33,25 @@ func extendOperationFixture(ctx context.Context, conn *pgx.Conn, changed bool) e
 	}
 	for i := 1; i <= 205; i++ {
 		source := fmt.Sprintf("invented-%03d-", i) + strings.Repeat("source", 20)
-		_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
- VALUES($1,'fw-alpha','2','A-1','fw-beta','1','A-1','related',$2,2,3,true)`, i, source)
+		_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+ VALUES($1,'cross_version','fw-alpha','2','A-1','fw-beta','1','A-1','related',$2,2,3,true)`, i, source)
 		if err != nil {
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES
- (206,'fw-beta','1','A-1','fw-alpha','2','A-1','equivalent','invented-public',3,2,true),
- (207,'fw-gamma','1','A-1','fw-delta','1','X-1','related','invented-unresolved',4,NULL,false)`)
+	_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES
+ (206,'cross_version','fw-beta','1','A-1','fw-alpha','2','A-1','equivalent','invented-public',3,2,true),
+ (207,'cross_version','fw-gamma','1','A-1','fw-delta','1','X-1','related','invented-unresolved',4,NULL,false)`)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES
- (1,$1,ARRAY[2]::bigint[]),(206,'Invented public citation alignment.','{}'::bigint[])`, strings.Repeat("Invented "+term+" evidence. ", repeats))
+	_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES
+ (1,'cross_version',$1,ARRAY[2]::bigint[]),(206,'cross_version','Invented public citation alignment.','{}'::bigint[])`, strings.Repeat("Invented "+term+" evidence. ", repeats))
 	if err != nil {
 		return err
 	}
 	if changed {
-		_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES(2,'Invented concealed evidence appears.',ARRAY[2]::bigint[])`)
+		_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(2,'cross_version','Invented concealed evidence appears.',ARRAY[2]::bigint[])`)
 		if err != nil {
 			return err
 		}

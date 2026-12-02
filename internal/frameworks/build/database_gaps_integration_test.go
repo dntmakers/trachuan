@@ -22,7 +22,7 @@ import (
 func TestDatabase_GoGapKindsInsertWithTheirClasses(t *testing.T) {
 	ctx := context.Background()
 	conn := frameworkDB(t)
-	require.NoError(t, schema.ApplyTables(ctx, conn, 1024))
+	require.NoError(t, schema.ApplyTablesVersion(ctx, conn, buildSchemaVersion, 1024))
 	steps := map[string]stepProvenance{}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		r := stepRecipe(step)
@@ -31,7 +31,7 @@ func TestDatabase_GoGapKindsInsertWithTheirClasses(t *testing.T) {
 		}
 		steps[step] = stepProvenance{Recipe: r, InputHash: stepInputHash(nil)}
 	}
-	require.NoError(t, initializeRelease(ctx, conn, "20990101", schema.SchemaVersion, steps))
+	require.NoError(t, initializeRelease(ctx, conn, "20990101", steps))
 	//nolint:misspell // Match the registry field names.
 	_, err := conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-alpha','Invented','Invented','{}');
  INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES

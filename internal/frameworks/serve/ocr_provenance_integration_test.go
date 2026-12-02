@@ -10,22 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const schemaTwoConversion = `CREATE TABLE mapping_law_basis (
- country text COLLATE "C" PRIMARY KEY CONSTRAINT mapping_law_basis_country_check CHECK (country ~ '^[a-z]{2}$'),
- rel text COLLATE "C" NOT NULL CONSTRAINT mapping_law_basis_rel_check CHECK (rel ~ '^[0-9]{8}(_[0-9]{1,2})?$')
-);
- ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
- ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected'));
- ALTER TABLE control_mapping ADD COLUMN kind text COLLATE "C" NOT NULL DEFAULT 'cross_version';
- ALTER TABLE control_mapping ALTER COLUMN kind DROP DEFAULT;
- ALTER TABLE control_mapping ADD COLUMN law_country text COLLATE "C" REFERENCES mapping_law_basis(country);
- ALTER TABLE control_mapping ADD COLUMN law_document_key text COLLATE "C";
- ALTER TABLE control_mapping ADD COLUMN law_anchor text COLLATE "C";
- ALTER TABLE control_mapping ALTER COLUMN to_code DROP NOT NULL, ALTER COLUMN to_version DROP NOT NULL, ALTER COLUMN to_citation DROP NOT NULL;
- ALTER TABLE mapping_evidence ADD COLUMN text_source text CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'));
- ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=2;
- ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 2)`
-
 func setTextSource(t *testing.T, e *Engine, code, version, source string) {
 	t.Helper()
 	_, err := e.db.Exec(context.Background(), `UPDATE source_file SET text_source=$3 WHERE version_id=(SELECT id FROM framework_version WHERE framework_code=$1 AND version=$2)`, code, version, source)
@@ -101,13 +85,13 @@ func requireHitLabels(t *testing.T, hits []Hit, want map[string]string) {
 }
 
 func TestOCRProvenance_LabelsOnlyReadableOCRText(t *testing.T) {
-	e, _ := buildOperationsFixture(t, false)
 	ctx := context.Background()
 	full, reduced := fakeCaller("*"), fakeCaller()
-	setTextSource(t, e, "fw-gamma", "1", "ocr")
-	setTextSource(t, e, "fw-beta", "1", "pdf_text")
 
 	t.Run("schema 1", func(t *testing.T) {
+		e, _ := buildSchemaOneFixture(t, true)
+		setTextSource(t, e, "fw-gamma", "1", "ocr")
+		setTextSource(t, e, "fw-beta", "1", "pdf_text")
 		search, err := e.Search(ctx, Request{Query: "quartz", Limit: 50}, full)
 		require.NoError(t, err)
 		requireHitLabels(t, search.Hits, map[string]string{"fw:fw-gamma:1": "ocr"})
@@ -127,15 +111,13 @@ func TestOCRProvenance_LabelsOnlyReadableOCRText(t *testing.T) {
 		requireUnitLabels(t, readAll(t, e, "fw:fw-alpha:2#A-1", full), "", "")
 	})
 
-	_, err := e.db.Exec(ctx, schemaTwoConversion)
-	require.NoError(t, err)
-	two, err := Open(ctx, e.db, syntheticQuery{}, Options{CursorKey: e.key})
-	require.NoError(t, err)
-	setTextSource(t, two, "fw-alpha", "2", "ocr_agent_corrected")
-	_, err = two.db.Exec(ctx, `UPDATE mapping_evidence SET text_source='ocr_agent_corrected' WHERE mapping_id=1`)
-	require.NoError(t, err)
-
 	t.Run("schema 2", func(t *testing.T) {
+		two, _ := buildOperationsFixture(t, false)
+		setTextSource(t, two, "fw-gamma", "1", "ocr")
+		setTextSource(t, two, "fw-beta", "1", "pdf_text")
+		setTextSource(t, two, "fw-alpha", "2", "ocr_agent_corrected")
+		_, err := two.db.Exec(ctx, `UPDATE mapping_evidence SET text_source='ocr_agent_corrected' WHERE mapping_id=1`)
+		require.NoError(t, err)
 		labels := map[string]string{"fw:fw-gamma:1": "ocr", "fw:fw-alpha:2": "ocr_agent_corrected"}
 		search, err := two.Search(ctx, Request{Query: "quartz", Limit: 50}, full)
 		require.NoError(t, err)
