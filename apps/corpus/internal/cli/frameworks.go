@@ -18,6 +18,21 @@ func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
 	return build.RunOptions{PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}, OCRPageCounter: ocrcheck.CountPages}
 }
 
+func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer) int {
+	if len(args) < 2 || args[0] != "ocr" {
+		return nil
+	}
+	switch args[1] {
+	case "agent-export":
+		return runAgentExport
+	case "correction-export":
+		return runCorrectionExport
+	case "acceptance":
+		return runAcceptance
+	}
+	return nil
+}
+
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
 	isBuild := len(args) > 0 && args[0] == "build"
 	isOCR := len(args) > 0 && (args[0] == "ocr" || args[0] == "ocr-activate")
@@ -43,7 +58,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		restoreLogger()
 	}()
 	out, errout = gate.Stdout(), gate.Stderr()
-	if isOCR && (args[0] != "ocr" || len(args) <= 1 || (args[1] != "agent-export" && args[1] != "correction-export")) {
+	if isOCR && runIDCommand(args) == nil {
 		gate.Classify(args[0] == "ocr")
 	} else if !isOCR && !isBuild {
 		gate.Classify(false)
@@ -52,15 +67,8 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		if args[0] == "ocr-activate" {
 			return runFrameworkOCRActivate(ctx, args[1:], out, errout)
 		}
-		if len(args) > 1 && args[1] == "agent-export" {
-			status := runAgentExport(ctx, args[2:], out, errout)
-			if status == 0 {
-				gate.Classify(false)
-			}
-			return status
-		}
-		if len(args) > 1 && args[1] == "correction-export" {
-			status := runCorrectionExport(ctx, args[2:], out, errout)
+		if run := runIDCommand(args); run != nil {
+			status := run(ctx, args[2:], out, errout)
 			if status == 0 {
 				gate.Classify(false)
 			}

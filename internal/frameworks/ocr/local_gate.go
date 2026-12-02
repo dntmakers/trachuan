@@ -92,35 +92,65 @@ func localGateParsed(ctx context.Context, managed, work string, reg *registry.Re
 	}
 	decisions = make(map[EditionKey]GateDecision, len(rows))
 	for _, row := range rows {
-		key := EditionKey{Code: row.Code, Version: row.Version}
-		decisions[key] = GateDecision{}
-		if row.correction != nil {
-			decisions[key] = row.correction.choice.decision
-			continue
-		}
-		if row.Checker.Status != "verified" {
-			continue
-		}
-		check, e := proofCheck(l, row.visionKey, row.checkKey, reg.OCRProviderTerms)
+		reading, e := localGateRow(l, work, reg, row, waivers)
 		if e != nil {
 			return nil, e
 		}
-		contents, e := readCheckerInput(filepath.Join(work, "ocr", "vision", row.visionKey), true)
-		if e != nil {
-			return nil, e
-		}
-		checkBundle, e := readBundleDirectory(row.checkPath, "check")
-		if e != nil {
-			return nil, e
-		}
-		if hashLine(contents.Manifest) != checkBundle.Check.VisionManifestSHA256 || hashLine(checkBundle.Manifest) != *row.Checker.ManifestSHA256 || (row.Vision.Status == "verified" && hashLine(contents.Manifest) != *row.Vision.ManifestSHA256) || check.binding.CheckManifestSHA256 != *row.Checker.ManifestSHA256 {
-			return nil, errors.New("OCR evidence changed during gate")
-		}
-		decision, e := fallbackDecision(check, contents.Pages, waivers, row.Vision.Status == "verified", row.optIn)
-		if e != nil {
-			return nil, fmt.Errorf("validate OCR waiver: %w", e)
-		}
-		decisions[key] = decision
+		decisions[EditionKey{Code: row.Code, Version: row.Version}] = reading.decision
 	}
 	return decisions, nil
+}
+
+type gateReading struct {
+	decision    GateDecision
+	reading     *string
+	check       *string
+	verdict     *string
+	images      []fileReference
+	pagesSHA256 string
+}
+
+func localGateRow(l *ledger, work string, reg *registry.Registry, row captureRow, waivers *waiverFile) (gateReading, error) {
+	var g gateReading
+	if row.Vision.Status == "verified" {
+		g.reading = row.Vision.ManifestSHA256
+	}
+	if row.correction != nil {
+		c := row.correction.choice
+		verdict := "clean"
+		if c.decision.Flagged {
+			verdict = "flagged"
+		}
+		g.decision, g.reading, g.check, g.verdict = c.decision, &c.manifestSHA256, &c.checkManifestSHA256, &verdict
+		return g, nil
+	}
+	if row.Checker.Status != "verified" {
+		return g, nil
+	}
+	check, err := proofCheck(l, row.visionKey, row.checkKey, reg.OCRProviderTerms)
+	if err != nil {
+		return g, err
+	}
+	contents, err := readCheckerInput(filepath.Join(work, "ocr", "vision", row.visionKey), true)
+	if err != nil {
+		return g, err
+	}
+	checkBundle, err := readBundleDirectory(row.checkPath, "check")
+	if err != nil {
+		return g, err
+	}
+	if hashLine(contents.Manifest) != checkBundle.Check.VisionManifestSHA256 || hashLine(checkBundle.Manifest) != *row.Checker.ManifestSHA256 || (row.Vision.Status == "verified" && hashLine(contents.Manifest) != *row.Vision.ManifestSHA256) || check.binding.CheckManifestSHA256 != *row.Checker.ManifestSHA256 {
+		return g, errors.New("OCR evidence changed during gate")
+	}
+	g.check = row.Checker.ManifestSHA256
+	if check.result != nil {
+		verdict := check.result.Verdict
+		g.verdict = &verdict
+	}
+	g.decision, err = fallbackDecision(check, contents.Pages, waivers, row.Vision.Status == "verified", row.optIn)
+	if err != nil {
+		return g, fmt.Errorf("validate OCR waiver: %w", err)
+	}
+	g.images, g.pagesSHA256 = contents.Vision.Images, contents.Vision.Pages.SHA256
+	return g, nil
 }
