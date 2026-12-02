@@ -71,9 +71,9 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if err != nil {
 		return err
 	}
-	var built buildManifest
-	if err = json.Unmarshal(raw, &built); err != nil {
-		return hide("decode evaluation build manifest", err)
+	built, err := decodeBuildManifest(raw)
+	if err != nil {
+		return err
 	}
 	builtCases, err := readStepRows[GoldenCase](frozen, base, "build", "cases.jsonl")
 	if err != nil {

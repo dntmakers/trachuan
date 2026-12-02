@@ -21,6 +21,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 	opts := RunOptions{
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+		projectDownstream: syntheticDownstreamProjector,
 	}
 	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 1, calls)

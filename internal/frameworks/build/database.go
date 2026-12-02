@@ -9,6 +9,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,7 @@ type buildManifest struct {
 	RetrievalRecipe   map[string]any    `json:"retrieval_recipe"`
 	CalibrationSHA256 string            `json:"calibration_sha256,omitempty"`
 	CaseCounts        []GoldenCaseCount `json:"case_counts"`
+	Downstream        *buildDownstream  `json:"downstream"`
 }
 
 const buildSchemaVersion = 2
@@ -70,7 +72,11 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if database == nil {
 		return fmt.Errorf("database builder unavailable")
 	}
-	data, err := readDatabaseInputs(base, snapshots...)
+	frozen, err := snapshotForStep(base, snapshots...)
+	if err != nil {
+		return err
+	}
+	data, err := readDatabaseInputs(base, frozen)
 	if err != nil {
 		return err
 	}
@@ -80,29 +86,50 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if !sameRecipe(buildRecipe(), expected) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
-	var stage *stagedOutputs
-	if len(snapshots) > 0 && snapshots[0] != nil {
-		stage = snapshots[0].stage
+	previousIdentity, previousBinding, err := readFrozenPredecessor(frozen)
+	if err != nil {
+		return err
 	}
+	stage := frozen.stage
+	project := frozen.projectDownstream
 	request.DumpPath = filepath.Join(dir, "frameworks.dump")
 	request.Runtime = lexicalRuntime()
 	if err = writeRows(dir, "cases.jsonl", data.cases, stage); err != nil {
 		return err
 	}
 	calibrationHash, retrievalRecipe := "", bootstrapRetrievalRecipe()
+	var projected *downstream.Identity
 	err = database.Build(ctx, request, func(ctx context.Context, conn *pgx.Conn) error {
 		if loadErr := loadDatabase(ctx, conn, base, request.Rel, data, embedder); loadErr != nil {
 			return loadErr
 		}
 		var calibrationErr error
 		calibrationHash, retrievalRecipe, calibrationErr = calibrateBuild(ctx, conn, dir, data, opener, stage)
-		return calibrationErr
+		if calibrationErr != nil {
+			return calibrationErr
+		}
+		id, projectErr := resolveDownstreamProjector(project)(ctx, conn, request.Rel)
+		if projectErr != nil {
+			return projectErr
+		}
+		projected = &id
+		return nil
 	})
 	if err != nil {
 		return hide("build database", err)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
+	}
+	if projected == nil {
+		if project == nil {
+			return fmt.Errorf("downstream identity was not projected")
+		}
+		id, projectErr := project(ctx, nil, request.Rel)
+		if projectErr != nil {
+			return hide("project downstream identity", projectErr)
+		}
+		projected = &id
 	}
 
 	info, statErr := os.Lstat(request.DumpPath)
@@ -128,7 +155,11 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if data.caseHash != "" && calibrationHash == "" {
 		return fmt.Errorf("reviewed cases were not calibrated")
 	}
-	m := buildManifest{Recipe: expected, RetrievalRecipe: retrievalRecipe, CalibrationSHA256: calibrationHash, CaseCounts: CountGoldenCases(data.cases)}
+	down, err := writeBuildDownstream(dir, stage, previousIdentity, previousBinding, *projected)
+	if err != nil {
+		return err
+	}
+	m := buildManifest{Recipe: expected, RetrievalRecipe: retrievalRecipe, CalibrationSHA256: calibrationHash, CaseCounts: CountGoldenCases(data.cases), Downstream: down}
 	m.Dump.SHA256, m.Dump.Size = dumpHash, dumpSize
 	if syncErr := syncDump(request.DumpPath); syncErr != nil {
 		return syncErr
@@ -166,9 +197,9 @@ func validateBuild(base string, state *runState, expected recipe) error {
 	if err != nil {
 		return err
 	}
-	var m buildManifest
-	if err = json.Unmarshal(data, &m); err != nil {
-		return hide("decode build manifest", err)
+	m, err := decodeBuildManifest(data)
+	if err != nil {
+		return err
 	}
 	hash, err := state.hash(base, "build", "frameworks.dump")
 	if err != nil {
@@ -178,7 +209,16 @@ func validateBuild(base string, state *runState, expected recipe) error {
 	if err != nil {
 		return err
 	}
-	if !sameRecipe(expected, m.Recipe) || m.Dump.Size != size || size == 0 || m.Dump.SHA256 != hash {
+	identityHash, err := state.hash(base, "build", downstreamIdentityOutput)
+	if err != nil {
+		return err
+	}
+	changesHash, err := state.hash(base, "build", downstreamChangesOutput)
+	if err != nil {
+		return err
+	}
+	if !sameRecipe(expected, m.Recipe) || m.Dump.Size != size || size == 0 || m.Dump.SHA256 != hash ||
+		m.Downstream.IdentitySHA256 != identityHash || m.Downstream.ChangesSHA256 != changesHash {
 		return fmt.Errorf("build manifest mismatch")
 	}
 	var calibration []byte

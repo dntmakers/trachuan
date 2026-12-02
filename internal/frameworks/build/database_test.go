@@ -11,11 +11,24 @@ import (
 
 	"danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeDatabase struct{ failure error }
+
+func (fakeDatabase) syntheticDownstream() bool { return true }
+
+func syntheticDownstreamProjector(_ context.Context, _ *pgx.Conn, rel string) (downstream.Identity, error) {
+	return downstream.Identity{
+		Header: downstream.IdentityHeader{
+			Version:  downstream.FormatVersion,
+			Rel:      rel,
+			LawBasis: map[string]string{},
+		},
+	}, nil
+}
 
 func (d fakeDatabase) Build(_ context.Context, req DatabaseRequest, _ func(context.Context, *pgx.Conn) error) error {
 	if d.failure != nil {

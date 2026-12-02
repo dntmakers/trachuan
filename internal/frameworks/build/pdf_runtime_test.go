@@ -53,9 +53,9 @@ func inventedTable() parse.Table {
 			return nil, errors.New("missing layout")
 		}
 		return &parse.Result{Nodes: []parse.Node{
-			{Citation: "A", CitationNorm: "A", Parent: -1, Ordinal: 0},
-			{Citation: "A-2", CitationNorm: "A-2", Parent: 0, Ordinal: 1},
-			{Citation: "A-2(1)", CitationNorm: "A-2(1)", Parent: 1, Ordinal: 2},
+			{Citation: "A", CitationNorm: "A", Kind: "family", Parent: -1, Ordinal: 0, Status: "active"},
+			{Citation: "A-2", CitationNorm: "A-2", Kind: "control", Parent: 0, Ordinal: 1, Status: "active"},
+			{Citation: "A-2(1)", CitationNorm: "A-2(1)", Kind: "enhancement", Parent: 1, Ordinal: 2, Status: "active"},
 		}}, nil
 	}}
 	return table

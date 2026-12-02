@@ -135,7 +135,30 @@ func TestRun_Determinism(t *testing.T) {
 		require.NoError(t, err)
 		b, err := os.ReadFile(strings.Replace(path, "20990101", "20990102", 1))
 		require.NoError(t, err)
-		require.Equal(t, string(a), string(b), path)
+		relPath, err := filepath.Rel(filepath.Join(work, "20990101"), path)
+		require.NoError(t, err)
+		switch filepath.ToSlash(relPath) {
+		case "build/identity.jsonl", "build/changes.jsonl":
+			require.Equal(t, strings.Replace(string(a), `"rel":"20990101"`, `"rel":"20990102"`, 1), string(b), path)
+		case "build/build.json":
+			bmA, decErr := decodeBuildManifest(a)
+			require.NoError(t, decErr)
+			bmB, decErr := decodeBuildManifest(b)
+			require.NoError(t, decErr)
+			bmA.Downstream, bmB.Downstream = nil, nil
+			require.Equal(t, bmA, bmB, path)
+		case "build/manifest.json":
+			var mA, mB manifest
+			require.NoError(t, json.Unmarshal(a, &mA))
+			require.NoError(t, json.Unmarshal(b, &mB))
+			for _, name := range []string{"build.json", "identity.jsonl", "changes.jsonl"} {
+				delete(mA.Outputs, name)
+				delete(mB.Outputs, name)
+			}
+			require.Equal(t, mA, mB, path)
+		default:
+			require.Equal(t, string(a), string(b), path)
+		}
 		return nil
 	}))
 	a := readRows[EvaluationReport](t, filepath.Join(work, "20990101/evaluate/report.json"))[0]

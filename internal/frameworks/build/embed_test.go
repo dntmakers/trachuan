@@ -376,5 +376,9 @@ func TestEmbed_RejectsStagedArtifactChangedAfterValidation(t *testing.T) {
 }
 
 func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
-	return RunWithOptions(ctx, rel, out, embedder, database, RunOptions{OCRCapture: &fakeCapture{}}, calibration...)
+	opts := RunOptions{OCRCapture: &fakeCapture{}}
+	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
+		opts.projectDownstream = syntheticDownstreamProjector
+	}
+	return RunWithOptions(ctx, rel, out, embedder, database, opts, calibration...)
 }
