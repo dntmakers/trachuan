@@ -21,14 +21,13 @@ format for other editions. Reject a mismatch before loading. Write that value on
 the selected `source_file` row. Readers keep the older catalog shapes for their
 own parse recipes.
 
-Frameworks DDL version 2 extends the `source_file.text_source` constraint and
-stores
+The build applies the [release schema](frameworks.md#data-model) regardless of
+the input text sources. Its `source_file.text_source` constraint admits
+corrected readings, and it stores
 [mapping evidence provenance](frameworks-links.md#mapping-evidence-provenance).
-Use the applied DDL version and digest in the build recipe and the same DDL
-version in the release row. Refuse a mismatch before signing. Deploy build,
-sign, restore and serving support for schema 2 before publishing it. Ensure old
-schema 1 releases can still be restored and read. Synthetic acceptance builds,
-signs, restores and reads a schema 2 release with corrected provenance.
+Bind the version and DDL digest in the build recipe and the version in the
+release row. Refuse a mismatch before signing. Synthetic acceptance builds,
+signs, restores and reads a release with corrected provenance.
 
 ## Steps
 
@@ -64,15 +63,10 @@ country or release, or mismatch between the selection and the verified input. An
 empty set requires no signed law input. Use the same prepared directories as
 [review](frameworks-links.md#reviewed-control-to-law-entries).
 
-Apply the
+Under the run lock, apply the
 [signed input verifier and restore](signed-release-inputs.md#restore-a-law-input)
-under the run lock. For each country, the snapshot freezes and hashes the exact
-knowledge file, both buffers returned by the verifier, and the projection
-extracted from the verified restore. Record `country`, `rel`, `sequence`,
-`manifest_sha256`, `dump_sha256`, `dump_size` and `schema_version` in the
-snapshot manifest, ordered by country. Do not retain the dump or scratch
-database in the snapshot. `relate` derives its law basis and evidence only from
-the frozen snapshot.
+and write the [snapshot manifest](#snapshot-manifest). `relate` derives its law
+basis and evidence only from the frozen inputs.
 
 The versions in a release are the registry versions that name a parser. Our
 titles are one CSV, `FRAMEWORKS_SOURCE_DIR/trachuan/titles.csv` (`code`,
@@ -149,7 +143,7 @@ marker is in neither the dump nor the ordered export; a step drops and recreates
 a database only when the marker names this work directory and `<rel>`, and stops
 otherwise.
 
-**Build** recreates `frameworks_<rel>`, applies the selected DDL version, loads
+**Build** recreates `frameworks_<rel>`, applies the release schema, loads
 versions, seals them ([data model](frameworks.md#data-model)), loads controls,
 text, chunks, vectors, lexical postings (the law [lexical](lexical.md)
 encoding), edges, evidence and gaps, creates indexes, calibrates the abstention
@@ -186,6 +180,29 @@ contents (compared by an ordered export), not the dump's bytes, which carry
 `built_at`; the released identity is the exact dump that was evaluated.
 `evaluate` reproduces its metrics, not its timings.
 
+## Snapshot manifest
+
+Amend snapshot 4 in place before the first release. New runs use snapshot 4 and
+parse 7, including runs without an OCR page parser. This amendment changes no
+other step recipe number. Later steps bind the snapshot through input hashes.
+
+Snapshot 4 requires `law_releases`, an array sorted by country and empty when no
+law release is selected. Each entry records `country`, `rel`, `sequence`,
+`manifest_sha256`, `dump_sha256`, `dump_size` and `schema_version` from the
+verified release. Freeze the exact knowledge file, both verified buffers and the
+restored projection. Record their SHA-256 in `inputs` and `outputs` under
+`sources/<cc>-knowledge.yaml`, `law/<cc>/manifest.json`,
+`law/<cc>/manifest.sigstore.json` and `law/<cc>/projection.json`, respectively.
+Keep the dump and scratch database out of the snapshot.
+
+Require `inputs` keys for `trachuan/mapping-edges.jsonl`,
+`trachuan/previous-identity.jsonl`, `previous/manifest.json` and
+`previous/manifest.sigstore.json`. The existing `trachuan/previous-report.json`
+key binds the predecessor report. For each of these files, record its SHA-256
+when present and null when absent. Record the same digest in `outputs` when
+present. Resume and replay refuse a snapshot 4 manifest missing a required key.
+Snapshot 2 and 3 forbid the new keys and retain their original reader pairs.
+
 ## Runs, resume and failure
 
 The command refuses a `FRAMEWORKS_SOURCE_DIR` or `FRAMEWORKS_WORK_DIR` whose
@@ -212,12 +229,13 @@ syncs its files and the directory, then renames it to `<step>`. A step directory
 is therefore whole or absent, and never modified afterwards.
 
 A rerun validates and skips each existing step directory. It checks its
-manifest, output hashes and recorded inputs against the selected recipes. A run
-with a sealed snapshot uses its supported recipe versions under the
-[OCR recipe rollout](frameworks-ocr-freeze.md#recipe-rollout). If a directory
-fails validation, the operator removes that directory and every later one, or
-starts a new `<rel>`. A failed step, including disk full, leaves only its
-temporary directory, removed on the next run, so the rerun starts at that step.
+manifest, output hashes and recorded inputs against the sealed recipes. Older
+artifacts remain readable for resume validation. Build and evaluation require
+amended snapshot 4 and [schema 2](frameworks.md#data-model). Follow the
+[signing rollout](frameworks-release.md#signing-workflow) for older unsigned
+runs. For other step failures, remove the failed directory and every later one,
+or start a new `<rel>`. A step that fails before publication leaves only its
+temporary directory, removed on the next run.
 
 Once `snapshot` exists, verify each frozen law manifest and bundle through the
 shared verifier and check the hashes of the frozen inputs. A retry may omit
@@ -244,7 +262,8 @@ created `0600` and `0700` whatever the caller's umask.
 ## Gaps and signing
 
 There is no gap acceptance. Steps record gaps; `build` writes them as
-`quality_gap` rows. Every kind is in one table, with its class
+`quality_gap` rows. The first component of `detail` is the count. `evaluate`
+sums that component. Every kind is in one table, with its class
 ([results](frameworks-results.md#diagnostics-and-counts)) and whether it blocks
 signing; a kind not in the table fails `build`. Changing the table is a recipe
 change.

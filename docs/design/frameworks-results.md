@@ -240,8 +240,8 @@ sequence, so adding or removing a private gap cannot renumber or move a public
 one. Each gap kind is classified at build: `public` or `text`, as the gap kind
 table in [build](frameworks-build.md#gaps-and-signing) fixes it. A caller gets
 `public` gaps for every version and `text` gaps only for readable versions; the
-query filters by class and version, so unreadable text gaps are never read. A
-gap detail names identities and counts and never quotes text, for anyone.
+query filters by class and version, so unreadable text gaps are never read. Gap
+details carry identities, counts or reason codes and never quote text.
 
 Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,
 `not_found` (read items), `release_expired`, `cursor_expired`, `invalid_next`,

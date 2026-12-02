@@ -246,14 +246,14 @@ private snapshot. [Serving](frameworks-results.md#ocr-provenance) applies the
 same label and access rules at every depth.
 
 Land compatible registry and ledger readers before registration. Follow the
-[4/7 rollout for all new OCR parser runs](frameworks-ocr-approvals.md#snapshot-and-rollout).
-Deploy schema 2 readers before publishing a schema 2 release. Opt in after
-synthetic acceptance and rebuild from `snapshot` or start a new release ID. The
-correction and agent re-check use the approved sign-in, no extra Vision sends or
-paid OCR ledger charges. Private real-scan acceptance remains required before
-enabling a parser. Deploy readers that accept a chain depth before appending a
-correction at that depth or capturing one in a snapshot. Reuse the existing OCR
-version 3 registry mapping and all existing reader pairs.
+[approval rules](frameworks-ocr-approvals.md#snapshot-and-rollout) and
+[release order](frameworks-release.md#order). Opt in after synthetic acceptance
+and rebuild from `snapshot` or start a new release ID. The correction and agent
+re-check use the approved sign-in, no extra Vision sends or paid OCR ledger
+charges. Private real-scan acceptance remains required before enabling a parser.
+Deploy readers that accept a chain depth before appending a correction at that
+depth or capturing one in a snapshot. Reuse the existing OCR version 3 registry
+mapping and all existing reader pairs.
 
 ## Synthetic acceptance
 

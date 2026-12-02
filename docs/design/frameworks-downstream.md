@@ -126,7 +126,8 @@ confirming those limits in [budgets](budgets.md).
    [shared verifier](signed-release-inputs.md#trust-and-verification), match the
    report bytes to `report.sha256`, and require `downstream.identity_sha256` to
    match the identity bytes. Check the identity schema and header `rel`. Freeze
-   all four checked files and record their hashes in the snapshot. Stop on any
+   all four checked files and bind them in the
+   [snapshot manifest](frameworks-build.md#snapshot-manifest). Stop on any
    missing or mismatched predecessor input. An identity file without a previous
    report also fails. Bootstrap has neither staged file. Retries use the frozen
    bytes. Upload still checks that a new release compared with the production

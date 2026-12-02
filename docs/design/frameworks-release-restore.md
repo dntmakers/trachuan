@@ -73,7 +73,16 @@ counts) against the manifest.
 ## Smoke
 
 `server release-check --kind frameworks --database frameworks_<rel>` opens the
-frameworks engine with a key made in memory for that run and runs one search and
-one read as a caller who may read every version, printing status and counts
-only. Only a stderr line naming one of release-check's fixed steps and a
-SQLSTATE or Go type is kept as the cause.
+frameworks engine with a key made in memory for that run. As a caller who may
+read every version, run one search, one read and both
+[mapping selectors](frameworks-links.md#serving). For each kind present, pick a
+stored edge from the restored database and check its typed identity in the
+`handle` results of its source control. For a control target whose version is in
+the release, also check the edge in the version-pair (`from` plus `to`) results.
+An edge to a version outside the release is checked through its source handle
+only, because the pair selector refuses an unknown version. If a kind is absent,
+run its applicable selectors on valid handles and versions from the release and
+require success with no edges of that kind.
+
+Print only status and counts. Keep only a stderr line naming a fixed
+release-check step and a SQLSTATE or Go type as the cause.
