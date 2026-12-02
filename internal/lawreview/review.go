@@ -159,48 +159,108 @@ func AnchorHasSuffix(anchor string) bool {
 	return suffix
 }
 
-func Evaluate(link knowledge.ControlLawLink, doc Document) (knowledge.Record, error) {
-	record := knowledge.Record{ID: link.ID, Kind: "control_law_link", TargetKey: link.TargetKey, Outcome: knowledge.OutcomeStale}
-	if !doc.Present || !doc.TextComplete || doc.Baseline || !retrieval.ValidReadHandle(link.TargetKey+"#"+link.TargetAnchor) {
-		record.Reason = "2"
-		return record, nil
+type TargetFacts struct {
+	DocumentPresent  bool
+	TextComplete     bool
+	BaselineServed   bool
+	NumberNorm       string
+	TextSource       string
+	TargetPresent    bool
+	Text             string
+	Heading          string
+	Ancestors        []ResolvedAnchor
+	AnchorAmbiguous  bool
+	OwnText          string
+	OwnTextAmbiguous bool
+}
+
+func (f TargetFacts) anyAnchorAmbiguous() bool {
+	if f.AnchorAmbiguous {
+		return true
 	}
-	resolved, err := NewAnchorTree(doc).Resolve(link.TargetAnchor)
-	if err != nil {
-		return record, fmt.Errorf("invalid provision ancestry for %s", link.ID)
+	for _, a := range f.Ancestors {
+		if a.Ambiguous {
+			return true
+		}
 	}
-	if !resolved.Present {
-		record.Reason = "2"
-		return record, nil
+	return false
+}
+
+func documentAvailable(present, textComplete, baseline bool, targetKey, targetAnchor string) bool {
+	return present && textComplete && !baseline && retrieval.ValidReadHandle(targetKey+"#"+targetAnchor)
+}
+
+func CheckTargetDepends(link knowledge.ControlLawLink, target TargetFacts) string {
+	if !documentAvailable(target.DocumentPresent, target.TextComplete, target.BaselineServed, link.TargetKey, link.TargetAnchor) || !target.TargetPresent {
+		return "2"
 	}
-	if resolved.AnyAnchorAmbiguous() {
-		record.Reason = "3"
-		return record, nil
+	if target.anyAnchorAmbiguous() || target.OwnTextAmbiguous {
+		return "3"
 	}
-	target := resolved.Provision
-	projection, ok := doc.Projections[link.TargetAnchor]
-	if !ok {
-		own, gaps := retrieval.OwnText(doc.Nodes, target)
-		projection = Projection{Text: own, Ambiguous: len(gaps) != 0}
-	}
-	if projection.Ambiguous {
-		record.Reason = "3"
-		return record, nil
-	}
-	ancestors := make([]knowledge.Ancestor, 0, len(resolved.Ancestors))
-	for _, node := range resolved.Ancestors {
+	ancestors := make([]knowledge.Ancestor, 0, len(target.Ancestors))
+	for _, node := range target.Ancestors {
 		ancestors = append(ancestors, knowledge.Ancestor{Anchor: node.Anchor, HeadingSHA256: knowledge.Hash(node.Heading)})
 	}
 	want := link.TargetDepends
-	if link.Contract != knowledge.ContractVersion || want.NumberNorm != doc.NumberNorm || want.TextSource != doc.TextSource || want.TextSHA256 != knowledge.Hash(target.Text) || want.HeadingSHA256 != knowledge.Hash(target.Heading) || !slices.Equal(want.Ancestors, ancestors) || link.TargetOwnSHA256 != knowledge.Hash(projection.Text) {
-		record.Reason = "4"
+	if link.Contract != knowledge.ContractVersion || want.NumberNorm != target.NumberNorm || want.TextSource != target.TextSource || want.TextSHA256 != knowledge.Hash(target.Text) || want.HeadingSHA256 != knowledge.Hash(target.Heading) || !slices.Equal(want.Ancestors, ancestors) || link.TargetOwnSHA256 != knowledge.Hash(target.OwnText) {
+		return "4"
+	}
+	return ""
+}
+
+func CheckTargetQuote(link knowledge.ControlLawLink, ownText string) error {
+	if !strings.Contains(ownText, link.Quote) {
+		return fmt.Errorf("%s: quote is not in target own text", link.ID)
+	}
+	return nil
+}
+
+func EvaluateTarget(link knowledge.ControlLawLink, target TargetFacts) (knowledge.Record, error) {
+	record := knowledge.Record{ID: link.ID, Kind: "control_law_link", TargetKey: link.TargetKey, Outcome: knowledge.OutcomeStale}
+	if reason := CheckTargetDepends(link, target); reason != "" {
+		record.Reason = reason
 		return record, nil
 	}
-	if !strings.Contains(projection.Text, link.Quote) {
-		return record, fmt.Errorf("%s: quote is not in target own text", link.ID)
+	if err := CheckTargetQuote(link, target.OwnText); err != nil {
+		return record, err
 	}
 	record.Outcome, record.Reason = knowledge.OutcomeApplied, ""
 	return record, nil
+}
+
+func Evaluate(link knowledge.ControlLawLink, doc Document) (knowledge.Record, error) {
+	facts := TargetFacts{
+		DocumentPresent: doc.Present,
+		TextComplete:    doc.TextComplete,
+		BaselineServed:  doc.Baseline,
+		NumberNorm:      doc.NumberNorm,
+		TextSource:      doc.TextSource,
+	}
+	if !documentAvailable(doc.Present, doc.TextComplete, doc.Baseline, link.TargetKey, link.TargetAnchor) {
+		return EvaluateTarget(link, facts)
+	}
+	resolved, err := NewAnchorTree(doc).Resolve(link.TargetAnchor)
+	if err != nil {
+		return knowledge.Record{ID: link.ID, Kind: "control_law_link", TargetKey: link.TargetKey, Outcome: knowledge.OutcomeStale}, fmt.Errorf("invalid provision ancestry for %s", link.ID)
+	}
+	if !resolved.Present {
+		return EvaluateTarget(link, facts)
+	}
+	facts.TargetPresent = true
+	facts.Text = resolved.Provision.Text
+	facts.Heading = resolved.Provision.Heading
+	facts.Ancestors = resolved.Ancestors
+	facts.AnchorAmbiguous = resolved.AnyAnchorAmbiguous()
+	if !facts.AnchorAmbiguous {
+		projection, ok := doc.Projections[link.TargetAnchor]
+		if !ok {
+			own, gaps := retrieval.OwnText(doc.Nodes, resolved.Provision)
+			projection = Projection{Text: own, Ambiguous: len(gaps) != 0}
+		}
+		facts.OwnText = projection.Text
+		facts.OwnTextAmbiguous = projection.Ambiguous
+	}
+	return EvaluateTarget(link, facts)
 }
 
 func anchorBase(anchor string) (string, bool) {

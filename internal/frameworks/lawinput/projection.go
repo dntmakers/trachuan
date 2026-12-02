@@ -77,7 +77,7 @@ var (
 )
 
 func MarshalProjection(p Projection) ([]byte, error) {
-	if err := validateProjection(p); err != nil {
+	if err := ValidateProjection(p); err != nil {
 		return nil, err
 	}
 	normalized := Projection{
@@ -129,6 +129,9 @@ func ParseProjection(data []byte) (Projection, error) {
 			return Projection{}, errors.New("missing law projection ancestors")
 		}
 	}
+	if err = ValidateProjection(p); err != nil {
+		return Projection{}, err
+	}
 	reencoded, err := MarshalProjection(p)
 	if err != nil {
 		return Projection{}, err
@@ -165,7 +168,7 @@ func ReadProjection(r io.Reader) (Projection, error) {
 	return ParseProjection(data)
 }
 
-func validateProjection(p Projection) error {
+func ValidateProjection(p Projection) error {
 	if p.Version != ProjectionVersion {
 		return fmt.Errorf("unsupported law projection version %d", p.Version)
 	}
