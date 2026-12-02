@@ -14,19 +14,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func resolvedWorkRoot(work string) string {
+	if work == "" {
+		return ""
+	}
+	resolved, err := build.CheckedDirectory(work)
+	if err != nil {
+		return ""
+	}
+	return resolved
+}
+
 func writeFrameworkDiagnostics(work string, data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
-	if !filepath.IsAbs(work) || filepath.Clean(work) != work {
-		return errors.New("invalid diagnostics root")
-	}
-	resolved, err := filepath.EvalSymlinks(work)
-	if err != nil || resolved != work {
-		return errors.New("invalid diagnostics root")
-	}
-	checked, err := build.CheckedDirectory(work)
-	if err != nil || checked != work {
+	if work == "" || resolvedWorkRoot(work) != work {
 		return errors.New("unsafe diagnostics root")
 	}
 	root, err := releaseverify.OpenPrivateDirectory(work)
@@ -44,7 +47,7 @@ func writeFrameworkDiagnostics(work string, data []byte) error {
 	dir := os.NewFile(uintptr(fd), "diagnostics")
 	defer func() { _ = dir.Close() }()
 	path := filepath.Join(work, "diagnostics")
-	checked, err = build.CheckedDirectory(path)
+	checked, err := build.CheckedDirectory(path)
 	if err != nil || checked != path {
 		return errors.New("unsafe diagnostics directory")
 	}

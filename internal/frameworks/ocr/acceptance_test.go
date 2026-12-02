@@ -3,6 +3,8 @@ package ocr
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,7 +16,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func (f *correctedFixture) acceptanceRegistry() *registry.Registry {
+func (f *correctionFixture) acceptanceRegistry() *registry.Registry {
 	reg := *f.reg
 	other := f.reg.Frameworks[0]
 	other.Code = "other"
@@ -51,21 +53,33 @@ func (f *correctedFixture) parseStream(t *testing.T, s *sealedCorrection) []byte
 	return stream
 }
 
-func (f *correctedFixture) accept(t *testing.T, reg *registry.Registry, waivers []byte) (string, error) {
+func (f *correctionFixture) acceptor(t *testing.T) func(*registry.Registry, []byte, string) (string, error) {
 	t.Helper()
 	managed := f.l.lock.path
-	if err := f.l.Close(); err != nil {
+	last, err := utcTime(f.l.records[len(f.l.records)-1].At)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := func() time.Time { return last.Add(time.Hour) }
+	if err = f.l.Close(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		l, err := openLedgerAt(managed, f.work, f.at.Add(time.Hour))
-		if err != nil {
-			t.Errorf("reopen after acceptance: %v", err)
+		l, e := openLedgerAt(managed, f.work, clock())
+		if e != nil {
+			t.Errorf("reopen after acceptance: %v", e)
 			return
 		}
 		_ = l.Close()
 	})
-	return acceptEdition(context.Background(), managed, f.work, reg, waivers, f.code, f.version, f.opts, func() time.Time { return f.at.Add(time.Hour) })
+	return func(reg *registry.Registry, waivers []byte, code string) (string, error) {
+		return acceptEdition(context.Background(), managed, f.work, reg, waivers, code, f.version, f.opts, clock)
+	}
+}
+
+func (f *correctionFixture) accept(t *testing.T, reg *registry.Registry, waivers []byte) (string, error) {
+	t.Helper()
+	return f.acceptor(t)(reg, waivers, f.code)
 }
 
 func acceptanceTree(t *testing.T, work, run string) map[string][]byte {
@@ -177,26 +191,22 @@ func TestAcceptance_BlockedPublishesOnlyDecision(t *testing.T) {
 	}
 }
 
-func TestAcceptance_WaiverScope(t *testing.T) {
+func TestAcceptance_WaiverFileShape(t *testing.T) {
 	cases := []struct {
 		name    string
 		waivers func(f *correctedFixture) []byte
-		want    string
 	}{
-		{"malformed shape", func(*correctedFixture) []byte { return []byte("schema_version: 1\nwaivers: []\nextra: 1\n") }, "parse OCR waivers"},
+		{"malformed shape", func(*correctedFixture) []byte { return []byte("schema_version: 1\nwaivers: []\nextra: 1\n") }},
 		{"unregistered edition", func(f *correctedFixture) []byte {
 			return correctionWaiver(waiverBinding{Code: "missing", Version: f.version, PDFSHA256: strings.Repeat("a", 64), CheckManifestSHA256: strings.Repeat("b", 64)})
-		}, "parse OCR waivers"},
-		{"chosen check coverage", func(f *correctedFixture) []byte {
-			return correctionWaiver(waiverBinding{Code: f.code, Version: f.version, PDFSHA256: f.vision.Vision.PDFSHA256, CheckManifestSHA256: f.source}, correctionWaiverItem(waiverDigest, "8", "synthetic"))
-		}, "validate OCR waiver"},
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCorrectedFixture(t, false)
 			_, err := f.accept(t, f.acceptanceRegistry(), tc.waivers(f))
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("acceptance error %v, want %q", err, tc.want)
+			if err == nil || !strings.Contains(err.Error(), "parse OCR waivers") {
+				t.Fatalf("acceptance error %v", err)
 			}
 			if _, statErr := os.Lstat(filepath.Join(f.work, "ocr", "acceptance")); !os.IsNotExist(statErr) {
 				t.Fatalf("refused acceptance created state: %v", statErr)
@@ -205,25 +215,143 @@ func TestAcceptance_WaiverScope(t *testing.T) {
 	}
 }
 
-func TestAcceptance_DigestMismatchRefusedBeforePublish(t *testing.T) {
-	f := newCorrectedFixture(t, false)
-	pages, err := os.ReadFile(filepath.Join(f.work, "ocr", "vision", f.visionKey, "pages.jsonl"))
+func TestAcceptance_WaiverScopeIsRequestedEdition(t *testing.T) {
+	f := newCorrectionFixtureKind(t, correctionTexts(1), []int{1}, "article_label")
+	s, err := f.l.beginWriteSequence()
 	if err != nil {
 		t.Fatal(err)
 	}
-	decision := []byte(acceptanceJSON(f.code, f.version, f.vision.Vision.PDFSHA256, hashLine(f.vision.Manifest), f.source, "flagged", true, hashLine(pages)))
+	v := f.vision.Vision
+	v.Code = "other"
+	other := f.publishEdition(t, s, v, map[string][]byte{}, correctionTexts(1), strings.Repeat("4", 32), "article_label", []int{1})
+	digest, err := findingDigest(checkFinding{Page: 1, Kind: "article_label", OCR: "7", PDF: "8", Note: "synthetic", AffectsStructure: "not_applicable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := v.PDFSHA256
+	waivers := acceptanceWaivers(
+		correctionWaiver(waiverBinding{Code: f.code, Version: f.version, PDFSHA256: pdf, CheckManifestSHA256: f.source}, correctionWaiverItem(digest, "8", "synthetic")),
+		correctionWaiver(waiverBinding{Code: "other", Version: f.version, PDFSHA256: pdf, CheckManifestSHA256: other.source}, correctionWaiverItem(strings.Repeat("f", 64), "8", "synthetic")),
+	)
+	reg := f.acceptanceRegistry()
+	accept := f.acceptor(t)
+	if _, err = accept(reg, waivers, "other"); err == nil || !strings.Contains(err.Error(), "validate OCR waiver") {
+		t.Fatalf("second edition coverage not checked when requested: %v", err)
+	}
+	run, err := accept(reg, waivers, f.code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := acceptanceTree(t, f.work, run)
+	want := acceptanceJSON(f.code, f.version, pdf, hashLine(f.vision.Manifest), f.source, "flagged", true, f.vision.Vision.Pages.SHA256)
+	if len(files) != 2 || string(files["decision.json"]) != want {
+		t.Fatalf("waived edition decision %s\nwant %s", files["decision.json"], want)
+	}
+	run, err = accept(reg, nil, f.code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = acceptanceTree(t, f.work, run)
+	want = acceptanceJSON(f.code, f.version, pdf, hashLine(f.vision.Manifest), f.source, "flagged", false, "")
+	if len(files) != 1 || string(files["decision.json"]) != want {
+		t.Fatalf("unwaived edition decision %s\nwant %s", files["decision.json"], want)
+	}
+}
+
+func visionReading(t *testing.T, f *correctedFixture, digest string) *acceptanceReading {
+	t.Helper()
+	size, err := writeBundlePages(io.Discard, f.vision.Pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &acceptanceReading{rows: f.vision.Pages, ref: fileReference{SHA256: digest, Size: size}}
+}
+
+func TestAcceptance_DigestMismatchRefusedBeforePublish(t *testing.T) {
+	f := newCorrectedFixture(t, false)
+	wrong := strings.Repeat("0", 64)
+	decision := func(digest string) []byte {
+		return []byte(acceptanceJSON(f.code, f.version, f.vision.Vision.PDFSHA256, hashLine(f.vision.Manifest), f.source, "flagged", true, digest))
+	}
 	run := strings.Repeat("a", 32)
-	if err = publishAcceptance(f.l, run, decision, pages, strings.Repeat("0", 64)); err == nil || !strings.Contains(err.Error(), "resolved reading digest mismatch") {
-		t.Fatalf("published a mismatched reading: %v", err)
+	if renamed, err := publishAcceptance(f.l, run, decision(wrong), visionReading(t, f, wrong)); renamed || err == nil || !strings.Contains(err.Error(), "resolved reading digest mismatch") {
+		t.Fatalf("published a mismatched reading: %t %v", renamed, err)
+	}
+	if renamed, err := publishAcceptance(f.l, run, decision(f.vision.Vision.Pages.SHA256), visionReading(t, f, wrong)); renamed || err == nil {
+		t.Fatal("published a decision that names another digest")
 	}
 	entries, err := os.ReadDir(filepath.Join(f.work, "ocr", "acceptance"))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("acceptance entries after refusal: %v %v", entries, err)
 	}
-	if err = publishAcceptance(f.l, run, decision, pages, hashLine(pages)); err != nil {
+	good := decision(f.vision.Vision.Pages.SHA256)
+	renamed, err := publishAcceptance(f.l, run, good, visionReading(t, f, f.vision.Vision.Pages.SHA256))
+	if err != nil || !renamed {
+		t.Fatalf("publish: %t %v", renamed, err)
+	}
+	if got := acceptanceTree(t, f.work, run)["resolved-pages.jsonl"]; hashLine(got) != f.vision.Vision.Pages.SHA256 {
+		t.Fatal("streamed reading differs from the Vision page stream")
+	}
+	if renamed, err = publishAcceptance(f.l, run, good, visionReading(t, f, f.vision.Vision.Pages.SHA256)); renamed || err == nil {
+		t.Fatalf("exclusive rename collision reported as this publish: %t %v", renamed, err)
+	}
+}
+
+func TestAcceptance_ReturnsRunWhenPublishedBeforeFailure(t *testing.T) {
+	f := newCorrectedFixture(t, false)
+	parent := filepath.Join(f.work, "ocr", "acceptance")
+	moved := filepath.Join(f.work, "moved")
+	accept := f.acceptor(t)
+	published := ""
+	old := syncDirectory
+	syncDirectory = func(d *os.File) error {
+		entries, _ := os.ReadDir(parent)
+		for _, entry := range entries {
+			if !strings.HasPrefix(entry.Name(), ".") {
+				published = entry.Name()
+				if e := os.Rename(filepath.Join(parent, published), moved); e != nil {
+					return e
+				}
+				return errors.New("synthetic sync failure")
+			}
+		}
+		return old(d)
+	}
+	run, err := accept(f.acceptanceRegistry(), nil, f.code)
+	syncDirectory = old
+	if err == nil || run == "" || run != published {
+		t.Fatalf("run %q published %q error %v", run, published, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(moved, "decision.json")); statErr != nil {
+		t.Fatal(statErr)
+	}
+	retry, err := accept(f.acceptanceRegistry(), nil, f.code)
+	if err != nil || retry == run {
+		t.Fatalf("retry %q: %v", retry, err)
+	}
+}
+
+func TestAcceptance_RetrySyncsExistingDirectoryParent(t *testing.T) {
+	s, work, _, _ := testBundleStore(t)
+	root := filepath.Join(work, "ocr")
+	if _, err := s.ensureChildDirectory(root, "acceptance"); err != nil {
 		t.Fatal(err)
 	}
-	if err = publishAcceptance(f.l, run, decision, pages, hashLine(pages)); err == nil {
-		t.Fatal("replaced an existing acceptance directory")
+	want, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	synced := 0
+	old := syncDirectory
+	syncDirectory = func(d *os.File) error {
+		if got, e := d.Stat(); e == nil && os.SameFile(got, want) {
+			synced++
+		}
+		return old(d)
+	}
+	_, err = s.ensureChildDirectory(root, "acceptance")
+	syncDirectory = old
+	if err != nil || synced != 1 {
+		t.Fatalf("existing directory parent synced %d times: %v", synced, err)
 	}
 }

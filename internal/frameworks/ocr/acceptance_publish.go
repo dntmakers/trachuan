@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -11,43 +13,39 @@ import (
 )
 
 const maxAcceptanceDecisionBytes = 64 * 1024
+const acceptancePages = "resolved-pages.jsonl"
 
 func acceptanceStageShape() stageShape {
-	return stageShape{dirs: map[string]bool{}, files: map[string]bool{"decision.json": true, "resolved-pages.jsonl": true}, limits: map[string]int64{"decision.json": maxAcceptanceDecisionBytes, "resolved-pages.jsonl": int64(maxPages) * 6_001_024}}
+	return stageShape{dirs: map[string]bool{}, files: map[string]bool{"decision.json": true, acceptancePages: true}, limits: map[string]int64{"decision.json": maxAcceptanceDecisionBytes, acceptancePages: int64(maxPages) * maxPageRowBytes}}
 }
 
-func publishAcceptance(l *ledger, run string, decision, pages []byte, expected string) error {
-	if l == nil || !validHex(run, 32) || (pages == nil) != (expected == "") {
-		return errors.New("invalid acceptance publication")
+func publishAcceptance(l *ledger, run string, decision []byte, reading *acceptanceReading) (bool, error) {
+	var d acceptanceDecision
+	if json.Unmarshal(decision, &d) != nil || l == nil || !validHex(run, 32) || (reading == nil) != (d.PagesSHA256 == nil) || (reading != nil && *d.PagesSHA256 != reading.ref.SHA256) {
+		return false, errors.New("invalid acceptance publication")
 	}
 	seq, err := l.beginWriteSequence()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err = l.verifyState(l.head, len(l.records), l.head, uint64(len(l.records)-1)); err != nil {
-		return err
+		return false, err
 	}
 	parent, err := seq.ensureChildDirectory(filepath.Join(l.work, "ocr"), "acceptance")
 	if err != nil {
-		return err
+		return false, err
 	}
 	files := map[string][]byte{"decision.json": decision}
-	if pages != nil {
-		files["resolved-pages.jsonl"] = pages
-	}
-	return seq.publishBundleInParent(parent, "acceptance", run, files, func(_ string, stage *os.File) error {
-		if pages == nil {
-			return nil
-		}
-		staged, e := readPrivateAt(stage, "resolved-pages.jsonl", acceptanceStageShape().limits["resolved-pages.jsonl"])
-		if e != nil {
+	var export *exportStage
+	if reading != nil {
+		rows := reading.rows
+		files[acceptancePages] = nil
+		export = &exportStage{references: map[string]fileReference{acceptancePages: reading.ref}, streams: []exportStream{{name: acceptancePages, write: func(w io.Writer) error {
+			_, e := writeBundlePages(w, rows)
 			return e
-		}
-		if hashLine(staged) != expected {
-			return errors.New("resolved reading digest mismatch")
-		}
-		return nil
-	})
+		}}}}
+	}
+	return seq.publishBundleRenamed(parent, "acceptance", run, files, nil, export)
 }
 
 func readAcceptanceDirectory(path string) (acceptanceDecision, error) {
@@ -72,17 +70,40 @@ func readAcceptanceDirectory(path string) (acceptanceDecision, error) {
 	}
 	expected := map[string]bool{"decision.json": true}
 	if d.Admitted {
-		expected["resolved-pages.jsonl"] = true
-		pages, e := readPrivateAt(dir, "resolved-pages.jsonl", acceptanceStageShape().limits["resolved-pages.jsonl"])
-		if e != nil {
-			return d, e
-		}
-		if _, e = decodeBundlePages(pages); e != nil || hashLine(pages) != *d.PagesSHA256 {
-			return d, errors.New("invalid resolved reading")
+		expected[acceptancePages] = true
+		if err = verifyAcceptancePages(dir, *d.PagesSHA256); err != nil {
+			return d, err
 		}
 	}
 	if err = bundleEntries(dir, expected); err != nil {
 		return d, err
 	}
 	return d, verifyDirectoryIdentity(path, dir)
+}
+
+func verifyAcceptancePages(dir *os.File, digest string) error {
+	file, err := openPrivateAt(dir, acceptancePages)
+	if err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	_ = file.Close()
+	if err != nil {
+		return err
+	}
+	var invalid error
+	err = verifyBundleMember(dir, acceptancePages, fileReference{SHA256: digest, Size: info.Size()}, acceptanceStageShape().limits[acceptancePages], func(r io.Reader) error {
+		pages := 0
+		invalid = scanBundlePages(r, func(bundlePage) error {
+			if pages++; pages > maxPages {
+				return errors.New("too many resolved pages")
+			}
+			return nil
+		})
+		return invalid
+	})
+	if err != nil && invalid == nil {
+		return fmt.Errorf("resolved reading digest mismatch: %w", err)
+	}
+	return err
 }

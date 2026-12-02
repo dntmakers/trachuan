@@ -25,6 +25,7 @@ type exportStage struct {
 	imagePath  string
 	pages      []exportPage
 	references map[string]fileReference
+	streams    []exportStream
 }
 
 func (s *ledgerSequence) publishExport(kind, run string, files map[string][]byte, export *exportStage) error {

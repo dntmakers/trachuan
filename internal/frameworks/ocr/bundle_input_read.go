@@ -1,9 +1,6 @@
 package ocr
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -37,28 +34,18 @@ func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader
 		return result, errors.New("too many images")
 	}
 	var pages []bundlePage
-	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, int64(maxPages)*6_001_024, func(r io.Reader) error {
-		scanner := bufio.NewScanner(r)
-		scanner.Buffer(make([]byte, 4096), 6_001_025)
-		scanner.Split(bundlePageLine)
-		nonempty := false
-		for scanner.Scan() {
-			line := scanner.Bytes()
-			var row bundlePage
-			if !validBundleJSON(line) || json.Unmarshal(line, &row) != nil || !validPageText(row.Text) || row.Page != len(pages)+1 || row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
+	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, int64(maxPages)*maxPageRowBytes, func(r io.Reader) error {
+		e := scanBundlePages(r, func(row bundlePage) error {
+			if row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
 				return errors.New("invalid bundle page")
 			}
-			canonical, e := json.Marshal(row)
-			if e != nil || !bytes.Equal(canonical, line) {
-				return errors.New("noncanonical bundle page")
-			}
-			nonempty = nonempty || hasPageReading(row.Text)
 			pages = append(pages, row)
-		}
-		if e := scanner.Err(); e != nil {
+			return nil
+		})
+		if e != nil {
 			return e
 		}
-		if len(pages) != len(v.Images) || !nonempty {
+		if len(pages) != len(v.Images) {
 			return errors.New("invalid bundle pages")
 		}
 		return nil

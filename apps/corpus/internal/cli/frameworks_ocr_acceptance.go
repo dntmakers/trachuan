@@ -1,15 +1,12 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
-	"os"
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
-	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func runAcceptance(ctx context.Context, args []string, out, errout io.Writer) int {
@@ -22,18 +19,20 @@ func runAcceptance(ctx context.Context, args []string, out, errout io.Writer) in
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
-	if err != nil {
-		_, _ = fmt.Fprintln(errout, err)
-		return 1
-	}
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := build.SourceRegistry(nil)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
 	run, err := ocr.AcceptEdition(ctx, source, work, reg, args[0], args[1], agentOptions(source))
+	return reportAcceptance(out, errout, run, err)
+}
+
+func reportAcceptance(out, errout io.Writer, run string, err error) int {
 	if err != nil {
+		if run != "" {
+			_, _ = fmt.Fprintf(errout, "acceptance %s was published before the failure\n", run)
+		}
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}

@@ -42,6 +42,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return runFrameworkIsolated(ctx, args, out, errout)
 	}
 	childErrout := errout
+	work := resolvedWorkRoot(os.Getenv("FRAMEWORKS_WORK_DIR"))
 	if isChild {
 		defer child.close()
 	} else {
@@ -53,7 +54,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		if isChild {
 			_, _ = childErrout.Write(gate.Diagnostics())
 		} else {
-			_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+			_ = writeFrameworkDiagnostics(work, gate.Diagnostics())
 		}
 		restoreLogger()
 	}()
@@ -106,7 +107,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
 		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
-				_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), []byte(diagnostic.PrivateDiagnostic()+"\n"))
+				_ = writeFrameworkDiagnostics(work, []byte(diagnostic.PrivateDiagnostic()+"\n"))
 			}
 			_, _ = fmt.Fprintln(errout, err)
 			return 1

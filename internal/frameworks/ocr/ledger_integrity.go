@@ -34,9 +34,9 @@ func (s *ledgerSequence) ensureChildDirectory(parent, name string) (string, erro
 		if err = unix.Fchmod(fd, 0700); err != nil {
 			return "", errors.New("cannot set OCR directory mode")
 		}
-		if err = syncDirectory(dir); err != nil {
-			return "", errors.New("cannot sync OCR directory")
-		}
+	}
+	if err = syncDirectory(dir); err != nil {
+		return "", errors.New("cannot sync OCR directory")
 	}
 	path := filepath.Join(parent, name)
 	if err := verifyDirectoryIdentity(path, child); err != nil {

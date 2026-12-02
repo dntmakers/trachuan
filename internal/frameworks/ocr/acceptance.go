@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"time"
 
@@ -62,7 +63,7 @@ func acceptEdition(ctx context.Context, managed, work string, reg *registry.Regi
 	}
 	defer func() {
 		if e := l.Close(); e != nil {
-			run, resultErr = "", errors.Join(resultErr, e)
+			resultErr = errors.Join(resultErr, e)
 		}
 	}()
 	if options.ReadPDF == nil {
@@ -85,13 +86,12 @@ func acceptEdition(ctx context.Context, managed, work string, reg *registry.Regi
 		return "", err
 	}
 	decision := acceptanceDecision{SchemaVersion: 1, Code: code, Version: version, PDFSHA256: file.SHA256, ReadingManifestSHA256: gate.reading, CheckManifestSHA256: gate.check, Verdict: gate.verdict, Admitted: gate.decision.Admitted}
-	var pages []byte
-	expected := ""
+	var reading *acceptanceReading
 	if gate.decision.Admitted {
-		if pages, expected, err = resolvedReading(work, row, gate); err != nil {
+		if reading, err = resolvedReading(work, row, gate); err != nil {
 			return "", err
 		}
-		decision.PagesSHA256 = &expected
+		decision.PagesSHA256 = &reading.ref.SHA256
 	}
 	data, err := encodeAcceptanceDecision(decision)
 	if err != nil {
@@ -102,10 +102,11 @@ func acceptEdition(ctx context.Context, managed, work string, reg *registry.Regi
 		return "", err
 	}
 	run = hex.EncodeToString(id[:])
-	if err = publishAcceptance(l, run, data, pages, expected); err != nil {
+	renamed, err := publishAcceptance(l, run, data, reading)
+	if err != nil && !renamed {
 		return "", err
 	}
-	return run, nil
+	return run, err
 }
 
 func acceptanceEdition(reg *registry.Registry, code, version string) (registry.Framework, registry.File, error) {
@@ -129,37 +130,42 @@ func acceptanceEdition(reg *registry.Registry, code, version string) (registry.F
 	return registry.Framework{}, registry.File{}, errors.New("OCR PDF source missing")
 }
 
-func resolvedReading(work string, row captureRow, gate gateReading) ([]byte, string, error) {
+type acceptanceReading struct {
+	rows []bundlePage
+	ref  fileReference
+}
+
+func resolvedReading(work string, row captureRow, gate gateReading) (*acceptanceReading, error) {
 	images, expected := gate.images, gate.pagesSHA256
 	if row.correction != nil {
 		if row.Vision.Status != "verified" || row.Vision.ManifestSHA256 == nil {
-			return nil, "", errors.New("corrected reading without verified Vision")
+			return nil, errors.New("corrected reading without verified Vision")
 		}
 		vision, err := readCheckerInput(filepath.Join(work, "ocr", "vision", row.visionKey), true)
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		corrected, err := readCorrectedBundleDirectory(row.correction.path, nil)
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 || hashLine(corrected.manifestBytes) != row.correction.choice.manifestSHA256 || corrected.manifest.VisionManifestSHA256 != *row.Vision.ManifestSHA256 {
-			return nil, "", errors.New("OCR evidence changed during acceptance")
+			return nil, errors.New("OCR evidence changed during acceptance")
 		}
 		images, expected = vision.Vision.Images, corrected.manifest.PagesSHA256
 	}
 	if len(images) != len(gate.decision.Pages) || !validHex(expected, 64) {
-		return nil, "", errors.New("resolved reading does not match its images")
+		return nil, errors.New("resolved reading does not match its images")
 	}
 	rows := make([]bundlePage, len(images))
 	for i, text := range gate.decision.Pages {
 		rows[i] = bundlePage{Page: i + 1, Text: text, ImageSHA256: images[i].SHA256}
 	}
-	pages, _, err := encodeBundlePages(rows)
+	size, err := writeBundlePages(io.Discard, rows)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return pages, expected, nil
+	return &acceptanceReading{rows: rows, ref: fileReference{SHA256: expected, Size: size}}, nil
 }
 
 func encodeAcceptanceDecision(d acceptanceDecision) ([]byte, error) {
