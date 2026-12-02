@@ -168,3 +168,8 @@ and its per-document gate was stored but not enforced when serving
   reported a discrepancy, each edit tied to one finding; the Vision text stays
   unchanged, and the corrected reading must pass a new check before the parser
   uses it ([corrected readings](../design/frameworks-ocr-corrections.md)).
+- 2026-12-02:
+  [Correction rounds](../design/frameworks-ocr-corrections.md#base-reading)
+  allow another correction from a corrected reading's own verified check. Every
+  edit still answers a finding, and the snapshot seals the proof back to Vision
+  before the parser can use the admitted reading.

@@ -16,11 +16,15 @@ exports a Vision check. Imports take `code`, `version` and `--run-id <id>`.
 The operator places a canonical request file at `ocr/handoff/<id>.json` under
 the checked work root. Its ordered keys are `schema_version` (`1`), `code`,
 `version`, `operation` (`correction` or `corrected_check`) and
-`input_manifest_sha256`. For `correction` the input manifest is the source
-Vision check. For `corrected_check` it is the corrected reading. Require the
-request identity and operation to match the command and verify the referenced
-evidence under the OCR lock. IDs are 32 lowercase hex. Manifest digests travel
-only in checked private files.
+`input_manifest_sha256`. For `correction` it names the source check. Resolve the
+exact digest with the existing Vision check lookup, then among committed
+`agent_check` records that carry `corrected_manifest_sha256`. Consider each
+completion once. Refuse a missing or ambiguous match. Its manifest version and
+reading binding identify the [base](frameworks-ocr-corrections.md#base-reading).
+For `corrected_check` it names the corrected reading. Require the request
+identity and operation to match the command and verify the referenced evidence
+under the OCR lock. IDs are 32 lowercase hex. Manifest digests travel only in
+checked private files.
 
 Publish a private `handoff.json` inside each run directory before reporting the
 run. Write the import outcome under `ocr/handoff-results/<run ID>.json`. Its
@@ -56,8 +60,11 @@ Entries have ordered keys `finding_sha256`, `page` (local), `kind`, `ocr`,
 [physical-page finding](frameworks-ocr-waivers.md#file-and-finding-identity).
 Correction `batches.json` uses the Vision checker shape with schema version `2`,
 inserts `source_check_manifest_sha256` after `vision_manifest_sha256` and
-appends a `findings` file reference to each batch item. Its `input_sha256` is
-the framed digest of all Vision page pairs. The corrected checker uses the
+appends a `findings` file reference to each batch item. The Vision digest names
+the root and the source check digest binds the base. Its `input_sha256` is the
+framed digest of all base page pairs. Use the root JPEGs and the exact base text
+in each pair. A correction of Vision keeps the existing descriptor bytes. The
+corrected checker uses the
 [corrected reading descriptor](frameworks-ocr-corrections.md#re-check-selection-and-replay).
 
 Each batch has a `binding.json` and an initially empty `reply.json`. The
@@ -80,10 +87,11 @@ export with a fresh run ID.
 
 For each receipt require an in-window `dispatched_at` between input evidence
 completion and the import record's `at`, inclusive. For corrections, input
-completion is the latest terminal time of the Vision and source check proofs.
-For corrected re-checks, use the correction completion time. Seal each receipt
-with the exact raw reply in batch order. Replay checks the same bindings and
-times from the sealed evidence.
+completion is the latest terminal time of the Vision and source check proofs
+when Vision is the base. For a corrected base use the UTC `at` of the verified
+source re-check's `agent_check` record. For corrected re-checks, use the
+correction completion time. Seal each receipt with the exact raw reply in batch
+order. Replay checks the same bindings and times from the sealed evidence.
 
 ## Pinned briefs
 

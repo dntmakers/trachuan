@@ -87,3 +87,5 @@ serving path only.
 - 2026-12-01: [ADR 0016](0016-control-frameworks-corpus.md) lets a coding agent
   correct the Vision text of licensed framework scans where a verified check
   reported a discrepancy; the law corpus keeps point 3 unchanged.
+- 2026-12-02: [ADR 0016](0016-control-frameworks-corpus.md) extends the
+  framework correction exception to verified corrected readings.
