@@ -239,11 +239,11 @@ own closed shapes; nothing else changes. Snapshot 3 adds
 `parameters.ocr_gate: 1` and `parameters.ocr_waivers: 1`, each
 `parameters.parsers` binding gains a required boolean `ocr_pages` (true only for
 that capability, with `layout` and `bbox` false), and `pdf_runtime_sha256` is
-present exactly when a binding needs the PDF runtime. To adopt OCR in a local
-run on snapshot 2, explicitly rebuild from `snapshot` or start a new release ID.
-Deploy readers for each new checker recipe and both registry versions before
-registering a new pair. Use the same rebuild rule to pick up new evidence,
-checker order or waivers.
+present exactly when a binding needs the PDF runtime. New runs with an OCR page
+parser use
+[snapshot 4 and parse 7](frameworks-ocr-approvals.md#snapshot-and-rollout).
+Deploy readers before registering new checker recipes. Rebuild from `snapshot`
+or start a new release ID to pick up new evidence, checker order or waivers.
 
 ### Capture failures
 
@@ -269,13 +269,13 @@ on verified local inputs. The
 selects a corrected reading when eligible. Otherwise require verified Vision and
 one verified check from the selector. A complete `rejected` check, or a
 structural finding without an exact applicable
-[waiver](frameworks-ocr-waivers.md), also blocks the gate. On admission pass one
-unchanged Vision text string per physical page in order, including empty
-strings. An OCR-only edition requires no PDF extraction runtime at replay. A
-flagged check, including a valid waiver, yields one version-level `ocr_flagged`
-text gap with null citation and count 1. Use `text_source=ocr` on the selected
-source row. Only a complete parse with a `clean` check sets
-`text_complete=true`.
+[waiver](frameworks-ocr-waivers.md), also blocks the gate. The
+[private approval check](frameworks-ocr-approvals.md#parser-input) gates parse 7
+and local OCR parser input. An OCR-only edition needs no extraction at replay.
+For a reading admitted to the parser, a flagged check, including a valid waiver,
+yields one version-level `ocr_flagged` text gap with null citation and count 1.
+Use `text_source=ocr` on the selected source row. Only a complete parse with a
+`clean` check sets `text_complete=true`.
 
 For a blocked version, emit exactly one parse gap with keys `kind`, `code`,
 `version`, `citation`, `count`. Use `kind="ocr_blocked"`, `citation=null`,

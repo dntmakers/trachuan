@@ -245,6 +245,21 @@ against this baseline, review each change against the source, and replace the
 baseline only after that review. These are local PR checks, not additional
 runtime build inputs.
 
+For an OCR page parser, follow this order:
+
+1. While the parser is disabled in the registry, run
+   [`ocr acceptance`](frameworks-ocr-acceptance.md). Require an admitted
+   `decision.json` and verify the SHA-256 of the exact `resolved-pages.jsonl`
+   bytes against `decision.pages_sha256`.
+2. In the private review, run the parser directly on those verified pages,
+   outside the build's parser-input function. Compare its output with the
+   registered PDF as above and save the baseline. Prepare title rows privately.
+3. The owner writes the
+   [private approval entry](frameworks-ocr-approvals.md#private-file) for that
+   reading. Then enable the parser in the registry.
+4. Run `import-titles` and `check-titles` after enablement. Both run the parser
+   through the approved input path.
+
 No source text, original titles, or private baseline data leave the
 [approved places](frameworks-access.md#licensed-material-and-where-it-may-be).
 Only the approved per-version total leaves private PR validation.
