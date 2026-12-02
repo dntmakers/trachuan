@@ -13,7 +13,7 @@ import (
 func TestFrameworksManifest_ClosedShape(t *testing.T) {
 	for _, name := range []string{"valid", "wrong-kind", "unknown-field", "bad-digest", "missing-downstream", "wrong-version", "bad-recipe"} {
 		t.Run(name, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", name+".json"))
+			data, err := os.ReadFile(filepath.Join("../../deploy/testdata/release-manifests/frameworks", name+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -32,7 +32,7 @@ func TestFrameworksManifest_ClosedShape(t *testing.T) {
 }
 
 func TestFrameworksVerify_BindsSignerAndRelease(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", "valid.json"))
+	data, err := os.ReadFile(filepath.Join("../../deploy/testdata/release-manifests/frameworks", "valid.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestFrameworksVerify_BindsSignerAndRelease(t *testing.T) {
 }
 
 func TestFrameworksManifest_RejectsInvalidFields(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", "valid.json"))
+	data, err := os.ReadFile(filepath.Join("../../deploy/testdata/release-manifests/frameworks", "valid.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestFrameworksManifest_RejectsInvalidFields(t *testing.T) {
 	}
 }
 func TestFrameworksManifest_ReleaseGrammar(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", "valid.json"))
+	data, err := os.ReadFile(filepath.Join("../../deploy/testdata/release-manifests/frameworks", "valid.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

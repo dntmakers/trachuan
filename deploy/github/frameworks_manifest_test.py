@@ -60,6 +60,8 @@ class FrameworksManifestTest(unittest.TestCase):
         directory = self.path / 'artifact'
         directory.mkdir()
         (directory / 'manifest.json').write_bytes(data)
+        (directory / 'manifest.sigstore.json').write_bytes(
+            (ROOT / 'deploy/testdata/release-manifests/frameworks/sigstore/valid.json').read_bytes())
         calls = []
         digest_value, obj = HOST.verify(directory, RULES, calls.append)
         self.assertEqual(digest_value, digest(data))
@@ -89,8 +91,16 @@ class FrameworksManifestTest(unittest.TestCase):
                    lambda m: m['counts'].update(controls=0), lambda m: m['counts'].update(extra=1),
                    lambda m: m['recipes'].pop('chunk'), lambda m: m['recipes'].update(chunk={}),
                    lambda m: m['recipes']['dense'].pop('query_hash'),
+                   lambda m: m['recipes']['dense']['query'].update(extra=1),
                    lambda m: m['recipes']['lexical'].update(version=0),
-                   lambda m: m['recipes']['retrieval'].pop('version')]
+                   lambda m: m['recipes']['lexical'].update(k1=9007199254740993),
+                   lambda m: m['recipes']['retrieval'].pop('version'),
+                   lambda m: m.pop('downstream'),
+                   lambda m: m['downstream'].update(version=2),
+                   lambda m: m['downstream'].update(version=True),
+                   lambda m: m['downstream'].update(identity_sha256='A' * 64),
+                   lambda m: m['downstream'].update(changes_sha256='bad'),
+                   lambda m: m['downstream'].update(extra=1)]
         for index, change in enumerate(changes):
             value = copy.deepcopy(good)
             change(value)
@@ -102,10 +112,28 @@ class FrameworksManifestTest(unittest.TestCase):
 
     def test_read_manifest_requires_canonical_bytes(self):
         data = self.document()
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
             self.module.read_manifest(data + b'\n')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
             self.module.read_manifest(json.dumps(json.loads(data)).encode())
+        with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
+            self.module.read_manifest(data + b' ' * (1024 * 1024 - len(data)))
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest size$'):
+            self.module.read_manifest(data + b' ' * (1024 * 1024 + 1 - len(data)))
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest fields$'):
+            self.module.read_manifest(b'{"kind":' + b'[' * 899 + b'1' + b']' * 899 + b'}')
+        with self.assertRaisesRegex(ValueError, '^JSON nesting limit$'):
+            self.module.read_manifest(b'{"kind":' + b'[' * 900 + b'1' + b']' * 900 + b'}')
+        self.assertEqual(self.module.read_manifest(data.replace(b'"sequence":3', b'"sequence":' + b'9' * 4300))['rel'], REL)
+        with self.assertRaisesRegex(ValueError, '^invalid JSON$') as caught:
+            self.module.read_manifest(data.replace(b'"sequence":3', b'"sequence":' + b'9' * 4301))
+        self.assertIn('JSON integer too long', str(caught.exception.__cause__))
+
+    def test_document_refuses_malformed_downstream_facts_with_value_error(self):
+        facts = self.release.validate_release(REL, write_objects(self.path / 'objects', state()))
+        for bad in (None, 123, ['bad'], 'bad'):
+            with self.subTest(downstream=bad), self.assertRaisesRegex(ValueError, '^invalid frameworks downstream fields$'):
+                self.module.document('dannyota/trachuan', COMMIT, 3, REL, facts._replace(downstream=bad))
 
     def test_law_manifest_is_refused(self):
         law = (ROOT / 'deploy/host/updater/fixtures/corpus-manifest.json').read_bytes().rstrip(b'\n')

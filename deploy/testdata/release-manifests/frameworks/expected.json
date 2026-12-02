@@ -1,0 +1,207 @@
+{
+  "bad-digest.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "bad-recipe.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "bool-as-number.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "depth-901.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "duplicate-key.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "inexact-integer.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "integer-4300.json": {
+    "accept": true,
+    "rel": "20990101",
+    "sha256": "0ff15da9ec105d63d9f0ecfd94b6089f51ff9ad7ef67b0a190b96150f32ebb65"
+  },
+  "integer-4301.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "missing-downstream.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "noncanonical-newline.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "nonfinite-nan.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "overflow-number.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "previous-impossible.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "previous-leading-zero.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "previous-year-zero.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "previous-zero-suffix.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "rel-impossible.json": {
+    "accept": false,
+    "rel": "20990230",
+    "sha256": ""
+  },
+  "rel-leading-zero.json": {
+    "accept": false,
+    "rel": "20990101_01",
+    "sha256": ""
+  },
+  "rel-three-digit-suffix.json": {
+    "accept": false,
+    "rel": "20990101_100",
+    "sha256": ""
+  },
+  "rel-year-zero.json": {
+    "accept": false,
+    "rel": "00000101",
+    "sha256": ""
+  },
+  "rel-zero-suffix.json": {
+    "accept": false,
+    "rel": "20990101_0",
+    "sha256": ""
+  },
+  "unknown-abstention-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-chunk-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-chunk-parameters-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-counts-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-document-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-downstream-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-dump-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-extensions-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-lexical-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-query-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-recipes-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-report-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-retrieval-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-rrf-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "unknown-source-field.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "valid-previous-suffix.json": {
+    "accept": true,
+    "rel": "20990102_1",
+    "sha256": "43ffc6d0ddb5acabc2ed14aa64850cc69fd7f45ae5e8ce3051deb172d39c0b57"
+  },
+  "valid.json": {
+    "accept": true,
+    "rel": "20990101",
+    "sha256": "cd5ca74ffd4333c547795100b34609dd50ab285bd657a86e02c3960e01db33ce"
+  },
+  "wrong-kind.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
+  "wrong-version.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  }
+}

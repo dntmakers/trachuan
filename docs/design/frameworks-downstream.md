@@ -133,7 +133,12 @@ confirming those limits in [budgets](budgets.md).
    bytes. Upload still checks that a new release compared with the production
    release.
 2. Build writes the identity and change list with the frozen inputs. Bind their
-   SHA-256 and the predecessor binding in `build.json`. Evaluate independently
+   SHA-256 and the predecessor binding in `build.json` as the closed object
+   `downstream: {version: 1, identity_sha256, changes_sha256, previous}`.
+   `previous` is null for the first release and otherwise the closed object
+   `{rel, manifest_sha256, identity_sha256}` of the frozen predecessor: its
+   `rel`, the SHA-256 of its signed manifest bytes and of its identity file.
+   Readers refuse a `build.json` without this object. Evaluate independently
    projects the verified restored dump, regenerates the comparison, and checks
    byte equality and the digests. Write the checked copies next to `report.json`
    in the immutable evaluate step. Its report binds `build.json` and requires

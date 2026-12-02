@@ -1,11 +1,12 @@
 from frameworks_recipe_shapes import check_recipe_shapes
-from frameworks_recipes import decode
-from frameworks_release import HASH, RELEASE, object_key, release_id, schema_version
+from frameworks_release import HASH, object_key, release_id, schema_version
 from manifest import canonical, positive, require_match
 from repositories import require_listed
+from signing import strict_json
 
+LIMIT = 1024 * 1024
 FIELDS = {'kind', 'version', 'corpus_kind', 'repository', 'commit', 'rel', 'database', 'sequence', 'previous',
-          'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts'}
+          'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts', 'downstream'}
 
 
 def validate_manifest(obj):
@@ -18,7 +19,7 @@ def validate_manifest(obj):
     require_match(r'[0-9a-f]{40}', obj['commit'], 'frameworks commit')
     release_id(obj['rel'])
     if obj['previous'] is not None:
-        require_match(RELEASE, obj['previous'], 'frameworks previous release')
+        release_id(obj['previous'])
     if obj['database'] != 'frameworks_' + obj['rel']:
         raise ValueError('frameworks database differs from release')
     positive(obj['sequence'], 'frameworks sequence')
@@ -44,19 +45,21 @@ def validate_manifest(obj):
         raise ValueError('invalid frameworks counts')
     positive(counts['versions'], 'frameworks version count')
     positive(counts['controls'], 'frameworks control count')
-    recipes = obj['recipes']
-    if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'}:
-        raise ValueError('invalid frameworks recipes')
-    if any(not isinstance(recipe, dict) or not recipe for recipe in recipes.values()):
-        raise ValueError('invalid frameworks recipe')
-    require_match(HASH, recipes['dense'].get('query_hash'), 'dense query hash')
-    positive(recipes['lexical'].get('version'), 'frameworks lexical recipe version')
-    positive(recipes['retrieval'].get('version'), 'frameworks retrieval recipe version')
+    downstream = obj['downstream']
+    if not isinstance(downstream, dict) or set(downstream) != {'version', 'identity_sha256', 'changes_sha256'}:
+        raise ValueError('invalid frameworks downstream fields')
+    if type(downstream['version']) is not int or downstream['version'] != 1:
+        raise ValueError('invalid frameworks downstream version')
+    require_match(HASH, downstream['identity_sha256'], 'downstream identity hash')
+    require_match(HASH, downstream['changes_sha256'], 'downstream changes hash')
+    check_recipe_shapes(obj['recipes'])
     return obj
 
 
 def read_manifest(data):
-    obj = validate_manifest(decode(data))
+    if not isinstance(data, (bytes, bytearray)) or not data or len(data) > LIMIT:
+        raise ValueError('invalid frameworks manifest size')
+    obj = validate_manifest(strict_json(data, max_depth=900))
     if canonical(obj) != data:
         raise ValueError('frameworks manifest is not canonical JSON')
     return obj
@@ -72,7 +75,7 @@ def document(repository, commit, sequence, rel, facts):
                build_artifact_sha256=facts.build_sha256, schema_version=row.get('schema_version'),
                extensions=row.get('extensions'),
                recipes={name: row.get(name + '_recipe') for name in ('dense', 'chunk', 'lexical', 'retrieval')},
-               counts=dict(versions=row.get('version_count'), controls=row.get('control_count')))
+               counts=dict(versions=row.get('version_count'), controls=row.get('control_count')),
+               downstream=facts.downstream)
     validate_manifest(obj)
-    check_recipe_shapes(obj['recipes'])
     return canonical(obj)

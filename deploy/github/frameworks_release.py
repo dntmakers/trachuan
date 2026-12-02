@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 import hashlib
 from typing import NamedTuple
@@ -7,7 +8,7 @@ from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from manifest import require_match
 
 BUCKET = 'trachuan-frameworks-releases'
-RELEASE = r'[0-9]{8}(?:_[0-9]{1,2})?'
+RELEASE = r'[0-9]{8}(?:_[1-9][0-9]?)?'
 HASH = r'[0-9a-f]{64}'
 LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
           'report.json': 16 * 1024**2, 'release.json': 16 * 1024**2}
@@ -24,10 +25,12 @@ class Facts(NamedTuple):
     report_sha256: str
     build_sha256: str
     files: dict
+    downstream: dict
 
 
 def release_id(rel):
     require_match(RELEASE, rel, 'frameworks release')
+    date(int(rel[:4]), int(rel[4:6]), int(rel[6:8]))
 
 
 def report_id(value):
@@ -67,6 +70,23 @@ def check_previous(previous):
         raise ValueError('invalid previous reference')
     release_id(previous['rel'])
     require_match(HASH, previous['report_sha256'], 'previous report hash')
+
+
+def check_downstream(value):
+    if not isinstance(value, dict) or set(value) != {'version', 'identity_sha256', 'changes_sha256', 'previous'}:
+        raise ValueError('invalid build downstream')
+    if type(value['version']) is not int or value['version'] != 1:
+        raise ValueError('invalid build downstream version')
+    require_match(HASH, value['identity_sha256'], 'downstream identity hash')
+    require_match(HASH, value['changes_sha256'], 'downstream changes hash')
+    previous = value['previous']
+    if previous is not None:
+        if not isinstance(previous, dict) or set(previous) != {'rel', 'manifest_sha256', 'identity_sha256'}:
+            raise ValueError('invalid build downstream previous')
+        release_id(previous['rel'])
+        require_match(HASH, previous['manifest_sha256'], 'downstream previous manifest hash')
+        require_match(HASH, previous['identity_sha256'], 'downstream previous identity hash')
+    return dict(version=1, identity_sha256=value['identity_sha256'], changes_sha256=value['changes_sha256'])
 
 
 def check_recipes(report, row_numbers, build_numbers, evaluate_numbers):
@@ -131,6 +151,7 @@ def validate_release(rel, paths):
     if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
         raise ValueError('schema_sha256')
     check_recipes(report, row_numbers, build_numbers, evaluate_numbers)
+    downstream = check_downstream(build.get('downstream'))
     if 'previous' not in report:
         raise ValueError('report previous reference missing')
     check_previous(report['previous'])
@@ -138,4 +159,4 @@ def validate_release(rel, paths):
              for name, data in (('build.json', build_bytes), ('evaluate.json', evaluate_bytes),
                                 ('report.json', report_bytes), ('release.json', row_bytes))}
     files['frameworks.dump'] = (dump_sha256, dump_size)
-    return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files)
+    return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files, downstream)
