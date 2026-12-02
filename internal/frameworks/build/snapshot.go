@@ -126,7 +126,10 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		if err != nil {
 			return nil, err
 		}
-		info, err := root.Stat(checked)
+		if checked != name {
+			return nil, fmt.Errorf("private input must not be a symlink")
+		}
+		info, err := root.Lstat(checked)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -242,7 +245,7 @@ func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[str
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
+	names := fixedSnapshotInputs(version)
 	for _, v := range releaseVersions(reg) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -266,6 +269,10 @@ func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[str
 		inputs[name] = &hash
 	}
 	return inputs, nil
+}
+
+func fixedSnapshotInputs(version int) []string {
+	return append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
 }
 
 func optionalSnapshotInputs(version int) []string {

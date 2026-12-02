@@ -255,7 +255,7 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 		return nil, err
 	}
 	version := frozen.manifest.Recipe.Version
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
+	names := fixedSnapshotInputs(version)
 	for _, v := range releaseVersions(frozen.registry) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -293,7 +293,7 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 	if err != nil {
 		return hide("encode recipe", err)
 	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) {
+	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version), frozen.manifest.LawReleases) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}

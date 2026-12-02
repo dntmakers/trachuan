@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -85,32 +86,63 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 	if _, bound := m.Inputs[ocrApprovalsInput]; bound != (m.Recipe.Version == 4) {
 		return manifest{}, fmt.Errorf("snapshot OCR approval input mismatch")
 	}
+	if m.Recipe.Version == 4 {
+		for _, key := range fixedSnapshotInputs(4) {
+			if _, bound := m.Inputs[key]; !bound {
+				return manifest{}, fmt.Errorf("snapshot required input %s missing", key)
+			}
+		}
+		if m.Inputs["sources/frameworks.yaml"] == nil || m.Inputs["gap-kinds.json"] == nil {
+			return manifest{}, fmt.Errorf("snapshot required input missing")
+		}
+		for key, out := range m.Outputs {
+			if !isLowerHex64(out) {
+				return manifest{}, fmt.Errorf("snapshot output %s invalid", key)
+			}
+		}
+		for key, digestPtr := range m.Inputs {
+			out, outBound := m.Outputs[key]
+			if digestPtr == nil {
+				if outBound {
+					return manifest{}, fmt.Errorf("snapshot output %s mismatch", key)
+				}
+				continue
+			}
+			if !isLowerHex64(*digestPtr) || !outBound || out != *digestPtr {
+				return manifest{}, fmt.Errorf("snapshot input %s mismatch", key)
+			}
+		}
+		return m, nil
+	}
 	for _, key := range snapshotFourExtraInputs() {
-		if _, bound := m.Inputs[key]; bound != (m.Recipe.Version == 4) {
+		if _, bound := m.Inputs[key]; bound {
 			return manifest{}, fmt.Errorf("snapshot required input %s mismatch", key)
 		}
 	}
-	allVersionFour := append([]string{ocrApprovalsInput}, snapshotFourExtraInputs()...)
-	for _, key := range allVersionFour {
-		if m.Recipe.Version != 4 {
-			if _, outBound := m.Outputs[key]; outBound {
-				return manifest{}, fmt.Errorf("snapshot output %s forbidden", key)
-			}
-			continue
-		}
-		digestPtr := m.Inputs[key]
-		out, outBound := m.Outputs[key]
-		if digestPtr == nil {
-			if outBound {
-				return manifest{}, fmt.Errorf("snapshot output %s mismatch", key)
-			}
-			continue
-		}
-		if !isLowerHex64(*digestPtr) || !outBound || out != *digestPtr {
-			return manifest{}, fmt.Errorf("snapshot input %s mismatch", key)
+	for _, key := range append([]string{ocrApprovalsInput}, snapshotFourExtraInputs()...) {
+		if _, outBound := m.Outputs[key]; outBound {
+			return manifest{}, fmt.Errorf("snapshot output %s forbidden", key)
 		}
 	}
 	return m, nil
+}
+
+func expectedLawReleases(version int) *[]lawRelease {
+	if version != 4 {
+		return nil
+	}
+	empty := []lawRelease{}
+	return &empty
+}
+
+func equalLawReleases(expected, actual *[]lawRelease) bool {
+	if expected == nil && actual == nil {
+		return true
+	}
+	if expected == nil || actual == nil {
+		return false
+	}
+	return slices.Equal(*expected, *actual)
 }
 
 func decodeLawReleases(raw json.RawMessage) ([]lawRelease, error) {

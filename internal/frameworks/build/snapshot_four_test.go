@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
@@ -139,29 +140,73 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 		}
 	})
 
-	t.Run("symlink mapping edges refused", func(t *testing.T) {
-		work := fixture(t)
-		source, _, err := prepare()
-		require.NoError(t, err)
-		outside := filepath.Join(t.TempDir(), "outside.jsonl")
-		require.NoError(t, os.WriteFile(outside, []byte("synthetic\n"), 0600))
-		require.NoError(t, os.Symlink(outside, filepath.Join(source, "trachuan", "mapping-edges.jsonl")))
-		base := filepath.Join(work, "20990101")
-		require.NoError(t, os.MkdirAll(base, 0700))
-		base, err = checkedDir(base)
-		require.NoError(t, err)
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
-		require.Error(t, err)
+	t.Run("private input symlinks FIFO and directory refused", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			setup func(t *testing.T, source string)
+		}{
+			{"in-tree edge symlink", func(t *testing.T, source string) {
+				target := filepath.Join(source, "trachuan", "real-edges.jsonl")
+				require.NoError(t, os.WriteFile(target, []byte("synthetic\n"), 0600))
+				require.NoError(t, os.Symlink(target, filepath.Join(source, "trachuan", "mapping-edges.jsonl")))
+			}},
+			{"outside edge symlink", func(t *testing.T, source string) {
+				outside := filepath.Join(t.TempDir(), "outside.jsonl")
+				require.NoError(t, os.WriteFile(outside, []byte("synthetic\n"), 0600))
+				require.NoError(t, os.Symlink(outside, filepath.Join(source, "trachuan", "mapping-edges.jsonl")))
+			}},
+			{"symlinked trachuan directory", func(t *testing.T, source string) {
+				sibling := filepath.Join(source, "sibling-trachuan")
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan"), sibling))
+				require.NoError(t, os.WriteFile(filepath.Join(sibling, "mapping-edges.jsonl"), []byte("synthetic\n"), 0600))
+				require.NoError(t, os.Symlink(sibling, filepath.Join(source, "trachuan")))
+			}},
+			{"in-tree waiver symlink", func(t *testing.T, source string) {
+				target := filepath.Join(source, "trachuan", "real-waivers.yaml")
+				require.NoError(t, os.WriteFile(target, []byte("schema_version: 1\nwaivers: []\n"), 0600))
+				require.NoError(t, os.Symlink(target, filepath.Join(source, "trachuan", "ocr-waivers.yaml")))
+			}},
+			{"FIFO at mapping edges", func(t *testing.T, source string) {
+				require.NoError(t, unix.Mkfifo(filepath.Join(source, "trachuan", "mapping-edges.jsonl"), 0600))
+			}},
+			{"directory at mapping edges", func(t *testing.T, source string) {
+				require.NoError(t, os.Mkdir(filepath.Join(source, "trachuan", "mapping-edges.jsonl"), 0700))
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				work := fixture(t)
+				source, _, err := prepare()
+				require.NoError(t, err)
+				tc.setup(t, source)
+				base := filepath.Join(work, "20990101")
+				require.NoError(t, os.MkdirAll(base, 0700))
+				base, err = checkedDir(base)
+				require.NoError(t, err)
+				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
+				require.Error(t, err)
+				require.NoDirExists(t, filepath.Join(base, "snapshot"))
+			})
+		}
 
-		dir := t.TempDir()
-		target := filepath.Join(dir, "real.jsonl")
-		require.NoError(t, os.WriteFile(target, []byte("synthetic\n"), 0600))
-		require.NoError(t, os.Symlink(target, filepath.Join(dir, "link.jsonl")))
-		root, err := os.OpenRoot(dir)
-		require.NoError(t, err)
-		defer func() { _ = root.Close() }()
-		_, err = readMappingEdges(root, "link.jsonl")
-		require.Error(t, err)
+		t.Run("regular file under symlinked source root accepted", func(t *testing.T) {
+			work := fixture(t)
+			realSource := os.Getenv("FRAMEWORKS_SOURCE_DIR")
+			edgeBytes := []byte("regular edge\n")
+			require.NoError(t, os.WriteFile(filepath.Join(realSource, "trachuan", "mapping-edges.jsonl"), edgeBytes, 0600))
+			alias := filepath.Join(filepath.Dir(realSource), "source-alias")
+			require.NoError(t, os.Symlink(realSource, alias))
+			t.Setenv("FRAMEWORKS_SOURCE_DIR", alias)
+			source, _, err := prepare()
+			require.NoError(t, err)
+			base := filepath.Join(work, "20990101")
+			require.NoError(t, os.MkdirAll(base, 0700))
+			base, err = checkedDir(base)
+			require.NoError(t, err)
+			require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+			m := snapshotManifestMap(t, base)
+			require.Equal(t, digest(edgeBytes), m["inputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
+			require.Equal(t, digest(edgeBytes), m["outputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
+		})
 	})
 }
 
@@ -266,9 +311,19 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			e["sequence"] = 0
 			m["law_releases"] = []any{e}
 		}, false},
+		{"zero dump_size", func(m map[string]any) {
+			e := validEntry("vn")
+			e["dump_size"] = 0
+			m["law_releases"] = []any{e}
+		}, false},
 		{"float dump_size", func(m map[string]any) {
 			e := validEntry("vn")
 			e["dump_size"] = 1.5
+			m["law_releases"] = []any{e}
+		}, false},
+		{"zero schema_version", func(m map[string]any) {
+			e := validEntry("vn")
+			e["schema_version"] = 0
 			m["law_releases"] = []any{e}
 		}, false},
 		{"string schema_version", func(m map[string]any) {
@@ -281,6 +336,11 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			e["manifest_sha256"] = "not-hex"
 			m["law_releases"] = []any{e}
 		}, false},
+		{"bad dump_sha256", func(m map[string]any) {
+			e := validEntry("vn")
+			e["dump_sha256"] = strings.Repeat("A", 64)
+			m["law_releases"] = []any{e}
+		}, false},
 		{"bad country", func(m map[string]any) {
 			e := validEntry("vn")
 			e["country"] = "VN"
@@ -291,8 +351,50 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			e["rel"] = "20991399"
 			m["law_releases"] = []any{e}
 		}, false},
+		{"valid rel suffix", func(m map[string]any) {
+			e := validEntry("vn")
+			e["rel"] = "20990101_12"
+			m["law_releases"] = []any{e}
+		}, true},
+		{"invalid rel suffix zero", func(m map[string]any) {
+			e := validEntry("vn")
+			e["rel"] = "20990101_0"
+			m["law_releases"] = []any{e}
+		}, false},
+		{"invalid rel suffix empty", func(m map[string]any) {
+			e := validEntry("vn")
+			e["rel"] = "20990101_"
+			m["law_releases"] = []any{e}
+		}, false},
+		{"present previous identity", func(m map[string]any) {
+			h := strings.Repeat("c", 64)
+			m["inputs"].(map[string]any)["trachuan/previous-identity.jsonl"] = h
+			m["outputs"].(map[string]any)["trachuan/previous-identity.jsonl"] = h
+		}, true},
+		{"present previous manifest", func(m map[string]any) {
+			h := strings.Repeat("d", 64)
+			m["inputs"].(map[string]any)["previous/manifest.json"] = h
+			m["outputs"].(map[string]any)["previous/manifest.json"] = h
+		}, true},
+		{"present previous sigstore", func(m map[string]any) {
+			h := strings.Repeat("e", 64)
+			m["inputs"].(map[string]any)["previous/manifest.sigstore.json"] = h
+			m["outputs"].(map[string]any)["previous/manifest.sigstore.json"] = h
+		}, true},
+		{"non-hex output", func(m map[string]any) {
+			m["outputs"].(map[string]any)["gaps.jsonl"] = "not-hex"
+		}, false},
+		{"input digest differs from output", func(m map[string]any) {
+			m["inputs"].(map[string]any)["sources/frameworks.yaml"] = strings.Repeat("f", 64)
+		}, false},
 		{"input digest without output", func(m map[string]any) {
 			m["inputs"].(map[string]any)["trachuan/mapping-edges.jsonl"] = strings.Repeat("a", 64)
+		}, false},
+		{"other input digest without output", func(m map[string]any) {
+			m["inputs"].(map[string]any)["trachuan/floors.yaml"] = strings.Repeat("a", 64)
+		}, false},
+		{"missing fixed key", func(m map[string]any) {
+			delete(m["inputs"].(map[string]any), "trachuan/titles.csv")
 		}, false},
 		{"null input with output", func(m map[string]any) {
 			m["outputs"].(map[string]any)["trachuan/mapping-edges.jsonl"] = strings.Repeat("a", 64)
@@ -317,16 +419,30 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			var m map[string]any
 			require.NoError(t, json.Unmarshal(baseline, &m))
 			tc.mutate(m)
-			raw, err := json.Marshal(m)
-			require.NoError(t, err)
-			_, err = readSnapshotWithManifest(base, nil, raw)
+			raw, marshalErr := json.Marshal(m)
+			require.NoError(t, marshalErr)
+			_, readErr := readSnapshotWithManifest(base, nil, raw)
 			if tc.valid {
-				require.NoError(t, err)
+				require.NoError(t, readErr)
 			} else {
-				require.Error(t, err)
+				require.Error(t, readErr)
 			}
 		})
 	}
+
+	t.Run("resume and replay refuse unexpected law release", func(t *testing.T) {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(baseline, &m))
+		m["law_releases"] = []any{validEntry("vn")}
+		raw, marshalErr := json.Marshal(m)
+		require.NoError(t, marshalErr)
+		_, readErr := readSnapshotWithManifest(base, nil, raw)
+		require.NoError(t, readErr)
+		require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
+		for _, step := range []string{"snapshot", "parse"} {
+			require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "inputs or recipe changed", step)
+		}
+	})
 }
 
 func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {

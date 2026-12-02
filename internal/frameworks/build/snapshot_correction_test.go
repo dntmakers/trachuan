@@ -262,6 +262,7 @@ func TestReadSnapshotFourAllowsNonOCRParser(t *testing.T) {
 	require.NoError(t, err)
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(raw, &m))
+	m["inputs"].(map[string]any)["sources/frameworks.yaml"] = digest(without)
 	m["outputs"].(map[string]any)["sources/frameworks.yaml"] = digest(without)
 	raw, err = json.Marshal(m)
 	require.NoError(t, err)
