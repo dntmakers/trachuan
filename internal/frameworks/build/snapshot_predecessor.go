@@ -63,7 +63,7 @@ func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
 		return false, err
 	}
 	if checked != name {
-		return false, fmt.Errorf("%s must not be a symlink", name)
+		return false, fmt.Errorf("%s is reached through a symlink", name)
 	}
 	info, err = root.Lstat(checked)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -261,9 +261,6 @@ func readPairFile(root *os.Root, name string, limit int64, label string) ([]byte
 	if info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("%s must not be a symlink", label)
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", label)
-	}
 	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, hide("open "+label, err)
@@ -284,7 +281,7 @@ func readPairFile(root *os.Root, name string, limit int64, label string) ([]byte
 		return nil, hide("read "+label, err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s exceeds size limit", label)
+		return nil, fmt.Errorf("%s grew past size limit", label)
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("empty %s", label)

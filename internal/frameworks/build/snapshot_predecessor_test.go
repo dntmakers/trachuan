@@ -602,6 +602,18 @@ func TestSnapshotPredecessor_RefusalsLeaveNoSnapshotAndLeakNoContent(t *testing.
 			},
 		},
 		{
+			name:      "staged files under a symlinked directory",
+			wantErr:   "trachuan/previous-report.json is reached through a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan"), filepath.Join(source, "moved")))
+				require.NoError(t, os.Symlink("moved", filepath.Join(source, "trachuan")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
 			name:      "symlinked staged report",
 			wantErr:   "trachuan/previous-report.json must not be a symlink",
 			wantCalls: 0,
