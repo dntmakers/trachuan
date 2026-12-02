@@ -14,3 +14,7 @@ func TestSnapshotCapture_SelectionSwapRealVerifier(t *testing.T) {
 	}
 	build.SelectionSwapWithVerifierForTest(t, (ocr.CaptureService{}).Verify)
 }
+
+func TestSnapshotFour_NonOCRAcceptanceRealVerifier(t *testing.T) {
+	build.NonOCRSnapshotFourAcceptanceForTest(t, ocr.CaptureService{})
+}

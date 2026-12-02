@@ -232,7 +232,7 @@ func TestSnapshotFourUsesOneRegistryRead(t *testing.T) {
 	require.NoError(t, os.Mkdir(out, 0700))
 	out, err = checkedDir(out)
 	require.NoError(t, err)
-	_, err = snapshotWithRegistry(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), ocrParserRecipePair(), capture, nil, chosen)
+	_, err = snapshotWithRegistry(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), newRunRecipePair(), capture, nil, chosen)
 	require.NoError(t, err)
 	frozen, err := os.ReadFile(filepath.Join(out, "sources", "frameworks.yaml"))
 	require.NoError(t, err)
@@ -244,11 +244,11 @@ func TestSnapshotFourUsesOneRegistryRead(t *testing.T) {
 	require.NoError(t, os.Mkdir(other, 0700))
 	other, err = checkedDir(other)
 	require.NoError(t, err)
-	_, err = snapshotWithRegistry(context.Background(), other, source, os.Getenv("FRAMEWORKS_WORK_DIR"), inventedTable(), newStagedOutputs(other), ocrParserRecipePair(), capture, nil, without)
-	require.ErrorContains(t, err, "requires an OCR page parser")
+	_, err = snapshotWithRegistry(context.Background(), other, source, os.Getenv("FRAMEWORKS_WORK_DIR"), inventedTable(), newStagedOutputs(other), newRunRecipePair(), capture, nil, without)
+	require.NoError(t, err)
 }
 
-func TestReadSnapshotFourRequiresOCRParser(t *testing.T) {
+func TestReadSnapshotFourAllowsNonOCRParser(t *testing.T) {
 	base, source, _, opts, _ := correctedOCRRun(t, OCRGateDecision{})
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
 	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
@@ -266,7 +266,7 @@ func TestReadSnapshotFourRequiresOCRParser(t *testing.T) {
 	raw, err = json.Marshal(m)
 	require.NoError(t, err)
 	_, err = readSnapshotWithManifest(base, inventedTable(), raw)
-	require.ErrorContains(t, err, "requires an OCR page parser")
+	require.NoError(t, err)
 }
 
 func directoryDigests(t *testing.T, dir string) map[string]string {

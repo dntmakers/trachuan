@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	MaxOCRWaiverBytes   = 16 * 1024 * 1024
-	MaxOCRApprovalBytes = 16 * 1024 * 1024
+	MaxOCRWaiverBytes    = 16 * 1024 * 1024
+	MaxOCRApprovalBytes  = 16 * 1024 * 1024
+	MaxMappingEdgesBytes = 16 * 1024 * 1024
 )
 
 type CapturedFile struct {
@@ -101,17 +102,12 @@ func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
 
 type recipePair struct{ snapshot, parse int }
 
-func newRunRecipePair() recipePair { return recipePair{snapshot: 3, parse: 6} }
+func newRunRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
 
-func ocrParserRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
-
-func runRecipePair(requested recipePair, step string, exists bool, frozen *snapshotParseInputs, r *recipe, reg *registry.Registry) (recipePair, error) {
+func runRecipePair(requested recipePair, step string, exists bool, frozen *snapshotParseInputs, r *recipe) (recipePair, error) {
 	pair := requested
 	if pair == (recipePair{}) {
 		pair = newRunRecipePair()
-		if step == "snapshot" && !exists && hasOCRPageParser(reg) {
-			pair = ocrParserRecipePair()
-		}
 	}
 	if !steprecipe.ValidPair(pair.snapshot, pair.parse) {
 		return pair, fmt.Errorf("invalid recipe pair")
@@ -129,32 +125,15 @@ func runRecipePair(requested recipePair, step string, exists bool, frozen *snaps
 }
 
 func SourceRegistry(table parse.Table) (*registry.Registry, error) {
-	_, reg, err := sourceRegistry(table, true)
-	return reg, err
-}
-
-func sourceRegistry(table parse.Table, choose bool) ([]byte, *registry.Registry, error) {
 	data, err := readFile("sources/frameworks.yaml")
-	if err != nil || !choose {
-		return data, nil, err
+	if err != nil {
+		return nil, err
 	}
 	reg, err := registry.ParseForCapture(bytes.NewReader(data), table)
 	if err != nil {
-		return nil, nil, hide("validate registry", err)
+		return nil, hide("validate registry", err)
 	}
-	return data, reg, nil
-}
-
-func hasOCRPageParser(reg *registry.Registry) bool {
-	if reg == nil {
-		return false
-	}
-	for _, v := range releaseVersions(reg) {
-		if v.OCR != nil {
-			return true
-		}
-	}
-	return false
+	return reg, nil
 }
 
 func captureSnapshot(ctx context.Context, request OCRCaptureRequest, capture OCRCapture, stage *stagedOutputs) error {

@@ -10,14 +10,18 @@ import (
 )
 
 func ReadOCRWaiver(root *os.Root, name string) ([]byte, error) {
-	return readPrivateOCRFile(root, name, MaxOCRWaiverBytes, "waiver")
+	return readPrivateInputFile(root, name, MaxOCRWaiverBytes, "OCR waiver")
 }
 
 func ReadOCRApprovals(root *os.Root, name string) ([]byte, error) {
-	return readPrivateOCRFile(root, name, MaxOCRApprovalBytes, "approval")
+	return readPrivateInputFile(root, name, MaxOCRApprovalBytes, "OCR approval")
 }
 
-func readPrivateOCRFile(root *os.Root, name string, limit int64, kind string) ([]byte, error) {
+func readMappingEdges(root *os.Root, name string) ([]byte, error) {
+	return readPrivateInputFile(root, name, MaxMappingEdgesBytes, "mapping edges")
+}
+
+func readPrivateInputFile(root *os.Root, name string, limit int64, label string) ([]byte, error) {
 	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
@@ -28,14 +32,14 @@ func readPrivateOCRFile(root *os.Root, name string, limit int64, kind string) ([
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, fmt.Errorf("invalid OCR %s file", kind)
+		return nil, fmt.Errorf("invalid %s file", label)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("read OCR %s file: %w", kind, err)
+		return nil, fmt.Errorf("read %s file: %w", label, err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("OCR %s file too large", kind)
+		return nil, fmt.Errorf("%s file too large", label)
 	}
 	return data, nil
 }
@@ -46,6 +50,8 @@ func privateInputLimit(name string) int64 {
 		return MaxOCRWaiverBytes
 	case ocrApprovalsInput:
 		return MaxOCRApprovalBytes
+	case mappingEdgesInput:
+		return MaxMappingEdgesBytes
 	}
 	return -1
 }

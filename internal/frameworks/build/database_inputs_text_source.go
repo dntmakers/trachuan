@@ -25,20 +25,30 @@ func verifyCatalogTextSources(frozen *snapshotParseInputs, catalogs []catalog) e
 	if len(catalogs) != len(versions) {
 		return fmt.Errorf("catalog editions mismatch")
 	}
-	if frozen.ocr == nil {
-		return fmt.Errorf("OCR gate unavailable")
+	needsOCR := false
+	for _, v := range versions {
+		if entry, _ := frozen.table.Requirements(v.Parser); entry.OCRPages {
+			needsOCR = true
+			break
+		}
 	}
-	waivers, err := frozen.read("trachuan/ocr-waivers.yaml", true)
-	if err != nil {
-		return err
-	}
-	approvals, err := frozen.read(ocrApprovalsInput, true)
-	if err != nil {
-		return err
-	}
-	decisions, err := frozen.ocr.Gate(frozen.dir, frozen.registry, frozen.manifest.Outputs, waivers, approvals, selection)
-	if err != nil {
-		return fmt.Errorf("OCR gate: %w", err)
+	var decisions map[OCREditionKey]OCRGateDecision
+	if needsOCR || frozen.ocr != nil {
+		if frozen.ocr == nil {
+			return fmt.Errorf("OCR gate unavailable")
+		}
+		waivers, err := frozen.read("trachuan/ocr-waivers.yaml", true)
+		if err != nil {
+			return err
+		}
+		approvals, err := frozen.read(ocrApprovalsInput, true)
+		if err != nil {
+			return err
+		}
+		decisions, err = frozen.ocr.Gate(frozen.dir, frozen.registry, frozen.manifest.Outputs, waivers, approvals, selection)
+		if err != nil {
+			return fmt.Errorf("OCR gate: %w", err)
+		}
 	}
 	for i, v := range versions {
 		c := catalogs[i]
