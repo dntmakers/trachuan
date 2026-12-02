@@ -210,14 +210,14 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.Chmod(dir, 0700|os.ModeSticky); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
-			t.Fatal("accepted user-owned sticky directory")
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil || !strings.Contains(err.Error(), "unsafe law input directory") {
+			t.Fatalf("user-owned sticky directory: %v", err)
 		}
 	})
 
 	t.Run("sticky-dir-world-writable", func(t *testing.T) {
-		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "/private/tmp"}, verify); err == nil {
-			t.Fatal("accepted root-owned sticky world-writable directory")
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "/private/tmp"}, verify); err == nil || !strings.Contains(err.Error(), "must not be sticky or world-writable") {
+			t.Fatalf("root-owned sticky world-writable directory: %v", err)
 		}
 	})
 
