@@ -82,7 +82,11 @@ func TestProjectSQL_StaticProjectionRules(t *testing.T) {
 						continue
 					}
 					lit, ok := vs.Values[i].(*ast.BasicLit)
-					if !ok || lit.Kind != token.STRING {
+					if !ok {
+						require.False(t, name == "project_sql.go" || strings.HasSuffix(ident.Name, "SQL"), "%s in %s must be one string literal", ident.Name, name)
+						continue
+					}
+					if lit.Kind != token.STRING {
 						continue
 					}
 					val, unquoteErr := strconv.Unquote(lit.Value)

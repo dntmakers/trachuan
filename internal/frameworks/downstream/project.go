@@ -11,7 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func hideProjectErr(operation string, err error) error {
+func hideProjectErr(ctx context.Context, operation string, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
@@ -89,7 +92,7 @@ func checkRelease(ctx context.Context, tx pgx.Tx, rel string) error {
 	}
 	rows, err := tx.Query(ctx, releaseCheckSQL)
 	if err != nil {
-		return hideProjectErr("query release", err)
+		return hideProjectErr(ctx, "query release", err)
 	}
 	defer rows.Close()
 
@@ -99,7 +102,7 @@ func checkRelease(ctx context.Context, tx pgx.Tx, rel string) error {
 		var kind, gotRel string
 		var schemaVersion int
 		if scanErr := rows.Scan(&singleton, &kind, &gotRel, &schemaVersion, &sealed); scanErr != nil {
-			return hideProjectErr("scan release", scanErr)
+			return hideProjectErr(ctx, "scan release", scanErr)
 		}
 		count++
 		if count > 1 {
@@ -122,13 +125,13 @@ func checkRelease(ctx context.Context, tx pgx.Tx, rel string) error {
 		}
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return hideProjectErr("read release rows", rowsErr)
+		return hideProjectErr(ctx, "read release rows", rowsErr)
 	}
 	if count != 1 {
 		return errors.New("missing release row")
 	}
 	if err = schema.CheckSchema(ctx, tx, requiredSchemaVersion); err != nil {
-		return hideProjectErr("verify schema version 2", err)
+		return hideProjectErr(ctx, "verify schema version 2", err)
 	}
 	return nil
 }
@@ -136,7 +139,7 @@ func checkRelease(ctx context.Context, tx pgx.Tx, rel string) error {
 func projectLawBasis(ctx context.Context, tx pgx.Tx) (map[string]string, error) {
 	rows, err := tx.Query(ctx, lawBasisSQL)
 	if err != nil {
-		return nil, hideProjectErr("query law basis", err)
+		return nil, hideProjectErr(ctx, "query law basis", err)
 	}
 	defer rows.Close()
 
@@ -144,12 +147,12 @@ func projectLawBasis(ctx context.Context, tx pgx.Tx) (map[string]string, error) 
 	for rows.Next() {
 		var country, lawRel string
 		if scanErr := rows.Scan(&country, &lawRel); scanErr != nil {
-			return nil, hideProjectErr("scan law basis", scanErr)
+			return nil, hideProjectErr(ctx, "scan law basis", scanErr)
 		}
 		basis[country] = lawRel
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, hideProjectErr("read law basis rows", rowsErr)
+		return nil, hideProjectErr(ctx, "read law basis rows", rowsErr)
 	}
 	return basis, nil
 }
@@ -189,7 +192,7 @@ func resolveVersionLink(id *int64, code, version *string, label string) (*Versio
 func projectVersions(ctx context.Context, tx pgx.Tx) ([]VersionRecord, map[VersionKey]string, int, int, error) {
 	rows, err := tx.Query(ctx, versionsSQL)
 	if err != nil {
-		return nil, nil, 0, 0, hideProjectErr("query versions", err)
+		return nil, nil, 0, 0, hideProjectErr(ctx, "query versions", err)
 	}
 	defer rows.Close()
 
@@ -208,7 +211,7 @@ func projectVersions(ctx context.Context, tx pgx.Tx) ([]VersionRecord, map[Versi
 			&supID, &supCode, &supVer,
 			&amID, &amCode, &amVer,
 		); scanErr != nil {
-			return nil, nil, 0, 0, hideProjectErr("scan version", scanErr)
+			return nil, nil, 0, 0, hideProjectErr(ctx, "scan version", scanErr)
 		}
 		if !validAccess(rec.Access) {
 			return nil, nil, 0, 0, errors.New("invalid version access")
@@ -240,7 +243,7 @@ func projectVersions(ctx context.Context, tx pgx.Tx) ([]VersionRecord, map[Versi
 		versions = append(versions, rec)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, nil, 0, 0, hideProjectErr("read version rows", rowsErr)
+		return nil, nil, 0, 0, hideProjectErr(ctx, "read version rows", rowsErr)
 	}
 	slices.SortFunc(versions, func(a, b VersionRecord) int { return compareVersionKey(a.ID, b.ID) })
 	return versions, accessByKey, freeCount, licensedCount, nil

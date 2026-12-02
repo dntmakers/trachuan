@@ -10,7 +10,7 @@ import (
 func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, error) {
 	rows, err := tx.Query(ctx, edgesSQL)
 	if err != nil {
-		return nil, nil, hideProjectErr("query edges", err)
+		return nil, nil, hideProjectErr(ctx, "query edges", err)
 	}
 	defer rows.Close()
 
@@ -28,7 +28,7 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 			&lawCountry, &lawDocKey, &lawAnchor,
 			&relation, &source, &resolved,
 		); scanErr != nil {
-			return nil, nil, hideProjectErr("scan edge", scanErr)
+			return nil, nil, hideProjectErr(ctx, "scan edge", scanErr)
 		}
 		var target EdgeTarget
 		switch kind {
@@ -56,7 +56,7 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 		})
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, nil, hideProjectErr("read edge rows", rowsErr)
+		return nil, nil, hideProjectErr(ctx, "read edge rows", rowsErr)
 	}
 	return edges, edgeIndex, nil
 }
@@ -64,7 +64,7 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, edgeIndex map[int64]int, versionAccess map[VersionKey]string) error {
 	rows, err := tx.Query(ctx, freeEdgeEvidenceSQL)
 	if err != nil {
-		return hideProjectErr("query free edge evidence", err)
+		return hideProjectErr(ctx, "query free edge evidence", err)
 	}
 	defer rows.Close()
 
@@ -72,7 +72,7 @@ func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, 
 		var id int64
 		var evidence string
 		if scanErr := rows.Scan(&id, &evidence); scanErr != nil {
-			return hideProjectErr("scan free edge evidence", scanErr)
+			return hideProjectErr(ctx, "scan free edge evidence", scanErr)
 		}
 		idx, ok := edgeIndex[id]
 		if !ok {
@@ -97,7 +97,7 @@ func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, 
 		edge.Evidence = &ev
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return hideProjectErr("read free edge evidence rows", rowsErr)
+		return hideProjectErr(ctx, "read free edge evidence rows", rowsErr)
 	}
 	return nil
 }
@@ -105,7 +105,7 @@ func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, 
 func attachLawEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, edgeIndex map[int64]int) error {
 	rows, err := tx.Query(ctx, lawEdgeEvidenceSQL)
 	if err != nil {
-		return hideProjectErr("query law edge evidence", err)
+		return hideProjectErr(ctx, "query law edge evidence", err)
 	}
 	defer rows.Close()
 
@@ -113,7 +113,7 @@ func attachLawEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, e
 		var id int64
 		var evidence string
 		if scanErr := rows.Scan(&id, &evidence); scanErr != nil {
-			return hideProjectErr("scan law edge evidence", scanErr)
+			return hideProjectErr(ctx, "scan law edge evidence", scanErr)
 		}
 		idx, ok := edgeIndex[id]
 		if !ok {
@@ -130,7 +130,7 @@ func attachLawEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, e
 		edge.Evidence = &ev
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return hideProjectErr("read law edge evidence rows", rowsErr)
+		return hideProjectErr(ctx, "read law edge evidence rows", rowsErr)
 	}
 	return nil
 }

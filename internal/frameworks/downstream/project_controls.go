@@ -53,7 +53,7 @@ func buildControlBase(
 func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[VersionKey]string) ([]ControlRecord, error) {
 	rows, err := tx.Query(ctx, licensedControlsSQL)
 	if err != nil {
-		return nil, hideProjectErr("query licensed controls", err)
+		return nil, hideProjectErr(ctx, "query licensed controls", err)
 	}
 	defer rows.Close()
 
@@ -69,7 +69,7 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 			&supID, &supCode, &supVer, &supCit,
 			&amID, &amCode, &amVer, &amCit,
 		); scanErr != nil {
-			return nil, hideProjectErr("scan licensed control", scanErr)
+			return nil, hideProjectErr(ctx, "scan licensed control", scanErr)
 		}
 		if versionAccess[VersionKey{Code: code, Version: version}] != AccessLicensed {
 			return nil, errors.New("licensed control query returned non-licensed version")
@@ -86,7 +86,7 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 		controls = append(controls, rec)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, hideProjectErr("read licensed control rows", rowsErr)
+		return nil, hideProjectErr(ctx, "read licensed control rows", rowsErr)
 	}
 	return controls, nil
 }
@@ -94,7 +94,7 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[VersionKey]string) ([]ControlRecord, error) {
 	rows, err := tx.Query(ctx, freeControlsSQL)
 	if err != nil {
-		return nil, hideProjectErr("query free controls", err)
+		return nil, hideProjectErr(ctx, "query free controls", err)
 	}
 	defer rows.Close()
 
@@ -113,7 +113,7 @@ func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[Versi
 			&amID, &amCode, &amVer, &amCit,
 			&textID, &titleOriginal, &body, &notes, &tables,
 		); scanErr != nil {
-			return nil, hideProjectErr("scan free control", scanErr)
+			return nil, hideProjectErr(ctx, "scan free control", scanErr)
 		}
 		if versionAccess[VersionKey{Code: code, Version: version}] != AccessFree {
 			return nil, errors.New("free control query returned non-free version")
@@ -145,7 +145,7 @@ func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[Versi
 		controls = append(controls, rec)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, hideProjectErr("read free control rows", rowsErr)
+		return nil, hideProjectErr(ctx, "read free control rows", rowsErr)
 	}
 	return controls, nil
 }
