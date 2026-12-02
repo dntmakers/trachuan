@@ -207,11 +207,10 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	r := stepRecipe(step)
 	if step == "build" {
-		schemaVersion, schemaErr := parseInputs.buildSchemaVersion(base)
-		if schemaErr != nil {
+		if _, schemaErr := parseInputs.catalogProvenance(base); schemaErr != nil {
 			return schemaErr
 		}
-		r = buildRecipe(schemaVersion)
+		r = buildRecipe()
 	}
 	var registryData []byte
 	if step == "snapshot" && !exists {

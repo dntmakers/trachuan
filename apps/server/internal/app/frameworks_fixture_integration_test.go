@@ -130,12 +130,12 @@ func extendFrameworkFixture(ctx context.Context, conn *pgx.Conn, changed bool) e
 	if err != nil {
 		return err
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
- SELECT i,'fw-alpha','1','A-1','fw-beta','1','A-1','related',lpad(i::text,3,'0')||repeat('invented-source',10),1,2,true FROM generate_series(1,205) i`)
+	_, err = conn.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+ SELECT i,'cross_version','fw-alpha','1','A-1','fw-beta','1','A-1','related',lpad(i::text,3,'0')||repeat('invented-source',10),1,2,true FROM generate_series(1,205) i`)
 	if err != nil {
 		return err
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES(1,$1,ARRAY[1]::bigint[])`, "Invented "+term+" private evidence.")
+	_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version',$1,ARRAY[1]::bigint[])`, "Invented "+term+" private evidence.")
 	if err != nil {
 		return err
 	}

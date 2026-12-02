@@ -24,10 +24,18 @@ import (
 func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *testing.T) {
 	t.Run("1", func(t *testing.T) {
 		rel := testpg.Release(t)
-		source := frameworkBuildFixture(t, rel)
-		requireFrameworksRestore(t, 1, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
+		source, _, _ := frameworkSmokeFixtureVersion(t, 1, "ocr")
+		if _, err := source.Exec(t.Context(), `UPDATE release SET rel=$1`, rel); err != nil {
+			t.Fatal(err)
+		}
+		requireFrameworksRestore(t, 1, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
-	t.Run("2", func(t *testing.T) {
+	t.Run("2/build", func(t *testing.T) {
+		rel := testpg.Release(t)
+		source := frameworkBuildFixture(t, rel)
+		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
+	})
+	t.Run("2/corrected", func(t *testing.T) {
 		rel := testpg.Release(t)
 		source, _, _ := frameworkSmokeFixtureVersion(t, 2, "ocr_agent_corrected")
 		if _, err := source.Exec(t.Context(), `UPDATE release SET rel=$1`, rel); err != nil {

@@ -66,11 +66,10 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		decision OCRGateDecision
-		schema   int
 		source   string
 	}{
-		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, 1, "ocr"},
-		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, 2, "ocr_agent_corrected"},
+		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, "ocr"},
+		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, "ocr_agent_corrected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -84,9 +83,9 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			var constraint string
 			require.NoError(t, conn.QueryRow(ctx, `SELECT r.schema_version,pg_get_constraintdef(c.oid) FROM release r,pg_constraint c
  WHERE c.conname='release_schema_version_check' AND c.conrelid='release'::regclass`).Scan(&rowVersion, &constraint))
-			require.Equal(t, tc.schema, rowVersion)
-			require.Equal(t, "CHECK ((schema_version = "+strconv.Itoa(tc.schema)+"))", constraint)
-			require.NoError(t, schema.CheckSchema(ctx, conn, tc.schema))
+			require.Equal(t, buildSchemaVersion, rowVersion)
+			require.Equal(t, "CHECK ((schema_version = 2))", constraint)
+			require.NoError(t, schema.CheckSchema(ctx, conn, buildSchemaVersion))
 			var sources []string
 			require.NoError(t, conn.QueryRow(ctx, `SELECT array_agg(s.text_source ORDER BY s.id) FROM source_file s JOIN framework_version v ON v.id=s.version_id
  WHERE v.framework_code='fw-alpha'`).Scan(&sources))
@@ -95,15 +94,15 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			require.NoError(t, err)
 			var m buildManifest
 			require.NoError(t, json.Unmarshal(raw, &m))
-			hash, err := schema.SchemaSHA256(tc.schema, embedding.DocumentRecipe1().Dimensions)
+			hash, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 			require.NoError(t, err)
-			require.EqualValues(t, tc.schema, m.Recipe.Parameters["schema_version"])
+			require.EqualValues(t, buildSchemaVersion, m.Recipe.Parameters["schema_version"])
 			require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"])
 			dump := filepath.Join(base, "build", "frameworks.dump")
 			const differs = "frameworks dump schema differs from release schema version"
 			for _, version := range schema.SupportedSchemaVersions() {
 				want := differs
-				if version == tc.schema {
+				if version == buildSchemaVersion {
 					want = "ok"
 				}
 				require.Equal(t, want, signerDumpCheck(t, deploy, dump, version), "signed as schema %d", version)
@@ -129,4 +128,31 @@ func TestDatabase_SchemaTwoEvidenceKeepsNullProvenance(t *testing.T) {
 	var labeled int
 	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence WHERE text_source IS NOT NULL`).Scan(&labeled))
 	require.Zero(t, labeled)
+}
+
+func TestDatabase_StructuredBuildWritesSchemaTwoWithTypedMappings(t *testing.T) {
+	base, d := databaseFixture(t)
+	ctx := context.Background()
+	conn := frameworkDB(t)
+	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
+	var version int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&version))
+	require.Equal(t, 2, version)
+	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
+	var total, typedControl, nullLaw int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*),
+ count(*) FILTER (WHERE kind='cross_version'),
+ count(*) FILTER (WHERE law_country IS NULL AND law_document_key IS NULL AND law_anchor IS NULL)
+ FROM control_mapping`).Scan(&total, &typedControl, &nullLaw))
+	require.Equal(t, len(d.edges), total)
+	require.Equal(t, total, typedControl)
+	require.Equal(t, total, nullLaw)
+	var evTotal, evTyped, evNullSource int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*),
+ count(*) FILTER (WHERE kind='cross_version'),
+ count(*) FILTER (WHERE text_source IS NULL)
+ FROM mapping_evidence`).Scan(&evTotal, &evTyped, &evNullSource))
+	require.Equal(t, 1, evTotal)
+	require.Equal(t, 1, evTyped)
+	require.Equal(t, 1, evNullSource)
 }

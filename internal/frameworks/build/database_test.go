@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -168,4 +170,29 @@ func TestRun_BuildFailureAfterLastWriteDoesNotPublish(t *testing.T) {
 	err := testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, finalPingFailureDatabase{})
 	require.Error(t, err)
 	require.NoDirExists(t, filepath.Join(work, "20990101/build"))
+}
+
+func TestBuild_ResumeRefusesSchemaOneBuildDirectory(t *testing.T) {
+	work := fixture(t)
+	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	base := filepath.Join(work, "20990101")
+	dir := filepath.Join(base, "build")
+	hashOne, err := frameworks.SchemaSHA256(1, embedding.DocumentRecipe1().Dimensions)
+	require.NoError(t, err)
+	m := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
+	m.Recipe.Parameters["schema_version"] = 1
+	m.Recipe.Parameters["schema_sha256"] = hashOne
+	bm := readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
+	bm.Recipe.Parameters["schema_version"] = 1
+	bm.Recipe.Parameters["schema_sha256"] = hashOne
+	bmData, err := json.Marshal(bm)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "build.json"), append(bmData, '\n'), 0600))
+	m.Outputs, err = outputHashes(dir)
+	require.NoError(t, err)
+	mData, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), append(mData, '\n'), 0600))
+	require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "build: inputs or recipe changed")
+	require.ErrorContains(t, evaluateStep(context.Background(), base, t.TempDir(), DatabaseRequest{Rel: "20990101"}, fakeDatabase{}), "build manifest mismatch")
 }

@@ -61,34 +61,11 @@ func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 }
 
 func populateSchemaTwoEdges(ctx context.Context, conn *pgx.Conn, changed bool) error {
-	tablesSQL, err := schema.TablesSQL(2, 1024)
-	if err != nil {
-		return err
-	}
-	execSQL, err := schema.ExecutableSQL(2)
-	if err != nil {
-		return err
-	}
-	idxSQL, err := schema.IndexesSQL(2)
-	if err != nil {
-		return err
-	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	upgrade := `DROP TABLE mapping_evidence, control_mapping;
- ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
- ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected'));
- ALTER TABLE release DROP CONSTRAINT release_schema_version_check;
- UPDATE release SET schema_version=2;
- ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 2);`
-	for _, stmt := range []string{upgrade, tablesSQL, execSQL, idxSQL} {
-		if _, err = tx.Exec(ctx, stmt); err != nil {
-			return err
-		}
-	}
 	if _, err = tx.Exec(ctx, `INSERT INTO mapping_law_basis(country,rel) VALUES('vn','20990101')`); err != nil {
 		return err
 	}
@@ -501,7 +478,7 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 }
 
 func TestSchemaOne_ServesCrossVersionKind(t *testing.T) {
-	e, trace := buildOperationsFixture(t, false)
+	e, trace := buildSchemaOneFixture(t, true)
 	ctx := context.Background()
 	caller := fakeCaller()
 	res, err := e.Mappings(ctx, MappingsRequest{Handle: "fw:fw-alpha:2#A-1", Limit: 5}, caller)

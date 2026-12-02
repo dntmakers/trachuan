@@ -160,10 +160,9 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		decision OCRGateDecision
-		schema   int
 	}{
-		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, 1},
-		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, 2},
+		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}},
+		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, source, capture, opts, _ := correctedOCRRun(t, tc.decision)
@@ -174,7 +173,7 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 			calls := capture.gateCalls
 			require.NoError(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Greater(t, capture.gateCalls, calls)
-			hash, err := schema.SchemaSHA256(tc.schema, embedding.DocumentRecipe1().Dimensions)
+			hash, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 			require.NoError(t, err)
 			for _, name := range []string{"manifest.json", "build.json"} {
 				raw, readErr := os.ReadFile(filepath.Join(base, "build", name))
@@ -183,14 +182,14 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 					Recipe recipe `json:"recipe"`
 				}
 				require.NoError(t, json.Unmarshal(raw, &m))
-				require.EqualValues(t, tc.schema, m.Recipe.Parameters["schema_version"], name)
+				require.EqualValues(t, buildSchemaVersion, m.Recipe.Parameters["schema_version"], name)
 				require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"], name)
-				require.Equal(t, RecipeSHA256(buildRecipe(tc.schema)), RecipeSHA256(m.Recipe), name)
+				require.Equal(t, RecipeSHA256(buildRecipe()), RecipeSHA256(m.Recipe), name)
 			}
 			var out bytes.Buffer
 			require.NoError(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Contains(t, out.String(), "build skipped")
-			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Corrected: tc.schema == 1, Pages: []string{"other", ""}}}
+			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Corrected: !tc.decision.Corrected, Pages: []string{"other", ""}}}
 			before := directoryDigests(t, filepath.Join(base, "build"))
 			out.Reset()
 			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
