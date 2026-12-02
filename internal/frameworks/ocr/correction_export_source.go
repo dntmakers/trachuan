@@ -119,7 +119,7 @@ func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDig
 		}
 	}
 	if found == nil {
-		return nil, checkManifest{}, errors.New("source check not found")
+		return nil, checkManifest{}, errSourceCheckNotFound
 	}
 	return found, foundManifest, nil
 }

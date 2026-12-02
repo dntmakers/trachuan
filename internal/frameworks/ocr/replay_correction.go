@@ -94,6 +94,9 @@ func (s sealedCorrectionState) correctionInput(sourceDigest string) (correctionI
 		return in, err
 	}
 	m, err := decodeCheckManifest(data)
+	if err == nil && m.SchemaVersion == 3 {
+		return in, errors.New("sealed correction has a corrected base: replaying a correction chain is not supported")
+	}
 	if err != nil || hashLine(data) != sourceDigest || m.VisionManifestSHA256 != visionDigest {
 		return in, errors.New("sealed source check mismatch")
 	}
@@ -112,7 +115,7 @@ func (s sealedCorrectionState) correctionInput(sourceDigest string) (correctionI
 	if err != nil {
 		return in, err
 	}
-	return correctionInput{visionKey: s.visionKey, vision: s.vision, sourceDigest: sourceDigest, findings: bound.result.Findings, termsDigest: s.digest, termsStart: s.start, termsEnd: s.end, inputAt: at, proofSequence: sequence}, nil
+	return correctionInput{visionKey: s.visionKey, vision: s.vision, sourceDigest: sourceDigest, findings: bound.result.Findings, termsDigest: s.digest, termsStart: s.start, termsEnd: s.end, inputAt: at, proofSequence: sequence, pages: s.vision.Pages, inputSHA256: s.vision.InputSHA256}, nil
 }
 
 func (s sealedCorrectionState) correctedCheck(c bundleCorrection, correction ledgerRecord, pages []bundlePage) (*boundCheck, error) {

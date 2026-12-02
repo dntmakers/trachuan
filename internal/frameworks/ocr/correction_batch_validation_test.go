@@ -67,7 +67,7 @@ func TestCorrectionBatchEdits_ValidAcrossEdition(t *testing.T) {
 		}
 		replies[i] = []byte(`{"binding":` + string(binding) + `,"edits":[` + string(raw) + `]}`)
 	}
-	in := correctionInput{vision: bundleContents{Pages: pages}, findings: findings}
+	in := correctionInput{pages: pages, findings: findings}
 	edits, err := correctionBatchEdits(in, run, batches, parsed, replies)
 	if err != nil {
 		t.Fatal(err)

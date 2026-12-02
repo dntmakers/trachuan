@@ -97,7 +97,7 @@ func recoverAgentOutcome(l *ledger, reg *registry.Registry, code, version string
 	var bound *boundCheck
 	switch operation {
 	case "correction":
-		correction, e := proofCorrection(l, record, visionKey, edition.OCR.Checkers, reg.OCRProviderTerms)
+		correction, e := proofCorrection(l, record, visionKey, edition.OCR, reg.OCRProviderTerms)
 		if e != nil {
 			return out, e
 		}
@@ -117,7 +117,7 @@ func recoverAgentOutcome(l *ledger, reg *registry.Registry, code, version string
 		if operation == "vision_check" {
 			bound, err = proofCheck(l, visionKey, key, reg.OCRProviderTerms)
 		} else {
-			bound, err = proofCorrectedCheck(l, record, visionKey, edition.OCR.Checkers, reg.OCRProviderTerms)
+			bound, err = proofCorrectedCheck(l, record, visionKey, edition.OCR, reg.OCRProviderTerms)
 		}
 		if err != nil {
 			return out, err

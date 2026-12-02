@@ -2,6 +2,7 @@ package ocr
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -32,12 +33,15 @@ func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.
 		if record.Kind != "ocr_correction" || record.VisionManifestSHA256 != visionDigest {
 			continue
 		}
-		bound, err := proofCorrection(l, record, visionKey, edition.OCR.Checkers, terms)
+		bound, err := proofCorrection(l, record, visionKey, edition.OCR, terms)
 		if err != nil {
 			if failure := captureProofError(l, err); failure != nil {
 				return nil, failure
 			}
 			continue
+		}
+		if bound.depth != 1 {
+			return nil, fmt.Errorf("correction at ledger sequence %d has a corrected base: selecting a correction chain is not supported", record.Sequence)
 		}
 		status, check, checkRecord, err := liveCorrectedCheck(l, visionKey, bound.manifestSHA256, edition, terms)
 		if err != nil {
@@ -91,7 +95,7 @@ func liveCorrectedCheck(l *ledger, visionKey, manifest string, edition registry.
 			if e != nil || key != record.CheckKey {
 				continue
 			}
-			check, e := proofCorrectedCheck(l, record, visionKey, edition.OCR.Checkers, terms)
+			check, e := proofCorrectedCheck(l, record, visionKey, edition.OCR, terms)
 			if e != nil {
 				if failure := captureProofError(l, e); failure != nil {
 					return "", failure

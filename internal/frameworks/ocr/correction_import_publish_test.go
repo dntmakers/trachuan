@@ -219,7 +219,7 @@ func TestCorrectionImport_InterruptedBeforeAppend(t *testing.T) {
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("expected both run directories under the key: %v %v", entries, err)
 	}
-	if _, err = proofCorrection(f.l, records[0], f.visionKey, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms); err != nil {
+	if _, err = proofCorrection(f.l, records[0], f.visionKey, f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms); err != nil {
 		t.Fatal(err)
 	}
 	third := f.export(t)

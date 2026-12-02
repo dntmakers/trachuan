@@ -57,7 +57,7 @@ func importCorrectedCheckLocked(ctx context.Context, l *ledger, reg *registry.Re
 		if !bytes.Equal(vision.Manifest, in.vision.Manifest) || vision.InputSHA256 != in.vision.InputSHA256 {
 			return errors.New("vision bundle changed")
 		}
-		again, err := correctedCheckInputFor(l, in.visionKey, vision, check.reading.manifest, uint64(len(l.records)), edition.OCR.Checkers, reg.OCRProviderTerms)
+		again, err := correctedCheckInputFor(l, in.visionKey, vision, check.reading.manifest, uint64(len(l.records)), edition.OCR, reg.OCRProviderTerms)
 		if err != nil {
 			return err
 		}

@@ -100,12 +100,9 @@ func exportCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if hashLine(vision.Manifest) != *row.Vision.ManifestSHA256 {
 		return "", 0, errors.New("vision bundle changed")
 	}
-	bound, err := resolveCorrectionSource(l, row.visionKey, *row.Vision.ManifestSHA256, request.InputManifestSHA256, selected.OCR.Checkers, reg.OCRProviderTerms)
+	base, err := resolveCorrectionBase(l, row.visionKey, vision, request.InputManifestSHA256, selected.OCR, reg.OCRProviderTerms)
 	if err != nil {
 		return "", 0, err
-	}
-	if bound.result == nil || bound.result.WrongDocument || len(bound.result.Findings) == 0 {
-		return "", 0, errors.New("ineligible source check")
 	}
 	var id [16]byte
 	if _, err = rand.Read(id[:]); err != nil {
@@ -119,7 +116,7 @@ func exportCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if err != nil {
 		return "", 0, err
 	}
-	batches, findings, err := encodeCorrectionBatches(run, vision, request.InputManifestSHA256, recipeDigest, correctionTermsID, terms, bound.result.Findings)
+	batches, findings, err := encodeCorrectionBatches(run, base.bundle(vision), request.InputManifestSHA256, recipeDigest, correctionTermsID, terms, base.source.result.Findings)
 	if err != nil {
 		return "", 0, err
 	}
@@ -127,7 +124,7 @@ func exportCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if err != nil {
 		return "", 0, err
 	}
-	if err = seq.publishCorrection(run, row.visionKey, vision, recipe, batches, findings); err != nil {
+	if err = seq.publishCorrection(run, row.visionKey, vision, base.pages, recipe, batches, findings); err != nil {
 		return "", 0, err
 	}
 	return run, len(findings), nil

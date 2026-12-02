@@ -17,51 +17,60 @@ type agentCheckMembers struct {
 	replies  [][]byte
 }
 
-func proofCorrectedCheck(l *ledger, record ledgerRecord, visionKey string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCheck, error) {
-	if l == nil || l.lock == nil || l.failed || record.Kind != "agent_check" || !validHex(record.CorrectedManifestSHA256, 64) {
+func proofCorrectedCheck(l *ledger, record ledgerRecord, visionKey string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (*boundCheck, error) {
+	if l == nil || l.lock == nil || l.failed {
 		return nil, errors.New("invalid corrected check proof")
-	}
-	path, err := agentBundlePath(l, record)
-	if err != nil {
-		return nil, err
-	}
-	bundle, err := readBundleDirectory(path, "check")
-	if err != nil {
-		return nil, err
-	}
-	members, err := readAgentCheckMembers(path, bundle.Check)
-	if err != nil {
-		return nil, err
-	}
-	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-results", record.AgentRunID})
-	if err != nil {
-		return nil, err
-	}
-	if !exists {
-		return nil, errors.New("missing corrected check evidence")
-	}
-	live, err := readAgentEvidenceDirectory(filepath.Join(l.work, "ocr", "agent-results", record.AgentRunID), record.AgentRunID)
-	if err != nil {
-		return nil, err
-	}
-	liveBytes, err := encodeAgentEvidence(live)
-	if err != nil || !bytes.Equal(liveBytes, members.evidence) {
-		return nil, errors.New("corrected check live evidence mismatch")
 	}
 	vision, err := readVerifiedVisionBundle(l, visionKey, terms)
 	if err != nil {
 		return nil, err
 	}
-	in, err := correctedCheckInputFor(l, visionKey, vision, record.CorrectedManifestSHA256, record.Sequence, checkers, terms)
+	bound, _, _, err := proofCorrectedCheckWithin(l, record, visionKey, vision, ocr, terms, maxCorrectionDepth)
+	return bound, err
+}
+
+func proofCorrectedCheckWithin(l *ledger, record ledgerRecord, visionKey string, vision bundleContents, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (*boundCheck, correctedCheckInput, checkManifest, error) {
+	var in correctedCheckInput
+	if l == nil || l.lock == nil || l.failed || record.Kind != "agent_check" || !validHex(record.CorrectedManifestSHA256, 64) {
+		return nil, in, checkManifest{}, errors.New("invalid corrected check proof")
+	}
+	path, err := agentBundlePath(l, record)
 	if err != nil {
-		return nil, err
+		return nil, in, checkManifest{}, err
+	}
+	bundle, err := readBundleDirectory(path, "check")
+	if err != nil {
+		return nil, in, checkManifest{}, err
+	}
+	members, err := readAgentCheckMembers(path, bundle.Check)
+	if err != nil {
+		return nil, in, checkManifest{}, err
+	}
+	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"agent-results", record.AgentRunID})
+	if err != nil {
+		return nil, in, checkManifest{}, err
+	}
+	if !exists {
+		return nil, in, checkManifest{}, errors.New("missing corrected check evidence")
+	}
+	live, err := readAgentEvidenceDirectory(filepath.Join(l.work, "ocr", "agent-results", record.AgentRunID), record.AgentRunID)
+	if err != nil {
+		return nil, in, checkManifest{}, err
+	}
+	liveBytes, err := encodeAgentEvidence(live)
+	if err != nil || !bytes.Equal(liveBytes, members.evidence) {
+		return nil, in, checkManifest{}, errors.New("corrected check live evidence mismatch")
+	}
+	if in, err = correctedCheckInputWithin(l, visionKey, vision, record.CorrectedManifestSHA256, record.Sequence, ocr, terms, limit); err != nil {
+		return nil, in, checkManifest{}, err
 	}
 	for _, r := range l.records[:record.Sequence] {
 		if r.Kind == "agent_check" && r.CheckKey == record.CheckKey {
-			return nil, errors.New("duplicate corrected check completion")
+			return nil, in, checkManifest{}, errors.New("duplicate corrected check completion")
 		}
 	}
-	return verifyCorrectedCheckBundle(l.id, record, in, bundle, members)
+	bound, err := verifyCorrectedCheckBundle(l.id, record, in, bundle, members)
+	return bound, in, bundle.Check, err
 }
 
 func verifyCorrectedCheckBundle(ledgerID string, record ledgerRecord, in correctedCheckInput, bundle bundleContents, members agentCheckMembers) (*boundCheck, error) {

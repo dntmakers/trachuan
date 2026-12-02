@@ -14,10 +14,22 @@ type boundCorrection struct {
 	manifestSHA256 string
 	manifest       correctionManifest
 	pages          []bundlePage
+	depth          int
 }
 
-func proofCorrection(l *ledger, record ledgerRecord, visionKey string, checkers []registry.OCRChecker, terms map[string]registry.OCRTerms) (*boundCorrection, error) {
-	if l == nil || l.lock == nil || l.failed || record.Kind != "ocr_correction" {
+func proofCorrection(l *ledger, record ledgerRecord, visionKey string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (*boundCorrection, error) {
+	if l == nil || l.lock == nil || l.failed {
+		return nil, errors.New("invalid correction proof")
+	}
+	vision, err := readVerifiedVisionBundle(l, visionKey, terms)
+	if err != nil {
+		return nil, err
+	}
+	return proofCorrectionWithin(l, record, visionKey, vision, ocr, terms, maxCorrectionDepth)
+}
+
+func proofCorrectionWithin(l *ledger, record ledgerRecord, visionKey string, vision bundleContents, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (*boundCorrection, error) {
+	if l == nil || l.lock == nil || l.failed || record.Kind != "ocr_correction" || limit < 1 {
 		return nil, errors.New("invalid correction proof")
 	}
 	path, err := agentBundlePath(l, record)
@@ -42,11 +54,7 @@ func proofCorrection(l *ledger, record ledgerRecord, visionKey string, checkers 
 	if !bytes.Equal(live.evidence, bundle.evidence) || !bytes.Equal(live.batches, bundle.batches) || !bytes.Equal(live.edits, bundle.edits) || !slices.EqualFunc(live.replies, bundle.replies, bytes.Equal) {
 		return nil, errors.New("correction live evidence mismatch")
 	}
-	vision, err := readVerifiedVisionBundle(l, visionKey, terms)
-	if err != nil {
-		return nil, err
-	}
-	in, err := correctionInputFor(l, visionKey, vision, record.SourceCheckManifestSHA256, checkers, terms)
+	in, err := correctionInputWithin(l, visionKey, vision, record.SourceCheckManifestSHA256, ocr, terms, limit-1)
 	if err != nil {
 		return nil, err
 	}
@@ -89,5 +97,5 @@ func verifyCorrectionBundle(ledgerID string, record ledgerRecord, in correctionI
 	if !bytes.Equal(out.evidenceBytes, bundle.evidence) || !bytes.Equal(out.edits, bundle.edits) || out.key != record.CorrectionKey || out.model != record.ModelID || m.PagesSHA256 != out.evidence.PagesSHA256 || m.Edits != out.evidence.Edits || !slices.Equal(m.Replies, out.evidence.Replies) || m.Batches != (fileReference{SHA256: hashLine(bundle.batches), Size: int64(len(bundle.batches))}) {
 		return nil, errors.New("correction evidence mismatch")
 	}
-	return &boundCorrection{manifestSHA256: hashLine(bundle.manifestBytes), manifest: m, pages: out.pages}, nil
+	return &boundCorrection{manifestSHA256: hashLine(bundle.manifestBytes), manifest: m, pages: out.pages, depth: in.depth + 1}, nil
 }

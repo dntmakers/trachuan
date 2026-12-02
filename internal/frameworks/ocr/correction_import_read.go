@@ -58,7 +58,7 @@ func readCorrectionRun(work, run string, in correctionInput) ([]byte, [][]byte, 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	batches, findings, err := encodeCorrectionBatches(run, in.vision, in.sourceDigest, recipeDigest, correctionTermsID, in.termsDigest, in.findings)
+	batches, findings, err := encodeCorrectionBatches(run, in.baseBundle(), in.sourceDigest, recipeDigest, correctionTermsID, in.termsDigest, in.findings)
 	if err != nil {
 		return nil, nil, nil, err
 	}
