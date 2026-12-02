@@ -32,6 +32,7 @@ type RunOptions struct {
 	recipePair            recipePair
 	ParserTable           parse.Table
 	validateReleaseRecipe bool
+	verifyPredecessor     predecessorVerifier
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
@@ -330,7 +331,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 
 	switch step {
 	case "snapshot":
-		inputs, err = snapshotWithRegistry(ctx, tmp, source, request.WorkDir, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, registryData)
+		inputs, err = snapshotForRun(ctx, base, tmp, source, request, options, stage, pair, registryData)
 	case "parse":
 		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, options.ParserTable, parseInputs)
 	case "relate":

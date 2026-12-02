@@ -74,6 +74,10 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 }
 
 func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
+	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil)
+}
+
+func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier) (map[string]*string, error) {
 	selection := steprecipe.OCRSelection(pair.snapshot)
 	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
@@ -81,6 +85,18 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 	}
 	if len(releaseVersions(reg)) == 0 {
 		return nil, fmt.Errorf("no release versions")
+	}
+	root, err := os.OpenRoot(sourceDir)
+	if err != nil {
+		return nil, hide("open private inputs", err)
+	}
+	defer func() { _ = root.Close() }()
+	var predecessor *verifiedPredecessor
+	if pair.snapshot == 4 {
+		predecessor, err = verifyStagedPredecessor(ctx, root, sourceDir, work, currentRel, verify)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err = writeFile(dir, "sources/frameworks.yaml", data, stage); err != nil {
 		return nil, err
@@ -115,13 +131,11 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 	if err = snapshotPublicFloors(dir, stage); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(sourceDir)
-	if err != nil {
-		return nil, hide("open private inputs", err)
-	}
-	defer func() { _ = root.Close() }()
 	var waivers, approvals []byte
 	for _, name := range optionalPrivateInputs(pair.snapshot) {
+		if pair.snapshot == 4 && name == previousReportInput {
+			continue
+		}
 		checked, err := checkedSourceFile(sourceDir, name)
 		if err != nil {
 			return nil, err
@@ -159,6 +173,9 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		if err := writeFile(dir, name, privateData, stage); err != nil {
 			return nil, err
 		}
+	}
+	if err := freezePredecessor(dir, stage, predecessor); err != nil {
+		return nil, err
 	}
 	if err := writeRows(dir, "gaps.jsonl", []Gap{}, stage); err != nil {
 		return nil, err

@@ -13,22 +13,32 @@ import (
 
 func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 	work := fixture(t)
-	previous := []byte(`{"version":1,"rel":"20990101","quality_pass":true,"cases":[]}`)
-	path := filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan/previous-report.json")
-	require.NoError(t, os.WriteFile(path, previous, 0600))
-	require.NoError(t, testRun(context.Background(), "20990102", &bytes.Buffer{}))
+	source, checkedWork, err := prepare()
+	require.NoError(t, err)
+	pred := stagePredecessor(t, source, checkedWork, "20990101")
+	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+	calls := 0
+	opts := RunOptions{
+		OCRCapture:        &fakeCapture{},
+		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+	}
+	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.Equal(t, 1, calls)
 	frozen := filepath.Join(work, "20990102/snapshot/trachuan/previous-report.json")
 	require.FileExists(t, frozen)
 	reports := readRows[EvaluationReport](t, filepath.Join(work, "20990102/evaluate/report.json"))
 	require.NotNil(t, reports[0].Previous)
-	require.Equal(t, digest(previous), reports[0].Previous.ReportSHA256)
+	require.Equal(t, digest(pred.report), reports[0].Previous.ReportSHA256)
 	require.Equal(t, "20990101", reports[0].Previous.Rel)
 	require.Equal(t, "evaluated", reports[0].PreviousDiff.Status)
+	path := filepath.Join(source, "trachuan/previous-report.json")
 	require.NoError(t, os.WriteFile(path, []byte("changed after snapshot"), 0600))
-	require.NoError(t, testRun(context.Background(), "20990102", &bytes.Buffer{}))
+	require.NoError(t, os.RemoveAll(filepath.Join(checkedWork, "release-inputs")))
+	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.Equal(t, 1, calls)
 	actual, err := os.ReadFile(frozen)
 	require.NoError(t, err)
-	require.Equal(t, previous, actual)
+	require.Equal(t, pred.report, actual)
 }
 
 func passingQualityReport() EvaluationReport {
