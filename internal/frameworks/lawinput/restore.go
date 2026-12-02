@@ -3,14 +3,9 @@ package lawinput
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -19,8 +14,6 @@ import (
 	"danny.vn/trachuan/internal/knowledge"
 	"danny.vn/trachuan/internal/lawkey"
 	"danny.vn/trachuan/internal/lawreview"
-	"danny.vn/trachuan/internal/retrieval"
-	"golang.org/x/sys/unix"
 )
 
 type RestoreConfig struct {
@@ -28,9 +21,10 @@ type RestoreConfig struct {
 	BuilderRole string
 	Template    string
 	PgRestore   string
+	TempDir     string
 }
 
-func NewRestoreConfig(builderURL, template, pgRestore string) RestoreConfig {
+func NewRestoreConfig(builderURL, template, pgRestore, tempDir string) RestoreConfig {
 	if template == "" {
 		template = "corpus_template"
 	}
@@ -42,6 +36,7 @@ func NewRestoreConfig(builderURL, template, pgRestore string) RestoreConfig {
 		BuilderRole: "corpus_builder",
 		Template:    template,
 		PgRestore:   pgRestore,
+		TempDir:     tempDir,
 	}
 }
 
@@ -59,31 +54,29 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	if err := validateVerifiedForRestore(verified); err != nil {
 		return Result{}, err
 	}
-	ordered, err := normalizeTargets(verified.Release.Country, targets)
+	ordered, err := normalizeTargets(verified.release.Country, targets)
 	if err != nil {
 		return Result{}, err
 	}
 	out := Result{
-		Release:       verified.Release,
-		ManifestBytes: bytes.Clone(verified.ManifestBytes),
-		BundleBytes:   bytes.Clone(verified.BundleBytes),
+		Release:       verified.release,
+		ManifestBytes: bytes.Clone(verified.manifestBytes),
+		BundleBytes:   bytes.Clone(verified.bundleBytes),
 		Projection:    Projection{Version: ProjectionVersion, Targets: []ProjectedTarget{}},
 	}
 	if len(ordered) == 0 {
 		return out, nil
 	}
-
-	dumpPath, cleanup, err := prepareVerifiedDump(verified)
-	if err != nil {
+	if err = checkNoSymlinkDirectory(cfg.TempDir); err != nil {
 		return Result{}, err
 	}
-	defer cleanup()
 
 	lrCfg := lawreview.Config{
 		BuilderURL:  cfg.BuilderURL,
 		BuilderRole: cfg.BuilderRole,
 		Template:    cfg.Template,
 		PgRestore:   cfg.PgRestore,
+		TempDir:     cfg.TempDir,
 	}
 	if lrCfg.BuilderRole == "" {
 		lrCfg.BuilderRole = "corpus_builder"
@@ -96,16 +89,16 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	}
 
 	release := lawreview.Release{
-		Country:        verified.Release.Country,
-		Rel:            verified.Release.Rel,
-		ManifestSHA256: verified.Release.ManifestSHA256,
-		DumpObject:     verified.DumpObject,
-		DumpPath:       dumpPath,
-		DumpSHA256:     verified.Release.DumpSHA256,
-		DumpSize:       verified.Release.DumpSize,
-		SchemaVersion:  verified.Release.SchemaVersion,
-		Extensions:     verified.Extensions,
-		Recipes:        verified.Recipes,
+		Country:        verified.release.Country,
+		Rel:            verified.release.Rel,
+		ManifestSHA256: verified.release.ManifestSHA256,
+		DumpObject:     verified.dumpObject,
+		DumpFile:       verified.dumpFile,
+		DumpSHA256:     verified.release.DumpSHA256,
+		DumpSize:       verified.release.DumpSize,
+		SchemaVersion:  verified.release.SchemaVersion,
+		Extensions:     verified.extensions,
+		Recipes:        verified.recipes,
 	}
 	links := make([]knowledge.ControlLawLink, len(ordered))
 	for i, t := range ordered {
@@ -124,28 +117,28 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 }
 
 func validateVerifiedForRestore(v *Verified) error {
-	if v == nil {
+	if v == nil || !v.verified || v.dumpFile == nil {
 		return errors.New("missing verified law release")
 	}
-	if v.Release.SchemaVersion != 9 {
-		return fmt.Errorf("unsupported law schema version %d", v.Release.SchemaVersion)
+	if v.release.SchemaVersion != 9 {
+		return fmt.Errorf("unsupported law schema version %d", v.release.SchemaVersion)
 	}
-	if !validCountry(v.Release.Country) || !validRelease(v.Release.Rel) || v.Release.Sequence <= 0 {
+	if !validCountry(v.release.Country) || !validRelease(v.release.Rel) || v.release.Sequence <= 0 {
 		return errors.New("invalid verified law release identity")
 	}
-	if !hexSHA256Pattern.MatchString(v.Release.ManifestSHA256) || !hexSHA256Pattern.MatchString(v.Release.DumpSHA256) || v.Release.DumpSize <= 0 || v.Release.DumpSize > MaxDumpBytes {
+	if !hexSHA256Pattern.MatchString(v.release.ManifestSHA256) || !hexSHA256Pattern.MatchString(v.release.DumpSHA256) || v.release.DumpSize <= 0 || v.release.DumpSize > MaxDumpBytes {
 		return errors.New("invalid verified law release digests")
 	}
-	if len(v.ManifestBytes) == 0 || len(v.BundleBytes) == 0 {
+	if len(v.manifestBytes) == 0 || len(v.bundleBytes) == 0 {
 		return errors.New("missing verified manifest or bundle bytes")
 	}
-	if v.DumpObject != v.Release.Country+"/"+v.Release.Rel+"/corpus.dump" {
+	if v.dumpObject != v.release.Country+"/"+v.release.Rel+"/corpus.dump" {
 		return errors.New("invalid verified dump object")
 	}
-	if len(v.Extensions) != 2 || v.Extensions["vector"] == "" || v.Extensions["ltree"] == "" {
+	if len(v.extensions) != 2 || v.extensions["vector"] == "" || v.extensions["ltree"] == "" {
 		return errors.New("invalid verified extension versions")
 	}
-	for _, raw := range []json.RawMessage{v.Recipes.Dense, v.Recipes.Chunk, v.Recipes.Lexical, v.Recipes.Retrieval} {
+	for _, raw := range []json.RawMessage{v.recipes.Dense, v.recipes.Chunk, v.recipes.Lexical, v.recipes.Retrieval} {
 		var obj map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
 			return errors.New("invalid verified release recipes")
@@ -178,106 +171,30 @@ func normalizeTargets(country string, targets []Target) ([]Target, error) {
 	return slices.Compact(out), nil
 }
 
-func prepareVerifiedDump(v *Verified) (string, func(), error) {
-	if v.dumpFile == nil {
-		if v.DumpPath == "" {
-			return "", nil, errors.New("missing verified dump path")
-		}
-		return v.DumpPath, func() {}, nil
-	}
-	var st unix.Stat_t
-	if err := unix.Fstat(int(v.dumpFile.Fd()), &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Size != v.Release.DumpSize {
-		return "", nil, errors.New("verified law dump changed before restore")
-	}
-	if _, err := v.dumpFile.Seek(0, io.SeekStart); err != nil {
-		return "", nil, fmt.Errorf("seek verified law dump: %w", err)
-	}
-	dir, err := os.MkdirTemp("", "lawinput-dump-")
-	if err != nil {
-		return "", nil, fmt.Errorf("create staged dump directory: %w", err)
-	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-	staged := filepath.Join(dir, "corpus.dump")
-	out, err := os.OpenFile(staged, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		cleanup()
-		return "", nil, fmt.Errorf("create staged law dump: %w", err)
-	}
-	h := sha256.New()
-	n, copyErr := io.Copy(io.MultiWriter(out, h), io.LimitReader(v.dumpFile, v.Release.DumpSize+1))
-	syncErr := out.Sync()
-	closeErr := out.Close()
-	if copyErr != nil || syncErr != nil || closeErr != nil || n != v.Release.DumpSize || hex.EncodeToString(h.Sum(nil)) != v.Release.DumpSHA256 {
-		cleanup()
-		return "", nil, errors.New("verified law dump changed before restore")
-	}
-	if _, err = v.dumpFile.Seek(0, io.SeekStart); err != nil {
-		cleanup()
-		return "", nil, fmt.Errorf("rewind verified law dump: %w", err)
-	}
-	return staged, cleanup, nil
-}
-
-type siblingKey struct {
-	parent int64
-	base   string
-}
-
-type indexedDocument struct {
-	doc      lawreview.Document
-	facts    ProjectedDocument
-	byID     map[int64]retrieval.Provision
-	byAnchor map[string]retrieval.Provision
-	suffixed map[siblingKey]bool
-}
-
-func indexDocument(doc lawreview.Document) indexedDocument {
-	if !doc.Present {
-		return indexedDocument{doc: doc}
-	}
-	idx := indexedDocument{
-		doc: doc,
-		facts: ProjectedDocument{
-			Present:          true,
-			NumberNorm:       doc.NumberNorm,
-			TextSource:       doc.TextSource,
-			TextComplete:     doc.TextComplete,
-			BaselineServed:   doc.Baseline,
-			StatusClass:      doc.StatusClass,
-			StatusBasis:      doc.StatusBasis,
-			IsCurrent:        doc.IsCurrent,
-			ValidityConflict: doc.ValidityConflict,
-			EffectiveFrom:    formatCivilDate(doc.EffectiveFrom),
-			EffectiveTo:      formatCivilDate(doc.EffectiveTo),
-		},
-		byID:     make(map[int64]retrieval.Provision, len(doc.Nodes)),
-		byAnchor: make(map[string]retrieval.Provision, len(doc.Nodes)),
-		suffixed: make(map[siblingKey]bool),
-	}
-	for _, node := range doc.Nodes {
-		idx.byID[node.ID] = node
-		idx.byAnchor[node.Identity.Anchor] = node
-		base, hasSuffix := anchorBase(node.Identity.Anchor)
-		if hasSuffix {
-			idx.suffixed[siblingKey{parentID(node), base}] = true
-		}
-	}
-	return idx
+type documentProjectionState struct {
+	doc   lawreview.Document
+	facts ProjectedDocument
+	tree  *lawreview.AnchorTree
 }
 
 func buildProjection(targets []Target, docs map[string]lawreview.Document) (Projection, error) {
-	indexed := make(map[string]indexedDocument, len(docs))
+	states := make(map[string]documentProjectionState, len(docs))
 	out := Projection{
 		Version: ProjectionVersion,
 		Targets: make([]ProjectedTarget, 0, len(targets)),
 	}
 	for _, t := range targets {
-		idx, ok := indexed[t.DocumentKey]
+		state, ok := states[t.DocumentKey]
 		if !ok {
-			idx = indexDocument(docs[t.DocumentKey])
-			indexed[t.DocumentKey] = idx
+			doc := docs[t.DocumentKey]
+			state = documentProjectionState{
+				doc:   doc,
+				facts: projectDocumentFacts(doc),
+				tree:  lawreview.NewAnchorTree(doc),
+			}
+			states[t.DocumentKey] = state
 		}
-		pt, err := projectTarget(t, idx)
+		pt, err := projectTarget(t, state)
 		if err != nil {
 			return Projection{}, err
 		}
@@ -289,84 +206,63 @@ func buildProjection(targets []Target, docs map[string]lawreview.Document) (Proj
 	return out, nil
 }
 
-func projectTarget(t Target, idx indexedDocument) (ProjectedTarget, error) {
+func projectDocumentFacts(doc lawreview.Document) ProjectedDocument {
+	if !doc.Present {
+		return ProjectedDocument{}
+	}
+	return ProjectedDocument{
+		Present:          true,
+		NumberNorm:       doc.NumberNorm,
+		TextSource:       doc.TextSource,
+		TextComplete:     doc.TextComplete,
+		BaselineServed:   doc.Baseline,
+		StatusClass:      doc.StatusClass,
+		StatusBasis:      doc.StatusBasis,
+		IsCurrent:        doc.IsCurrent,
+		ValidityConflict: doc.ValidityConflict,
+		EffectiveFrom:    formatCivilDate(doc.EffectiveFrom),
+		EffectiveTo:      formatCivilDate(doc.EffectiveTo),
+	}
+}
+
+func projectTarget(t Target, state documentProjectionState) (ProjectedTarget, error) {
 	pt := ProjectedTarget{
 		DocumentKey: t.DocumentKey,
 		Anchor:      t.Anchor,
-		Document:    idx.facts,
+		Document:    state.facts,
 		Ancestors:   []ProjectedAncestor{},
 	}
-	if !idx.doc.Present {
+	if !state.doc.Present {
 		return pt, nil
 	}
-	node, found := idx.byAnchor[t.Anchor]
-	if !found {
+	resolved, err := state.tree.Resolve(t.Anchor)
+	if err != nil {
+		return ProjectedTarget{}, fmt.Errorf("invalid provision ancestry for %s", t.DocumentKey)
+	}
+	if !resolved.Present {
 		return pt, nil
 	}
-	chain := []retrieval.Provision{node}
-	seen := map[int64]bool{node.ID: true}
-	for current := node; current.ParentID != nil; {
-		parent, ok := idx.byID[*current.ParentID]
-		if !ok || seen[parent.ID] {
-			return ProjectedTarget{}, fmt.Errorf("invalid provision ancestry for %s", t.DocumentKey)
-		}
-		seen[parent.ID] = true
-		chain = append(chain, parent)
-		current = parent
-	}
-	slices.Reverse(chain)
-
-	ancestors := make([]ProjectedAncestor, 0, len(chain)-1)
-	for _, anc := range chain[:len(chain)-1] {
-		ancestors = append(ancestors, ProjectedAncestor{
-			Anchor:    anc.Identity.Anchor,
-			Heading:   anc.Heading,
-			Ambiguous: nodeAnchorAmbiguous(anc, idx.suffixed),
-		})
-	}
-	proj, ok := idx.doc.Projections[t.Anchor]
+	proj, ok := state.doc.Projections[t.Anchor]
 	if !ok {
-		own, gaps := retrieval.OwnText(idx.doc.Nodes, node)
-		proj = lawreview.Projection{Text: own, Ambiguous: len(gaps) != 0}
+		return ProjectedTarget{}, fmt.Errorf("missing frozen own-text projection for %s", t.DocumentKey)
+	}
+	ancestors := make([]ProjectedAncestor, len(resolved.Ancestors))
+	for i, anc := range resolved.Ancestors {
+		ancestors[i] = ProjectedAncestor{
+			Anchor:    anc.Anchor,
+			Heading:   anc.Heading,
+			Ambiguous: anc.Ambiguous,
+		}
 	}
 	pt.Present = true
-	pt.Text = node.Text
-	pt.Heading = node.Heading
+	pt.Text = resolved.Provision.Text
+	pt.Heading = resolved.Provision.Heading
 	pt.Ancestors = ancestors
-	pt.AnchorAmbiguous = nodeAnchorAmbiguous(node, idx.suffixed)
+	pt.TargetAmbiguous = resolved.AnchorAmbiguous
+	pt.AnchorAmbiguous = resolved.AnyAnchorAmbiguous()
 	pt.OwnText = proj.Text
 	pt.OwnTextAmbiguous = proj.Ambiguous
 	return pt, nil
-}
-
-func parentID(node retrieval.Provision) int64 {
-	if node.ParentID == nil {
-		return 0
-	}
-	return *node.ParentID
-}
-
-func nodeAnchorAmbiguous(node retrieval.Provision, suffixed map[siblingKey]bool) bool {
-	base, hasSuffix := anchorBase(node.Identity.Anchor)
-	if hasSuffix || suffixed[siblingKey{parentID(node), base}] {
-		return true
-	}
-	if node.ParentID == nil {
-		for _, component := range strings.Split(node.Identity.Anchor, "/") {
-			if _, ok := anchorBase(component); ok {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func anchorBase(anchor string) (string, bool) {
-	at := strings.LastIndexByte(anchor, '~')
-	if at < 0 || at == len(anchor)-1 || strings.Trim(anchor[at+1:], "0123456789") != "" {
-		return anchor, false
-	}
-	return anchor[:at], true
 }
 
 func formatCivilDate(t *time.Time) *string {

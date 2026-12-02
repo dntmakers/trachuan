@@ -2,12 +2,28 @@ package lawinput
 
 import (
 	"bytes"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/releasechanges"
 )
 
 func strPtr(s string) *string { return &s }
+
+func canonicalRaw(t *testing.T, p Projection) []byte {
+	t.Helper()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon, err := releasechanges.CanonicalPayload(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(canon)
+}
 
 func sampleProjection() Projection {
 	return Projection{
@@ -35,6 +51,7 @@ func sampleProjection() Projection {
 				Ancestors: []ProjectedAncestor{
 					{Anchor: "chuong-1", Heading: "Chương I", Ambiguous: false},
 				},
+				TargetAmbiguous:  false,
 				AnchorAmbiguous:  false,
 				OwnText:          "Điều 5. Quy định <chung> & \"nháy\"",
 				OwnTextAmbiguous: false,
@@ -207,6 +224,80 @@ func TestProjection_ValidationRules(t *testing.T) {
 		p.Targets[0].Text = string([]byte{0xff, 0xfe})
 		if _, err := MarshalProjection(p); err == nil {
 			t.Fatal("accepted invalid UTF-8")
+		}
+	})
+
+	t.Run("out-of-order-ancestors-slash-prefix", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Anchor = "dieu-5/khoan-2/diem-a"
+		p.Targets[0].Ancestors = []ProjectedAncestor{
+			{Anchor: "dieu-5/khoan-2", Heading: "K2"},
+			{Anchor: "dieu-5", Heading: "D5"},
+		}
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted out-of-order slash-prefixed ancestor chain")
+		}
+	})
+
+	t.Run("out-of-order-ancestors-kind-rank", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Anchor = "dieu-5/khoan-2"
+		p.Targets[0].Ancestors = []ProjectedAncestor{
+			{Anchor: "dieu-5", Heading: "D5"},
+			{Anchor: "chuong-1", Heading: "C1"},
+		}
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted out-of-order kind-ranked ancestor chain")
+		}
+	})
+
+	t.Run("duplicate-ancestor-anchor", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Ancestors = []ProjectedAncestor{
+			{Anchor: "chuong-1", Heading: "C1"},
+			{Anchor: "chuong-1", Heading: "C1"},
+		}
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted duplicate ancestor anchor")
+		}
+	})
+
+	t.Run("ancestor-equals-target", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Ancestors = []ProjectedAncestor{
+			{Anchor: "dieu-5", Heading: "D5"},
+		}
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted target anchor repeated in ancestors")
+		}
+	})
+
+	t.Run("contradictory-ambiguity-summary-false-with-ambiguous-ancestor", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Ancestors[0].Ambiguous = true
+		p.Targets[0].AnchorAmbiguous = false
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted anchor_ambiguous=false with ambiguous ancestor")
+		}
+	})
+
+	t.Run("contradictory-ambiguity-summary-true-with-no-ambiguous-level", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].TargetAmbiguous = false
+		p.Targets[0].Ancestors[0].Ambiguous = false
+		p.Targets[0].AnchorAmbiguous = true
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted anchor_ambiguous=true with no ambiguous level")
+		}
+	})
+
+	t.Run("contradictory-ambiguity-suffixed-anchor-false", func(t *testing.T) {
+		p := sampleProjection()
+		p.Targets[0].Anchor = "dieu-5~2"
+		p.Targets[0].TargetAmbiguous = false
+		p.Targets[0].AnchorAmbiguous = false
+		if _, err := ParseProjection(canonicalRaw(t, p)); err == nil {
+			t.Fatal("accepted suffixed target anchor with target_ambiguous=false")
 		}
 	})
 

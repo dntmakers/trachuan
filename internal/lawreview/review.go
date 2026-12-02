@@ -51,61 +51,133 @@ func Check(links []knowledge.ControlLawLink, documents map[string]Document) ([]k
 	return records, nil
 }
 
-func Evaluate(link knowledge.ControlLawLink, doc Document) (knowledge.Record, error) {
-	record := knowledge.Record{ID: link.ID, Kind: "control_law_link", TargetKey: link.TargetKey, Outcome: knowledge.OutcomeStale}
-	if !doc.Present || !doc.TextComplete || doc.Baseline || !retrieval.ValidReadHandle(link.TargetKey+"#"+link.TargetAnchor) {
-		record.Reason = "2"
-		return record, nil
+type ResolvedAnchor struct {
+	Anchor    string
+	Heading   string
+	Ambiguous bool
+}
+
+type ResolvedTarget struct {
+	Present         bool
+	Provision       retrieval.Provision
+	Ancestors       []ResolvedAnchor
+	AnchorAmbiguous bool
+}
+
+func (t ResolvedTarget) AnyAnchorAmbiguous() bool {
+	if t.AnchorAmbiguous {
+		return true
 	}
-	byID := make(map[int64]retrieval.Provision, len(doc.Nodes))
-	var target retrieval.Provision
-	found := false
-	type siblingKey struct {
-		parent int64
-		anchor string
+	for _, a := range t.Ancestors {
+		if a.Ambiguous {
+			return true
+		}
 	}
-	suffixed := make(map[siblingKey]bool)
+	return false
+}
+
+type siblingKey struct {
+	parent int64
+	anchor string
+}
+
+type AnchorTree struct {
+	doc      Document
+	byID     map[int64]retrieval.Provision
+	byAnchor map[string]retrieval.Provision
+	suffixed map[siblingKey]bool
+}
+
+func NewAnchorTree(doc Document) *AnchorTree {
+	t := &AnchorTree{
+		doc:      doc,
+		byID:     make(map[int64]retrieval.Provision, len(doc.Nodes)),
+		byAnchor: make(map[string]retrieval.Provision, len(doc.Nodes)),
+		suffixed: make(map[siblingKey]bool),
+	}
 	for _, node := range doc.Nodes {
-		byID[node.ID] = node
+		t.byID[node.ID] = node
+		t.byAnchor[node.Identity.Anchor] = node
 		base, suffix := anchorBase(node.Identity.Anchor)
-		parent := int64(0)
-		if node.ParentID != nil {
-			parent = *node.ParentID
-		}
 		if suffix {
-			suffixed[siblingKey{parent, base}] = true
-		}
-		if node.Identity.Anchor == link.TargetAnchor {
-			target, found = node, true
+			t.suffixed[siblingKey{parentID(node), base}] = true
 		}
 	}
+	return t
+}
+
+func (t *AnchorTree) Resolve(anchor string) (ResolvedTarget, error) {
+	if !t.doc.Present {
+		return ResolvedTarget{Ancestors: []ResolvedAnchor{}}, nil
+	}
+	target, found := t.byAnchor[anchor]
 	if !found {
-		record.Reason = "2"
-		return record, nil
+		return ResolvedTarget{Ancestors: []ResolvedAnchor{}}, nil
 	}
 	chain := []retrieval.Provision{target}
 	seen := map[int64]bool{target.ID: true}
 	for p := target; p.ParentID != nil; {
-		parent, ok := byID[*p.ParentID]
+		parent, ok := t.byID[*p.ParentID]
 		if !ok || seen[parent.ID] {
-			return record, fmt.Errorf("invalid provision ancestry for %s", link.ID)
+			return ResolvedTarget{}, fmt.Errorf("invalid provision ancestry")
 		}
 		seen[parent.ID] = true
 		chain = append(chain, parent)
 		p = parent
 	}
 	slices.Reverse(chain)
-	for _, node := range chain {
-		base, suffix := anchorBase(node.Identity.Anchor)
-		parent := int64(0)
-		if node.ParentID != nil {
-			parent = *node.ParentID
-		}
-		if suffix || suffixed[siblingKey{parent, base}] {
-			record.Reason = "3"
-			return record, nil
-		}
+	ancestors := make([]ResolvedAnchor, 0, len(chain)-1)
+	for _, node := range chain[:len(chain)-1] {
+		ancestors = append(ancestors, ResolvedAnchor{
+			Anchor:    node.Identity.Anchor,
+			Heading:   node.Heading,
+			Ambiguous: t.isAmbiguous(node),
+		})
 	}
+	return ResolvedTarget{
+		Present:         true,
+		Provision:       target,
+		Ancestors:       ancestors,
+		AnchorAmbiguous: t.isAmbiguous(target),
+	}, nil
+}
+
+func (t *AnchorTree) isAmbiguous(node retrieval.Provision) bool {
+	base, suffix := anchorBase(node.Identity.Anchor)
+	return suffix || t.suffixed[siblingKey{parentID(node), base}]
+}
+
+func parentID(node retrieval.Provision) int64 {
+	if node.ParentID == nil {
+		return 0
+	}
+	return *node.ParentID
+}
+
+func AnchorHasSuffix(anchor string) bool {
+	_, suffix := anchorBase(anchor)
+	return suffix
+}
+
+func Evaluate(link knowledge.ControlLawLink, doc Document) (knowledge.Record, error) {
+	record := knowledge.Record{ID: link.ID, Kind: "control_law_link", TargetKey: link.TargetKey, Outcome: knowledge.OutcomeStale}
+	if !doc.Present || !doc.TextComplete || doc.Baseline || !retrieval.ValidReadHandle(link.TargetKey+"#"+link.TargetAnchor) {
+		record.Reason = "2"
+		return record, nil
+	}
+	resolved, err := NewAnchorTree(doc).Resolve(link.TargetAnchor)
+	if err != nil {
+		return record, fmt.Errorf("invalid provision ancestry for %s", link.ID)
+	}
+	if !resolved.Present {
+		record.Reason = "2"
+		return record, nil
+	}
+	if resolved.AnyAnchorAmbiguous() {
+		record.Reason = "3"
+		return record, nil
+	}
+	target := resolved.Provision
 	projection, ok := doc.Projections[link.TargetAnchor]
 	if !ok {
 		own, gaps := retrieval.OwnText(doc.Nodes, target)
@@ -115,9 +187,9 @@ func Evaluate(link knowledge.ControlLawLink, doc Document) (knowledge.Record, er
 		record.Reason = "3"
 		return record, nil
 	}
-	ancestors := make([]knowledge.Ancestor, 0, len(chain)-1)
-	for _, node := range chain[:len(chain)-1] {
-		ancestors = append(ancestors, knowledge.Ancestor{Anchor: node.Identity.Anchor, HeadingSHA256: knowledge.Hash(node.Heading)})
+	ancestors := make([]knowledge.Ancestor, 0, len(resolved.Ancestors))
+	for _, node := range resolved.Ancestors {
+		ancestors = append(ancestors, knowledge.Ancestor{Anchor: node.Anchor, HeadingSHA256: knowledge.Hash(node.Heading)})
 	}
 	want := link.TargetDepends
 	if link.Contract != knowledge.ContractVersion || want.NumberNorm != doc.NumberNorm || want.TextSource != doc.TextSource || want.TextSHA256 != knowledge.Hash(target.Text) || want.HeadingSHA256 != knowledge.Hash(target.Heading) || !slices.Equal(want.Ancestors, ancestors) || link.TargetOwnSHA256 != knowledge.Hash(projection.Text) {

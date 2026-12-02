@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/lawkey"
+	"danny.vn/trachuan/internal/lawreview"
 	"danny.vn/trachuan/internal/releasechanges"
 )
 
@@ -53,21 +54,14 @@ type ProjectedTarget struct {
 	Text             string              `json:"text"`
 	Heading          string              `json:"heading"`
 	Ancestors        []ProjectedAncestor `json:"ancestors"`
+	TargetAmbiguous  bool                `json:"target_ambiguous"`
 	AnchorAmbiguous  bool                `json:"anchor_ambiguous"`
 	OwnText          string              `json:"own_text"`
 	OwnTextAmbiguous bool                `json:"own_text_ambiguous"`
 }
 
 func (t ProjectedTarget) AnyAnchorAmbiguous() bool {
-	if t.AnchorAmbiguous {
-		return true
-	}
-	for _, a := range t.Ancestors {
-		if a.Ambiguous {
-			return true
-		}
-	}
-	return false
+	return t.AnchorAmbiguous
 }
 
 type Projection struct {
@@ -176,6 +170,10 @@ func validateProjection(p Projection) error {
 		return fmt.Errorf("unsupported law projection version %d", p.Version)
 	}
 	docs := make(map[string]ProjectedDocument, len(p.Targets))
+	type docAnchorKey struct {
+		documentKey, anchor string
+	}
+	levelAmbiguity := make(map[docAnchorKey]bool)
 	for i, t := range p.Targets {
 		if err := validateProjectedTarget(t); err != nil {
 			return err
@@ -197,6 +195,20 @@ func validateProjection(p Projection) error {
 		} else {
 			docs[t.DocumentKey] = t.Document
 		}
+		if t.Present {
+			key := docAnchorKey{t.DocumentKey, t.Anchor}
+			if prev, ok := levelAmbiguity[key]; ok && prev != t.TargetAmbiguous {
+				return errors.New("inconsistent anchor ambiguity in law projection")
+			}
+			levelAmbiguity[key] = t.TargetAmbiguous
+			for _, a := range t.Ancestors {
+				ancKey := docAnchorKey{t.DocumentKey, a.Anchor}
+				if prev, ok := levelAmbiguity[ancKey]; ok && prev != a.Ambiguous {
+					return errors.New("inconsistent anchor ambiguity in law projection")
+				}
+				levelAmbiguity[ancKey] = a.Ambiguous
+			}
+		}
 	}
 	return nil
 }
@@ -215,7 +227,7 @@ func validateProjectedTarget(t ProjectedTarget) error {
 		return errors.New("present target in absent document")
 	}
 	if !t.Present {
-		if t.Text != "" || t.Heading != "" || len(t.Ancestors) != 0 || t.AnchorAmbiguous || t.OwnText != "" || t.OwnTextAmbiguous {
+		if t.Text != "" || t.Heading != "" || len(t.Ancestors) != 0 || t.TargetAmbiguous || t.AnchorAmbiguous || t.OwnText != "" || t.OwnTextAmbiguous {
 			return errors.New("non-empty fields on absent law projection target")
 		}
 		return nil
@@ -223,12 +235,86 @@ func validateProjectedTarget(t ProjectedTarget) error {
 	if !utf8.ValidString(t.Text) || !utf8.ValidString(t.Heading) || !utf8.ValidString(t.OwnText) {
 		return errors.New("invalid UTF-8 in law projection target")
 	}
+	if lawreview.AnchorHasSuffix(t.Anchor) && !t.TargetAmbiguous {
+		return errors.New("suffixed target anchor must be marked ambiguous")
+	}
+	if err := validateAncestorChain(t.Ancestors, t.Anchor); err != nil {
+		return err
+	}
+	anyAmbiguous := t.TargetAmbiguous
 	for _, a := range t.Ancestors {
+		if lawreview.AnchorHasSuffix(a.Anchor) && !a.Ambiguous {
+			return errors.New("suffixed ancestor anchor must be marked ambiguous")
+		}
+		if a.Ambiguous {
+			anyAmbiguous = true
+		}
+	}
+	if t.AnchorAmbiguous != anyAmbiguous {
+		return errors.New("contradictory anchor ambiguity flags in law projection")
+	}
+	return nil
+}
+
+func validateAncestorChain(ancestors []ProjectedAncestor, targetAnchor string) error {
+	chain := make([]string, 0, len(ancestors)+1)
+	seen := make(map[string]bool, len(ancestors)+1)
+	for _, a := range ancestors {
 		if a.Anchor == "" || !utf8.ValidString(a.Anchor) || strings.ContainsRune(a.Anchor, 0) || !utf8.ValidString(a.Heading) {
 			return errors.New("invalid ancestor in law projection")
 		}
+		if seen[a.Anchor] {
+			return errors.New("duplicate ancestor anchor in law projection")
+		}
+		seen[a.Anchor] = true
+		chain = append(chain, a.Anchor)
+	}
+	if seen[targetAnchor] {
+		return errors.New("duplicate anchor in law projection ancestry")
+	}
+	chain = append(chain, targetAnchor)
+	maxRank := 0
+	for i, cur := range chain {
+		for j := i + 1; j < len(chain); j++ {
+			if strings.HasPrefix(cur, chain[j]+"/") {
+				return errors.New("out-of-order ancestor chain in law projection")
+			}
+		}
+		if rank := anchorKindRank(cur); rank > 0 {
+			if rank < maxRank {
+				return errors.New("out-of-order ancestor chain in law projection")
+			}
+			maxRank = rank
+		}
 	}
 	return nil
+}
+
+func anchorKindRank(anchor string) int {
+	segment := anchor
+	if i := strings.LastIndexByte(anchor, '/'); i >= 0 {
+		segment = anchor[i+1:]
+	}
+	kind, _, ok := strings.Cut(segment, "-")
+	if !ok {
+		return 0
+	}
+	switch kind {
+	case "phan":
+		return 1
+	case "chuong":
+		return 2
+	case "muc":
+		return 3
+	case "dieu":
+		return 4
+	case "khoan":
+		return 5
+	case "diem":
+		return 6
+	default:
+		return 0
+	}
 }
 
 func validateProjectedDocument(d ProjectedDocument) error {

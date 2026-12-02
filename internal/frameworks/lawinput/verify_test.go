@@ -80,7 +80,7 @@ func writePreparedDir(t *testing.T, manifest, bundle, dump []byte) string {
 	return dir
 }
 
-func stubVerifier(m releaseverify.Manifest, wantCountry, wantRel string, wantManifest, wantBundle []byte, sha string) VerifierFunc {
+func stubVerifier(m releaseverify.Manifest, wantCountry, wantRel string, wantManifest, wantBundle []byte, sha string) verifierFunc {
 	return func(_ context.Context, kind releaseverify.Kind, country, rel string, manifest, bundle []byte) (*releaseverify.Result, error) {
 		if kind != releaseverify.Law || country != wantCountry || rel != wantRel {
 			return nil, errors.New("identity mismatch")
@@ -97,6 +97,26 @@ func stubVerifier(m releaseverify.Manifest, wantCountry, wantRel string, wantMan
 	}
 }
 
+func TestVerifyWith_InputGuardsCrossPlatform(t *testing.T) {
+	noop := func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
+		return nil, errors.New("unexpected verifier call")
+	}
+	if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "relative/dir"}, noop); err == nil {
+		t.Fatal("accepted relative directory")
+	}
+	if _, err := verifyWith(context.Background(), Selection{Country: "us", Rel: "20990101", Dir: "/tmp/dir"}, noop); err == nil {
+		t.Fatal("accepted unsupported country")
+	}
+	if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "/tmp/dir"}, nil); err == nil {
+		t.Fatal("accepted nil verifier")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := verifyWith(ctx, Selection{Country: "vn", Rel: "20990101", Dir: "/tmp/dir"}, noop); err == nil {
+		t.Fatal("accepted cancelled context")
+	}
+}
+
 func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
 	requireOCRFS(t)
 	dump := []byte("synthetic-custom-dump-bytes")
@@ -105,14 +125,15 @@ func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
 	dir := writePreparedDir(t, mBytes, bundle, dump)
 
 	sel := Selection{Country: "vn", Rel: "20990101", Dir: dir}
-	verified, err := VerifyWith(context.Background(), sel, stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA))
+	verified, err := verifyWith(context.Background(), sel, stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA))
 	if err != nil {
-		t.Fatalf("VerifyWith: %v", err)
+		t.Fatalf("verifyWith: %v", err)
 	}
 	defer func() { _ = verified.Close() }()
 
-	if verified.Release.Country != "vn" || verified.Release.Rel != "20990101" || verified.Release.Sequence != 7 || verified.Release.SchemaVersion != 9 || verified.Release.ManifestSHA256 != mSHA || verified.Release.DumpSize != int64(len(dump)) {
-		t.Fatalf("unexpected release entry: %+v", verified.Release)
+	rel := verified.Release()
+	if rel.Country != "vn" || rel.Rel != "20990101" || rel.Sequence != 7 || rel.SchemaVersion != 9 || rel.ManifestSHA256 != mSHA || rel.DumpSize != int64(len(dump)) {
+		t.Fatalf("unexpected release entry: %+v", rel)
 	}
 	if err = os.WriteFile(filepath.Join(dir, "manifest.json"), []byte("swapped"), 0600); err != nil {
 		t.Fatal(err)
@@ -120,25 +141,37 @@ func TestVerifyWith_ValidAndBufferBinding(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, "manifest.sigstore.json"), []byte("swapped"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(verified.ManifestBytes, mBytes) || !bytes.Equal(verified.BundleBytes, bundle) {
+	gotManifest := verified.ManifestBytes()
+	gotBundle := verified.BundleBytes()
+	if !bytes.Equal(gotManifest, mBytes) || !bytes.Equal(gotBundle, bundle) {
 		t.Fatal("verified buffers were not preserved after disk swap")
+	}
+	gotManifest[0] ^= 0xff
+	gotBundle[0] ^= 0xff
+	if !bytes.Equal(verified.ManifestBytes(), mBytes) || !bytes.Equal(verified.BundleBytes(), bundle) {
+		t.Fatal("mutating returned buffers affected verified state")
 	}
 }
 
-func TestVerifyWith_Schema8PassesSignatureVerification(t *testing.T) {
+func TestVerifyWith_RefusesSchema8AfterSignatureCheck(t *testing.T) {
 	requireOCRFS(t)
 	dump := []byte("schema-8-dump")
 	m, mBytes, mSHA := syntheticManifest("20990101", 8, dump)
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
 	dir := writePreparedDir(t, mBytes, bundle, dump)
 
-	verified, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA))
-	if err != nil {
-		t.Fatalf("schema 8 should pass VerifyWith: %v", err)
+	called := false
+	inner := stubVerifier(m, "vn", "20990101", mBytes, bundle, mSHA)
+	verify := func(ctx context.Context, kind releaseverify.Kind, country, rel string, manifest, b []byte) (*releaseverify.Result, error) {
+		called = true
+		return inner(ctx, kind, country, rel, manifest, b)
 	}
-	defer func() { _ = verified.Close() }()
-	if verified.Release.SchemaVersion != 8 {
-		t.Fatalf("got schema %d, want 8", verified.Release.SchemaVersion)
+	verified, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify)
+	if !called {
+		t.Fatal("signature verifier was not called before schema check")
+	}
+	if err == nil || !strings.Contains(err.Error(), "schema version 8") || verified != nil {
+		t.Fatalf("expected schema 8 refusal, got verified=%v err=%v", verified, err)
 	}
 }
 
@@ -154,7 +187,7 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, "corpus.dump")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted missing corpus.dump")
 		}
 	})
@@ -164,7 +197,7 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("x"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted extra file")
 		}
 	})
@@ -175,7 +208,7 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.Symlink(dir, link); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: link}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: link}, verify); err == nil {
 			t.Fatal("accepted symlink directory")
 		}
 	})
@@ -192,7 +225,7 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.Symlink(realDump, filepath.Join(dir, "corpus.dump")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted symlink file")
 		}
 	})
@@ -205,7 +238,7 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, "corpus.dump"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted directory as corpus.dump")
 		}
 	})
@@ -219,21 +252,21 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		if err := unix.Mkfifo(fifo, 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted fifo as corpus.dump")
 		}
 	})
 
 	t.Run("dump-hash-mismatch", func(t *testing.T) {
 		dir := writePreparedDir(t, mBytes, bundle, []byte("wrong-byte"))
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted mismatched dump hash")
 		}
 	})
 
 	t.Run("dump-size-mismatch", func(t *testing.T) {
 		dir := writePreparedDir(t, mBytes, bundle, append(bytes.Clone(dump), 'x'))
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, verify); err == nil {
 			t.Fatal("accepted mismatched dump size")
 		}
 	})
@@ -243,14 +276,8 @@ func TestVerifyWith_DirectoryRules(t *testing.T) {
 		fail := func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
 			return nil, errors.New("signature refused")
 		}
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, fail); err == nil {
+		if _, err := verifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: dir}, fail); err == nil {
 			t.Fatal("accepted verifier failure")
-		}
-	})
-
-	t.Run("relative-path", func(t *testing.T) {
-		if _, err := VerifyWith(context.Background(), Selection{Country: "vn", Rel: "20990101", Dir: "relative/dir"}, verify); err == nil {
-			t.Fatal("accepted relative directory")
 		}
 	})
 }

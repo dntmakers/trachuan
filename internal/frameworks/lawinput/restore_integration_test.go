@@ -170,7 +170,7 @@ VALUES
 	}
 }
 
-func (f syntheticFixture) verified(t *testing.T, schemaVersion int) *Verified {
+func (f syntheticFixture) prepareForRel(t *testing.T, schemaVersion int, rel string) (Selection, verifierFunc, string) {
 	t.Helper()
 	var denseObj, chunkObj, lexicalObj, retrievalObj map[string]any
 	for _, pair := range []struct {
@@ -190,11 +190,11 @@ func (f syntheticFixture) verified(t *testing.T, schemaVersion int) *Verified {
 	}
 	m := releaseverify.Manifest{
 		"country":        "vn",
-		"rel":            f.rel,
+		"rel":            rel,
 		"sequence":       json.Number("3"),
 		"schema_version": json.Number(fmt.Sprintf("%d", schemaVersion)),
 		"dump": map[string]any{
-			"object": "vn/" + f.rel + "/corpus.dump",
+			"object": "vn/" + rel + "/corpus.dump",
 			"sha256": f.dumpSHA,
 			"size":   json.Number(fmt.Sprintf("%d", len(f.dumpBytes))),
 		},
@@ -217,37 +217,96 @@ func (f syntheticFixture) verified(t *testing.T, schemaVersion int) *Verified {
 	mSHA := hex.EncodeToString(mSum[:])
 	bundle := []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)
 	dir := writePreparedDir(t, mBytes, bundle, f.dumpBytes)
-	sel := Selection{Country: "vn", Rel: f.rel, Dir: dir}
-	v, err := VerifyWith(context.Background(), sel, stubVerifier(m, "vn", f.rel, mBytes, bundle, mSHA))
-	if err != nil {
-		t.Fatalf("VerifyWith: %v", err)
-	}
-	t.Cleanup(func() { _ = v.Close() })
-	return v
+	sel := Selection{Country: "vn", Rel: rel, Dir: dir}
+	return sel, stubVerifier(m, "vn", rel, mBytes, bundle, mSHA), filepath.Join(dir, "corpus.dump")
 }
 
-func countScratchDatabases(t *testing.T, admin *pgx.Conn) int {
+func (f syntheticFixture) verified(t *testing.T) (*Verified, string) {
 	t.Helper()
-	var n int
-	if err := admin.QueryRow(context.Background(), `SELECT count(*) FROM pg_database WHERE left(datname,10)='lawreview_'`).Scan(&n); err != nil {
+	sel, verify, dumpPath := f.prepareForRel(t, 9, f.rel)
+	v, err := verifyWith(context.Background(), sel, verify)
+	if err != nil {
+		t.Fatalf("verifyWith: %v", err)
+	}
+	t.Cleanup(func() { _ = v.Close() })
+	return v, dumpPath
+}
+
+func assertNoLeakedScratchDatabases(t *testing.T, admin *pgx.Conn, role, template string, recordedNames []string) {
+	t.Helper()
+	ctx := context.Background()
+	for _, name := range recordedNames {
+		var exists bool
+		if err := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1)`, name).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		if exists {
+			t.Fatalf("scratch database %s was not dropped", name)
+		}
+	}
+	rows, err := admin.Query(ctx, `SELECT d.datname FROM pg_catalog.pg_database d JOIN pg_catalog.pg_roles r ON r.oid=d.datdba WHERE r.rolname=$1 AND d.datname<>$2`, role, template)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return n
+	defer rows.Close()
+	var leaked []string
+	for rows.Next() {
+		var name string
+		if err = rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		leaked = append(leaked, name)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(leaked) != 0 {
+		t.Fatalf("builder role %s leaked databases: %v", role, leaked)
+	}
+}
+
+func readLines(path string) []string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func TestRestore_ProjectionAndGuards(t *testing.T) {
 	requireOCRFS(t)
 	ctx := context.Background()
 	f := buildSyntheticLawDump(t)
-	beforeScratch := countScratchDatabases(t, f.admin)
 
 	realRestore, err := exec.LookPath(f.pgRestore)
 	if err != nil {
 		t.Fatalf("look up pg_restore: %v", err)
 	}
-	marker := filepath.Join(t.TempDir(), "pg-restore-called")
-	wrapper := filepath.Join(t.TempDir(), "pg_restore")
-	script := fmt.Sprintf("#!/bin/sh\nprintf x >> %q\nexec %q \"$@\"\n", marker, realRestore)
+	tempDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logDir := t.TempDir()
+	dbLog := filepath.Join(logDir, "dbnames")
+	argLog := filepath.Join(logDir, "args")
+	wrapper := filepath.Join(logDir, "pg_restore")
+	script := fmt.Sprintf(`#!/bin/sh
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--dbname" ]; then
+    printf '%%s\n' "$a" >> %q
+  fi
+  prev="$a"
+done
+printf '%%s\n' "$prev" >> %q
+exec %q "$@"
+`, dbLog, argLog, realRestore)
 	if err = os.WriteFile(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -256,66 +315,80 @@ func TestRestore_ProjectionAndGuards(t *testing.T) {
 		BuilderRole: f.builder.Role,
 		Template:    f.builder.Template,
 		PgRestore:   wrapper,
+		TempDir:     tempDir,
 	}
 
-	t.Run("schema-8-refused-before-restore", func(t *testing.T) {
-		v8 := f.verified(t, 8)
-		_, restoreErr := Restore(ctx, v8, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg)
-		if restoreErr == nil {
-			t.Fatal("accepted schema 8")
+	t.Run("schema-8-refused-at-verify-before-db", func(t *testing.T) {
+		sel, verify, _ := f.prepareForRel(t, 8, f.rel)
+		v8, verifyErr := verifyWith(ctx, sel, verify)
+		if verifyErr == nil || v8 != nil {
+			t.Fatalf("accepted schema 8: v=%v err=%v", v8, verifyErr)
 		}
-		if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		if len(readLines(argLog)) != 0 {
 			t.Fatal("pg_restore was invoked for schema 8")
 		}
-		if got := countScratchDatabases(t, f.admin); got != beforeScratch {
-			t.Fatalf("scratch db leaked: %d != %d", got, beforeScratch)
-		}
+		assertNoLeakedScratchDatabases(t, f.admin, f.builder.Role, f.builder.Template, nil)
 	})
 
 	t.Run("empty-targets-skips-restore", func(t *testing.T) {
-		v9 := f.verified(t, 9)
+		v9, _ := f.verified(t)
 		res, restoreErr := Restore(ctx, v9, nil, RestoreConfig{})
 		if restoreErr != nil {
 			t.Fatalf("Restore(empty targets): %v", restoreErr)
 		}
-		if res.Release != v9.Release || len(res.Projection.Targets) != 0 || res.Projection.Version != ProjectionVersion {
+		if res.Release != v9.Release() || len(res.Projection.Targets) != 0 || res.Projection.Version != ProjectionVersion {
 			t.Fatalf("unexpected empty restore result: %+v", res)
 		}
-		if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		if len(readLines(argLog)) != 0 {
 			t.Fatal("pg_restore was invoked for empty targets")
 		}
 	})
 
 	t.Run("role-mismatch-refused-before-db-creation", func(t *testing.T) {
-		v9 := f.verified(t, 9)
+		v9, _ := f.verified(t)
 		wrongRole := cfg
 		wrongRole.BuilderRole = "invented_wrong_role"
 		if _, restoreErr := Restore(ctx, v9, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, wrongRole); restoreErr == nil {
 			t.Fatal("accepted mismatched builder role")
 		}
-		if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		if len(readLines(argLog)) != 0 {
 			t.Fatal("pg_restore was invoked on role mismatch")
 		}
-		if got := countScratchDatabases(t, f.admin); got != beforeScratch {
-			t.Fatalf("scratch db leaked on role mismatch: %d != %d", got, beforeScratch)
-		}
+		assertNoLeakedScratchDatabases(t, f.admin, f.builder.Role, f.builder.Template, nil)
 	})
 
-	t.Run("dump-changed-after-verification-refused", func(t *testing.T) {
-		v9 := f.verified(t, 9)
-		if err := os.WriteFile(v9.DumpPath, []byte("mutated-after-verify"), 0600); err != nil {
+	t.Run("dump-size-changed-after-verification-refused", func(t *testing.T) {
+		v9, dumpPath := f.verified(t)
+		if err := os.WriteFile(dumpPath, []byte("mutated-after-verify"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if _, restoreErr := Restore(ctx, v9, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg); restoreErr == nil {
-			t.Fatal("accepted dump mutated after verification")
+			t.Fatal("accepted size-mutated dump after verification")
 		}
-		if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
-			t.Fatal("pg_restore was invoked for mutated dump")
+		if len(readLines(argLog)) != 0 {
+			t.Fatal("pg_restore was invoked for size-mutated dump")
+		}
+	})
+
+	t.Run("dump-same-size-hash-changed-after-verification-refused", func(t *testing.T) {
+		v9, dumpPath := f.verified(t)
+		mutated := bytes.Clone(f.dumpBytes)
+		mutated[0] ^= 0xff
+		if err := os.WriteFile(dumpPath, mutated, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, restoreErr := Restore(ctx, v9, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg); restoreErr == nil {
+			t.Fatal("accepted same-size mutated dump after verification")
+		}
+		if len(readLines(argLog)) != 0 {
+			t.Fatal("pg_restore was invoked for same-size mutated dump")
 		}
 	})
 
 	t.Run("full-projection-and-cleanup", func(t *testing.T) {
-		v9 := f.verified(t, 9)
+		_ = os.Remove(dbLog)
+		_ = os.Remove(argLog)
+		v9, _ := f.verified(t)
 		targets := []Target{
 			{DocumentKey: "vn:vbpl:999", Anchor: "dieu-1"},
 			{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"},
@@ -331,9 +404,19 @@ func TestRestore_ProjectionAndGuards(t *testing.T) {
 		if restoreErr != nil {
 			t.Fatalf("Restore: %v", restoreErr)
 		}
-		if got := countScratchDatabases(t, f.admin); got != beforeScratch {
-			t.Fatalf("scratch db leaked after success: %d != %d", got, beforeScratch)
+		recorded := readLines(dbLog)
+		if len(recorded) == 0 {
+			t.Fatal("expected scratch database name from pg_restore")
 		}
+		for _, dumpArg := range readLines(argLog) {
+			if !strings.HasPrefix(dumpArg, tempDir+string(filepath.Separator)) {
+				t.Fatalf("pg_restore dump %q not under configured TempDir %q", dumpArg, tempDir)
+			}
+		}
+		if leftovers, readErr := os.ReadDir(tempDir); readErr != nil || len(leftovers) != 0 {
+			t.Fatalf("leftover files in TempDir: %v %v", leftovers, readErr)
+		}
+		assertNoLeakedScratchDatabases(t, f.admin, f.builder.Role, f.builder.Template, recorded)
 
 		byKey := map[string]ProjectedTarget{}
 		for _, pt := range res.Projection.Targets {
@@ -344,7 +427,7 @@ func TestRestore_ProjectionAndGuards(t *testing.T) {
 		if !plain.Document.Present || !plain.Present || plain.Document.NumberNorm != "01/2099" || plain.Document.TextSource != "source_tree" || !plain.Document.TextComplete || plain.Document.BaselineServed || plain.Document.EffectiveFrom == nil || *plain.Document.EffectiveFrom != "2099-01-01" {
 			t.Fatalf("unexpected plain document/target: %+v", plain)
 		}
-		if plain.Text != "A plain reviewed duty." || plain.Heading != "Phạm vi" || plain.OwnText != "A plain reviewed duty." || plain.AnchorAmbiguous || plain.OwnTextAmbiguous || plain.AnyAnchorAmbiguous() {
+		if plain.Text != "A plain reviewed duty." || plain.Heading != "Phạm vi" || plain.OwnText != "A plain reviewed duty." || plain.TargetAmbiguous || plain.AnchorAmbiguous || plain.OwnTextAmbiguous || plain.AnyAnchorAmbiguous() {
 			t.Fatalf("unexpected plain text/flags: %+v", plain)
 		}
 		if len(plain.Ancestors) != 1 || plain.Ancestors[0] != (ProjectedAncestor{Anchor: "chuong-1", Heading: "Quy định chung", Ambiguous: false}) {
@@ -362,12 +445,12 @@ func TestRestore_ProjectionAndGuards(t *testing.T) {
 		}
 
 		ambigSelf := byKey["vn:vbpl:2#dieu-5"]
-		if !ambigSelf.Present || !ambigSelf.AnchorAmbiguous || !ambigSelf.AnyAnchorAmbiguous() {
+		if !ambigSelf.Present || !ambigSelf.TargetAmbiguous || !ambigSelf.AnchorAmbiguous || !ambigSelf.AnyAnchorAmbiguous() {
 			t.Fatalf("expected ambiguous ~2 sibling on target: %+v", ambigSelf)
 		}
 
 		ambigAnc := byKey["vn:vbpl:2#dieu-5/khoan-2"]
-		if !ambigAnc.Present || ambigAnc.AnchorAmbiguous || len(ambigAnc.Ancestors) != 1 || !ambigAnc.Ancestors[0].Ambiguous || !ambigAnc.AnyAnchorAmbiguous() {
+		if !ambigAnc.Present || ambigAnc.TargetAmbiguous || len(ambigAnc.Ancestors) != 1 || !ambigAnc.Ancestors[0].Ambiguous || !ambigAnc.AnchorAmbiguous || !ambigAnc.AnyAnchorAmbiguous() {
 			t.Fatalf("expected ambiguous ~2 sibling on ancestor: %+v", ambigAnc)
 		}
 
@@ -405,14 +488,24 @@ func TestRestore_ProjectionAndGuards(t *testing.T) {
 	})
 
 	t.Run("scratch-db-cleaned-on-failure", func(t *testing.T) {
-		v9 := f.verified(t, 9)
-		v9.Release.Rel = "20991231"
-		v9.DumpObject = "vn/20991231/corpus.dump"
-		if _, restoreErr := Restore(ctx, v9, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg); restoreErr == nil {
+		_ = os.Remove(dbLog)
+		sel, verify, _ := f.prepareForRel(t, 9, "20991231")
+		mismatched, verifyErr := verifyWith(ctx, sel, verify)
+		if verifyErr != nil {
+			t.Fatalf("verifyWith(mismatched rel): %v", verifyErr)
+		}
+		defer func() { _ = mismatched.Close() }()
+		_, restoreErr := Restore(ctx, mismatched, []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}, cfg)
+		if restoreErr == nil {
 			t.Fatal("accepted mismatched release row")
 		}
-		if got := countScratchDatabases(t, f.admin); got != beforeScratch {
-			t.Fatalf("scratch db leaked after failure: %d != %d", got, beforeScratch)
+		if strings.Contains(restoreErr.Error(), "A plain reviewed duty.") {
+			t.Fatalf("restore failure leaked law text: %v", restoreErr)
 		}
+		recorded := readLines(dbLog)
+		if len(recorded) == 0 {
+			t.Fatal("expected scratch database name from failing restore")
+		}
+		assertNoLeakedScratchDatabases(t, f.admin, f.builder.Role, f.builder.Template, recorded)
 	})
 }
