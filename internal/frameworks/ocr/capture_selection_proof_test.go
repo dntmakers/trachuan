@@ -236,6 +236,35 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if localErr != nil || !reflect.DeepEqual(local, decisions) {
 		t.Fatalf("local gate differs from sealed: %+v vs %+v, %v", local, decisions, localErr)
 	}
+	selectionTwo, err := captureSelectionWith(context.Background(), options, nil, false, reg, reader, count, layout, renderer, selectionPolicy{version: 2})
+	if err != nil || len(selectionTwo) != 1 || selectionTwo[0].SchemaVersion != 2 {
+		t.Fatalf("selection 2 capture: %+v %v", selectionTwo, err)
+	}
+	sealedTwo := filepath.Join(filepath.Dir(work), "sealed-two")
+	if err = os.Mkdir(sealedTwo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	outputTwo, err := os.Open(sealedTwo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = outputTwo.Close() }()
+	if _, err = sealCapture(selectionTwo, source, ledgerFile, liveApprovalReader(work), outputTwo); err != nil {
+		t.Fatal(err)
+	}
+	boundTwo := testSealedBindings(t, sealedTwo)
+	edition := EditionKey{Code: v.Code, Version: v.Version}
+	gateTwo, err := ocrGateVersion(sealedTwo, reg, boundTwo, nil, 2)
+	if err != nil || !gateTwo[edition].Admitted || gateTwo[edition].PagesSHA256 != hashLine(pageData) {
+		t.Fatalf("Vision v1 OCR gate at selection 2: %+v %v", gateTwo, err)
+	}
+	if blocked, e := (CaptureService{}).Gate(sealedTwo, reg, boundTwo, nil, nil, 2); e != nil || !reflect.DeepEqual(blocked, map[EditionKey]GateDecision{edition: {}}) {
+		t.Fatalf("Vision v1 without approval: %+v %v", blocked, e)
+	}
+	approved, err := (CaptureService{}).Gate(sealedTwo, reg, boundTwo, nil, approvalYAML(approvalFor(v.Code, v.Version, hashLine(pdf), hashLine(pageData))), 2)
+	if err != nil || !reflect.DeepEqual(approved[edition], gateTwo[edition]) || !reflect.DeepEqual(approved[edition].Pages, []string{"synthetic"}) {
+		t.Fatalf("Vision v1 with approval: %+v %v", approved, err)
+	}
 	largeWaiver := []byte("schema_version: 1\nwaivers: []\n#")
 	largeWaiver = append(largeWaiver, bytes.Repeat([]byte("x"), 16*1024*1024-len(largeWaiver))...)
 	for _, size := range []int{16 * 1024 * 1024, 16*1024*1024 + 1} {

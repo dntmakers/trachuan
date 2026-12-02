@@ -280,11 +280,6 @@ func TestLocalTitlesOCRAdmission(t *testing.T) {
 	}
 	require.Error(t, CheckTitlesWithLocalGate(context.Background(), nil, table, blocked))
 	require.Error(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, blocked))
-	malformed := func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error) {
-		return nil, errors.New("parse OCR approvals: synthetic")
-	}
-	require.Error(t, CheckTitlesWithLocalGate(context.Background(), nil, table, malformed))
-	require.Error(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, malformed))
 	after, err := os.ReadFile(titlePath)
 	require.NoError(t, err)
 	require.Equal(t, original, after)

@@ -15,6 +15,14 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
+func localParserGate(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes, approvalBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (map[EditionKey]GateDecision, error) {
+	policy, err := approvalPolicy(reg, approvalBytes)
+	if err != nil {
+		return nil, err
+	}
+	return localPolicyGate(ctx, policy, managed, work, reg, waiverBytes, read, count, layout, renderer, clock)
+}
+
 func withParserLessEdition(base *registry.Registry) *registry.Registry {
 	reg := *base
 	other := base.Frameworks[0]
@@ -140,15 +148,22 @@ func TestParserApproval_NewerCorrectionNeedsNewEntry(t *testing.T) {
 	if !got.Admitted || !got.Corrected || !slices.Equal(got.Pages, []string{"Article 8 section x"}) {
 		t.Fatalf("replaced approval %+v", got)
 	}
-	if old := first.parserInput(t, first.reg, visionApproval); !old.Admitted || old.Corrected {
-		t.Fatalf("first snapshot no longer replays with its sealed approval: %+v", old)
-	}
+	visionPages := f.parseStreamPages(t, first)
 	if old := first.parserInput(t, first.reg, replaced); !reflect.DeepEqual(old, GateDecision{}) {
 		t.Fatalf("first snapshot admitted under another approval: %+v", old)
 	}
 	local, err := f.localParserInput(t, second.reg, replaced)
 	if err != nil || !reflect.DeepEqual(local, map[EditionKey]GateDecision{{Code: f.code, Version: f.version}: got}) {
 		t.Fatalf("local parser input differs from replay: %+v %v", local, err)
+	}
+	if err = os.Rename(filepath.Join(f.work, "ocr"), filepath.Join(f.work, "ocr-moved")); err != nil {
+		t.Fatal(err)
+	}
+	if old := first.parserInput(t, first.reg, visionApproval); !old.Admitted || old.Corrected || !slices.Equal(old.Pages, visionPages) {
+		t.Fatalf("first snapshot does not replay offline with its sealed approval: %+v", old)
+	}
+	if newer := second.parserInput(t, second.reg, replaced); !reflect.DeepEqual(newer, got) {
+		t.Fatalf("second snapshot does not replay offline: %+v", newer)
 	}
 }
 

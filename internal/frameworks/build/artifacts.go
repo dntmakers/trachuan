@@ -223,7 +223,7 @@ func outputHashes(dir string) (map[string]string, error) {
 		if name == "manifest.json" {
 			return nil
 		}
-		data, err := readFile(path)
+		data, err := readSnapshotFile(dir, filepath.ToSlash(name))
 		if err != nil {
 			return err
 		}

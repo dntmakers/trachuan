@@ -22,7 +22,7 @@ type approvalFile struct {
 
 func parseApprovals(data []byte, reg *registry.Registry) (map[EditionKey]parserApproval, error) {
 	var result approvalFile
-	err := decodeClosedYAML(data, build.MaxOCRApprovalBytes, &result, func(root *yaml.Node) error {
+	err := decodeClosedYAML(data, build.MaxOCRApprovalBytes, "approval", &result, func(root *yaml.Node) error {
 		if err := waiverMapping(root, map[string]string{"schema_version": "!!int", "approvals": "!!seq"}); err != nil {
 			return err
 		}

@@ -79,8 +79,13 @@ func TestSnapshotFourFreezesApprovals(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, sealed, frozen)
 	live := writeOCRApprovals(t, "approvals: []\n# replaced\n")
+	capture.approvedBy = sealed
 	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Equal(t, sealed, capture.gateApprovals)
+	parsed := readRows[catalog](t, filepath.Join(base, "parse", "catalogs.jsonl"))
+	require.Equal(t, "fw-alpha", parsed[0].Code)
+	require.NotEmpty(t, parsed[0].Nodes)
+	require.NotContains(t, readRows[Gap](t, filepath.Join(base, "parse", "gaps.jsonl")), Gap{Kind: "ocr_blocked", Code: "fw-alpha", Version: "v1", Count: 1})
 	reader, err := readSnapshotParseInputs(base, opts.ParserTable)
 	require.NoError(t, err)
 	reader.ocr = capture
@@ -173,4 +178,38 @@ func TestSnapshotLoad_RejectsOversizedSealedApprovals(t *testing.T) {
 	frozen := &snapshotParseInputs{dir: dir, manifest: manifest{Recipe: recipe{Version: 4}}, outputs: map[string]string{ocrApprovalsInput: digest(data)}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
 	_, err := frozen.read(ocrApprovalsInput, true)
 	require.Error(t, err)
+}
+
+func TestSnapshotResume_RefusesOversizedFrozenApprovals(t *testing.T) {
+	base, source, _, opts, _ := ocrRegistryRun(t, legacyOCRRegistry, OCRGateDecision{})
+	writeOCRApprovals(t, "approvals: []\n")
+	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	oversized := bytes.Repeat([]byte(" "), MaxOCRApprovalBytes+1)
+	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", ocrApprovalsInput), oversized, 0600))
+	m := snapshotManifestMap(t, base)
+	m["inputs"].(map[string]any)[ocrApprovalsInput] = digest(oversized)
+	m["outputs"].(map[string]any)[ocrApprovalsInput] = digest(oversized)
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
+	for _, step := range []string{"snapshot", "parse"} {
+		require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "exceeds size limit", step)
+	}
+	_, err = outputHashes(filepath.Join(base, "snapshot"))
+	require.ErrorContains(t, err, "exceeds size limit")
+	_, err = snapshotInputsWithMode(filepath.Join(base, "snapshot"), opts.ParserTable, 4)
+	require.ErrorContains(t, err, "exceeds size limit")
+}
+
+func TestReadOCRPrivateFileMessages(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	defer func() { _ = root.Close() }()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "large.yaml"), bytes.Repeat([]byte(" "), MaxOCRWaiverBytes+1), 0600))
+	_, err = ReadOCRWaiver(root, "large.yaml")
+	require.EqualError(t, err, "invalid OCR waiver file")
+	_, err = ReadOCRApprovals(root, "large.yaml")
+	require.EqualError(t, err, "invalid OCR approval file")
 }

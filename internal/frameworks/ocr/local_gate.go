@@ -17,11 +17,6 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 	if err != nil {
 		return nil, err
 	}
-	home, err := accountHome()
-	if err != nil {
-		return nil, err
-	}
-	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
 	waiver, err := readLocalWaivers(source)
 	if err != nil {
 		return nil, err
@@ -30,6 +25,15 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 	if err != nil {
 		return nil, err
 	}
+	policy, err := approvalPolicy(reg, approvals)
+	if err != nil {
+		return nil, err
+	}
+	home, err := accountHome()
+	if err != nil {
+		return nil, err
+	}
+	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
 	read := func(file registry.File) ([]byte, error) { return reg.ReadAt(source, file.Path) }
 	layout := func(ctx context.Context, data []byte) ([]string, error) {
 		if extractor == nil {
@@ -38,14 +42,10 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 		input, e := extractor.Extract(ctx, data, true, false)
 		return input.Layout, e
 	}
-	return localParserGate(ctx, managed, work, reg, waiver, approvals, read, count, layout, s.Renderer, nil)
+	return localPolicyGate(ctx, policy, managed, work, reg, waiver, read, count, layout, s.Renderer, nil)
 }
 
-func localParserGate(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes, approvalBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (map[EditionKey]GateDecision, error) {
-	policy, err := approvalPolicy(reg, approvalBytes)
-	if err != nil {
-		return nil, err
-	}
+func localPolicyGate(ctx context.Context, policy parserInputPolicy, managed, work string, reg *registry.Registry, waiverBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (map[EditionKey]GateDecision, error) {
 	decisions, err := localGateParsed(ctx, managed, work, reg, waiverBytes, read, count, layout, renderer, clock)
 	if err != nil {
 		return nil, err

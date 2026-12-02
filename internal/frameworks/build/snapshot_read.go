@@ -67,14 +67,7 @@ func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
 		return s.files[name], nil
 	}
 	expected, exists := s.outputs[name]
-	limit := int64(-1)
-	switch name {
-	case "trachuan/ocr-waivers.yaml":
-		limit = MaxOCRWaiverBytes
-	case ocrApprovalsInput:
-		limit = MaxOCRApprovalBytes
-	}
-	inputData, readErr := readFileBounded(filepath.Join(s.dir, name), limit)
+	inputData, readErr := readSnapshotFile(s.dir, name)
 	if optional && !exists && errors.Is(readErr, fs.ErrNotExist) {
 		s.loaded[name] = true
 		return nil, nil
@@ -130,6 +123,17 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 	}
 	if !exists {
 		return nil, fmt.Errorf("snapshot input changed")
+	}
+	if privateInputLimit(name) >= 0 {
+		data, readErr := readSnapshotFile(s.dir, name)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if value := digest(data); value != expected {
+			return nil, fmt.Errorf("snapshot input changed")
+		}
+		s.hashes[name] = expected
+		return &expected, nil
 	}
 	file, err := os.Open(path)
 	if err != nil {

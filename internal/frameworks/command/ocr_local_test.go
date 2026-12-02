@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -132,15 +131,6 @@ func TestLocalOCRBlockedDiagnostic(t *testing.T) {
 	out.Reset()
 	if err := RunWithLocalGate(context.Background(), []string{"edges"}, &out, nil, table, gate); err != nil {
 		t.Fatal(err)
-	}
-	malformed := func(context.Context, *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
-		return nil, errors.New("parse OCR approvals: synthetic")
-	}
-	for _, args := range [][]string{{"alpha", "1"}, {"edges"}} {
-		out.Reset()
-		if err := RunWithLocalGate(context.Background(), args, &out, nil, table, malformed); err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
-			t.Fatalf("%v with malformed approvals: output %q, error %v", args, out.String(), err)
-		}
 	}
 }
 

@@ -212,7 +212,7 @@ func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[str
 		if loaded[name] {
 			return cache[name], nil
 		}
-		data, err := readFile(filepath.Join(dir, name))
+		data, err := readSnapshotFile(dir, name)
 		if optional && errors.Is(err, fs.ErrNotExist) {
 			loaded[name] = true
 			return nil, nil

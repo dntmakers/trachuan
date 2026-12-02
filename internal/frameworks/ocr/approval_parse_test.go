@@ -228,3 +228,27 @@ func TestCapture_ValidatesSealedApprovals(t *testing.T) {
 		t.Fatalf("managed path accessed: %v", err)
 	}
 }
+
+func TestPrivateFileMessages(t *testing.T) {
+	reg := approvalRegistry()
+	large := bytes.Repeat([]byte(" "), 16*1024*1024+1)
+	for _, tc := range []struct {
+		name, want string
+		parse      func([]byte) error
+	}{
+		{"waiver size", "OCR waiver file too large", func(b []byte) error { _, err := parseWaivers(b, reg); return err }},
+		{"approval size", "OCR approval file too large", func(b []byte) error { _, err := parseApprovals(b, reg); return err }},
+	} {
+		if err := tc.parse(large); err == nil || err.Error() != tc.want {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+	}
+	for data, want := range map[string]string{
+		"":                                      "invalid waiver document",
+		"schema_version: 1\nwaivers: []\n---\n": "multiple or invalid waiver documents",
+	} {
+		if _, err := parseWaivers([]byte(data), reg); err == nil || err.Error() != want {
+			t.Fatalf("waiver %q: %v want %q", data, err, want)
+		}
+	}
+}

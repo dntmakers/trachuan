@@ -59,7 +59,7 @@ func waiverField(n *yaml.Node, name string) *yaml.Node {
 }
 func parseWaivers(data []byte, reg *registry.Registry) (*waiverFile, error) {
 	var result waiverFile
-	err := decodeClosedYAML(data, build.MaxOCRWaiverBytes, &result, func(root *yaml.Node) error {
+	err := decodeClosedYAML(data, build.MaxOCRWaiverBytes, "waiver", &result, func(root *yaml.Node) error {
 		if err := waiverMapping(root, map[string]string{"schema_version": "!!int", "waivers": "!!seq"}); err != nil {
 			return err
 		}
@@ -94,16 +94,16 @@ func parseWaivers(data []byte, reg *registry.Registry) (*waiverFile, error) {
 	return &result, nil
 }
 
-func decodeClosedYAML(data []byte, limit int, out any, shape func(*yaml.Node) error) error {
+func decodeClosedYAML(data []byte, limit int, kind string, out any, shape func(*yaml.Node) error) error {
 	if len(data) > limit {
-		return errors.New("private OCR file too large")
+		return fmt.Errorf("OCR %s file too large", kind)
 	}
 	node, err := registry.SafeYAML(data)
 	if err != nil {
 		return err
 	}
 	if len(node.Content) != 1 {
-		return errors.New("invalid private OCR document")
+		return fmt.Errorf("invalid %s document", kind)
 	}
 	if err = shape(node.Content[0]); err != nil {
 		return err
@@ -111,11 +111,11 @@ func decodeClosedYAML(data []byte, limit int, out any, shape func(*yaml.Node) er
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err = dec.Decode(out); err != nil {
-		return fmt.Errorf("decode private OCR file: %w", err)
+		return fmt.Errorf("decode %ss: %w", kind, err)
 	}
 	var extra any
 	if err = dec.Decode(&extra); err != io.EOF {
-		return errors.New("multiple or invalid private OCR documents")
+		return fmt.Errorf("multiple or invalid %s documents", kind)
 	}
 	return nil
 }
