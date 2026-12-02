@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -211,4 +214,130 @@ func TestContained_SeparatesCaseSensitivePaths(t *testing.T) {
 	require.True(t, contained("/synthetic/work/child", "/synthetic/work"))
 	require.False(t, contained("/synthetic/WORK/child", "/synthetic/work"))
 	require.False(t, contained("/synthetic/work-other/child", "/synthetic/work"))
+}
+
+func TestCheckedDirectory_RefusesAccountHomeSyncFolderWhenHomeOverridden(t *testing.T) {
+	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	require.NoError(t, err)
+	require.NotEmpty(t, account.HomeDir)
+	t.Setenv("HOME", t.TempDir())
+	_, err = CheckedDirectory(filepath.Join(account.HomeDir, "Documents"))
+	require.ErrorContains(t, err, "sync folder refused")
+}
+
+func TestCheckedDirWithHomes_RefusesSyncedFolderInEitherHome(t *testing.T) {
+	for _, folder := range []string{"Library/Mobile Documents", "Library/CloudStorage/Provider", "Dropbox", "Google Drive", "OneDrive", "OneDrive - Company", "Desktop", "Documents", "uncreated-onedrive", "reported", "symlink"} {
+		t.Run("account/"+folder, func(t *testing.T) {
+			envHome := t.TempDir()
+			accountHome := t.TempDir()
+			var target string
+			switch folder {
+			case "uncreated-onedrive":
+				target = filepath.Join(accountHome, "OneDrive - NewCompany", "nested")
+			case "reported":
+				synced := filepath.Join(t.TempDir(), "custom-dropbox")
+				require.NoError(t, os.MkdirAll(synced, 0700))
+				require.NoError(t, os.Mkdir(filepath.Join(accountHome, ".dropbox"), 0700))
+				data, err := json.Marshal(map[string]any{"business": map[string]string{"path": synced}})
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(accountHome, ".dropbox/info.json"), data, 0600))
+				target = filepath.Join(synced, "nested")
+			case "symlink":
+				synced := filepath.Join(accountHome, "Documents")
+				require.NoError(t, os.MkdirAll(synced, 0700))
+				link := filepath.Join(t.TempDir(), "alias")
+				require.NoError(t, os.Symlink(synced, link))
+				target = filepath.Join(link, "nested")
+			default:
+				synced := filepath.Join(accountHome, folder)
+				require.NoError(t, os.MkdirAll(synced, 0700))
+				target = filepath.Join(synced, "nested")
+			}
+			_, err := checkedDirWithHomes(target, envHome, accountHome)
+			require.ErrorContains(t, err, "sync folder refused")
+		})
+	}
+	t.Run("env_home_still_refused", func(t *testing.T) {
+		envHome := t.TempDir()
+		accountHome := t.TempDir()
+		synced := filepath.Join(envHome, "Documents")
+		require.NoError(t, os.MkdirAll(synced, 0700))
+		_, err := checkedDirWithHomes(filepath.Join(synced, "nested"), envHome, accountHome)
+		require.ErrorContains(t, err, "sync folder refused")
+	})
+	t.Run("ordinary_paths_allowed_with_dropbox_config_dirs", func(t *testing.T) {
+		envHome := t.TempDir()
+		accountHome := t.TempDir()
+		for _, home := range []string{envHome, accountHome} {
+			require.NoError(t, os.Mkdir(filepath.Join(home, ".dropbox"), 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(home, ".dropbox/info.json"), []byte(`{"personal":{"path":"/invented/sync"}}`), 0600))
+		}
+		for _, candidate := range []string{filepath.Join(envHome, "ordinary"), filepath.Join(accountHome, "ordinary"), filepath.Join(t.TempDir(), "ordinary")} {
+			got, err := checkedDirWithHomes(candidate, envHome, accountHome)
+			require.NoError(t, err)
+			expected, err := realPath(candidate)
+			require.NoError(t, err)
+			require.Equal(t, expected, got)
+		}
+	})
+	t.Run("empty_account_home_keeps_env_home_check", func(t *testing.T) {
+		envHome := t.TempDir()
+		_, err := checkedDirWithHomes(filepath.Join(envHome, "Documents", "nested"), envHome, "")
+		require.ErrorContains(t, err, "sync folder refused")
+		_, err = checkedDirWithHomes(filepath.Join(envHome, "ordinary"), envHome, "")
+		require.NoError(t, err)
+	})
+}
+
+func TestSyncHomes_AccountLookupHandling(t *testing.T) {
+	t.Run("returns_both_homes", func(t *testing.T) {
+		var lookedUp string
+		homes, err := syncHomes(
+			func() (string, error) { return "/synthetic/env-home", nil },
+			func(uid string) (*user.User, error) {
+				lookedUp = uid
+				return &user.User{HomeDir: "/synthetic/account-home"}, nil
+			},
+			501,
+		)
+		require.NoError(t, err)
+		require.Equal(t, "501", lookedUp)
+		require.Equal(t, []string{"/synthetic/env-home", "/synthetic/account-home"}, homes)
+	})
+	t.Run("unknown_user_keeps_env_home", func(t *testing.T) {
+		homes, err := syncHomes(
+			func() (string, error) { return "/synthetic/env-home", nil },
+			func(string) (*user.User, error) { return nil, user.UnknownUserIdError(99999) },
+			99999,
+		)
+		require.NoError(t, err)
+		require.Equal(t, []string{"/synthetic/env-home"}, homes)
+	})
+	t.Run("lookup_error_returned", func(t *testing.T) {
+		sentinel := errors.New("directory service unavailable")
+		_, err := syncHomes(
+			func() (string, error) { return "/synthetic/env-home", nil },
+			func(string) (*user.User, error) { return nil, sentinel },
+			501,
+		)
+		require.ErrorIs(t, err, sentinel)
+	})
+	t.Run("empty_account_home_keeps_env_home", func(t *testing.T) {
+		homes, err := syncHomes(
+			func() (string, error) { return "/synthetic/env-home", nil },
+			func(string) (*user.User, error) { return &user.User{HomeDir: ""}, nil },
+			501,
+		)
+		require.NoError(t, err)
+		require.Equal(t, []string{"/synthetic/env-home"}, homes)
+	})
+	t.Run("user_home_error_returned", func(t *testing.T) {
+		sentinel := errors.New("home unset")
+		_, err := syncHomes(
+			func() (string, error) { return "", sentinel },
+			func(string) (*user.User, error) { return &user.User{HomeDir: "/synthetic/account-home"}, nil },
+			501,
+		)
+		require.ErrorIs(t, err, sentinel)
+	})
 }
