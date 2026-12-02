@@ -56,8 +56,11 @@ func TestOpen_RefusesDDLThatDisagreesWithTheReleaseRow(t *testing.T) {
 		var version int
 		require.NoError(t, e.db.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&version))
 		require.Equal(t, 1, version)
+		status, err := e.CorpusStatus(ctx, StatusRequest{}, fakeCaller("*"))
+		require.NoError(t, err)
+		require.Equal(t, "structured", status.Versions["fw:fw-gamma:1"].Sources[0].TextSource)
 		corrected := `UPDATE source_file SET text_source='ocr_agent_corrected' WHERE version_id=(SELECT id FROM framework_version WHERE framework_code='fw-gamma')`
-		_, err := e.db.Exec(ctx, corrected)
+		_, err = e.db.Exec(ctx, corrected)
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err, &pgErr)
 		require.Equal(t, "source_file_text_source_check", pgErr.ConstraintName)
@@ -83,5 +86,9 @@ func TestOpen_RefusesDDLThatDisagreesWithTheReleaseRow(t *testing.T) {
 				require.NoError(t, openErr)
 			})
 		}
+		_, err = e.db.Exec(ctx, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=3`)
+		require.NoError(t, err)
+		_, err = Open(ctx, e.db, syntheticQuery{}, Options{CursorKey: e.key})
+		require.ErrorIs(t, err, ErrUnavailable)
 	})
 }
