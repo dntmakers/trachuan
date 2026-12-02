@@ -30,14 +30,15 @@ type Outline struct {
 }
 
 type ReadUnit struct {
-	Kind    string       `json:"kind"`
-	Head    *ReadHead    `json:"head,omitempty"`
-	Version *Framework   `json:"version,omitempty"`
-	Text    string       `json:"text,omitempty"`
-	Edge    *MappingEdge `json:"edge,omitempty"`
-	Outline *Outline     `json:"outline,omitempty"`
-	Part    int          `json:"part,omitempty"`
-	Parts   int          `json:"parts,omitempty"`
+	Kind       string       `json:"kind"`
+	Head       *ReadHead    `json:"head,omitempty"`
+	Version    *Framework   `json:"version,omitempty"`
+	Text       string       `json:"text,omitempty"`
+	TextSource string       `json:"text_source,omitempty"`
+	Edge       *MappingEdge `json:"edge,omitempty"`
+	Outline    *Outline     `json:"outline,omitempty"`
+	Part       int          `json:"part,omitempty"`
+	Parts      int          `json:"parts,omitempty"`
 }
 
 type ReadItemResult struct {

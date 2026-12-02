@@ -45,10 +45,14 @@ func loadSourceFiles(ctx context.Context, tx sourceFileDB, d databaseInputs, ids
 			if file.Role == "text" && file.Format == "pdf" {
 				textSource = "pdf_text"
 			}
-			complete := file.Path == selected.Path
-			if complete && entry.OCRPages {
+			isSelected := file.Path == selected.Path
+			complete := isSelected
+			if isSelected && entry.OCRPages {
 				textSource = "ocr"
 				complete = ocrComplete
+			}
+			if source, ok := d.textSources[versionKey(v.Code, v.Version)]; ok && isSelected {
+				textSource = source
 			}
 			//nolint:misspell // Match the registry field names.
 			_, err := tx.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, ids.versions[versionKey(v.Code, v.Version)], file.Path, role, file.SHA256, file.Size, v.LicenceKind, textSource, complete)

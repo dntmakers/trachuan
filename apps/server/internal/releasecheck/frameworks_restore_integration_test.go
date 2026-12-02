@@ -189,9 +189,21 @@ func requireFrameworksRestore(t *testing.T, version int, rel string, source *pgx
 	if err != nil || report.Status != "ok" || report.SearchHits != 1 || report.ReadItems != 1 {
 		t.Fatalf("frameworks release-check on restored database: %+v %v", report, err)
 	}
-	sources, restoredVersion := frameworksRestoredSources(t, pool, client, rel)
+	sources, restoredVersion, labels := frameworksRestoredSources(t, pool, client, rel)
 	if restoredVersion != version || len(sources) != 1 || sources[0] != wantSource {
 		t.Fatalf("restored schema %d sources: %+v", restoredVersion, sources)
+	}
+	wantLabel := ""
+	if wantSource.TextSource == "ocr" || wantSource.TextSource == "ocr_agent_corrected" {
+		wantLabel = wantSource.TextSource
+	}
+	if len(labels) < 2 {
+		t.Fatalf("restored read returned no text units: %q", labels)
+	}
+	for _, label := range labels {
+		if label != wantLabel {
+			t.Fatalf("restored schema %d OCR labels %q, want %q", restoredVersion, labels, wantLabel)
+		}
 	}
 
 	for _, grantee := range []string{pgx.Identifier{r.reader.Role}.Sanitize(), "PUBLIC"} {

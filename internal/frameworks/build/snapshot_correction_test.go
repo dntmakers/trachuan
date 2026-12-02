@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
@@ -124,7 +126,7 @@ func TestCatalogTextSourcesAtLoad(t *testing.T) {
 	}{
 		{"Vision", OCRGateDecision{Admitted: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1", TextSource: "structured"}}, ""},
 		{"blocked", OCRGateDecision{}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1", TextSource: "structured"}}, ""},
-		{"corrected needs schema 2", OCRGateDecision{Admitted: true, Corrected: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr_agent_corrected"}, {Code: "other", Version: "1", TextSource: "structured"}}, "frameworks schema 2"},
+		{"corrected", OCRGateDecision{Admitted: true, Corrected: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr_agent_corrected"}, {Code: "other", Version: "1", TextSource: "structured"}}, ""},
 		{"corrected labeled Vision", OCRGateDecision{Admitted: true, Corrected: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1", TextSource: "structured"}}, "catalog text source mismatch"},
 		{"Vision labeled corrected", OCRGateDecision{Admitted: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr_agent_corrected"}, {Code: "other", Version: "1", TextSource: "structured"}}, "catalog text source mismatch"},
 		{"other source", OCRGateDecision{Admitted: true}, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1", TextSource: "pdf_text"}}, "catalog text source mismatch"},
@@ -149,14 +151,14 @@ func TestCatalogTextSourcesAtLoad(t *testing.T) {
 	require.Error(t, verifyCatalogTextSources(frozen, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1"}}))
 }
 
-func TestRunStepCorrectedOCRBuildChecksTextSource(t *testing.T) {
+func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		decision OCRGateDecision
-		err      string
+		schema   int
 	}{
-		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, ""},
-		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, "frameworks schema 2"},
+		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, 1},
+		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, source, capture, opts, _ := correctedOCRRun(t, tc.decision)
@@ -165,14 +167,26 @@ func TestRunStepCorrectedOCRBuildChecksTextSource(t *testing.T) {
 				require.NoError(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
 			}
 			calls := capture.gateCalls
-			err := runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+			require.NoError(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Greater(t, capture.gateCalls, calls)
-			if tc.err == "" {
-				require.NoError(t, err)
-				return
+			hash, err := schema.SchemaSHA256(tc.schema, embedding.DocumentRecipe1().Dimensions)
+			require.NoError(t, err)
+			for _, name := range []string{"manifest.json", "build.json"} {
+				raw, readErr := os.ReadFile(filepath.Join(base, "build", name))
+				require.NoError(t, readErr)
+				var m struct {
+					Recipe recipe `json:"recipe"`
+				}
+				require.NoError(t, json.Unmarshal(raw, &m))
+				require.EqualValues(t, tc.schema, m.Recipe.Parameters["schema_version"], name)
+				require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"], name)
+				require.Equal(t, RecipeSHA256(buildRecipe(tc.schema)), RecipeSHA256(m.Recipe), name)
 			}
-			require.ErrorContains(t, err, tc.err)
-			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Pages: []string{"corrected", ""}}}
+			var out bytes.Buffer
+			require.NoError(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
+			require.Contains(t, out.String(), "build skipped")
+			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Corrected: tc.schema == 1, Pages: []string{"other", ""}}}
+			require.NoError(t, os.RemoveAll(filepath.Join(base, "build")))
 			request.RunID = "invented-again"
 			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
 		})

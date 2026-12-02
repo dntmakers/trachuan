@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const readTextSQL = `SELECT t.title_original,t.body,t.notes,t.tables FROM control_text t JOIN control c ON c.id=t.control_id
+const readTextSQL = `SELECT t.title_original,t.body,t.notes,t.tables,` + ocrSourceSQL + ` FROM control_text t JOIN control c ON c.id=t.control_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`
 
 func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuation, p projection) ([]ReadUnit, string, error) {
@@ -35,16 +35,21 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 		if p.allowed[v.id] {
 			var title, body string
 			var notes, tables []string
-			if tx.QueryRow(ctx, readTextSQL, p.readable, target.id).Scan(&title, &body, &notes, &tables) != nil {
+			var source *string
+			if tx.QueryRow(ctx, readTextSQL, p.readable, target.id).Scan(&title, &body, &notes, &tables, &source) != nil {
 				return nil, "", ErrUnavailable
 			}
-			units = append(units, textUnits(title, body, notes, tables)...)
+			label := ""
+			if source != nil {
+				label = *source
+			}
+			units = append(units, textUnits(title, body, notes, tables, label)...)
 		}
 		rows, mappingErr := e.loadMappingRows(ctx, tx, MappingsRequest{Handle: h.String()})
 		if mappingErr != nil {
 			return nil, "", mappingErr
 		}
-		if mappingErr = mappingEvidence(ctx, tx, rows, p); mappingErr != nil {
+		if mappingErr = e.mappingEvidence(ctx, tx, rows, p); mappingErr != nil {
 			return nil, "", mappingErr
 		}
 		for _, row := range rows {

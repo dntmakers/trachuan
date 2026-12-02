@@ -37,18 +37,18 @@ func cutBoundary(text []rune, limit int) int {
 	return end
 }
 
-func textUnits(title, body string, notes, tables []string) []ReadUnit {
-	units := []ReadUnit{{Kind: "title_original", Text: title}}
+func textUnits(title, body string, notes, tables []string, source string) []ReadUnit {
+	units := []ReadUnit{{Kind: "title_original", Text: title, TextSource: source}}
 	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		if line != "" {
-			units = append(units, ReadUnit{Kind: "body", Text: line})
+			units = append(units, ReadUnit{Kind: "body", Text: line, TextSource: source})
 		}
 	}
 	for _, note := range notes {
-		units = append(units, ReadUnit{Kind: "note", Text: note})
+		units = append(units, ReadUnit{Kind: "note", Text: note, TextSource: source})
 	}
 	for _, table := range tables {
-		units = append(units, ReadUnit{Kind: "table", Text: table})
+		units = append(units, ReadUnit{Kind: "table", Text: table, TextSource: source})
 	}
 	return units
 }

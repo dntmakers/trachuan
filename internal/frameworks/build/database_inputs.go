@@ -25,6 +25,7 @@ type databaseInputs struct {
 	chunks      []Chunk
 	edges       []relate.Edge
 	gaps        []Gap
+	textSources map[string]string
 	steps       map[string]stepProvenance
 	cases       []GoldenCase
 	caseHash    string
@@ -66,6 +67,7 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 	if err = verifyCatalogTextSources(frozen, catalogs); err != nil {
 		return d, err
 	}
+	d.textSources = catalogTextSources(catalogs)
 	caseData, err := frozen.read("trachuan/golden.csv", true)
 	if err != nil {
 		return d, err
@@ -152,3 +154,5 @@ func gapSubject(g Gap) string {
 	}
 	return "fw:" + g.Code + ":" + g.Version
 }
+
+func (d databaseInputs) schemaVersion() int { return schemaVersionFor(d.textSources) }

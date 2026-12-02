@@ -52,21 +52,23 @@ func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls
 		if !ok {
 			return nil, nil, ErrUnavailable
 		}
-		hits[i].TitleOriginal = text.title
+		hits[i].TitleOriginal, hits[i].TextSource = text.title, text.source
 		hits[i].Snippet, _ = retrieval.Snippet(retrieval.Hit{Text: text.body, Complete: true}, retrieval.SnippetCap)
 	}
 	return hits, frameworks, nil
 }
 
-type controlText struct{ title, body string }
+type controlText struct{ title, body, source string }
+
+const ocrSourceSQL = `(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected'))`
 
 func hydrateText(ctx context.Context, tx pgx.Tx, readable, controls, chunks []int64, lookup bool) (map[int64]controlText, error) {
-	sql := `SELECT t.control_id,t.title_original,b.content FROM control_text t
+	sql := `SELECT t.control_id,t.title_original,b.content,` + ocrSourceSQL + ` FROM control_text t
  JOIN control c ON c.id=t.control_id JOIN body_chunk b ON b.control_id=c.id AND b.version_id=c.version_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[]) AND b.id=ANY($3::bigint[])`
 	args := []any{readable, controls, chunks}
 	if lookup {
-		sql = `SELECT t.control_id,t.title_original,t.body FROM control_text t JOIN control c ON c.id=t.control_id
+		sql = `SELECT t.control_id,t.title_original,t.body,` + ocrSourceSQL + ` FROM control_text t JOIN control c ON c.id=t.control_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[])`
 		args = args[:2]
 	}
@@ -79,8 +81,12 @@ func hydrateText(ctx context.Context, tx pgx.Tx, readable, controls, chunks []in
 	for rows.Next() {
 		var id int64
 		var text controlText
-		if rows.Scan(&id, &text.title, &text.body) != nil {
+		var source *string
+		if rows.Scan(&id, &text.title, &text.body, &source) != nil {
 			return nil, ErrUnavailable
+		}
+		if source != nil {
+			text.source = *source
 		}
 		result[id] = text
 	}

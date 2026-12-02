@@ -28,10 +28,10 @@ func TestBuildRecipe_RejectsPreviousCalibrationPolicy(t *testing.T) {
 	require.NoError(t, os.Mkdir(tmp, 0700))
 	stage := newStagedOutputs(tmp)
 	require.NoError(t, writeFile(tmp, "artifact", []byte("invented artifact"), stage))
-	previous := stepRecipe("build")
+	previous := buildRecipe(1)
 	previous.Parameters["calibration"] = "public-free-only-open/1"
 	require.NoError(t, seal(tmp, target, previous, nil, stage))
-	require.ErrorContains(t, validate(target, stepRecipe("build"), nil), "inputs or recipe changed")
+	require.ErrorContains(t, validate(target, buildRecipe(1), nil), "inputs or recipe changed")
 }
 
 func TestRelease_BootstrapRecipe(t *testing.T) {
@@ -58,7 +58,7 @@ func TestRelease_BootstrapRecipe(t *testing.T) {
 	require.Equal(t, map[string]any{"k": float64(60), "dense_weight": float64(1), "lexical_weight": 0.5, "routed_lexical_weight": float64(1)}, recipe["rrf"])
 	require.Equal(t, map[string]any{"statistic": "first-hit-best-permitted-cosine", "threshold": 0.5297041131124263, "status": "bootstrap-from-law"}, recipe["abstention"])
 	require.Equal(t, map[string]any{"release": "vn/20261115_3", "recipe_version": float64(3), "calibration_sha256": "9264612fa2d933e3f0b1ee451e7707598192f9c66ed52224d48a9a327ca65113"}, recipe["source"])
-	params, err := json.Marshal(databaseRecipe())
+	params, err := json.Marshal(databaseRecipe(1))
 	require.NoError(t, err)
 	require.Contains(t, string(params), `"retrieval_recipe":`)
 }

@@ -15,8 +15,18 @@ const mappingsSQL = `SELECT m.id,m.from_code,m.from_version,m.from_citation,m.to
  AND (cardinality($7::text[])=0 OR m.relation=ANY($7::text[]))
  ORDER BY m.from_code,m.from_version,m.from_citation,m.to_code,m.to_version,m.to_citation,m.relation,m.source`
 
-const mappingEvidenceSQL = `SELECT mapping_id,evidence FROM mapping_evidence
+const mappingEvidenceSQL = `SELECT mapping_id,evidence,NULL::text FROM mapping_evidence
  WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`
+
+const mappingEvidenceProvenanceSQL = `SELECT mapping_id,evidence,text_source FROM mapping_evidence
+ WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`
+
+func evidenceSQLFor(schemaVersion int) string {
+	if schemaVersion >= 2 {
+		return mappingEvidenceProvenanceSQL
+	}
+	return mappingEvidenceSQL
+}
 
 func (e *Engine) loadMappingRows(ctx context.Context, tx pgx.Tx, r MappingsRequest) ([]mappingRow, error) {
 	from, _ := parseHandle(r.From)
@@ -61,7 +71,7 @@ func mappingEnd(key []string, title *string) MappingEnd {
 	return end
 }
 
-func mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingRow, p projection) error {
+func (e *Engine) mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingRow, p projection) error {
 	if len(page) == 0 {
 		return nil
 	}
@@ -74,7 +84,10 @@ func mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingRow, p projec
 	if readable == nil {
 		readable = []int64{}
 	}
-	rows, err := tx.Query(ctx, mappingEvidenceSQL, readable, ids)
+	if e.evidenceSQL == "" {
+		return ErrUnavailable
+	}
+	rows, err := tx.Query(ctx, e.evidenceSQL, readable, ids)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -82,7 +95,8 @@ func mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingRow, p projec
 	for rows.Next() {
 		var id int64
 		var evidence string
-		if rows.Scan(&id, &evidence) != nil {
+		var source *string
+		if rows.Scan(&id, &evidence, &source) != nil {
 			return ErrUnavailable
 		}
 		i, found := indices[id]
@@ -90,6 +104,9 @@ func mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingRow, p projec
 			return ErrUnavailable
 		}
 		page[i].value.Evidence = evidence
+		if source != nil && evidence != "" {
+			page[i].value.TextSource = *source
+		}
 	}
 	if rows.Err() != nil {
 		return ErrUnavailable

@@ -50,6 +50,7 @@ type Hit struct {
 	TextWithheld  bool     `json:"text_withheld"`
 	TitleOriginal string   `json:"title_original,omitempty"`
 	Snippet       string   `json:"snippet,omitempty"`
+	TextSource    string   `json:"text_source,omitempty"`
 }
 
 type Gap struct {
@@ -84,6 +85,7 @@ type Engine struct {
 	partitions     map[int64]*partition
 	partitionBytes int64
 	partitionLimit int64
+	evidenceSQL    string
 }
 
 type version struct {

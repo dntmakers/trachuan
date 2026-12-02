@@ -370,5 +370,290 @@
       }
     },
     "valid": false
+  },
+  {
+    "snapshot": {
+      "name": "snapshot",
+      "version": 4,
+      "parameters": {
+        "gap_kinds": {
+          "knowledge_stale": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_unresolved": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_dropped": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "title_missing": {
+            "class": "public",
+            "blocking": "licensed"
+          },
+          "ocr_blocked": {
+            "class": "text",
+            "blocking": "always"
+          },
+          "ocr_flagged": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "text_incomplete": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "chunk_omission": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_too_long": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_bytes_exceeded": {
+            "class": "text",
+            "blocking": "never"
+          }
+        },
+        "previous_report": "trachuan/previous-report.json",
+        "public_floors": "sources/frameworks-floors.yaml",
+        "ocr_selection": 2
+      }
+    },
+    "parse": {
+      "name": "parse",
+      "version": 7,
+      "parameters": {
+        "schema": "controls/1",
+        "csa_normalization": "trim-replace-linebreaks/1",
+        "pdf_extractor_version": "26.11.0",
+        "pdf_layout_flags": [
+          "-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "pdf_bbox_flags": [
+          "-bbox-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "parsers": [
+          {
+            "id": "nist-oscal-800-53",
+            "revision": "1",
+            "layout": false,
+            "bbox": false,
+            "source_sha256": "",
+            "replacement": 0,
+            "replacement_count": 0,
+            "ocr_pages": false
+          }
+        ],
+        "ocr_gate": 2,
+        "ocr_waivers": 1
+      }
+    },
+    "valid": true
+  },
+  {
+    "snapshot": {
+      "name": "snapshot",
+      "version": 4,
+      "parameters": {
+        "gap_kinds": {
+          "knowledge_stale": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_unresolved": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_dropped": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "title_missing": {
+            "class": "public",
+            "blocking": "licensed"
+          },
+          "ocr_blocked": {
+            "class": "text",
+            "blocking": "always"
+          },
+          "ocr_flagged": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "text_incomplete": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "chunk_omission": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_too_long": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_bytes_exceeded": {
+            "class": "text",
+            "blocking": "never"
+          }
+        },
+        "previous_report": "trachuan/previous-report.json",
+        "public_floors": "sources/frameworks-floors.yaml",
+        "ocr_selection": 2
+      }
+    },
+    "parse": {
+      "name": "parse",
+      "version": 6,
+      "parameters": {
+        "schema": "controls/1",
+        "csa_normalization": "trim-replace-linebreaks/1",
+        "pdf_extractor_version": "26.11.0",
+        "pdf_layout_flags": [
+          "-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "pdf_bbox_flags": [
+          "-bbox-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "parsers": [
+          {
+            "id": "nist-oscal-800-53",
+            "revision": "1",
+            "layout": false,
+            "bbox": false,
+            "source_sha256": "",
+            "replacement": 0,
+            "replacement_count": 0,
+            "ocr_pages": false
+          }
+        ],
+        "ocr_gate": 1,
+        "ocr_waivers": 1
+      }
+    },
+    "valid": false
+  },
+  {
+    "snapshot": {
+      "name": "snapshot",
+      "version": 3,
+      "parameters": {
+        "gap_kinds": {
+          "knowledge_stale": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_unresolved": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "mapping_dropped": {
+            "class": "public",
+            "blocking": "never"
+          },
+          "title_missing": {
+            "class": "public",
+            "blocking": "licensed"
+          },
+          "ocr_blocked": {
+            "class": "text",
+            "blocking": "always"
+          },
+          "ocr_flagged": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "text_incomplete": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "chunk_omission": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_too_long": {
+            "class": "text",
+            "blocking": "never"
+          },
+          "embedding_input_bytes_exceeded": {
+            "class": "text",
+            "blocking": "never"
+          }
+        },
+        "previous_report": "trachuan/previous-report.json",
+        "public_floors": "sources/frameworks-floors.yaml",
+        "ocr_selection": 1
+      }
+    },
+    "parse": {
+      "name": "parse",
+      "version": 7,
+      "parameters": {
+        "schema": "controls/1",
+        "csa_normalization": "trim-replace-linebreaks/1",
+        "pdf_extractor_version": "26.11.0",
+        "pdf_layout_flags": [
+          "-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "pdf_bbox_flags": [
+          "-bbox-layout",
+          "-enc",
+          "UTF-8",
+          "-eol",
+          "unix",
+          "-",
+          "-"
+        ],
+        "parsers": [
+          {
+            "id": "nist-oscal-800-53",
+            "revision": "1",
+            "layout": false,
+            "bbox": false,
+            "source_sha256": "",
+            "replacement": 0,
+            "replacement_count": 0,
+            "ocr_pages": false
+          }
+        ],
+        "ocr_gate": 2,
+        "ocr_waivers": 1
+      }
+    },
+    "valid": false
   }
 ]

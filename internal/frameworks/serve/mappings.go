@@ -85,7 +85,7 @@ func (e *Engine) Mappings(ctx context.Context, request MappingsRequest, caller C
 		start++
 	}
 	page := rows[start:min(len(rows), start+r.Limit)]
-	if err = mappingEvidence(ctx, tx, page, p); err != nil {
+	if err = e.mappingEvidence(ctx, tx, page, p); err != nil {
 		return response, err
 	}
 	if tx.Commit(ctx) != nil {

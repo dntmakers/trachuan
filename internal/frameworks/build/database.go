@@ -42,10 +42,14 @@ type buildManifest struct {
 	CaseCounts        []GoldenCaseCount `json:"case_counts"`
 }
 
-func databaseRecipe() map[string]any {
-	hash, _ := schema.SchemaSHA256(schema.SchemaVersion, embedding.DocumentRecipe1().Dimensions)
+func buildRecipe(schemaVersion int) recipe {
+	return recipe{Name: "build", Version: 2, Parameters: databaseRecipe(schemaVersion)}
+}
+
+func databaseRecipe(schemaVersion int) map[string]any {
+	hash, _ := schema.SchemaSHA256(schemaVersion, embedding.DocumentRecipe1().Dimensions)
 	return map[string]any{
-		"schema_version": schema.SchemaVersion, "schema_sha256": hash,
+		"schema_version": schemaVersion, "schema_sha256": hash,
 		"dense_recipe": denseRecipe(), "lexical_recipe": lexical.Recipe1(),
 		"gap_kinds": gapKinds(), "loader_version": 2,
 		"source_provenance": "source-selection/2",
@@ -60,7 +64,7 @@ func denseRecipe() retrieval.DenseRecipe {
 	return retrieval.DenseRecipe{Version: 1, Model: document.Model, Dimensions: document.Dimensions, Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash()}
 }
 
-func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, embedder Embedder, database Database, opener CalibrationOpener, snapshots ...*snapshotParseInputs) error {
+func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, expected recipe, embedder Embedder, database Database, opener CalibrationOpener, snapshots ...*snapshotParseInputs) error {
 	if database == nil {
 		return fmt.Errorf("database builder unavailable")
 	}
@@ -70,6 +74,9 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	}
 	if err = writableRecipePair(data.steps); err != nil {
 		return err
+	}
+	if !sameRecipe(buildRecipe(data.schemaVersion()), expected) {
+		return fmt.Errorf("inputs or recipe changed")
 	}
 	var stage *stagedOutputs
 	if len(snapshots) > 0 && snapshots[0] != nil {
@@ -119,7 +126,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if data.caseHash != "" && calibrationHash == "" {
 		return fmt.Errorf("reviewed cases were not calibrated")
 	}
-	m := buildManifest{Recipe: stepRecipe("build"), RetrievalRecipe: retrievalRecipe, CalibrationSHA256: calibrationHash, CaseCounts: CountGoldenCases(data.cases)}
+	m := buildManifest{Recipe: expected, RetrievalRecipe: retrievalRecipe, CalibrationSHA256: calibrationHash, CaseCounts: CountGoldenCases(data.cases)}
 	m.Dump.SHA256, m.Dump.Size = dumpHash, dumpSize
 	if syncErr := syncDump(request.DumpPath); syncErr != nil {
 		return syncErr
@@ -129,6 +136,12 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	}
 
 	return nil
+}
+
+func sameRecipe(a, b recipe) bool {
+	left, leftErr := json.Marshal(a)
+	right, rightErr := json.Marshal(b)
+	return leftErr == nil && rightErr == nil && equalJSON(left, right)
 }
 
 func syncDump(path string) error {
@@ -146,7 +159,7 @@ func syncDump(path string) error {
 	return nil
 }
 
-func validateBuild(base string, state *runState) error {
+func validateBuild(base string, state *runState, expected recipe) error {
 	data, err := state.read(base, "build", "build.json")
 	if err != nil {
 		return err
@@ -163,9 +176,7 @@ func validateBuild(base string, state *runState) error {
 	if err != nil {
 		return err
 	}
-	expected, _ := json.Marshal(stepRecipe("build"))
-	actual, _ := json.Marshal(m.Recipe)
-	if !equalJSON(expected, actual) || m.Dump.Size != size || size == 0 || m.Dump.SHA256 != hash {
+	if !sameRecipe(expected, m.Recipe) || m.Dump.Size != size || size == 0 || m.Dump.SHA256 != hash {
 		return fmt.Errorf("build manifest mismatch")
 	}
 	var calibration []byte

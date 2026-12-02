@@ -115,9 +115,6 @@ func stepRecipe(step string) recipe {
 		version, params = newRunRecipePair().snapshot, snapshot.Parameters
 	case "evaluate":
 		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
-	case "build":
-		version = 2
-		params = databaseRecipe()
 	case "parse":
 		version = newRunRecipePair().parse
 		params = steprecipe.NewParseParameters(nil, "").BaseMap()
@@ -209,6 +206,13 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 	}
 	r := stepRecipe(step)
+	if step == "build" {
+		schemaVersion, schemaErr := parseInputs.buildSchemaVersion(base)
+		if schemaErr != nil {
+			return schemaErr
+		}
+		r = buildRecipe(schemaVersion)
+	}
 	var registryData []byte
 	var sourceReg *registry.Registry
 	if step == "snapshot" && !exists {
@@ -298,7 +302,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			}
 		}
 		if step == "build" {
-			if err = validateBuild(base, options.state); err != nil {
+			if err = validateBuild(base, options.state, r); err != nil {
 				return err
 			}
 		}
@@ -338,7 +342,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	case "embed":
 		err = embedStep(ctx, base, tmp, embedder, parseInputs)
 	case "build":
-		err = buildStep(ctx, base, tmp, request, embedder, database, opener, parseInputs)
+		err = buildStep(ctx, base, tmp, request, r, embedder, database, opener, parseInputs)
 	case "evaluate":
 		err = evaluateStep(ctx, base, tmp, request, database, parseInputs)
 	}

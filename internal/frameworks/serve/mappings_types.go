@@ -16,6 +16,7 @@ type MappingEdge struct {
 	Resolved          bool       `json:"resolved"`
 	Evidence          string     `json:"evidence,omitempty"`
 	EvidenceTruncated *bool      `json:"evidence_truncated,omitempty"`
+	TextSource        string     `json:"text_source,omitempty"`
 }
 
 type MappingsRequest struct {

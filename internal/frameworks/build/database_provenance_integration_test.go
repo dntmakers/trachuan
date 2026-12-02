@@ -24,7 +24,7 @@ func TestDatabase_ReleaseRowAndRecipeUseTheAppliedSchema(t *testing.T) {
  WHERE c.conname='release_schema_version_check' AND c.conrelid='release'::regclass`).Scan(&rowVersion, &constraint))
 	require.Equal(t, schema.SchemaVersion, rowVersion)
 	require.Equal(t, "CHECK ((schema_version = "+strconv.Itoa(rowVersion)+"))", constraint)
-	parameters := stepRecipe("build").Parameters
+	parameters := buildRecipe(rowVersion).Parameters
 	require.Equal(t, rowVersion, parameters["schema_version"])
 	hash, err := schema.SchemaSHA256(rowVersion, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)

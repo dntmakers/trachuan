@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,4 +68,25 @@ func TestInitializeRelease_StoresTheAppliedSchemaVersion(t *testing.T) {
 		require.Contains(t, db.sql, "VALUES(true,'frameworks',$1,$2,")
 		require.Equal(t, []any{"20990101", version}, db.args[:2])
 	}
+}
+
+func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
+	require.Equal(t, "b0e662cdb62d18c6fa8a3568adcaa09f2934da2899f39a681efeefd1f082acce", RecipeSHA256(buildRecipe(1)))
+	one, two := buildRecipe(1), buildRecipe(2)
+	require.Equal(t, "build", two.Name)
+	require.Equal(t, one.Version, two.Version)
+	for key, value := range one.Parameters {
+		switch key {
+		case "schema_version":
+			require.Equal(t, 2, two.Parameters[key])
+		case "schema_sha256":
+			hash, err := schema.SchemaSHA256(2, embedding.DocumentRecipe1().Dimensions)
+			require.NoError(t, err)
+			require.Equal(t, hash, two.Parameters[key])
+			require.NotEqual(t, value, hash)
+		default:
+			require.Equal(t, value, two.Parameters[key], key)
+		}
+	}
+	require.Len(t, two.Parameters, len(one.Parameters))
 }
