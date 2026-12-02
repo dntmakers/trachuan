@@ -86,10 +86,7 @@ func correctionForManifest(l *ledger, visionDigest, manifest string, before uint
 		if r.Kind != "ocr_correction" || r.VisionManifestSHA256 != visionDigest {
 			continue
 		}
-		digest, ok, err := agentManifestDigest(l, r)
-		if err != nil {
-			return ledgerRecord{}, err
-		}
+		digest, ok := agentManifestDigest(l, r)
 		if !ok || digest != manifest {
 			continue
 		}

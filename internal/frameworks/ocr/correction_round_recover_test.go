@@ -49,6 +49,24 @@ func (f *roundFixture) assertRecovered(t *testing.T, record ledgerRecord, recove
 	}
 }
 
+func (f *roundFixture) refuseDamagedRecovery(t *testing.T, c roundChain, run string, recover func(string) (string, error)) {
+	t.Helper()
+	outcome := filepath.Join(f.work, "ocr", "handoff-results", run+".json")
+	if err := os.Remove(outcome); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	restore := mutateFile(t, filepath.Join(f.work, "ocr", "correction-results", c.first.AgentRunID, "edits.jsonl"), `"replacement":"Article 7a"`, `"replacement":"Article 7b"`)
+	before := len(f.l.records)
+	_, err := recover(run)
+	restore()
+	if err == nil || len(f.l.records) != before {
+		t.Fatalf("recovered over damaged round one evidence: %v records %d/%d", err, len(f.l.records), before)
+	}
+	if _, err = os.Lstat(outcome); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("wrote an outcome over damaged round one evidence: %v", err)
+	}
+}
+
 func (f *roundFixture) recoveredSecondRound(t *testing.T, c roundChain) (ledgerRecord, string) {
 	t.Helper()
 	options := failingOptions(t)
@@ -64,10 +82,12 @@ func (f *roundFixture) recoveredSecondRound(t *testing.T, c roundChain) (ledgerR
 	if correction.Kind != "ocr_correction" || correction.AgentRunID != run || correction.SourceCheckManifestSHA256 != c.firstDigest {
 		t.Fatalf("unexpected committed record %+v", correction)
 	}
-	f.assertRecovered(t, correction, func(id string) (string, error) {
+	recoverCorrection := func(id string) (string, error) {
 		result, e := importCorrectionWithLedger(context.Background(), f.l, f.reg, f.code, f.version, id, options, f.tick)
 		return result.Key, e
-	})
+	}
+	f.refuseDamagedRecovery(t, c, run, recoverCorrection)
+	f.assertRecovered(t, correction, recoverCorrection)
 	_, reading, _ := f.correctionReading(t, correction)
 	checkRun := f.exportRecheck(t, reading)
 	parsed, _ := f.checkBatches(t, checkRun)
@@ -83,9 +103,11 @@ func (f *roundFixture) recoveredSecondRound(t *testing.T, c roundChain) (ledgerR
 	if check.Kind != "agent_check" || check.CorrectedManifestSHA256 != reading {
 		t.Fatalf("unexpected committed re-check %+v", check)
 	}
-	f.assertRecovered(t, check, func(id string) (string, error) {
+	recoverCheck := func(id string) (string, error) {
 		result, e := importAgentWithLedger(context.Background(), f.l, f.reg, f.code, f.version, id, options, f.tick)
 		return result.Key, e
-	})
+	}
+	f.refuseDamagedRecovery(t, c, checkRun, recoverCheck)
+	f.assertRecovered(t, check, recoverCheck)
 	return correction, f.checkDigest(t, check)
 }

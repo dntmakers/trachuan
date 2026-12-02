@@ -293,8 +293,11 @@ func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
 	if err = os.Chmod(bundleA, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records))); err == nil {
-		t.Fatal("lookup ignored an unsafe candidate")
+	if found, err = correctionForManifest(f.l, visionDigest, manifestB, uint64(len(f.l.records))); err != nil || found != recordB {
+		t.Fatalf("lookup stopped at an unsafe candidate: %+v %v", found, err)
+	}
+	if _, err = correctionForManifest(f.l, visionDigest, f.manifest, uint64(len(f.l.records))); err == nil {
+		t.Fatal("lookup matched an unsafe candidate")
 	}
 	if err = os.Chmod(bundleA, 0700); err != nil {
 		t.Fatal(err)
