@@ -103,7 +103,7 @@ func TestOCRSealedRecipeReplayDoesNotInspectPDFRuntime(t *testing.T) {
 	table := inventedOCRTable()
 	runtime := &fakePDFRuntime{}
 	capture := &fakeCapture{}
-	opts := RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: capture}
+	opts := RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: capture, recipePair: recipePair{3, 6}}
 	request := DatabaseRequest{RunID: "invented"}
 	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")

@@ -10,12 +10,29 @@ import (
 
 type GateDecision = build.OCRGateDecision
 
-func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, selection int) (map[EditionKey]GateDecision, error) {
-	return ocrGateVersion(root, reg, bound, waiverBytes, selection)
+func (CaptureService) Gate(root string, reg *registry.Registry, bound map[string]string, waiverBytes, approvalBytes []byte, selection int) (map[EditionKey]GateDecision, error) {
+	var policy parserInputPolicy
+	var err error
+	switch {
+	case selection == 1 && approvalBytes == nil:
+		policy.legacy = true
+	case selection == 2:
+		policy, err = approvalPolicy(reg, approvalBytes)
+	default:
+		err = errors.New("unsupported OCR parser input version")
+	}
+	if err != nil {
+		return nil, err
+	}
+	decisions, err := ocrGateVersion(root, reg, bound, waiverBytes, selection)
+	if err != nil {
+		return nil, err
+	}
+	return parserInputs(policy, reg, decisions)
 }
 
 func OCRGate(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte) (map[EditionKey]GateDecision, error) {
-	return ocrGateVersion(root, reg, bound, waiverBytes, 1)
+	return CaptureService{}.Gate(root, reg, bound, waiverBytes, nil, 1)
 }
 
 func ocrGateVersion(root string, reg *registry.Registry, bound map[string]string, waiverBytes []byte, version int) (map[EditionKey]GateDecision, error) {
@@ -76,7 +93,7 @@ func ocrGateParsed(root string, reg *registry.Registry, bound map[string]string,
 			if !decision.Admitted {
 				return nil, errors.New("OCR snapshot integrity: selected correction is not admitted")
 			}
-			decision.Corrected = true
+			decision.Corrected, decision.PagesSHA256 = true, selected.pagesSHA256
 			decisions[key] = decision
 			continue
 		}
@@ -115,6 +132,9 @@ func ocrGateParsed(root string, reg *registry.Registry, bound map[string]string,
 		decision, err := fallbackDecision(check, contents.Pages, waivers, pair, optIn[key])
 		if err != nil {
 			return nil, fmt.Errorf("validate OCR waiver: %w", err)
+		}
+		if decision.Admitted {
+			decision.PagesSHA256 = contents.Vision.Pages.SHA256
 		}
 		decisions[key] = decision
 	}

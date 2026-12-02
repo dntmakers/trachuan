@@ -15,8 +15,9 @@ type EditionKey = build.OCREditionKey
 type BoundCheck = boundCheck
 
 type replayedSelection struct {
-	check *boundCheck
-	pages []bundlePage
+	check       *boundCheck
+	pages       []bundlePage
+	pagesSHA256 string
 }
 
 func VerifyReplay(root string, reg *registry.Registry, bound map[string]string) (map[EditionKey]*BoundCheck, error) {
@@ -159,11 +160,11 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 			checks[key] = &replayedSelection{check: check}
 		}
 		if row.Correction != nil {
-			check, pages, e := verifySealedCorrection(source, f, *row.Correction, visionDigest, verified, reg.OCRProviderTerms)
+			check, corrected, e := verifySealedCorrection(source, f, *row.Correction, visionDigest, verified, reg.OCRProviderTerms)
 			if e != nil {
 				return nil, e
 			}
-			checks[key] = &replayedSelection{check: check, pages: pages}
+			checks[key] = &replayedSelection{check: check, pages: corrected.pages, pagesSHA256: corrected.manifest.PagesSHA256}
 		}
 	}
 	return checks, nil

@@ -51,7 +51,7 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 			return fmt.Errorf("OCR gate unavailable")
 		}
 		var err error
-		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers, selection)
+		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers, frozen.approvals, selection)
 		if err != nil {
 			return fmt.Errorf("OCR gate: %w", err)
 		}

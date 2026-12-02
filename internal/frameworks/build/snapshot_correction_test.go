@@ -22,11 +22,16 @@ const legacyOCRRegistry = "    parse_source: fw-alpha.json\n    ocr:\n      sche
 
 func correctedOCRRun(t *testing.T, decision OCRGateDecision) (string, string, *fakeCapture, RunOptions, []byte) {
 	t.Helper()
+	return ocrRegistryRun(t, correctedOCRRegistry, decision)
+}
+
+func ocrRegistryRun(t *testing.T, block string, decision OCRGateDecision) (string, string, *fakeCapture, RunOptions, []byte) {
+	t.Helper()
 	work := fixture(t)
 	data, err := os.ReadFile("sources/frameworks.yaml")
 	require.NoError(t, err)
 	value := strings.Replace(string(pdfFixtureRegistry(data)), "iso27002-2022-pdf", "invented-pdf", 1)
-	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", correctedOCRRegistry, 1)
+	value = strings.Replace(value, "    parse_source: fw-alpha.json\n", block, 1)
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
 	waiver := []byte("schema_version: 1\nwaivers: []\n")
 	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "ocr-waivers.yaml"), waiver, 0600))
@@ -227,30 +232,30 @@ func TestSnapshotFourUsesOneRegistryRead(t *testing.T) {
 	require.NoError(t, os.Mkdir(out, 0700))
 	out, err = checkedDir(out)
 	require.NoError(t, err)
-	_, err = snapshotWithRegistry(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), correctionRecipePair(), capture, nil, chosen)
+	_, err = snapshotWithRegistry(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), ocrParserRecipePair(), capture, nil, chosen)
 	require.NoError(t, err)
 	frozen, err := os.ReadFile(filepath.Join(out, "sources", "frameworks.yaml"))
 	require.NoError(t, err)
 	require.Equal(t, chosen, frozen)
 	require.Equal(t, chosen, capture.request.Registry)
-	without := bytes.Replace(chosen, []byte(correctedOCRRegistry), []byte(legacyOCRRegistry), 1)
+	without := bytes.Replace(chosen, []byte(correctedOCRRegistry), []byte("    parse_source: fw-alpha.json\n"), 1)
 	require.NotEqual(t, chosen, without)
 	other := filepath.Join(base, "snapshot-without")
 	require.NoError(t, os.Mkdir(other, 0700))
 	other, err = checkedDir(other)
 	require.NoError(t, err)
-	_, err = snapshotWithRegistry(context.Background(), other, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(other), correctionRecipePair(), capture, nil, without)
-	require.ErrorContains(t, err, "requires an OCR correction opt-in")
+	_, err = snapshotWithRegistry(context.Background(), other, source, os.Getenv("FRAMEWORKS_WORK_DIR"), inventedTable(), newStagedOutputs(other), ocrParserRecipePair(), capture, nil, without)
+	require.ErrorContains(t, err, "requires an OCR page parser")
 }
 
-func TestReadSnapshotFourRequiresOptIn(t *testing.T) {
+func TestReadSnapshotFourRequiresOCRParser(t *testing.T) {
 	base, source, _, opts, _ := correctedOCRRun(t, OCRGateDecision{})
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
 	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	path := filepath.Join(base, "snapshot", "sources", "frameworks.yaml")
 	frozen, err := os.ReadFile(path)
 	require.NoError(t, err)
-	without := bytes.Replace(frozen, []byte(correctedOCRRegistry), []byte(legacyOCRRegistry), 1)
+	without := bytes.Replace(frozen, []byte(correctedOCRRegistry), []byte("    parse_source: fw-alpha.json\n"), 1)
 	require.NotEqual(t, frozen, without)
 	require.NoError(t, os.WriteFile(path, without, 0600))
 	raw, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
@@ -260,8 +265,8 @@ func TestReadSnapshotFourRequiresOptIn(t *testing.T) {
 	m["outputs"].(map[string]any)["sources/frameworks.yaml"] = digest(without)
 	raw, err = json.Marshal(m)
 	require.NoError(t, err)
-	_, err = readSnapshotWithManifest(base, opts.ParserTable, raw)
-	require.ErrorContains(t, err, "requires an OCR correction opt-in")
+	_, err = readSnapshotWithManifest(base, inventedTable(), raw)
+	require.ErrorContains(t, err, "requires an OCR page parser")
 }
 
 func directoryDigests(t *testing.T, dir string) map[string]string {

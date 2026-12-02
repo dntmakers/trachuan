@@ -49,6 +49,7 @@ type snapshotParseInputs struct {
 	sources      map[string][]byte
 	ocr          OCRCapture
 	waivers      []byte
+	approvals    []byte
 	textSources  map[string]string
 }
 
@@ -66,11 +67,7 @@ func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
 		return s.files[name], nil
 	}
 	expected, exists := s.outputs[name]
-	limit := int64(-1)
-	if name == "trachuan/ocr-waivers.yaml" {
-		limit = MaxOCRWaiverBytes
-	}
-	inputData, readErr := readFileBounded(filepath.Join(s.dir, name), limit)
+	inputData, readErr := readSnapshotFile(s.dir, name)
 	if optional && !exists && errors.Is(readErr, fs.ErrNotExist) {
 		s.loaded[name] = true
 		return nil, nil
@@ -127,6 +124,17 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 	if !exists {
 		return nil, fmt.Errorf("snapshot input changed")
 	}
+	if privateInputLimit(name) >= 0 {
+		data, readErr := readSnapshotFile(s.dir, name)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if value := digest(data); value != expected {
+			return nil, fmt.Errorf("snapshot input changed")
+		}
+		s.hashes[name] = expected
+		return &expected, nil
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, hide("open artifact", err)
@@ -179,6 +187,9 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if json.Unmarshal(data, &wire) != nil || steprecipe.ValidateSnapshotRecipe(wire.Recipe) != nil {
 		return nil, fmt.Errorf("invalid snapshot recipe")
 	}
+	if _, bound := m.Inputs[ocrApprovalsInput]; bound != (m.Recipe.Version == 4) {
+		return nil, fmt.Errorf("snapshot OCR approval input mismatch")
+	}
 	result := &snapshotParseInputs{dir: dir, manifestHash: digest(data), manifestData: data, outputs: m.Outputs, manifest: m, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}, table: table, sources: map[string][]byte{}}
 	data, err = result.read("sources/frameworks.yaml", false)
 	if err != nil {
@@ -188,8 +199,8 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
-	if m.Recipe.Version == 4 && !hasCorrectionOptIn(result.registry) {
-		return nil, fmt.Errorf("snapshot 4 requires an OCR correction opt-in")
+	if m.Recipe.Version == 4 && !hasOCRPageParser(result.registry) {
+		return nil, fmt.Errorf("snapshot 4 requires an OCR page parser")
 	}
 	return result, nil
 }
@@ -199,6 +210,12 @@ func (result *snapshotParseInputs) loadParseInputs() error {
 	var data []byte
 	if steprecipe.OCRSelection(result.manifest.Recipe.Version) != 0 {
 		result.waivers, err = result.read("trachuan/ocr-waivers.yaml", true)
+		if err != nil {
+			return err
+		}
+	}
+	if result.manifest.Recipe.Version == 4 {
+		result.approvals, err = result.read(ocrApprovalsInput, true)
 		if err != nil {
 			return err
 		}
@@ -253,14 +270,15 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 	if err = validateGoldenReviewData(csv, review); err != nil {
 		return nil, err
 	}
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs()...)
+	version := frozen.manifest.Recipe.Version
+	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
 	for _, v := range releaseVersions(frozen.registry) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
 		}
 	}
 	optional := map[string]bool{}
-	for _, name := range optionalSnapshotInputs() {
+	for _, name := range optionalSnapshotInputs(version) {
 		optional[name] = true
 	}
 	inputs := map[string]*string{}

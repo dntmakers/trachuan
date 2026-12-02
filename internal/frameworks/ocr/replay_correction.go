@@ -16,7 +16,7 @@ type sealedChainSource struct {
 	visionDigest string
 }
 
-func verifySealedCorrection(source sealedBundleSource, edition registry.Framework, c bundleCorrection, visionDigest string, verified *verifiedRecords, terms map[string]registry.OCRTerms) (*boundCheck, []bundlePage, error) {
+func verifySealedCorrection(source sealedBundleSource, edition registry.Framework, c bundleCorrection, visionDigest string, verified *verifiedRecords, terms map[string]registry.OCRTerms) (*boundCheck, *boundCorrection, error) {
 	o := edition.OCR
 	if o == nil || o.SchemaVersion != 3 || o.Correction == nil || o.Correction.Recipe != correctionRecipeID || o.Correction.Terms != correctionTermsID || source.sealed == nil || verified == nil || !validHex(c.ManifestSHA256, 64) || !validHex(c.CheckManifestSHA256, 64) {
 		return nil, nil, errors.New("invalid sealed correction")
@@ -61,7 +61,10 @@ func verifySealedCorrection(source sealedBundleSource, edition registry.Framewor
 		return nil, nil, err
 	}
 	check, err := chain.proveCorrectedCheck(checkRecord, checkBundle, members, in)
-	return check, corrected.pages, err
+	if err != nil {
+		return nil, nil, err
+	}
+	return check, corrected, nil
 }
 
 func correctionTermsWindow(terms map[string]registry.OCRTerms) (string, time.Time, time.Time, error) {

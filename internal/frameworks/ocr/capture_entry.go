@@ -42,6 +42,14 @@ func captureRequest(ctx context.Context, request build.OCRCaptureRequest, render
 	if err != nil {
 		return nil, fmt.Errorf("parse OCR registry: %w", err)
 	}
+	if request.Selection == 1 && request.Approvals != nil {
+		return nil, errors.New("OCR approvals need selection 2")
+	}
+	if request.Selection == 2 {
+		if _, err = approvalPolicy(reg, request.Approvals); err != nil {
+			return nil, err
+		}
+	}
 	hasOCR := false
 	for _, edition := range reg.Frameworks {
 		if edition.Parser != "" && edition.OCR != nil {

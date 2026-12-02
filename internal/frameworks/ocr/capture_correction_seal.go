@@ -131,7 +131,7 @@ func verifyCapturedSelection(root string, reg *registry.Registry, refs map[strin
 		if !row.optIn {
 			continue
 		}
-		if (row.correction != nil) != decision.Corrected || (row.correction != nil && !slices.Equal(decision.Pages, row.correction.choice.decision.Pages)) {
+		if (row.correction != nil) != decision.Corrected || (row.correction != nil && (!slices.Equal(decision.Pages, row.correction.choice.decision.Pages) || decision.PagesSHA256 != row.correction.choice.decision.PagesSHA256)) {
 			return errors.New("sealed OCR selection differs from capture")
 		}
 	}

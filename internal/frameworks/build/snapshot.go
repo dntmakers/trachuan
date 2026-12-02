@@ -82,8 +82,8 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 	if len(releaseVersions(reg)) == 0 {
 		return nil, fmt.Errorf("no release versions")
 	}
-	if selection == 2 && !hasCorrectionOptIn(reg) {
-		return nil, fmt.Errorf("snapshot 4 requires an OCR correction opt-in")
+	if selection == 2 && !hasOCRPageParser(reg) {
+		return nil, fmt.Errorf("snapshot 4 requires an OCR page parser")
 	}
 	if err = writeFile(dir, "sources/frameworks.yaml", data, stage); err != nil {
 		return nil, err
@@ -123,8 +123,8 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		return nil, hide("open private inputs", err)
 	}
 	defer func() { _ = root.Close() }()
-	var waivers []byte
-	for _, name := range optionalPrivateInputs() {
+	var waivers, approvals []byte
+	for _, name := range optionalPrivateInputs(pair.snapshot) {
 		checked, err := checkedSourceFile(sourceDir, name)
 		if err != nil {
 			return nil, err
@@ -141,10 +141,14 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		}
 		var privateData []byte
 		var readErr error
-		if name == "trachuan/ocr-waivers.yaml" {
+		switch name {
+		case "trachuan/ocr-waivers.yaml":
 			privateData, readErr = ReadOCRWaiver(root, checked)
 			waivers = privateData
-		} else {
+		case ocrApprovalsInput:
+			privateData, readErr = ReadOCRApprovals(root, checked)
+			approvals = privateData
+		default:
 			privateData, readErr = root.ReadFile(checked)
 		}
 		if readErr != nil {
@@ -158,12 +162,12 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		return nil, err
 	}
 	if selection != 0 {
-		request := OCRCaptureRequest{Registry: data, Waivers: waivers, Table: table, Work: work, Output: dir, Count: count, Selection: selection}
+		request := OCRCaptureRequest{Registry: data, Waivers: waivers, Approvals: approvals, Table: table, Work: work, Output: dir, Count: count, Selection: selection}
 		if err := captureSnapshot(ctx, request, capture, stage); err != nil {
 			return nil, err
 		}
 	}
-	return snapshotInputsWithMode(dir, table, selection != 0)
+	return snapshotInputsWithMode(dir, table, pair.snapshot)
 }
 
 func CheckedSourceFile(source, name string) (string, error) {
@@ -195,10 +199,10 @@ func snapshotInputs(dir string, tables ...parse.Table) (map[string]*string, erro
 	if len(tables) > 0 {
 		table = tables[0]
 	}
-	return snapshotInputsWithMode(dir, table, false)
+	return snapshotInputsWithMode(dir, table, 2)
 }
 
-func snapshotInputsWithMode(dir string, table parse.Table, capture bool) (map[string]*string, error) {
+func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[string]*string, error) {
 	if err := checkSnapshotTree(dir); err != nil {
 		return nil, err
 	}
@@ -208,7 +212,7 @@ func snapshotInputsWithMode(dir string, table parse.Table, capture bool) (map[st
 		if loaded[name] {
 			return cache[name], nil
 		}
-		data, err := readFile(filepath.Join(dir, name))
+		data, err := readSnapshotFile(dir, name)
 		if optional && errors.Is(err, fs.ErrNotExist) {
 			loaded[name] = true
 			return nil, nil
@@ -235,18 +239,18 @@ func snapshotInputsWithMode(dir string, table parse.Table, capture bool) (map[st
 	if err != nil {
 		return nil, err
 	}
-	reg, err := parseSnapshotRegistry(data, table, capture)
+	reg, err := parseSnapshotRegistry(data, table, steprecipe.OCRSelection(version) != 0)
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs()...)
+	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
 	for _, v := range releaseVersions(reg) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
 		}
 	}
 	optional := map[string]bool{}
-	for _, name := range optionalSnapshotInputs() {
+	for _, name := range optionalSnapshotInputs(version) {
 		optional[name] = true
 	}
 	inputs := map[string]*string{}
@@ -265,12 +269,18 @@ func snapshotInputsWithMode(dir string, table parse.Table, capture bool) (map[st
 	return inputs, nil
 }
 
-func optionalSnapshotInputs() []string {
-	return append(optionalPrivateInputs(), "sources/frameworks-floors.yaml")
+const ocrApprovalsInput = "trachuan/ocr-approvals.yaml"
+
+func optionalSnapshotInputs(version int) []string {
+	return append(optionalPrivateInputs(version), "sources/frameworks-floors.yaml")
 }
 
-func optionalPrivateInputs() []string {
-	return []string{"trachuan/titles.csv", "trachuan/ocr-waivers.yaml", "trachuan/golden.csv", "trachuan/golden-review.yaml", "trachuan/floors.yaml", "trachuan/previous-report.json"}
+func optionalPrivateInputs(version int) []string {
+	names := []string{"trachuan/titles.csv", "trachuan/ocr-waivers.yaml", "trachuan/golden.csv", "trachuan/golden-review.yaml", "trachuan/floors.yaml", "trachuan/previous-report.json"}
+	if version == 4 {
+		names = append(names, ocrApprovalsInput)
+	}
+	return names
 }
 
 func snapshotPublicFloors(dir string, stage *stagedOutputs) error {

@@ -27,15 +27,25 @@ type fakeCapture struct {
 	gateCalls     int
 	gateDecisions map[OCREditionKey]OCRGateDecision
 	gateWaivers   []byte
+	gateApprovals []byte
+	approvedBy    []byte
 	gateSelection int
 	request       OCRCaptureRequest
 	verifyVersion int
 }
 
-func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers []byte, selection int) (map[OCREditionKey]OCRGateDecision, error) {
+func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers, approvals []byte, selection int) (map[OCREditionKey]OCRGateDecision, error) {
 	f.gateCalls++
 	f.gateWaivers = bytes.Clone(waivers)
+	f.gateApprovals = approvals
 	f.gateSelection = selection
+	if f.approvedBy != nil && !bytes.Equal(approvals, f.approvedBy) {
+		blocked := map[OCREditionKey]OCRGateDecision{}
+		for key := range f.gateDecisions {
+			blocked[key] = OCRGateDecision{}
+		}
+		return blocked, nil
+	}
 	return f.gateDecisions, nil
 }
 

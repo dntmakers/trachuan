@@ -31,12 +31,16 @@ func AcceptEdition(ctx context.Context, source, work string, reg *registry.Regis
 	if err != nil {
 		return "", err
 	}
+	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
+	return acceptSourceEdition(ctx, managed, source, work, reg, code, version, options, nil)
+}
+
+func acceptSourceEdition(ctx context.Context, managed, source, work string, reg *registry.Registry, code, version string, options AgentExportOptions, clock func() time.Time) (string, error) {
 	waivers, err := readLocalWaivers(source)
 	if err != nil {
 		return "", err
 	}
-	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
-	return acceptEdition(ctx, managed, work, reg, waivers, code, version, options, nil)
+	return acceptEdition(ctx, managed, work, reg, waivers, code, version, options, clock)
 }
 
 func acceptEdition(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes []byte, code, version string, options AgentExportOptions, clock func() time.Time) (run string, resultErr error) {
