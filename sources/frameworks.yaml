@@ -773,17 +773,14 @@ frameworks:
   aliases:
   - TCVN 14423
   files:
-  - path: tcvn/tcvn-14423-2025.txt
-    sha256: 0fdd324cbc3f4fb69f4f9a4ae407ad91eeac3cb41d7a9c40d51508eeb99863be
-    size: 115614
-    role: text
-    format: txt
   - path: tcvn/tcvn-14423-2025.pdf
     sha256: 29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932
     size: 16560579
-    role: guide
+    role: text
     format: pdf
-  parser: ''
+  parser: tcvn14423-2025-ocr
+  parse_source: tcvn/tcvn-14423-2025.pdf
+  expected_controls: 249
   ocr:
     schema_version: 3
     source: tcvn/tcvn-14423-2025.pdf
