@@ -123,6 +123,11 @@ func runRecipePair(requested recipePair, step string, exists bool, frozen *snaps
 	return pair, nil
 }
 
+func SourceRegistry(table parse.Table) (*registry.Registry, error) {
+	_, reg, err := sourceRegistry(table, true)
+	return reg, err
+}
+
 func sourceRegistry(table parse.Table, choose bool) ([]byte, *registry.Registry, error) {
 	data, err := readFile("sources/frameworks.yaml")
 	if err != nil || !choose {

@@ -145,6 +145,8 @@ func stageShapeFor(kind string) stageShape {
 		return correctionEvidenceStageShape()
 	case "corrected":
 		return correctedBundleStageShape()
+	case "acceptance":
+		return acceptanceStageShape()
 	}
 	return bundleStageShape()
 }
@@ -159,6 +161,8 @@ func validateStagedBundle(path, kind, key string) error {
 		_, err = readCorrectionEvidenceDirectory(path, key)
 	case "corrected":
 		_, err = readCorrectedBundleDirectory(path, nil)
+	case "acceptance":
+		_, err = readAcceptanceDirectory(path)
 	default:
 		_, err = readBundleDirectory(path, kind)
 	}

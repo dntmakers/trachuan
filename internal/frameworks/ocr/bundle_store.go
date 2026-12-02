@@ -51,38 +51,43 @@ func (s *ledgerSequence) publishBundleInParent(parent, kind, key string, files m
 	return s.publishBundleInParentExport(parent, kind, key, files, beforePublish, nil, sources...)
 }
 
-func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, export *exportStage, sources ...visionPages) (result error) {
+func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, export *exportStage, sources ...visionPages) error {
+	_, err := s.publishBundleRenamed(parent, kind, key, files, beforePublish, export, sources...)
+	return err
+}
+
+func (s *ledgerSequence) publishBundleRenamed(parent, kind, key string, files map[string][]byte, beforePublish func(string, *os.File) error, export *exportStage, sources ...visionPages) (published bool, result error) {
 	dir, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
-		return err
+		return published, err
 	}
 	defer func() { _ = dir.Close() }()
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir); err != nil {
-		return err
+		return published, err
 	}
 	shape := stageShapeFor(kind)
 	if err = cleanBundleStages(dir, s.ledger.file, s.bundleDevice, parent, shape); err != nil {
-		return err
+		return published, err
 	}
 	var random [16]byte
 	if _, err = rand.Read(random[:]); err != nil {
-		return err
+		return published, err
 	}
 	name := ".bundle-" + hex.EncodeToString(random[:])
 	if err = unix.Mkdirat(int(dir.Fd()), name, 0700); err != nil {
-		return err
+		return published, err
 	}
 	var created unix.Stat_t
 	if err = unix.Fstatat(int(dir.Fd()), name, &created, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return err
+		return published, err
 	}
 	if created.Mode&unix.S_IFMT != unix.S_IFDIR || created.Uid != uint32(os.Getuid()) {
-		return errors.New("invalid created bundle stage")
+		return published, errors.New("invalid created bundle stage")
 	}
 	var stage *os.File
 	var snapshot *stageNode
 	tracked := &createdStage{entries: make(map[string]createdStageEntry)}
-	published, stageReady := false, false
+	stageReady := false
 	defer func() {
 		if !published {
 			if stageReady {
@@ -97,36 +102,36 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 	}()
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return err
+		return published, err
 	}
 	stage = os.NewFile(uintptr(fd), "OCR bundle stage")
 	var opened unix.Stat_t
 	if err = unix.Fstat(fd, &opened); err != nil {
-		return err
+		return published, err
 	}
 	if opened.Dev != created.Dev || opened.Ino != created.Ino {
-		return errors.New("created bundle stage replaced")
+		return published, errors.New("created bundle stage replaced")
 	}
 	if err = unix.Fchmod(fd, 0700); err != nil {
-		return err
+		return published, err
 	}
 	if err = tracked.record("", stage, true); err != nil {
-		return err
+		return published, err
 	}
 	stageReady = true
 	stagePath := filepath.Join(parent, name)
 	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
-		return err
+		return published, err
 	}
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
-		return err
+		return published, err
 	}
 	for member, data := range files {
 		if export != nil && export.references[member].SHA256 != "" {
 			continue
 		}
 		if !shape.files[member] {
-			return errors.New("invalid bundle member")
+			return published, errors.New("invalid bundle member")
 		}
 		parts := strings.Split(member, "/")
 		path := stagePath
@@ -142,13 +147,13 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 				_ = target.Close()
 			}
 			if e != nil {
-				return e
+				return published, e
 			}
 			target = next
 			path = filepath.Join(path, component)
 			if e = sameBundleDevice(s.bundleDevice, s.ledger.file, target); e != nil {
 				_ = target.Close()
-				return e
+				return published, e
 			}
 		}
 		e := s.writeExclusiveTracked(target, parts[len(parts)-1], data, func(f *os.File) error { return tracked.record(member, f, false) })
@@ -156,54 +161,54 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 			_ = target.Close()
 		}
 		if e != nil {
-			return e
+			return published, e
 		}
 	}
 	if export != nil {
-		if err = s.writeExportPages(stage, stagePath, tracked, export); err != nil {
-			return err
+		if err = s.writeExportStage(stage, stagePath, tracked, export); err != nil {
+			return published, err
 		}
 	}
 	if len(sources) > 1 {
-		return errors.New("invalid bundle image sources")
+		return published, errors.New("invalid bundle image sources")
 	}
 	if len(sources) == 1 && sources[0] != nil {
 		if kind != "vision" || sources[0].count() < 1 || sources[0].count() > maxPages {
-			return errors.New("invalid bundle image source")
+			return published, errors.New("invalid bundle image source")
 		}
 		images, openErr := tracked.directory(stage, stagePath, "images", "images")
 		if openErr != nil {
-			return openErr
+			return published, openErr
 		}
 		defer func() { _ = images.Close() }()
 		if err = sameBundleDevice(s.bundleDevice, s.ledger.file, images); err != nil {
-			return err
+			return published, err
 		}
 		for i := 0; i < sources[0].count(); i++ {
 			data, release, readErr := sources[0].read(i)
 			if readErr != nil {
-				return readErr
+				return published, readErr
 			}
 			imageName := strconv.Itoa(i+1) + ".jpg"
 			err = s.writeExclusiveTracked(images, imageName, data, func(f *os.File) error { return tracked.record("images/"+imageName, f, false) })
 			release()
 			if err != nil {
-				return err
+				return published, err
 			}
 		}
 	}
 	if err = validateStagedBundle(stagePath, kind, key); err != nil {
-		return err
+		return published, err
 	}
 	snapshot, err = inspectStageNode(dir, s.ledger.file, s.bundleDevice, name, "", shape)
 	if err != nil {
-		return err
+		return published, err
 	}
 	if snapshot.stat.Dev != created.Dev || snapshot.stat.Ino != created.Ino {
-		return errors.New("created bundle stage replaced")
+		return published, errors.New("created bundle stage replaced")
 	}
 	if err = tracked.matches(snapshot, ""); err != nil {
-		return err
+		return published, err
 	}
 	expected := make(map[string]bool)
 	for member := range files {
@@ -216,7 +221,7 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 		expected, err = correctionExpectedFiles(key, files)
 	}
 	if err != nil {
-		return err
+		return published, err
 	}
 	if len(sources) == 1 && sources[0] != nil {
 		for i := 0; i < sources[0].count(); i++ {
@@ -224,93 +229,93 @@ func (s *ledgerSequence) publishBundleInParentExport(parent, kind, key string, f
 		}
 	}
 	if err = snapshot.exact("", expected); err != nil {
-		return err
+		return published, err
 	}
 	if err = snapshot.sync(dir); err != nil {
-		return err
+		return published, err
 	}
 	if err = syncDirectory(stage); err != nil {
-		return err
+		return published, err
 	}
 	if err = verifyDirectoryIdentity(parent, dir); err != nil {
-		return err
+		return published, err
 	}
 	if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
-		return err
+		return published, err
 	}
 	if err = s.ledger.lock.verify(); err != nil {
-		return err
+		return published, err
 	}
 	if err = sameBundleDevice(s.bundleDevice, s.ledger.file, dir, stage); err != nil {
-		return err
+		return published, err
 	}
 	if beforePublish != nil {
 		if err = beforePublish(stagePath, stage); err != nil {
-			return err
+			return published, err
 		}
 		if err = verifyDirectoryIdentity(stagePath, stage); err != nil {
-			return err
+			return published, err
 		}
 		if err = verifyDirectoryIdentity(parent, dir); err != nil {
-			return err
+			return published, err
 		}
 		if err = s.ledger.lock.verify(); err != nil {
-			return err
+			return published, err
 		}
 	}
 	if err = snapshot.verify(dir); err != nil {
-		return err
+		return published, err
 	}
-	if kind == "agent" || kind == "correction" || kind == "agent-results" || kind == "check" || kind == "correction-results" || kind == "corrected" {
+	if kind == "agent" || kind == "correction" || kind == "agent-results" || kind == "check" || kind == "correction-results" || kind == "corrected" || kind == "acceptance" {
 		if export != nil {
 			err = snapshot.verifyExportBytes(dir, "", files, export.references)
 		} else {
 			err = snapshot.verifyBytes(dir, "", files)
 		}
 		if err != nil {
-			return err
+			return published, err
 		}
 	}
 	if err = validateStagedBundle(stagePath, kind, key); err != nil {
-		return err
+		return published, err
 	}
 	if kind == "vision" {
 		images, openErr := releaseverify.OpenPrivateDirectory(filepath.Join(stagePath, "images"))
 		if openErr != nil {
-			return openErr
+			return published, openErr
 		}
 		deviceErr := sameBundleDevice(s.bundleDevice, s.ledger.file, images)
 		_ = images.Close()
 		if deviceErr != nil {
-			return deviceErr
+			return published, deviceErr
 		}
 	}
 	if err = renamePublished(int(dir.Fd()), name, key, false); err != nil {
-		return err
+		return published, err
 	}
 	published = true
 	snapshot.name = key
 	destination, err := releaseverify.OpenPrivateDirectory(parent)
 	if err != nil {
-		return err
+		return published, err
 	}
 	defer func() { _ = destination.Close() }()
 	if err = verifyDirectoryIdentity(parent, dir); err != nil {
-		return err
+		return published, err
 	}
 	if err = verifyDirectoryIdentity(filepath.Join(parent, key), stage); err != nil {
-		return err
+		return published, err
 	}
 	if err = snapshot.verify(destination); err != nil {
-		return err
+		return published, err
 	}
 	if err = verifyDirectoryIdentity(parent, destination); err != nil {
-		return err
+		return published, err
 	}
 	if err = syncDirectory(dir); err != nil {
-		return err
+		return published, err
 	}
-	return syncFile(s.ledger.file)
+	return published, syncFile(s.ledger.file)
 }
 
 func (s *ledgerSequence) openRetirableBundle(kind, key string) (*os.File, *os.File, *os.File, error) {

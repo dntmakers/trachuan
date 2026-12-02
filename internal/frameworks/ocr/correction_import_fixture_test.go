@@ -18,19 +18,20 @@ import (
 )
 
 type correctionFixture struct {
-	l         *ledger
-	work      string
-	reg       *registry.Registry
-	opts      AgentExportOptions
-	vision    bundleContents
-	visionKey string
-	source    string
-	pdf       []byte
-	jpegs     [][]byte
-	code      string
-	version   string
-	t0        time.Time
-	sourceAt  time.Time
+	l          *ledger
+	work       string
+	reg        *registry.Registry
+	opts       AgentExportOptions
+	vision     bundleContents
+	visionKey  string
+	source     string
+	pdf        []byte
+	jpegs      [][]byte
+	code       string
+	version    string
+	t0         time.Time
+	sourceAt   time.Time
+	agentTerms registry.OCRTerms
 }
 
 func correctionJPEG(t *testing.T, width int) []byte {
@@ -44,18 +45,64 @@ func correctionJPEG(t *testing.T, width int) []byte {
 
 func newCorrectionFixture(t *testing.T, texts []string, findingPages []int) *correctionFixture {
 	t.Helper()
+	return newCorrectionFixtureKind(t, texts, findingPages, "date")
+}
+
+func fixtureVisionTerms() registry.OCRTerms {
+	return registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
+}
+
+type fixtureEdition struct {
+	vision    bundleContents
+	visionKey string
+	source    string
+}
+
+func newCorrectionFixtureKind(t *testing.T, texts []string, findingPages []int, kind string) *correctionFixture {
+	t.Helper()
 	s, work, v, files := testBundleStore(t)
-	l := s.ledger
-	f := &correctionFixture{l: l, work: work, code: v.Code, version: v.Version, t0: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	f := &correctionFixture{l: s.ledger, work: work, code: v.Code, version: v.Version, t0: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), pdf: agentSyntheticPDF()}
 	f.sourceAt = f.t0.Add(time.Hour)
+	for i := range texts {
+		f.jpegs = append(f.jpegs, correctionJPEG(t, i+1))
+	}
+	rawRegistry, err := os.ReadFile("../../../sources/frameworks.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceRegistry, err := registry.Parse(bytes.NewReader(rawRegistry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.agentTerms = sourceRegistry.OCRProviderTerms[agentTermsID]
 	delete(files, "images/1.jpg")
+	e := f.publishEdition(t, s, v, files, texts, strings.Repeat("5", 32), kind, findingPages)
+	f.vision, f.visionKey, f.source = e.vision, e.visionKey, e.source
+	visionTerms := fixtureVisionTerms()
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Name: "Synthetic", Publisher: "Example", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "shared", Aliases: []string{"Synthetic Standard"}, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionRecipe: "vision-ocr/builtin-latest/framework-ocr-vision-1", VisionTerms: f.vision.Vision.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "agent-sol/framework-ocr-check-corrected-1", CheckerTerms: correctionTermsID}}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: f.vision.Vision.PDFSHA256, Size: int64(len(f.pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{f.vision.Vision.TermsID: visionTerms, agentTermsID: f.agentTerms, correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
+	encoded, err := yaml.Marshal(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.reg, err = registry.Parse(bytes.NewReader(encoded)); err != nil {
+		t.Fatalf("synthetic registry: %v", err)
+	}
+	layout := make([]string, len(texts))
+	f.opts = AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return f.pdf, nil }, Count: func(context.Context, []byte) (int, error) { return len(texts), nil }, Layout: func(context.Context, []byte) ([]string, error) { return layout, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: f.jpegs}}
+	if err = os.Mkdir(filepath.Join(work, "ocr", "handoff"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *correctionFixture) publishEdition(t *testing.T, s *ledgerSequence, v visionManifest, files map[string][]byte, texts []string, run, kind string, findingPages []int) fixtureEdition {
+	t.Helper()
+	l := s.ledger
 	rows := make([]bundlePage, len(texts))
 	v.Images = make([]fileReference, len(texts))
 	for i, text := range texts {
-		image := correctionJPEG(t, i+1)
-		f.jpegs = append(f.jpegs, image)
-		files["images/"+strconv.Itoa(i+1)+".jpg"] = image
-		v.Images[i] = fileReference{SHA256: hashLine(image), Size: int64(len(image))}
+		files["images/"+strconv.Itoa(i+1)+".jpg"] = f.jpegs[i]
+		v.Images[i] = fileReference{SHA256: hashLine(f.jpegs[i]), Size: int64(len(f.jpegs[i]))}
 		rows[i] = bundlePage{Page: i + 1, Text: text, ImageSHA256: v.Images[i].SHA256}
 	}
 	pageData, _, err := encodeBundlePages(rows)
@@ -64,7 +111,6 @@ func newCorrectionFixture(t *testing.T, texts []string, findingPages []int) *cor
 	}
 	files["pages.jsonl"] = pageData
 	v.Pages = fileReference{SHA256: hashLine(pageData), Size: int64(len(pageData))}
-	f.pdf = agentSyntheticPDF()
 	v.PDFSHA256 = hashLine(f.pdf)
 	visionRecipe, visionDigest, err := encodeVisionRecipe()
 	if err != nil {
@@ -72,19 +118,19 @@ func newCorrectionFixture(t *testing.T, texts []string, findingPages []int) *cor
 	}
 	v.Recipe = fileReference{SHA256: visionDigest, Size: int64(len(visionRecipe))}
 	files["recipe.json"] = visionRecipe
-	visionTerms := registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
-	visionTermsBytes, err := json.Marshal(visionTerms)
+	visionTermsBytes, err := json.Marshal(fixtureVisionTerms())
 	if err != nil {
 		t.Fatal(err)
 	}
 	v.TermsID, v.TermsSHA256 = "vision-terms", hashLine(visionTermsBytes)
-	f.visionKey, err = (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
+	var e fixtureEdition
+	e.visionKey, err = (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cap := registry.OCRCap{Code: v.Code, Version: v.Version, SourceSHA256: v.PDFSHA256, ApprovedOn: "2026-11-28", VisionRequests: len(texts), ClaudeUSD: "4.64"}
 	for i, text := range texts {
-		id, beginErr := testBegin(l, "vision", cap, v.TermsID, v.TermsSHA256, f.t0, 4_640_000, pageIdentity{Bundle: f.visionKey, Page: i + 1, Image: v.Images[i].SHA256})
+		id, beginErr := testBegin(l, "vision", cap, v.TermsID, v.TermsSHA256, f.t0, 4_640_000, pageIdentity{Bundle: e.visionKey, Page: i + 1, Image: v.Images[i].SHA256})
 		if beginErr != nil {
 			t.Fatal(beginErr)
 		}
@@ -107,53 +153,31 @@ func newCorrectionFixture(t *testing.T, texts []string, findingPages []int) *cor
 	if files["manifest.json"], _, err = encodeVisionManifest(v); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.publishBundle("vision", f.visionKey, files); err != nil {
+	if err = s.publishBundle("vision", e.visionKey, files); err != nil {
 		t.Fatal(err)
 	}
-	if f.vision, err = readBundle(work, "vision", f.visionKey); err != nil {
+	if e.vision, err = readBundle(f.work, "vision", e.visionKey); err != nil {
 		t.Fatal(err)
 	}
-	rawRegistry, err := os.ReadFile("../../../sources/frameworks.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sourceRegistry, err := registry.Parse(bytes.NewReader(rawRegistry))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.source = f.sourceCheck(t, s, sourceRegistry.OCRProviderTerms[agentTermsID], findingPages)
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Name: "Synthetic", Publisher: "Example", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "shared", Aliases: []string{"Synthetic Standard"}, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionRecipe: "vision-ocr/builtin-latest/framework-ocr-vision-1", VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "agent-sol/framework-ocr-check-corrected-1", CheckerTerms: correctionTermsID}}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: v.PDFSHA256, Size: int64(len(f.pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, agentTermsID: sourceRegistry.OCRProviderTerms[agentTermsID], correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
-	encoded, err := yaml.Marshal(reg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.reg, err = registry.Parse(bytes.NewReader(encoded)); err != nil {
-		t.Fatalf("synthetic registry: %v", err)
-	}
-	layout := make([]string, len(texts))
-	f.opts = AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return f.pdf, nil }, Count: func(context.Context, []byte) (int, error) { return len(texts), nil }, Layout: func(context.Context, []byte) ([]string, error) { return layout, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: f.jpegs}}
-	if err = os.Mkdir(filepath.Join(work, "ocr", "handoff"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	return f
+	e.source = f.sourceCheck(t, s, e, run, kind, findingPages)
+	return e
 }
 
-func (f *correctionFixture) sourceCheck(t *testing.T, s *ledgerSequence, term registry.OCRTerms, findingPages []int) string {
+func (f *correctionFixture) sourceCheck(t *testing.T, s *ledgerSequence, e fixtureEdition, run, kind string, findingPages []int) string {
 	t.Helper()
-	digest, ok := captureTerm(map[string]registry.OCRTerms{agentTermsID: term}, agentTermsID, "coding-agents")
+	digest, ok := captureTerm(map[string]registry.OCRTerms{agentTermsID: f.agentTerms}, agentTermsID, "coding-agents")
 	if !ok {
 		t.Fatal("invalid agent terms")
 	}
-	run := strings.Repeat("5", 32)
 	_, recipe, err := encodeAgentCheckerRecipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	batches, _, err := encodeAgentBatches(run, f.vision, recipe, agentTermsID, digest)
+	batches, _, err := encodeAgentBatches(run, e.vision, recipe, agentTermsID, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.publishAgent(run, f.visionKey, f.vision, batches); err != nil {
+	if err = s.publishAgent(run, e.visionKey, e.vision, batches); err != nil {
 		t.Fatal(err)
 	}
 	var parsed agentBatches
@@ -171,7 +195,7 @@ func (f *correctionFixture) sourceCheck(t *testing.T, s *ledgerSequence, term re
 		for j, page := range batch.Pages {
 			coverage = append(coverage, `{"page":`+strconv.Itoa(j+1)+`,"readable":true,"missing_text":false}`)
 			if marked[page.PhysicalPage] {
-				findings = append(findings, `{"page":`+strconv.Itoa(j+1)+`,"kind":"date","ocr":"7","pdf":"8","note":"synthetic","affects_structure":"not_applicable"}`)
+				findings = append(findings, `{"page":`+strconv.Itoa(j+1)+`,"kind":"`+kind+`","ocr":"7","pdf":"8","note":"synthetic","affects_structure":"not_applicable"}`)
 			}
 		}
 		reply := []byte(`{"wrong_document":false,"coverage":[` + strings.Join(coverage, ",") + `],"findings":[` + strings.Join(findings, ",") + `]}`)
@@ -187,7 +211,7 @@ func (f *correctionFixture) sourceCheck(t *testing.T, s *ledgerSequence, term re
 	if err = os.WriteFile(filepath.Join(root, "receipts.jsonl"), receipts, 0600); err != nil {
 		t.Fatal(err)
 	}
-	output, err := importAgentVerified(f.l, run, f.visionKey, f.vision, digest, f.t0.AddDate(0, 0, -1), f.t0.AddDate(0, 0, 1), func() time.Time { return f.sourceAt })
+	output, err := importAgentVerified(f.l, run, e.visionKey, e.vision, digest, f.t0.AddDate(0, 0, -1), f.t0.AddDate(0, 0, 1), func() time.Time { return f.sourceAt })
 	if err != nil {
 		t.Fatal(err)
 	}

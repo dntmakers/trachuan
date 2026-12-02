@@ -20,16 +20,17 @@ import (
 
 func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Writer) int {
 	unix.Umask(0077)
-	var exportOutput bytes.Buffer
-	isExport := len(args) > 1 && args[0] == "ocr" && (args[1] == "agent-export" || args[1] == "correction-export")
+	var exportOutput, exportErrors bytes.Buffer
+	isExport := runIDCommand(args) != nil
 	gateOut, gateErr := out, errout
 	if isExport {
-		gateOut, gateErr = &exportOutput, io.Discard
+		gateOut, gateErr = &exportOutput, &exportErrors
 	}
 	gate := output.New(gateOut, gateErr, len(args) > 0 && args[0] == "build")
+	work := resolvedWorkRoot(os.Getenv("FRAMEWORKS_WORK_DIR"))
 	defer func() {
 		gate.Close()
-		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), gate.Diagnostics())
+		_ = writeFrameworkDiagnostics(work, append(gate.Diagnostics(), exportErrors.Bytes()...))
 	}()
 	var coreLimit unix.Rlimit
 	if err := unix.Getrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
@@ -52,12 +53,7 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		return 1
 	}
 	cmd := exec.CommandContext(ctx, path, append([]string{"frameworks"}, args...)...)
-	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") {
-			cmd.Env = append(cmd.Env, entry)
-		}
-	}
-	cmd.Env = append(cmd.Env, output.ChildEnvName()+"="+hex.EncodeToString(token))
+	cmd.Env = frameworkChildEnv(args, os.Environ(), work, hex.EncodeToString(token))
 	status := runFrameworkProcess(ctx, cmd, gate, token)
 	if !isExport || status != 0 {
 		return status
@@ -75,6 +71,20 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		return 1
 	}
 	return 0
+}
+
+func frameworkChildEnv(args, environ []string, work, token string) []string {
+	substitute := work != "" && len(args) > 1 && args[0] == "ocr" && args[1] == "acceptance"
+	var env []string
+	for _, entry := range environ {
+		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") && (!substitute || !strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=")) {
+			env = append(env, entry)
+		}
+	}
+	if substitute {
+		env = append(env, "FRAMEWORKS_WORK_DIR="+work)
+	}
+	return append(env, output.ChildEnvName()+"="+token)
 }
 
 func runFrameworkProcess(ctx context.Context, cmd *exec.Cmd, gate *output.Gate, token []byte) int {

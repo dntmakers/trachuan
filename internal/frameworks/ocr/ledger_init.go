@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -206,33 +207,10 @@ func (s *ledgerSequence) writeExclusiveAt(dir *os.File, name string, data []byte
 	return s.writeExclusiveTracked(dir, name, data, nil)
 }
 func (s *ledgerSequence) writeExclusiveTracked(dir *os.File, name string, data []byte, created func(*os.File) error) error {
-	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
-		return errors.New("invalid OCR state name")
-	}
-	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return errors.New("cannot create OCR state")
-	}
-	f := os.NewFile(uintptr(fd), "OCR state")
-	defer func() { _ = f.Close() }()
-	if created != nil {
-		if err = created(f); err != nil {
-			return err
-		}
-	}
-	if err = unix.Fchmod(fd, 0600); err != nil {
-		return errors.New("cannot set OCR state mode")
-	}
-	if _, err = f.Write(data); err != nil {
-		return errors.New("cannot write OCR state")
-	}
-	if err = syncFile(f); err != nil {
-		return errors.New("cannot sync OCR state")
-	}
-	if err = syncDirectory(dir); err != nil {
-		return errors.New("cannot sync OCR state directory")
-	}
-	return nil
+	return s.writeExclusiveStream(dir, name, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}, created)
 }
 func initializeLedgerContext(ctx context.Context, managed, work string, now time.Time) error {
 	if err := checkLedgerWrite(ctx); err != nil {
