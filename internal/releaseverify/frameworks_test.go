@@ -1,7 +1,9 @@
 package releaseverify
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,5 +53,75 @@ func TestFrameworksVerify_BindsSignerAndRelease(t *testing.T) {
 	called = false
 	if _, err = verifyBytes(context.Background(), Frameworks, "", "20990102", data, testBundle(t), load, t.TempDir(), executable, runner); err == nil || called {
 		t.Fatal("accepted wrong release")
+	}
+}
+
+func TestFrameworksManifest_RejectsInvalidFields(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", "valid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name  string
+		path  []string
+		value any
+	}{
+		{"dump", []string{"dump", "extra"}, true}, {"report", []string{"report", "extra"}, true}, {"extensions", []string{"extensions", "extra"}, true}, {"counts", []string{"counts", "extra"}, true}, {"downstream", []string{"downstream", "extra"}, true}, {"recipes", []string{"recipes", "extra"}, true},
+		{"dense", []string{"recipes", "dense", "extra"}, true}, {"document", []string{"recipes", "dense", "document", "extra"}, true}, {"query", []string{"recipes", "dense", "query", "extra"}, true}, {"chunk", []string{"recipes", "chunk", "extra"}, true}, {"parameters", []string{"recipes", "chunk", "parameters", "extra"}, true}, {"lexical", []string{"recipes", "lexical", "extra"}, true}, {"retrieval", []string{"recipes", "retrieval", "extra"}, true}, {"rrf", []string{"recipes", "retrieval", "rrf", "extra"}, true}, {"abstention", []string{"recipes", "retrieval", "abstention", "extra"}, true}, {"source", []string{"recipes", "retrieval", "source", "extra"}, true},
+		{"rounded integer", []string{"recipes", "lexical", "k1"}, json.Number("9007199254740993")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := json.NewDecoder(bytes.NewReader(data))
+			d.UseNumber()
+			var m map[string]any
+			if err := d.Decode(&m); err != nil {
+				t.Fatal(err)
+			}
+			v := m
+			for _, part := range tc.path[:len(tc.path)-1] {
+				v = v[part].(map[string]any)
+			}
+			v[tc.path[len(tc.path)-1]] = tc.value
+			encoded, err := canonical(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = parseManifest(encoded, Frameworks, "", "20990101"); err == nil {
+				t.Fatal("accepted invalid field")
+			}
+		})
+	}
+}
+func TestFrameworksManifest_ReleaseGrammar(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata/release-manifests/frameworks", "valid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"20990101_100", "20990101_0", "20990101_01", "20990230", "00000101"} {
+		t.Run(rel, func(t *testing.T) {
+			for _, field := range []string{"rel", "previous"} {
+				d := json.NewDecoder(bytes.NewReader(data))
+				d.UseNumber()
+				var m map[string]any
+				if err = d.Decode(&m); err != nil {
+					t.Fatal(err)
+				}
+				m[field] = rel
+				requested := "20990101"
+				if field == "rel" {
+					requested = rel
+					m["database"] = "frameworks_" + rel
+					m["dump"].(map[string]any)["object"] = "frameworks/" + rel + "/frameworks.dump"
+				}
+				encoded, e := canonical(m)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if _, e = parseManifest(encoded, Frameworks, "", requested); e == nil {
+					t.Fatalf("accepted invalid %s", field)
+				}
+			}
+		})
 	}
 }

@@ -54,3 +54,29 @@ func TestFetch_FrameworksPair(t *testing.T) {
 		})
 	}
 }
+
+func TestFetch_FrameworksRejectsSyncedOutput(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	synced := filepath.Join(home, "Dropbox")
+	if err = os.Mkdir(synced, 0700); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	ops := operations{refresh: func(context.Context) error { called = true; return errors.New("should not refresh") }}
+	if err = fetch(context.Background(), Request{Country: "frameworks", Release: "20990101", Out: filepath.Join(synced, "out")}, ops); err == nil || called {
+		t.Fatal("synced output reached refresh")
+	}
+}
+func TestFetch_FrameworksRejectsInvalidRelease(t *testing.T) {
+	for _, rel := range []string{"20990101_100", "20990101_0", "20990101_01", "20990230", "00000101"} {
+		t.Run(rel, func(t *testing.T) {
+			if validRelease("frameworks", rel) {
+				t.Fatal("accepted invalid release")
+			}
+		})
+	}
+}

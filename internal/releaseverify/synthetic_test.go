@@ -204,3 +204,73 @@ else: raise RuntimeError('network allowed')`)
 		})
 	}
 }
+
+func TestSyntheticSigstore_FrameworksRejectsLawSigner(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("MacBook Cosign pin and sandbox required")
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := filepath.Join(root, "internal/releaseverify/testdata/release-manifests/frameworks/sigstore")
+	manifest, err := os.ReadFile(filepath.Join(root, "internal/releaseverify/testdata/release-manifests/frameworks/valid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust, err := os.ReadFile(filepath.Join(proof, "trusted_root.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	allowLaw := false
+	runner := func(ctx context.Context, path string, args []string, stdin []byte, env []string) error {
+		called = true
+		if allowLaw {
+			p, policyErr := parsePolicy(embeddedPolicy)
+			if policyErr != nil {
+				t.Fatal(policyErr)
+			}
+			for i := range args {
+				if args[i] == "--certificate-identity-regexp" {
+					args[i+1] = p.corpusIdentity["dntmakers/trachuan"]
+				}
+			}
+		}
+		cmd := exec.CommandContext(ctx, "/usr/bin/sandbox-exec", append([]string{"-p", "(version 1)(allow default)(deny network*)", path}, args...)...)
+		cmd.Env = env
+		cmd.Stdin = bytes.NewReader(stdin)
+		output, runErr := cmd.CombinedOutput()
+		if runErr != nil {
+			t.Logf("cosign: %s", output)
+		}
+		return runErr
+	}
+	for _, tc := range []struct {
+		name   string
+		accept bool
+	}{{"frameworks", true}, {"valid", false}} {
+		bundle, readErr := os.ReadFile(filepath.Join(proof, tc.name+".json"))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		called = false
+		_, err = verifyBytes(context.Background(), Frameworks, "", "20990101", manifest, bundle, func() ([]byte, error) { return trust, nil }, t.TempDir(), func(dir string) (string, error) {
+			dest := filepath.Join(dir, "cosign")
+			return dest, stageCosign(testCosignPath(t), dest)
+		}, runner)
+		if (err == nil) != tc.accept || !called {
+			t.Fatalf("signer %s: %v", tc.name, err)
+		}
+		if tc.name == "valid" {
+			allowLaw = true
+			_, err = verifyBytes(context.Background(), Frameworks, "", "20990101", manifest, bundle, func() ([]byte, error) { return trust, nil }, t.TempDir(), func(dir string) (string, error) {
+				dest := filepath.Join(dir, "cosign")
+				return dest, stageCosign(testCosignPath(t), dest)
+			}, runner)
+			if err != nil {
+				t.Fatalf("law signer control: %v", err)
+			}
+		}
+	}
+}

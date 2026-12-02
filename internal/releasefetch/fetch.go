@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -30,7 +32,10 @@ type operations struct {
 }
 
 func validRelease(country, rel string) bool {
-	if (country != "vn" && country != "frameworks") || !regexp.MustCompile(`^[0-9]{8}(?:_[1-9][0-9]*)?$`).MatchString(rel) || strings.HasPrefix(rel, "0000") {
+	if country == "frameworks" {
+		return releaseverify.ValidFrameworksRelease(rel)
+	}
+	if country != "vn" || !regexp.MustCompile(`^[0-9]{8}(?:_[1-9][0-9]*)?$`).MatchString(rel) || strings.HasPrefix(rel, "0000") {
 		return false
 	}
 	_, err := time.Parse("20060102", rel[:8])
@@ -73,6 +78,14 @@ func fetch(ctx context.Context, req Request, ops operations) (resultErr error) {
 	}
 	if req.Country == "frameworks" && req.LocalDump != "" {
 		return errors.New("local dump is not allowed for frameworks")
+	}
+	if req.Country == "frameworks" {
+		if !filepath.IsAbs(req.Out) || filepath.Clean(req.Out) != req.Out {
+			return errors.New("invalid output path")
+		}
+		if _, err := build.CheckedDirectory(req.Out); err != nil {
+			return fmt.Errorf("unsafe frameworks output: %w", err)
+		}
 	}
 	stage, err := newStaging(req.Out)
 	if err != nil {

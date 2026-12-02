@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -14,7 +15,7 @@ func validateFrameworks(m map[string]any, country, rel string, p policy) error {
 		return bad
 	}
 	repo, ok := m["repository"].(string)
-	if !ok || p.frameworksIdentity[repo] == "" || country != "" || m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["corpus_kind"] != "frameworks" || m["rel"] != rel || !release(m["rel"]) || (m["previous"] != nil && !release(m["previous"])) || m["database"] != "frameworks_"+rel || !matches(m["commit"], `[0-9a-f]{40}`) || !positive(m["sequence"]) {
+	if !ok || p.frameworksIdentity[repo] == "" || country != "" || m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["corpus_kind"] != "frameworks" || m["rel"] != rel || !ValidFrameworksRelease(rel) || (m["previous"] != nil && !validFrameworksPrevious(m["previous"])) || m["database"] != "frameworks_"+rel || !matches(m["commit"], `[0-9a-f]{40}`) || !positive(m["sequence"]) {
 		return bad
 	}
 	if m["schema_version"] != json.Number("1") && m["schema_version"] != json.Number("2") {
@@ -42,6 +43,11 @@ func validateFrameworks(m map[string]any, country, rel string, p policy) error {
 	}
 	return nil
 }
+
+func ValidFrameworksRelease(rel string) bool {
+	return release(rel) && matches(rel, `[0-9]{8}(?:_[1-9][0-9]?)?`)
+}
+func validFrameworksPrevious(v any) bool { s, ok := v.(string); return ok && ValidFrameworksRelease(s) }
 
 type shape map[string]any
 
@@ -97,7 +103,18 @@ func checkShape(value any, expected any) bool {
 				return false
 			}
 			f, err := strconv.ParseFloat(string(n), 64)
-			return err == nil && !math.IsInf(f, 0) && !math.IsNaN(f)
+			if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+				return false
+			}
+			if !strings.ContainsAny(string(n), ".eE") {
+				original, ok := new(big.Int).SetString(string(n), 10)
+				if !ok {
+					return false
+				}
+				decoded, _ := new(big.Float).SetFloat64(f).Int(nil)
+				return original.Cmp(decoded) == 0
+			}
+			return true
 		default:
 			s, ok := value.(string)
 			return ok && strings.HasPrefix(spec, "=") && s == strings.TrimPrefix(spec, "=")
