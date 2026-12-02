@@ -1,0 +1,89 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/lawinput"
+	"github.com/stretchr/testify/require"
+)
+
+func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T) {
+	rel, raw, err := parseFrameworkBuildFlags([]string{
+		"20990101",
+		"--law-release", "vn/20990101=/tmp/law-vn",
+		"--law-release=la/20990102=/tmp/law-la",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "20990101", rel)
+	require.Equal(t, []string{"vn/20990101=/tmp/law-vn", "la/20990102=/tmp/law-la"}, raw)
+
+	rel, selections, usageErr, err := parseFrameworkBuildArgs([]string{
+		"20990101",
+		"--law-release", "vn/20990101=/tmp/law-vn",
+	})
+	require.NoError(t, err)
+	require.False(t, usageErr)
+	require.Equal(t, "20990101", rel)
+	require.Equal(t, []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}}, selections)
+
+	var gotRel string
+	var gotOpts build.RunOptions
+	calls := 0
+	var out, errout bytes.Buffer
+	code := runFrameworksBuildWith(context.Background(), []string{
+		"20990101",
+		"--law-release=vn/20990101=/tmp/law-vn",
+	}, &out, &errout, nil, func(_ context.Context, r string, opts build.RunOptions) error {
+		calls++
+		gotRel = r
+		gotOpts = opts
+		return nil
+	})
+	require.Equal(t, 0, code, errout.String())
+	require.Equal(t, 1, calls)
+	require.Equal(t, "20990101", gotRel)
+	require.Equal(t, []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}}, gotOpts.LawReleases)
+}
+
+func TestFrameworksBuild_MalformedLawReleaseRefusedBeforeWork(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"missing equals", []string{"20990101", "--law-release", "vn/20990101"}},
+		{"missing slash", []string{"20990101", "--law-release", "vn=/tmp/law-vn"}},
+		{"unsupported country", []string{"20990101", "--law-release", "la/20990101=/tmp/law-la"}},
+		{"relative dir", []string{"20990101", "--law-release", "vn/20990101=relative/dir"}},
+		{"duplicate country", []string{"20990101", "--law-release", "vn/20990101=/tmp/a", "--law-release", "vn/20990102=/tmp/b"}},
+		{"missing flag value", []string{"20990101", "--law-release"}},
+		{"unknown flag", []string{"20990101", "--unknown", "x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			var out, errout bytes.Buffer
+			code := runFrameworksBuildWith(context.Background(), tc.args, &out, &errout, nil, func(context.Context, string, build.RunOptions) error {
+				calls++
+				return nil
+			})
+			require.Equal(t, 2, code)
+			require.Zero(t, calls)
+		})
+	}
+
+	root := t.TempDir()
+	t.Chdir(root)
+	work := filepath.Join(root, "work")
+	t.Setenv("HOME", root)
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", filepath.Join(root, "source"))
+	t.Setenv("FRAMEWORKS_WORK_DIR", work)
+	var out, errout bytes.Buffer
+	code := Run(context.Background(), []string{"frameworks", "build", "20990101", "--law-release", "bad"}, &out, &errout)
+	require.Equal(t, 2, code)
+	_, statErr := os.Stat(work)
+	require.True(t, os.IsNotExist(statErr))
+}

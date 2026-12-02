@@ -61,7 +61,7 @@ func privateInputLimit(name string) int64 {
 	case previousSigstoreInput:
 		return MaxPreviousSigstoreBytes
 	}
-	return -1
+	return lawInputLimit(name)
 }
 
 func readSnapshotFile(dir, name string) ([]byte, error) {

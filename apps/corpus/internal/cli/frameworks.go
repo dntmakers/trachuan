@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
+	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/output"
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -114,13 +116,75 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		}
 		return 0
 	}
-	if len(args) != 2 || args[0] != "build" {
-		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks build <rel> | release-row <rel> | import-titles --input <file> | check-titles")
+	if len(args) == 0 || args[0] != "build" {
+		_, _ = fmt.Fprintln(errout, frameworksUsage)
+		return 2
+	}
+	return runFrameworksBuildWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, rel string, options build.RunOptions) error {
+		err := build.RunWithOptions(ctx, rel, out, newFrameworkEmbedder(), newFrameworkDatabase(), options, openFrameworkCalibration)
+		if err != nil {
+			gate.RecordError(err)
+		}
+		return err
+	})
+}
+
+const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | release-row <rel> | import-titles --input <file> | check-titles"
+
+func parseFrameworkBuildFlags(args []string) (string, []string, error) {
+	var rel string
+	var raw []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--law-release":
+			if i+1 >= len(args) {
+				return "", nil, fmt.Errorf("missing value for --law-release")
+			}
+			i++
+			raw = append(raw, args[i])
+		case strings.HasPrefix(arg, "--law-release="):
+			raw = append(raw, strings.TrimPrefix(arg, "--law-release="))
+		case strings.HasPrefix(arg, "-"):
+			return "", nil, fmt.Errorf("unknown flag %q", arg)
+		default:
+			if rel != "" {
+				return "", nil, fmt.Errorf("unexpected argument %q", arg)
+			}
+			rel = arg
+		}
+	}
+	if rel == "" {
+		return "", nil, fmt.Errorf("missing release id")
+	}
+	return rel, raw, nil
+}
+
+func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
+	rel, raw, err := parseFrameworkBuildFlags(args)
+	if err != nil {
+		return "", nil, true, err
+	}
+	selections, err := lawinput.ParseSelections(raw)
+	if err != nil {
+		return "", nil, false, err
+	}
+	return rel, selections, false, nil
+}
+
+func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, errout io.Writer, runtime build.PDFRuntime, runBuild func(context.Context, string, build.RunOptions) error) int {
+	rel, selections, usageErr, err := parseFrameworkBuildArgs(args)
+	if usageErr {
+		_, _ = fmt.Fprintln(errout, frameworksUsage)
+		return 2
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
 	options := newFrameworkBuildOptions(runtime)
-	if err := build.RunWithOptions(ctx, args[1], out, newFrameworkEmbedder(), newFrameworkDatabase(), options, openFrameworkCalibration); err != nil {
-		gate.RecordError(err)
+	options.LawReleases = selections
+	if err := runBuild(ctx, rel, options); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
