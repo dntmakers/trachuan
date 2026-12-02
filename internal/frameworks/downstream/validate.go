@@ -239,8 +239,13 @@ func ValidateEdgeRecord(e EdgeRecord) error {
 			return fmt.Errorf("control_law edge requires evidence")
 		}
 	}
-	if e.Evidence != nil && (*e.Evidence == "" || !utf8.ValidString(*e.Evidence)) {
-		return fmt.Errorf("invalid edge evidence")
+	if e.Evidence != nil {
+		if !e.Resolved {
+			return fmt.Errorf("unresolved edge must omit evidence")
+		}
+		if *e.Evidence == "" || !utf8.ValidString(*e.Evidence) {
+			return fmt.Errorf("invalid edge evidence")
+		}
 	}
 	return nil
 }
