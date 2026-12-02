@@ -29,9 +29,6 @@ func ReadKnowledge(country, path string) (KnowledgeInput, error) {
 	if err != nil {
 		return KnowledgeInput{}, err
 	}
-	if err = file.ValidateForRelease(); err != nil {
-		return KnowledgeInput{}, err
-	}
 	if file.Len() == 0 {
 		return KnowledgeInput{}, nil
 	}
@@ -137,7 +134,7 @@ func knowledgeArtifactHash(country, dir string) (string, error) {
 	if !present {
 		return "", nil
 	}
-	if _, err = knowledge.ParseRelease(country, data); err != nil {
+	if _, err = knowledge.Parse(country, data); err != nil {
 		return "", fmt.Errorf("validate knowledge artifact: %w", err)
 	}
 	return hashBytes(data), nil

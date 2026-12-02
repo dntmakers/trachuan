@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -18,9 +19,46 @@ const controlLawArtifact = `- id: law-link
   reviewed: {date: "2099-11-18", by: owner, method: human}
 `
 
-func TestControlLawArtifactRefused(t *testing.T) {
-	_, err := reviewDecisions("vn", []byte(controlLawArtifact))
-	if err == nil || !strings.Contains(err.Error(), "cannot be validated against a law release yet") {
-		t.Fatalf("err = %v", err)
+func TestControlLawArtifact_IgnoredByLaw(t *testing.T) {
+	got, err := reviewDecisions("vn", []byte(controlLawArtifact))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got = %+v, err = %v", got, err)
+	}
+}
+
+func TestControlLawArtifact_LeavesFindingsUnchanged(t *testing.T) {
+	decision := `- id: decision-one
+  kind: review_decision
+  target: {finding: "sha256:1111111111111111111111111111111111111111111111111111111111111111"}
+  claim: {reason_code: expected, reason: "Reviewed."}
+  depends: {fingerprint: "sha256:2222222222222222222222222222222222222222222222222222222222222222", semantics: 1, first_rel: "20991118_1"}
+  reviewed: {date: "2099-11-18", by: owner, method: human}
+`
+	before := strings.Replace(controlLawArtifact, "law-link", "aaa-link", 1)
+	after := strings.Replace(controlLawArtifact, "law-link", "zzz-link", 1)
+	var baseline []byte
+	for _, source := range []string{decision, before + decision, decision + after} {
+		decisions, err := reviewDecisions("vn", []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(decisions) != 1 || decisions[0].ID != "decision-one" || decisions[0].Key != "sha256:"+strings.Repeat("1", 64) || decisions[0].Fingerprint != "sha256:"+strings.Repeat("2", 64) || decisions[0].Semantics != 1 || decisions[0].FirstRel != "20991118_1" {
+			t.Fatalf("decisions = %+v", decisions)
+		}
+		file, err := compute(computeInput{Rel: "20991118_1", Decisions: decisions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := file.encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if baseline == nil {
+			baseline = data
+			continue
+		}
+		if !bytes.Equal(data, baseline) {
+			t.Fatalf("findings differ: %s != %s", data, baseline)
+		}
 	}
 }

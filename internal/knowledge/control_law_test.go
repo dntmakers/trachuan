@@ -100,10 +100,3 @@ func TestControlLawTextSourcesMatchSchema(t *testing.T) {
 		t.Fatalf("schema %v != validator %v", values, actual)
 	}
 }
-
-func TestParseReleaseRefusesControlLaw(t *testing.T) {
-	_, err := ParseRelease("vn", []byte(validControlLaw("law-a")))
-	if err == nil || !strings.Contains(err.Error(), "cannot be validated against a law release yet") {
-		t.Fatalf("err = %v", err)
-	}
-}
