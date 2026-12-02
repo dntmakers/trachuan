@@ -75,7 +75,6 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 		require.NoError(t, err)
 		edgeBytes := []byte("unparsed synthetic edge input\n")
 		require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "mapping-edges.jsonl"), edgeBytes, 0600))
-		require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), []byte("must not be read\n"), 0600))
 		base := filepath.Join(work, "20990101")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		base, err = checkedDir(base)
@@ -366,21 +365,33 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			e["rel"] = "20990101_"
 			m["law_releases"] = []any{e}
 		}, false},
-		{"present previous identity", func(m map[string]any) {
+		{"all four predecessor keys present", func(m map[string]any) {
+			for i, key := range []string{"trachuan/previous-report.json", "trachuan/previous-identity.jsonl", "previous/manifest.json", "previous/manifest.sigstore.json"} {
+				h := strings.Repeat(string(rune('a'+i)), 64)
+				m["inputs"].(map[string]any)[key] = h
+				m["outputs"].(map[string]any)[key] = h
+			}
+		}, true},
+		{"present previous report alone", func(m map[string]any) {
+			h := strings.Repeat("b", 64)
+			m["inputs"].(map[string]any)["trachuan/previous-report.json"] = h
+			m["outputs"].(map[string]any)["trachuan/previous-report.json"] = h
+		}, false},
+		{"present previous identity alone", func(m map[string]any) {
 			h := strings.Repeat("c", 64)
 			m["inputs"].(map[string]any)["trachuan/previous-identity.jsonl"] = h
 			m["outputs"].(map[string]any)["trachuan/previous-identity.jsonl"] = h
-		}, true},
-		{"present previous manifest", func(m map[string]any) {
+		}, false},
+		{"present previous manifest alone", func(m map[string]any) {
 			h := strings.Repeat("d", 64)
 			m["inputs"].(map[string]any)["previous/manifest.json"] = h
 			m["outputs"].(map[string]any)["previous/manifest.json"] = h
-		}, true},
-		{"present previous sigstore", func(m map[string]any) {
+		}, false},
+		{"present previous sigstore alone", func(m map[string]any) {
 			h := strings.Repeat("e", 64)
 			m["inputs"].(map[string]any)["previous/manifest.sigstore.json"] = h
 			m["outputs"].(map[string]any)["previous/manifest.sigstore.json"] = h
-		}, true},
+		}, false},
 		{"non-hex output", func(m map[string]any) {
 			m["outputs"].(map[string]any)["gaps.jsonl"] = "not-hex"
 		}, false},

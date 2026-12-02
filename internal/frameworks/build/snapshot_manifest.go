@@ -14,6 +14,7 @@ import (
 const (
 	ocrApprovalsInput     = "trachuan/ocr-approvals.yaml"
 	mappingEdgesInput     = "trachuan/mapping-edges.jsonl"
+	previousReportInput   = "trachuan/previous-report.json"
 	previousIdentityInput = "trachuan/previous-identity.jsonl"
 	previousManifestInput = "previous/manifest.json"
 	previousSigstoreInput = "previous/manifest.sigstore.json"
@@ -27,6 +28,15 @@ type lawRelease struct {
 	DumpSHA       string `json:"dump_sha256"`
 	DumpSize      int64  `json:"dump_size"`
 	SchemaVersion int    `json:"schema_version"`
+}
+
+func predecessorInputs() []string {
+	return []string{
+		previousReportInput,
+		previousIdentityInput,
+		previousManifestInput,
+		previousSigstoreInput,
+	}
 }
 
 func snapshotFourExtraInputs() []string {
@@ -111,6 +121,15 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			if !isLowerHex64(*digestPtr) || !outBound || out != *digestPtr {
 				return manifest{}, fmt.Errorf("snapshot input %s mismatch", key)
 			}
+		}
+		present := 0
+		for _, key := range predecessorInputs() {
+			if m.Inputs[key] != nil {
+				present++
+			}
+		}
+		if present != 0 && present != len(predecessorInputs()) {
+			return manifest{}, fmt.Errorf("snapshot predecessor inputs incomplete")
 		}
 		return m, nil
 	}
