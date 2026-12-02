@@ -2,8 +2,10 @@ package ocr
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,39 +38,92 @@ func (f *roundFixture) writeCraftedRun(t *testing.T, run, source string) {
 	}
 }
 
-func TestCorrectionRounds_RecoversAndLimitsDepth(t *testing.T) {
+type limitChain struct {
+	source   string
+	records  []ledgerRecord
+	readings []string
+	checks   []string
+}
+
+func limitWord(round int) string {
+	if round == 0 {
+		return "section"
+	}
+	return "section" + strconv.Itoa(round)
+}
+
+func (f *roundFixture) limitChain(t *testing.T, depth int) limitChain {
+	t.Helper()
+	c := limitChain{source: f.visionCheck(t, map[int]roundFinding{1: {"date", limitWord(0), limitWord(1)}})}
+	source := c.source
+	for round := 1; round <= depth; round++ {
+		record, reading := f.correct(t, source)
+		_, check := f.recheck(t, reading, map[int]roundFinding{1: {"date", limitWord(round), limitWord(round + 1)}})
+		c.records, c.readings = append(c.records, record), append(c.readings, reading)
+		c.checks = append(c.checks, check)
+		source = check
+	}
+	return c
+}
+
+func TestCorrectionRounds_DepthLimit(t *testing.T) {
+	if maxCorrectionDepth != 6 {
+		t.Fatalf("correction chain limit %d, the design allows six corrections", maxCorrectionDepth)
+	}
+	exceeds := fmt.Sprintf("correction chain exceeds %d corrections", maxCorrectionDepth)
 	f := newRoundFixture(t)
-	c := f.firstRound(t)
-	second, secondDigest := f.recoveredSecondRound(t, c)
-	third, thirdReading := f.correct(t, secondDigest)
+	c := f.limitChain(t, maxCorrectionDepth)
+	last := c.checks[maxCorrectionDepth-1]
 	ocr, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
-	for want, record := range map[int]ledgerRecord{1: c.first, 2: second, 3: third} {
-		bound, err := proofCorrection(f.l, record, f.visionKey, ocr, terms)
-		if err != nil || bound.depth != want {
-			t.Fatalf("depth %d proof: %+v %v", want, bound, err)
+	t.Run("proof at every depth", func(t *testing.T) {
+		for i, record := range c.records {
+			bound, err := proofCorrection(f.l, record, f.visionKey, ocr, terms)
+			if err != nil || bound.depth != i+1 || bound.pages[0].Text != "Article 7 "+limitWord(i+1)+" x" {
+				t.Fatalf("depth %d proof: %+v %v", i+1, bound, err)
+			}
 		}
-	}
-	if bound, _ := proofCorrection(f.l, third, f.visionKey, ocr, terms); bound.pages[0].Text != "Article 7a SECTION x" || bound.pages[1].Text != "Article 8 section xx" {
-		t.Fatalf("depth three reading %+v", bound.pages)
-	}
-	_, thirdDigest := f.recheck(t, thirdReading, map[int]roundFinding{1: {"article_label", "SECTION", "Sect"}})
-	entries, err := os.ReadDir(filepath.Join(f.work, "ocr", "correction"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.exportRound(t, thirdDigest); err == nil || !strings.Contains(err.Error(), "exceeds 3 corrections") {
-		t.Fatalf("exported a fourth correction: %v", err)
-	}
-	if after, e := os.ReadDir(filepath.Join(f.work, "ocr", "correction")); e != nil || len(after) != len(entries) {
-		t.Fatalf("refused export published batches: %v", e)
-	}
-	if _, err = resolveCorrectionBase(f.l, f.visionKey, f.vision, thirdDigest, ocr, terms); err == nil || !strings.Contains(err.Error(), "exceeds 3 corrections") {
-		t.Fatalf("resolved a fourth base: %v", err)
-	}
-	run := strings.Repeat("9", 32)
-	f.writeCraftedRun(t, run, thirdDigest)
-	before := len(f.l.records)
-	if _, err = f.importAt(run, f.tick()); err == nil || !strings.Contains(err.Error(), "exceeds 3 corrections") || len(f.l.records) != before {
-		t.Fatalf("imported a fourth correction: %v records %d/%d", err, len(f.l.records), before)
-	}
+	})
+	s := f.sealCorrection(t, nil)
+	t.Run("replay at the limit", func(t *testing.T) {
+		assertSelected(t, s.row.correction, c.records[maxCorrectionDepth-1], c.readings[maxCorrectionDepth-1], c.checks[maxCorrectionDepth-2], last, nil)
+		decisions, err := ocrGateVersion(s.out, s.reg, s.bound(), nil, 2)
+		if d := decisions[EditionKey{Code: f.code, Version: f.version}]; err != nil || !d.Corrected || d.Pages[0] != "Article 7 "+limitWord(maxCorrectionDepth)+" x" {
+			t.Fatalf("depth %d replay: %+v %v", maxCorrectionDepth, d, err)
+		}
+	})
+	t.Run("export over the limit", func(t *testing.T) {
+		entries, err := os.ReadDir(filepath.Join(f.work, "ocr", "correction"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.exportRound(t, last); err == nil || !strings.Contains(err.Error(), exceeds) {
+			t.Fatalf("exported correction %d: %v", maxCorrectionDepth+1, err)
+		}
+		if after, e := os.ReadDir(filepath.Join(f.work, "ocr", "correction")); e != nil || len(after) != len(entries) {
+			t.Fatalf("refused export published batches: %v", e)
+		}
+	})
+	t.Run("resolver over the limit", func(t *testing.T) {
+		if _, err := resolveCorrectionBase(f.l, f.visionKey, f.vision, last, ocr, terms); err == nil || !strings.Contains(err.Error(), exceeds) {
+			t.Fatalf("resolved base for correction %d: %v", maxCorrectionDepth+1, err)
+		}
+	})
+	t.Run("import over the limit", func(t *testing.T) {
+		run := strings.Repeat("9", 32)
+		f.writeCraftedRun(t, run, last)
+		before := len(f.l.records)
+		if _, err := f.importAt(run, f.tick()); err == nil || !strings.Contains(err.Error(), exceeds) || len(f.l.records) != before {
+			t.Fatalf("imported correction %d: %v records %d/%d", maxCorrectionDepth+1, err, len(f.l.records), before)
+		}
+	})
+	t.Run("replay over the limit", func(t *testing.T) {
+		over, overReading := f.forceRound(t, last)
+		overRecheck, overCheck := f.forceRecheck(t, overReading)
+		out := copySealedOutput(t, s.out)
+		f.copyBundle(t, out, "corrected", overReading, over)
+		f.copyBundle(t, out, "check", overCheck, overRecheck)
+		f.writeLedgerPrefix(t, out, overRecheck.Sequence)
+		rewriteSelection(t, out, c.readings[maxCorrectionDepth-1], overReading, c.checks[maxCorrectionDepth-2], last, last, overCheck)
+		replayRefused(t, s, out, exceeds)
+	})
 }
