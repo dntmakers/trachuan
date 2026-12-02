@@ -116,6 +116,9 @@ func Default() Table {
 		"tcvn11930-2017-pdf": {Revision: "1", SourceSHA: tcvn11930SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseTCVN11930Pages(in.Layout, sha, expected)
 		}},
+		"tcvn14423-2025-ocr": {Revision: "1", SourceSHA: tcvn14423SHA, Role: "text", Format: "pdf", OCRPages: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			return parseTCVN14423Pages(in.Layout, sha, expected)
+		}},
 		"iso27002-2022-pdf": {Revision: "1", SourceSHA: iso27002SHA, Role: "text", Format: "pdf", Layout: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parseISO27002Pages(in.Layout, sha, expected, iso27002Layout{sourceSHA: iso27002SHA, annexColumn: 49, tables: []isoTableRange{{page: 21, first: 31, last: 35}}})
 		}},

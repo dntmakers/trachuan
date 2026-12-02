@@ -65,3 +65,14 @@ func TestPDFParser_RejectsInvalidOCRCapabilities(t *testing.T) {
 		t.Fatal("catalog parser with OCR capability accepted")
 	}
 }
+
+func TestTable_TCVN14423OCR(t *testing.T) {
+	table := Default()
+	entry, ok := table.Requirements(tcvn14423TestName)
+	if !ok {
+		t.Fatal("TCVN 14423 OCR parser missing")
+	}
+	if entry.SourceSHA != tcvn14423TestSHA || entry.Revision != "1" || entry.Role != "text" || entry.Format != "pdf" || !entry.OCRPages || entry.Layout || entry.BBox || table.NeedsPDF(tcvn14423TestName) {
+		t.Fatal("invalid TCVN 14423 OCR parser capabilities")
+	}
+}

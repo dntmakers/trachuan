@@ -36,13 +36,11 @@ func (b *tcvnBody) add(line string) {
 		b.gap = true
 		return
 	}
-	first, size := utf8.DecodeRuneInString(line)
-	list := strings.HasPrefix(line, "-") || (unicode.IsLetter(first) && len(line) > size && line[size] == ')')
 	if b.text.Len() > 0 {
 		switch {
 		case b.gap:
 			b.text.WriteString("\n\n")
-		case list:
+		case tcvnListItem(line):
 			b.text.WriteByte('\n')
 		default:
 			b.text.WriteByte(' ')
@@ -50,6 +48,11 @@ func (b *tcvnBody) add(line string) {
 	}
 	b.text.WriteString(line)
 	b.gap = false
+}
+
+func tcvnListItem(line string) bool {
+	first, size := utf8.DecodeRuneInString(line)
+	return strings.HasPrefix(line, "-") || (unicode.IsLetter(first) && len(line) > size && line[size] == ')')
 }
 
 func parseTCVN11930Pages(pages []string, sourceSHA string, expected *int) (*Result, error) {
