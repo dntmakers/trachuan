@@ -140,3 +140,53 @@ func TestCorrectionRounds_SkipsUnreadableRechecks(t *testing.T) {
 		t.Fatalf("restored chain: %v", err)
 	}
 }
+
+func TestCorrectionRounds_SkipsUnreadableCorrections(t *testing.T) {
+	f := newRoundFixture(t)
+	run, err := f.exportRound(t, f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c roundChain
+	c.first, c.firstReading = f.commitRound(t, run)
+	other, otherReading := f.correct(t, f.source)
+	c.firstCheck, c.firstDigest = f.recheck(t, c.firstReading, firstRecheckFindings())
+	otherDir := f.bundleDir(t, other)
+	ocr, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
+	prove := func(record ledgerRecord) error {
+		_, e := proofCorrection(f.l, record, f.visionKey, ocr, terms)
+		return e
+	}
+	recheckRefused := func(name string) {
+		t.Helper()
+		if _, _, e := exportCorrectedCheckLocked(context.Background(), f.l, f.reg, f.code, f.version, f.request(t, "corrected_check", otherReading), f.opts, f.tick()); e == nil || !strings.Contains(e.Error(), "corrected reading not found") {
+			t.Fatalf("%s: exported a re-check of an unreadable correction: %v", name, e)
+		}
+	}
+
+	restoreMode := chmodFor(t, otherDir, 0755)
+	second, _ := f.recoveredSecondRound(t, c)
+	if err = prove(second); err != nil {
+		t.Fatalf("an unreadable sibling correction blocked the proof: %v", err)
+	}
+	recheckRefused("mode")
+	restoreMode()
+
+	restoreManifest := moveAside(t, filepath.Join(otherDir, "manifest.json"))
+	if err = prove(second); err != nil {
+		t.Fatalf("a sibling correction without a manifest blocked the proof: %v", err)
+	}
+	f.assertRecovered(t, second, func(id string) (string, error) {
+		result, e := importCorrectionWithLedger(context.Background(), f.l, f.reg, f.code, f.version, id, failingOptions(t), f.tick)
+		return result.Key, e
+	})
+	recheckRefused("manifest")
+	restoreManifest()
+
+	for _, record := range []ledgerRecord{c.first, other, second} {
+		if err = prove(record); err != nil {
+			t.Fatalf("restored proof of %s: %v", record.AgentRunID, err)
+		}
+	}
+	f.exportRecheck(t, otherReading)
+}

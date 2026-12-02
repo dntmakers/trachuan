@@ -3,7 +3,6 @@ package ocr
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -99,8 +98,8 @@ func correctedSourceRecord(l *ledger, digest string, ocr *registry.OCR, terms ma
 		if e != nil || key != r.CheckKey {
 			continue
 		}
-		manifest, ok, e := agentManifestDigest(l, r)
-		if e != nil || !ok || manifest != digest {
+		manifest, ok := agentManifestDigest(l, r)
+		if !ok || manifest != digest {
 			continue
 		}
 		if found != nil {
@@ -124,25 +123,19 @@ func correctedCheckerPaired(pairs []registry.OCRChecker, record ledgerRecord, te
 	return false
 }
 
-func agentManifestDigest(l *ledger, record ledgerRecord) (string, bool, error) {
+func agentManifestDigest(l *ledger, record ledgerRecord) (string, bool) {
 	path, err := agentBundlePath(l, record)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", false, nil
-	}
 	if err != nil {
-		return "", false, err
+		return "", false
 	}
 	dir, err := releaseverify.OpenPrivateDirectory(path)
 	if err != nil {
-		return "", false, err
+		return "", false
 	}
 	data, readErr := readPrivateAt(dir, "manifest.json", 1024*1024)
 	identityErr := verifyDirectoryIdentity(path, dir)
-	if err = errors.Join(identityErr, dir.Close()); err != nil {
-		return "", false, err
+	if errors.Join(readErr, identityErr, dir.Close()) != nil {
+		return "", false
 	}
-	if readErr != nil {
-		return "", false, captureProofError(l, readErr)
-	}
-	return hashLine(data), true, nil
+	return hashLine(data), true
 }

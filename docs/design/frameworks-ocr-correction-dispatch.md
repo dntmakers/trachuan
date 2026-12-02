@@ -23,9 +23,10 @@ completion once. A committed candidate whose bundle is missing or unreadable is
 not a match and invalidates only itself. Refuse a missing or ambiguous match.
 Its manifest version and reading binding identify the
 [base](frameworks-ocr-corrections.md#base-reading). For `corrected_check` it
-names the corrected reading. Require the request identity and operation to match
-the command and verify the referenced evidence under the OCR lock. IDs are 32
-lowercase hex. Manifest digests travel only in checked private files.
+names the corrected reading, resolved among committed `ocr_correction` records
+under the same candidate rule. Require the request identity and operation to
+match the command and verify the referenced evidence under the OCR lock. IDs are
+32 lowercase hex. Manifest digests travel only in checked private files.
 
 Publish a private `handoff.json` inside each run directory before reporting the
 run. Write the import outcome under `ocr/handoff-results/<run ID>.json`. Its

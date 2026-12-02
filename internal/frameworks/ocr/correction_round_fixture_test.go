@@ -107,8 +107,13 @@ func (f *roundFixture) correct(t *testing.T, source string) (ledgerRecord, strin
 	if err != nil {
 		t.Fatal(err)
 	}
+	return f.commitRound(t, run)
+}
+
+func (f *roundFixture) commitRound(t *testing.T, run string) (ledgerRecord, string) {
+	t.Helper()
 	f.answerRound(t, run, f.tick())
-	if _, err = f.importAt(run, f.tick()); err != nil {
+	if _, err := f.importAt(run, f.tick()); err != nil {
 		t.Fatal(err)
 	}
 	records := f.correctionRecords()
@@ -174,14 +179,13 @@ func (f *roundFixture) firstRound(t *testing.T) roundChain {
 func (f *roundFixture) completeFirstRound(t *testing.T, run string) roundChain {
 	t.Helper()
 	var c roundChain
-	f.answerRound(t, run, f.tick())
-	if _, err := f.importAt(run, f.tick()); err != nil {
-		t.Fatal(err)
-	}
-	records := f.correctionRecords()
-	c.first, c.firstReading, _ = f.correctionReading(t, records[len(records)-1])
-	c.firstCheck, c.firstDigest = f.recheck(t, c.firstReading, map[int]roundFinding{1: {"article_label", "section", "Section"}, 2: {"date", "7", "8"}})
+	c.first, c.firstReading = f.commitRound(t, run)
+	c.firstCheck, c.firstDigest = f.recheck(t, c.firstReading, firstRecheckFindings())
 	return c
+}
+
+func firstRecheckFindings() map[int]roundFinding {
+	return map[int]roundFinding{1: {"article_label", "section", "Section"}, 2: {"date", "7", "8"}}
 }
 
 func framedInputDigest(jpegs [][]byte, texts []string) string {
