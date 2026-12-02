@@ -445,6 +445,7 @@ func TestCheck_ChildQuoteRefusedForParentAndAcceptedOnChild(t *testing.T) {
 func TestCheck_Errors(t *testing.T) {
 	tests := []struct {
 		name  string
+		want  string
 		build func(fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection)
 	}{
 		{
@@ -523,6 +524,7 @@ func TestCheck_Errors(t *testing.T) {
 		},
 		{
 			name: "quote invalid UTF-8",
+			want: "invalid quote length or encoding",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				f.link.Quote = "valid prefix " + string([]byte{0xff, 0xfe})
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
@@ -530,6 +532,7 @@ func TestCheck_Errors(t *testing.T) {
 		},
 		{
 			name: "quote contains NUL",
+			want: "invalid quote length or encoding",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				f.link.Quote = "valid prefix\x00suffix"
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
@@ -620,12 +623,14 @@ func TestCheck_Errors(t *testing.T) {
 		},
 		{
 			name: "invalid link country key",
+			want: "invalid link country",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				return map[string][]knowledge.ControlLawLink{"VN": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
 			},
 		},
 		{
 			name: "invalid law country key",
+			want: "invalid law country",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"VN": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
 			},
@@ -723,8 +728,8 @@ func TestCheck_Errors(t *testing.T) {
 			f := makeFixture(t)
 			links, law := tc.build(f)
 			_, err := Check(links, f.controls, law)
-			if err == nil {
-				t.Fatalf("expected error for %s", tc.name)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s: got %v, want error containing %q", tc.name, err, tc.want)
 			}
 			for _, secret := range []string{"introduction for secret review", "absent secret quote text", "Secret control title", "Secret article heading", "Secret chapter heading"} {
 				if strings.Contains(err.Error(), secret) {
