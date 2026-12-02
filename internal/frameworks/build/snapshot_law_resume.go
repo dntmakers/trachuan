@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/knowledge"
@@ -38,7 +40,7 @@ func verifyFrozenLawInputs(ctx context.Context, frozen *snapshotParseInputs, opt
 	}
 	if len(selected) > 0 {
 		if len(selected) != len(releases) {
-			return fmt.Errorf("law release selections do not match frozen snapshot")
+			return fmt.Errorf("law release selections count does not match frozen snapshot")
 		}
 		for i, sel := range selected {
 			if sel.Country != releases[i].Country || sel.Rel != releases[i].Rel {
@@ -197,4 +199,32 @@ func matchProjectionTargets(expected []lawinput.Target, proj lawinput.Projection
 		}
 	}
 	return nil
+}
+
+func validateLawSelections(selections []lawinput.Selection) ([]lawinput.Selection, error) {
+	if len(selections) == 0 {
+		return nil, nil
+	}
+	raw := make([]string, len(selections))
+	for i, sel := range selections {
+		if strings.ContainsAny(sel.Country, "/=") || strings.ContainsAny(sel.Rel, "/=") {
+			return nil, fmt.Errorf("invalid law release selection")
+		}
+		raw[i] = sel.Country + "/" + sel.Rel + "=" + sel.Dir
+	}
+	return lawinput.ParseSelections(raw)
+}
+
+func distinctLawTargets(links []knowledge.ControlLawLink) []lawinput.Target {
+	targets := make([]lawinput.Target, len(links))
+	for i, link := range links {
+		targets[i] = lawinput.Target{DocumentKey: link.TargetKey, Anchor: link.TargetAnchor}
+	}
+	slices.SortFunc(targets, func(a, b lawinput.Target) int {
+		if cmp := strings.Compare(a.DocumentKey, b.DocumentKey); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Anchor, b.Anchor)
+	})
+	return slices.Compact(targets)
 }

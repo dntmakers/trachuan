@@ -110,27 +110,6 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 				return manifest{}, fmt.Errorf("snapshot output %s invalid", key)
 			}
 		}
-		for key, digestPtr := range m.Inputs {
-			out, outBound := m.Outputs[key]
-			if digestPtr == nil {
-				if outBound {
-					return manifest{}, fmt.Errorf("snapshot output %s mismatch", key)
-				}
-				continue
-			}
-			if !isLowerHex64(*digestPtr) || !outBound || out != *digestPtr {
-				return manifest{}, fmt.Errorf("snapshot input %s mismatch", key)
-			}
-		}
-		present := 0
-		for _, key := range predecessorInputs() {
-			if m.Inputs[key] != nil {
-				present++
-			}
-		}
-		if present != 0 && present != len(predecessorInputs()) {
-			return manifest{}, fmt.Errorf("snapshot predecessor inputs incomplete")
-		}
 		allowedLawKeys := make(map[string]bool, len(*m.LawReleases)*4)
 		for _, entry := range *m.LawReleases {
 			for _, key := range lawFrozenInputs(entry.Country) {
@@ -153,6 +132,27 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			if isLawSnapshotKey(key) && !allowedLawKeys[key] {
 				return manifest{}, fmt.Errorf("snapshot unexpected law output %s", key)
 			}
+		}
+		for key, digestPtr := range m.Inputs {
+			out, outBound := m.Outputs[key]
+			if digestPtr == nil {
+				if outBound {
+					return manifest{}, fmt.Errorf("snapshot output %s mismatch", key)
+				}
+				continue
+			}
+			if !isLowerHex64(*digestPtr) || !outBound || out != *digestPtr {
+				return manifest{}, fmt.Errorf("snapshot input %s mismatch", key)
+			}
+		}
+		present := 0
+		for _, key := range predecessorInputs() {
+			if m.Inputs[key] != nil {
+				present++
+			}
+		}
+		if present != 0 && present != len(predecessorInputs()) {
+			return manifest{}, fmt.Errorf("snapshot predecessor inputs incomplete")
 		}
 		return m, nil
 	}

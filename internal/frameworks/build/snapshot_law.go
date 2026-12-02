@@ -163,34 +163,6 @@ func lawInputLimit(name string) int64 {
 	return -1
 }
 
-func validateLawSelections(selections []lawinput.Selection) ([]lawinput.Selection, error) {
-	if len(selections) == 0 {
-		return nil, nil
-	}
-	raw := make([]string, len(selections))
-	for i, sel := range selections {
-		if strings.ContainsAny(sel.Country, "/=") || strings.ContainsAny(sel.Rel, "/=") {
-			return nil, fmt.Errorf("invalid law release selection")
-		}
-		raw[i] = sel.Country + "/" + sel.Rel + "=" + sel.Dir
-	}
-	return lawinput.ParseSelections(raw)
-}
-
-func distinctLawTargets(links []knowledge.ControlLawLink) []lawinput.Target {
-	targets := make([]lawinput.Target, len(links))
-	for i, link := range links {
-		targets[i] = lawinput.Target{DocumentKey: link.TargetKey, Anchor: link.TargetAnchor}
-	}
-	slices.SortFunc(targets, func(a, b lawinput.Target) int {
-		if cmp := strings.Compare(a.DocumentKey, b.DocumentKey); cmp != 0 {
-			return cmp
-		}
-		return strings.Compare(a.Anchor, b.Anchor)
-	})
-	return slices.Compact(targets)
-}
-
 func discoverLawKnowledge() ([]neededLawCountry, error) {
 	checkedSources, err := checkedDir("sources")
 	if err != nil {
@@ -201,7 +173,12 @@ func discoverLawKnowledge() ([]neededLawCountry, error) {
 		return nil, hide("open sources directory", err)
 	}
 	defer func() { _ = sourcesRoot.Close() }()
-	entries, err := os.ReadDir(checkedSources)
+	sourcesDir, err := sourcesRoot.Open(".")
+	if err != nil {
+		return nil, hide("open sources root", err)
+	}
+	defer func() { _ = sourcesDir.Close() }()
+	entries, err := sourcesDir.ReadDir(-1)
 	if err != nil {
 		return nil, hide("read sources directory", err)
 	}
@@ -212,9 +189,10 @@ func discoverLawKnowledge() ([]neededLawCountry, error) {
 			continue
 		}
 		cc := strings.TrimSuffix(name, "-knowledge.yaml")
-		if isCountryCode(cc) {
-			countries = append(countries, cc)
+		if !isCountryCode(cc) {
+			return nil, fmt.Errorf("invalid knowledge file country code")
 		}
+		countries = append(countries, cc)
 	}
 	slices.Sort(countries)
 	var needed []neededLawCountry
