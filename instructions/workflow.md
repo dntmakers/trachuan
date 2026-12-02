@@ -1,27 +1,33 @@
 # Workflow
 
-The primary session plans, writes documentation, edits and decides designs and ADRs, briefs, verifies and owns Git. Sol drafts designs, Terra implements and troubleshoots bounded tasks, and a reviewer on a different model from the author reviews designs and code independently. The primary asks the owner only for decisions the owner must make, one at a time, with a recommendation. It answers worker questions from the reviewed design, settles conflicts itself with the reviewer's input, and records approved contract changes in `docs/design/` or an ADR before work resumes.
+The primary session plans, writes documentation, edits and decides designs and ADRs, briefs, verifies and owns Git. A writer agent drafts designs and implements and troubleshoots bounded tasks, and a reviewer on a different model from the author reviews designs and code independently; the routes below name them. The primary asks the owner only for decisions the owner must make, one at a time, with a recommendation. It answers worker questions from the reviewed design, settles conflicts itself with the reviewer's input, and records approved contract changes in `docs/design/` or an ADR before work resumes.
 
 ## Routes
 
-|Work|GPT agent|Claude stand-in|
-|-|-|-|
-|Design, ADR or contract draft (role `designer`)|Sol|Opus|
-|Design review (role `reviewer`)|Astra|Fable|
-|Implementation and troubleshooting (role `implementer`)|Terra|Sonnet|
-|Code review (role `reviewer`)|Sol|Opus|
-|Searches, summaries, mechanical reading|-|Claude `Explore` agent|
+Use the first route that works, left to right. The owner prefers the Antigravity models over GPT (2026-12-02).
+
+|Work|Antigravity|GPT agent|Claude stand-in|
+|-|-|-|-|
+|Design, ADR or contract draft (role `designer`)|Neon|Sol|Opus|
+|Design review (role `reviewer`)|Carbon|Astra|Fable|
+|Implementation and troubleshooting (role `implementer`)|Neon|Terra|Sonnet|
+|Code review (role `reviewer`)|Carbon|Sol|Opus|
+|Searches, summaries, mechanical reading|-|-|Claude `Explore` agent|
 
 The primary writes documentation and prose itself, edits every design draft and decides. Role rules are in `instructions/roles.md`; each brief names the role and points the worker there.
 
-Dispatch each worker as a fresh `Agent` subagent with `subagent_type` `terra`, `sol` or `astra` and no `model` override. These are the owner's user-level agents; each alias resolves to the newest model of its family, so plans and briefs name the family, never a model ID. The worker's first report line is its runtime model ID, which must belong to the named family. When a user-level agent cannot be dispatched, use the Codex plugin (`codex:codex-rescue` agent for work, `/codex:review` or `/codex:adversarial-review` for review) with `--model` set to the newest ID of the family in `~/.codex/models_cache.json`; when GPT is unavailable, use the Claude stand-in with the `Agent` `model` `sonnet`, `opus` or `fable`. Never fork for independent review: a fork inherits the parent model and context.
+Antigravity runs through the duolane bridge (`mcp__plugin_duolane_agy__*`, available while `duolane agy serve` runs). Model IDs come from `model_options` of `agy_create_session`, never from memory; Neon and Carbon are the newest IDs of those names. A writer turn is `agy_send_message` with the Neon ID: it can edit files and its session opens in the main checkout, so the brief names the worktree by absolute path and forbids Git state changes. A review turn is `agy_send_review` with the Carbon ID, or the `duolane:agy-reviewer` agent with the model named in the brief; a review turn is not a sandbox, so the brief still forbids edits. To keep polling out of the primary's context, dispatch a small Claude `Agent` (`model` `haiku`) as a relay: it sends the brief file's path to the named model, waits with `agy_get_status`, and returns the final result unchanged; it does none of the work itself. Continue a worker in the same Antigravity session, passing the model again on each turn.
 
-A reviewer never runs on the author's model. Astra and Fable never write code. These agents have every tool, so a reviewer brief forbids edits, writing commands and Git. Give reviewers the exact diff, worktree status, local checks and exact-commit CI evidence. Resume the same reviewer with SendMessage to confirm fixes, and answer a worker's question with SendMessage to the same agent instead of starting a fresh one.
+Antigravity never receives licensed framework material: [frameworks access](../docs/design/frameworks-access.md#licensed-material-and-where-it-may-be) allows only the Anthropic and OpenAI coding agents for parser acceptance, title drafting, OCR checks and corrections, so that work stays on the `sol` route.
+
+When the bridge is down or a turn fails twice, fall back to GPT: dispatch a fresh `Agent` subagent with `subagent_type` `terra`, `sol` or `astra` and no `model` override. These are the owner's user-level agents; each alias resolves to the newest model of its family, so plans and briefs name the family, never a model ID. The worker's first report line is its runtime model ID, which must belong to the named family. When a user-level agent cannot be dispatched, use the Codex plugin (`codex:codex-rescue` agent for work, `/codex:review` or `/codex:adversarial-review` for review) with `--model` set to the newest ID of the family in `~/.codex/models_cache.json`; when GPT is unavailable, use the Claude stand-in with the `Agent` `model` `sonnet`, `opus` or `fable`. Never fork for independent review: a fork inherits the parent model and context.
+
+A reviewer never runs on the author's model. Carbon, Astra and Fable never write code. Every worker has every tool, so a reviewer brief forbids edits, writing commands and Git. Give reviewers the exact diff, worktree status, local checks and exact-commit CI evidence. Resume the same reviewer to confirm fixes, and answer a worker's question in the same agent or session instead of starting a fresh one.
 
 ## Flow
 
 1. Read the design and accepted ADRs for the area. An accepted ADR wins over design text; design wins over a plan.
-2. For a contract or architecture change, Sol drafts the proposal from the primary's brief, the primary edits and decides, and Astra reviews it before any code. Documentation and prose the primary wrote need no independent review. Small changes skip design.
+2. For a contract or architecture change, the designer drafts the proposal from the primary's brief, the primary edits and decides, and the design reviewer reviews it before any code. Documentation and prose the primary wrote need no independent review. Small changes skip design.
 3. Brief one implementer per bounded task with exact owned paths. Failing test first, then the smallest fix. Adversarial cases for hostile input, authorization, races and bounds belong to the author.
 4. The primary runs `make pre-push` and the checks the brief names, inspects the diff and report, then dispatches the independent reviewer once after the last code task. One-line and test-only changes skip review.
 5. Return findings to the author; the same reviewer confirms the fixes.
