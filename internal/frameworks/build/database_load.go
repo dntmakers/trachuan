@@ -48,13 +48,13 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err = loadChunks(ctx, tx, base, d, ids, embedder); err != nil {
 		return err
 	}
-	if err = loadEdges(ctx, tx, d, ids); err != nil {
+	if err = loadEdges(ctx, tx, schemaVersion, d, ids); err != nil {
 		return err
 	}
 	if err = loadGaps(ctx, tx, d, ids); err != nil {
 		return err
 	}
-	if err = schema.ApplyIndexes(ctx, tx); err != nil {
+	if err = schema.ApplyIndexesVersion(ctx, tx, schemaVersion); err != nil {
 		return hide("apply frameworks indexes", err)
 	}
 	if _, err = tx.Exec(ctx, `UPDATE release SET framework_count=$1,version_count=$2,control_count=$3`, frameworkCount, len(d.versions), len(d.controls)); err != nil {

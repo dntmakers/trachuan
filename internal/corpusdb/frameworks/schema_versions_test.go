@@ -77,6 +77,11 @@ func TestTablesSQL_RendersVersionedConstraints(t *testing.T) {
 	require.Contains(t, one, "CONSTRAINT release_schema_version_check CHECK (schema_version = 1),")
 	require.Contains(t, two, "CONSTRAINT release_schema_version_check CHECK (schema_version = 2),")
 	require.NotContains(t, one, "ocr_agent_corrected")
+	require.NotContains(t, one, "mapping_law_basis")
+	require.NotContains(t, one, "law_country")
+	require.Contains(t, two, "CREATE TABLE IF NOT EXISTS mapping_law_basis (")
+	require.Contains(t, two, "kind text COLLATE \"C\" NOT NULL CONSTRAINT control_mapping_kind_check")
+	require.Contains(t, two, "CONSTRAINT control_mapping_law_basis_fkey FOREIGN KEY (law_country) REFERENCES mapping_law_basis(country)")
 	evidence := func(sql string) string {
 		_, table, ok := strings.Cut(sql, "CREATE TABLE IF NOT EXISTS mapping_evidence (")
 		require.True(t, ok)
@@ -86,11 +91,17 @@ func TestTablesSQL_RendersVersionedConstraints(t *testing.T) {
 	require.NotContains(t, evidence(one), "text_source")
 	require.Contains(t, evidence(two), "\n text_source text CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'))")
 	require.NotContains(t, evidence(two), "text_source text NOT NULL")
-	stripped := strings.NewReplacer(
-		",'ocr_agent_corrected'", "", "schema_version = 2", "schema_version = 1",
-		",\n text_source text CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'))", "",
-	).Replace(two)
-	require.Equal(t, one, stripped)
+	idxOne, err := IndexesSQL(1)
+	require.NoError(t, err)
+	idxTwo, err := IndexesSQL(2)
+	require.NoError(t, err)
+	require.NotContains(t, idxOne, "{{")
+	require.NotContains(t, idxTwo, "{{")
+	require.NotContains(t, idxOne, "control_mapping_control_key")
+	require.Contains(t, idxTwo, "control_mapping_control_key")
+	require.Contains(t, idxTwo, "control_mapping_law_key")
+	require.Contains(t, idxTwo, "control_mapping_from")
+	require.Contains(t, idxTwo, "control_mapping_version_pair")
 }
 
 func TestSchemaSHA256_DiffersByVersion(t *testing.T) {
@@ -121,6 +132,10 @@ func TestSchemaVersions_UnknownVersionsNeverReachDatabase(t *testing.T) {
 		require.ErrorIs(t, err, ErrUnsupportedSchemaVersion)
 		_, err = ExecutableSQL(version)
 		require.ErrorIs(t, err, ErrUnsupportedSchemaVersion)
+		_, err = IndexesSQL(version)
+		require.ErrorIs(t, err, ErrUnsupportedSchemaVersion)
+		require.ErrorIs(t, ApplyIndexesVersion(context.Background(), db, version), ErrUnsupportedSchemaVersion)
+		require.Empty(t, db.statements)
 		_, err = SchemaSHA256(version, 1024)
 		require.ErrorIs(t, err, ErrUnsupportedSchemaVersion)
 		_, err = schemaFacts(version)
@@ -146,5 +161,8 @@ func TestExecutableSQL_SameObjectsForEachVersion(t *testing.T) {
 	require.NoError(t, err)
 	two, err := ExecutableSQL(2)
 	require.NoError(t, err)
-	require.Equal(t, one, two)
+	require.NotContains(t, one, "{{")
+	require.NotContains(t, two, "{{")
+	require.NotContains(t, one, "control_law")
+	require.Contains(t, two, "control_law")
 }

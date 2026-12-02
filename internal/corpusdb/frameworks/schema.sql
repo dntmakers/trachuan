@@ -94,28 +94,22 @@ CREATE TABLE IF NOT EXISTS public_posting (
  CONSTRAINT public_posting_chunk_fkey FOREIGN KEY (version_id,chunk_id) REFERENCES public_chunk(version_id,id)
 );
 
-CREATE TABLE IF NOT EXISTS control_mapping (
- id bigint PRIMARY KEY CONSTRAINT control_mapping_id_check CHECK (id > 0),
+{{law_basis_table}}CREATE TABLE IF NOT EXISTS control_mapping (
+ id bigint PRIMARY KEY CONSTRAINT control_mapping_id_check CHECK (id > 0),{{mapping_kind_column}}
  from_code text COLLATE "C" NOT NULL CONSTRAINT control_mapping_from_code_check CHECK (from_code ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'),
  from_version text COLLATE "C" NOT NULL CONSTRAINT control_mapping_from_version_check CHECK (from_version ~ '^[0-9a-z]+([.+-][0-9a-z]+)*$'),
  from_citation text COLLATE "C" NOT NULL CONSTRAINT control_mapping_from_citation_check CHECK (
   octet_length(from_citation) BETWEEN 1 AND 64 AND from_citation ~ '^[!-~]+( [!-~]+)*$'
  ),
- to_code text COLLATE "C" NOT NULL CONSTRAINT control_mapping_to_code_check CHECK (to_code ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'),
- to_version text COLLATE "C" NOT NULL CONSTRAINT control_mapping_to_version_check CHECK (to_version ~ '^[0-9a-z]+([.+-][0-9a-z]+)*$'),
- to_citation text COLLATE "C" NOT NULL CONSTRAINT control_mapping_to_citation_check CHECK (
+ to_code text COLLATE "C"{{mapping_to_not_null}} CONSTRAINT control_mapping_to_code_check CHECK (to_code ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'),
+ to_version text COLLATE "C"{{mapping_to_not_null}} CONSTRAINT control_mapping_to_version_check CHECK (to_version ~ '^[0-9a-z]+([.+-][0-9a-z]+)*$'),
+ to_citation text COLLATE "C"{{mapping_to_not_null}} CONSTRAINT control_mapping_to_citation_check CHECK (
   octet_length(to_citation) BETWEEN 1 AND 64 AND to_citation ~ '^[!-~]+( [!-~]+)*$'
- ),
- relation text COLLATE "C" NOT NULL CONSTRAINT control_mapping_relation_check CHECK (relation IN ('equivalent','subset','superset','intersects','related')),
+ ),{{mapping_law_columns}}
+ relation text COLLATE "C" NOT NULL{{mapping_relation_inline}},
  source text COLLATE "C" NOT NULL CONSTRAINT control_mapping_source_check CHECK (source <> ''),
  from_version_id bigint, to_version_id bigint, resolved boolean NOT NULL,
- CONSTRAINT control_mapping_tuple_key UNIQUE (from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source),
- CONSTRAINT control_mapping_from_version_fkey FOREIGN KEY (from_code,from_version,from_version_id) REFERENCES framework_version(framework_code,version,id),
- CONSTRAINT control_mapping_to_version_fkey FOREIGN KEY (to_code,to_version,to_version_id) REFERENCES framework_version(framework_code,version,id),
- CONSTRAINT control_mapping_from_control_fkey FOREIGN KEY (from_version_id,from_citation) REFERENCES control(version_id,citation),
- CONSTRAINT control_mapping_to_control_fkey FOREIGN KEY (to_version_id,to_citation) REFERENCES control(version_id,citation),
- CONSTRAINT control_mapping_resolved_check CHECK (resolved = (from_version_id IS NOT NULL AND to_version_id IS NOT NULL)),
- CONSTRAINT control_mapping_versions_check CHECK (from_code <> to_code OR from_version <> to_version)
+{{mapping_constraints}}
 );
 
 CREATE TABLE IF NOT EXISTS mapping_evidence (

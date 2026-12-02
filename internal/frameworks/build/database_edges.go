@@ -60,14 +60,26 @@ func evidenceDependencies(d databaseInputs, ids databaseIDs, edge relate.Edge) (
 	return deps, nil
 }
 
-func loadEdges(ctx context.Context, tx pgx.Tx, d databaseInputs, ids databaseIDs) error {
+func controlEdgeKind(edge relate.Edge) string {
+	if edge.From.Code == edge.To.Code && edge.From.Version == edge.To.Version {
+		return "within_version"
+	}
+	return "cross_version"
+}
+
+func loadEdges(ctx context.Context, tx pgx.Tx, schemaVersion int, d databaseInputs, ids databaseIDs) error {
 	for i, edge := range d.edges {
 		from, to := edgeVersion(ids, edge.From), edgeVersion(ids, edge.To)
 		if edge.Resolved != (from != nil && to != nil) {
 			return fmt.Errorf("mapping resolution mismatch")
 		}
 		id := i + 1
-		_, err := tx.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
+		var err error
+		if schemaVersion >= 2 {
+			_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, controlEdgeKind(edge), edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
+		}
 		if err != nil {
 			return hide("load mapping", err)
 		}

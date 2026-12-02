@@ -31,11 +31,15 @@ func requireRestoredObjects(t *testing.T, version int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	indexSQL, err := IndexesSQL(version)
+	if err != nil {
+		t.Fatal(err)
+	}
 	executable, err := ExecutableSQL(version)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{tables, indexes, executable} {
+	for _, sql := range []string{tables, indexSQL, executable} {
 		if _, err = restored.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
