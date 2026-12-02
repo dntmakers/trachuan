@@ -25,8 +25,8 @@ func TestManifest_LargePositiveSequence(t *testing.T) {
 	}
 }
 
-func TestManifest_UnsupportedFrameworks(t *testing.T) {
-	_, err := parseManifest([]byte(`{}`), Frameworks, "", "20990101")
+func TestManifest_UnsupportedKind(t *testing.T) {
+	_, err := parseManifest([]byte(`{}`), Kind("unknown"), "", "20990101")
 	if !errors.Is(err, ErrUnsupportedKind) {
 		t.Fatalf("got %v, want unsupported kind", err)
 	}

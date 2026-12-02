@@ -21,7 +21,7 @@ type Result struct {
 type commandRunner func(context.Context, string, []string, []byte, []string) error
 
 func Verify(ctx context.Context, kind Kind, country, rel string, manifest, bundle []byte) (*Result, error) {
-	if kind != Law {
+	if kind != Law && kind != Frameworks {
 		return nil, ErrUnsupportedKind
 	}
 	home, err := accountHome()
@@ -38,7 +38,7 @@ func Verify(ctx context.Context, kind Kind, country, rel string, manifest, bundl
 	}, runCommand)
 }
 func verifyManaged(ctx context.Context, home string, kind Kind, country, rel string, manifest, bundle []byte, executable func(string) (string, error), runner commandRunner) (*Result, error) {
-	if kind != Law {
+	if kind != Law && kind != Frameworks {
 		return nil, ErrUnsupportedKind
 	}
 	m, err := openManaged(home, false)
@@ -51,7 +51,7 @@ func verifyManaged(ctx context.Context, home string, kind Kind, country, rel str
 	}, m.path, executable, runner)
 }
 func verifyBytes(ctx context.Context, kind Kind, country, rel string, manifest, bundle []byte, loadRoot func() ([]byte, error), stagingParent string, executable func(string) (string, error), runner commandRunner) (*Result, error) {
-	if kind != Law {
+	if kind != Law && kind != Frameworks {
 		return nil, ErrUnsupportedKind
 	}
 	if len(manifest) == 0 || len(manifest) > 1024*1024 {
@@ -96,6 +96,9 @@ func verifyBytes(ctx context.Context, kind Kind, country, rel string, manifest, 
 	repo := obj["repository"].(string)
 	commit := obj["commit"].(string)
 	args := []string{"verify-blob", "--bundle", bundlePath, "--trusted-root", rootCopy}
+	if kind == Frameworks {
+		p.corpusIdentity = p.frameworksIdentity
+	}
 	args = append(args, certificateFlags(p, repo, commit)...)
 	args = append(args, "-")
 	env := []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=/usr/bin:/bin"}

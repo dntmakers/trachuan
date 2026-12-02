@@ -12,13 +12,15 @@ import (
 )
 
 type policy struct {
-	repositories     []string
-	corpusIdentity   map[string]string
-	issuer           string
-	corpusRepository string
-	releaseBucket    string
-	releaseNamespace string
-	region           string
+	repositories         []string
+	corpusIdentity       map[string]string
+	frameworksIdentity   map[string]string
+	frameworksRepository string
+	issuer               string
+	corpusRepository     string
+	releaseBucket        string
+	releaseNamespace     string
+	region               string
 }
 
 func parsePolicy(data []byte) (policy, error) {
@@ -108,6 +110,8 @@ func parsePolicy(data []byte) (policy, error) {
 		if !valid {
 			return result, bad
 		}
+		result.frameworksIdentity = identities
+		result.frameworksRepository = block["repository"].(string)
 		for repo, identity := range identities {
 			if identity == result.corpusIdentity[repo] {
 				return result, bad

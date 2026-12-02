@@ -30,7 +30,7 @@ type operations struct {
 }
 
 func validRelease(country, rel string) bool {
-	if country != "vn" || !regexp.MustCompile(`^[0-9]{8}(?:_[1-9][0-9]*)?$`).MatchString(rel) || strings.HasPrefix(rel, "0000") {
+	if (country != "vn" && country != "frameworks") || !regexp.MustCompile(`^[0-9]{8}(?:_[1-9][0-9]*)?$`).MatchString(rel) || strings.HasPrefix(rel, "0000") {
 		return false
 	}
 	_, err := time.Parse("20060102", rel[:8])
@@ -71,6 +71,9 @@ func fetch(ctx context.Context, req Request, ops operations) (resultErr error) {
 	if !validRelease(req.Country, req.Release) {
 		return errors.New("invalid release identity")
 	}
+	if req.Country == "frameworks" && req.LocalDump != "" {
+		return errors.New("local dump is not allowed for frameworks")
+	}
 	stage, err := newStaging(req.Out)
 	if err != nil {
 		return err
@@ -80,6 +83,7 @@ func fetch(ctx context.Context, req Request, ops operations) (resultErr error) {
 			resultErr = errors.Join(resultErr, closeErr)
 		}
 	}()
+	stage.pairOnly = req.Country == "frameworks"
 	var local *os.File
 	if req.LocalDump != "" {
 		local, err = openLocal(req.LocalDump)
@@ -102,6 +106,23 @@ func fetch(ctx context.Context, req Request, ops operations) (resultErr error) {
 	verified, err := ops.verify(ctx, req.Country, req.Release, manifest, bundle)
 	if err != nil {
 		return fmt.Errorf("verify artifact: %w", err)
+	}
+	if verified == nil {
+		return errors.New("missing verified manifest")
+	}
+	if req.Country == "frameworks" {
+		for _, item := range []struct {
+			name string
+			data []byte
+		}{{"manifest.json", verified.ManifestBytes}, {"manifest.sigstore.json", verified.BundleBytes}} {
+			if err = writeStaged(stage, item.name, item.data); err != nil {
+				return err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return fmt.Errorf("fetch cancelled: %w", err)
+		}
+		return stage.publish()
 	}
 	d, err := metadata(verified)
 	if err != nil {

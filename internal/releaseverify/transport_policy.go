@@ -1,10 +1,11 @@
 package releaseverify
 
 type PolicyLocations struct {
-	Repository string
-	Bucket     string
-	Namespace  string
-	Region     string
+	Repository           string
+	FrameworksRepository string
+	Bucket               string
+	Namespace            string
+	Region               string
 }
 
 func TransportPolicy() (PolicyLocations, error) {
@@ -12,5 +13,5 @@ func TransportPolicy() (PolicyLocations, error) {
 	if err != nil {
 		return PolicyLocations{}, err
 	}
-	return PolicyLocations{Repository: p.corpusRepository, Bucket: p.releaseBucket, Namespace: p.releaseNamespace, Region: p.region}, nil
+	return PolicyLocations{Repository: p.corpusRepository, FrameworksRepository: p.frameworksRepository, Bucket: p.releaseBucket, Namespace: p.releaseNamespace, Region: p.region}, nil
 }

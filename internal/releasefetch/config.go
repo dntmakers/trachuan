@@ -18,9 +18,12 @@ func Fetch(ctx context.Context, req Request) error {
 	if err != nil {
 		return err
 	}
-	endpoint, err := policyEndpoint(policy.Namespace, policy.Region, os.Getenv("OCI_S3_ENDPOINT"))
-	if err != nil {
-		return err
+	endpoint := ""
+	if req.Country != "frameworks" {
+		endpoint, err = policyEndpoint(policy.Namespace, policy.Region, os.Getenv("OCI_S3_ENDPOINT"))
+		if err != nil {
+			return err
+		}
 	}
 	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
 	if err != nil || account.HomeDir == "" {
@@ -28,11 +31,23 @@ func Fetch(ctx context.Context, req Request) error {
 	}
 	common := []string{"HOME=" + account.HomeDir, "PATH=/usr/bin:/bin"}
 	oras := transport{path: os.Getenv("CORPUS_ORAS"), kind: "oras", env: common, check: releaseverify.CheckTransportExecutable, run: runCommand}
-	reg := registry{oras: oras, repository: policy.Repository}
+	repository := policy.Repository
+	if req.Country == "frameworks" {
+		repository = policy.FrameworksRepository
+		if repository == "" {
+			return errors.New("frameworks policy unavailable")
+		}
+	}
+	reg := registry{oras: oras, repository: repository}
 	ops := operations{refresh: releaseverify.Refresh, artifact: func(ctx context.Context, country, rel string) ([]byte, []byte, error) {
 		return reg.fetch(ctx, country+"-"+rel)
 	}, verify: func(ctx context.Context, country, rel string, manifest, bundle []byte) (*releaseverify.Result, error) {
-		return releaseverify.Verify(ctx, releaseverify.Law, country, rel, manifest, bundle)
+		kind := releaseverify.Law
+		if country == "frameworks" {
+			kind = releaseverify.Frameworks
+			country = ""
+		}
+		return releaseverify.Verify(ctx, kind, country, rel, manifest, bundle)
 	}, space: checkSpace}
 	ops.download = func(ctx context.Context, d dumpMetadata, out io.Writer, stage *staging) error {
 		config, err := stage.awsConfig(policy.Region)

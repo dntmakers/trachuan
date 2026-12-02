@@ -23,7 +23,7 @@ var ErrUnsupportedKind = errors.New("unsupported release kind")
 type Manifest map[string]any
 
 func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error) {
-	if kind != Law {
+	if kind != Law && kind != Frameworks {
 		return nil, ErrUnsupportedKind
 	}
 	if len(data) == 0 || len(data) > 1024*1024 {
@@ -50,7 +50,12 @@ func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error
 	if err != nil {
 		return nil, errors.New("invalid embedded policy")
 	}
-	if err = validateLaw(m, country, rel, p); err != nil {
+	if kind == Law {
+		err = validateLaw(m, country, rel, p)
+	} else {
+		err = validateFrameworks(m, country, rel, p)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return Manifest(m), nil

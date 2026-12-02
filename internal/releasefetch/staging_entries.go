@@ -20,12 +20,15 @@ func directoryNames(fd int) ([]string, error) {
 	}
 	return names, nil
 }
-func checkStagedEntries(fd int) error {
+func checkStagedEntriesForKind(fd int, pairOnly bool) error {
 	names, err := directoryNames(fd)
 	if err != nil {
 		return err
 	}
 	expected := map[string]bool{"manifest.json": true, "manifest.sigstore.json": true, "corpus.dump": true}
+	if pairOnly {
+		delete(expected, "corpus.dump")
+	}
 	if len(names) != len(expected) {
 		return errors.New("unexpected staging entries")
 	}

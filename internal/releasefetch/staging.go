@@ -16,6 +16,7 @@ type staging struct {
 	parent, dir        *os.File
 	name, target, path string
 	published          bool
+	pairOnly           bool
 	removed            bool
 	syncParent         func(*os.File) error
 	withdraw           func(int, string, string) error
@@ -116,7 +117,7 @@ func (s *staging) removeAWSConfig() error {
 	return nil
 }
 func (s *staging) publish() error {
-	if err := checkStagedEntries(int(s.dir.Fd())); err != nil {
+	if err := checkStagedEntriesForKind(int(s.dir.Fd()), s.pairOnly); err != nil {
 		return err
 	}
 	if err := s.dir.Sync(); err != nil {
