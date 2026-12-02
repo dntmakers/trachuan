@@ -3,6 +3,7 @@ package ocr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,17 +11,41 @@ import (
 	"time"
 )
 
-func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
-	f := newRoundFixture(t)
-	s, err := f.l.beginWriteSequence()
+func (f *roundFixture) uncommittedRecheck(t *testing.T, reading string) string {
+	t.Helper()
+	run := f.exportRecheck(t, reading)
+	parsed, _ := f.checkBatches(t, run)
+	replies := make([][]byte, len(parsed.Batches))
+	for i, batch := range parsed.Batches {
+		replies[i] = f.envelope(t, run, run, "corrected_check", i+1, roundResult(batch.Pages, map[int]roundFinding{1: {"article_label", "Section", "SECTION"}}))
+	}
+	f.writeCheck(t, run, "sol-model", replies, f.tick())
+	published := filepath.Join(f.work, "ocr", "agent-bundles", "corrected_check", "*", run, "manifest.json")
+	fired := interruptAtLedgerSync(t, f.correctedFixture, published, func() error { return errors.New("interrupted before append") })
+	before := len(f.l.records)
+	if _, err := f.importCheck(run, f.tick()); err == nil || !*fired || len(f.l.records) != before {
+		t.Fatalf("interruption err=%v fired=%t records=%d/%d", err, *fired, len(f.l.records), before)
+	}
+	if f.l.failed {
+		f.reopen(t, f.tick())
+	}
+	matches, err := filepath.Glob(published)
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("published re-check bundle %v: %v", matches, err)
+	}
+	manifest, err := os.ReadFile(matches[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := f.vision.Vision
-	v.Code = "other"
-	other := f.publishEdition(t, s, v, map[string][]byte{}, roundTexts(), strings.Repeat("4", 32), "date", []int{1})
+	return hashLine(manifest)
+}
+
+func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
+	f := newRoundFixture(t)
+	other := f.otherEdition(t)
+	var err error
 	c := f.firstRound(t)
-	second, _ := f.correct(t, c.firstDigest)
+	second, secondReading := f.correct(t, c.firstDigest)
 	ocr, terms := f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms
 	prove := func() error {
 		_, e := proofCorrection(f.l, second, f.visionKey, ocr, terms)
@@ -30,11 +55,12 @@ func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err = f.exportRound(t, strings.Repeat("f", 64)); err == nil || !strings.Contains(err.Error(), "source check not found") {
-		t.Fatalf("exported from an unknown check: %v", err)
+	uncommitted := f.uncommittedRecheck(t, secondReading)
+	if _, err = f.exportRound(t, uncommitted); err == nil || !strings.Contains(err.Error(), "source check not found") {
+		t.Fatalf("exported from an uncommitted re-check: %v", err)
 	}
 
-	if _, err = resolveCorrectionBase(f.l, other.visionKey, other.vision, c.firstDigest, ocr, terms); err == nil || !strings.Contains(err.Error(), "corrected reading not found") {
+	if _, err = resolveCorrectionBase(f.l, other.visionKey, other.vision, c.firstDigest, ocr, terms); err == nil || !strings.Contains(err.Error(), "source check not found") {
 		t.Fatalf("resolved another edition's base: %v", err)
 	}
 	handoff := strings.Repeat("7", 32)
@@ -45,7 +71,7 @@ func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(f.work, "ocr", "handoff", handoff+".json"), request, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = exportCorrectionLocked(context.Background(), f.l, f.acceptanceRegistry(), "other", f.version, handoff, f.opts, f.tick()); err == nil || !strings.Contains(err.Error(), "corrected reading not found") {
+	if _, _, err = exportCorrectionLocked(context.Background(), f.l, f.acceptanceRegistry(), "other", f.version, handoff, f.opts, f.tick()); err == nil || !strings.Contains(err.Error(), "source check not found") {
 		t.Fatalf("exported from another edition's base: %v", err)
 	}
 
