@@ -123,8 +123,11 @@ func contained(path, root string) bool {
 
 func checkSync(path string, homes ...string) error {
 	resolvedHomes := make([]string, 0, len(homes))
-	for _, home := range homes {
+	for i, home := range homes {
 		if home == "" {
+			continue
+		}
+		if _, err := os.Stat(home); i > 0 && errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		realHome, err := realPath(home)

@@ -341,3 +341,13 @@ func TestSyncHomes_AccountLookupHandling(t *testing.T) {
 		require.ErrorIs(t, err, sentinel)
 	})
 }
+
+func TestCheckedDirWithHomes_IgnoresMissingAccountHome(t *testing.T) {
+	envHome := t.TempDir()
+	target := filepath.Join(t.TempDir(), "work")
+	require.NoError(t, os.Mkdir(target, 0700))
+	_, err := checkedDirWithHomes(target, envHome, filepath.Join(t.TempDir(), "nonexistent"))
+	require.NoError(t, err)
+	_, err = checkedDirWithHomes(target, filepath.Join(t.TempDir(), "nonexistent"))
+	require.Error(t, err)
+}
