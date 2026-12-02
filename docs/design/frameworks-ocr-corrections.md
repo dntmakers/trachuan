@@ -47,12 +47,15 @@ apply to the reading considered for use. Use the historical terms for source
 proof and require open correction or re-check terms at export and dispatch.
 
 Vision has depth zero. Each correction adds one to its base's depth. Allow at
-most three corrections per chain, giving two repair rounds after the first while
-bounding the number of proofs and sealed bundles. Enforce the limit while
-following references and refuse an over-limit export before publishing batches.
-To continue, use the check manifest digest from the newest verified corrected
-reading's re-check in the next correction request. Each import proves the exact
-base named at export, and each new reading needs its own full check.
+most six corrections per chain. A full re-check can report a discrepancy that
+earlier checks missed, and text in the wrong place can take two rounds: one
+removes it and the next inserts it where the page has it. The bound leaves room
+to converge while limiting the number of proofs and sealed bundles. Enforce the
+limit while following references and refuse an over-limit export before
+publishing batches. To continue, use the check manifest digest from the newest
+verified corrected reading's re-check in the next correction request. Each
+import proves the exact base named at export, and each new reading needs its own
+full check.
 
 ## Correction recipe
 
@@ -248,9 +251,9 @@ Deploy schema 2 readers before publishing a schema 2 release. Opt in after
 synthetic acceptance and rebuild from `snapshot` or start a new release ID. The
 correction and agent re-check use the approved sign-in, no extra Vision sends or
 paid OCR ledger charges. Private real-scan acceptance remains required before
-enabling a parser. Deploy chain-aware readers before appending a chained
-correction or capturing one in a snapshot. Reuse the existing OCR version 3
-registry mapping and all existing reader pairs.
+enabling a parser. Deploy readers that accept a chain depth before appending a
+correction at that depth or capturing one in a snapshot. Reuse the existing OCR
+version 3 registry mapping and all existing reader pairs.
 
 ## Synthetic acceptance
 
@@ -290,7 +293,7 @@ registry mapping and all existing reader pairs.
   Importing the same run again verifies the whole chain, restores the handoff
   and adds no record.
 - Refuse a mismatched, damaged or wrong-edition base at export and proof. Refuse
-  a child receipt before its base re-check completes. Accept depth three and
-  refuse depth four at export, import and replay.
+  a child receipt before its base re-check completes. Accept the maximum depth
+  and refuse one more at export, import and replay.
 - Replay a two-round snapshot offline. Refuse a missing or altered ancestor.
   Replay a legacy single-round snapshot with its original sealed bytes.

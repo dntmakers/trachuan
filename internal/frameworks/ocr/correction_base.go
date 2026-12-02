@@ -8,7 +8,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-const maxCorrectionDepth = 3
+const maxCorrectionDepth = 6
 
 var errSourceCheckNotFound = errors.New("source check not found")
 

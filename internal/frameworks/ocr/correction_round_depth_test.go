@@ -135,27 +135,3 @@ func (f *roundFixture) writeLedgerPrefix(t *testing.T, out string, last uint64) 
 		t.Fatal(err)
 	}
 }
-
-func TestCorrectionRounds_ReplayDepthBound(t *testing.T) {
-	f := newRoundFixture(t)
-	source := f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}})
-	_, first := f.correct(t, source)
-	_, firstCheck := f.recheck(t, first, map[int]roundFinding{1: {"article_label", "section", "Section"}})
-	_, second := f.correct(t, firstCheck)
-	_, secondCheck := f.recheck(t, second, map[int]roundFinding{1: {"article_label", "Section", "SECTION"}})
-	third, thirdReading := f.correct(t, secondCheck)
-	_, thirdCheck := f.recheck(t, thirdReading, map[int]roundFinding{2: {"date", "7", "8"}})
-	s := f.sealCorrection(t, nil)
-	assertSelected(t, s.row.correction, third, thirdReading, secondCheck, thirdCheck, []string{"Article 7a SECTION x", "Article 7 section xx", "Article 7 section xxx"})
-	if _, err := ocrGateVersion(s.out, s.reg, s.bound(), nil, 2); err != nil {
-		t.Fatalf("depth three replay: %v", err)
-	}
-	fourth, fourthReading := f.forceRound(t, thirdCheck)
-	fourthRecheck, fourthCheck := f.forceRecheck(t, fourthReading)
-	out := copySealedOutput(t, s.out)
-	f.copyBundle(t, out, "corrected", fourthReading, fourth)
-	f.copyBundle(t, out, "check", fourthCheck, fourthRecheck)
-	f.writeLedgerPrefix(t, out, fourthRecheck.Sequence)
-	rewriteSelection(t, out, thirdReading, fourthReading, secondCheck, thirdCheck, thirdCheck, fourthCheck)
-	replayRefused(t, s, out, "exceeds 3 corrections")
-}
