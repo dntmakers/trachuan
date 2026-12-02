@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/releaseverify"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -48,22 +50,30 @@ func snapshotForRun(ctx context.Context, base, dir, sourceDir string, request Da
 }
 
 func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
+	info, err := root.Lstat(name)
+	if err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return false, fmt.Errorf("%s must not be a symlink", name)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, hide("inspect "+name, err)
+	}
 	checked, err := checkedSourceFile(sourceDir, name)
 	if err != nil {
 		return false, err
 	}
 	if checked != name {
-		return false, fmt.Errorf("private input must not be a symlink")
+		return false, fmt.Errorf("%s must not be a symlink", name)
 	}
-	info, err := root.Lstat(checked)
+	info, err = root.Lstat(checked)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
-		return false, hide("inspect private input", err)
+		return false, hide("inspect "+name, err)
 	}
 	if !info.Mode().IsRegular() {
-		return false, fmt.Errorf("private input is not a regular file")
+		return false, fmt.Errorf("%s is not a regular file", name)
 	}
 	return true, nil
 }
@@ -86,16 +96,22 @@ func verifyStagedPredecessor(ctx context.Context, root *os.Root, sourceDir, work
 	if !identityPresent {
 		return nil, fmt.Errorf("previous report requires previous identity")
 	}
+	if !releaseverify.ValidFrameworksRelease(currentRel) {
+		return nil, fmt.Errorf("invalid current release for predecessor")
+	}
 	reportBytes, err := readPrivateInputFile(root, previousReportInput, MaxPreviousReportBytes, "previous report")
 	if err != nil {
 		return nil, hide("read previous report", err)
 	}
-	ref, _, err := parsePreviousReport(reportBytes, currentRel)
+	ref, _, err := parsePreviousReport(reportBytes, "")
 	if err != nil {
 		return nil, err
 	}
 	if !releaseverify.ValidFrameworksRelease(ref.Rel) {
 		return nil, fmt.Errorf("invalid previous report release")
+	}
+	if ref.Rel == currentRel {
+		return nil, fmt.Errorf("previous report release equals current release")
 	}
 	manifestBytes, bundleBytes, err := readPredecessorPair(work, ref.Rel)
 	if err != nil {
@@ -165,6 +181,9 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 	}
 	defer func() { _ = workRoot.Close() }()
 	info, err := workRoot.Lstat("release-inputs")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("release inputs directory missing")
+	}
 	if err != nil {
 		return nil, nil, hide("inspect release inputs", err)
 	}
@@ -177,6 +196,9 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 	}
 	defer func() { _ = inputsRoot.Close() }()
 	info, err = inputsRoot.Lstat(pairName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("release pair directory missing")
+	}
 	if err != nil {
 		return nil, nil, hide("inspect release pair", err)
 	}
@@ -192,13 +214,26 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 	if err != nil {
 		return nil, nil, hide("inspect release pair", err)
 	}
-	names, readErr := dirFile.Readdirnames(-1)
-	closeErr := dirFile.Close()
-	if readErr != nil || closeErr != nil {
+	var names []string
+	for len(names) < 3 {
+		chunk, readErr := dirFile.Readdirnames(3 - len(names))
+		names = append(names, chunk...)
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			_ = dirFile.Close()
+			return nil, nil, fmt.Errorf("cannot read release pair directory")
+		}
+	}
+	if err = dirFile.Close(); err != nil {
 		return nil, nil, fmt.Errorf("cannot read release pair directory")
 	}
-	if len(names) != 2 {
-		return nil, nil, fmt.Errorf("unexpected release pair entries")
+	if len(names) > 2 {
+		return nil, nil, fmt.Errorf("extra entry in release pair directory")
+	}
+	if len(names) < 2 {
+		return nil, nil, fmt.Errorf("missing entry in release pair directory")
 	}
 	seen := map[string]bool{}
 	for _, name := range names {
@@ -223,12 +258,33 @@ func readPairFile(root *os.Root, name string, limit int64, label string) ([]byte
 	if err != nil {
 		return nil, hide("inspect "+label, err)
 	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("%s must not be a symlink", label)
+	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", label)
 	}
-	data, err := readPrivateInputFile(root, name, limit, label)
+	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, hide("open "+label, err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err = f.Stat()
+	if err != nil {
+		return nil, hide("stat "+label, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", label)
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%s exceeds size limit", label)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, hide("read "+label, err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s exceeds size limit", label)
 	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("empty %s", label)

@@ -42,18 +42,24 @@ func makeIdentityBytes(t *testing.T, rel string) []byte {
 	return buf.Bytes()
 }
 
-func stagePredecessor(t *testing.T, source, work, rel string) predecessorFixture {
+func stagePairDir(t *testing.T, work, rel string) (string, []byte, []byte) {
 	t.Helper()
-	report := []byte(`{"version":1,"rel":"` + rel + `","quality_pass":true,"cases":[]}`)
-	identity := makeIdentityBytes(t, rel)
 	manifestBytes := []byte(`{"rel":"` + rel + `","synthetic":"manifest"}`)
 	bundleBytes := []byte(`{"synthetic":"bundle"}`)
-	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), report, 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), identity, 0600))
 	pairDir := filepath.Join(work, "release-inputs", "frameworks-"+rel)
 	require.NoError(t, os.MkdirAll(pairDir, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(pairDir, "manifest.json"), manifestBytes, 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(pairDir, "manifest.sigstore.json"), bundleBytes, 0600))
+	return pairDir, manifestBytes, bundleBytes
+}
+
+func stagePredecessor(t *testing.T, source, work, rel string) predecessorFixture {
+	t.Helper()
+	report := []byte(`{"version":1,"rel":"` + rel + `","quality_pass":true,"cases":[]}`)
+	identity := makeIdentityBytes(t, rel)
+	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), report, 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), identity, 0600))
+	pairDir, manifestBytes, bundleBytes := stagePairDir(t, work, rel)
 	return predecessorFixture{
 		rel:       rel,
 		report:    report,
@@ -195,207 +201,451 @@ func TestSnapshotPredecessor_FreezesExactVerifiedBytesAndResumes(t *testing.T) {
 	require.ErrorContains(t, err, "snapshot input changed")
 }
 
+func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
+	t.Run("staged predecessor with empty current release refused", func(t *testing.T) {
+		fixture(t)
+		source, checkedWork, err := prepare()
+		require.NoError(t, err)
+		pred := stagePredecessor(t, source, checkedWork, "20990101")
+		calls := 0
+		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+		opts := RunOptions{
+			OCRCapture:        &fakeCapture{},
+			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+		}
+		base := filepath.Join(checkedWork, "not-a-release")
+		require.NoError(t, os.MkdirAll(base, 0700))
+		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork}
+		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		require.ErrorContains(t, err, "invalid current release for predecessor")
+		require.Zero(t, calls)
+		require.NoDirExists(t, filepath.Join(base, "snapshot"))
+	})
+
+	t.Run("staged predecessor with invalid current release refused", func(t *testing.T) {
+		fixture(t)
+		source, checkedWork, err := prepare()
+		require.NoError(t, err)
+		pred := stagePredecessor(t, source, checkedWork, "20990101")
+		calls := 0
+		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+		opts := RunOptions{
+			OCRCapture:        &fakeCapture{},
+			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+		}
+		base := filepath.Join(checkedWork, "20990230")
+		require.NoError(t, os.MkdirAll(base, 0700))
+		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990230"}
+		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		require.ErrorContains(t, err, "invalid current release for predecessor")
+		require.Zero(t, calls)
+		require.NoDirExists(t, filepath.Join(base, "snapshot"))
+	})
+
+	t.Run("staged predecessor matching current release refused", func(t *testing.T) {
+		fixture(t)
+		source, checkedWork, err := prepare()
+		require.NoError(t, err)
+		pred := stagePredecessor(t, source, checkedWork, "20990102")
+		calls := 0
+		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+		opts := RunOptions{
+			OCRCapture:        &fakeCapture{},
+			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+		}
+		base := filepath.Join(checkedWork, "20990102")
+		require.NoError(t, os.MkdirAll(base, 0700))
+		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
+		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		require.ErrorContains(t, err, "previous report release equals current release")
+		require.Zero(t, calls)
+		require.NoDirExists(t, filepath.Join(base, "snapshot"))
+	})
+
+	t.Run("bootstrap with empty current release accepted", func(t *testing.T) {
+		fixture(t)
+		source, checkedWork, err := prepare()
+		require.NoError(t, err)
+		calls := 0
+		opts := RunOptions{
+			OCRCapture:        &fakeCapture{},
+			verifyPredecessor: fakePredecessorVerifier(t, "20990101", nil, nil, nil, &calls),
+		}
+		base := filepath.Join(checkedWork, "not-a-release")
+		require.NoError(t, os.MkdirAll(base, 0700))
+		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork}
+		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.Zero(t, calls)
+		snap := snapshotManifestMap(t, base)
+		inputs := snap["inputs"].(map[string]any)
+		for _, key := range predecessorInputs() {
+			require.Nil(t, inputs[key], key)
+		}
+	})
+
+	t.Run("staged predecessor with valid distinct current release accepted", func(t *testing.T) {
+		fixture(t)
+		source, checkedWork, err := prepare()
+		require.NoError(t, err)
+		pred := stagePredecessor(t, source, checkedWork, "20990101")
+		calls := 0
+		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+		opts := RunOptions{
+			OCRCapture:        &fakeCapture{},
+			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
+		}
+		base := filepath.Join(checkedWork, "20990102")
+		require.NoError(t, os.MkdirAll(base, 0700))
+		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
+		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.Equal(t, 1, calls)
+		require.DirExists(t, filepath.Join(base, "snapshot"))
+	})
+}
+
 func TestSnapshotPredecessor_RefusalsLeaveNoSnapshotAndLeakNoContent(t *testing.T) {
 	secretMarker := "SENSITIVE_PRIVATE_MARKER_98765"
 	tests := []struct {
-		name  string
-		setup func(t *testing.T, source, work string) predecessorVerifier
+		name      string
+		wantErr   string
+		wantCalls int
+		setup     func(t *testing.T, source, work string, calls *int) predecessorVerifier
 	}{
 		{
-			name: "identity without report",
-			setup: func(t *testing.T, source, _ string) predecessorVerifier {
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), makeIdentityBytes(t, "20990101"), 0600))
-				return func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
-					return nil, errors.New("must not verify")
-				}
+			name:      "identity without report",
+			wantErr:   "previous identity requires previous report",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.Remove(filepath.Join(source, "trachuan", "previous-report.json")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "report without identity",
-			setup: func(t *testing.T, source, _ string) predecessorVerifier {
-				report := []byte(`{"version":1,"rel":"20990101","quality_pass":true,"cases":[]}`)
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), report, 0600))
-				return func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
-					return nil, errors.New("must not verify")
-				}
+			name:      "report without identity",
+			wantErr:   "previous report requires previous identity",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.Remove(filepath.Join(source, "trachuan", "previous-identity.jsonl")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "missing pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "missing pair directory",
+			wantErr:   "release pair directory missing",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				require.NoError(t, os.RemoveAll(pred.pairDir))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "extra file in pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "extra file in pair directory",
+			wantErr:   "extra entry in release pair directory",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "extra.txt"), []byte("extra"), 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "missing sigstore bundle in pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "missing sigstore bundle in pair directory",
+			wantErr:   "missing entry in release pair directory",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				require.NoError(t, os.Remove(filepath.Join(pred.pairDir, "manifest.sigstore.json")))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "symlinked pair file",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "unexpected entry name in pair directory",
+			wantErr:   "unexpected release pair entry",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.Rename(filepath.Join(pred.pairDir, "manifest.sigstore.json"), filepath.Join(pred.pairDir, "other.json")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "symlinked pair file",
+			wantErr:   "previous manifest must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				target := filepath.Join(work, "real-manifest.json")
 				require.NoError(t, os.Rename(filepath.Join(pred.pairDir, "manifest.json"), target))
 				require.NoError(t, os.Symlink(target, filepath.Join(pred.pairDir, "manifest.json")))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "symlinked pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "symlinked pair directory",
+			wantErr:   "release pair directory must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				moved := filepath.Join(work, "moved-pair")
 				require.NoError(t, os.Rename(pred.pairDir, moved))
 				require.NoError(t, os.Symlink(moved, pred.pairDir))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "FIFO in pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				manifestPath := filepath.Join(pred.pairDir, "manifest.json")
-				require.NoError(t, os.Remove(manifestPath))
-				require.NoError(t, unix.Mkfifo(manifestPath, 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "oversized manifest in pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "manifest.json"), bytes.Repeat([]byte(" "), MaxPreviousManifestBytes+1), 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "oversized sigstore bundle in pair directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "manifest.sigstore.json"), bytes.Repeat([]byte(" "), MaxPreviousSigstoreBytes+1), 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "pair verified for another rel",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				m := fakePredecessorManifest("20990103", digest(pred.report), digest(pred.identity))
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
-			},
-		},
-		{
-			name: "verifier rejects pair",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				stagePredecessor(t, source, work, "20990101")
-				return func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
-					return nil, errors.New("signature verification failed for " + secretMarker)
-				}
-			},
-		},
-		{
-			name: "manifest without downstream",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
 				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
-				delete(m, "downstream")
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "report digest mismatch",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				m := fakePredecessorManifest(pred.rel, strings.Repeat("a", 64), digest(pred.identity))
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
-			},
-		},
-		{
-			name: "identity digest mismatch",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				m := fakePredecessorManifest(pred.rel, digest(pred.report), strings.Repeat("b", 64))
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
-			},
-		},
-		{
-			name: "identity header rel differs",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				otherIdentity := makeIdentityBytes(t, "20990103")
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), otherIdentity, 0600))
-				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(otherIdentity))
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
-			},
-		},
-		{
-			name: "malformed identity without leaking content",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				badIdentity := []byte(`{"kind":"` + secretMarker + `","version":1}` + "\n")
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), badIdentity, 0600))
-				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(badIdentity))
-				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, nil)
-			},
-		},
-		{
-			name: "malformed report without leaking content",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				badReport := []byte(`{"version":1,"rel":"20990101","quality_pass":true,"cases":"` + secretMarker + `"}`)
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), badReport, 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(badReport), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "invalid report rel date",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990101")
-				badReport := []byte(`{"version":1,"rel":"20990230","quality_pass":true,"cases":[]}`)
-				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), badReport, 0600))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(badReport), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "symlinked release-inputs directory",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "symlinked release-inputs directory",
+			wantErr:   "release inputs directory must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
 				inputsDir := filepath.Join(work, "release-inputs")
 				moved := filepath.Join(work, "moved-release-inputs")
 				require.NoError(t, os.Rename(inputsDir, moved))
 				require.NoError(t, os.Symlink(moved, inputsDir))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
 			},
 		},
 		{
-			name: "report rel equals current release",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
-				pred := stagePredecessor(t, source, work, "20990102")
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
-			},
-		},
-		{
-			name: "symlinked staged identity",
-			setup: func(t *testing.T, source, work string) predecessorVerifier {
+			name:      "FIFO in pair directory",
+			wantErr:   "previous manifest is not a regular file",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
 				pred := stagePredecessor(t, source, work, "20990101")
-				realPath := filepath.Join(source, "trachuan", "real-identity.jsonl")
-				require.NoError(t, os.Rename(filepath.Join(source, "trachuan", "previous-identity.jsonl"), realPath))
-				require.NoError(t, os.Symlink(realPath, filepath.Join(source, "trachuan", "previous-identity.jsonl")))
-				return fakePredecessorVerifier(t, pred.rel, fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity)), nil, nil, nil)
+				manifestPath := filepath.Join(pred.pairDir, "manifest.json")
+				require.NoError(t, os.Remove(manifestPath))
+				require.NoError(t, unix.Mkfifo(manifestPath, 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "oversized manifest in pair directory",
+			wantErr:   "previous manifest exceeds size limit",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "manifest.json"), bytes.Repeat([]byte(" "), MaxPreviousManifestBytes+1), 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "oversized sigstore bundle in pair directory",
+			wantErr:   "previous sigstore bundle exceeds size limit",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "manifest.sigstore.json"), bytes.Repeat([]byte(" "), MaxPreviousSigstoreBytes+1), 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "empty manifest in pair directory",
+			wantErr:   "empty previous manifest",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				require.NoError(t, os.WriteFile(filepath.Join(pred.pairDir, "manifest.json"), nil, 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "pair verified for another rel",
+			wantErr:   "verified previous manifest release mismatch",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				m := fakePredecessorManifest("20990103", digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "verifier rejects pair",
+			wantErr:   "verify previous release",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				stagePredecessor(t, source, work, "20990101")
+				return func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
+					*calls++
+					return nil, errors.New("signature verification failed for " + secretMarker)
+				}
+			},
+		},
+		{
+			name:      "manifest without downstream",
+			wantErr:   "verified previous manifest missing downstream",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				delete(m, "downstream")
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "manifest report quality_pass false",
+			wantErr:   "verified previous report did not pass",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				m["report"].(map[string]any)["quality_pass"] = false
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "report digest mismatch",
+			wantErr:   "previous report digest mismatch",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				m := fakePredecessorManifest(pred.rel, strings.Repeat("a", 64), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "identity digest mismatch",
+			wantErr:   "previous identity digest mismatch",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), strings.Repeat("b", 64))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "identity header rel differs",
+			wantErr:   "previous identity release mismatch",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				otherIdentity := makeIdentityBytes(t, "20990103")
+				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), otherIdentity, 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(otherIdentity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "malformed identity without leaking content",
+			wantErr:   "validate previous identity",
+			wantCalls: 1,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				badIdentity := []byte(`{"kind":"` + secretMarker + `","version":1}` + "\n")
+				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), badIdentity, 0600))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(badIdentity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "malformed report without leaking content",
+			wantErr:   "decode previous report",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				badReport := []byte(`{"version":1,"rel":"20990101","quality_pass":true,"cases":"` + secretMarker + `"}`)
+				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), badReport, 0600))
+				m := fakePredecessorManifest(pred.rel, digest(badReport), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "invalid report rel date",
+			wantErr:   "invalid previous report release",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				badRel := "20990230"
+				badReport := []byte(`{"version":1,"rel":"` + badRel + `","quality_pass":true,"cases":[]}`)
+				identity := makeIdentityBytes(t, "20990101")
+				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), badReport, 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), identity, 0600))
+				stagePairDir(t, work, badRel)
+				m := fakePredecessorManifest(badRel, digest(badReport), digest(identity))
+				return fakePredecessorVerifier(t, badRel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "report rel equals current release",
+			wantErr:   "previous report release equals current release",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990102")
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "symlinked staged identity",
+			wantErr:   "trachuan/previous-identity.jsonl must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				realFile := filepath.Join(source, "trachuan", "real-identity.jsonl")
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan", "previous-identity.jsonl"), realFile))
+				require.NoError(t, os.Symlink(realFile, filepath.Join(source, "trachuan", "previous-identity.jsonl")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "symlinked staged report",
+			wantErr:   "trachuan/previous-report.json must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				realFile := filepath.Join(source, "trachuan", "real-report.json")
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan", "previous-report.json"), realFile))
+				require.NoError(t, os.Symlink(realFile, filepath.Join(source, "trachuan", "previous-report.json")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "both staged files as symlinks",
+			wantErr:   "trachuan/previous-report.json must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, work string, calls *int) predecessorVerifier {
+				pred := stagePredecessor(t, source, work, "20990101")
+				realReport := filepath.Join(source, "trachuan", "real-report.json")
+				realIdentity := filepath.Join(source, "trachuan", "real-identity.jsonl")
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan", "previous-report.json"), realReport))
+				require.NoError(t, os.Rename(filepath.Join(source, "trachuan", "previous-identity.jsonl"), realIdentity))
+				require.NoError(t, os.Symlink(realReport, filepath.Join(source, "trachuan", "previous-report.json")))
+				require.NoError(t, os.Symlink(realIdentity, filepath.Join(source, "trachuan", "previous-identity.jsonl")))
+				m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
+				return fakePredecessorVerifier(t, pred.rel, m, nil, nil, calls)
+			},
+		},
+		{
+			name:      "dangling symlink for staged report",
+			wantErr:   "trachuan/previous-report.json must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, _ string, calls *int) predecessorVerifier {
+				require.NoError(t, os.Symlink(filepath.Join(source, "trachuan", "missing-report.json"), filepath.Join(source, "trachuan", "previous-report.json")))
+				return fakePredecessorVerifier(t, "20990101", nil, nil, nil, calls)
+			},
+		},
+		{
+			name:      "dangling symlink for staged identity",
+			wantErr:   "trachuan/previous-identity.jsonl must not be a symlink",
+			wantCalls: 0,
+			setup: func(t *testing.T, source, _ string, calls *int) predecessorVerifier {
+				require.NoError(t, os.Symlink(filepath.Join(source, "trachuan", "missing-identity.jsonl"), filepath.Join(source, "trachuan", "previous-identity.jsonl")))
+				return fakePredecessorVerifier(t, "20990101", nil, nil, nil, calls)
 			},
 		},
 	}
@@ -405,15 +655,123 @@ func TestSnapshotPredecessor_RefusalsLeaveNoSnapshotAndLeakNoContent(t *testing.
 			fixture(t)
 			source, checkedWork, err := prepare()
 			require.NoError(t, err)
-			verifier := tc.setup(t, source, checkedWork)
+			calls := 0
+			verifier := tc.setup(t, source, checkedWork, &calls)
 			base := filepath.Join(checkedWork, "20990102")
 			require.NoError(t, os.MkdirAll(base, 0700))
 			opts := RunOptions{OCRCapture: &fakeCapture{}, verifyPredecessor: verifier}
 			request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
 			err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
-			require.Error(t, err)
+			require.ErrorContains(t, err, tc.wantErr)
+			require.Equal(t, tc.wantCalls, calls)
 			require.NotContains(t, err.Error(), secretMarker)
 			require.NoDirExists(t, filepath.Join(base, "snapshot"))
+		})
+	}
+}
+
+func TestExtractPredecessorDigests_RefusesMalformedShapes(t *testing.T) {
+	validReportSHA := strings.Repeat("a", 64)
+	validIdentitySHA := strings.Repeat("b", 64)
+	baseResult := func() *releaseverify.Result {
+		return &releaseverify.Result{
+			Manifest:      fakePredecessorManifest("20990101", validReportSHA, validIdentitySHA),
+			ManifestBytes: []byte(`{"ok":true}`),
+			BundleBytes:   []byte(`{"ok":true}`),
+		}
+	}
+
+	reportSHA, identitySHA, err := extractPredecessorDigests(baseResult(), "20990101")
+	require.NoError(t, err)
+	require.Equal(t, validReportSHA, reportSHA)
+	require.Equal(t, validIdentitySHA, identitySHA)
+
+	tests := []struct {
+		name    string
+		mutate  func(*releaseverify.Result) *releaseverify.Result
+		wantErr string
+	}{
+		{"nil result", func(*releaseverify.Result) *releaseverify.Result { return nil }, "missing verified previous manifest"},
+		{"nil manifest", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest = nil; return r }, "missing verified previous manifest"},
+		{"empty manifest bytes", func(r *releaseverify.Result) *releaseverify.Result { r.ManifestBytes = nil; return r }, "invalid verified previous manifest size"},
+		{"oversized manifest bytes", func(r *releaseverify.Result) *releaseverify.Result {
+			r.ManifestBytes = make([]byte, MaxPreviousManifestBytes+1)
+			return r
+		}, "invalid verified previous manifest size"},
+		{"empty bundle bytes", func(r *releaseverify.Result) *releaseverify.Result { r.BundleBytes = nil; return r }, "invalid verified previous bundle size"},
+		{"oversized bundle bytes", func(r *releaseverify.Result) *releaseverify.Result {
+			r.BundleBytes = make([]byte, MaxPreviousSigstoreBytes+1)
+			return r
+		}, "invalid verified previous bundle size"},
+		{"manifest rel differs", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest["rel"] = "20990103"; return r }, "verified previous manifest release mismatch"},
+		{"manifest rel non-string", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest["rel"] = 20990101; return r }, "verified previous manifest release mismatch"},
+		{"report missing", func(r *releaseverify.Result) *releaseverify.Result { delete(r.Manifest, "report"); return r }, "verified previous manifest missing report"},
+		{"report wrong type", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest["report"] = "bad"; return r }, "verified previous manifest missing report"},
+		{"report quality_pass false", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["report"].(map[string]any)["quality_pass"] = false
+			return r
+		}, "verified previous report did not pass"},
+		{"report quality_pass non-bool", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["report"].(map[string]any)["quality_pass"] = "true"
+			return r
+		}, "verified previous report did not pass"},
+		{"report sha256 wrong length", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["report"].(map[string]any)["sha256"] = "abcd"
+			return r
+		}, "verified previous manifest invalid report digest"},
+		{"report sha256 uppercase", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["report"].(map[string]any)["sha256"] = strings.Repeat("A", 64)
+			return r
+		}, "verified previous manifest invalid report digest"},
+		{"report sha256 non-string", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["report"].(map[string]any)["sha256"] = 123
+			return r
+		}, "verified previous manifest invalid report digest"},
+		{"downstream missing", func(r *releaseverify.Result) *releaseverify.Result { delete(r.Manifest, "downstream"); return r }, "verified previous manifest missing downstream"},
+		{"downstream wrong type string", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest["downstream"] = "bad"; return r }, "verified previous manifest missing downstream"},
+		{"downstream wrong type slice", func(r *releaseverify.Result) *releaseverify.Result { r.Manifest["downstream"] = []any{}; return r }, "verified previous manifest missing downstream"},
+		{"downstream version float64", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["version"] = float64(1)
+			return r
+		}, "verified previous manifest invalid downstream version"},
+		{"downstream version 2", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["version"] = json.Number("2")
+			return r
+		}, "verified previous manifest invalid downstream version"},
+		{"downstream version string", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["version"] = "1"
+			return r
+		}, "verified previous manifest invalid downstream version"},
+		{"downstream identity_sha256 wrong length", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["identity_sha256"] = "abcd"
+			return r
+		}, "verified previous manifest invalid identity digest"},
+		{"downstream identity_sha256 uppercase", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["identity_sha256"] = strings.Repeat("B", 64)
+			return r
+		}, "verified previous manifest invalid identity digest"},
+		{"downstream identity_sha256 non-string", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["identity_sha256"] = 123
+			return r
+		}, "verified previous manifest invalid identity digest"},
+		{"downstream changes_sha256 wrong length", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["changes_sha256"] = "abcd"
+			return r
+		}, "verified previous manifest invalid changes digest"},
+		{"downstream changes_sha256 uppercase", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["changes_sha256"] = strings.Repeat("C", 64)
+			return r
+		}, "verified previous manifest invalid changes digest"},
+		{"downstream changes_sha256 non-string", func(r *releaseverify.Result) *releaseverify.Result {
+			r.Manifest["downstream"].(map[string]any)["changes_sha256"] = 123
+			return r
+		}, "verified previous manifest invalid changes digest"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := extractPredecessorDigests(tc.mutate(baseResult()), "20990101")
+			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
 }
