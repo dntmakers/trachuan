@@ -2,12 +2,11 @@
 
 A verified check can expose errors that a waiver cannot repair. Under
 [ADR 0016](../adr/0016-control-frameworks-corpus.md#history), an agent can
-propose edits to the Vision reading of a registered scan. The importer applies
-only edits that answer findings from one verified check. It keeps Vision
-immutable. The parser may use the new reading only after its own check passes
-the OCR gate. Replacing whole page texts would hide which findings justified the
-changes. Waivers preserve the reading they cover, so they cannot repair its
-text.
+propose edits to a verified reading of a registered scan. The importer applies
+only edits that answer findings from one verified check of that exact reading.
+Vision and earlier corrections stay immutable. The parser uses a corrected
+reading only after its own check passes the OCR gate. Each change keeps its
+finding and edit proof. Waivers preserve the reading they cover.
 
 ## Registry and commands
 
@@ -27,14 +26,33 @@ shapes.
 The
 [agent dispatch commands](frameworks-ocr-correction-dispatch.md#private-handoff)
 verify the edition, registered PDF and referenced reading and check under the
-OCR lock. The source check for a correction must bind that Vision manifest, use
-an eligible Vision checker pair and have findings. A complete `rejected` result
-with `wrong_document=false` is eligible. Refuse a wrong document and any
-incomplete or invalid check. The source check's terms may have expired since
-dispatch. The correction and re-check terms must be open at their respective
-export and dispatch. Import publishes evidence. The parser still needs a passing
-re-check. The original `ocr` prepare command prepares Vision and its checks.
-Corrections and agent dispatch require explicit commands.
+OCR lock. The `ocr` prepare command prepares Vision and its checks. Corrections
+and agent dispatch require explicit commands.
+
+## Base reading
+
+Resolve the exact source check named by the private request. Its verified
+manifest identifies the base. Versions 1 and 2 bind Vision through
+`vision_manifest_sha256` and must match a registered Vision checker pair.
+Version 3 binds a correction through `corrected_manifest_sha256` and must match
+a pair in `correction.checkers`. Follow that correction's own source check to
+resolve its base. Every link must verify against the same edition, registered
+PDF, Vision root and ledger. For a corrected base, its correction record must
+precede its own check record, which must precede the child correction record.
+
+Apply one source rule for both base kinds. Require a complete verified check
+with at least one retained finding and `wrong_document=false`. A `rejected`
+check meeting these conditions can supply edits. Gate admission and waivers
+apply to the reading considered for use. Use the historical terms for source
+proof and require open correction or re-check terms at export and dispatch.
+
+Vision has depth zero. Each correction adds one to its base's depth. Allow at
+most three corrections per chain, giving two repair rounds after the first while
+bounding the number of proofs and sealed bundles. Enforce the limit while
+following references and refuse an over-limit export before publishing batches.
+To continue, use the check manifest digest from the newest verified corrected
+reading's re-check in the next correction request. Each import proves the exact
+base named at export, and each new reading needs its own full check.
 
 ## Correction recipe
 
@@ -46,7 +64,9 @@ The correction `recipe.json` has ordered keys `schema_version` (`1`), `id`,
 correction instruction and closed reply schema. Use the
 [agent recipe byte convention](frameworks-ocr-agent.md#recipe) and the
 [canonical byte rules](frameworks-ocr-freeze.md#canonical-bytes-and-recipes). A
-change to pinned bytes, edit rules or bounds requires a new recipe.
+change to pinned bytes, edit rules or per-run bounds requires a new recipe. In
+the fixed instruction, Vision text denotes the paired OCR input supplied to the
+batch, which is the exact base text for that round.
 
 Pin this correction instruction as UTF-8 with LF line endings and no final LF:
 
@@ -69,7 +89,7 @@ private diagnostics.
 
 ## Apply and validate edits
 
-Import and replay use one edit proof function on the original Vision bytes. An
+Import and replay use one edit proof function on the exact base page bytes. An
 agent may omit a finding. Any invalid submitted edit aborts the whole import
 before evidence publication or any ledger write.
 
@@ -88,24 +108,24 @@ before evidence publication or any ledger write.
    require `after` to preserve the contentful `pdf` quote byte for byte. Refuse
    a quote with leading or trailing whitespace if that edge touches retained
    outside whitespace in the final page. Use Unicode whitespace as in
-   `strings.Fields`. For Vision `"A 7 B"` and OCR quote `"7"`, accept the PDF
+   `strings.Fields`. For base text `"A 7 B"` and OCR quote `"7"`, accept the PDF
    quote `"8"` and refuse `" 8 "`. Require empty `before` for `missing_text` and
    nonempty `before` otherwise. Refuse no-ops. Only `missing_text` may add at
    most one ASCII space or LF per side of the quote. Each added separator needs
    a non-whitespace code point immediately on both sides after all edits.
-3. For a nonempty `before`, locate `ocr` in the original Vision text using the
-   checker's `strings.Fields` join with one ASCII space and no NFC. Count
-   overlapping matches. Map each match to the smallest original byte span that
-   produced it, including interior whitespace and excluding outer whitespace.
-   Require UTF-8 boundaries. `none` requires an empty `anchor`. With a side,
-   keep only spans with the exact nonempty anchor immediately before the start
-   or after the end, as specified. Require exactly one remaining span and
-   `before` equal to its exact Vision bytes. For an insertion, require a
-   nonempty adjacent anchor with exactly one occurrence, counting overlaps. The
-   anchor's end or start fixes the offset. The sole exception is a zero-byte
-   Vision page with exactly one retained `missing_text` finding. Accept one
-   insertion at `[0,0)` with `anchor_side=none` and an empty anchor. Refuse any
-   other edit on a zero-byte page.
+3. For a nonempty `before`, locate `ocr` in the base text using the checker's
+   `strings.Fields` join with one ASCII space and no NFC. Count overlapping
+   matches. Map each match to the smallest original byte span that produced it,
+   including interior whitespace and excluding outer whitespace. Require UTF-8
+   boundaries. `none` requires an empty `anchor`. With a side, keep only spans
+   with the exact nonempty anchor immediately before the start or after the end,
+   as specified. Require exactly one remaining span and `before` equal to its
+   exact base bytes. For an insertion, require a nonempty adjacent anchor with
+   exactly one occurrence, counting overlaps. The anchor's end or start fixes
+   the offset. The sole exception is a zero-byte base page with exactly one
+   retained `missing_text` finding. Accept one insertion at `[0,0)` with
+   `anchor_side=none` and an empty anchor. Refuse any other edit on a zero-byte
+   page.
 4. Sort by physical `page`, `start` and `end` byte offsets. Require bounds and
    UTF-8 code point boundaries. Refuse intersecting nonempty ranges, an
    insertion inside a nonempty range and two insertions at the same offset. An
@@ -115,34 +135,33 @@ before evidence publication or any ledger write.
    resulting reading that breaches the Vision page bounds or has all pages
    empty. Preserve physical order and every untouched page byte for byte.
 
-A reported discrepancy without a usable edit remains in the source check. The
-new full-edition check can report discrepancies the source check missed. The
-first recipe always starts from Vision. If the original findings cannot justify
-a required edit, obtain a separate verified check of Vision that reports it;
-never use a corrected reading as the correction base. This keeps proof depth
-bounded and can require another checker recipe or runtime model when the
-existing checker key already has a completed result.
+A reported discrepancy without a usable edit remains in the source check. A new
+full-edition check can find discrepancies on any page, including untouched
+pages.
 
 ## Immutable bundle
 
 For the correction key, hash canonical JSON with ordered keys `vision_manifest`,
 `source_check_manifest`, `recipe`, `terms`, `model_id`, `edits`. The first four
 values and the last are digests, with `edits` equal to SHA-256 of `edits.jsonl`.
+`vision_manifest` binds the original Vision root. The exact
+`source_check_manifest` binds the immediate base through that check's manifest.
 Bind the exact reported runtime model ID. A different validated edit list can
 start a fresh run without overwriting or superseding any reading.
 
 The manifest has ordered keys `schema_version` (`1`), `code`, `version`,
 `pdf_sha256`, `vision_manifest_sha256`, `source_check_manifest_sha256`,
 `recipe`, `terms_id`, `terms_sha256`, `ledger`, `evidence`, `batches`,
-`replies`, `edits`, `pages_sha256`. `ledger` is the existing prefix reference.
-`replies` is the ordered array of file references. The other member references
-use the existing bundle convention. Members are `recipe.json`,
-`correction.json`, `batches.json`, `replies/<batch>.json` and `edits.jsonl`.
-Edit rows have ordered keys `page`, `finding_sha256`, `start`, `end`,
-`replacement`. The edit proof derives all page texts from the Vision bundle and
-hashes the complete canonical stream in the Vision `pages.jsonl` row format,
-including untouched and blank pages, as `pages_sha256`. This digest includes
-every LF. Use the original JPEGs by reference to the Vision manifest.
+`replies`, `edits`, `pages_sha256`. The Vision and source check digests have the
+same meaning as in the key. `ledger` is the existing prefix reference. `replies`
+is the ordered array of file references. The other member references use the
+existing bundle convention. Members are `recipe.json`, `correction.json`,
+`batches.json`, `replies/<batch>.json` and `edits.jsonl`. Edit rows have ordered
+keys `page`, `finding_sha256`, `start`, `end`, `replacement`. The edit proof
+derives all page texts from the verified base and hashes the complete canonical
+stream in the Vision `pages.jsonl` row format, including untouched and blank
+pages, as `pages_sha256`. This digest includes every LF. Use the original JPEGs
+by reference to the Vision manifest.
 
 The canonical `correction.json` has ordered keys `schema_version` (`1`),
 `run_id`, `correction_key`, `model_id`, `vision_manifest_sha256`,
@@ -156,8 +175,11 @@ for operation `correction`. Publish the evidence files without the recipe and
 manifest. Its completion record is `ocr_correction`, with common chain fields,
 `agent_run_id`, `correction_key`, `model_id`, `vision_manifest_sha256`,
 `source_check_manifest_sha256`, `terms_id`, `terms_digest`, `evidence_sha256`
-and UTC `at`. The source check and Vision proof must precede it in the same
-chain. This operation carries no send, debit or reservation of money.
+and UTC `at`. The same source check digest binds the immediate base in the
+record and in `correction.json`. The proved source check and its full base proof
+must precede the correction record in the same ledger. Existing Vision bases
+keep their exact key, manifest, evidence and record bytes. This operation
+carries no send, debit or reservation of money.
 
 ## Re-check, selection and replay
 
@@ -187,12 +209,12 @@ distinct IDs and receipts.
 Validate the whole waiver file's shape and edition identities once before
 ranking candidates. Use the existing checker order and first verified check rule
 within each reading. For a verified Vision bundle with correction opt-in, try
-verified corrections in descending `ocr_correction` ledger sequence. Skip one
-whose chosen check is absent, invalid, incomplete or rejected. If it has
-blocking findings, skip it unless a waiver with the exact edition, PDF and check
-digest exists. Choose the first remaining correction. If none remains, apply the
-same eligibility tests to the Vision selection. An unusable Vision selection
-stays blocked. Other editions use the legacy selector.
+corrections with verified chains in descending `ocr_correction` ledger sequence,
+at any allowed depth. Skip one whose chosen check is absent, invalid, incomplete
+or rejected. If it has blocking findings, skip it unless a waiver with the exact
+edition, PDF and check digest exists. Choose the first remaining correction. If
+none remains, apply the same eligibility tests to the Vision selection. An
+unusable Vision selection stays blocked. Other editions use the legacy selector.
 
 After choosing, validate finding coverage and reviewer fields for the chosen
 check's exact waiver, if present. A bad waiver for that check is a hard error.
@@ -204,28 +226,8 @@ titles.
 Use [local OCR acceptance](frameworks-ocr-acceptance.md) to apply this selector
 to an edition before enabling its parser.
 
-Snapshot 4 uses `parameters.ocr_selection: 2`, with selection rows schema `2`.
-Keep the Vision row fields in the same order, then append `correction`, null for
-Vision selection or an object with `manifest_sha256`,
-`source_check_manifest_sha256` and `check_manifest_sha256`, in order. The
-existing `checker` field continues to record the Vision check independently.
-When selected, seal the corrected bundle at `ocr/corrected/<manifest SHA-256>/`,
-both its checks under `ocr/check/` by manifest digest, and the complete Vision
-bundle. Also seal the independently verified Vision check when it differs from
-the source check. Reuse any already sealed member sets. Freeze the registry,
-PDF, waivers and ledger through the largest sequence among all sealed bundles,
-with the existing ledger dependencies. Use the same registry and waiver bytes
-for selection and sealing.
-
-Capture verifies the sealed selection with the replay gate before publication.
-Replay reads the sealed selection and resolves the chosen reading and check with
-no agent, renderer, live ledger, provider or current terms window. For a
-selected correction, verify the sealed Vision and source check first. Recompute
-exports from those bytes and verify reply bindings and receipt times. Apply the
-same edit proof as import. Compare the derived `edits.jsonl` bytes and
-`pages_sha256` to the sealed values. Verify the corrected check over the
-resulting full page pairs. Any bad selected dependency is a snapshot integrity
-error. Replay uses only the selected sealed evidence.
+Use [capture and replay](frameworks-ocr-correction-replay.md) to freeze and
+verify the entire selected chain.
 
 ## Parse, serving and rollout
 
@@ -235,8 +237,10 @@ still controls `text_complete` and `ocr_flagged`. Citations use the parser's
 validated identities and page numbers of the same registered PDF. The page
 images, original Vision reading, source findings and edits remain inspectable in
 the private snapshot. The [build](frameworks-build.md#ocr-provenance) binds the
-reading's provenance and [serving](frameworks-results.md#ocr-provenance) applies
-access rules to it.
+reading's provenance. Parse 7 and frameworks database schema 2 use
+`ocr_agent_corrected` for any admitted corrected reading. The chain stays in the
+private snapshot. [Serving](frameworks-results.md#ocr-provenance) applies the
+same label and access rules at every depth.
 
 Land compatible registry, ledger, snapshot 4 and parse 7 readers before
 registration. Keep the snapshot 2/parse 5 and snapshot 3/parse 6 reader pairs.
@@ -244,13 +248,15 @@ Deploy schema 2 readers before publishing a schema 2 release. Opt in after
 synthetic acceptance and rebuild from `snapshot` or start a new release ID. The
 correction and agent re-check use the approved sign-in, no extra Vision sends or
 paid OCR ledger charges. Private real-scan acceptance remains required before
-enabling a parser.
+enabling a parser. Deploy chain-aware readers before appending a chained
+correction or capturing one in a snapshot. Reuse the existing OCR version 3
+registry mapping and all existing reader pairs.
 
 ## Synthetic acceptance
 
 - Match collapsed whitespace to the smallest exact Vision span, including
   multiple line breaks and tabs. Count overlapping matches and disambiguate by
-  adjacent anchors. Reject NFC-only matches, mismatched Vision bytes and changes
+  adjacent anchors. Reject NFC-only matches, mismatched base bytes and changes
   to contentful `pdf` bytes. Delete `extra_text` when its `pdf` side is empty or
   whitespace-only. With Vision `"A 7 B"` and OCR quote `"7"`, accept `"8"` and
   refuse `" 8 "` as the PDF quote. Allow missing-text separators only between
@@ -271,3 +277,20 @@ enabling a parser.
   Refuse altered terms, bindings, edit rows or page digests. Replay with
   unchanged JPEGs, expired terms and no live store. Retain legacy replay and
   signing refusal for a blocked edition.
+- Select a passing second round that keeps round one's edits and fixes a
+  blocking finding on a previously untouched page. Skip round two and select a
+  passing round one when round two is rejected or has unwaived blocking
+  findings. Rank across depths by correction record sequence.
+- Give round two a finding on a page where round one changed the text length
+  before the new edit. Require the exported batch text to equal the base bytes
+  and the `edits.jsonl` offsets to address the base. Compare `input_sha256` with
+  an independent digest of every base page pair, including pages outside the
+  batches.
+- Interrupt a second-round correction and its re-check after the ledger append.
+  Importing the same run again verifies the whole chain, restores the handoff
+  and adds no record.
+- Refuse a mismatched, damaged or wrong-edition base at export and proof. Refuse
+  a child receipt before its base re-check completes. Accept depth three and
+  refuse depth four at export, import and replay.
+- Replay a two-round snapshot offline. Refuse a missing or altered ancestor.
+  Replay a legacy single-round snapshot with its original sealed bytes.
