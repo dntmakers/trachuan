@@ -222,35 +222,23 @@ func WriteIdentity(w io.Writer, id Identity) error {
 	versions := slices.Clone(id.Versions)
 	slices.SortFunc(versions, func(a, b VersionRecord) int { return compareVersionKey(a.ID, b.ID) })
 
-	lawBasis := id.Header.LawBasis
-	if lawBasis == nil {
-		lawBasis = map[string]string{}
-	}
 	var buf bytes.Buffer
 	if err := appendCanonicalLine(&buf, wireIdentityHeader{
 		Kind:     KindHeader,
 		Version:  id.Header.Version,
 		Rel:      id.Header.Rel,
-		LawBasis: lawBasis,
+		LawBasis: id.Header.LawBasis,
 	}); err != nil {
 		return err
 	}
 	for _, c := range controls {
 		var text *wireControlText
 		if c.Text != nil {
-			notes := c.Text.Notes
-			if notes == nil {
-				notes = []string{}
-			}
-			tables := c.Text.Tables
-			if tables == nil {
-				tables = []string{}
-			}
 			text = &wireControlText{
 				TitleOriginal: c.Text.TitleOriginal,
 				Body:          c.Text.Body,
-				Notes:         notes,
-				Tables:        tables,
+				Notes:         c.Text.Notes,
+				Tables:        c.Text.Tables,
 			}
 		}
 		if err := appendCanonicalLine(&buf, wireControlRecord{

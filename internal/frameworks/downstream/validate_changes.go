@@ -9,7 +9,7 @@ func ValidateChangesHeader(h ChangesHeader) error {
 	if h.Version != FormatVersion {
 		return fmt.Errorf("unsupported changes version %d", h.Version)
 	}
-	if !validRel(h.Rel) {
+	if !validFrameworksRel(h.Rel) {
 		return fmt.Errorf("invalid changes rel %q", h.Rel)
 	}
 	if h.Baseline {
@@ -21,7 +21,7 @@ func ValidateChangesHeader(h ChangesHeader) error {
 	if h.Previous == nil {
 		return fmt.Errorf("non-baseline changes requires previous")
 	}
-	if !validRel(h.Previous.Rel) || h.Previous.Rel == h.Rel {
+	if !validFrameworksRel(h.Previous.Rel) || h.Previous.Rel == h.Rel {
 		return fmt.Errorf("invalid previous rel %q", h.Previous.Rel)
 	}
 	if !sha256Pattern.MatchString(h.Previous.IdentitySHA256) {
@@ -145,6 +145,18 @@ func ValidateChangeRecord(r ChangeRecord) error {
 	return nil
 }
 
+type versionLineageIdentity struct {
+	kind        string
+	successor   VersionKey
+	predecessor VersionKey
+}
+
+type controlLineageIdentity struct {
+	kind        string
+	successor   ControlKey
+	predecessor ControlKey
+}
+
 func ValidateChanges(ch Changes) error {
 	if err := ValidateChangesHeader(ch.Header); err != nil {
 		return err
@@ -152,16 +164,44 @@ func ValidateChanges(ch Changes) error {
 	if ch.Header.Baseline && len(ch.Records) > 0 {
 		return fmt.Errorf("baseline changes must have zero records")
 	}
+	versionOps := map[VersionKey]bool{}
+	controlOps := map[ControlKey]bool{}
+	edgeOps := map[edgeOrderKey]bool{}
+	versionLineageOps := map[versionLineageIdentity]bool{}
+	controlLineageOps := map[controlLineageIdentity]bool{}
 	for _, r := range ch.Records {
 		if err := ValidateChangeRecord(r); err != nil {
 			return err
 		}
-	}
-	sorted := slices.Clone(ch.Records)
-	slices.SortFunc(sorted, compareChangeRecord)
-	for i := 1; i < len(sorted); i++ {
-		if compareChangeRecord(sorted[i-1], sorted[i]) == 0 {
-			return fmt.Errorf("duplicate change record of kind %q", sorted[i].Kind)
+		switch r.Kind {
+		case ChangeVersionAdded, ChangeVersionRemoved, ChangeVersionChanged:
+			if versionOps[*r.VersionID] {
+				return fmt.Errorf("conflicting or duplicate version change for %s:%s", r.VersionID.Code, r.VersionID.Version)
+			}
+			versionOps[*r.VersionID] = true
+		case ChangeControlAdded, ChangeControlRemoved, ChangeControlChanged:
+			if controlOps[*r.ControlID] {
+				return fmt.Errorf("conflicting or duplicate control change for %s:%s#%s", r.ControlID.Code, r.ControlID.Version, r.ControlID.Citation)
+			}
+			controlOps[*r.ControlID] = true
+		case ChangeEdgeAdded, ChangeEdgeRemoved, ChangeEdgeChanged:
+			ek := makeEdgeOrderKey(*r.From, *r.To, r.Relation, r.Source)
+			if edgeOps[ek] {
+				return fmt.Errorf("conflicting or duplicate edge change")
+			}
+			edgeOps[ek] = true
+		case ChangeVersionSuperseded, ChangeVersionAmended:
+			lk := versionLineageIdentity{kind: r.Kind, successor: *r.VersionSuccessor, predecessor: *r.VersionPredecessor}
+			if versionLineageOps[lk] {
+				return fmt.Errorf("conflicting or duplicate %s lineage change", r.Kind)
+			}
+			versionLineageOps[lk] = true
+		case ChangeControlSuperseded, ChangeControlAmended:
+			lk := controlLineageIdentity{kind: r.Kind, successor: *r.ControlSuccessor, predecessor: *r.ControlPredecessor}
+			if controlLineageOps[lk] {
+				return fmt.Errorf("conflicting or duplicate %s lineage change", r.Kind)
+			}
+			controlLineageOps[lk] = true
 		}
 	}
 	return nil

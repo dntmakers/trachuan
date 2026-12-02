@@ -9,17 +9,22 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/lawkey"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 var (
 	keyValidator   = businesskey.New()
-	relPattern     = regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`)
+	lawRelPattern  = regexp.MustCompile(`^[0-9]{8}(_[1-9][0-9]*)?$`)
 	countryPattern = regexp.MustCompile(`^[a-z]{2}$`)
 	sha256Pattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-func validRel(s string) bool {
-	if !relPattern.MatchString(s) || strings.HasPrefix(s, "0000") {
+func validFrameworksRel(s string) bool {
+	return releaseverify.ValidFrameworksRelease(s)
+}
+
+func validLawRel(s string) bool {
+	if !lawRelPattern.MatchString(s) || strings.HasPrefix(s, "0000") {
 		return false
 	}
 	t, err := time.Parse("20060102", s[:8])
@@ -27,11 +32,15 @@ func validRel(s string) bool {
 }
 
 func validDate(s string) bool {
-	if len(s) != 10 {
+	if len(s) != 10 || strings.HasPrefix(s, "0000") {
 		return false
 	}
 	t, err := time.Parse("2006-01-02", s)
 	return err == nil && t.Format("2006-01-02") == s
+}
+
+func validLawCountry(country string) bool {
+	return countryPattern.MatchString(country) && lawkey.DocumentKey(country+":x")
 }
 
 func validVersionKey(k VersionKey) bool {
@@ -43,7 +52,7 @@ func validControlKey(k ControlKey) bool {
 }
 
 func validLawKey(k LawKey) bool {
-	return countryPattern.MatchString(k.Country) &&
+	return validLawCountry(k.Country) &&
 		strings.HasPrefix(k.Key, k.Country+":") &&
 		lawkey.DocumentKey(k.Key) &&
 		!strings.Contains(k.Anchor, "~") &&
@@ -62,14 +71,17 @@ func ValidateIdentityHeader(h IdentityHeader) error {
 	if h.Version != FormatVersion {
 		return fmt.Errorf("unsupported identity version %d", h.Version)
 	}
-	if !validRel(h.Rel) {
+	if !validFrameworksRel(h.Rel) {
 		return fmt.Errorf("invalid identity rel %q", h.Rel)
 	}
+	if h.LawBasis == nil {
+		return fmt.Errorf("identity law_basis must be non-nil")
+	}
 	for country, rel := range h.LawBasis {
-		if !countryPattern.MatchString(country) {
+		if !validLawCountry(country) {
 			return fmt.Errorf("invalid law_basis country %q", country)
 		}
-		if !validRel(rel) {
+		if !validLawRel(rel) {
 			return fmt.Errorf("invalid law_basis rel %q for %q", rel, country)
 		}
 	}
@@ -141,6 +153,12 @@ func ValidateControlRecord(c ControlRecord) error {
 		return fmt.Errorf("invalid control amends")
 	}
 	if c.Text != nil {
+		if c.Text.Notes == nil {
+			return fmt.Errorf("control text notes must be non-nil")
+		}
+		if c.Text.Tables == nil {
+			return fmt.Errorf("control text tables must be non-nil")
+		}
 		if !utf8.ValidString(c.Text.TitleOriginal) || !utf8.ValidString(c.Text.Body) {
 			return fmt.Errorf("invalid control text")
 		}
@@ -276,11 +294,10 @@ func ValidateIdentity(id Identity) error {
 				return fmt.Errorf("control_law edge country %q missing from law_basis", e.To.Law.Country)
 			}
 		} else if e.Evidence != nil {
-			if versions[VersionKey{Code: e.From.Code, Version: e.From.Version}] == AccessLicensed {
-				return fmt.Errorf("licensed endpoint cannot carry non-law edge evidence")
-			}
-			if versions[VersionKey{Code: e.To.Control.Code, Version: e.To.Control.Version}] == AccessLicensed {
-				return fmt.Errorf("licensed endpoint cannot carry non-law edge evidence")
+			fromAccess, fromOK := versions[VersionKey{Code: e.From.Code, Version: e.From.Version}]
+			toAccess, toOK := versions[VersionKey{Code: e.To.Control.Code, Version: e.To.Control.Version}]
+			if !fromOK || fromAccess != AccessFree || !toOK || toAccess != AccessFree {
+				return fmt.Errorf("non-law edge evidence requires both endpoints in release with free access")
 			}
 		}
 	}
