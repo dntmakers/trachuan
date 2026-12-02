@@ -2,7 +2,7 @@ package downstream
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -10,7 +10,7 @@ import (
 func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, error) {
 	rows, err := tx.Query(ctx, edgesSQL)
 	if err != nil {
-		return nil, nil, fmt.Errorf("query edges: %w", err)
+		return nil, nil, hideProjectErr("query edges", err)
 	}
 	defer rows.Close()
 
@@ -28,22 +28,22 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 			&lawCountry, &lawDocKey, &lawAnchor,
 			&relation, &source, &resolved,
 		); scanErr != nil {
-			return nil, nil, fmt.Errorf("scan edge: %w", scanErr)
+			return nil, nil, hideProjectErr("scan edge", scanErr)
 		}
 		var target EdgeTarget
 		switch kind {
 		case EdgeWithinVersion, EdgeCrossVersion:
 			if toCode == nil || toVer == nil || toCit == nil || lawCountry != nil || lawDocKey != nil || lawAnchor != nil {
-				return nil, nil, fmt.Errorf("invalid control edge target shape")
+				return nil, nil, errors.New("invalid control edge target shape")
 			}
 			target = EdgeTarget{Control: &ControlKey{Code: *toCode, Version: *toVer, Citation: *toCit}}
 		case EdgeControlLaw:
 			if toCode != nil || toVer != nil || toCit != nil || lawCountry == nil || lawDocKey == nil || lawAnchor == nil {
-				return nil, nil, fmt.Errorf("invalid law edge target shape")
+				return nil, nil, errors.New("invalid law edge target shape")
 			}
 			target = EdgeTarget{Law: &LawKey{Country: *lawCountry, Key: *lawDocKey, Anchor: *lawAnchor}}
 		default:
-			return nil, nil, fmt.Errorf("unknown edge kind %q", kind)
+			return nil, nil, errors.New("unknown edge kind")
 		}
 		edgeIndex[id] = len(edges)
 		edges = append(edges, EdgeRecord{
@@ -56,7 +56,7 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 		})
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, nil, fmt.Errorf("read edge rows: %w", rowsErr)
+		return nil, nil, hideProjectErr("read edge rows", rowsErr)
 	}
 	return edges, edgeIndex, nil
 }
@@ -64,7 +64,7 @@ func projectEdges(ctx context.Context, tx pgx.Tx) ([]EdgeRecord, map[int64]int, 
 func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, edgeIndex map[int64]int, versionAccess map[VersionKey]string) error {
 	rows, err := tx.Query(ctx, freeEdgeEvidenceSQL)
 	if err != nil {
-		return fmt.Errorf("query free edge evidence: %w", err)
+		return hideProjectErr("query free edge evidence", err)
 	}
 	defer rows.Close()
 
@@ -72,26 +72,32 @@ func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, 
 		var id int64
 		var evidence string
 		if scanErr := rows.Scan(&id, &evidence); scanErr != nil {
-			return fmt.Errorf("scan free edge evidence: %w", scanErr)
+			return hideProjectErr("scan free edge evidence", scanErr)
 		}
 		idx, ok := edgeIndex[id]
 		if !ok {
-			return fmt.Errorf("unexpected free edge evidence row")
+			return errors.New("unexpected free edge evidence row")
 		}
 		edge := &edges[idx]
+		if edge.Evidence != nil {
+			return errors.New("duplicate edge evidence row")
+		}
 		if edge.EdgeKind == EdgeControlLaw || edge.To.Control == nil {
-			return fmt.Errorf("free evidence query returned non-control edge")
+			return errors.New("free evidence query returned non-control edge")
+		}
+		if !edge.Resolved {
+			return errors.New("free evidence query returned unresolved edge")
 		}
 		fromAccess := versionAccess[VersionKey{Code: edge.From.Code, Version: edge.From.Version}]
 		toAccess := versionAccess[VersionKey{Code: edge.To.Control.Code, Version: edge.To.Control.Version}]
 		if fromAccess != AccessFree || toAccess != AccessFree {
-			return fmt.Errorf("free evidence query returned non-free endpoint")
+			return errors.New("free evidence query returned non-free endpoint")
 		}
 		ev := evidence
 		edge.Evidence = &ev
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return fmt.Errorf("read free edge evidence rows: %w", rowsErr)
+		return hideProjectErr("read free edge evidence rows", rowsErr)
 	}
 	return nil
 }
@@ -99,7 +105,7 @@ func attachFreeEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, 
 func attachLawEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, edgeIndex map[int64]int) error {
 	rows, err := tx.Query(ctx, lawEdgeEvidenceSQL)
 	if err != nil {
-		return fmt.Errorf("query law edge evidence: %w", err)
+		return hideProjectErr("query law edge evidence", err)
 	}
 	defer rows.Close()
 
@@ -107,21 +113,24 @@ func attachLawEdgeEvidence(ctx context.Context, tx pgx.Tx, edges []EdgeRecord, e
 		var id int64
 		var evidence string
 		if scanErr := rows.Scan(&id, &evidence); scanErr != nil {
-			return fmt.Errorf("scan law edge evidence: %w", scanErr)
+			return hideProjectErr("scan law edge evidence", scanErr)
 		}
 		idx, ok := edgeIndex[id]
 		if !ok {
-			return fmt.Errorf("unexpected law edge evidence row")
+			return errors.New("unexpected law edge evidence row")
 		}
 		edge := &edges[idx]
-		if edge.EdgeKind != EdgeControlLaw {
-			return fmt.Errorf("law evidence query returned non-law edge")
+		if edge.Evidence != nil {
+			return errors.New("duplicate edge evidence row")
+		}
+		if edge.EdgeKind != EdgeControlLaw || edge.Source != SourceReviewedKnowledge || edge.Relation != "related" || !edge.Resolved {
+			return errors.New("law evidence query returned invalid law edge")
 		}
 		ev := evidence
 		edge.Evidence = &ev
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return fmt.Errorf("read law edge evidence rows: %w", rowsErr)
+		return hideProjectErr("read law edge evidence rows", rowsErr)
 	}
 	return nil
 }

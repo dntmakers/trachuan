@@ -2,7 +2,7 @@ package downstream
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -12,7 +12,7 @@ func resolveControlLink(id *int64, code, version, citation *string, label string
 		return nil, nil
 	}
 	if code == nil || version == nil || citation == nil {
-		return nil, fmt.Errorf("unresolved control %s link", label)
+		return nil, errors.New("unresolved control " + label + " link")
 	}
 	return &ControlKey{Code: *code, Version: *version, Citation: *citation}, nil
 }
@@ -26,7 +26,7 @@ func buildControlBase(
 	var parent *ControlKey
 	if parentID != nil {
 		if parentCitation == nil {
-			return ControlRecord{}, fmt.Errorf("unresolved control parent link")
+			return ControlRecord{}, errors.New("unresolved control parent link")
 		}
 		parent = &ControlKey{Code: code, Version: version, Citation: *parentCitation}
 	}
@@ -53,7 +53,7 @@ func buildControlBase(
 func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[VersionKey]string) ([]ControlRecord, error) {
 	rows, err := tx.Query(ctx, licensedControlsSQL)
 	if err != nil {
-		return nil, fmt.Errorf("query licensed controls: %w", err)
+		return nil, hideProjectErr("query licensed controls", err)
 	}
 	defer rows.Close()
 
@@ -69,10 +69,10 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 			&supID, &supCode, &supVer, &supCit,
 			&amID, &amCode, &amVer, &amCit,
 		); scanErr != nil {
-			return nil, fmt.Errorf("scan licensed control: %w", scanErr)
+			return nil, hideProjectErr("scan licensed control", scanErr)
 		}
 		if versionAccess[VersionKey{Code: code, Version: version}] != AccessLicensed {
-			return nil, fmt.Errorf("licensed control query returned non-licensed version")
+			return nil, errors.New("licensed control query returned non-licensed version")
 		}
 		rec, buildErr := buildControlBase(
 			code, version, citation, kind, ordinal, status, title,
@@ -86,7 +86,7 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 		controls = append(controls, rec)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("read licensed control rows: %w", rowsErr)
+		return nil, hideProjectErr("read licensed control rows", rowsErr)
 	}
 	return controls, nil
 }
@@ -94,7 +94,7 @@ func projectLicensedControls(ctx context.Context, tx pgx.Tx, versionAccess map[V
 func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[VersionKey]string) ([]ControlRecord, error) {
 	rows, err := tx.Query(ctx, freeControlsSQL)
 	if err != nil {
-		return nil, fmt.Errorf("query free controls: %w", err)
+		return nil, hideProjectErr("query free controls", err)
 	}
 	defer rows.Close()
 
@@ -113,13 +113,13 @@ func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[Versi
 			&amID, &amCode, &amVer, &amCit,
 			&textID, &titleOriginal, &body, &notes, &tables,
 		); scanErr != nil {
-			return nil, fmt.Errorf("scan free control: %w", scanErr)
+			return nil, hideProjectErr("scan free control", scanErr)
 		}
 		if versionAccess[VersionKey{Code: code, Version: version}] != AccessFree {
-			return nil, fmt.Errorf("free control query returned non-free version")
+			return nil, errors.New("free control query returned non-free version")
 		}
 		if textID == nil || titleOriginal == nil || body == nil {
-			return nil, fmt.Errorf("free control missing text")
+			return nil, errors.New("free control missing text")
 		}
 		if notes == nil {
 			notes = []string{}
@@ -145,7 +145,7 @@ func projectFreeControls(ctx context.Context, tx pgx.Tx, versionAccess map[Versi
 		controls = append(controls, rec)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("read free control rows: %w", rowsErr)
+		return nil, hideProjectErr("read free control rows", rowsErr)
 	}
 	return controls, nil
 }

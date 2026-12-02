@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -71,13 +72,13 @@ func seedFullSchema2(t *testing.T, conn *pgx.Conn, opts syntheticSeedOptions) {
 	fwAlphaID, fwGammaID := 1, 2
 	vA1, vA2, vG1, vG11 := 1, 2, 3, 4
 	cA1, cSec1, cA21, cA211, cA22, cG1, cG11 := 1, 2, 3, 4, 5, 6, 7
-	eWithin, eCrossFree, eCrossDep, eCrossLicDep, eCrossEmptyLic, eUnresolved, eLaw := 1, 2, 3, 4, 5, 6, 7
+	eWithin, eCrossFree, eCrossDep, eCrossLicDep, eCrossEmptyLic, eUnresolved, eUnresolvedPresent, eLicNoEv, eLaw := 1, 2, 3, 4, 5, 6, 7, 8, 9
 
 	if opts.reverseIDs {
 		fwAlphaID, fwGammaID = 202, 101
 		vA1, vA2, vG1, vG11 = 44, 33, 22, 11
 		cA1, cSec1, cA21, cA211, cA22, cG1, cG11 = 770, 660, 550, 440, 330, 220, 110
-		eWithin, eCrossFree, eCrossDep, eCrossLicDep, eCrossEmptyLic, eUnresolved, eLaw = 701, 602, 503, 404, 305, 206, 107
+		eWithin, eCrossFree, eCrossDep, eCrossLicDep, eCrossEmptyLic, eUnresolved, eUnresolvedPresent, eLicNoEv, eLaw = 901, 802, 703, 604, 505, 406, 307, 208, 109
 	}
 
 	frameworks := []struct {
@@ -166,17 +167,20 @@ func seedFullSchema2(t *testing.T, conn *pgx.Conn, opts syntheticSeedOptions) {
 		relation, source           string
 		fromVID, toVID             *int
 		resolved                   bool
+		hasEvidence                bool
 		evidence                   string
 		deps                       []int64
 		textSource                 *string
 	}
 	ctrlEdges := []ctrlEdgeRow{
-		{eWithin, downstream.EdgeWithinVersion, "fw-alpha", "2.0", "A.2", "fw-alpha", "2.0", "A.1", "moved-to", "invented-within", &vA2, &vA2, true, "Public within-version note", []int64{}, nil},
-		{eCrossFree, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-alpha", "1.0", "A.1", "equivalent", "invented-cross", &vA2, &vA1, true, "Public cross-version note", []int64{}, strPtr("ocr")},
-		{eCrossDep, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1.1", "fw-alpha", "1.0", "A.1", "subset", "invented-dep", &vA2, &vA1, true, "MARKER_DEPENDENT_EVIDENCE", []int64{int64(vG1)}, nil},
-		{eCrossLicDep, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-gamma", "1.0", "G.1", "related", "invented-lic-dep", &vA2, &vG1, true, "MARKER_LIC_EDGE_EVIDENCE", []int64{int64(vG1)}, nil},
-		{eCrossEmptyLic, downstream.EdgeCrossVersion, "fw-alpha", "1.0", "A.1", "fw-gamma", "1.0", "G.1", "intersects", "invented-empty-dep-lic", &vA1, &vG1, true, "MARKER_EMPTY_DEP_LIC_ENDPOINT", []int64{}, nil},
-		{eUnresolved, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-absent", "9.0", "X.1", "related", "invented-unresolved", &vA2, nil, false, "MARKER_ABSENT_ENDPOINT_EVIDENCE", []int64{}, nil},
+		{eWithin, downstream.EdgeWithinVersion, "fw-alpha", "2.0", "A.2", "fw-alpha", "2.0", "A.1", "moved-to", "invented-within", &vA2, &vA2, true, true, "Public within-version note", []int64{}, nil},
+		{eCrossFree, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-alpha", "1.0", "A.1", "equivalent", "invented-cross", &vA2, &vA1, true, true, "Public cross-version note", []int64{}, strPtr("ocr")},
+		{eCrossDep, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1.1", "fw-alpha", "1.0", "A.1", "subset", "invented-dep", &vA2, &vA1, true, true, "MARKER_DEPENDENT_EVIDENCE", []int64{int64(vG1)}, nil},
+		{eCrossLicDep, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-gamma", "1.0", "G.1", "related", "invented-lic-dep", &vA2, &vG1, true, true, "MARKER_LIC_EDGE_EVIDENCE", []int64{int64(vG1)}, nil},
+		{eCrossEmptyLic, downstream.EdgeCrossVersion, "fw-alpha", "1.0", "A.1", "fw-gamma", "1.0", "G.1", "intersects", "invented-empty-dep-lic", &vA1, &vG1, true, true, "MARKER_EMPTY_DEP_LIC_ENDPOINT", []int64{}, nil},
+		{eUnresolved, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-absent", "9.0", "X.1", "related", "invented-unresolved", &vA2, nil, false, true, "MARKER_ABSENT_ENDPOINT_EVIDENCE", []int64{}, nil},
+		{eUnresolvedPresent, downstream.EdgeCrossVersion, "fw-alpha", "2.0", "A.1", "fw-alpha", "1.0", "A.99", "related", "invented-unresolved-present", &vA2, nil, false, true, "MARKER_UNRESOLVED_PRESENT_FREE_EVIDENCE", []int64{}, nil},
+		{eLicNoEv, downstream.EdgeCrossVersion, "fw-gamma", "1.1", "G.1", "fw-alpha", "1.0", "A.1", "related", "invented-lic-no-ev", &vG11, &vA1, true, false, "", nil, nil},
 	}
 	if opts.reverseIDs {
 		for i, j := 0, len(ctrlEdges)-1; i < j; i, j = i+1, j-1 {
@@ -188,9 +192,11 @@ func seedFullSchema2(t *testing.T, conn *pgx.Conn, opts syntheticSeedOptions) {
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 			e.id, e.kind, e.fromCode, e.fromVer, e.fromCit, e.toCode, e.toVer, e.toCit, e.relation, e.source, e.fromVID, e.toVID, e.resolved)
 		require.NoError(t, err)
-		_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source) VALUES($1,$2,$3,$4,$5)`,
-			e.id, e.kind, e.evidence, e.deps, e.textSource)
-		require.NoError(t, err)
+		if e.hasEvidence {
+			_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source) VALUES($1,$2,$3,$4,$5)`,
+				e.id, e.kind, e.evidence, e.deps, e.textSource)
+			require.NoError(t, err)
+		}
 	}
 
 	_, err = conn.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,resolved)
@@ -348,6 +354,14 @@ func expectedGoldenIdentity() downstream.Identity {
 			{
 				EdgeKind: downstream.EdgeCrossVersion,
 				From:     downstream.ControlKey{Code: "fw-alpha", Version: "2.0", Citation: "A.1"},
+				To:       downstream.EdgeTarget{Control: controlKeyPtr("fw-alpha", "1.0", "A.99")},
+				Relation: "related",
+				Source:   "invented-unresolved-present",
+				Resolved: false,
+			},
+			{
+				EdgeKind: downstream.EdgeCrossVersion,
+				From:     downstream.ControlKey{Code: "fw-alpha", Version: "2.0", Citation: "A.1"},
 				To:       downstream.EdgeTarget{Control: controlKeyPtr("fw-gamma", "1.0", "G.1")},
 				Relation: "related",
 				Source:   "invented-lic-dep",
@@ -379,6 +393,14 @@ func expectedGoldenIdentity() downstream.Identity {
 				Resolved: true,
 				Evidence: strPtr("Verified Vietnamese law quote."),
 			},
+			{
+				EdgeKind: downstream.EdgeCrossVersion,
+				From:     downstream.ControlKey{Code: "fw-gamma", Version: "1.1", Citation: "G.1"},
+				To:       downstream.EdgeTarget{Control: controlKeyPtr("fw-alpha", "1.0", "A.1")},
+				Relation: "related",
+				Source:   "invented-lic-no-ev",
+				Resolved: true,
+			},
 		},
 	}
 }
@@ -401,6 +423,56 @@ func TestProject_GoldenAndRoundTrip(t *testing.T) {
 	var rewritten bytes.Buffer
 	require.NoError(t, downstream.WriteIdentity(&rewritten, decoded))
 	require.Equal(t, written.Bytes(), rewritten.Bytes())
+}
+
+func TestProject_AllLicensedEditions(t *testing.T) {
+	conn := openSchemaDB(t, 2)
+	ctx := context.Background()
+	insertReleaseRow(t, conn, "20990102", 2, 1, 2, 2)
+	//nolint:misspell // Database column name.
+	_, err := conn.Exec(ctx, `
+ INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-gamma','Invented Gamma','Invented Standards','{}');
+ INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
+  VALUES(1,'fw-gamma','1.0','en','licensed','proprietary','2099-01-01',1),
+        (2,'fw-gamma','1.1','en','licensed','proprietary','-infinity',2);
+ INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status)
+  VALUES(1,1,1,'G.1','G.1','control','Gamma one','active'),
+        (2,2,1,'G.1','G.1','control','Gamma one point one','active');
+ INSERT INTO control_text(control_id,title_original,body,notes,tables)
+  VALUES(1,'MARKER_ALL_LIC_T1','MARKER_ALL_LIC_B1','{MARKER_ALL_LIC_N1}','{MARKER_ALL_LIC_TAB1}'),
+        (2,'MARKER_ALL_LIC_T2','MARKER_ALL_LIC_B2','{}','{}');
+ INSERT INTO mapping_law_basis(country,rel) VALUES('vn','20990101');
+ UPDATE release SET versions_sealed=true;
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+  VALUES(1,'cross_version','fw-gamma','1.1','G.1','fw-gamma','1.0','G.1','equivalent','invented-lic',2,1,true);
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
+  VALUES(1,'cross_version','MARKER_ALL_LIC_EV','{1,2}',NULL);
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,resolved)
+  VALUES(2,'control_law','fw-gamma','1.0','G.1','vn','vn:vbpl:1','dieu-5','related','reviewed-knowledge',1,true);
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
+  VALUES(2,'control_law','Verified law quote for licensed control.','{}',NULL);`)
+	require.NoError(t, err)
+
+	got, err := projectReadOnly(t, conn, "20990102")
+	require.NoError(t, err)
+	require.Len(t, got.Versions, 2)
+	require.Len(t, got.Controls, 2)
+	for _, c := range got.Controls {
+		require.Nil(t, c.Text)
+	}
+	require.Len(t, got.Edges, 2)
+	require.Equal(t, downstream.EdgeControlLaw, got.Edges[0].EdgeKind)
+	require.NotNil(t, got.Edges[0].Evidence)
+	require.Equal(t, "Verified law quote for licensed control.", *got.Edges[0].Evidence)
+	require.Equal(t, downstream.EdgeCrossVersion, got.Edges[1].EdgeKind)
+	require.Nil(t, got.Edges[1].Evidence)
+
+	var buf bytes.Buffer
+	require.NoError(t, downstream.WriteIdentity(&buf, got))
+	require.NotContains(t, buf.String(), "MARKER_ALL_LIC_")
+	decoded, err := downstream.ReadIdentity(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	require.Equal(t, got, decoded)
 }
 
 func TestProject_NoLawEdgesEmptyLawBasis(t *testing.T) {
@@ -454,6 +526,7 @@ func TestProject_LicensedMutationInvariant(t *testing.T) {
 		"MARKER_LIC_EDGE_EVIDENCE",
 		"MARKER_EMPTY_DEP_LIC_ENDPOINT",
 		"MARKER_ABSENT_ENDPOINT_EVIDENCE",
+		"MARKER_UNRESOLVED_PRESENT_FREE_EVIDENCE",
 	}
 	for _, marker := range initialMarkers {
 		require.NotContains(t, beforeText, marker)
@@ -469,7 +542,12 @@ func TestProject_LicensedMutationInvariant(t *testing.T) {
  WHERE control_id IN (SELECT c.id FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.access='licensed');
  UPDATE mapping_evidence
  SET evidence='MUTATED_EVIDENCE_'||mapping_id::text||repeat('X',100)
- WHERE mapping_id IN (SELECT id FROM control_mapping WHERE source IN ('invented-dep','invented-lic-dep','invented-empty-dep-lic','invented-unresolved'));`)
+ WHERE mapping_id IN (SELECT id FROM control_mapping WHERE source IN ('invented-dep','invented-empty-dep-lic','invented-unresolved','invented-unresolved-present'));
+ DELETE FROM mapping_evidence
+ WHERE mapping_id = (SELECT id FROM control_mapping WHERE source = 'invented-lic-dep');
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
+ SELECT id, kind, 'MARKER_INSERTED_PRIVATE_EVIDENCE', ARRAY[from_version_id], NULL
+ FROM control_mapping WHERE source = 'invented-lic-no-ev';`)
 	require.NoError(t, err)
 
 	afterID, err := projectReadOnly(t, conn, "20990102")
@@ -479,7 +557,7 @@ func TestProject_LicensedMutationInvariant(t *testing.T) {
 
 	require.Equal(t, before.Bytes(), after.Bytes())
 	afterText := after.String()
-	for _, marker := range []string{"MUTATED_TITLE_", "MUTATED_BODY_", "MUTATED_NOTE_", "MUTATED_TABLE_", "MUTATED_EVIDENCE_"} {
+	for _, marker := range []string{"MUTATED_TITLE_", "MUTATED_BODY_", "MUTATED_NOTE_", "MUTATED_TABLE_", "MUTATED_EVIDENCE_", "MARKER_INSERTED_PRIVATE_EVIDENCE"} {
 		require.NotContains(t, afterText, marker)
 	}
 }
@@ -556,6 +634,8 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 		seedFullSchema2(t, conn, syntheticSeedOptions{})
 		_, err := projectReadOnly(t, conn, "20990103")
 		require.Error(t, err)
+		require.NotContains(t, err.Error(), "20990102")
+		require.NotContains(t, err.Error(), "20990103")
 	})
 
 	t.Run("schema version 1", func(t *testing.T) {
@@ -608,11 +688,12 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
  ALTER TABLE framework_version DROP CONSTRAINT framework_version_access_check;
  INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-alpha','Alpha','Org','{}');
  INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
-  VALUES(1,'fw-alpha','1.0','en','public','cc-by-4.0','2099-01-01',1);
+  VALUES(1,'fw-alpha','1.0','en','MARKER_UNKNOWN_ACCESS','cc-by-4.0','2099-01-01',1);
  UPDATE release SET versions_sealed=true;`)
 		require.NoError(t, err)
 		_, err = projectReadOnly(t, conn, "20990102")
 		require.Error(t, err)
+		require.NotContains(t, err.Error(), "MARKER_UNKNOWN_ACCESS")
 	})
 
 	for _, badDate := range []string{"infinity", "0001-01-01 BC", "10000-01-01"} {
@@ -630,6 +711,7 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 			require.NoError(t, err)
 			_, err = projectReadOnly(t, conn, "20990102")
 			require.Error(t, err)
+			require.NotContains(t, err.Error(), badDate)
 		})
 	}
 
@@ -668,5 +750,43 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 		require.NoError(t, err)
 		_, err = projectReadOnly(t, conn, "20990102")
 		require.Error(t, err)
+	})
+
+	t.Run("control_law edge with non-reviewed source", func(t *testing.T) {
+		conn := openSchemaDB(t, 2)
+		ctx := context.Background()
+		insertReleaseRow(t, conn, "20990102", 2, 1, 1, 1)
+		//nolint:misspell // Database column name.
+		_, err := conn.Exec(ctx, `
+ INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-gamma','Gamma','Org','{}');
+ INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
+  VALUES(1,'fw-gamma','1.0','en','licensed','proprietary','2099-01-01',1);
+ INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status)
+  VALUES(1,1,1,'G.1','G.1','control','Gamma one','active');
+ INSERT INTO mapping_law_basis(country,rel) VALUES('vn','20990101');
+ UPDATE release SET versions_sealed=true;
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,resolved)
+  VALUES(1,'control_law','fw-gamma','1.0','G.1','vn','vn:vbpl:1','dieu-5','related','invented-law-source',1,true);
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
+  VALUES(1,'control_law','MARKER_BAD_LAW_SOURCE_EVIDENCE','{}',NULL);`)
+		require.NoError(t, err)
+		got, err := projectReadOnly(t, conn, "20990102")
+		require.Error(t, err)
+		require.Equal(t, downstream.Identity{}, got)
+		require.NotContains(t, err.Error(), "MARKER_BAD_LAW_SOURCE_EVIDENCE")
+	})
+
+	t.Run("canceled context propagates", func(t *testing.T) {
+		conn := openSchemaDB(t, 2)
+		seedFullSchema2(t, conn, syntheticSeedOptions{})
+		ctx := context.Background()
+		tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.Background()) }()
+
+		canceledCtx, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err = downstream.Project(canceledCtx, tx, "20990102")
+		require.True(t, errors.Is(err, context.Canceled))
 	})
 }
