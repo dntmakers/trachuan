@@ -65,10 +65,11 @@ use the reviewed-key input for that source or omit its edges.
 New sources need an explicit admission rule. For control-to-control sources that
 require review, the owner approves canonical `{from, to, relation, source}` rows
 in `FRAMEWORKS_SOURCE_DIR/trachuan/mapping-edges.jsonl`. Treat an absent file as
-an empty reviewed set. The snapshot freezes and hashes that file or records its
-absence. Accept only sources the admission rule allows to use these rows. Refuse
-extra fields, duplicate keys and noncanonical identities. The file carries
-approved identity facts only.
+an empty reviewed set. The
+[snapshot manifest](frameworks-build.md#snapshot-manifest) binds the file or its
+absence. Accept only sources allowed to use these rows. Refuse extra fields,
+duplicate keys and noncanonical identities. The file carries approved identity
+facts only.
 
 Use the direct readers, the frozen reviewed-key file and the validated law
 entries to compute the expected public key set and each key's admission basis.
@@ -83,7 +84,7 @@ evidence. No raw title, description or comments value selects a public key.
 [NIST OLIR](https://csrc.nist.gov/Projects/olir),
 [CIS Controls v8.1](https://www.cisecurity.org/controls/v8-1)
 
-## Relate and schema version 1
+## Relate and schema version 2
 
 Resolve a same-edition target in the exact edition and preserve the source's
 relation. The cross-edition version and alias rules remain those of
@@ -95,11 +96,12 @@ normalization, collapse identical direct source rows with the same key. Fail on
 conflicting payloads under one key. A malformed law review fails validation. A
 stale law review produces no edge.
 
-Relate recipe 5 uses `edges/2`. Store `kind`, typed endpoint keys, `relation`,
-`source`, `resolved`, `admission` and optional `evidence` with `requires[]`.
-`admission` is `direct`, `reviewed_key` or `reviewed_law`. Validate it against
-the independently derived key set and keep it in the build artifact only. Verify
-order, resolution and evidence classification when loading a saved artifact.
+The typed artifact shape starts with `edges/2`. Store `kind`, typed endpoint
+keys, `relation`, `source`, `resolved`, `admission` and optional `evidence` with
+`requires[]`. `admission` is `direct`, `reviewed_key` or `reviewed_law`.
+Validate it against the independently derived key set and keep it in the build
+artifact only. Verify order, resolution and evidence classification when loading
+a saved artifact.
 
 In `control_mapping`, add `kind` and the nullable `law_country`,
 `law_document_key` and `law_anchor`. A control target requires all three
@@ -132,14 +134,13 @@ law quote. This exception applies only to the typed law evidence rule below.
 
 ## Mapping evidence provenance
 
-Relate recipe 6 writes `edges/3`. Its evidence requires `text_source` (null,
-`ocr` or `ocr_agent_corrected`) and schema 2 stores it on `mapping_evidence`.
-Derive the value at build time from the verified input that supplied the
-evidence bytes. OCR evidence inherits the admitted reading's label. Use null for
-reviewed law quotes, workbook text and other non-OCR evidence. Verify the
-evidence and its provenance together on artifact reuse and load. A label
-requires a verified evidence input, independently of either endpoint. Schema 1
-rows have no stored mapping provenance.
+In `edges/3`, evidence requires `text_source` (null, `ocr` or
+`ocr_agent_corrected`). Schema 2 stores it on `mapping_evidence`. Derive the
+value at build time from the verified input that supplied the evidence bytes.
+OCR evidence inherits the admitted reading's label. Use null for reviewed law
+quotes, workbook text and other non-OCR evidence. Verify the evidence and its
+provenance together on artifact reuse and load. A label requires a verified
+evidence input, independently of either endpoint.
 
 See [relate compatibility and evidence tests](frameworks-relate-recipes.md).
 
@@ -186,10 +187,11 @@ corpus frameworks check-links --law-release '<cc>/<rel>=<dir>'
 ```
 
 Supply one `--law-release` for each country whose knowledge file has reviewed
-control-to-law entries. The [framework snapshot](frameworks-build.md#steps) owns
-selection and binding. Use the same registry, approved titles and parsed control
-records as a build, staged under `FRAMEWORKS_WORK_DIR`. Check entries with the
-same validator as `relate` using the
+control-to-law entries. The
+[snapshot manifest](frameworks-build.md#snapshot-manifest) binds the verified
+selection. Use the same registry, approved titles and parsed control records as
+a build, staged under `FRAMEWORKS_WORK_DIR`. Check entries with the same
+validator as `relate` using the
 [verified restore](signed-release-inputs.md#restore-a-law-input) for each
 selected law release. Read the knowledge files and verified law facts once.
 Write one JSON object to stdout with `law_releases` and `records` sorted by
@@ -222,11 +224,11 @@ with matching inputs, a duplicate claim or an unknown field fails validation.
 Record validation outcomes in `knowledge-report.json` using the existing
 knowledge report shape. For a stale entry whose framework version is present,
 add a public, nonblocking `knowledge_stale` gap. Its subject is the entry id.
-Its detail is `1` for an absent control, `2` for unavailable law, `3` for an
-ambiguous anchor or own-text reconstruction and `4` for a dependency mismatch.
-Use this order when several apply. If the version is absent, record the stale
-entry only in the report. The law build's validity, timeline and findings rules
-remain law-only.
+Its detail is `1:<reason>`, where `1` is the row's count. The reason is `1` for
+an absent control, `2` for unavailable law, `3` for an ambiguous anchor or
+own-text reconstruction and `4` for a dependency mismatch. Use the first
+applicable reason. If the version is absent, record the stale entry only in the
+report. The law build's validity, timeline and findings rules remain law-only.
 
 Start with TCVN 11930:2017 against Circular 09/2020/TT-NHNN and Decree
 85/2016/NĐ-CP. Resolve exact corpus keys and anchors during review. Then cover
@@ -292,6 +294,6 @@ selectors, reverse incidence, read units and paging on MCP and web. Run the
 and evidence, mixed access and a law release swap. Measure edge and index bytes
 and read latency before signing.
 
-Rebuild unsigned runs under a new `rel`. Frameworks schema stays version 1 until
-its first signature. Follow the [release order](frameworks-release.md#order) for
-the compatible image, release floor and first upload.
+Follow the [build resume rules](frameworks-build.md#runs-resume-and-failure) for
+old unsigned runs and the [release order](frameworks-release.md#order) for the
+compatible image, release floor and first upload.

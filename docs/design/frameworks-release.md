@@ -75,20 +75,16 @@ be null.
 inputs `rel` and `report_sha256`, environment `frameworks-release` (deployments
 from `main` only), which holds `FRAMEWORKS_READ_KEY_ID`,
 `FRAMEWORKS_READ_KEY_SECRET` and the variable `OCI_S3_ENDPOINT`. The uploader
-dispatches with the hash of the report it validated, and the job refuses a
-downloaded report with any other hash; the report binds the dump and
-`build.json`, so a holder of the upload key cannot swap the objects between
-upload and signing. It does not bind `release.json` or `evaluate.json`, so the
-job compares the release row's schema version and dense, lexical and retrieval
-recipes with the report-bound `build.json` and refuses any difference, and
-applies the closed recipe shapes the host verifier also applies. The uploader
+dispatches with the validated report hash. The job refuses a different hash. The
+report binds the dump and `build.json` against swaps by the upload key holder.
+Since `release.json` and `evaluate.json` are unbound, the job requires the
+release row's schema version and dense, lexical and retrieval recipes to match
+`build.json` and applies the host verifier's closed recipe shapes. The uploader
 and a prior read-only `verify-dump` job check the dump's release row and DDL
-with `pg_restore` 18; signing refuses any other dump SHA-256 or schema version.
-A forged count or extension version can still be signed, but it never activates:
-the host compares counts with the restored database and the extension versions
-with the image, and a schema or query hash the server does not support ends in
-`waiting`. A workflow of its own gives the kind its own certificate identity and
-its own `run_number` sequence. The job:
+with `pg_restore` 18. Signing refuses any other dump SHA-256 or schema version.
+The host requires counts to match the restore and extension versions to match
+the image. An unsupported schema or query hash ends in `waiting`. The workflow
+has its own certificate identity and `run_number` sequence.
 
 1. HEADs and downloads the seven objects into `$RUNNER_TEMP` with the law job's
    size bounds and range checks.
@@ -111,7 +107,7 @@ its own `run_number` sequence. The job:
               "sha256": "<64 hex>", "size": 123456789},
      "report": {"sha256": "<64 hex>", "quality_pass": true},
      "build_artifact_sha256": "<SHA-256 of build.json>",
-     "schema_version": 1,
+     "schema_version": 2,
      "extensions": {"vector": "<version>", "ltree": "<version>"},
      "recipes": {"dense": {...}, "chunk": {...}, "lexical": {...},
                  "retrieval": {...}},
@@ -121,13 +117,16 @@ its own `run_number` sequence. The job:
    }
    ```
 
-   `previous` is the report's previous `rel` or null; `recipes` are the release
-   row's recipe objects, unchanged; `counts` are the row's version and control
-   counts. The field set is closed, including `downstream`. Both
-   `deploy/github/frameworks_manifest.py` and the host's
-   `deploy/host/updater/deploy_frameworks_verify.py` require these fields. Test
-   both against the same manifest fixture, including refusal when `downstream`
-   is missing or malformed.
+   `previous` is the report's previous `rel` or null. Copy the recipe objects
+   and version and control counts from the release row. Test the closed field
+   set in `deploy/github/frameworks_manifest.py` and
+   `deploy/host/updater/deploy_frameworks_verify.py` with one shared fixture.
+   Both refuse missing or malformed `downstream`.
+
+   To remove schema 1, replace the host updater manifest fixture, release-check
+   fixtures and the
+   [signer's schema 2 DDL digest](../../deploy/github/frameworks_release.py#L15).
+   Rebuild old unsigned runs under a new `rel`.
 
 4. Signs it keyless with `cosign sign-blob --bundle` and pushes `manifest.json`
    and `manifest.sigstore.json` to `ghcr.io/dntmakers/trachuan-corpus-release`,
@@ -260,13 +259,14 @@ is unaffected, and once B has raised the floor that rollback is refused.
    already in force, 67, which is above A), and adds the key mount and the
    `server.env` lines with the flag off. A's updater installs it only once the
    secret exists; until then each run fails with `secret missing`.
-4. Deploy the first image with the new schema and typed edge support in
-   `server frameworks-schema`, `server release-check --kind frameworks` and the
-   serving engine, plus the downstream fields in the host verifier. Have
-   release-check prove that the typed mapping queries work on restore. Ship the
-   matching OpenAPI and web readers. Raise the host release floor to that
-   image's sequence and verify it before the first frameworks upload or signing.
-   Build can run before the floor changes.
+4. Deploy the first image with [schema 2](frameworks.md#data-model) and typed
+   edge support in `server frameworks-schema`,
+   `server release-check --kind frameworks` and the serving engine, plus the
+   downstream fields in the host verifier. Run
+   [restore smoke](frameworks-release-restore.md#smoke) for typed mapping
+   queries. Ship matching OpenAPI and web readers. Raise and verify the host
+   release floor at that image's sequence before the first frameworks upload or
+   signing. Build can run before the floor changes.
 5. Upload and sign the first frameworks release. The host activates it.
 6. Host memory is measured with both corpora active: the runbook starts a
    one-off server container from the serving image with the flag on, on loopback

@@ -232,18 +232,19 @@ terms expiry and live order.
 
 ### Recipe rollout
 
-Deploy the readers for `snapshot` 2 with `parse` 5 and for `snapshot` 3 with
-`parse` 6 before publishing with the latter pair. Validate each pair against its
-own closed shapes; nothing else changes. Snapshot 3 adds
-`parameters.ocr_selection: 1` to the version 2 parameters. Parse 6 adds
-`parameters.ocr_gate: 1` and `parameters.ocr_waivers: 1`, each
-`parameters.parsers` binding gains a required boolean `ocr_pages` (true only for
-that capability, with `layout` and `bbox` false), and `pdf_runtime_sha256` is
-present exactly when a binding needs the PDF runtime. New runs with an OCR page
-parser use
-[snapshot 4 and parse 7](frameworks-ocr-approvals.md#snapshot-and-rollout).
-Deploy readers before registering new checker recipes. Rebuild from `snapshot`
-or start a new release ID to pick up new evidence, checker order or waivers.
+Read old runs with snapshot 2 and parse 5 or snapshot 3 and parse 6. Validate
+both pairs against their closed shapes. Snapshot 3 adds
+`parameters.ocr_selection: 1` to snapshot 2. Parse 6 adds
+`parameters.ocr_gate: 1` and `parameters.ocr_waivers: 1`. Each
+`parameters.parsers` binding requires a boolean `ocr_pages`, true only for that
+capability, with `layout` and `bbox` false. Require `pdf_runtime_sha256` exactly
+when a binding needs the PDF runtime.
+
+Deploy the [new pair's readers](frameworks-build.md#snapshot-manifest) before
+publishing a release or registering new checker recipes. Rebuild from `snapshot`
+or use a new release ID for new evidence, checker order or waivers. Capture and
+replay snapshot 4 in a synthetic run without an OCR page parser. Check that the
+snapshot seals an empty OCR selection and replay succeeds with parse 7.
 
 ### Capture failures
 

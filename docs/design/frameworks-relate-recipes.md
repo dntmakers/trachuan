@@ -7,16 +7,16 @@ unknown versions and mismatched pairs.
 | Relate recipe | Edge schema | Shape                                                                                   |
 | ------------- | ----------- | --------------------------------------------------------------------------------------- |
 | 4             | `edges/1`   | Original framework mappings and evidence                                                |
-| 5             | `edges/2`   | [Typed edges and evidence](frameworks-links.md#relate-and-schema-version-1)             |
+| 5             | `edges/2`   | [Typed edges and evidence](frameworks-links.md#relate-and-schema-version-2)             |
 | 6             | `edges/3`   | Typed edges with [evidence provenance](frameworks-links.md#mapping-evidence-provenance) |
 
-Keep the recipe 4 decoder and its existing validation and resume behavior. Read
-recipe 5 artifacts with their own shape. Recipe 6 requires the provenance field
-on each evidence object, including explicit null for non-OCR evidence. For old
-artifacts use their native evidence and leave OCR provenance absent. Never infer
-a label from either endpoint. A new writer of `edges/3` uses recipe 6.
-Rebuilding an old run to add provenance starts from `relate` or an earlier
-changed step. Resuming an old run uses its sealed artifact recipes.
+Keep the recipe 4 decoder and resume validation. Read recipe 5 artifacts with
+their own shape. New runs write recipe 6 with `edges/3`. Require `text_source`
+on each recipe 6 evidence object, including explicit null for non-OCR evidence.
+Older artifacts carry their original evidence without OCR provenance. Never
+infer a label from either endpoint. Resume validates saved artifacts using their
+sealed recipes. To build a release from an older run, follow the
+[build resume rules](frameworks-build.md#runs-resume-and-failure).
 
 ## Synthetic acceptance
 

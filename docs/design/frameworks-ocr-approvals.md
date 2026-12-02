@@ -55,13 +55,13 @@ The gate returns `Admitted=false` with no parser pages. Build emits the existing
 
 ## Snapshot and rollout
 
-Use snapshot 4 and parse 7 for any new run with an OCR page parser, including
-Vision-only runs. Snapshot 4 freezes the exact approval file at
-`trachuan/ocr-approvals.yaml` and binds it in the manifest. The input key is
-required, with the file SHA-256 when present and null when absent. When present,
-record the same digest in outputs. Capture validates the bytes it seals. Replay
-reads only the hash-verified frozen bytes. Snapshot 4 retains
-`parameters.ocr_selection: 2` and version 2 selection rows.
+Under the [snapshot manifest](frameworks-build.md#snapshot-manifest) rules,
+snapshot 4 freezes the exact approval file at `trachuan/ocr-approvals.yaml` and
+binds it in the manifest. The input key is required, with the file SHA-256 when
+present and null when absent. When present, record the same digest in outputs.
+Capture validates the bytes it seals. Replay reads only the hash-verified frozen
+bytes. Snapshot 4 retains `parameters.ocr_selection: 2` and version 2 selection
+rows.
 
 Parse 7 applies the approval check to the sealed selection and keeps
 `parameters.ocr_gate: 2`, `parameters.ocr_waivers: 1` and the existing catalog
@@ -70,12 +70,10 @@ capabilities. The parse manifest binds the approval through the snapshot
 manifest hash. Frameworks database schema 2 keeps its
 [existing provenance](frameworks-build.md#ocr-provenance).
 
-No release used snapshot 4 or parse 7 and no OCR edition was enabled before this
-change, so amend the 4/7 pair in place. The 2/5 and 3/6 readers retain their
-original shapes and gate behavior. Resume and replay refuse a snapshot 4
-manifest that lacks the approval input key. Deploy the amended readers before
-enabling an OCR parser. Rebuild from `snapshot` or start a new release ID to
-pick up changed approvals or to replace a pre-change 4/7 snapshot.
+The 2/5 and 3/6 readers retain their original shapes and gate behavior. Resume
+and replay refuse a snapshot 4 manifest that lacks the approval input key.
+Deploy the amended readers before enabling an OCR parser. Rebuild from
+`snapshot` or start a new release ID to pick up changed approvals.
 
 ## Synthetic acceptance
 

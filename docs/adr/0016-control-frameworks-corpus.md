@@ -97,7 +97,7 @@ and its per-document gate was stored but not enforced when serving
   the hand-over form for the owner's other products, which keep their private
   mappings keyed by this corpus's identities.
 - Links from controls to Vietnamese legal provisions become possible in one
-  product, as reviewed mapping edges; the plan carries them after serving.
+  product as reviewed mapping edges.
 
 ## Alternatives
 
@@ -176,3 +176,12 @@ and its per-document gate was stored but not enforced when serving
 - 2026-12-02: the snapshot freezes the owner's
   [private reading approval](../design/frameworks-ocr-approvals.md) for each
   admitted OCR parser input, bound to the edition, PDF and exact page stream.
+- 2026-12-02: amend the unsigned [schema 2](../design/frameworks.md#data-model)
+  for typed edges and
+  [snapshot 4](../design/frameworks-build.md#snapshot-manifest) for their inputs
+  and the downstream predecessor. Store stale-link counts and reason codes
+  together in
+  [gap detail](../design/frameworks-links.md#reviewed-control-to-law-entries).
+  Ship schema, engine and checks for control-to-law links before the first
+  signature, in [release order](../design/frameworks-release.md#order). Add law
+  link data later as reviews land.
