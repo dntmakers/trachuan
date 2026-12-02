@@ -10,16 +10,11 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-type sealedCorrectionState struct {
-	source    sealedBundleSource
-	edition   registry.Framework
-	verified  *verifiedRecords
-	terms     map[string]registry.OCRTerms
-	visionKey string
-	vision    bundleContents
-	start     time.Time
-	end       time.Time
-	digest    string
+type sealedChainSource struct {
+	source       sealedBundleSource
+	edition      registry.Framework
+	verified     *verifiedRecords
+	visionDigest string
 }
 
 func verifySealedCorrection(source sealedBundleSource, edition registry.Framework, c bundleCorrection, visionDigest string, verified *verifiedRecords, terms map[string]registry.OCRTerms) (*boundCheck, []bundlePage, error) {
@@ -27,45 +22,46 @@ func verifySealedCorrection(source sealedBundleSource, edition registry.Framewor
 	if o == nil || o.SchemaVersion != 3 || o.Correction == nil || o.Correction.Recipe != correctionRecipeID || o.Correction.Terms != correctionTermsID || source.sealed == nil || verified == nil || !validHex(c.ManifestSHA256, 64) || !validHex(c.CheckManifestSHA256, 64) {
 		return nil, nil, errors.New("invalid sealed correction")
 	}
-	s := sealedCorrectionState{source: source, edition: edition, verified: verified, terms: terms}
-	var err error
-	if s.digest, s.start, s.end, err = correctionTermsWindow(terms); err != nil {
-		return nil, nil, err
-	}
 	visionPath, err := source.path("vision", visionDigest)
 	if err != nil {
 		return nil, nil, err
 	}
-	if s.vision, err = readCheckerInputWith(visionPath, true, source.sealed); err != nil {
+	vision, err := readCheckerInputWith(visionPath, true, source.sealed)
+	if err != nil {
 		return nil, nil, err
 	}
-	v := s.vision.Vision
-	if hashLine(s.vision.Manifest) != visionDigest {
+	v := vision.Vision
+	if hashLine(vision.Manifest) != visionDigest {
 		return nil, nil, errors.New("sealed Vision manifest mismatch")
 	}
-	if s.visionKey, err = (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest(); err != nil {
-		return nil, nil, err
-	}
-	in, err := s.correctionInput(c.SourceCheckManifestSHA256)
+	visionKey, err := (visionBundleKey{Code: v.Code, Version: v.Version, PDF: v.PDFSHA256, Recipe: v.Recipe.SHA256, Terms: v.TermsSHA256}).digest()
 	if err != nil {
 		return nil, nil, err
 	}
-	bundle, err := readCorrectedBundleDirectory(filepath.Join(source.root, "ocr", "corrected", c.ManifestSHA256), source.sealed)
+	chain := &correctionChain{source: sealedChainSource{source: source, edition: edition, verified: verified, visionDigest: visionDigest}, visionKey: visionKey, vision: vision, ocr: o, terms: terms}
+	record, bundle, err := chain.source.correction(chain, c.ManifestSHA256, uint64(len(verified.records)))
 	if err != nil {
 		return nil, nil, err
 	}
-	if hashLine(bundle.manifestBytes) != c.ManifestSHA256 {
-		return nil, nil, errors.New("sealed correction manifest mismatch")
+	if bundle.manifest.SourceCheckManifestSHA256 != c.SourceCheckManifestSHA256 {
+		return nil, nil, errors.New("selection source check mismatch")
 	}
-	record, err := sealedRecord(verified, bundle.manifest.Ledger, "ocr_correction")
+	corrected, err := chain.proveCorrection(record, bundle, maxCorrectionDepth)
 	if err != nil {
 		return nil, nil, err
 	}
-	corrected, err := verifyCorrectionBundle(verified.id, record, in, bundle)
+	checkRecord, checkBundle, members, err := chain.source.correctedSource(chain, c.CheckManifestSHA256)
 	if err != nil {
 		return nil, nil, err
 	}
-	check, err := s.correctedCheck(c, record, corrected.pages)
+	if checkRecord.CorrectedManifestSHA256 != c.ManifestSHA256 {
+		return nil, nil, errors.New("sealed corrected check mismatch")
+	}
+	in, err := chain.readingInput(record, corrected)
+	if err != nil {
+		return nil, nil, err
+	}
+	check, err := chain.proveCorrectedCheck(checkRecord, checkBundle, members, in)
 	return check, corrected.pages, err
 }
 
@@ -82,92 +78,90 @@ func correctionTermsWindow(terms map[string]registry.OCRTerms) (string, time.Tim
 	return digest, start, end.AddDate(0, 0, 1), err
 }
 
-func (s sealedCorrectionState) correctionInput(sourceDigest string) (correctionInput, error) {
-	var in correctionInput
-	visionDigest := hashLine(s.vision.Manifest)
-	path, err := s.source.path("check", sourceDigest)
+func (s sealedChainSource) view() *ledger {
+	return &ledger{id: s.verified.id, records: s.verified.records}
+}
+
+func (s sealedChainSource) imagesPath(*correctionChain) (string, *sealedFileReader, error) {
+	path, err := s.source.path("vision", s.visionDigest)
+	return filepath.Join(path, "images"), s.source.sealed, err
+}
+
+func (s sealedChainSource) sealedCheckManifest(digest string) (checkManifest, error) {
+	path, err := s.source.path("check", digest)
 	if err != nil {
-		return in, err
+		return checkManifest{}, err
 	}
 	data, err := s.source.sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
 	if err != nil {
-		return in, err
+		return checkManifest{}, err
 	}
 	m, err := decodeCheckManifest(data)
-	if err == nil && m.SchemaVersion == 3 {
-		return in, errors.New("sealed correction has a corrected base: replaying a correction chain is not supported")
+	if err != nil || hashLine(data) != digest {
+		return checkManifest{}, errors.New("sealed source check mismatch")
 	}
-	if err != nil || hashLine(data) != sourceDigest || m.VisionManifestSHA256 != visionDigest {
-		return in, errors.New("sealed source check mismatch")
-	}
-	matched, err := sealedCheckerMatches(s.edition, visionDigest, m, s.terms)
-	if err != nil || !matched {
-		return in, errors.Join(err, errors.New("source check selection mismatch"))
-	}
-	bound, err := proofCheckFromSource(s.source, "vision", visionDigest, sourceDigest, s.verified, sealedApprovalReader(*s.source.sealed), s.terms)
-	if err != nil {
-		return in, err
-	}
-	if bound.result == nil || bound.result.WrongDocument || len(bound.result.Findings) == 0 {
-		return in, errors.New("ineligible source check")
-	}
-	at, sequence, err := latestProofRecord(&ledger{id: s.verified.id, records: s.verified.records}, s.visionKey, s.vision.Vision.Ledger, m)
-	if err != nil {
-		return in, err
-	}
-	return correctionInput{visionKey: s.visionKey, vision: s.vision, sourceDigest: sourceDigest, findings: bound.result.Findings, termsDigest: s.digest, termsStart: s.start, termsEnd: s.end, inputAt: at, proofSequence: sequence, pages: s.vision.Pages, inputSHA256: s.vision.InputSHA256}, nil
+	return m, nil
 }
 
-func (s sealedCorrectionState) correctedCheck(c bundleCorrection, correction ledgerRecord, pages []bundlePage) (*boundCheck, error) {
-	path, err := s.source.path("check", c.CheckManifestSHA256)
+func (s sealedChainSource) visionSource(c *correctionChain, digest string) (*boundCheck, checkManifest, error) {
+	m, err := s.sealedCheckManifest(digest)
 	if err != nil {
-		return nil, err
+		return nil, m, err
+	}
+	if m.SchemaVersion == 3 {
+		return nil, m, errSourceCheckNotFound
+	}
+	if m.VisionManifestSHA256 != s.visionDigest {
+		return nil, m, errors.New("sealed source check mismatch")
+	}
+	matched, err := sealedCheckerMatches(s.edition, s.visionDigest, m, c.terms)
+	if err != nil || !matched {
+		return nil, m, errors.Join(err, errors.New("source check selection mismatch"))
+	}
+	bound, err := proofCheckFromSource(s.source, "vision", s.visionDigest, digest, s.verified, sealedApprovalReader(*s.source.sealed), c.terms)
+	return bound, m, err
+}
+
+func (s sealedChainSource) correctedSource(_ *correctionChain, digest string) (ledgerRecord, bundleContents, agentCheckMembers, error) {
+	path, err := s.source.path("check", digest)
+	if err != nil {
+		return ledgerRecord{}, bundleContents{}, agentCheckMembers{}, err
 	}
 	bundle, err := readBundleDirectoryWith(path, "check", s.source.sealed)
 	if err != nil {
-		return nil, err
+		return ledgerRecord{}, bundleContents{}, agentCheckMembers{}, err
 	}
 	m := bundle.Check
-	if hashLine(bundle.Manifest) != c.CheckManifestSHA256 || m.SchemaVersion != 3 || m.CorrectedManifestSHA256 != c.ManifestSHA256 {
-		return nil, errors.New("sealed corrected check mismatch")
-	}
-	paired := false
-	for _, pair := range s.edition.OCR.Correction.Checkers {
-		paired = paired || (pair.CheckerRecipe == correctedCheckRecipeID && pair.CheckerTerms == m.TermsID)
+	if hashLine(bundle.Manifest) != digest || m.SchemaVersion != 3 {
+		return ledgerRecord{}, bundleContents{}, agentCheckMembers{}, errors.New("sealed corrected check mismatch")
 	}
 	record, err := sealedRecord(s.verified, m.Ledger, "agent_check")
-	if err != nil || !paired || record.CorrectedManifestSHA256 != c.ManifestSHA256 {
-		return nil, errors.Join(err, errors.New("sealed corrected check record mismatch"))
-	}
-	for _, r := range s.verified.records {
-		if r.Kind == "agent_check" && r.CheckKey == record.CheckKey && r.Sequence != record.Sequence {
-			return nil, errors.New("duplicate corrected check completion")
-		}
+	if err != nil || record.CorrectedManifestSHA256 != m.CorrectedManifestSHA256 {
+		return ledgerRecord{}, bundleContents{}, agentCheckMembers{}, errors.Join(err, errors.New("sealed corrected check record mismatch"))
 	}
 	members, err := sealedAgentCheckMembers(s.source.sealed, path, m)
-	if err != nil {
-		return nil, err
+	return record, bundle, members, err
+}
+
+func (s sealedChainSource) correction(_ *correctionChain, manifest string, before uint64) (ledgerRecord, correctedBundle, error) {
+	if !validHex(manifest, 64) {
+		return ledgerRecord{}, correctedBundle{}, errors.New("invalid sealed correction")
 	}
-	visionPath, err := s.source.path("vision", hashLine(s.vision.Manifest))
+	bundle, err := readCorrectedBundleDirectory(filepath.Join(s.source.root, "ocr", "corrected", manifest), s.source.sealed)
 	if err != nil {
-		return nil, err
+		return ledgerRecord{}, correctedBundle{}, err
 	}
-	v := s.vision.Vision
-	input, err := readingInputDigest(filepath.Join(visionPath, "images"), v.Images, pages, s.source.sealed)
+	if hashLine(bundle.manifestBytes) != manifest {
+		return ledgerRecord{}, correctedBundle{}, errors.New("sealed correction manifest mismatch")
+	}
+	record, err := sealedRecord(s.verified, bundle.manifest.Ledger, "ocr_correction")
 	if err != nil {
-		return nil, err
+		return ledgerRecord{}, correctedBundle{}, err
 	}
-	at, err := utcTime(correction.At)
-	if err != nil {
-		return nil, err
+	if record.Sequence >= before {
+		return ledgerRecord{}, correctedBundle{}, errors.New("sealed correction does not precede its check")
 	}
-	_, recipe, err := encodeCorrectedCheckRecipe()
-	if err != nil {
-		return nil, err
-	}
-	reading := checkerReading{operation: "corrected_check", code: v.Code, version: v.Version, pdf: v.PDFSHA256, manifest: c.ManifestSHA256, input: input, visionKey: s.visionKey, images: v.Images, pages: pages}
-	in := correctedCheckInput{visionKey: s.visionKey, vision: s.vision, correction: correction, check: readingCheck{reading: reading, recipeDigest: recipe, termsID: correctionTermsID, terms: s.digest}, termsStart: s.start, termsEnd: s.end, correctionAt: at}
-	return verifyCorrectedCheckBundle(s.verified.id, record, in, bundle, members)
+	return record, bundle, nil
 }
 
 func sealedRecord(verified *verifiedRecords, prefix ledgerPrefix, kind string) (ledgerRecord, error) {

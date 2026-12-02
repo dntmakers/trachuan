@@ -12,33 +12,47 @@ import (
 
 func sealCorrection(source, output *os.File, row captureRow, refs map[string]fileReference) ([]ledgerPrefix, error) {
 	c := row.correction
-	if source == nil || c == nil || row.Vision.Status != "verified" {
+	if source == nil || c == nil || row.Vision.Status != "verified" || len(c.chain) < 1 || c.chain[0].kind != "check" {
 		return nil, errors.New("invalid correction seal")
 	}
 	if err := verifyDirectoryIdentity(c.root, source); err != nil {
 		return nil, err
 	}
-	dir, closeAll, err := openResolvedDirectory(source, c.root, c.path)
-	defer closeAll()
-	if err != nil {
-		return nil, err
+	vision := *row.Vision.ManifestSHA256
+	var prefixes []ledgerPrefix
+	bundles := append(slices.Clone(c.chain), chainBundle{kind: "corrected", digest: c.choice.manifestSHA256, path: c.path}, chainBundle{kind: "check", digest: c.choice.checkManifestSHA256, path: c.checkPath})
+	prior := ""
+	for i, b := range bundles {
+		if b.kind == "check" {
+			check, err := sealResolvedCheck(source, output, c.root, b.path, b.digest, refs)
+			if err != nil {
+				return nil, err
+			}
+			if (check.SchemaVersion == 3) != (i > 0) || (i == 0 && check.VisionManifestSHA256 != vision) || (i > 0 && check.CorrectedManifestSHA256 != prior) {
+				return nil, errors.New("sealed correction binding mismatch")
+			}
+			prefixes, prior = append(prefixes, check.Ledger), b.digest
+			continue
+		}
+		dir, closeAll, err := openResolvedDirectory(source, c.root, b.path)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		correction, err := sealCorrectedDirectory(dir, output, b.digest, refs)
+		closeAll()
+		if err != nil {
+			return nil, err
+		}
+		if correction.VisionManifestSHA256 != vision || correction.SourceCheckManifestSHA256 != prior {
+			return nil, errors.New("sealed correction binding mismatch")
+		}
+		prefixes, prior = append(prefixes, correction.Ledger), b.digest
 	}
-	correction, err := sealCorrectedDirectory(dir, output, c.choice.manifestSHA256, refs)
-	if err != nil {
-		return nil, err
-	}
-	sourceCheck, err := sealResolvedCheck(source, output, c.root, c.sourcePath, c.choice.sourceCheckManifestSHA256, refs)
-	if err != nil {
-		return nil, err
-	}
-	check, err := sealResolvedCheck(source, output, c.root, c.checkPath, c.choice.checkManifestSHA256, refs)
-	if err != nil {
-		return nil, err
-	}
-	if correction.VisionManifestSHA256 != *row.Vision.ManifestSHA256 || sourceCheck.VisionManifestSHA256 != correction.VisionManifestSHA256 || correction.SourceCheckManifestSHA256 != c.choice.sourceCheckManifestSHA256 || check.SchemaVersion != 3 || check.CorrectedManifestSHA256 != c.choice.manifestSHA256 {
+	if c.chain[len(c.chain)-1].digest != c.choice.sourceCheckManifestSHA256 {
 		return nil, errors.New("sealed correction binding mismatch")
 	}
-	return []ledgerPrefix{correction.Ledger, sourceCheck.Ledger, check.Ledger}, nil
+	return prefixes, nil
 }
 
 func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string]fileReference) (correctionManifest, error) {

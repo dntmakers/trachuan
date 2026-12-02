@@ -2,7 +2,6 @@ package ocr
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -15,13 +14,13 @@ const maxCorrectionDepth = 3
 var errSourceCheckNotFound = errors.New("source check not found")
 
 type correctionBase struct {
-	source         *boundCheck
-	sourceManifest checkManifest
-	pages          []bundlePage
-	inputSHA256    string
-	depth          int
-	inputAt        time.Time
-	proofSequence  uint64
+	source        *boundCheck
+	links         []chainLink
+	pages         []bundlePage
+	inputSHA256   string
+	depth         int
+	inputAt       time.Time
+	proofSequence uint64
 }
 
 func (b correctionBase) bundle(vision bundleContents) bundleContents {
@@ -37,42 +36,7 @@ func resolveCorrectionBaseWithin(l *ledger, visionKey string, vision bundleConte
 	if l == nil || ocr == nil || limit < 0 {
 		return correctionBase{}, errors.New("invalid correction base")
 	}
-	bound, source, err := resolveCorrectionSourceBundle(l, visionKey, hashLine(vision.Manifest), sourceDigest, ocr.Checkers, terms)
-	if err == nil {
-		if err = eligibleCorrectionSource(bound); err != nil {
-			return correctionBase{}, err
-		}
-		at, sequence, e := latestProofRecord(l, visionKey, vision.Vision.Ledger, source)
-		if e != nil {
-			return correctionBase{}, e
-		}
-		return correctionBase{source: bound, sourceManifest: source, pages: vision.Pages, inputSHA256: vision.InputSHA256, inputAt: at, proofSequence: sequence}, nil
-	}
-	if !errors.Is(err, errSourceCheckNotFound) {
-		return correctionBase{}, err
-	}
-	record, err := correctedSourceRecord(l, sourceDigest, ocr, terms)
-	if err != nil {
-		return correctionBase{}, err
-	}
-	if limit < 1 {
-		return correctionBase{}, fmt.Errorf("correction chain exceeds %d corrections", maxCorrectionDepth)
-	}
-	check, in, manifest, err := proofCorrectedCheckWithin(l, record, visionKey, vision, ocr, terms, limit)
-	if err != nil {
-		return correctionBase{}, fmt.Errorf("verify corrected source check: %w", err)
-	}
-	if check.binding.CheckManifestSHA256 != sourceDigest {
-		return correctionBase{}, errors.New("source check changed")
-	}
-	if err = eligibleCorrectionSource(check); err != nil {
-		return correctionBase{}, err
-	}
-	at, err := utcTime(record.At)
-	if err != nil {
-		return correctionBase{}, err
-	}
-	return correctionBase{source: check, sourceManifest: manifest, pages: in.check.reading.pages, inputSHA256: in.check.reading.input, depth: in.depth, inputAt: at, proofSequence: record.Sequence}, nil
+	return liveChain(l, visionKey, vision, ocr, terms).base(sourceDigest, limit)
 }
 
 func eligibleCorrectionSource(bound *boundCheck) error {

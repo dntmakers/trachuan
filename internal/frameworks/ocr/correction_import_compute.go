@@ -21,6 +21,7 @@ type correctionInput struct {
 	pages         []bundlePage
 	inputSHA256   string
 	depth         int
+	links         []chainLink
 }
 
 func (in correctionInput) baseBundle() bundleContents {

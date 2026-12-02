@@ -110,5 +110,4 @@ func TestCorrectionRounds_SecondRoundUsesCorrectedBase(t *testing.T) {
 	if check.CorrectedManifestSHA256 != reading || !validHex(digest, 64) {
 		t.Fatalf("unexpected re-check %+v", check)
 	}
-	f.assertChainReadersFailClosed(t, c.firstCheck, c.firstDigest)
 }

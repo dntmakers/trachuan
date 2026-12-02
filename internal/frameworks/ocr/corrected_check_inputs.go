@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -24,6 +23,7 @@ type correctedCheckInput struct {
 	termsEnd     time.Time
 	correctionAt time.Time
 	depth        int
+	links        []chainLink
 }
 
 func correctedCheckEdition(reg *registry.Registry, code, version string) (*registry.Framework, error) {
@@ -70,47 +70,10 @@ func correctedCheckInputFor(l *ledger, visionKey string, vision bundleContents, 
 }
 
 func correctedCheckInputWithin(l *ledger, visionKey string, vision bundleContents, manifest string, before uint64, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (correctedCheckInput, error) {
-	var in correctedCheckInput
-	digest, ok := captureTerm(terms, correctionTermsID, "coding-agents")
-	if !ok {
-		return in, errors.New("invalid corrected check terms")
+	if l == nil || ocr == nil {
+		return correctedCheckInput{}, errors.New("invalid corrected reading")
 	}
-	term := terms[correctionTermsID]
-	start, err := time.Parse("2006-01-02", term.ApprovedOn)
-	if err != nil {
-		return in, err
-	}
-	end, err := time.Parse("2006-01-02", term.ReviewUntil)
-	if err != nil {
-		return in, err
-	}
-	record, err := correctionForManifest(l, hashLine(vision.Manifest), manifest, before)
-	if err != nil {
-		return in, err
-	}
-	bound, err := proofCorrectionWithin(l, record, visionKey, vision, ocr, terms, limit)
-	if err != nil {
-		return in, err
-	}
-	if bound.manifestSHA256 != manifest {
-		return in, errors.New("corrected reading changed")
-	}
-	input, err := readingInputDigest(filepath.Join(l.work, "ocr", "vision", visionKey, "images"), vision.Vision.Images, bound.pages, nil)
-	if err != nil {
-		return in, err
-	}
-	at, err := utcTime(record.At)
-	if err != nil {
-		return in, err
-	}
-	_, recipe, err := encodeCorrectedCheckRecipe()
-	if err != nil {
-		return in, err
-	}
-	v := vision.Vision
-	reading := checkerReading{operation: "corrected_check", code: v.Code, version: v.Version, pdf: v.PDFSHA256, manifest: manifest, input: input, visionKey: visionKey, images: v.Images, pages: bound.pages}
-	check := readingCheck{reading: reading, recipeDigest: recipe, termsID: correctionTermsID, terms: digest}
-	return correctedCheckInput{visionKey: visionKey, vision: vision, correction: record, check: check, termsStart: start, termsEnd: end.AddDate(0, 0, 1), correctionAt: at, depth: bound.depth}, nil
+	return liveChain(l, visionKey, vision, ocr, terms).correctedCheckInput(manifest, before, limit)
 }
 
 func correctionForManifest(l *ledger, visionDigest, manifest string, before uint64) (ledgerRecord, error) {

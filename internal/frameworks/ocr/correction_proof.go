@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"slices"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -15,6 +14,7 @@ type boundCorrection struct {
 	manifest       correctionManifest
 	pages          []bundlePage
 	depth          int
+	links          []chainLink
 }
 
 func proofCorrection(l *ledger, record ledgerRecord, visionKey string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (*boundCorrection, error) {
@@ -29,36 +29,14 @@ func proofCorrection(l *ledger, record ledgerRecord, visionKey string, ocr *regi
 }
 
 func proofCorrectionWithin(l *ledger, record ledgerRecord, visionKey string, vision bundleContents, ocr *registry.OCR, terms map[string]registry.OCRTerms, limit int) (*boundCorrection, error) {
-	if l == nil || l.lock == nil || l.failed || record.Kind != "ocr_correction" || limit < 1 {
+	if ocr == nil || limit < 1 {
 		return nil, errors.New("invalid correction proof")
 	}
-	path, err := agentBundlePath(l, record)
+	bundle, err := loadLiveCorrection(l, record)
 	if err != nil {
 		return nil, err
 	}
-	bundle, err := readCorrectedBundleDirectory(path, nil)
-	if err != nil {
-		return nil, err
-	}
-	exists, err := checkedAgentPath(filepath.Join(l.work, "ocr"), []string{"correction-results", record.AgentRunID})
-	if err != nil {
-		return nil, err
-	}
-	if !exists {
-		return nil, errors.New("missing correction evidence")
-	}
-	live, err := readCorrectionEvidenceDirectory(filepath.Join(l.work, "ocr", "correction-results", record.AgentRunID), record.AgentRunID)
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(live.evidence, bundle.evidence) || !bytes.Equal(live.batches, bundle.batches) || !bytes.Equal(live.edits, bundle.edits) || !slices.EqualFunc(live.replies, bundle.replies, bytes.Equal) {
-		return nil, errors.New("correction live evidence mismatch")
-	}
-	in, err := correctionInputWithin(l, visionKey, vision, record.SourceCheckManifestSHA256, ocr, terms, limit-1)
-	if err != nil {
-		return nil, err
-	}
-	return verifyCorrectionBundle(l.id, record, in, bundle)
+	return liveChain(l, visionKey, vision, ocr, terms).proveCorrection(record, bundle, limit)
 }
 
 func verifyCorrectionBundle(ledgerID string, record ledgerRecord, in correctionInput, bundle correctedBundle) (*boundCorrection, error) {
@@ -97,5 +75,7 @@ func verifyCorrectionBundle(ledgerID string, record ledgerRecord, in correctionI
 	if !bytes.Equal(out.evidenceBytes, bundle.evidence) || !bytes.Equal(out.edits, bundle.edits) || out.key != record.CorrectionKey || out.model != record.ModelID || m.PagesSHA256 != out.evidence.PagesSHA256 || m.Edits != out.evidence.Edits || !slices.Equal(m.Replies, out.evidence.Replies) || m.Batches != (fileReference{SHA256: hashLine(bundle.batches), Size: int64(len(bundle.batches))}) {
 		return nil, errors.New("correction evidence mismatch")
 	}
-	return &boundCorrection{manifestSHA256: hashLine(bundle.manifestBytes), manifest: m, pages: out.pages, depth: in.depth + 1}, nil
+	digest := hashLine(bundle.manifestBytes)
+	links := append(slices.Clone(in.links), chainLink{digest: digest, record: record})
+	return &boundCorrection{manifestSHA256: digest, manifest: m, pages: out.pages, depth: in.depth + 1, links: links}, nil
 }

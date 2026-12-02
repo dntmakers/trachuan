@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,9 +40,14 @@ func roundResult(pages []agentBatchPage, findings map[int]roundFinding) string {
 	coverage := make([]string, len(pages))
 	var items []string
 	for i, page := range pages {
-		coverage[i] = `{"page":` + strconv.Itoa(i+1) + `,"readable":true,"missing_text":false}`
-		if finding, ok := findings[page.PhysicalPage]; ok {
-			items = append(items, `{"page":`+strconv.Itoa(i+1)+`,"kind":"`+finding.kind+`","ocr":"`+finding.ocr+`","pdf":"`+finding.pdf+`","note":"synthetic","affects_structure":"not_applicable"}`)
+		finding, ok := findings[page.PhysicalPage]
+		missing, structure := ok && finding.kind == "missing_text", "not_applicable"
+		if missing {
+			structure = "no"
+		}
+		coverage[i] = `{"page":` + strconv.Itoa(i+1) + `,"readable":true,"missing_text":` + strconv.FormatBool(missing) + `}`
+		if ok {
+			items = append(items, `{"page":`+strconv.Itoa(i+1)+`,"kind":"`+finding.kind+`","ocr":"`+finding.ocr+`","pdf":"`+finding.pdf+`","note":"synthetic","affects_structure":"`+structure+`"}`)
 		}
 	}
 	return `{"wrong_document":false,"coverage":[` + strings.Join(coverage, ",") + `],"findings":[` + strings.Join(items, ",") + `]}`
@@ -85,7 +91,7 @@ func (f *roundFixture) exportRound(t *testing.T, source string) (string, error) 
 	return run, err
 }
 
-func (f *roundFixture) answerRound(t *testing.T, run string, at time.Time) {
+func (f *roundFixture) answerRound(t *testing.T, run string, at time.Time, only ...string) {
 	t.Helper()
 	parsed, _ := f.batches(t, run)
 	replies := make([][]byte, len(parsed.Batches))
@@ -93,6 +99,9 @@ func (f *roundFixture) answerRound(t *testing.T, run string, at time.Time) {
 	for i := range parsed.Batches {
 		var edits []string
 		for _, finding := range f.findings(t, run, i+1) {
+			if len(only) > 0 && !slices.Contains(only, finding.PDF) {
+				continue
+			}
 			edits = append(edits, `{"page":`+strconv.Itoa(finding.Page)+`,"finding_sha256":"`+finding.FindingSHA256+`","before":"`+finding.OCR+`","after":"`+finding.PDF+`","anchor_side":"none","anchor":""}`)
 		}
 		replies[i] = f.reply(t, run, run, "correction", i+1, strings.Join(edits, ","))
@@ -101,13 +110,13 @@ func (f *roundFixture) answerRound(t *testing.T, run string, at time.Time) {
 	f.write(t, run, replies, receipts)
 }
 
-func (f *roundFixture) correct(t *testing.T, source string) (ledgerRecord, string) {
+func (f *roundFixture) correct(t *testing.T, source string, only ...string) (ledgerRecord, string) {
 	t.Helper()
 	run, err := f.exportRound(t, source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.answerRound(t, run, f.tick())
+	f.answerRound(t, run, f.tick(), only...)
 	if _, err = f.importAt(run, f.tick()); err != nil {
 		t.Fatal(err)
 	}
