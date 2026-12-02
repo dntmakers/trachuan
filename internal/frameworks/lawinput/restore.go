@@ -202,7 +202,7 @@ func buildProjection(targets []Target, docs map[string]lawreview.Document) (Proj
 		}
 		out.Targets = append(out.Targets, pt)
 	}
-	if err := validateProjection(out); err != nil {
+	if err := ValidateProjection(out); err != nil {
 		return Projection{}, err
 	}
 	return out, nil

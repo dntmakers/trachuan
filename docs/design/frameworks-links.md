@@ -153,9 +153,9 @@ and `anchor`. `claim` holds `control: {code, version, citation}` and
 `relation_kind: related`. `evidence` holds `quote`. `depends` holds `contract`,
 `target` with the existing law provision dependency block, `target_own_sha256`
 over the exact reconstructed own-text bytes, and `control_sha256` with a hash of
-the approved control record. Hash the canonical identity, kind, parent key,
-path, ordinal, approved title, status and lineage. The hashed value is one
-object: `id`, `control_kind`, `parent`, `path`, `ordinal`, `title`, `status`,
+the public control record. Hash the canonical identity, kind, parent key, path,
+ordinal, display title, status and lineage. The hashed value is one object:
+`id`, `control_kind`, `parent`, `path`, `ordinal`, `title`, `status`,
 `supersedes` and `amends`. `id`, `parent` and the two lineage fields are control
 keys `{code, version, citation}`; `parent`, `supersedes` and `amends` are null
 when absent. `path` is the array of ancestor citations from the root to the

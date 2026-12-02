@@ -3,6 +3,8 @@ package linkcheck
 import (
 	"fmt"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/knowledge"
@@ -38,11 +40,15 @@ type Controls struct {
 
 var controlKeyValidator = businesskey.New()
 
+func validControlText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
 func NewControls(controls []ArtifactControl, versions []VersionKey) (Controls, error) {
 	versionSet := make(map[VersionKey]bool, len(versions))
-	for _, v := range versions {
+	for i, v := range versions {
 		if !controlKeyValidator.Valid(v.Code, v.Version, "a") {
-			return Controls{}, fmt.Errorf("invalid framework version %s:%s", v.Code, v.Version)
+			return Controls{}, fmt.Errorf("versions[%d]: invalid framework version", i)
 		}
 		if versionSet[v] {
 			return Controls{}, fmt.Errorf("duplicate framework version %s:%s", v.Code, v.Version)
@@ -51,9 +57,9 @@ func NewControls(controls []ArtifactControl, versions []VersionKey) (Controls, e
 	}
 
 	byKey := make(map[knowledge.ControlKey]ArtifactControl, len(controls))
-	for _, c := range controls {
+	for i, c := range controls {
 		if !controlKeyValidator.Valid(c.Code, c.Version, c.Citation) {
-			return Controls{}, fmt.Errorf("invalid control key %s:%s#%s", c.Code, c.Version, c.Citation)
+			return Controls{}, fmt.Errorf("controls[%d]: invalid control key", i)
 		}
 		vk := VersionKey{Code: c.Code, Version: c.Version}
 		if !versionSet[vk] {
@@ -61,6 +67,15 @@ func NewControls(controls []ArtifactControl, versions []VersionKey) (Controls, e
 		}
 		if c.Ordinal < 0 {
 			return Controls{}, fmt.Errorf("control %s:%s#%s has negative ordinal", c.Code, c.Version, c.Citation)
+		}
+		if !validControlText(c.Kind) {
+			return Controls{}, fmt.Errorf("control %s:%s#%s has invalid kind", c.Code, c.Version, c.Citation)
+		}
+		if !validControlText(c.Status) {
+			return Controls{}, fmt.Errorf("control %s:%s#%s has invalid status", c.Code, c.Version, c.Citation)
+		}
+		if !validControlText(c.Title) {
+			return Controls{}, fmt.Errorf("control %s:%s#%s has invalid title", c.Code, c.Version, c.Citation)
 		}
 		if c.Supersedes != nil && !controlKeyValidator.Valid(c.Supersedes.Code, c.Supersedes.Version, c.Supersedes.Citation) {
 			return Controls{}, fmt.Errorf("control %s:%s#%s has invalid supersedes key", c.Code, c.Version, c.Citation)
@@ -95,7 +110,7 @@ func NewControls(controls []ArtifactControl, versions []VersionKey) (Controls, e
 		}
 		sha, err := knowledge.ControlSHA256(rec)
 		if err != nil {
-			return Controls{}, fmt.Errorf("hash control %s:%s#%s: %w", key.Code, key.Version, key.Citation, err)
+			return Controls{}, fmt.Errorf("hash control %s:%s#%s failed", key.Code, key.Version, key.Citation)
 		}
 		records[key] = indexedControl{record: rec, sha256: sha}
 	}

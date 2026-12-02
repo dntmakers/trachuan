@@ -332,3 +332,15 @@ func TestProjection_ValidationRules(t *testing.T) {
 		}
 	})
 }
+
+func TestValidateProjection_MatchesMarshalRules(t *testing.T) {
+	if err := ValidateProjection(sampleProjection()); err != nil {
+		t.Fatalf("ValidateProjection(valid): %v", err)
+	}
+	emptyTextSource := sampleProjection()
+	emptyTextSource.Targets[0].Document.TextSource = ""
+	emptyTextSource.Targets[1].Document.TextSource = ""
+	if err := ValidateProjection(emptyTextSource); err == nil {
+		t.Fatal("accepted present document with empty text_source")
+	}
+}

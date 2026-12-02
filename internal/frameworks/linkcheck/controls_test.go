@@ -261,18 +261,23 @@ func TestNewControls_ImmutabilityAndEmptyVersionPresence(t *testing.T) {
 
 func TestNewControls_Refusals(t *testing.T) {
 	secretTitle := "SENSITIVE_TITLE_SHOULD_NOT_APPEAR"
+	badKeySecret := "SENSITIVE_BAD_KEY_ECHO"
+	invalidUTF8 := string([]byte{0xff, 0xfe}) + secretTitle
+	nulValue := "prefix\x00" + secretTitle
 	tests := []struct {
 		name     string
 		versions []VersionKey
 		controls []ArtifactControl
+		forbid   []string
 	}{
 		{
 			name:     "duplicate version",
 			versions: []VersionKey{{Code: "fw", Version: "1"}, {Code: "fw", Version: "1"}},
 		},
 		{
-			name:     "invalid version key",
-			versions: []VersionKey{{Code: "FW_BAD", Version: "1"}},
+			name:     "invalid version key does not echo value",
+			versions: []VersionKey{{Code: badKeySecret, Version: "1"}},
+			forbid:   []string{badKeySecret},
 		},
 		{
 			name:     "duplicate control key",
@@ -327,25 +332,92 @@ func TestNewControls_Refusals(t *testing.T) {
 			},
 		},
 		{
-			name:     "invalid control citation",
+			name:     "invalid control citation does not echo value",
 			versions: []VersionKey{{Code: "fw", Version: "1"}},
 			controls: []ArtifactControl{
-				{Code: "fw", Version: "1", Citation: "A\nB", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle},
+				{Code: "fw", Version: "1", Citation: badKeySecret + "\nB", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle},
 			},
+			forbid: []string{badKeySecret},
+		},
+		{
+			name:     "invalid UTF-8 in kind",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: invalidUTF8, Ordinal: 0, Status: "active", Title: secretTitle},
+			},
+			forbid: []string{invalidUTF8},
+		},
+		{
+			name:     "NUL in kind",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: nulValue, Ordinal: 0, Status: "active", Title: secretTitle},
+			},
+			forbid: []string{nulValue},
+		},
+		{
+			name:     "invalid UTF-8 in status",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: invalidUTF8, Title: secretTitle},
+			},
+			forbid: []string{invalidUTF8},
+		},
+		{
+			name:     "NUL in status",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: nulValue, Title: secretTitle},
+			},
+			forbid: []string{nulValue},
+		},
+		{
+			name:     "invalid UTF-8 in title",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: invalidUTF8},
+			},
+			forbid: []string{invalidUTF8},
+		},
+		{
+			name:     "NUL in title",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: nulValue},
+			},
+			forbid: []string{nulValue},
 		},
 		{
 			name:     "invalid supersedes key",
 			versions: []VersionKey{{Code: "fw", Version: "1"}},
 			controls: []ArtifactControl{
-				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Supersedes: controlKeyPtr("BAD", "1", "A")},
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Supersedes: controlKeyPtr(badKeySecret, "1", "A")},
 			},
+			forbid: []string{badKeySecret},
+		},
+		{
+			name:     "invalid UTF-8 and NUL in supersedes citation",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Supersedes: controlKeyPtr("fw", "1", nulValue)},
+			},
+			forbid: []string{nulValue},
 		},
 		{
 			name:     "invalid amends key",
 			versions: []VersionKey{{Code: "fw", Version: "1"}},
 			controls: []ArtifactControl{
-				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Amends: controlKeyPtr("fw", "BAD", "A")},
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Amends: controlKeyPtr("fw", badKeySecret, "A")},
 			},
+			forbid: []string{badKeySecret},
+		},
+		{
+			name:     "invalid UTF-8 in amends citation",
+			versions: []VersionKey{{Code: "fw", Version: "1"}},
+			controls: []ArtifactControl{
+				{Code: "fw", Version: "1", Citation: "A", Kind: "control", Ordinal: 0, Status: "active", Title: secretTitle, Amends: controlKeyPtr("fw", "1", invalidUTF8)},
+			},
+			forbid: []string{invalidUTF8},
 		},
 	}
 
@@ -355,8 +427,10 @@ func TestNewControls_Refusals(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error for %s", tc.name)
 			}
-			if strings.Contains(err.Error(), secretTitle) {
-				t.Fatalf("error leaked title: %v", err)
+			for _, forbidden := range append([]string{secretTitle}, tc.forbid...) {
+				if strings.Contains(err.Error(), forbidden) {
+					t.Fatalf("error leaked %q: %v", forbidden, err)
+				}
 			}
 		})
 	}

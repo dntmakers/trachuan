@@ -522,9 +522,37 @@ func TestCheck_Errors(t *testing.T) {
 			},
 		},
 		{
+			name: "quote invalid UTF-8",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.Quote = "valid prefix " + string([]byte{0xff, 0xfe})
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "quote contains NUL",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.Quote = "valid prefix\x00suffix"
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
 			name: "non-positive contract",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				f.link.Contract = 0
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "number_norm invalid UTF-8",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetDepends.NumberNorm = string([]byte{0xff, 0xfe})
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "number_norm contains NUL",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetDepends.NumberNorm = "09\x00/2020"
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
 			},
 		},
@@ -536,7 +564,35 @@ func TestCheck_Errors(t *testing.T) {
 			},
 		},
 		{
-			name: "invalid hash format",
+			name: "invalid text_sha256 format",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetDepends.TextSHA256 = "not-a-hash"
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "invalid heading_sha256 format",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetDepends.HeadingSHA256 = "not-a-hash"
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "invalid ancestor heading_sha256 format",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetDepends.Ancestors = []knowledge.Ancestor{{Anchor: "chuong-1", HeadingSHA256: "not-a-hash"}}
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "invalid target_own_sha256 format",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetOwnSHA256 = "not-a-hash"
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "invalid control_sha256 format",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				f.link.ControlSHA256 = "not-a-hash"
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
@@ -563,9 +619,33 @@ func TestCheck_Errors(t *testing.T) {
 			},
 		},
 		{
-			name: "invalid country key",
+			name: "invalid link country key",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
-				return map[string][]knowledge.ControlLawLink{"VN": {f.link}}, map[string]lawinput.Projection{"VN": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+				return map[string][]knowledge.ControlLawLink{"VN": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "invalid law country key",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"VN": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "unused invalid country projection refused",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{
+					"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}},
+					"zz": {Version: 99},
+				}
+			},
+		},
+		{
+			name: "projection target country prefix mismatch",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{
+					"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}},
+					"zz": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}},
+				}
 			},
 		},
 		{
@@ -578,6 +658,47 @@ func TestCheck_Errors(t *testing.T) {
 			name: "duplicate target in projection",
 			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
 				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target, f.target}}}
+			},
+		},
+		{
+			name: "present document with empty text_source in projection",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.target.Document.TextSource = ""
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "ancestors in leaf-to-root order in projection",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				f.link.TargetAnchor = "dieu-5/khoan-2/diem-a"
+				f.target.Anchor = "dieu-5/khoan-2/diem-a"
+				f.target.Ancestors = []lawinput.ProjectedAncestor{
+					{Anchor: "dieu-5/khoan-2", Heading: "K2"},
+					{Anchor: "dieu-5", Heading: "D5"},
+				}
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target}}}
+			},
+		},
+		{
+			name: "target ambiguity contradicts same anchor as ancestor of another target",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				child := f.target
+				child.Anchor = "dieu-5/khoan-2"
+				child.Ancestors = []lawinput.ProjectedAncestor{
+					{Anchor: "chuong-1", Heading: f.target.Ancestors[0].Heading, Ambiguous: false},
+					{Anchor: "dieu-5", Heading: f.target.Heading, Ambiguous: true},
+				}
+				child.AnchorAmbiguous = true
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target, child}}}
+			},
+		},
+		{
+			name: "inconsistent document facts across targets of one document",
+			build: func(f fixture) (map[string][]knowledge.ControlLawLink, map[string]lawinput.Projection) {
+				second := f.target
+				second.Anchor = "dieu-6"
+				second.Document.NumberNorm = "different"
+				return map[string][]knowledge.ControlLawLink{"vn": {f.link}}, map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{f.target, second}}}
 			},
 		},
 		{
@@ -614,23 +735,32 @@ func TestCheck_Errors(t *testing.T) {
 	}
 }
 
-func TestCheck_NonHardcodedCountryKey(t *testing.T) {
+func TestCheck_NonHardcodedCountryKeyAndUnusedCountry(t *testing.T) {
 	f := makeFixture(t)
-	link := f.link
-	link.TargetKey = "zz:law:1"
-	target := f.target
-	target.DocumentKey = "zz:law:1"
-
 	res, err := Check(
-		map[string][]knowledge.ControlLawLink{"zz": {link}},
+		map[string][]knowledge.ControlLawLink{"vn": {f.link}, "zz": {}},
 		f.controls,
-		map[string]lawinput.Projection{"zz": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{target}}},
+		map[string]lawinput.Projection{
+			"vn": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{f.target}},
+			"sg": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{}},
+		},
 	)
 	if err != nil {
-		t.Fatalf("non-vn country failed structurally: %v", err)
+		t.Fatalf("empty country slice or unused valid projection rejected: %v", err)
 	}
-	if len(res.Records) != 1 || res.Records[0].Outcome != knowledge.OutcomeStale || res.Records[0].Reason != "2" {
-		t.Fatalf("expected reader-ineligible stale reason 2 for non-vn handle, got %+v", res)
+	if len(res.Edges) != 1 {
+		t.Fatalf("unexpected edges: %+v", res.Edges)
+	}
+
+	otherLink := f.link
+	otherLink.TargetKey = "zz:law:1"
+	_, err = Check(
+		map[string][]knowledge.ControlLawLink{"zz": {otherLink}},
+		f.controls,
+		map[string]lawinput.Projection{"zz": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{}}},
+	)
+	if err == nil || !strings.Contains(err.Error(), "missing from projection") {
+		t.Fatalf("expected missing-target error for non-vn country key, got %v", err)
 	}
 }
 
@@ -663,49 +793,73 @@ func TestCheck_DeterministicJSONAcrossInputOrders(t *testing.T) {
 	t1 := lawinput.ProjectedTarget{
 		DocumentKey: "vn:vbpl:1",
 		Anchor:      "dieu-1",
-		Document:    lawinput.ProjectedDocument{Present: true, NumberNorm: "1", TextSource: "source_tree", TextComplete: true},
-		Present:     true,
-		Text:        "First article duty text.",
-		Heading:     "H1",
-		Ancestors:   []lawinput.ProjectedAncestor{},
-		OwnText:     "First article duty text.",
+		Document: lawinput.ProjectedDocument{
+			Present:      true,
+			NumberNorm:   "1",
+			TextSource:   "source_tree",
+			TextComplete: true,
+			StatusClass:  "in_force",
+			StatusBasis:  "source_status",
+			IsCurrent:    true,
+		},
+		Present:   true,
+		Text:      "First article duty text.",
+		Heading:   "H1",
+		Ancestors: []lawinput.ProjectedAncestor{},
+		OwnText:   "First article duty text.",
 	}
 	t2 := lawinput.ProjectedTarget{
 		DocumentKey: "vn:vbpl:2",
 		Anchor:      "dieu-2",
-		Document:    lawinput.ProjectedDocument{Present: true, NumberNorm: "2", TextSource: "source_tree", TextComplete: true},
-		Present:     true,
-		Text:        "Second article duty text.",
-		Heading:     "H2",
-		Ancestors:   []lawinput.ProjectedAncestor{},
-		OwnText:     "Second article duty text.",
+		Document: lawinput.ProjectedDocument{
+			Present:      true,
+			NumberNorm:   "2",
+			TextSource:   "source_tree",
+			TextComplete: true,
+			StatusClass:  "in_force",
+			StatusBasis:  "source_status",
+			IsCurrent:    true,
+		},
+		Present:   true,
+		Text:      "Second article duty text.",
+		Heading:   "H2",
+		Ancestors: []lawinput.ProjectedAncestor{},
+		OwnText:   "Second article duty text.",
 	}
 	t3 := lawinput.ProjectedTarget{
 		DocumentKey: "vn:vbpl:3",
 		Anchor:      "dieu-3",
-		Document:    lawinput.ProjectedDocument{Present: true, NumberNorm: "3", TextSource: "source_tree", TextComplete: false},
-		Present:     true,
-		Text:        "Third article duty text.",
-		Heading:     "H3",
-		Ancestors:   []lawinput.ProjectedAncestor{},
-		OwnText:     "Third article duty text.",
+		Document: lawinput.ProjectedDocument{
+			Present:      true,
+			NumberNorm:   "3",
+			TextSource:   "source_tree",
+			TextComplete: false,
+			StatusClass:  "in_force",
+			StatusBasis:  "source_status",
+			IsCurrent:    true,
+		},
+		Present:   true,
+		Text:      "Third article duty text.",
+		Heading:   "H3",
+		Ancestors: []lawinput.ProjectedAncestor{},
+		OwnText:   "Third article duty text.",
 	}
 
 	links := []knowledge.ControlLawLink{
 		{
-			ID:              "link-c",
-			Control:         knowledge.ControlKey{Code: "fw-b", Version: "1", Citation: "B.1"},
-			TargetKey:       "vn:vbpl:2",
-			TargetAnchor:    "dieu-2",
+			ID:              "link-d",
+			Control:         knowledge.ControlKey{Code: "fw-z", Version: "1", Citation: "Z.1"},
+			TargetKey:       "vn:vbpl:1",
+			TargetAnchor:    "dieu-1",
 			RelationKind:    "related",
-			Quote:           "Second article duty",
+			Quote:           "First article duty",
 			Contract:        1,
-			TargetDepends:   knowledge.ProvisionDepends{NumberNorm: "2", TextSource: "source_tree", TextSHA256: knowledge.Hash(t2.Text), HeadingSHA256: knowledge.Hash(t2.Heading)},
-			TargetOwnSHA256: knowledge.Hash(t2.OwnText),
-			ControlSHA256:   shaB1,
+			TargetDepends:   knowledge.ProvisionDepends{NumberNorm: "1", TextSource: "source_tree", TextSHA256: knowledge.Hash(t1.Text), HeadingSHA256: knowledge.Hash(t1.Heading)},
+			TargetOwnSHA256: knowledge.Hash(t1.OwnText),
+			ControlSHA256:   shaA1,
 		},
 		{
-			ID:              "link-a",
+			ID:              "link-c",
 			Control:         knowledge.ControlKey{Code: "fw-a", Version: "1", Citation: "A.1"},
 			TargetKey:       "vn:vbpl:1",
 			TargetAnchor:    "dieu-1",
@@ -729,34 +883,35 @@ func TestCheck_DeterministicJSONAcrossInputOrders(t *testing.T) {
 			ControlSHA256:   shaA1,
 		},
 		{
-			ID:              "link-d",
-			Control:         knowledge.ControlKey{Code: "fw-z", Version: "1", Citation: "Z.1"},
-			TargetKey:       "vn:vbpl:1",
-			TargetAnchor:    "dieu-1",
+			ID:              "link-a",
+			Control:         knowledge.ControlKey{Code: "fw-b", Version: "1", Citation: "B.1"},
+			TargetKey:       "vn:vbpl:2",
+			TargetAnchor:    "dieu-2",
 			RelationKind:    "related",
-			Quote:           "First article duty",
+			Quote:           "Second article duty",
 			Contract:        1,
-			TargetDepends:   knowledge.ProvisionDepends{NumberNorm: "1", TextSource: "source_tree", TextSHA256: knowledge.Hash(t1.Text), HeadingSHA256: knowledge.Hash(t1.Heading)},
-			TargetOwnSHA256: knowledge.Hash(t1.OwnText),
-			ControlSHA256:   shaA1,
+			TargetDepends:   knowledge.ProvisionDepends{NumberNorm: "2", TextSource: "source_tree", TextSHA256: knowledge.Hash(t2.Text), HeadingSHA256: knowledge.Hash(t2.Heading)},
+			TargetOwnSHA256: knowledge.Hash(t2.OwnText),
+			ControlSHA256:   shaB1,
 		},
 	}
 
-	res1, err := Check(
-		map[string][]knowledge.ControlLawLink{"vn": links},
-		controlsA,
-		map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{t1, t2, t3}}},
-	)
+	proj := map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{t1, t2, t3}}}
+	res1, err := Check(map[string][]knowledge.ControlLawLink{"vn": links}, controlsA, proj)
 	if err != nil {
 		t.Fatalf("Check 1: %v", err)
 	}
+	gotRecordIDs := []string{res1.Records[0].ID, res1.Records[1].ID, res1.Records[2].ID, res1.Records[3].ID}
+	if !reflect.DeepEqual(gotRecordIDs, []string{"link-a", "link-b", "link-c", "link-d"}) {
+		t.Fatalf("record order = %v, want [link-a link-b link-c link-d]", gotRecordIDs)
+	}
+	gotEdgeIDs := []string{res1.Edges[0].EntryID, res1.Edges[1].EntryID}
+	if !reflect.DeepEqual(gotEdgeIDs, []string{"link-c", "link-a"}) {
+		t.Fatalf("edge order = %v, want [link-c link-a] (control key order opposite to entry id order)", gotEdgeIDs)
+	}
 	revLinks := slices.Clone(links)
 	slices.Reverse(revLinks)
-	res2, err := Check(
-		map[string][]knowledge.ControlLawLink{"vn": revLinks},
-		controlsB,
-		map[string]lawinput.Projection{"vn": {Version: 1, Targets: []lawinput.ProjectedTarget{t3, t1, t2}}},
-	)
+	res2, err := Check(map[string][]knowledge.ControlLawLink{"vn": revLinks}, controlsB, proj)
 	if err != nil {
 		t.Fatalf("Check 2: %v", err)
 	}
