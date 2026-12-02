@@ -50,7 +50,7 @@ func TestReadPage_ContinuationsAndCallCap(t *testing.T) {
 	e := testEngine()
 	p := e.project(fakeCaller())
 	c := continuation{Operation: "read", Release: e.release, Access: p.version, Handle: "fw:fw-beta:1#A-1", Mode: "control"}
-	c.Digest = digestValue([]string{c.Handle, c.Mode})
+	c.Digest = readDigest(c.Handle, c.Mode)
 	units := []ReadUnit{{Kind: "body", Text: strings.Repeat("invented ", 100)}}
 	page, cost := e.readPage(units, c, p, 250, 150)
 	require.Empty(t, page.Error)
@@ -126,4 +126,24 @@ func TestReadText_LabelSerializesOnlyWhenSet(t *testing.T) {
 func serializedRaw(value any) string {
 	raw, _ := json.Marshal(value)
 	return string(raw)
+}
+
+func TestReadText_LabelsOnlyUnitsWithText(t *testing.T) {
+	units := textUnits("", "first", []string{""}, []string{"table"}, "ocr")
+	require.Equal(t, []string{"title_original", "body", "note", "table"}, []string{units[0].Kind, units[1].Kind, units[2].Kind, units[3].Kind})
+	require.Equal(t, []string{"", "ocr", "", "ocr"}, []string{units[0].TextSource, units[1].TextSource, units[2].TextSource, units[3].TextSource})
+}
+
+func TestReadCursor_RefusesTokensFromAnOlderPartFormat(t *testing.T) {
+	e := testEngine()
+	p := e.project(fakeCaller())
+	handle := "fw:fw-beta:1#A-1"
+	c := continuation{Operation: "read", Release: e.release, Access: p.version, Handle: handle, Mode: "control", Unit: 1, Part: 2}
+	c.Digest = digestValue([]string{handle, "control"})
+	_, code := e.readCursor(ReadItem{Next: e.encodeContinuation(c)}, "", p)
+	require.Equal(t, "invalid_next", code)
+	c.Digest = readDigest(handle, "control")
+	decoded, code := e.readCursor(ReadItem{Next: e.encodeContinuation(c)}, "", p)
+	require.Empty(t, code)
+	require.Equal(t, 2, decoded.Part)
 }

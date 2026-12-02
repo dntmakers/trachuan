@@ -186,6 +186,11 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 			require.NoError(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Contains(t, out.String(), "build skipped")
 			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Corrected: tc.schema == 1, Pages: []string{"other", ""}}}
+			before := directoryDigests(t, filepath.Join(base, "build"))
+			out.Reset()
+			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
+			require.NotContains(t, out.String(), "build skipped")
+			require.Equal(t, before, directoryDigests(t, filepath.Join(base, "build")))
 			require.NoError(t, os.RemoveAll(filepath.Join(base, "build")))
 			request.RunID = "invented-again"
 			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
@@ -257,4 +262,26 @@ func TestReadSnapshotFourRequiresOptIn(t *testing.T) {
 	require.NoError(t, err)
 	_, err = readSnapshotWithManifest(base, opts.ParserTable, raw)
 	require.ErrorContains(t, err, "requires an OCR correction opt-in")
+}
+
+func directoryDigests(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	digests := map[string]string{}
+	require.NoError(t, filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			return infoErr
+		}
+		digests[path] = digest(data) + info.ModTime().String()
+		return nil
+	}))
+	require.NotEmpty(t, digests)
+	return digests
 }

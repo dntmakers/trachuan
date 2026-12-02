@@ -91,11 +91,6 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			require.NoError(t, conn.QueryRow(ctx, `SELECT array_agg(s.text_source ORDER BY s.id) FROM source_file s JOIN framework_version v ON v.id=s.version_id
  WHERE v.framework_code='fw-alpha'`).Scan(&sources))
 			require.Equal(t, []string{tc.source}, sources)
-			if tc.schema == 2 {
-				var labeled int
-				require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence WHERE text_source IS NOT NULL`).Scan(&labeled))
-				require.Zero(t, labeled)
-			}
 			raw, err := os.ReadFile(filepath.Join(base, "build", "build.json"))
 			require.NoError(t, err)
 			var m buildManifest
@@ -115,4 +110,23 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDatabase_SchemaTwoEvidenceKeepsNullProvenance(t *testing.T) {
+	base, d := databaseFixture(t)
+	d.textSources = map[string]string{"fw-alpha:v1": "ocr_agent_corrected", "fw-beta:v1": "structured"}
+	ctx := context.Background()
+	conn := frameworkDB(t)
+	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
+	var version, rows, unlabeled int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&version))
+	require.Equal(t, 2, version)
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE e.text_source IS NULL) FROM mapping_evidence e JOIN control_mapping m ON m.id=e.mapping_id
+ WHERE m.from_code='fw-alpha' AND m.from_version='v1' AND m.from_citation='A-2' AND m.to_code='fw-beta' AND m.to_version='v1' AND m.to_citation='A-2'
+ AND e.evidence='Invented licensed evidence'`).Scan(&rows, &unlabeled))
+	require.Equal(t, 1, rows)
+	require.Equal(t, 1, unlabeled)
+	var labeled int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence WHERE text_source IS NOT NULL`).Scan(&labeled))
+	require.Zero(t, labeled)
 }

@@ -45,6 +45,10 @@ func requireUnitLabels(t *testing.T, units []ReadUnit, text, evidence string) {
 	for _, unit := range units {
 		switch unit.Kind {
 		case "title_original", "body", "note", "table":
+			if unit.Text == "" {
+				require.Empty(t, unit.TextSource, unit.Kind)
+				continue
+			}
 			texts++
 			require.Equal(t, text, unit.TextSource, unit.Kind)
 		case "mapping":

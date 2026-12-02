@@ -182,7 +182,13 @@ func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embeddi
 	for _, unit := range read.Items[0].Units {
 		switch unit.Kind {
 		case "title_original", "body", "note", "table":
-			labels = append(labels, unit.TextSource)
+			if unit.Text != "" {
+				labels = append(labels, unit.TextSource)
+				continue
+			}
+			if unit.TextSource != "" {
+				t.Fatalf("restored empty %s unit carries an OCR label", unit.Kind)
+			}
 		default:
 			if unit.TextSource != "" {
 				t.Fatalf("restored %s unit carries an OCR label", unit.Kind)

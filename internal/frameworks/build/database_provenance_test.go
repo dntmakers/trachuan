@@ -71,7 +71,10 @@ func TestInitializeRelease_StoresTheAppliedSchemaVersion(t *testing.T) {
 }
 
 func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
-	require.Equal(t, "b0e662cdb62d18c6fa8a3568adcaa09f2934da2899f39a681efeefd1f082acce", RecipeSHA256(buildRecipe(1)))
+	pinned := buildRecipe(1)
+	require.Equal(t, lexicalRuntime(), pinned.Parameters["lexical_runtime"])
+	pinned.Parameters["lexical_runtime"] = map[string]string{"go": "go1.27.0", "golang.org/x/text": "v0.0.0"}
+	require.Equal(t, "f54e86ffa55b5d4fc58f65ea2324d5d0f394b4f36c88d38b7b3f7965ca8783dd", RecipeSHA256(pinned))
 	one, two := buildRecipe(1), buildRecipe(2)
 	require.Equal(t, "build", two.Name)
 	require.Equal(t, one.Version, two.Version)

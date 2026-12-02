@@ -79,16 +79,31 @@ func schemaVersionFor(textSources map[string]string) int {
 	return schema.SchemaVersion
 }
 
-func (s *snapshotParseInputs) buildSchemaVersion(base string) (int, error) {
+func (s *snapshotParseInputs) catalogProvenance(base string) (map[string]string, error) {
+	if s.textSources != nil {
+		return s.textSources, nil
+	}
 	raw, err := s.artifactState().read(base, "parse", "catalogs.jsonl")
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	catalogs, err := decodeCatalogs(raw, steprecipe.OCRSelection(s.manifest.Recipe.Version))
 	if err != nil {
+		return nil, err
+	}
+	if err = verifyCatalogTextSources(s, catalogs); err != nil {
+		return nil, err
+	}
+	s.textSources = catalogTextSources(catalogs)
+	return s.textSources, nil
+}
+
+func (s *snapshotParseInputs) buildSchemaVersion(base string) (int, error) {
+	sources, err := s.catalogProvenance(base)
+	if err != nil {
 		return 0, err
 	}
-	return schemaVersionFor(catalogTextSources(catalogs)), nil
+	return schemaVersionFor(sources), nil
 }
 
 func decodeCatalogs(raw []byte, selection int) ([]catalog, error) {

@@ -52,10 +52,17 @@ func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls
 		if !ok {
 			return nil, nil, ErrUnavailable
 		}
-		hits[i].TitleOriginal, hits[i].TextSource = text.title, text.source
+		hits[i].TitleOriginal = text.title
 		hits[i].Snippet, _ = retrieval.Snippet(retrieval.Hit{Text: text.body, Complete: true}, retrieval.SnippetCap)
+		labelHit(&hits[i], text.source)
 	}
 	return hits, frameworks, nil
+}
+
+func labelHit(hit *Hit, source string) {
+	if hit.TitleOriginal != "" || hit.Snippet != "" {
+		hit.TextSource = source
+	}
 }
 
 type controlText struct{ title, body, source string }
