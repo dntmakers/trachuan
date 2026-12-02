@@ -88,7 +88,8 @@ func TestStep_OnlyKnownVersions(t *testing.T) {
 		want    bool
 	}{
 		{"chunk", 1, true}, {"chunk", 2, false},
-		{"snapshot", 2, true}, {"snapshot", 1, false},
+		{"snapshot", 2, true}, {"snapshot", 3, true}, {"snapshot", 4, true}, {"snapshot", 1, false}, {"snapshot", 5, false},
+		{"parse", 5, true}, {"parse", 6, true}, {"parse", 7, true}, {"parse", 8, false},
 		{"relate", 4, true}, {"relate", 3, false},
 		{"embed", 1, true}, {"embed", 2, false},
 		{"unknown", 1, false},

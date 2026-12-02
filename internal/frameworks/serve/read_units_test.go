@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -9,7 +10,7 @@ import (
 )
 
 func TestReadText_ParagraphsNotesAndTables(t *testing.T) {
-	units := textUnits("Publisher", "first\n\nsecond\n \n", []string{"note"}, []string{"table"})
+	units := textUnits("Publisher", "first\n\nsecond\n \n", []string{"note"}, []string{"table"}, "")
 	var kinds, texts []string
 	for _, unit := range units {
 		kinds = append(kinds, unit.Kind)
@@ -49,7 +50,7 @@ func TestReadPage_ContinuationsAndCallCap(t *testing.T) {
 	e := testEngine()
 	p := e.project(fakeCaller())
 	c := continuation{Operation: "read", Release: e.release, Access: p.version, Handle: "fw:fw-beta:1#A-1", Mode: "control"}
-	c.Digest = digestValue([]string{c.Handle, c.Mode})
+	c.Digest = readDigest(c.Handle, c.Mode)
 	units := []ReadUnit{{Kind: "body", Text: strings.Repeat("invented ", 100)}}
 	page, cost := e.readPage(units, c, p, 250, 150)
 	require.Empty(t, page.Error)
@@ -77,4 +78,72 @@ func TestReadPage_ContinuationsAndCallCap(t *testing.T) {
 	require.Equal(t, units[0].Text, text)
 	bad, _ := e.readPage(units, continuation{Unit: 99}, p, 250, 150)
 	require.Equal(t, "invalid_next", bad.Error)
+}
+
+func TestReadText_LabelsOCRTextUnits(t *testing.T) {
+	for _, source := range []string{"", "ocr", "ocr_agent_corrected"} {
+		t.Run(source, func(t *testing.T) {
+			units := textUnits("Publisher", "first\nsecond", []string{"note"}, []string{"table"}, source)
+			require.Len(t, units, 5)
+			for _, unit := range units {
+				require.Equal(t, source, unit.TextSource, unit.Kind)
+			}
+		})
+	}
+}
+
+func TestReadParts_KeepTheOCRLabelOnEveryPart(t *testing.T) {
+	text := strings.Repeat("invented word ", 100)
+	for _, unit := range []ReadUnit{
+		{Kind: "body", Text: text, TextSource: "ocr_agent_corrected"},
+		{Kind: "mapping", Edge: &MappingEdge{Evidence: text, TextSource: "ocr_agent_corrected"}},
+	} {
+		parts, ok := readUnitParts(unit, 300)
+		require.True(t, ok)
+		require.Greater(t, len(parts), 1)
+		for _, part := range parts {
+			require.LessOrEqual(t, serializedSize(part), 300)
+			if part.Edge != nil {
+				require.Equal(t, "ocr_agent_corrected", part.Edge.TextSource)
+				require.Empty(t, part.TextSource)
+			} else {
+				require.Equal(t, "ocr_agent_corrected", part.TextSource)
+			}
+		}
+	}
+}
+
+func TestReadText_LabelSerializesOnlyWhenSet(t *testing.T) {
+	for _, value := range []any{ReadUnit{Kind: "body", Text: "invented"}, Hit{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control"}, MappingEdge{Relation: "related"}} {
+		raw := serializedRaw(value)
+		require.NotContains(t, raw, "text_source")
+	}
+	require.Contains(t, serializedRaw(ReadUnit{Kind: "body", Text: "invented", TextSource: "ocr"}), `"text_source":"ocr"`)
+	require.Contains(t, serializedRaw(Hit{TextSource: "ocr_agent_corrected"}), `"text_source":"ocr_agent_corrected"`)
+	require.Contains(t, serializedRaw(MappingEdge{TextSource: "ocr"}), `"text_source":"ocr"`)
+}
+
+func serializedRaw(value any) string {
+	raw, _ := json.Marshal(value)
+	return string(raw)
+}
+
+func TestReadText_LabelsOnlyUnitsWithText(t *testing.T) {
+	units := textUnits("", "first", []string{""}, []string{"table"}, "ocr")
+	require.Equal(t, []string{"title_original", "body", "note", "table"}, []string{units[0].Kind, units[1].Kind, units[2].Kind, units[3].Kind})
+	require.Equal(t, []string{"", "ocr", "", "ocr"}, []string{units[0].TextSource, units[1].TextSource, units[2].TextSource, units[3].TextSource})
+}
+
+func TestReadCursor_RefusesTokensFromAnOlderPartFormat(t *testing.T) {
+	e := testEngine()
+	p := e.project(fakeCaller())
+	handle := "fw:fw-beta:1#A-1"
+	c := continuation{Operation: "read", Release: e.release, Access: p.version, Handle: handle, Mode: "control", Unit: 1, Part: 2}
+	c.Digest = digestValue([]string{handle, "control"})
+	_, code := e.readCursor(ReadItem{Next: e.encodeContinuation(c)}, "", p)
+	require.Equal(t, "invalid_next", code)
+	c.Digest = readDigest(handle, "control")
+	decoded, code := e.readCursor(ReadItem{Next: e.encodeContinuation(c)}, "", p)
+	require.Empty(t, code)
+	require.Equal(t, 2, decoded.Part)
 }

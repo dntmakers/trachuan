@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
@@ -55,11 +56,54 @@ func verifyCatalogTextSources(frozen *snapshotParseInputs, catalogs []catalog) e
 		if c.TextSource != catalogTextSource(file, entry.OCRPages, decision) {
 			return fmt.Errorf("catalog text source mismatch")
 		}
-		if c.TextSource == "ocr_agent_corrected" {
-			return fmt.Errorf("corrected OCR provenance requires frameworks schema 2")
-		}
 	}
 	return nil
+}
+
+func catalogTextSources(catalogs []catalog) map[string]string {
+	sources := map[string]string{}
+	for _, c := range catalogs {
+		if c.TextSource != "" {
+			sources[versionKey(c.Code, c.Version)] = c.TextSource
+		}
+	}
+	return sources
+}
+
+func schemaVersionFor(textSources map[string]string) int {
+	for _, source := range textSources {
+		if source == "ocr_agent_corrected" {
+			return 2
+		}
+	}
+	return schema.SchemaVersion
+}
+
+func (s *snapshotParseInputs) catalogProvenance(base string) (map[string]string, error) {
+	if s.textSources != nil {
+		return s.textSources, nil
+	}
+	raw, err := s.artifactState().read(base, "parse", "catalogs.jsonl")
+	if err != nil {
+		return nil, err
+	}
+	catalogs, err := decodeCatalogs(raw, steprecipe.OCRSelection(s.manifest.Recipe.Version))
+	if err != nil {
+		return nil, err
+	}
+	if err = verifyCatalogTextSources(s, catalogs); err != nil {
+		return nil, err
+	}
+	s.textSources = catalogTextSources(catalogs)
+	return s.textSources, nil
+}
+
+func (s *snapshotParseInputs) buildSchemaVersion(base string) (int, error) {
+	sources, err := s.catalogProvenance(base)
+	if err != nil {
+		return 0, err
+	}
+	return schemaVersionFor(sources), nil
 }
 
 func decodeCatalogs(raw []byte, selection int) ([]catalog, error) {

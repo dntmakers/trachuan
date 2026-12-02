@@ -8,6 +8,12 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
+const readPartFormat = "read-parts/2"
+
+func readDigest(handle, mode string) string {
+	return digestValue([]string{readPartFormat, handle, mode})
+}
+
 func (e *Engine) readCursor(item ReadItem, release string, p projection) (continuation, string) {
 	if (item.Handle == "") == (item.Next == "") {
 		return continuation{}, "invalid_item"
@@ -18,7 +24,7 @@ func (e *Engine) readCursor(item ReadItem, release string, p projection) (contin
 		if err != nil {
 			return c, "invalid_next"
 		}
-		digest := digestValue([]string{decoded.Handle, decoded.Mode})
+		digest := readDigest(decoded.Handle, decoded.Mode)
 		c, err = e.decodeContinuation(item.Next, "read", digest, p)
 		if err != nil {
 			return c, err.Error()
@@ -43,7 +49,7 @@ func (e *Engine) readCursor(item ReadItem, release string, p projection) (contin
 	if !e.releaseMatches(release) {
 		return c, "release_expired"
 	}
-	c.Mode, c.Digest = mode, digestValue([]string{c.Handle, mode})
+	c.Mode, c.Digest = mode, readDigest(c.Handle, mode)
 	return c, ""
 }
 

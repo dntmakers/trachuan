@@ -49,6 +49,7 @@ type snapshotParseInputs struct {
 	sources      map[string][]byte
 	ocr          OCRCapture
 	waivers      []byte
+	textSources  map[string]string
 }
 
 func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {

@@ -19,7 +19,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err := validateAmendments(d.versions, d.controls, d.parserTable); err != nil {
 		return err
 	}
-	schemaVersion := schema.SchemaVersion
+	schemaVersion := d.schemaVersion()
 	if err := schema.ApplyTablesVersion(ctx, conn, schemaVersion, embedding.DocumentRecipe1().Dimensions); err != nil {
 		return hide("apply frameworks tables", err)
 	}

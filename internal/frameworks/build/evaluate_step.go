@@ -57,7 +57,11 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 		return err
 	}
 	state := frozen.artifactState()
-	if validateErr := validateBuild(base, state); validateErr != nil {
+	schemaVersion, err := frozen.buildSchemaVersion(base)
+	if err != nil {
+		return err
+	}
+	if validateErr := validateBuild(base, state, buildRecipe(schemaVersion)); validateErr != nil {
 		return validateErr
 	}
 	data, err := readDatabaseInputs(base, frozen)

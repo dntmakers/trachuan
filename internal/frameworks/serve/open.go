@@ -40,6 +40,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	if schema.CheckSchema(ctx, db, schemaVersion) != nil {
 		return nil, ErrUnavailable
 	}
+	e.evidenceSQL = evidenceSQLFor(schemaVersion)
 	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.recipe.validate() != nil || e.lexical != lexical.Recipe1() {
 		return nil, ErrUnavailable
 	}
@@ -83,7 +84,7 @@ func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {
 
 func SupportsStepVersion(name string, version int) bool {
 	accepted := map[string][]int{
-		"chunk": {1}, "snapshot": {2, 3}, "parse": {steprecipe.ParseVersion, 6}, "relate": {4}, "embed": {1},
+		"chunk": {1}, "snapshot": {2, 3, 4}, "parse": {steprecipe.ParseVersion, 6, 7}, "relate": {4}, "embed": {1},
 	}
 	for _, supported := range accepted[name] {
 		if version == supported {

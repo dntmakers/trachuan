@@ -154,7 +154,7 @@ func frameworksObjects(t *testing.T, conn interface {
 	return found
 }
 
-func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embedding.Client, rel string) ([]serve.SourceStatus, int) {
+func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embedding.Client, rel string) ([]serve.SourceStatus, int, []string) {
 	t.Helper()
 	var version int
 	if err := pool.QueryRow(t.Context(), `SELECT schema_version FROM release WHERE singleton`).Scan(&version); err != nil {
@@ -165,9 +165,35 @@ func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embeddi
 	if err != nil {
 		t.Fatalf("open restored frameworks engine: %v", err)
 	}
-	status, err := engine.CorpusStatus(t.Context(), serve.StatusRequest{Release: rel}, serve.Caller{Readable: func(string, string) bool { return true }})
+	caller := serve.Caller{Readable: func(string, string) bool { return true }}
+	status, err := engine.CorpusStatus(t.Context(), serve.StatusRequest{Release: rel}, caller)
 	if err != nil {
 		t.Fatalf("read restored frameworks status: %v", err)
 	}
-	return status.Versions["fw:fw-alpha:1"].Sources, version
+	search, err := engine.Search(t.Context(), serve.Request{Query: "fw-alpha A-1", Limit: 1}, caller)
+	if err != nil || len(search.Hits) != 1 || search.Hits[0].TextWithheld {
+		t.Fatalf("look up restored control: %+v %v", search.Hits, err)
+	}
+	labels := []string{search.Hits[0].TextSource}
+	read, err := engine.Read(t.Context(), serve.ReadRequest{Release: rel, Items: []serve.ReadItem{{Handle: search.Hits[0].Handle}}}, caller)
+	if err != nil || len(read.Items) != 1 || !read.Items[0].Complete {
+		t.Fatalf("read restored control: %+v %v", read.Items, err)
+	}
+	for _, unit := range read.Items[0].Units {
+		switch unit.Kind {
+		case "title_original", "body", "note", "table":
+			if unit.Text != "" {
+				labels = append(labels, unit.TextSource)
+				continue
+			}
+			if unit.TextSource != "" {
+				t.Fatalf("restored empty %s unit carries an OCR label", unit.Kind)
+			}
+		default:
+			if unit.TextSource != "" {
+				t.Fatalf("restored %s unit carries an OCR label", unit.Kind)
+			}
+		}
+	}
+	return status.Versions["fw:fw-alpha:1"].Sources, version, labels
 }

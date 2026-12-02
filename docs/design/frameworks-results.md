@@ -164,9 +164,10 @@ its one member. A reduced hit has neither, and `text_withheld: true`.
 
 ### OCR provenance
 
-Label OCR titles, snippets and body text on hits, lookups and read units with
-[the source row's `text_source`](frameworks-build.md#ocr-provenance). On an edge
-or read mapping unit, use only its
+Label OCR titles, snippets and body text on hits, lookups and read units with a
+`text_source` field (`ocr` or `ocr_agent_corrected`) from
+[the source row](frameworks-build.md#ocr-provenance). On an edge or read mapping
+unit, use only its
 [evidence provenance](frameworks-links.md#mapping-evidence-provenance) and only
 when that object includes readable evidence. Reduced records, mapping ends and
 objects without OCR text omit the label. Apply this rule to cached results,

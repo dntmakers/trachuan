@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,4 +68,28 @@ func TestInitializeRelease_StoresTheAppliedSchemaVersion(t *testing.T) {
 		require.Contains(t, db.sql, "VALUES(true,'frameworks',$1,$2,")
 		require.Equal(t, []any{"20990101", version}, db.args[:2])
 	}
+}
+
+func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
+	pinned := buildRecipe(1)
+	require.Equal(t, lexicalRuntime(), pinned.Parameters["lexical_runtime"])
+	pinned.Parameters["lexical_runtime"] = map[string]string{"go": "go1.27.0", "golang.org/x/text": "v0.0.0"}
+	require.Equal(t, "f54e86ffa55b5d4fc58f65ea2324d5d0f394b4f36c88d38b7b3f7965ca8783dd", RecipeSHA256(pinned))
+	one, two := buildRecipe(1), buildRecipe(2)
+	require.Equal(t, "build", two.Name)
+	require.Equal(t, one.Version, two.Version)
+	for key, value := range one.Parameters {
+		switch key {
+		case "schema_version":
+			require.Equal(t, 2, two.Parameters[key])
+		case "schema_sha256":
+			hash, err := schema.SchemaSHA256(2, embedding.DocumentRecipe1().Dimensions)
+			require.NoError(t, err)
+			require.Equal(t, hash, two.Parameters[key])
+			require.NotEqual(t, value, hash)
+		default:
+			require.Equal(t, value, two.Parameters[key], key)
+		}
+	}
+	require.Len(t, two.Parameters, len(one.Parameters))
 }

@@ -5049,6 +5049,8 @@ export interface components {
             resolved: boolean;
             evidence?: string;
             evidence_truncated?: boolean;
+            /** @enum {string} */
+            text_source?: "ocr" | "ocr_agent_corrected";
         };
         FrameworkMappingsResult: {
             release: string;
@@ -5070,6 +5072,8 @@ export interface components {
             text_withheld: boolean;
             title_original?: string;
             snippet?: string;
+            /** @enum {string} */
+            text_source?: "ocr" | "ocr_agent_corrected";
         };
         FrameworkSearchResult: {
             release: string;
@@ -5108,6 +5112,8 @@ export interface components {
             head?: components["schemas"]["FrameworkReadHead"];
             version?: components["schemas"]["Framework"];
             text?: string;
+            /** @enum {string} */
+            text_source?: "ocr" | "ocr_agent_corrected";
             edge?: components["schemas"]["FrameworkMappingEdge"];
             outline?: components["schemas"]["FrameworkOutline"];
             part?: number;

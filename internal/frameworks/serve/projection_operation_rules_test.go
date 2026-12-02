@@ -2,7 +2,7 @@ package serve
 
 func operationProjectionRules() []statementRule {
 	return []statementRule{
-		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables FROM control_text t JOIN control c ON c.id=t.control_id
+		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')) FROM control_text t JOIN control c ON c.id=t.control_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`},
 		{"public", `SELECT m.id,m.from_code,m.from_version,m.from_citation,m.to_code,m.to_version,m.to_citation,
  m.relation,m.source,m.resolved,m.from_version_id,m.to_version_id
@@ -12,7 +12,9 @@ func operationProjectionRules() []statementRule {
  OR (NOT $1::boolean AND m.from_code=$2 AND m.from_version=$3 AND m.to_code=$5 AND m.to_version=$6))
  AND (cardinality($7::text[])=0 OR m.relation=ANY($7::text[]))
  ORDER BY m.from_code,m.from_version,m.from_citation,m.to_code,m.to_version,m.to_citation,m.relation,m.source`},
-		{"projected", `SELECT mapping_id,evidence FROM mapping_evidence
+		{"projected", `SELECT mapping_id,evidence,NULL::text FROM mapping_evidence
+ WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`},
+		{"projected", `SELECT mapping_id,evidence,text_source FROM mapping_evidence
  WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`},
 		{"projected", `SELECT version_id,name,text_source,text_complete FROM source_file
  WHERE version_id=ANY($1::bigint[]) ORDER BY version_id,name,sha256`},

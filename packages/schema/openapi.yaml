@@ -4808,6 +4808,11 @@ components:
         evidence:
           type: string
         evidence_truncated: *frameworkSchema001
+        text_source: &frameworkTextSource
+          type: string
+          enum:
+          - ocr
+          - ocr_agent_corrected
       additionalProperties: false
       required:
       - from
@@ -4859,6 +4864,7 @@ components:
           type: string
         snippet:
           type: string
+        text_source: *frameworkTextSource
       additionalProperties: false
       required:
       - handle
@@ -4959,6 +4965,7 @@ components:
           $ref: '#/components/schemas/Framework'
         text:
           type: string
+        text_source: *frameworkTextSource
         edge:
           $ref: '#/components/schemas/FrameworkMappingEdge'
         outline:

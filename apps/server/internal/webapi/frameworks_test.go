@@ -23,11 +23,11 @@ type frameworkEngine struct {
 
 func (*frameworkEngine) FrameworkCodes() []string { return []string{"fw-alpha"} }
 func (e *frameworkEngine) Search(context.Context, serve.Request, serve.Caller) (serve.Response, error) {
-	return serve.Response{Release: "20990101", AccessSetVersion: "invented-access", Hits: []serve.Hit{{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", TextWithheld: true}}}, e.err
+	return serve.Response{Release: "20990101", AccessSetVersion: "invented-access", Hits: []serve.Hit{{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", TitleOriginal: "Invented title", Snippet: "Invented text", TextSource: "ocr_agent_corrected"}}}, e.err
 }
 func (e *frameworkEngine) Read(_ context.Context, r serve.ReadRequest, _ serve.Caller) (serve.ReadResponse, error) {
 	e.read = r
-	return serve.ReadResponse{Metadata: frameworkMetadata(), Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:1#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed", TextWithheld: true}}}}}}, e.err
+	return serve.ReadResponse{Metadata: frameworkMetadata(), Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:1#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed"}}, {Kind: "body", Text: "Invented text", TextSource: "ocr"}}}}}, e.err
 }
 func (e *frameworkEngine) CorpusStatus(context.Context, serve.StatusRequest, serve.Caller) (serve.StatusResponse, error) {
 	return serve.StatusResponse{Metadata: frameworkMetadata(), RetrievalRecipeStatus: "placeholder", Versions: map[string]serve.VersionStatus{"fw:fw-alpha:1": {Access: "licensed"}}}, e.err
@@ -37,7 +37,7 @@ func (e *frameworkEngine) QualityGaps(context.Context, serve.GapsRequest, serve.
 }
 func (e *frameworkEngine) Mappings(context.Context, serve.MappingsRequest, serve.Caller) (serve.MappingsResponse, error) {
 	end := serve.MappingEnd{Handle: "fw:fw-alpha:1#A", Citation: "A", Version: "1", Title: "Invented title"}
-	return serve.MappingsResponse{Metadata: frameworkMetadata(), Edges: []serve.MappingEdge{{From: end, To: end, Relation: "related", Source: "invented", Resolved: true}}}, e.err
+	return serve.MappingsResponse{Metadata: frameworkMetadata(), Edges: []serve.MappingEdge{{From: end, To: end, Relation: "related", Source: "invented", Resolved: true, Evidence: "Invented evidence", TextSource: "ocr_agent_corrected"}}}, e.err
 }
 
 func frameworkMetadata() serve.Metadata {
