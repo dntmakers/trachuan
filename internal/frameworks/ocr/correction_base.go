@@ -51,7 +51,7 @@ func resolveCorrectionBaseWithin(l *ledger, visionKey string, vision bundleConte
 	if !errors.Is(err, errSourceCheckNotFound) {
 		return correctionBase{}, err
 	}
-	record, err := correctedSourceRecord(l, hashLine(vision.Manifest), sourceDigest, ocr, terms)
+	record, err := correctedSourceRecord(l, sourceDigest, ocr, terms)
 	if err != nil {
 		return correctionBase{}, err
 	}
@@ -82,7 +82,7 @@ func eligibleCorrectionSource(bound *boundCheck) error {
 	return nil
 }
 
-func correctedSourceRecord(l *ledger, visionDigest, digest string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (ledgerRecord, error) {
+func correctedSourceRecord(l *ledger, digest string, ocr *registry.OCR, terms map[string]registry.OCRTerms) (ledgerRecord, error) {
 	if ocr.Correction == nil {
 		return ledgerRecord{}, errSourceCheckNotFound
 	}
@@ -90,34 +90,17 @@ func correctedSourceRecord(l *ledger, visionDigest, digest string, ocr *registry
 	if err != nil {
 		return ledgerRecord{}, err
 	}
-	var candidates []int
+	var found *ledgerRecord
 	for i, r := range l.records {
 		if r.Kind != "agent_check" || r.CorrectedManifestSHA256 == "" || !correctedCheckerPaired(ocr.Correction.Checkers, r, terms) {
 			continue
 		}
 		key, e := (agentCheckerKey{CorrectedManifest: r.CorrectedManifestSHA256, Recipe: recipe, Terms: r.TermsDigest, ModelID: r.ModelID}).digest()
-		if e == nil && key == r.CheckKey {
-			candidates = append(candidates, i)
-		}
-	}
-	if len(candidates) == 0 {
-		return ledgerRecord{}, errSourceCheckNotFound
-	}
-	readings, err := rootCorrectionManifests(l, visionDigest)
-	if err != nil {
-		return ledgerRecord{}, err
-	}
-	var found *ledgerRecord
-	for _, i := range candidates {
-		r := l.records[i]
-		if !readings[r.CorrectedManifestSHA256] {
+		if e != nil || key != r.CheckKey {
 			continue
 		}
 		manifest, ok, e := agentManifestDigest(l, r)
-		if e != nil {
-			return ledgerRecord{}, e
-		}
-		if !ok || manifest != digest {
+		if e != nil || !ok || manifest != digest {
 			continue
 		}
 		if found != nil {
@@ -129,23 +112,6 @@ func correctedSourceRecord(l *ledger, visionDigest, digest string, ocr *registry
 		return ledgerRecord{}, errSourceCheckNotFound
 	}
 	return *found, nil
-}
-
-func rootCorrectionManifests(l *ledger, visionDigest string) (map[string]bool, error) {
-	readings := map[string]bool{}
-	for _, r := range l.records {
-		if r.Kind != "ocr_correction" || r.VisionManifestSHA256 != visionDigest {
-			continue
-		}
-		manifest, ok, err := agentManifestDigest(l, r)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			readings[manifest] = true
-		}
-	}
-	return readings, nil
 }
 
 func correctedCheckerPaired(pairs []registry.OCRChecker, record ledgerRecord, terms map[string]registry.OCRTerms) bool {

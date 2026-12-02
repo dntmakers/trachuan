@@ -130,12 +130,17 @@ func (f *roundFixture) exportRecheck(t *testing.T, manifest string) string {
 
 func (f *roundFixture) answerRecheck(t *testing.T, run string, findings map[int]roundFinding) (ledgerRecord, string) {
 	t.Helper()
+	return f.answerRecheckAs(t, run, "sol-model", findings)
+}
+
+func (f *roundFixture) answerRecheckAs(t *testing.T, run, model string, findings map[int]roundFinding) (ledgerRecord, string) {
+	t.Helper()
 	parsed, _ := f.checkBatches(t, run)
 	replies := make([][]byte, len(parsed.Batches))
 	for i, batch := range parsed.Batches {
 		replies[i] = f.envelope(t, run, run, "corrected_check", i+1, roundResult(batch.Pages, findings))
 	}
-	f.writeCheck(t, run, "sol-model", replies, f.tick())
+	f.writeCheck(t, run, model, replies, f.tick())
 	result, err := f.importCheck(run, f.tick())
 	if err != nil {
 		t.Fatal(err)

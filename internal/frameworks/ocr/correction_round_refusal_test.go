@@ -60,7 +60,7 @@ func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
 		t.Fatalf("exported from an uncommitted re-check: %v", err)
 	}
 
-	if _, err = resolveCorrectionBase(f.l, other.visionKey, other.vision, c.firstDigest, ocr, terms); err == nil || !strings.Contains(err.Error(), "source check not found") {
+	if _, err = resolveCorrectionBase(f.l, other.visionKey, other.vision, c.firstDigest, ocr, terms); err == nil || !strings.Contains(err.Error(), "corrected reading not found") {
 		t.Fatalf("resolved another edition's base: %v", err)
 	}
 	handoff := strings.Repeat("7", 32)
@@ -71,7 +71,7 @@ func TestCorrectionRounds_RefusesBrokenBases(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(f.work, "ocr", "handoff", handoff+".json"), request, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = exportCorrectionLocked(context.Background(), f.l, f.acceptanceRegistry(), "other", f.version, handoff, f.opts, f.tick()); err == nil || !strings.Contains(err.Error(), "source check not found") {
+	if _, _, err = exportCorrectionLocked(context.Background(), f.l, f.acceptanceRegistry(), "other", f.version, handoff, f.opts, f.tick()); err == nil || !strings.Contains(err.Error(), "corrected reading not found") {
 		t.Fatalf("exported from another edition's base: %v", err)
 	}
 
