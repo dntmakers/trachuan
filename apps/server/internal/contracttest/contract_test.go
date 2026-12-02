@@ -176,3 +176,41 @@ func TestOperationOwnership_CoversContract(t *testing.T) {
 		}
 	}
 }
+
+func TestSchema_FrameworkMappingEdges(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := `{"handle":"fw:fw-alpha:2#A-1","citation":"A-1","version":"fw:fw-alpha:2","title":"Invented"}`
+	resolvedTo := `{"handle":"fw:fw-alpha:2#A-2","citation":"A-2","version":"fw:fw-alpha:2"}`
+	unresolvedTo := `{"code":"fw-delta","citation":"X-1","version":"1"}`
+	lawTo := `{"country":"vn","key":"vn:vbpl:invented-1","anchor":"dieu-5","release":"20990101"}`
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"within_version resolved", `{"kind":"within_version","from":` + from + `,"to":` + resolvedTo + `,"relation":"moved-to","source":"invented","resolved":true}`, true},
+		{"within_version incorporated-into", `{"kind":"within_version","from":` + from + `,"to":` + resolvedTo + `,"relation":"incorporated-into","source":"invented","resolved":true}`, true},
+		{"cross_version unresolved", `{"kind":"cross_version","from":` + from + `,"to":` + unresolvedTo + `,"relation":"intersects","source":"invented","resolved":false}`, true},
+		{"control_law", `{"kind":"control_law","from":` + from + `,"to":` + lawTo + `,"relation":"related","source":"reviewed-knowledge","resolved":true,"evidence":"Invented quote."}`, true},
+		{"missing kind", `{"from":` + from + `,"to":` + resolvedTo + `,"relation":"related","source":"invented","resolved":true}`, false},
+		{"invalid kind", `{"kind":"other","from":` + from + `,"to":` + resolvedTo + `,"relation":"related","source":"invented","resolved":true}`, false},
+		{"invalid relation", `{"kind":"cross_version","from":` + from + `,"to":` + resolvedTo + `,"relation":"unknown","source":"invented","resolved":true}`, false},
+		{"law from end rejected", `{"kind":"control_law","from":` + lawTo + `,"to":` + lawTo + `,"relation":"related","source":"reviewed-knowledge","resolved":true}`, false},
+		{"law to carrying control field", `{"kind":"control_law","from":` + from + `,"to":{"country":"vn","key":"vn:vbpl:invented-1","anchor":"dieu-5","release":"20990101","citation":"A-1"},"relation":"related","source":"reviewed-knowledge","resolved":true}`, false},
+		{"control to carrying law field", `{"kind":"cross_version","from":` + from + `,"to":{"handle":"fw:fw-alpha:2#A-2","citation":"A-2","version":"fw:fw-alpha:2","country":"vn"},"relation":"related","source":"invented","resolved":true}`, false},
+		{"resolved end carrying code", `{"kind":"cross_version","from":` + from + `,"to":{"handle":"fw:fw-alpha:2#A-2","code":"fw-alpha","citation":"A-2","version":"fw:fw-alpha:2"},"relation":"related","source":"invented","resolved":true}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value, decErr := decodeJSON([]byte(tc.body))
+			if decErr != nil {
+				t.Fatal(decErr)
+			}
+			valErr := c.validate(map[string]any{"$ref": "#/components/schemas/FrameworkMappingEdge"}, value)
+			if (valErr == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, valErr)
+			}
+		})
+	}
+}

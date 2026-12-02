@@ -45,7 +45,7 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 			}
 			units = append(units, textUnits(title, body, notes, tables, label)...)
 		}
-		rows, mappingErr := e.loadMappingRows(ctx, tx, MappingsRequest{Handle: h.String()})
+		rows, mappingErr := e.loadMappingRows(ctx, tx, MappingsRequest{Handle: h.String()}, nil, 0)
 		if mappingErr != nil {
 			return nil, "", mappingErr
 		}

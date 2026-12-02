@@ -40,6 +40,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	if schema.CheckSchema(ctx, db, schemaVersion) != nil {
 		return nil, ErrUnavailable
 	}
+	e.mappingSQL = mappingQueriesFor(schemaVersion)
 	e.evidenceSQL = evidenceSQLFor(schemaVersion)
 	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.recipe.validate() != nil || e.lexical != lexical.Recipe1() {
 		return nil, ErrUnavailable

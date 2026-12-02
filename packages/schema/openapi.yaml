@@ -2912,8 +2912,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      description: Select handle alone, or from and to together. Arrays use repeated
-        query parameters. Unknown parameters are rejected.
+      description: Select handle alone, or from and to together (equal version handles
+        select within-version edges). Arrays use repeated query parameters. Unknown
+        parameters are rejected.
       parameters:
       - name: release
         in: query
@@ -2954,6 +2955,8 @@ paths:
             - superset
             - intersects
             - related
+            - moved-to
+            - incorporated-into
         style: form
         explode: true
       - name: limit
@@ -4770,12 +4773,10 @@ components:
       - release
       - access_set_version
       - retrieval_recipe_status
-    FrameworkMappingEnd:
+    FrameworkMappingResolvedEnd:
       type: object
       properties:
         handle:
-          type: string
-        code:
           type: string
         citation:
           type: string
@@ -4785,15 +4786,60 @@ components:
           type: string
       additionalProperties: false
       required:
+      - handle
       - citation
       - version
+    FrameworkMappingUnresolvedEnd:
+      type: object
+      properties:
+        code:
+          type: string
+        citation:
+          type: string
+        version:
+          type: string
+      additionalProperties: false
+      required:
+      - code
+      - citation
+      - version
+    FrameworkMappingEnd:
+      oneOf:
+      - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
+      - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
+    FrameworkMappingLawEnd:
+      type: object
+      properties:
+        country:
+          type: string
+        key:
+          type: string
+        anchor:
+          type: string
+        release:
+          type: string
+      additionalProperties: false
+      required:
+      - country
+      - key
+      - anchor
+      - release
     FrameworkMappingEdge:
       type: object
       properties:
+        kind:
+          type: string
+          enum:
+          - within_version
+          - cross_version
+          - control_law
         from:
           $ref: '#/components/schemas/FrameworkMappingEnd'
         to:
-          $ref: '#/components/schemas/FrameworkMappingEnd'
+          oneOf:
+          - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
+          - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
+          - $ref: '#/components/schemas/FrameworkMappingLawEnd'
         relation:
           type: string
           enum:
@@ -4802,6 +4848,8 @@ components:
           - superset
           - intersects
           - related
+          - moved-to
+          - incorporated-into
         source:
           type: string
         resolved: *frameworkSchema001
@@ -4815,6 +4863,7 @@ components:
           - ocr_agent_corrected
       additionalProperties: false
       required:
+      - kind
       - from
       - to
       - relation

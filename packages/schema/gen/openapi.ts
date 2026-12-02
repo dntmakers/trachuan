@@ -3986,7 +3986,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Select handle alone, or from and to together. Arrays use repeated query parameters. Unknown parameters are rejected. */
+        /** @description Select handle alone, or from and to together (equal version handles select within-version edges). Arrays use repeated query parameters. Unknown parameters are rejected. */
         get: {
             parameters: {
                 query?: {
@@ -3995,7 +3995,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     cursor?: string;
-                    relation?: ("equivalent" | "subset" | "superset" | "intersects" | "related")[];
+                    relation?: ("equivalent" | "subset" | "superset" | "intersects" | "related" | "moved-to" | "incorporated-into")[];
                     limit?: number;
                 };
                 header?: never;
@@ -5033,18 +5033,31 @@ export interface components {
             gaps?: components["schemas"]["FrameworkGap"][];
             next_cursor?: string;
         };
-        FrameworkMappingEnd: {
-            handle?: string;
-            code?: string;
+        FrameworkMappingResolvedEnd: {
+            handle: string;
             citation: string;
             version: string;
             title?: string;
         };
+        FrameworkMappingUnresolvedEnd: {
+            code: string;
+            citation: string;
+            version: string;
+        };
+        FrameworkMappingEnd: components["schemas"]["FrameworkMappingResolvedEnd"] | components["schemas"]["FrameworkMappingUnresolvedEnd"];
+        FrameworkMappingLawEnd: {
+            country: string;
+            key: string;
+            anchor: string;
+            release: string;
+        };
         FrameworkMappingEdge: {
-            from: components["schemas"]["FrameworkMappingEnd"];
-            to: components["schemas"]["FrameworkMappingEnd"];
             /** @enum {string} */
-            relation: "equivalent" | "subset" | "superset" | "intersects" | "related";
+            kind: "within_version" | "cross_version" | "control_law";
+            from: components["schemas"]["FrameworkMappingEnd"];
+            to: components["schemas"]["FrameworkMappingResolvedEnd"] | components["schemas"]["FrameworkMappingUnresolvedEnd"] | components["schemas"]["FrameworkMappingLawEnd"];
+            /** @enum {string} */
+            relation: "equivalent" | "subset" | "superset" | "intersects" | "related" | "moved-to" | "incorporated-into";
             source: string;
             resolved: boolean;
             evidence?: string;

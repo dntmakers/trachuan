@@ -76,6 +76,10 @@ func frameworkSchemas(name string) (*jsonschema.Schema, *jsonschema.Schema) {
 			{Required: []string{"handle"}, Not: &jsonschema.Schema{AnyOf: []*jsonschema.Schema{{Required: []string{"from"}}, {Required: []string{"to"}}}}},
 			{Required: []string{"from", "to"}, Not: &jsonschema.Schema{Required: []string{"handle"}}},
 		}
+		input.Properties["handle"].Description = "Framework control handle; returns incoming, outgoing and reviewed law edges."
+		input.Properties["from"].Description = "Source framework version handle; equal from and to select within-version edges."
+		input.Properties["to"].Description = "Target framework version handle; equal from and to select within-version edges."
+		input.Properties["relation"].Items.Enum = frameworkMappingRelations()
 	}
 	if p := input.Properties["limit"]; p != nil {
 		p.Minimum = ptrFloat(1)
@@ -88,7 +92,66 @@ func frameworkSchemas(name string) (*jsonschema.Schema, *jsonschema.Schema) {
 		p.MaxLength = ptrInt(2048)
 	}
 	optionalEmptyFields(output)
+	switch name {
+	case "mappings":
+		tightenMappingEdgeSchema(output.Properties["edges"].Items)
+	case "read":
+		tightenMappingEdgeSchema(output.Properties["items"].Items.Properties["units"].Items.Properties["edge"])
+	}
 	return input, output
+}
+
+func frameworkMappingRelations() []any {
+	return []any{"equivalent", "subset", "superset", "intersects", "related", "moved-to", "incorporated-into"}
+}
+
+func closedMappingObject(properties map[string]*jsonschema.Schema, required []string) *jsonschema.Schema {
+	return &jsonschema.Schema{
+		Type:                 "object",
+		Properties:           properties,
+		Required:             required,
+		AdditionalProperties: &jsonschema.Schema{Not: &jsonschema.Schema{}},
+	}
+}
+
+func mappingResolvedEndSchema() *jsonschema.Schema {
+	return closedMappingObject(map[string]*jsonschema.Schema{
+		"handle":   {Type: "string"},
+		"citation": {Type: "string"},
+		"version":  {Type: "string"},
+		"title":    {Type: "string"},
+	}, []string{"handle", "citation", "version"})
+}
+
+func mappingUnresolvedEndSchema() *jsonschema.Schema {
+	return closedMappingObject(map[string]*jsonschema.Schema{
+		"code":     {Type: "string"},
+		"citation": {Type: "string"},
+		"version":  {Type: "string"},
+	}, []string{"code", "citation", "version"})
+}
+
+func mappingLawEndSchema() *jsonschema.Schema {
+	return closedMappingObject(map[string]*jsonschema.Schema{
+		"country": {Type: "string"},
+		"key":     {Type: "string"},
+		"anchor":  {Type: "string"},
+		"release": {Type: "string"},
+	}, []string{"country", "key", "anchor", "release"})
+}
+
+func tightenMappingEdgeSchema(edge *jsonschema.Schema) {
+	if edge == nil {
+		return
+	}
+	edge.Type, edge.Types = "object", nil
+	edge.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	edge.Required = []string{"kind", "from", "to", "relation", "source", "resolved"}
+	edge.Properties["kind"].Enum = []any{"within_version", "cross_version", "control_law"}
+	edge.Properties["relation"].Enum = frameworkMappingRelations()
+	edge.Properties["text_source"].Enum = []any{"ocr", "ocr_agent_corrected"}
+	edge.Properties["from"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{mappingResolvedEndSchema(), mappingUnresolvedEndSchema()}}
+	edge.Properties["to"] = &jsonschema.Schema{OneOf: []*jsonschema.Schema{mappingResolvedEndSchema(), mappingUnresolvedEndSchema(), mappingLawEndSchema()}}
 }
 
 func toolCall[In, Out any](cfg Config, name string, run func(context.Context, In) (Out, error)) (*jsonschema.Schema, *jsonschema.Schema, func(context.Context, json.RawMessage) (*mcp.CallToolResult, error)) {

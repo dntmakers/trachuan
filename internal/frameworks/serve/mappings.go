@@ -33,7 +33,7 @@ func (e *Engine) validateMappings(r MappingsRequest) (MappingsRequest, error) {
 	}
 	r.Relations = slices.Clone(r.Relations)
 	for _, relation := range r.Relations {
-		if !slices.Contains([]string{"equivalent", "subset", "superset", "intersects", "related"}, relation) {
+		if !slices.Contains([]string{"equivalent", "subset", "superset", "intersects", "related", "moved-to", "incorporated-into"}, relation) {
 			return r, ErrInvalidRequest
 		}
 	}
@@ -43,6 +43,33 @@ func (e *Engine) validateMappings(r MappingsRequest) (MappingsRequest, error) {
 		r.Relations = nil
 	}
 	return r, nil
+}
+
+func validMappingCursorKey(r MappingsRequest, key []string) bool {
+	if len(key) != 9 {
+		return false
+	}
+	for _, field := range key {
+		if field == "" {
+			return false
+		}
+	}
+	if key[3] != "control" && key[3] != "law_provision" {
+		return false
+	}
+	if r.Handle == "" {
+		from, errFrom := parseHandle(r.From)
+		to, errTo := parseHandle(r.To)
+		return errFrom == nil && errTo == nil && key[3] == "control" &&
+			key[0] == from.code && key[1] == from.version && key[4] == to.code && key[5] == to.version
+	}
+	h, err := parseHandle(r.Handle)
+	if err != nil {
+		return false
+	}
+	outgoing := key[0] == h.code && key[1] == h.version && key[2] == h.citation
+	incoming := key[3] == "control" && key[4] == h.code && key[5] == h.version && key[6] == h.citation
+	return outgoing || incoming
 }
 
 func mappingDigest(r MappingsRequest) string {
@@ -66,7 +93,7 @@ func (e *Engine) Mappings(ctx context.Context, request MappingsRequest, caller C
 		if err != nil {
 			return response, err
 		}
-		if len(c.Key) != 8 || c.Handle != "" || c.Mode != "" || c.Unit != 0 || c.Part != 0 {
+		if !validMappingCursorKey(r, c.Key) || c.Handle != "" || c.Mode != "" || c.Unit != 0 || c.Part != 0 {
 			return response, ErrInvalidRequest
 		}
 	}
@@ -76,26 +103,25 @@ func (e *Engine) Mappings(ctx context.Context, request MappingsRequest, caller C
 	}
 	defer cancel()
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	rows, err := e.loadMappingRows(ctx, tx, r)
+	rows, err := e.loadMappingRows(ctx, tx, r, c.Key, r.Limit+1)
 	if err != nil {
 		return response, err
 	}
-	start := 0
-	for start < len(rows) && len(c.Key) > 0 && slices.Compare(rows[start].key, c.Key) <= 0 {
-		start++
+	hasMore := len(rows) > r.Limit
+	if hasMore {
+		rows = rows[:r.Limit]
 	}
-	page := rows[start:min(len(rows), start+r.Limit)]
-	if err = e.mappingEvidence(ctx, tx, page, p); err != nil {
+	if err = e.mappingEvidence(ctx, tx, rows, p); err != nil {
 		return response, err
 	}
 	if tx.Commit(ctx) != nil {
 		return response, ErrUnavailable
 	}
-	for _, row := range page {
+	for _, row := range rows {
 		response.Edges = append(response.Edges, boundedEvidence(row.value))
 	}
-	if start+len(page) < len(rows) {
-		c.Key = page[len(page)-1].key
+	if hasMore {
+		c.Key = rows[len(rows)-1].key
 		response.NextCursor = e.encodeContinuation(c)
 	}
 	return response, nil

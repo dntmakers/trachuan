@@ -17,8 +17,9 @@ import (
 )
 
 type frameworkEngine struct {
-	read serve.ReadRequest
-	err  error
+	read  serve.ReadRequest
+	edges []serve.MappingEdge
+	err   error
 }
 
 func (*frameworkEngine) FrameworkCodes() []string { return []string{"fw-alpha"} }
@@ -36,8 +37,12 @@ func (e *frameworkEngine) QualityGaps(context.Context, serve.GapsRequest, serve.
 	return serve.GapsResponse{Metadata: frameworkMetadata(), RetrievalRecipeStatus: "placeholder", Gaps: []serve.Gap{{Kind: "title_missing", Version: "fw:fw-alpha:1", Detail: "1"}}}, e.err
 }
 func (e *frameworkEngine) Mappings(context.Context, serve.MappingsRequest, serve.Caller) (serve.MappingsResponse, error) {
-	end := serve.MappingEnd{Handle: "fw:fw-alpha:1#A", Citation: "A", Version: "1", Title: "Invented title"}
-	return serve.MappingsResponse{Metadata: frameworkMetadata(), Edges: []serve.MappingEdge{{From: end, To: end, Relation: "related", Source: "invented", Resolved: true, Evidence: "Invented evidence", TextSource: "ocr_agent_corrected"}}}, e.err
+	edges := e.edges
+	if edges == nil {
+		end := serve.MappingEnd{Handle: "fw:fw-alpha:1#A", Citation: "A", Version: "fw:fw-alpha:1", Title: "Invented title"}
+		edges = []serve.MappingEdge{{Kind: "cross_version", From: end, To: end, Relation: "related", Source: "invented", Resolved: true, Evidence: "Invented evidence", TextSource: "ocr_agent_corrected"}}
+	}
+	return serve.MappingsResponse{Metadata: frameworkMetadata(), Edges: edges}, e.err
 }
 
 func frameworkMetadata() serve.Metadata {
