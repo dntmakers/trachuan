@@ -89,7 +89,11 @@ func TestTablesSQL_RendersVersionedConstraints(t *testing.T) {
 		return table
 	}
 	require.NotContains(t, evidence(one), "text_source")
+	require.NotContains(t, evidence(one), "mapping_evidence_law_check")
+	require.Contains(t, evidence(two), "\n kind text COLLATE \"C\" NOT NULL,")
 	require.Contains(t, evidence(two), "\n text_source text CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'))")
+	require.Contains(t, evidence(two), "CONSTRAINT mapping_evidence_mapping_fkey FOREIGN KEY (mapping_id,kind) REFERENCES control_mapping(id,kind)")
+	require.Contains(t, evidence(two), "CONSTRAINT mapping_evidence_law_check CHECK")
 	require.NotContains(t, evidence(two), "text_source text NOT NULL")
 	idxOne, err := IndexesSQL(1)
 	require.NoError(t, err)
@@ -161,8 +165,5 @@ func TestExecutableSQL_SameObjectsForEachVersion(t *testing.T) {
 	require.NoError(t, err)
 	two, err := ExecutableSQL(2)
 	require.NoError(t, err)
-	require.NotContains(t, one, "{{")
-	require.NotContains(t, two, "{{")
-	require.NotContains(t, one, "control_law")
-	require.Contains(t, two, "control_law")
+	require.Equal(t, one, two)
 }

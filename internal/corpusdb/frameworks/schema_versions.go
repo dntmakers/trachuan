@@ -39,10 +39,12 @@ const (
  law_country text COLLATE "C" CONSTRAINT control_mapping_law_country_check CHECK (law_country ~ '^[a-z]{2}$'),
  law_document_key text COLLATE "C",
  law_anchor text COLLATE "C" CONSTRAINT control_mapping_law_anchor_check CHECK (
-  law_anchor ~ '^[a-z]+-[^/[:space:][:cntrl:]~]+(/[a-z]+-[^/[:space:][:cntrl:]~]+)*$' AND law_anchor = lower(law_anchor)
+  (law_anchor COLLATE "pg_unicode_fast") ~ '^[a-z]+-[^/[:space:][:cntrl:]~]+(/[a-z]+-[^/[:space:][:cntrl:]~]+)*$' AND
+  law_anchor = lower(law_anchor COLLATE "pg_unicode_fast") COLLATE "C"
  ),`
 
-	mappingConstraintsV2 = ` CONSTRAINT control_mapping_from_version_fkey FOREIGN KEY (from_code,from_version,from_version_id) REFERENCES framework_version(framework_code,version,id),
+	mappingConstraintsV2 = ` CONSTRAINT control_mapping_id_kind_key UNIQUE (id,kind),
+ CONSTRAINT control_mapping_from_version_fkey FOREIGN KEY (from_code,from_version,from_version_id) REFERENCES framework_version(framework_code,version,id),
  CONSTRAINT control_mapping_to_version_fkey FOREIGN KEY (to_code,to_version,to_version_id) REFERENCES framework_version(framework_code,version,id),
  CONSTRAINT control_mapping_from_control_fkey FOREIGN KEY (from_version_id,from_citation) REFERENCES control(version_id,citation),
  CONSTRAINT control_mapping_to_control_fkey FOREIGN KEY (to_version_id,to_citation) REFERENCES control(version_id,citation),
@@ -52,7 +54,7 @@ const (
   (kind = 'control_law' AND to_code IS NULL AND to_version IS NULL AND to_citation IS NULL AND to_version_id IS NULL AND law_country IS NOT NULL AND law_document_key IS NOT NULL AND law_anchor IS NOT NULL)
  ),
  CONSTRAINT control_mapping_law_document_key_check CHECK (
-  law_document_key IS NULL OR (law_document_key ~ '^[a-z]{2}:[^[:space:][:cntrl:]#/?\\]+$' AND left(law_document_key,3) = law_country||':')
+  law_document_key IS NULL OR ((law_document_key COLLATE "pg_unicode_fast") ~ '^[a-z]{2}:[^[:space:][:cntrl:]#/?\\]+$' AND left(law_document_key,3) = law_country||':')
  ),
  CONSTRAINT control_mapping_relation_check CHECK (
   (kind = 'within_version' AND relation IN ('related','moved-to','incorporated-into')) OR
@@ -68,7 +70,15 @@ const (
   (kind = 'within_version' AND from_code = to_code AND from_version = to_version) OR
   (kind = 'cross_version' AND (from_code <> to_code OR from_version <> to_version))
  ),
- CONSTRAINT control_mapping_self_check CHECK (kind <> 'within_version' OR from_citation <> to_citation)`
+ CONSTRAINT control_mapping_self_check CHECK (
+  kind <> 'within_version' OR upper(replace(from_citation,' ','')) <> upper(replace(to_citation,' ',''))
+ )`
+
+	evidenceConstraintsV2 = `,
+ CONSTRAINT mapping_evidence_mapping_fkey FOREIGN KEY (mapping_id,kind) REFERENCES control_mapping(id,kind),
+ CONSTRAINT mapping_evidence_law_check CHECK (
+  kind <> 'control_law' OR (licensed_version_ids = '{}'::bigint[] AND text_source IS NULL AND evidence <> '')
+ )`
 
 	mappingIndexesV1 = `CREATE INDEX IF NOT EXISTS control_mapping_to ON control_mapping (to_code,to_version,to_citation);`
 
@@ -77,12 +87,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS control_mapping_law_key ON control_mapping (fr
 CREATE INDEX IF NOT EXISTS control_mapping_to ON control_mapping (to_code,to_version,to_citation) WHERE to_code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS control_mapping_from ON control_mapping (from_code,from_version,from_citation,(kind = 'control_law'),coalesce(to_code,law_country),coalesce(to_version,law_document_key),coalesce(to_citation,law_anchor),relation,source);
 CREATE INDEX IF NOT EXISTS control_mapping_version_pair ON control_mapping (from_code,from_version,to_code,to_version,from_citation,to_citation,relation,source) WHERE to_code IS NOT NULL;`
-
-	evidenceLawCheckV2 = `
- SELECT kind INTO edge_kind FROM control_mapping WHERE id=NEW.mapping_id FOR SHARE;
- IF edge_kind = 'control_law' AND (NEW.licensed_version_ids <> '{}'::bigint[] OR NEW.text_source IS NOT NULL OR NEW.evidence = '') THEN
-  RAISE EXCEPTION 'law evidence requires empty dependencies, null text source and non-empty quote' USING ERRCODE='23514', CONSTRAINT='mapping_evidence_dependencies';
- END IF;`
 )
 
 func SupportedSchemaVersions() []int { return []int{1, 2} }
@@ -110,6 +114,8 @@ func (d ddlVersion) render(sql string, version int) string {
 	lawBasis, kindCol, toNotNull, lawCols := "", "", " NOT NULL", ""
 	relInline := " CONSTRAINT control_mapping_relation_check CHECK (relation IN ('equivalent','subset','superset','intersects','related'))"
 	constraints := mappingConstraintsV1
+	evMappingFKey := " CONSTRAINT mapping_evidence_mapping_fkey REFERENCES control_mapping(id)"
+	evKindCol, evConstraints := "", ""
 	if d.typedEdges {
 		lawBasis = lawBasisTableV2
 		kindCol = mappingKindColumnV2
@@ -117,6 +123,9 @@ func (d ddlVersion) render(sql string, version int) string {
 		lawCols = mappingLawColumnsV2
 		relInline = ""
 		constraints = mappingConstraintsV2
+		evMappingFKey = ""
+		evKindCol = "\n kind text COLLATE \"C\" NOT NULL,"
+		evConstraints = evidenceConstraintsV2
 	}
 	return strings.NewReplacer(
 		"{{schema_version}}", strconv.Itoa(version),
@@ -128,6 +137,9 @@ func (d ddlVersion) render(sql string, version int) string {
 		"{{mapping_law_columns}}", lawCols,
 		"{{mapping_relation_inline}}", relInline,
 		"{{mapping_constraints}}", constraints,
+		"{{evidence_mapping_fkey}}", evMappingFKey,
+		"{{evidence_kind_column}}", evKindCol,
+		"{{evidence_constraints}}", evConstraints,
 	).Replace(sql)
 }
 
@@ -137,18 +149,6 @@ func (d ddlVersion) renderIndexes(sql string) string {
 		mappingIndexes = mappingIndexesV2
 	}
 	return strings.ReplaceAll(sql, "{{control_mapping_indexes}}", mappingIndexes)
-}
-
-func (d ddlVersion) renderEvidence(sql string) string {
-	declare, check := "", ""
-	if d.typedEdges {
-		declare = " edge_kind text;"
-		check = evidenceLawCheckV2
-	}
-	return strings.NewReplacer(
-		"{{evidence_law_declare}}", declare,
-		"{{evidence_law_check}}", check,
-	).Replace(sql)
 }
 
 func sqlList(values []string) string {

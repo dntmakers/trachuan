@@ -47,11 +47,10 @@ func TablesSQL(version, dimensions int) (string, error) {
 }
 
 func ExecutableSQL(version int) (string, error) {
-	ddl, err := ddlFor(version)
-	if err != nil {
+	if _, err := ddlFor(version); err != nil {
 		return "", err
 	}
-	return views + versions + ddl.renderEvidence(evidence), nil
+	return views + versions + evidence, nil
 }
 
 func IndexesSQL(version int) (string, error) {

@@ -113,8 +113,8 @@ CREATE TABLE IF NOT EXISTS public_posting (
 );
 
 CREATE TABLE IF NOT EXISTS mapping_evidence (
- mapping_id bigint PRIMARY KEY CONSTRAINT mapping_evidence_mapping_fkey REFERENCES control_mapping(id),
- evidence text NOT NULL, licensed_version_ids bigint[] NOT NULL{{evidence_provenance}}
+ mapping_id bigint PRIMARY KEY{{evidence_mapping_fkey}},{{evidence_kind_column}}
+ evidence text NOT NULL, licensed_version_ids bigint[] NOT NULL{{evidence_provenance}}{{evidence_constraints}}
 );
 
 CREATE TABLE IF NOT EXISTS quality_gap (

@@ -74,9 +74,10 @@ func loadEdges(ctx context.Context, tx pgx.Tx, schemaVersion int, d databaseInpu
 			return fmt.Errorf("mapping resolution mismatch")
 		}
 		id := i + 1
+		kind := controlEdgeKind(edge)
 		var err error
 		if schemaVersion >= 2 {
-			_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, controlEdgeKind(edge), edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
+			_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, kind, edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
 		} else {
 			_, err = tx.Exec(ctx, `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, edge.From.Code, edge.From.Version, edge.From.Citation, edge.To.Code, edge.To.Version, edge.To.Citation, edge.Relation, edge.Source, from, to, edge.Resolved)
 		}
@@ -90,7 +91,12 @@ func loadEdges(ctx context.Context, tx pgx.Tx, schemaVersion int, d databaseInpu
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES($1,$2,$3)`, id, edge.Evidence.Value, deps); err != nil {
+		if schemaVersion >= 2 {
+			_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES($1,$2,$3,$4)`, id, kind, edge.Evidence.Value, deps)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES($1,$2,$3)`, id, edge.Evidence.Value, deps)
+		}
+		if err != nil {
 			return hide("load mapping evidence", err)
 		}
 	}
