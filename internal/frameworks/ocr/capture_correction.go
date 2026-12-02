@@ -50,7 +50,7 @@ func liveCorrection(l *ledger, visionKey, visionDigest string, edition registry.
 		if err != nil {
 			return nil, err
 		}
-		candidates = append(candidates, correctionCandidate{sequence: int64(record.Sequence), manifestSHA256: bound.manifestSHA256, sourceCheckManifestSHA256: record.SourceCheckManifestSHA256, checkStatus: status, check: check, pages: bound.pages})
+		candidates = append(candidates, correctionCandidate{sequence: int64(record.Sequence), manifestSHA256: bound.manifestSHA256, sourceCheckManifestSHA256: record.SourceCheckManifestSHA256, checkStatus: status, check: check, pages: bound.pages, pagesSHA256: bound.manifest.PagesSHA256})
 		found[bound.manifestSHA256] = &captureCorrection{record: record, checkRecord: checkRecord, links: bound.links}
 	}
 	choice, ok, err := selectCorrection(candidates, waivers)

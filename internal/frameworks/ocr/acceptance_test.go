@@ -55,6 +55,14 @@ func (f *correctedFixture) parseStream(t *testing.T, s *sealedCorrection) []byte
 
 func (f *correctionFixture) acceptor(t *testing.T) func(*registry.Registry, []byte, string) (string, error) {
 	t.Helper()
+	managed, clock := f.closedLedger(t)
+	return func(reg *registry.Registry, waivers []byte, code string) (string, error) {
+		return acceptEdition(context.Background(), managed, f.work, reg, waivers, code, f.version, f.opts, clock)
+	}
+}
+
+func (f *correctionFixture) closedLedger(t *testing.T) (string, func() time.Time) {
+	t.Helper()
 	managed := f.l.lock.path
 	last, err := utcTime(f.l.records[len(f.l.records)-1].At)
 	if err != nil {
@@ -72,9 +80,7 @@ func (f *correctionFixture) acceptor(t *testing.T) func(*registry.Registry, []by
 		}
 		_ = l.Close()
 	})
-	return func(reg *registry.Registry, waivers []byte, code string) (string, error) {
-		return acceptEdition(context.Background(), managed, f.work, reg, waivers, code, f.version, f.opts, clock)
-	}
+	return managed, clock
 }
 
 func (f *correctionFixture) accept(t *testing.T, reg *registry.Registry, waivers []byte) (string, error) {

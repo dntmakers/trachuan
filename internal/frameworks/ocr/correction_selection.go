@@ -14,6 +14,7 @@ type correctionCandidate struct {
 	checkStatus               string
 	check                     *boundCheck
 	pages                     []bundlePage
+	pagesSHA256               string
 }
 
 type correctionChoice struct {
@@ -49,6 +50,7 @@ func selectCorrection(candidates []correctionCandidate, waivers *waiverFile) (co
 			return correctionChoice{}, false, fmt.Errorf("validate OCR waiver for correction at ledger sequence %d: %w", c.sequence, err)
 		}
 		if decision.Admitted {
+			decision.PagesSHA256 = c.pagesSHA256
 			return correctionChoice{manifestSHA256: c.manifestSHA256, sourceCheckManifestSHA256: c.sourceCheckManifestSHA256, checkManifestSHA256: c.check.binding.CheckManifestSHA256, decision: decision}, true, nil
 		}
 	}

@@ -26,6 +26,10 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 	if err != nil {
 		return nil, err
 	}
+	approvals, err := readLocalApprovals(source)
+	if err != nil {
+		return nil, err
+	}
 	read := func(file registry.File) ([]byte, error) { return reg.ReadAt(source, file.Path) }
 	layout := func(ctx context.Context, data []byte) ([]string, error) {
 		if extractor == nil {
@@ -34,10 +38,30 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 		input, e := extractor.Extract(ctx, data, true, false)
 		return input.Layout, e
 	}
-	return localGateParsed(ctx, managed, work, reg, waiver, read, count, layout, s.Renderer, nil)
+	return localParserGate(ctx, managed, work, reg, waiver, approvals, read, count, layout, s.Renderer, nil)
+}
+
+func localParserGate(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes, approvalBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (map[EditionKey]GateDecision, error) {
+	policy, err := approvalPolicy(reg, approvalBytes)
+	if err != nil {
+		return nil, err
+	}
+	decisions, err := localGateParsed(ctx, managed, work, reg, waiverBytes, read, count, layout, renderer, clock)
+	if err != nil {
+		return nil, err
+	}
+	return parserInputs(policy, reg, decisions)
 }
 
 func readLocalWaivers(source string) ([]byte, error) {
+	return readLocalPrivate(source, "trachuan/ocr-waivers.yaml", build.ReadOCRWaiver)
+}
+
+func readLocalApprovals(source string) ([]byte, error) {
+	return readLocalPrivate(source, "trachuan/ocr-approvals.yaml", build.ReadOCRApprovals)
+}
+
+func readLocalPrivate(source, path string, readFile func(*os.Root, string) ([]byte, error)) ([]byte, error) {
 	source, err := filepath.EvalSymlinks(source)
 	if err != nil {
 		return nil, err
@@ -46,7 +70,7 @@ func readLocalWaivers(source string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	name, err := build.CheckedSourceFile(source, "trachuan/ocr-waivers.yaml")
+	name, err := build.CheckedSourceFile(source, path)
 	if err != nil {
 		return nil, err
 	}
@@ -55,11 +79,11 @@ func readLocalWaivers(source string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	waiver, err := build.ReadOCRWaiver(root, name)
+	data, err := readFile(root, name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	return waiver, err
+	return data, err
 }
 
 func localGateParsed(ctx context.Context, managed, work string, reg *registry.Registry, waiverBytes []byte, read func(registry.File) ([]byte, error), count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), renderer VisionRenderer, clock func() time.Time) (decisions map[EditionKey]GateDecision, resultErr error) {
@@ -150,6 +174,9 @@ func localGateRow(l *ledger, work string, reg *registry.Registry, row captureRow
 	g.decision, err = fallbackDecision(check, contents.Pages, waivers, row.Vision.Status == "verified", row.optIn)
 	if err != nil {
 		return g, fmt.Errorf("validate OCR waiver: %w", err)
+	}
+	if g.decision.Admitted {
+		g.decision.PagesSHA256 = contents.Vision.Pages.SHA256
 	}
 	g.images, g.pagesSHA256 = contents.Vision.Images, contents.Vision.Pages.SHA256
 	return g, nil

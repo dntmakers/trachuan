@@ -32,7 +32,11 @@ func verifyCatalogTextSources(frozen *snapshotParseInputs, catalogs []catalog) e
 	if err != nil {
 		return err
 	}
-	decisions, err := frozen.ocr.Gate(frozen.dir, frozen.registry, frozen.manifest.Outputs, waivers, selection)
+	approvals, err := frozen.read(ocrApprovalsInput, true)
+	if err != nil {
+		return err
+	}
+	decisions, err := frozen.ocr.Gate(frozen.dir, frozen.registry, frozen.manifest.Outputs, waivers, approvals, selection)
 	if err != nil {
 		return fmt.Errorf("OCR gate: %w", err)
 	}

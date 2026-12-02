@@ -58,55 +58,79 @@ func waiverField(n *yaml.Node, name string) *yaml.Node {
 	return nil
 }
 func parseWaivers(data []byte, reg *registry.Registry) (*waiverFile, error) {
-	if len(data) > build.MaxOCRWaiverBytes {
-		return nil, errors.New("OCR waiver file too large")
-	}
-	node, err := registry.SafeYAML(data)
-	if err != nil {
-		return nil, err
-	}
-	if len(node.Content) != 1 {
-		return nil, errors.New("invalid waiver document")
-	}
-	root := node.Content[0]
-	if err = waiverMapping(root, map[string]string{"schema_version": "!!int", "waivers": "!!seq"}); err != nil {
-		return nil, err
-	}
-	editions := waiverField(root, "waivers")
-	for _, edition := range editions.Content {
-		if err = waiverMapping(edition, map[string]string{"code": "!!str", "version": "!!str", "pdf_sha256": "!!str", "check_manifest_sha256": "!!str", "findings": "!!seq"}); err != nil {
-			return nil, err
+	var result waiverFile
+	err := decodeClosedYAML(data, build.MaxOCRWaiverBytes, &result, func(root *yaml.Node) error {
+		if err := waiverMapping(root, map[string]string{"schema_version": "!!int", "waivers": "!!seq"}); err != nil {
+			return err
 		}
-		for _, finding := range waiverField(edition, "findings").Content {
-			if err = waiverMapping(finding, map[string]string{"finding_sha256": "!!str", "page_reading": "!!str", "rationale": "!!str"}); err != nil {
-				return nil, err
+		for _, edition := range waiverField(root, "waivers").Content {
+			if err := waiverMapping(edition, map[string]string{"code": "!!str", "version": "!!str", "pdf_sha256": "!!str", "check_manifest_sha256": "!!str", "findings": "!!seq"}); err != nil {
+				return err
+			}
+			for _, finding := range waiverField(edition, "findings").Content {
+				if err := waiverMapping(finding, map[string]string{"finding_sha256": "!!str", "page_reading": "!!str", "rationale": "!!str"}); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	var result waiverFile
-	if err = dec.Decode(&result); err != nil {
-		return nil, fmt.Errorf("decode waivers: %w", err)
-	}
-	var extra any
-	if err = dec.Decode(&extra); err != io.EOF {
-		return nil, errors.New("multiple or invalid waiver documents")
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if result.SchemaVersion != 1 || reg == nil {
 		return nil, errors.New("invalid waiver version or registry")
 	}
-	known := map[[2]string]bool{}
-	for _, f := range reg.Frameworks {
-		known[[2]string{f.Code, f.Version}] = true
-	}
-	seen := map[[2]string]bool{}
-	for _, w := range result.Waivers {
-		key := [2]string{w.Code, w.Version}
-		if !known[key] || seen[key] || !validHex(w.PDFSHA256, 64) || !validHex(w.CheckManifestSHA256, 64) {
+	keys := make([]EditionKey, len(result.Waivers))
+	for i, w := range result.Waivers {
+		if !validHex(w.PDFSHA256, 64) || !validHex(w.CheckManifestSHA256, 64) {
 			return nil, errors.New("invalid waiver edition")
+		}
+		keys[i] = EditionKey{Code: w.Code, Version: w.Version}
+	}
+	if !registeredUnique(reg, keys) {
+		return nil, errors.New("invalid waiver edition")
+	}
+	return &result, nil
+}
+
+func decodeClosedYAML(data []byte, limit int, out any, shape func(*yaml.Node) error) error {
+	if len(data) > limit {
+		return errors.New("private OCR file too large")
+	}
+	node, err := registry.SafeYAML(data)
+	if err != nil {
+		return err
+	}
+	if len(node.Content) != 1 {
+		return errors.New("invalid private OCR document")
+	}
+	if err = shape(node.Content[0]); err != nil {
+		return err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err = dec.Decode(out); err != nil {
+		return fmt.Errorf("decode private OCR file: %w", err)
+	}
+	var extra any
+	if err = dec.Decode(&extra); err != io.EOF {
+		return errors.New("multiple or invalid private OCR documents")
+	}
+	return nil
+}
+
+func registeredUnique(reg *registry.Registry, keys []EditionKey) bool {
+	known := map[EditionKey]bool{}
+	for _, f := range reg.Frameworks {
+		known[EditionKey{Code: f.Code, Version: f.Version}] = true
+	}
+	seen := map[EditionKey]bool{}
+	for _, key := range keys {
+		if !known[key] || seen[key] {
+			return false
 		}
 		seen[key] = true
 	}
-	return &result, nil
+	return true
 }

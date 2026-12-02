@@ -101,6 +101,7 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(value), 0600))
 	waiver := []byte("schema_version: 1\nwaivers: []\n")
 	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "ocr-waivers.yaml"), waiver, 0600))
+	approvals := writeOCRApprovals(t, "approvals: []\n")
 	source, _, err := prepare()
 	require.NoError(t, err)
 	base := filepath.Join(work, "20990101")
@@ -139,8 +140,8 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &m))
-	require.Equal(t, 6, m.Recipe.Version)
-	require.EqualValues(t, 1, m.Recipe.Parameters["ocr_gate"])
+	require.Equal(t, 7, m.Recipe.Version)
+	require.EqualValues(t, 2, m.Recipe.Parameters["ocr_gate"])
 	require.EqualValues(t, 1, m.Recipe.Parameters["ocr_waivers"])
 	require.NotContains(t, m.Recipe.Parameters, "pdf_runtime_sha256")
 	for _, value := range m.Recipe.Parameters["parsers"].([]any) {
@@ -153,6 +154,9 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	}
 	require.Equal(t, 1, capture.gateCalls)
 	require.Equal(t, waiver, capture.gateWaivers)
+	require.Equal(t, approvals, capture.gateApprovals)
+	require.Equal(t, approvals, capture.request.Approvals)
+	require.Equal(t, 2, capture.gateSelection)
 	require.Zero(t, runtime.identityCalls)
 	require.Zero(t, runtime.calls)
 }
@@ -276,6 +280,11 @@ func TestLocalTitlesOCRAdmission(t *testing.T) {
 	}
 	require.Error(t, CheckTitlesWithLocalGate(context.Background(), nil, table, blocked))
 	require.Error(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, blocked))
+	malformed := func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error) {
+		return nil, errors.New("parse OCR approvals: synthetic")
+	}
+	require.Error(t, CheckTitlesWithLocalGate(context.Background(), nil, table, malformed))
+	require.Error(t, ImportTitlesWithLocalGate(context.Background(), input, nil, table, malformed))
 	after, err := os.ReadFile(titlePath)
 	require.NoError(t, err)
 	require.Equal(t, original, after)
