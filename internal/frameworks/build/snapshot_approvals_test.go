@@ -159,7 +159,7 @@ func TestSnapshotApprovalSizeBound(t *testing.T) {
 			require.NoError(t, os.Mkdir(out, 0700))
 			out, err := checkedDir(out)
 			require.NoError(t, err)
-			_, err = snapshotWithCapture(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), ocrParserRecipePair(), capture, nil)
+			_, err = snapshotWithCapture(context.Background(), out, source, os.Getenv("FRAMEWORKS_WORK_DIR"), opts.ParserTable, newStagedOutputs(out), newRunRecipePair(), capture, nil)
 			if size > 16*1024*1024 {
 				require.Error(t, err)
 				return

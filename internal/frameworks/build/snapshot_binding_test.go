@@ -435,13 +435,17 @@ func TestStepPublicationOwnedByRunStep(t *testing.T) {
 
 func TestSnapshotResumeVersionThree(t *testing.T) {
 	work := fixture(t)
-	runGoldenSnapshot(t)
-	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), nil)
+	source, _, err := prepare()
+	require.NoError(t, err)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	base, err = checkedDir(base)
+	require.NoError(t, err)
+	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	frozen, err := readSnapshotParseInputs(base, nil)
 	require.NoError(t, err)
 	inputs, err := snapshotInputsFrozen(frozen)
 	require.NoError(t, err)
-	frozen.manifest.Recipe.Version = 3
-	frozen.manifest.Recipe.Parameters["ocr_selection"] = float64(1)
 	require.NoError(t, validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs))
 	frozen.manifest.Recipe.Parameters["ocr_selection"] = float64(2)
 	require.Error(t, validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs))

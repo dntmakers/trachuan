@@ -214,34 +214,8 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 
 func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
-	base := filepath.Join(work, "20990101")
-	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")
-	raw, err := os.ReadFile(snapshotPath)
-	require.NoError(t, err)
-	var snapshot manifest
-	require.NoError(t, json.Unmarshal(raw, &snapshot))
-	snapshot.Recipe.Version = 3
-	snapshot.Recipe.Parameters["ocr_selection"] = 1
-	raw, err = json.Marshal(snapshot)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(snapshotPath, raw, 0600))
-	snapshotHash := digest(raw)
-	parsePath := filepath.Join(base, "parse", "manifest.json")
-	raw, err = os.ReadFile(parsePath)
-	require.NoError(t, err)
-	var parsed manifest
-	require.NoError(t, json.Unmarshal(raw, &parsed))
-	parsed.Recipe.Version = 6
-	parsed.Recipe.Parameters["ocr_gate"], parsed.Recipe.Parameters["ocr_waivers"] = 1, 1
-	for _, binding := range parsed.Recipe.Parameters["parsers"].([]any) {
-		binding.(map[string]any)["ocr_pages"] = false
-	}
-	parsed.Inputs["snapshot/manifest.json"] = &snapshotHash
-	raw, err = json.Marshal(parsed)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(parsePath, raw, 0600))
-	base, err = checkedDir(base)
+	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	base, err := checkedDir(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	for _, step := range []string{"snapshot", "parse"} {
 		var out bytes.Buffer
@@ -252,20 +226,13 @@ func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 
 func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	work := fixture(t)
-	runGoldenSnapshot(t)
+	source, _, err := prepare()
+	require.NoError(t, err)
 	base := filepath.Join(work, "20990101")
-	snapshotPath := filepath.Join(base, "snapshot", "manifest.json")
-	raw, err := os.ReadFile(snapshotPath)
-	require.NoError(t, err)
-	var snapshot manifest
-	require.NoError(t, json.Unmarshal(raw, &snapshot))
-	snapshot.Recipe.Version = 3
-	snapshot.Recipe.Parameters["ocr_selection"] = 1
-	raw, err = json.Marshal(snapshot)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(snapshotPath, raw, 0600))
+	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
+	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
 	capture := &fakeCapture{}
@@ -273,6 +240,11 @@ func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.DirExists(t, parseDir)
 	require.Equal(t, 1, capture.gateCalls)
+	raw, err := os.ReadFile(filepath.Join(parseDir, "manifest.json"))
+	require.NoError(t, err)
+	var m manifest
+	require.NoError(t, json.Unmarshal(raw, &m))
+	require.Equal(t, 6, m.Recipe.Version)
 }
 
 func TestLegacySnapshotRebuildsParseFive(t *testing.T) {

@@ -221,7 +221,7 @@ func TestSnapshotWaiverSizeBound(t *testing.T) {
 }
 
 func TestNewRunRecipePairUsesOCR(t *testing.T) {
-	require.Equal(t, recipePair{snapshot: 3, parse: 6}, newRunRecipePair())
+	require.Equal(t, recipePair{snapshot: 4, parse: 7}, newRunRecipePair())
 }
 
 func snapshotWithStage(ctx context.Context, dir, source string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {

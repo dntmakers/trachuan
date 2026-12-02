@@ -15,7 +15,6 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"golang.org/x/sys/unix"
 )
@@ -214,13 +213,12 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		r = buildRecipe(schemaVersion)
 	}
 	var registryData []byte
-	var sourceReg *registry.Registry
 	if step == "snapshot" && !exists {
-		if registryData, sourceReg, err = sourceRegistry(options.ParserTable, options.recipePair == (recipePair{})); err != nil {
+		if registryData, err = readFile("sources/frameworks.yaml"); err != nil {
 			return err
 		}
 	}
-	pair, err := runRecipePair(options.recipePair, step, exists, parseInputs, &r, sourceReg)
+	pair, err := runRecipePair(options.recipePair, step, exists, parseInputs, &r)
 	if err != nil {
 		return err
 	}

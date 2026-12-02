@@ -21,9 +21,10 @@ type recipe struct {
 }
 
 type manifest struct {
-	Recipe  recipe             `json:"recipe"`
-	Inputs  map[string]*string `json:"inputs"`
-	Outputs map[string]string  `json:"outputs"`
+	Recipe      recipe             `json:"recipe"`
+	Inputs      map[string]*string `json:"inputs"`
+	Outputs     map[string]string  `json:"outputs"`
+	LawReleases *[]lawRelease      `json:"law_releases,omitempty"`
 }
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
@@ -324,7 +325,12 @@ func seal(dir, target string, r recipe, inputs map[string]*string, stage *staged
 			}
 		}
 	}
-	manifestData, err := json.Marshal(manifest{r, inputs, outputs})
+	m := manifest{Recipe: r, Inputs: inputs, Outputs: outputs}
+	if r.Name == "snapshot" && r.Version == 4 {
+		empty := []lawRelease{}
+		m.LawReleases = &empty
+	}
+	manifestData, err := json.Marshal(m)
 	if err != nil {
 		return hide("encode artifact", err)
 	}

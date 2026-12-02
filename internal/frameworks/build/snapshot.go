@@ -82,9 +82,6 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 	if len(releaseVersions(reg)) == 0 {
 		return nil, fmt.Errorf("no release versions")
 	}
-	if selection == 2 && !hasOCRPageParser(reg) {
-		return nil, fmt.Errorf("snapshot 4 requires an OCR page parser")
-	}
 	if err = writeFile(dir, "sources/frameworks.yaml", data, stage); err != nil {
 		return nil, err
 	}
@@ -129,7 +126,10 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		if err != nil {
 			return nil, err
 		}
-		info, err := root.Stat(checked)
+		if checked != name {
+			return nil, fmt.Errorf("private input must not be a symlink")
+		}
+		info, err := root.Lstat(checked)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -148,6 +148,8 @@ func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, tabl
 		case ocrApprovalsInput:
 			privateData, readErr = ReadOCRApprovals(root, checked)
 			approvals = privateData
+		case mappingEdgesInput:
+			privateData, readErr = readMappingEdges(root, checked)
 		default:
 			privateData, readErr = root.ReadFile(checked)
 		}
@@ -243,7 +245,7 @@ func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[str
 	if err != nil {
 		return nil, hide("validate registry", err)
 	}
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
+	names := fixedSnapshotInputs(version)
 	for _, v := range releaseVersions(reg) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -269,16 +271,22 @@ func snapshotInputsWithMode(dir string, table parse.Table, version int) (map[str
 	return inputs, nil
 }
 
-const ocrApprovalsInput = "trachuan/ocr-approvals.yaml"
+func fixedSnapshotInputs(version int) []string {
+	return append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
+}
 
 func optionalSnapshotInputs(version int) []string {
-	return append(optionalPrivateInputs(version), "sources/frameworks-floors.yaml")
+	names := append(optionalPrivateInputs(version), "sources/frameworks-floors.yaml")
+	if version == 4 {
+		names = append(names, previousIdentityInput, previousManifestInput, previousSigstoreInput)
+	}
+	return names
 }
 
 func optionalPrivateInputs(version int) []string {
 	names := []string{"trachuan/titles.csv", "trachuan/ocr-waivers.yaml", "trachuan/golden.csv", "trachuan/golden-review.yaml", "trachuan/floors.yaml", "trachuan/previous-report.json"}
 	if version == 4 {
-		names = append(names, ocrApprovalsInput)
+		names = append(names, ocrApprovalsInput, mappingEdgesInput)
 	}
 	return names
 }

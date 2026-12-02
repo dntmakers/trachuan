@@ -173,22 +173,9 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err := checkSnapshotTree(dir); err != nil {
 		return nil, err
 	}
-	var err error
-	var m manifest
-	var wire struct {
-		Recipe json.RawMessage `json:"recipe"`
-	}
-	if _, decodeErr := steprecipe.CanonicalJSON(data); decodeErr != nil {
-		return nil, hide("invalid snapshot manifest", decodeErr)
-	}
-	if decodeErr := json.Unmarshal(data, &m); decodeErr != nil {
-		return nil, hide("invalid snapshot manifest", decodeErr)
-	}
-	if json.Unmarshal(data, &wire) != nil || steprecipe.ValidateSnapshotRecipe(wire.Recipe) != nil {
-		return nil, fmt.Errorf("invalid snapshot recipe")
-	}
-	if _, bound := m.Inputs[ocrApprovalsInput]; bound != (m.Recipe.Version == 4) {
-		return nil, fmt.Errorf("snapshot OCR approval input mismatch")
+	m, err := decodeSnapshotManifest(data)
+	if err != nil {
+		return nil, err
 	}
 	result := &snapshotParseInputs{dir: dir, manifestHash: digest(data), manifestData: data, outputs: m.Outputs, manifest: m, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}, table: table, sources: map[string][]byte{}}
 	data, err = result.read("sources/frameworks.yaml", false)
@@ -198,9 +185,6 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	result.registry, err = parseSnapshotRegistry(data, table, steprecipe.OCRSelection(m.Recipe.Version) != 0)
 	if err != nil {
 		return nil, hide("validate registry", err)
-	}
-	if m.Recipe.Version == 4 && !hasOCRPageParser(result.registry) {
-		return nil, fmt.Errorf("snapshot 4 requires an OCR page parser")
 	}
 	return result, nil
 }
@@ -271,7 +255,7 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 		return nil, err
 	}
 	version := frozen.manifest.Recipe.Version
-	names := append([]string{"sources/frameworks.yaml", "gap-kinds.json"}, optionalSnapshotInputs(version)...)
+	names := fixedSnapshotInputs(version)
 	for _, v := range releaseVersions(frozen.registry) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -309,7 +293,7 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 	if err != nil {
 		return hide("encode recipe", err)
 	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) {
+	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version), frozen.manifest.LawReleases) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}
