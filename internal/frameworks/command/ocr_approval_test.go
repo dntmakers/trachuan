@@ -25,7 +25,6 @@ func TestLocalCommands_RealGateRefusesMalformedApprovals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", root)
 	t.Setenv("TMPDIR", root)
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", source)
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
@@ -73,20 +72,19 @@ func TestLocalCommands_RealGateRefusesMalformedApprovals(t *testing.T) {
 		"import-titles": func() error { return build.ImportTitlesWithLocalGate(context.Background(), input, nil, table, gate) },
 		"check-titles":  func() error { return build.CheckTitlesWithLocalGate(context.Background(), nil, table, gate) },
 	}
-	approvals := filepath.Join(source, "trachuan", "ocr-approvals.yaml")
 	malformed := "schema_version: 1\napprovals:\n  - code: beta\n    version: '1'\n    pdf_sha256: x\n    pages_sha256: " + strings.Repeat("b", 64) + "\n"
-	for _, tc := range []struct{ file, want string }{
-		{malformed, "parse OCR approvals"},
-		{"schema_version: 1\napprovals: []\n", "account home override refused"},
-	} {
-		if err := os.WriteFile(approvals, []byte(tc.file), 0600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(source, "trachuan", "ocr-approvals.yaml"), []byte(malformed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
 		for name, run := range commands {
 			gateErr = nil
-			if err := run(); err == nil || gateErr == nil || !strings.Contains(gateErr.Error(), tc.want) {
-				t.Fatalf("%s: command error %v, gate error %v, want %q", name, err, gateErr, tc.want)
+			if err := run(); err == nil || gateErr == nil || !strings.Contains(gateErr.Error(), want) {
+				t.Fatalf("%s: command error %v, gate error %v, want %q", name, err, gateErr, want)
 			}
 		}
 	}
+	check("parse OCR approvals")
+	t.Setenv("HOME", root)
+	check("account home override refused")
 }

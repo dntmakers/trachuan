@@ -17,6 +17,10 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 	if err != nil {
 		return nil, err
 	}
+	home, err := accountHome()
+	if err != nil {
+		return nil, err
+	}
 	waiver, err := readLocalWaivers(source)
 	if err != nil {
 		return nil, err
@@ -26,10 +30,6 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 		return nil, err
 	}
 	policy, err := approvalPolicy(reg, approvals)
-	if err != nil {
-		return nil, err
-	}
-	home, err := accountHome()
 	if err != nil {
 		return nil, err
 	}
