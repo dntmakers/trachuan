@@ -31,7 +31,7 @@ func TestDatabase_RelateEvidenceOnlyUsesLoadedVersions(t *testing.T) {
 		{Code: "fw-beta", Version: "v9", Citation: "missing"},
 		{Code: "fw-beta", Version: "v2", Citation: "missing"},
 	} {
-		inputs = append(inputs, relate.Input{From: relate.Key{Code: "fw-alpha", Version: "v1", Citation: "A-2"}, To: key, Relation: "related", Source: "invented", Evidence: "invented licensed evidence"})
+		inputs = append(inputs, relate.Input{From: relate.Key{Code: "fw-alpha", Version: "v1", Citation: "A-2"}, To: key, Relation: "related", Source: "nist-oscal", Evidence: "invented licensed evidence"})
 	}
 	edges, stats, err := relate.Build(reg, catalogs, inputs)
 	require.NoError(t, err)

@@ -212,7 +212,7 @@ func TestPDFParseRecipe_RejectsInvalidIdentity(t *testing.T) {
 func pdfFixtureRegistry(data []byte) []byte {
 	s := strings.Replace(string(data), "parser: nist-oscal-800-53", "parser: iso27002-2022-pdf\n    parse_source: fw-alpha.json", 1)
 	s = strings.Replace(s, "role: catalog", "role: text", 1)
-	return []byte(strings.Replace(s, "format: json", "format: pdf", 1))
+	return []byte(strings.Replace(s, "format: oscal-json", "format: pdf", 1))
 }
 
 func TestPDFRuntime_InventedParserPassesDownstreamStages(t *testing.T) {

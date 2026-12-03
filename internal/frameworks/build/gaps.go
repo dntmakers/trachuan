@@ -33,7 +33,7 @@ func gapDetail(gap Gap) (string, error) {
 	return strconv.Itoa(gap.Count), nil
 }
 
-func writeGaps(dir string, gaps []Gap, stages ...*stagedOutputs) error {
+func validateAndSortGaps(gaps []Gap) error {
 	for _, gap := range gaps {
 		if _, err := gapDetail(gap); err != nil {
 			return err
@@ -55,5 +55,12 @@ func writeGaps(dir string, gaps []Gap, stages ...*stagedOutputs) error {
 		}
 		return a.Count < b.Count
 	})
+	return nil
+}
+
+func writeGaps(dir string, gaps []Gap, stages ...*stagedOutputs) error {
+	if err := validateAndSortGaps(gaps); err != nil {
+		return err
+	}
 	return writeRows(dir, "gaps.jsonl", gaps, stages...)
 }

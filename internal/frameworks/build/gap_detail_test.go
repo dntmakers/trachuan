@@ -75,13 +75,13 @@ func TestReadDatabaseInputs_RefusesInvalidGapDetail(t *testing.T) {
 			encoded, err := json.Marshal(tc.gap)
 			require.NoError(t, err)
 			data := append(encoded, '\n')
-			relateDir := filepath.Join(base, "relate")
-			require.NoError(t, os.WriteFile(filepath.Join(relateDir, "gaps.jsonl"), data, 0600))
-			m := readRows[manifest](t, filepath.Join(relateDir, "manifest.json"))[0]
+			parseDir := filepath.Join(base, "parse")
+			require.NoError(t, os.WriteFile(filepath.Join(parseDir, "gaps.jsonl"), data, 0600))
+			m := readRows[manifest](t, filepath.Join(parseDir, "manifest.json"))[0]
 			m.Outputs["gaps.jsonl"] = digest(data)
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(filepath.Join(relateDir, "manifest.json"), raw, 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(parseDir, "manifest.json"), raw, 0600))
 			_, err = readDatabaseInputs(base)
 			require.ErrorContains(t, err, tc.wantErr)
 		})

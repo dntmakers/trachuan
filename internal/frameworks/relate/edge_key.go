@@ -49,7 +49,7 @@ func ReadReviewedKeys(reg *registry.Registry, catalogs map[string]*parse.Result,
 		if !reviewedOwner(reg, catalogs, key) {
 			return nil, fmt.Errorf("invalid reviewed source owner")
 		}
-		if !canonicalReviewed(reg, catalogs, key.From) || !canonicalReviewed(reg, catalogs, key.To) || key.From == key.To {
+		if !canonicalReviewed(reg, catalogs, key.From) || !canonicalReviewed(reg, catalogs, key.To) || (key.From.Code == key.To.Code && key.From.Version == key.To.Version && SameNormalizedCitation(key.From.Citation, key.To.Citation)) {
 			return nil, fmt.Errorf("invalid reviewed identity")
 		}
 		same := key.From.Code == key.To.Code && key.From.Version == key.To.Version

@@ -246,9 +246,12 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		r.Parameters["law_stage_recipe_hash"] = embedder.Recipe()
 	}
 	if exists {
-		if step == "snapshot" {
+		switch step {
+		case "snapshot":
 			err = validateExistingSnapshot(ctx, parseInputs, r, inputs, options)
-		} else {
+		case "relate":
+			err = validateExistingRelate(ctx, parseInputs, base, inputs)
+		default:
 			err = options.state.validateStep(base, step, r, inputs)
 		}
 		if err != nil {

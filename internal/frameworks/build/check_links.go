@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/linkcheck"
 	"danny.vn/trachuan/internal/knowledge"
 )
@@ -89,58 +88,11 @@ func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err err
 	}
 	frozen.state = options.state
 
-	controls, err := readStepRows[Control](frozen, base, "parse", "controls.jsonl")
-	if err != nil {
-		return err
+	reportReleases, _, res, checkErr := checkFrozenLawLinks(frozen, base)
+	if checkErr != nil {
+		return checkErr
 	}
-	artifactControls, versionKeys, err := linkCheckControls(controls, releaseVersions(frozen.registry))
-	if err != nil {
-		return err
-	}
-	indexedControls, err := linkcheck.NewControls(artifactControls, versionKeys)
-	if err != nil {
-		return hide("build link check controls", err)
-	}
-
-	var releases []lawRelease
-	if frozen.manifest.LawReleases != nil {
-		releases = *frozen.manifest.LawReleases
-	}
-	reportReleases := make([]CheckLinksLawRelease, 0, len(releases))
-	linksByCountry := make(map[string][]knowledge.ControlLawLink, len(releases))
-	projections := make(map[string]lawinput.Projection, len(releases))
-	for _, entry := range releases {
-		knowledgeName := lawKnowledgeInput(entry.Country)
-		knowledgeBytes, readErr := frozen.read(knowledgeName, false)
-		if readErr != nil {
-			return readErr
-		}
-		parsedKnowledge, parseErr := knowledge.Parse(entry.Country, knowledgeBytes)
-		if parseErr != nil {
-			return hide("parse frozen knowledge "+entry.Country, parseErr)
-		}
-		projBytes, readErr := frozen.read(lawProjectionInput(entry.Country), false)
-		if readErr != nil {
-			return readErr
-		}
-		proj, projErr := lawinput.ParseProjection(projBytes)
-		if projErr != nil {
-			return hide("parse frozen law projection "+entry.Country, projErr)
-		}
-		reportReleases = append(reportReleases, CheckLinksLawRelease{
-			Country:         entry.Country,
-			Rel:             entry.Rel,
-			Sequence:        entry.Sequence,
-			ManifestSHA256:  entry.ManifestSHA,
-			DumpSHA256:      entry.DumpSHA,
-			KnowledgeSHA256: frozen.outputs[knowledgeName],
-		})
-		linksByCountry[entry.Country] = parsedKnowledge.ControlLawLinks
-		projections[entry.Country] = proj
-	}
-
-	res, checkErr := linkcheck.Check(linksByCountry, indexedControls, projections)
-	return writeCheckLinksOutcome(out, reportReleases, res, checkErr)
+	return writeCheckLinksOutcome(out, reportReleases, res, nil)
 }
 
 func writeCheckLinksOutcome(out io.Writer, releases []CheckLinksLawRelease, res linkcheck.Result, checkErr error) error {

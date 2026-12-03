@@ -290,8 +290,7 @@ func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
 	manifestPath := filepath.Join(relateDir, "manifest.json")
 	m := readRows[manifest](t, manifestPath)[0]
 	require.Equal(t, "relate", m.Recipe.Name)
-	require.Equal(t, 4, m.Recipe.Version)
-	require.Equal(t, "edges/1", m.Recipe.Parameters["schema"])
+	m.Recipe = relateRecipeV4()
 	m.Outputs["edges.jsonl"] = digest(edgesData)
 	rawManifest, err := json.Marshal(m)
 	require.NoError(t, err)

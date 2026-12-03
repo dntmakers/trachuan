@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -364,9 +365,34 @@ func TestAdmissionDoesNotCombineReviewedAndDirect(t *testing.T) {
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "XX"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "B"}}}}
 	row := []byte(`{"from":{"code":"alpha","version":"1","citation":"XX"},"to":{"code":"beta","version":"1","citation":"B"},"relation":"related","source":"nist-csf-references"}`)
-	got, err := Admit(reg, catalogs, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, row, nil)
-	if err != nil || len(got.Keys) != 1 || got.Keys[0].Basis != "direct" {
-		t.Fatalf("got %v %v", got, err)
+	_, err := Admit(reg, catalogs, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, row, nil)
+	if err == nil || !strings.Contains(err.Error(), "reviewed key not allowed for direct source") {
+		t.Fatalf("expected direct-source refusal, got %v", err)
+	}
+}
+
+func TestAdmissionDropsNormalizedSelfLink(t *testing.T) {
+	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-2","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"}]}]}]}}`)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	count := 2
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
+	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got.Keys) != 0 || got.MappingDropped[VersionKey{"alpha", "1"}] != 1 {
+		t.Fatalf("expected normalized self-link drop, got keys=%v dropped=%v", got.Keys, got.MappingDropped)
+	}
+}
+
+func TestReviewedKeysRejectNormalizedSelfLink(t *testing.T) {
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "licensed", Files: []registry.File{file}}}}
+	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A 1", Kind: "category"}, {Citation: "a1", Kind: "category"}}}}
+	row := []byte(`{"from":{"code":"alpha","version":"1","citation":"A 1"},"to":{"code":"alpha","version":"1","citation":"a1"},"relation":"moved-to","source":"nist-csf-withdrawals"}`)
+	_, err := ReadReviewedKeys(reg, catalogs, row)
+	if err == nil || !strings.Contains(err.Error(), "invalid reviewed identity") {
+		t.Fatalf("expected self-link rejection, got %v", err)
 	}
 }
 

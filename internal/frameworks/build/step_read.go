@@ -77,7 +77,7 @@ func retainedStepArtifact(step, name string) bool {
 	case "parse":
 		return name == "controls.jsonl" || name == "catalogs.jsonl" || name == "gaps.jsonl"
 	case "relate":
-		return name == "edges.jsonl" || name == "gaps.jsonl"
+		return name == "edges.jsonl" || name == "gaps.jsonl" || name == knowledgeReportOutput
 	case "chunk":
 		return name == "chunks.jsonl" || name == "gaps.jsonl"
 	case "embed":

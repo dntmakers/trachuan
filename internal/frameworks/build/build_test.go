@@ -40,7 +40,7 @@ func fixture(t *testing.T) string {
 			access = "free"
 		}
 		//nolint:misspell // Registry fields follow the design.
-		fmt.Fprintf(&registry, "  - code: %s\n    version: v1\n    name: Framework %d\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: public-domain\n    licence_url: https://example.invalid/license\n    ordinal: 1\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 3\n    files:\n      - path: %s\n        sha256: %x\n        size: %d\n        role: catalog\n        format: json\n", code, i, access, name, sha256.Sum256(data), len(data))
+		fmt.Fprintf(&registry, "  - code: %s\n    version: v1\n    name: Framework %d\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: public-domain\n    licence_url: https://example.invalid/license\n    ordinal: 1\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 3\n    files:\n      - path: %s\n        sha256: %x\n        size: %d\n        role: catalog\n        format: oscal-json\n", code, i, access, name, sha256.Sum256(data), len(data))
 	}
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(registry.String()), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan/titles.csv"), []byte("code,version,citation,title\nfw-alpha,v1,A-2,Our title\n"), 0600))
@@ -82,7 +82,9 @@ func TestRun_ArtifactsAndResume(t *testing.T) {
 	require.Len(t, gaps, 2)
 	require.Equal(t, "title_missing", gaps[0].Kind)
 	edges := readRows[map[string]any](t, filepath.Join(base, "relate/edges.jsonl"))
-	require.Empty(t, edges)
+	require.Len(t, edges, 1)
+	require.Equal(t, "within_version", edges[0]["kind"])
+	require.Equal(t, false, edges[0]["resolved"])
 	chunks := readRows[Chunk](t, filepath.Join(base, "chunk/chunks.jsonl"))
 	last := map[string]int{}
 	counts := map[string]int{}
