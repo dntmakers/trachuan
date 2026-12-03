@@ -75,10 +75,10 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 }
 
 func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
-	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil, nil, lawRunOptions{})
+	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil, false, nil, lawRunOptions{})
 }
 
-func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier, lawSelections []lawinput.Selection, lawOpts lawRunOptions) (map[string]*string, error) {
+func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier, skipPredecessor bool, lawSelections []lawinput.Selection, lawOpts lawRunOptions) (map[string]*string, error) {
 	selection := steprecipe.OCRSelection(pair.snapshot)
 	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
@@ -95,9 +95,11 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 	var predecessor *verifiedPredecessor
 	var lawInputs []frozenLawCountry
 	if pair.snapshot == 4 {
-		predecessor, err = verifyStagedPredecessor(ctx, root, sourceDir, work, currentRel, verify)
-		if err != nil {
-			return nil, err
+		if !skipPredecessor {
+			predecessor, err = verifyStagedPredecessor(ctx, root, sourceDir, work, currentRel, verify)
+			if err != nil {
+				return nil, err
+			}
 		}
 		lawInputs, err = prepareLawInputs(ctx, work, lawSelections, lawOpts)
 		if err != nil {

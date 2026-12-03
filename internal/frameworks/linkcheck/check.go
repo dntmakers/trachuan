@@ -88,18 +88,7 @@ func Check(links map[string][]knowledge.ControlLawLink, controls Controls, law m
 		}
 	}
 
-	slices.SortFunc(entries, func(a, b scopedLink) int {
-		if c := cmp.Compare(a.link.ID, b.link.ID); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.country, b.country); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.link.TargetKey, b.link.TargetKey); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.link.TargetAnchor, b.link.TargetAnchor)
-	})
+	slices.SortFunc(entries, compareScopedLinks)
 
 	seenIDs := make(map[string]bool, len(entries))
 	seenClaims := make(map[claimIdentity]bool, len(entries))
@@ -245,6 +234,19 @@ func toTargetFacts(pt lawinput.ProjectedTarget) lawreview.TargetFacts {
 		OwnText:          pt.OwnText,
 		OwnTextAmbiguous: pt.OwnTextAmbiguous,
 	}
+}
+
+func compareScopedLinks(a, b scopedLink) int {
+	if c := cmp.Compare(a.country, b.country); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.link.ID, b.link.ID); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.link.TargetKey, b.link.TargetKey); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.link.TargetAnchor, b.link.TargetAnchor)
 }
 
 func compareEdges(a, b AdmittedEdge) int {

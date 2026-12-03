@@ -22,10 +22,7 @@ func loadControls(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databas
 			return err
 		}
 		id := ids.controls[relate.Key{Code: c.Code, Version: c.Version, Citation: c.Citation}]
-		title := ""
-		if c.Title != nil {
-			title = *c.Title
-		}
+		title := servedControlTitle(c)
 		_, err = tx.Exec(ctx, `INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, version, c.Ordinal+1, c.Citation, c.CitationNorm, c.Kind, title, c.Status)
 		if err != nil {
 			return hide("load control", err)
@@ -42,28 +39,22 @@ func loadControls(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databas
 		}
 	}
 	for _, c := range d.controls {
-		values := make([]any, 3)
-		for i, citation := range []*string{c.Parent, c.Supersedes, c.Amends} {
-			if citation == nil {
-				continue
-			}
-			version := c.Version
-			if i == 2 {
-				for _, v := range d.versions {
-					if v.Code == c.Code && v.Version == c.Version {
-						version = v.Amends
-						break
-					}
-				}
-			}
-			id, err := requiredID(ids.controls, relate.Key{Code: c.Code, Version: version, Citation: *citation})
-			if err != nil {
-				return err
-			}
-			values[i] = id
+		lineage, err := resolveControlLineage(c, d.versions, ids.controls)
+		if err != nil {
+			return err
+		}
+		var parentID, supersedesID, amendsID any
+		if lineage.parent != nil {
+			parentID = ids.controls[*lineage.parent]
+		}
+		if lineage.supersedes != nil {
+			supersedesID = ids.controls[*lineage.supersedes]
+		}
+		if lineage.amends != nil {
+			amendsID = ids.controls[*lineage.amends]
 		}
 		id := ids.controls[relate.Key{Code: c.Code, Version: c.Version, Citation: c.Citation}]
-		if _, err := tx.Exec(ctx, `UPDATE control SET parent_id=$2,supersedes_id=$3,amends_id=$4 WHERE id=$1`, id, values[0], values[1], values[2]); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE control SET parent_id=$2,supersedes_id=$3,amends_id=$4 WHERE id=$1`, id, parentID, supersedesID, amendsID); err != nil {
 			return hide("load control lineage", err)
 		}
 	}
