@@ -60,18 +60,11 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if _, err = frozen.catalogProvenance(base); err != nil {
 		return err
 	}
-	if validateErr := validateBuild(base, state, buildRecipe()); validateErr != nil {
+	built, raw, validateErr := validatedBuildManifest(base, state, buildRecipe())
+	if validateErr != nil {
 		return validateErr
 	}
 	data, err := readDatabaseInputs(base, frozen)
-	if err != nil {
-		return err
-	}
-	raw, err := state.read(base, "build", "build.json")
-	if err != nil {
-		return err
-	}
-	built, err := decodeBuildManifest(raw)
 	if err != nil {
 		return err
 	}

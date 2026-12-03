@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -44,7 +43,7 @@ func projectLoadedDatabase(ctx context.Context, conn *pgx.Conn, rel string) (dow
 	if conn == nil {
 		return downstream.Identity{}, fmt.Errorf("database connection unavailable")
 	}
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return downstream.Identity{}, hide("begin downstream projection", err)
 	}
@@ -60,34 +59,45 @@ func projectLoadedDatabase(ctx context.Context, conn *pgx.Conn, rel string) (dow
 }
 
 func readFrozenPredecessor(frozen *snapshotParseInputs) (*downstream.Identity, *buildDownstreamPrevious, error) {
-	identityBytes, err := frozen.read(previousIdentityInput, true)
-	if err != nil {
-		return nil, nil, err
+	if frozen == nil {
+		return nil, nil, fmt.Errorf("snapshot inputs missing")
 	}
-	manifestBytes, err := frozen.read(previousManifestInput, true)
-	if err != nil {
-		return nil, nil, err
+	if frozen.manifest.Recipe.Version != 4 {
+		if frozen.manifest.Inputs[previousReportInput] != nil {
+			return nil, nil, fmt.Errorf("legacy snapshot predecessor lacks frozen identity")
+		}
+		return nil, nil, nil
 	}
-	if (identityBytes == nil) != (manifestBytes == nil) {
-		return nil, nil, fmt.Errorf("incomplete frozen predecessor inputs")
-	}
-	if frozen.manifest.Recipe.Version == 4 {
-		present := identityBytes != nil
-		for _, key := range predecessorInputs() {
-			if (frozen.manifest.Inputs[key] != nil) != present {
-				return nil, nil, fmt.Errorf("incomplete frozen predecessor inputs")
-			}
+	bound := 0
+	for _, key := range predecessorInputs() {
+		value, ok := frozen.manifest.Inputs[key]
+		if !ok {
+			return nil, nil, fmt.Errorf("incomplete frozen predecessor inputs")
+		}
+		if value != nil {
+			bound++
 		}
 	}
-	if identityBytes == nil {
+	if bound == 0 {
 		return nil, nil, nil
+	}
+	if bound != len(predecessorInputs()) {
+		return nil, nil, fmt.Errorf("incomplete frozen predecessor inputs")
+	}
+	identityBytes, err := frozen.read(previousIdentityInput, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	manifestBytes, err := frozen.read(previousManifestInput, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if identityBytes == nil || manifestBytes == nil {
+		return nil, nil, fmt.Errorf("frozen predecessor input missing")
 	}
 	previous, err := downstream.ReadIdentity(bytes.NewReader(identityBytes))
 	if err != nil {
 		return nil, nil, hide("read frozen previous identity", err)
-	}
-	if !releaseverify.ValidFrameworksRelease(previous.Header.Rel) {
-		return nil, nil, fmt.Errorf("invalid frozen previous release")
 	}
 	binding := &buildDownstreamPrevious{
 		Rel:            previous.Header.Rel,
@@ -97,21 +107,35 @@ func readFrozenPredecessor(frozen *snapshotParseInputs) (*downstream.Identity, *
 	return &previous, binding, nil
 }
 
+func checkDownstreamBinding(changes downstream.Changes, binding *buildDownstreamPrevious) error {
+	if binding == nil {
+		if changes.Header.Previous != nil || !changes.Header.Baseline {
+			return fmt.Errorf("downstream bootstrap binding mismatch")
+		}
+		return nil
+	}
+	if changes.Header.Previous == nil || changes.Header.Baseline {
+		return fmt.Errorf("downstream previous binding missing from changes")
+	}
+	if changes.Header.Previous.Rel != binding.Rel {
+		return fmt.Errorf("downstream previous release mismatch")
+	}
+	if !isLowerHex64(binding.ManifestSHA256) {
+		return fmt.Errorf("invalid downstream previous manifest digest")
+	}
+	if changes.Header.Previous.IdentitySHA256 != binding.IdentitySHA256 {
+		return fmt.Errorf("downstream previous identity digest mismatch")
+	}
+	return nil
+}
+
 func writeBuildDownstream(dir string, stage *stagedOutputs, previous *downstream.Identity, binding *buildDownstreamPrevious, current downstream.Identity) (*buildDownstream, error) {
 	changes, err := downstream.Compare(previous, current)
 	if err != nil {
 		return nil, hide("compare downstream identity", err)
 	}
-	if binding == nil {
-		if changes.Header.Previous != nil || !changes.Header.Baseline {
-			return nil, fmt.Errorf("downstream previous binding mismatch")
-		}
-	} else {
-		if changes.Header.Previous == nil || changes.Header.Baseline ||
-			changes.Header.Previous.Rel != binding.Rel ||
-			changes.Header.Previous.IdentitySHA256 != binding.IdentitySHA256 {
-			return nil, fmt.Errorf("downstream previous binding mismatch")
-		}
+	if err = checkDownstreamBinding(changes, binding); err != nil {
+		return nil, err
 	}
 	var idBuf bytes.Buffer
 	if err = downstream.WriteIdentity(&idBuf, current); err != nil {
@@ -142,17 +166,17 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 		return buildManifest{}, hide("decode build manifest", err)
 	}
 	if !isJSONObject(data) {
-		return buildManifest{}, fmt.Errorf("invalid build manifest")
+		return buildManifest{}, fmt.Errorf("build manifest must be JSON object")
 	}
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(data, &root); err != nil || root == nil {
-		return buildManifest{}, fmt.Errorf("invalid build manifest")
+		return buildManifest{}, fmt.Errorf("build manifest must be JSON object")
 	}
 	for key := range root {
 		switch key {
 		case "dump", "recipe", "retrieval_recipe", "calibration_sha256", "case_counts", "downstream":
 		default:
-			return buildManifest{}, fmt.Errorf("invalid build manifest")
+			return buildManifest{}, fmt.Errorf("unknown build manifest key")
 		}
 	}
 	rawDownstream, ok := root["downstream"]
@@ -169,20 +193,24 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 	if err = dec.Decode(&m); err != nil {
 		return buildManifest{}, hide("decode build manifest", err)
 	}
-	if _, err = dec.Token(); err != io.EOF {
-		return buildManifest{}, fmt.Errorf("invalid build manifest")
-	}
 	m.Downstream = down
 	return m, nil
 }
 
 func decodeBuildDownstream(raw json.RawMessage) (*buildDownstream, error) {
 	if !isJSONObject(raw) {
-		return nil, fmt.Errorf("invalid build downstream")
+		return nil, fmt.Errorf("build downstream must be JSON object")
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 4 {
-		return nil, fmt.Errorf("invalid build downstream")
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return nil, fmt.Errorf("build downstream must be JSON object")
+	}
+	for key := range fields {
+		switch key {
+		case "version", "identity_sha256", "changes_sha256", "previous":
+		default:
+			return nil, fmt.Errorf("unknown build downstream key")
+		}
 	}
 	version, ok := decodePositiveInt(fields["version"])
 	if !ok || version != downstream.FormatVersion {
@@ -198,7 +226,7 @@ func decodeBuildDownstream(raw json.RawMessage) (*buildDownstream, error) {
 	}
 	rawPrevious, ok := fields["previous"]
 	if !ok {
-		return nil, fmt.Errorf("invalid build downstream previous")
+		return nil, fmt.Errorf("build downstream previous missing")
 	}
 	previous, err := decodeBuildDownstreamPrevious(rawPrevious)
 	if err != nil {
@@ -218,11 +246,18 @@ func decodeBuildDownstreamPrevious(raw json.RawMessage) (*buildDownstreamPreviou
 		return nil, nil
 	}
 	if !isJSONObject(trimmed) {
-		return nil, fmt.Errorf("invalid build downstream previous")
+		return nil, fmt.Errorf("build downstream previous must be JSON object")
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &fields); err != nil || len(fields) != 3 {
-		return nil, fmt.Errorf("invalid build downstream previous")
+	if err := json.Unmarshal(trimmed, &fields); err != nil || fields == nil {
+		return nil, fmt.Errorf("build downstream previous must be JSON object")
+	}
+	for key := range fields {
+		switch key {
+		case "rel", "manifest_sha256", "identity_sha256":
+		default:
+			return nil, fmt.Errorf("unknown build downstream previous key")
+		}
 	}
 	rel, ok := decodeJSONString(fields["rel"])
 	if !ok || !releaseverify.ValidFrameworksRelease(rel) {

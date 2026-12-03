@@ -193,40 +193,48 @@ func syncDump(path string) error {
 }
 
 func validateBuild(base string, state *runState, expected recipe) error {
+	_, _, err := validatedBuildManifest(base, state, expected)
+	return err
+}
+
+func validatedBuildManifest(base string, state *runState, expected recipe) (buildManifest, []byte, error) {
 	data, err := state.read(base, "build", "build.json")
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	m, err := decodeBuildManifest(data)
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	hash, err := state.hash(base, "build", "frameworks.dump")
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	size, err := state.artifactSize(base, "build", "frameworks.dump")
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	identityHash, err := state.hash(base, "build", downstreamIdentityOutput)
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	changesHash, err := state.hash(base, "build", downstreamChangesOutput)
 	if err != nil {
-		return err
+		return buildManifest{}, nil, err
 	}
 	if !sameRecipe(expected, m.Recipe) || m.Dump.Size != size || size == 0 || m.Dump.SHA256 != hash ||
 		m.Downstream.IdentitySHA256 != identityHash || m.Downstream.ChangesSHA256 != changesHash {
-		return fmt.Errorf("build manifest mismatch")
+		return buildManifest{}, nil, fmt.Errorf("build manifest mismatch")
 	}
 	var calibration []byte
 	if m.CalibrationSHA256 != "" {
 		calibration, err = state.read(base, "build", "calibration.json")
 		if err != nil {
-			return err
+			return buildManifest{}, nil, err
 		}
 	}
-	return validateCalibration(calibration, m)
+	if err = validateCalibration(calibration, m); err != nil {
+		return buildManifest{}, nil, err
+	}
+	return m, data, nil
 }

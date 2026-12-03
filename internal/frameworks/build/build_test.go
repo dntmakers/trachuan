@@ -123,8 +123,46 @@ func TestRun_ArtifactsAndResume(t *testing.T) {
 
 func TestRun_Determinism(t *testing.T) {
 	work := fixture(t)
+	type buildDigests struct {
+		identity string
+		changes  string
+		build    string
+	}
+	digests := map[string]buildDigests{}
 	for _, rel := range []string{"20990101", "20990102"} {
 		require.NoError(t, testRun(context.Background(), rel, &bytes.Buffer{}))
+		dir := filepath.Join(work, rel, "build")
+		idBytes, err := os.ReadFile(filepath.Join(dir, "identity.jsonl"))
+		require.NoError(t, err)
+		chBytes, err := os.ReadFile(filepath.Join(dir, "changes.jsonl"))
+		require.NoError(t, err)
+		buildBytes, err := os.ReadFile(filepath.Join(dir, "build.json"))
+		require.NoError(t, err)
+		manifestBytes, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+		require.NoError(t, err)
+		d := buildDigests{
+			identity: digest(idBytes),
+			changes:  digest(chBytes),
+			build:    digest(buildBytes),
+		}
+		bm, err := decodeBuildManifest(buildBytes)
+		require.NoError(t, err)
+		require.Equal(t, d.identity, bm.Downstream.IdentitySHA256)
+		require.Equal(t, d.changes, bm.Downstream.ChangesSHA256)
+		var stepM manifest
+		require.NoError(t, json.Unmarshal(manifestBytes, &stepM))
+		require.Equal(t, d.identity, stepM.Outputs["identity.jsonl"])
+		require.Equal(t, d.changes, stepM.Outputs["changes.jsonl"])
+		require.Equal(t, d.build, stepM.Outputs["build.json"])
+		digests[rel] = d
+	}
+	dA, dB := digests["20990101"], digests["20990102"]
+	require.NotEqual(t, dA.identity, dB.identity)
+	require.NotEqual(t, dA.changes, dB.changes)
+	require.NotEqual(t, dA.build, dB.build)
+	replaceOnce := func(s, old, replacement, path string) string {
+		require.Equal(t, 1, strings.Count(s, old), "%s missing expected occurrence of %s", path, old)
+		return strings.ReplaceAll(s, old, replacement)
 	}
 	require.NoError(t, filepath.WalkDir(filepath.Join(work, "20990101"), func(path string, entry os.DirEntry, err error) error {
 		require.NoError(t, err)
@@ -137,28 +175,19 @@ func TestRun_Determinism(t *testing.T) {
 		require.NoError(t, err)
 		relPath, err := filepath.Rel(filepath.Join(work, "20990101"), path)
 		require.NoError(t, err)
+		got := string(a)
 		switch filepath.ToSlash(relPath) {
 		case "build/identity.jsonl", "build/changes.jsonl":
-			require.Equal(t, strings.Replace(string(a), `"rel":"20990101"`, `"rel":"20990102"`, 1), string(b), path)
+			got = replaceOnce(got, `"rel":"20990101"`, `"rel":"20990102"`, path)
 		case "build/build.json":
-			bmA, decErr := decodeBuildManifest(a)
-			require.NoError(t, decErr)
-			bmB, decErr := decodeBuildManifest(b)
-			require.NoError(t, decErr)
-			bmA.Downstream, bmB.Downstream = nil, nil
-			require.Equal(t, bmA, bmB, path)
+			got = replaceOnce(got, dA.identity, dB.identity, path)
+			got = replaceOnce(got, dA.changes, dB.changes, path)
 		case "build/manifest.json":
-			var mA, mB manifest
-			require.NoError(t, json.Unmarshal(a, &mA))
-			require.NoError(t, json.Unmarshal(b, &mB))
-			for _, name := range []string{"build.json", "identity.jsonl", "changes.jsonl"} {
-				delete(mA.Outputs, name)
-				delete(mB.Outputs, name)
-			}
-			require.Equal(t, mA, mB, path)
-		default:
-			require.Equal(t, string(a), string(b), path)
+			got = replaceOnce(got, dA.identity, dB.identity, path)
+			got = replaceOnce(got, dA.changes, dB.changes, path)
+			got = replaceOnce(got, dA.build, dB.build, path)
 		}
+		require.Equal(t, got, string(b), path)
 		return nil
 	}))
 	a := readRows[EvaluationReport](t, filepath.Join(work, "20990101/evaluate/report.json"))[0]
