@@ -372,27 +372,48 @@ func TestAdmissionDoesNotCombineReviewedAndDirect(t *testing.T) {
 }
 
 func TestAdmissionDropsNormalizedSelfLink(t *testing.T) {
-	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-2","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"}]}]}]}}`)
+	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"},{"rel":"related","href":"#xx-2"}]},{"id":"xx-2","props":[{"name":"label","value":"XX-2"}]}]}]}}`)
 	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
-	count := 2
+	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(got.Keys) != 0 || got.MappingDropped[VersionKey{"alpha", "1"}] != 1 {
-		t.Fatalf("expected normalized self-link drop, got keys=%v dropped=%v", got.Keys, got.MappingDropped)
+	if len(got.Keys) != 1 || got.Keys[0].Key.From.Citation != "XX - 1" || got.Keys[0].Key.Control.Citation != "XX-2" || got.MappingDropped[VersionKey{"alpha", "1"}] != 1 {
+		t.Fatalf("expected one control edge and one normalized self-link drop, got keys=%v dropped=%v", got.Keys, got.MappingDropped)
+	}
+}
+
+func TestAdmissionRejectsReviewedNormalizedSelfLink(t *testing.T) {
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Access: "licensed", Files: []registry.File{file}}}}
+	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "AC-01", Kind: "control"}, {Citation: "AC -01", Kind: "control"}, {Citation: "AC-02", Kind: "control"}}}}
+	selfRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC -01"},"relation":"related","source":"nist-oscal"}`)
+	_, err := Admit(reg, catalogs, nil, selfRow, nil)
+	if err == nil || !strings.Contains(err.Error(), "reviewed self-link forbidden") {
+		t.Fatalf("expected self-link rejection, got %v", err)
+	}
+	validRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC-02"},"relation":"related","source":"nist-oscal"}`)
+	got, err := Admit(reg, catalogs, nil, validRow, nil)
+	if err != nil || len(got.Keys) != 1 || got.Keys[0].Key.From.Citation != "AC-01" || got.Keys[0].Key.Control.Citation != "AC-02" {
+		t.Fatalf("expected valid control case admitted, got %v %v", got, err)
 	}
 }
 
 func TestReviewedKeysRejectNormalizedSelfLink(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "licensed", Files: []registry.File{file}}}}
-	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A 1", Kind: "category"}, {Citation: "a1", Kind: "category"}}}}
-	row := []byte(`{"from":{"code":"alpha","version":"1","citation":"A 1"},"to":{"code":"alpha","version":"1","citation":"a1"},"relation":"moved-to","source":"nist-csf-withdrawals"}`)
-	_, err := ReadReviewedKeys(reg, catalogs, row)
-	if err == nil || !strings.Contains(err.Error(), "invalid reviewed identity") {
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Access: "licensed", Files: []registry.File{file}}}}
+	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "AC-01", Kind: "control"}, {Citation: "AC -01", Kind: "control"}, {Citation: "AC-02", Kind: "control"}}}}
+	selfRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC -01"},"relation":"related","source":"nist-oscal"}`)
+	_, err := ReadReviewedKeys(reg, catalogs, selfRow)
+	if err == nil || !strings.Contains(err.Error(), "reviewed self-link forbidden") {
 		t.Fatalf("expected self-link rejection, got %v", err)
+	}
+	validRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC-02"},"relation":"related","source":"nist-oscal"}`)
+	keys, err := ReadReviewedKeys(reg, catalogs, validRow)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("expected valid control case accepted, got keys=%v err=%v", keys, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"sort"
 
@@ -16,12 +17,22 @@ import (
 
 const knowledgeReportOutput = "knowledge-report.json"
 
+var errFrozenDirectSourceMissing = errors.New("frozen direct source missing")
+
 type frozenSourceReader struct {
 	frozen *snapshotParseInputs
 }
 
 func (r frozenSourceReader) ReadSource(_ registry.Framework, file registry.File) ([]byte, error) {
-	return r.frozen.read("files/"+file.Path, false)
+	name := "files/" + file.Path
+	if _, exists := r.frozen.outputs[name]; !exists {
+		return nil, errFrozenDirectSourceMissing
+	}
+	data, err := r.frozen.read(name, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errFrozenDirectSourceMissing
+	}
+	return data, err
 }
 
 type wireTypedEvidenceV3 struct {
@@ -95,6 +106,9 @@ func deriveRelate(ctx context.Context, frozen *snapshotParseInputs, base string)
 	if err != nil {
 		if errors.Is(err, relate.ErrReviewedKeyForDirectSource) {
 			return derivedRelate{}, relate.ErrReviewedKeyForDirectSource
+		}
+		if errors.Is(err, errFrozenDirectSourceMissing) {
+			return derivedRelate{}, errFrozenDirectSourceMissing
 		}
 		return derivedRelate{}, hide("admit relate edges", err)
 	}

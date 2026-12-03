@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,10 +21,11 @@ import (
 )
 
 type typedRelateConfig struct {
-	licensedTitle string
-	reviewedEdges string
-	knowledgeYAML string
-	lawTargets    []lawinput.ProjectedTarget
+	licensedTitle     string
+	extraRegistryYAML string
+	reviewedEdges     string
+	knowledgeYAML     string
+	lawTargets        []lawinput.ProjectedTarget
 }
 
 type typedRelateEnv struct {
@@ -112,14 +114,16 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 		licensedTitle = "Licensed publisher title A"
 	}
 
-	nistData := []byte(`{"catalog":{"groups":[{"id":"ac","title":"Access Control","controls":[{"id":"ac-1","title":"Policy","parts":[{"prose":"NIST AC-1 body"}],"links":[{"rel":"moved-to","href":"#ac-2"},{"rel":"related","href":"#ac-9"}]},{"id":"ac-2","title":"Account Management","parts":[{"prose":"NIST AC-2 body"}]}]}]}}`)
+	nistData := []byte(`{"catalog":{"groups":[{"id":"ac","title":"Access Control","controls":[{"id":"ac-1","title":"Policy","parts":[{"prose":"NIST AC-1 body"}],"links":[{"rel":"moved-to","href":"#ac-2"},{"rel":"related","href":"#ac-9"},{"rel":"related","href":"#ac-1"}]},{"id":"ac-2","title":"Account Management","parts":[{"prose":"NIST AC-2 body"}]}]}]}}`)
 	cisData := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"cis","title":%q,"controls":[{"id":"cis-1","title":%q,"parts":[{"prose":"CIS 1 licensed body"}]}]}]}}`, licensedTitle, licensedTitle))
 	isoData := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":%q,"controls":[{"id":"a-5-2","props":[{"name":"label","value":"A.5.2"}],"title":%q,"parts":[{"prose":"ISO A.5.2 licensed body"}]}]}]}}`, licensedTitle, licensedTitle))
 
 	olirData := makeOLIRWorkbookBytes(t, [][]string{
 		{"Focal Document Element", "Reference Document Element", "Comments (Optional)"},
 		{"AC-1", "A.5.2", "OLIR workbook note"},
-		{"malformed-private-row", "not-a-citation", "ignored private comment"},
+		{"malformed-private-row-1", "not-a-citation", "ignored private comment"},
+		{"malformed-private-row-2", "not-a-citation", "ignored private comment"},
+		{"malformed-private-row-3", "not-a-citation", "ignored private comment"},
 	})
 	cisWorkbookData := []byte("synthetic cis workbook placeholder")
 
@@ -201,7 +205,7 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 		sha256.Sum256(olirData), len(olirData),
 		sha256.Sum256(cisData), len(cisData),
 		sha256.Sum256(cisWorkbookData), len(cisWorkbookData),
-		sha256.Sum256(isoData), len(isoData))
+		sha256.Sum256(isoData), len(isoData)) + cfg.extraRegistryYAML
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "sources/frameworks.yaml"), []byte(regYAML), 0600))
 	titlesCSV := strings.Join([]string{
@@ -291,6 +295,38 @@ func runStepsUpTo(t *testing.T, env typedRelateEnv, steps []string) {
 	}
 }
 
+func resealRelateManifest(t *testing.T, base string) {
+	t.Helper()
+	dir := filepath.Join(base, "relate")
+	m := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
+	outputs, err := outputHashes(dir)
+	require.NoError(t, err)
+	m.Outputs = outputs
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), append(raw, '\n'), 0600))
+}
+
+func convertRelateToRecipe5(t *testing.T, base string) []byte {
+	t.Helper()
+	relateDir := filepath.Join(base, "relate")
+	edgesPath := filepath.Join(relateDir, "edges.jsonl")
+	v3Raw, err := os.ReadFile(edgesPath)
+	require.NoError(t, err)
+	v2Raw := bytes.ReplaceAll(v3Raw, []byte(`,"text_source":null`), nil)
+	require.NoError(t, os.WriteFile(edgesPath, v2Raw, 0600))
+	require.NoError(t, os.Remove(filepath.Join(relateDir, knowledgeReportOutput)))
+	m := readRows[manifest](t, filepath.Join(relateDir, "manifest.json"))[0]
+	m.Recipe = relateRecipeV5()
+	outputs, err := outputHashes(relateDir)
+	require.NoError(t, err)
+	m.Outputs = outputs
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(relateDir, "manifest.json"), append(raw, '\n'), 0600))
+	return v2Raw
+}
+
 func TestRelate_AllThreeKindsAndExactArtifacts(t *testing.T) {
 	parent := "CIS"
 	cisSHA := syntheticControlHash(t, "ciscontrols", "v8.1", "CIS-1", "control", &parent, []string{"CIS"}, 2, "Our CIS 1 title")
@@ -301,7 +337,9 @@ func TestRelate_AllThreeKindsAndExactArtifacts(t *testing.T) {
 		knowledgeYAML: syntheticKnowledgeEntryYAML("law-link-1", "vn:vbpl:1", "dieu-5", "ciscontrols", "v8.1", "CIS-1", lawQuote, cisSHA, target),
 		lawTargets:    []lawinput.ProjectedTarget{target},
 	})
-	runStepsUpTo(t, env, []string{"snapshot", "parse", "relate"})
+	var out bytes.Buffer
+	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, env.opts))
+	require.Contains(t, out.String(), "evaluate complete")
 
 	relateManifest := readRows[manifest](t, filepath.Join(env.base, "relate/manifest.json"))[0]
 	require.Equal(t, 6, relateManifest.Recipe.Version)
@@ -323,18 +361,49 @@ func TestRelate_AllThreeKindsAndExactArtifacts(t *testing.T) {
 
 	gapsBytes, err := os.ReadFile(filepath.Join(env.base, "relate/gaps.jsonl"))
 	require.NoError(t, err)
-	require.Equal(t, `{"kind":"mapping_unresolved","code":"nist80053","version":"r5","citation":"AC-1","count":1}`+"\n", string(gapsBytes))
+	wantGaps := strings.Join([]string{
+		`{"kind":"mapping_dropped","code":"nist80053","version":"r5","citation":null,"count":1}`,
+		`{"kind":"mapping_unresolved","code":"nist80053","version":"r5","citation":"AC-1","count":1}`,
+	}, "\n") + "\n"
+	require.Equal(t, wantGaps, string(gapsBytes))
 
 	reportBytes, err := os.ReadFile(filepath.Join(env.base, "relate/knowledge-report.json"))
 	require.NoError(t, err)
 	require.Equal(t, `[{"id":"law-link-1","kind":"control_law_link","target_key":"vn:vbpl:1","outcome":"applied"}]`+"\n", string(reportBytes))
 
-	manifestBytes, err := os.ReadFile(filepath.Join(env.base, "relate/manifest.json"))
+	require.NotContains(t, out.String(), lawQuote)
+	require.NotContains(t, out.String(), "ignored private comment")
+	require.NoError(t, filepath.WalkDir(env.base, func(path string, d fs.DirEntry, walkErr error) error {
+		require.NoError(t, walkErr)
+		if d.IsDir() {
+			return nil
+		}
+		relPath, err := filepath.Rel(env.base, path)
+		require.NoError(t, err)
+		slash := filepath.ToSlash(relPath)
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		if slash != "snapshot/sources/vn-knowledge.yaml" && slash != "snapshot/law/vn/projection.json" && slash != "relate/edges.jsonl" && slash != "build/frameworks.dump" {
+			require.NotContains(t, string(raw), lawQuote, slash)
+		}
+		if slash != "snapshot/files/olir.xlsx" {
+			require.NotContains(t, string(raw), "ignored private comment", slash)
+		}
+		if filepath.Base(slash) == "gaps.jsonl" {
+			for _, g := range readRows[Gap](t, path) {
+				require.NotEqual(t, 3, g.Count, slash)
+			}
+		}
+		return nil
+	}))
+}
+
+func TestRelate_EmptyReportWritesEmptyJSONArray(t *testing.T) {
+	env := setupTypedRelateEnv(t, typedRelateConfig{})
+	runStepsUpTo(t, env, []string{"snapshot", "parse", "relate"})
+	reportBytes, err := os.ReadFile(filepath.Join(env.base, "relate/knowledge-report.json"))
 	require.NoError(t, err)
-	for _, publicBytes := range [][]byte{gapsBytes, reportBytes, manifestBytes} {
-		require.NotContains(t, string(publicBytes), lawQuote)
-		require.NotContains(t, string(publicBytes), "mapping_dropped")
-	}
+	require.Equal(t, []byte("[]\n"), reportBytes)
 }
 
 func TestRelate_StaleEntriesReasonsAndValidationError(t *testing.T) {
@@ -348,16 +417,37 @@ func TestRelate_StaleEntriesReasonsAndValidationError(t *testing.T) {
 	ambigTarget.AnchorAmbiguous = true
 	mismatchTarget := defaultLawTarget("vn:vbpl:4", "dieu-1", "Prefix changed own text suffix.")
 
+	//nolint:misspell // Registry field names follow the schema.
+	nonReleaseYAML := fmt.Sprintf(`  - code: iso27001
+    version: '2013'
+    name: ISO 27001 2013
+    publisher: ISO
+    language: en
+    access: licensed
+    licence_kind: proprietary
+    licence_url: https://example.invalid/iso2013
+    ordinal: 2
+    citation_scheme: iso-ams
+    files:
+      - path: iso2013.json
+        sha256: %x
+        size: 2
+        role: catalog
+        format: oscal-json
+`, sha256.Sum256([]byte("{}")))
+
 	knowledgeYAML := strings.Join([]string{
 		syntheticKnowledgeEntryYAML("stale-r1-absent-ver", "vn:vbpl:1", "dieu-5", "otherfw", "v9", "X-1", "stale target quote", cisSHA, goodTarget),
+		syntheticKnowledgeEntryYAML("stale-r1-nonrelease", "vn:vbpl:1", "dieu-5", "iso27001", "2013", "A.5.1", "stale target quote", cisSHA, goodTarget),
 		syntheticKnowledgeEntryYAML("stale-r1-present", "vn:vbpl:1", "dieu-5", "ciscontrols", "v8.1", "CIS-99", "stale target quote", cisSHA, goodTarget),
 		syntheticKnowledgeEntryYAML("stale-r2-unavail", "vn:vbpl:2", "dieu-1", "ciscontrols", "v8.1", "CIS-1", "unavailable quote", cisSHA, unavailTarget),
 		syntheticKnowledgeEntryYAML("stale-r3-ambig", "vn:vbpl:3", "dieu-1", "ciscontrols", "v8.1", "CIS-1", "ambiguous quote", cisSHA, ambigTarget),
 		syntheticKnowledgeEntryYAML("stale-r4-dep", "vn:vbpl:4", "dieu-1", "ciscontrols", "v8.1", "CIS-1", "changed own text", "sha256:"+strings.Repeat("0", 64), mismatchTarget),
 	}, "")
 	env := setupTypedRelateEnv(t, typedRelateConfig{
-		knowledgeYAML: knowledgeYAML,
-		lawTargets:    []lawinput.ProjectedTarget{goodTarget, unavailTarget, ambigTarget, mismatchTarget},
+		extraRegistryYAML: nonReleaseYAML,
+		knowledgeYAML:     knowledgeYAML,
+		lawTargets:        []lawinput.ProjectedTarget{goodTarget, unavailTarget, ambigTarget, mismatchTarget},
 	})
 	runStepsUpTo(t, env, []string{"snapshot", "parse", "relate"})
 
@@ -373,27 +463,23 @@ func TestRelate_StaleEntriesReasonsAndValidationError(t *testing.T) {
 	require.NoError(t, json.Unmarshal(reportRaw, &records))
 	require.Equal(t, []knowledge.Record{
 		{ID: "stale-r1-absent-ver", Kind: "control_law_link", TargetKey: "vn:vbpl:1", Outcome: "stale", Reason: "1"},
+		{ID: "stale-r1-nonrelease", Kind: "control_law_link", TargetKey: "vn:vbpl:1", Outcome: "stale", Reason: "1"},
 		{ID: "stale-r1-present", Kind: "control_law_link", TargetKey: "vn:vbpl:1", Outcome: "stale", Reason: "1"},
 		{ID: "stale-r2-unavail", Kind: "control_law_link", TargetKey: "vn:vbpl:2", Outcome: "stale", Reason: "2"},
 		{ID: "stale-r3-ambig", Kind: "control_law_link", TargetKey: "vn:vbpl:3", Outcome: "stale", Reason: "3"},
 		{ID: "stale-r4-dep", Kind: "control_law_link", TargetKey: "vn:vbpl:4", Outcome: "stale", Reason: "4"},
 	}, records)
 
+	strPtr := func(s string) *string { return &s }
 	gaps := readRows[Gap](t, filepath.Join(env.base, "relate/gaps.jsonl"))
-	staleByID := map[string]string{}
-	for _, g := range gaps {
-		if g.Kind == "knowledge_stale" {
-			require.NotNil(t, g.Citation)
-			require.Equal(t, 1, g.Count)
-			staleByID[*g.Citation] = g.Detail
-		}
-	}
-	require.Equal(t, map[string]string{
-		"stale-r1-present": "1:1",
-		"stale-r2-unavail": "1:2",
-		"stale-r3-ambig":   "1:3",
-		"stale-r4-dep":     "1:4",
-	}, staleByID)
+	require.Equal(t, []Gap{
+		{Kind: "knowledge_stale", Code: "ciscontrols", Version: "v8.1", Citation: strPtr("stale-r1-present"), Count: 1, Detail: "1:1"},
+		{Kind: "knowledge_stale", Code: "ciscontrols", Version: "v8.1", Citation: strPtr("stale-r2-unavail"), Count: 1, Detail: "1:2"},
+		{Kind: "knowledge_stale", Code: "ciscontrols", Version: "v8.1", Citation: strPtr("stale-r3-ambig"), Count: 1, Detail: "1:3"},
+		{Kind: "knowledge_stale", Code: "ciscontrols", Version: "v8.1", Citation: strPtr("stale-r4-dep"), Count: 1, Detail: "1:4"},
+		{Kind: "mapping_dropped", Code: "nist80053", Version: "r5", Count: 1},
+		{Kind: "mapping_unresolved", Code: "nist80053", Version: "r5", Citation: strPtr("AC-1"), Count: 1},
+	}, gaps)
 
 	t.Run("validation error fails step and writes nothing", func(t *testing.T) {
 		badEnv := setupTypedRelateEnv(t, typedRelateConfig{
@@ -415,18 +501,6 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 	cisSHA := syntheticControlHash(t, "ciscontrols", "v8.1", "CIS-1", "control", &parent, []string{"CIS"}, 2, "Our CIS 1 title")
 	lawQuote := "synthetic verified Vietnamese law quote"
 	target := defaultLawTarget("vn:vbpl:1", "dieu-5", "Prefix "+lawQuote+" suffix.")
-
-	resealRelate := func(t *testing.T, base string) {
-		t.Helper()
-		dir := filepath.Join(base, "relate")
-		m := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
-		outputs, err := outputHashes(dir)
-		require.NoError(t, err)
-		m.Outputs = outputs
-		raw, err := json.Marshal(m)
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), append(raw, '\n'), 0600))
-	}
 
 	for _, tc := range []struct {
 		name    string
@@ -456,12 +530,36 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			wantErr: "relate artifact missing edge key",
 		},
 		{
+			name: "rows out of order",
+			tamper: func(t *testing.T, dir string) {
+				p := filepath.Join(dir, "edges.jsonl")
+				raw, err := os.ReadFile(p)
+				require.NoError(t, err)
+				lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+				lines[0], lines[1] = lines[1], lines[0]
+				require.NoError(t, os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0600))
+			},
+			wantErr: "edges out of order",
+		},
+		{
+			name: "bytes-only difference",
+			tamper: func(t *testing.T, dir string) {
+				p := filepath.Join(dir, "edges.jsonl")
+				raw, err := os.ReadFile(p)
+				require.NoError(t, err)
+				replaced := strings.Replace(string(raw), `{"kind":"cross_version"`, `{"kind": "cross_version"`, 1)
+				require.NotEqual(t, string(raw), replaced)
+				require.NoError(t, os.WriteFile(p, []byte(replaced), 0600))
+			},
+			wantErr: "relate artifact edges bytes mismatch",
+		},
+		{
 			name: "changed admission marker",
 			tamper: func(t *testing.T, dir string) {
 				p := filepath.Join(dir, "edges.jsonl")
 				raw, err := os.ReadFile(p)
 				require.NoError(t, err)
-				replaced := strings.Replace(string(raw), `"source":"nist-olir","resolved":true,"admission":"direct"`, `"source":"nist-olir","resolved":true,"admission":"reviewed_key"`, 1)
+				replaced := strings.Replace(string(raw), `"source":"nist-oscal","resolved":true,"admission":"direct"`, `"source":"nist-oscal","resolved":true,"admission":"reviewed_key"`, 1)
 				require.NotEqual(t, string(raw), replaced)
 				require.NoError(t, os.WriteFile(p, []byte(replaced), 0600))
 			},
@@ -519,7 +617,7 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			name: "changed gaps file",
 			tamper: func(t *testing.T, dir string) {
 				p := filepath.Join(dir, "gaps.jsonl")
-				require.NoError(t, os.WriteFile(p, []byte(`{"kind":"mapping_dropped","code":"nist80053","version":"r5","citation":null,"count":1}`+"\n"), 0600))
+				require.NoError(t, os.WriteFile(p, []byte(`{"kind":"mapping_dropped","code":"nist80053","version":"r5","count":9}`+"\n"), 0600))
 			},
 			wantErr: "relate artifact gaps mismatch",
 		},
@@ -540,7 +638,7 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			})
 			runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
 			tc.tamper(t, filepath.Join(env.base, "relate"))
-			resealRelate(t, env.base)
+			resealRelateManifest(t, env.base)
 
 			opts := env.opts
 			opts.state = &runState{}
@@ -555,6 +653,23 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
+}
+
+func TestCompareTypedEdges_Guards(t *testing.T) {
+	a := relate.TypedEdge{
+		Kind:      "within_version",
+		From:      relate.Key{Code: "nist80053", Version: "r5", Citation: "AC-1"},
+		Control:   &relate.Key{Code: "nist80053", Version: "r5", Citation: "AC-2"},
+		Relation:  "moved-to",
+		Source:    "nist-oscal",
+		Resolved:  true,
+		Admission: "direct",
+	}
+	require.ErrorContains(t, compareTypedEdges([]relate.TypedEdge{a, a}, []relate.TypedEdge{a}, true), "relate artifact has duplicate edge key")
+	wrongKind := a
+	wrongKind.Kind = "cross_version"
+	require.ErrorContains(t, compareTypedEdges([]relate.TypedEdge{wrongKind}, []relate.TypedEdge{a}, true), "relate artifact kind mismatch")
+	require.ErrorContains(t, compareTypedEdges([]relate.TypedEdge{a}, []relate.TypedEdge{a, a}, true), "relate artifact edge count mismatch")
 }
 
 func TestRelate_LicensedTitlePerturbationInvariant(t *testing.T) {
@@ -590,7 +705,7 @@ func TestRelate_LicensedTitlePerturbationInvariant(t *testing.T) {
 	}
 }
 
-func TestRelate_ResumePreservesRecipe4And5AndRefusesUnknown(t *testing.T) {
+func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T) {
 	t.Run("recipe 4 preserved without rewriting", func(t *testing.T) {
 		work := fixture(t)
 		base := filepath.Join(work, "20990101")
@@ -600,7 +715,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesUnknown(t *testing.T) {
 		legacyEdge := []byte(`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2"},"to":{"code":"fw-beta","version":"v1","citation":"A-2"},"relation":"related","source":"nist-olir","resolved":true}` + "\n")
 		require.NoError(t, os.WriteFile(edgesPath, legacyEdge, 0600))
 		require.NoError(t, os.WriteFile(filepath.Join(relateDir, "gaps.jsonl"), nil, 0600))
-		_ = os.Remove(filepath.Join(relateDir, "knowledge-report.json"))
+		require.NoError(t, os.Remove(filepath.Join(relateDir, knowledgeReportOutput)))
 		m := readRows[manifest](t, filepath.Join(relateDir, "manifest.json"))[0]
 		m.Recipe = relateRecipeV4()
 		outputs, err := outputHashes(relateDir)
@@ -630,33 +745,14 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesUnknown(t *testing.T) {
 		require.Equal(t, legacyEdge, gotBytes)
 	})
 
-	t.Run("recipe 5 preserved without rewriting", func(t *testing.T) {
-		parent := "CIS"
-		cisSHA := syntheticControlHash(t, "ciscontrols", "v8.1", "CIS-1", "control", &parent, []string{"CIS"}, 2, "Our CIS 1 title")
-		lawQuote := "synthetic verified Vietnamese law quote"
-		target := defaultLawTarget("vn:vbpl:1", "dieu-5", "Prefix "+lawQuote+" suffix.")
+	t.Run("valid recipe 5 resumes and loads without knowledge report", func(t *testing.T) {
 		env := setupTypedRelateEnv(t, typedRelateConfig{
 			reviewedEdges: `{"from":{"code":"ciscontrols","version":"v8.1","citation":"CIS-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"equivalent","source":"cis-v8.1-mappings"}` + "\n",
-			knowledgeYAML: syntheticKnowledgeEntryYAML("law-link-1", "vn:vbpl:1", "dieu-5", "ciscontrols", "v8.1", "CIS-1", lawQuote, cisSHA, target),
-			lawTargets:    []lawinput.ProjectedTarget{target},
 		})
-		runStepsUpTo(t, env, []string{"snapshot", "parse", "relate"})
+		runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+		v2Raw := convertRelateToRecipe5(t, env.base)
 
-		relateDir := filepath.Join(env.base, "relate")
-		edgesPath := filepath.Join(relateDir, "edges.jsonl")
-		v3Raw, err := os.ReadFile(edgesPath)
-		require.NoError(t, err)
-		v2Raw := bytes.ReplaceAll(v3Raw, []byte(`,"text_source":null`), nil)
-		require.NoError(t, os.WriteFile(edgesPath, v2Raw, 0600))
-		m := readRows[manifest](t, filepath.Join(relateDir, "manifest.json"))[0]
-		m.Recipe = relateRecipeV5()
-		outputs, err := outputHashes(relateDir)
-		require.NoError(t, err)
-		m.Outputs = outputs
-		raw, err := json.Marshal(m)
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(filepath.Join(relateDir, "manifest.json"), append(raw, '\n'), 0600))
-
+		edgesPath := filepath.Join(env.base, "relate/edges.jsonl")
 		infoBefore, err := os.Stat(edgesPath)
 		require.NoError(t, err)
 		opts := env.opts
@@ -667,23 +763,189 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesUnknown(t *testing.T) {
 		infoAfter, err := os.Stat(edgesPath)
 		require.NoError(t, err)
 		require.True(t, os.SameFile(infoBefore, infoAfter))
+		require.NoFileExists(t, filepath.Join(env.base, "relate", knowledgeReportOutput))
 		gotBytes, err := os.ReadFile(edgesPath)
 		require.NoError(t, err)
 		require.Equal(t, v2Raw, gotBytes)
+
+		frozen, err := readSnapshotParseInputs(env.base, nil)
+		require.NoError(t, err)
+		frozen.ocr = &fakeCapture{}
+		d, err := readDatabaseInputs(env.base, frozen)
+		require.NoError(t, err)
+		require.Len(t, d.edges, 4)
 	})
 
-	t.Run("unknown recipe refused", func(t *testing.T) {
-		for _, badVersion := range []int{3, 7} {
-			work := fixture(t)
-			base := filepath.Join(work, "20990101")
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
-			path := filepath.Join(base, "relate/manifest.json")
-			m := readRows[manifest](t, path)[0]
-			m.Recipe.Version = badVersion
-			raw, err := json.Marshal(m)
-			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(path, raw, 0600))
-			require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "relate: inputs or recipe changed")
+	t.Run("tampered recipe 5 refused on resume and load", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			tamper  func(t *testing.T, dir string)
+			wantErr string
+		}{
+			{
+				name: "extra key",
+				tamper: func(t *testing.T, dir string) {
+					p := filepath.Join(dir, "edges.jsonl")
+					raw, err := os.ReadFile(p)
+					require.NoError(t, err)
+					extra := `{"kind":"within_version","from":{"code":"nist80053","version":"r5","citation":"AC-2"},"to":{"code":"nist80053","version":"r5","citation":"AC-1"},"relation":"related","source":"nist-oscal","resolved":true,"admission":"direct"}` + "\n"
+					require.NoError(t, os.WriteFile(p, append(raw, extra...), 0600))
+				},
+				wantErr: "relate artifact has extra edge key",
+			},
+			{
+				name: "removed key",
+				tamper: func(t *testing.T, dir string) {
+					p := filepath.Join(dir, "edges.jsonl")
+					raw, err := os.ReadFile(p)
+					require.NoError(t, err)
+					lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+					require.NoError(t, os.WriteFile(p, []byte(strings.Join(lines[1:], "\n")+"\n"), 0600))
+				},
+				wantErr: "relate artifact missing edge key",
+			},
+			{
+				name: "changed admission",
+				tamper: func(t *testing.T, dir string) {
+					p := filepath.Join(dir, "edges.jsonl")
+					raw, err := os.ReadFile(p)
+					require.NoError(t, err)
+					replaced := strings.Replace(string(raw), `"source":"nist-oscal","resolved":true,"admission":"direct"`, `"source":"nist-oscal","resolved":true,"admission":"reviewed_key"`, 1)
+					require.NotEqual(t, string(raw), replaced)
+					require.NoError(t, os.WriteFile(p, []byte(replaced), 0600))
+				},
+				wantErr: "relate artifact admission mismatch",
+			},
+			{
+				name: "changed resolved",
+				tamper: func(t *testing.T, dir string) {
+					p := filepath.Join(dir, "edges.jsonl")
+					raw, err := os.ReadFile(p)
+					require.NoError(t, err)
+					replaced := strings.Replace(string(raw), `"source":"nist-oscal","resolved":false`, `"source":"nist-oscal","resolved":true`, 1)
+					require.NotEqual(t, string(raw), replaced)
+					require.NoError(t, os.WriteFile(p, []byte(replaced), 0600))
+				},
+				wantErr: "relate artifact resolution mismatch",
+			},
+			{
+				name: "trailing duplicate row",
+				tamper: func(t *testing.T, dir string) {
+					p := filepath.Join(dir, "edges.jsonl")
+					raw, err := os.ReadFile(p)
+					require.NoError(t, err)
+					lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+					lines = append(lines, lines[len(lines)-1])
+					require.NoError(t, os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0600))
+				},
+				wantErr: "edges out of order",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				env := setupTypedRelateEnv(t, typedRelateConfig{
+					reviewedEdges: `{"from":{"code":"ciscontrols","version":"v8.1","citation":"CIS-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"equivalent","source":"cis-v8.1-mappings"}` + "\n",
+				})
+				runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+				convertRelateToRecipe5(t, env.base)
+				tc.tamper(t, filepath.Join(env.base, "relate"))
+				resealRelateManifest(t, env.base)
+
+				opts := env.opts
+				opts.state = &runState{}
+				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-tamper"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				require.ErrorContains(t, err, tc.wantErr)
+
+				frozen, err := readSnapshotParseInputs(env.base, nil)
+				require.NoError(t, err)
+				frozen.ocr = &fakeCapture{}
+				_, err = readDatabaseInputs(env.base, frozen)
+				require.ErrorContains(t, err, tc.wantErr)
+			})
+		}
+	})
+
+	t.Run("recipe 5 refuses knowledge_stale gap and non-empty knowledge report", func(t *testing.T) {
+		parent := "CIS"
+		cisSHA := syntheticControlHash(t, "ciscontrols", "v8.1", "CIS-1", "control", &parent, []string{"CIS"}, 2, "Our CIS 1 title")
+		lawQuote := "synthetic verified Vietnamese law quote"
+		goodTarget := defaultLawTarget("vn:vbpl:1", "dieu-5", "Prefix "+lawQuote+" suffix.")
+		staleTarget := defaultLawTarget("vn:vbpl:2", "dieu-1", "Prefix stale target quote suffix.")
+		staleTarget.Document.BaselineServed = true
+
+		for _, tc := range []struct {
+			name          string
+			knowledgeYAML string
+			targets       []lawinput.ProjectedTarget
+			wantErr       string
+		}{
+			{
+				name:          "knowledge_stale gap",
+				knowledgeYAML: syntheticKnowledgeEntryYAML("stale-r2-r5", "vn:vbpl:2", "dieu-1", "ciscontrols", "v8.1", "CIS-1", "stale target quote", cisSHA, staleTarget),
+				targets:       []lawinput.ProjectedTarget{staleTarget},
+				wantErr:       "recipe 5 artifact cannot carry knowledge_stale gaps",
+			},
+			{
+				name:          "non-empty knowledge report",
+				knowledgeYAML: syntheticKnowledgeEntryYAML("applied-r5", "vn:vbpl:1", "dieu-5", "ciscontrols", "v8.1", "CIS-1", lawQuote, cisSHA, goodTarget),
+				targets:       []lawinput.ProjectedTarget{goodTarget},
+				wantErr:       "recipe 5 artifact cannot carry knowledge report records",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				env := setupTypedRelateEnv(t, typedRelateConfig{
+					knowledgeYAML: tc.knowledgeYAML,
+					lawTargets:    tc.targets,
+				})
+				runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+				convertRelateToRecipe5(t, env.base)
+
+				opts := env.opts
+				opts.state = &runState{}
+				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-c1"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				require.ErrorContains(t, err, tc.wantErr)
+
+				frozen, err := readSnapshotParseInputs(env.base, nil)
+				require.NoError(t, err)
+				frozen.ocr = &fakeCapture{}
+				_, err = readDatabaseInputs(env.base, frozen)
+				require.ErrorContains(t, err, tc.wantErr)
+			})
+		}
+	})
+
+	t.Run("unknown and mismatched recipe dispatch refused on resume and load", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			version int
+			schema  string
+		}{
+			{"version 3", 3, "edges/3"},
+			{"version 7", 7, "edges/3"},
+			{"6 with edges/2", 6, "edges/2"},
+			{"5 with edges/3", 5, "edges/3"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				env := setupTypedRelateEnv(t, typedRelateConfig{})
+				runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+				path := filepath.Join(env.base, "relate/manifest.json")
+				m := readRows[manifest](t, path)[0]
+				m.Recipe.Version = tc.version
+				m.Recipe.Parameters["schema"] = tc.schema
+				raw, err := json.Marshal(m)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(path, append(raw, '\n'), 0600))
+
+				opts := env.opts
+				opts.state = &runState{}
+				err = runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "bad-dispatch"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				require.ErrorContains(t, err, "unsupported relate recipe")
+
+				frozen, err := readSnapshotParseInputs(env.base, nil)
+				require.NoError(t, err)
+				frozen.ocr = &fakeCapture{}
+				_, err = readDatabaseInputs(env.base, frozen)
+				require.ErrorContains(t, err, "unsupported relate recipe")
+			})
 		}
 	})
 }
@@ -704,12 +966,30 @@ func TestRelate_ReviewedRowForDirectSourceRefused(t *testing.T) {
 func TestRelate_MissingFrozenDirectSourceFails(t *testing.T) {
 	env := setupTypedRelateEnv(t, typedRelateConfig{})
 	runStepsUpTo(t, env, []string{"snapshot", "parse"})
+
+	require.FileExists(t, filepath.Join(env.source, "olir.xlsx"))
 	require.NoError(t, os.Remove(filepath.Join(env.base, "snapshot/files/olir.xlsx")))
-	opts := env.opts
-	opts.state = &runState{}
-	req := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "missing-frozen"}
-	err := runStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
-	require.Error(t, err)
-	require.NoDirExists(t, filepath.Join(env.base, "relate"))
-	_ = relate.PublicKey{}
+	snapPath := filepath.Join(env.base, "snapshot/manifest.json")
+	snap := readRows[manifest](t, snapPath)[0]
+	delete(snap.Inputs, "files/olir.xlsx")
+	delete(snap.Outputs, "files/olir.xlsx")
+	snapRaw, err := json.Marshal(snap)
+	require.NoError(t, err)
+	snapRaw = append(snapRaw, '\n')
+	require.NoError(t, os.WriteFile(snapPath, snapRaw, 0600))
+
+	parsePath := filepath.Join(env.base, "parse/manifest.json")
+	pm := readRows[manifest](t, parsePath)[0]
+	snapHash := digest(snapRaw)
+	pm.Inputs["snapshot/manifest.json"] = &snapHash
+	pmRaw, err := json.Marshal(pm)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(parsePath, append(pmRaw, '\n'), 0600))
+
+	outDir := t.TempDir()
+	err = relateStep(context.Background(), env.base, outDir)
+	require.ErrorContains(t, err, "frozen direct source missing")
+	entries, err := os.ReadDir(outDir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }

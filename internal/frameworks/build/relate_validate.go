@@ -43,7 +43,7 @@ func validateExistingRelate(ctx context.Context, frozen *snapshotParseInputs, ba
 		return err
 	}
 	if f.manifest.Recipe.Name != "relate" {
-		return fmt.Errorf("inputs or recipe changed")
+		return fmt.Errorf("unsupported relate recipe")
 	}
 	schema, _ := f.manifest.Recipe.Parameters["schema"].(string)
 	var expected recipe
@@ -55,7 +55,7 @@ func validateExistingRelate(ctx context.Context, frozen *snapshotParseInputs, ba
 	case f.manifest.Recipe.Version == 6 && schema == "edges/3":
 		expected = stepRecipe("relate")
 	default:
-		return fmt.Errorf("inputs or recipe changed")
+		return fmt.Errorf("unsupported relate recipe")
 	}
 	if err = state.validateStep(base, "relate", expected, inputs); err != nil {
 		return err
@@ -80,9 +80,12 @@ func verifyRelateArtifact(ctx context.Context, frozen *snapshotParseInputs, base
 	if err != nil {
 		return err
 	}
-	reportRaw, err := state.read(base, "relate", knowledgeReportOutput)
-	if err != nil {
-		return err
+	var reportRaw []byte
+	if recipeVersion == 6 {
+		reportRaw, err = state.read(base, "relate", knowledgeReportOutput)
+		if err != nil {
+			return err
+		}
 	}
 	return verifyRelateBytes(ctx, frozen, base, recipeVersion, edgesRaw, gapsRaw, reportRaw)
 }
@@ -105,10 +108,32 @@ func verifyRelateBytes(ctx context.Context, frozen *snapshotParseInputs, base st
 	if err != nil {
 		return err
 	}
-	if err = compareTypedEdges(gotEdges, want.edges, recipeVersion == 6); err != nil {
+	if recipeVersion == 5 {
+		for _, g := range want.gaps {
+			if g.Kind == "knowledge_stale" {
+				return fmt.Errorf("recipe 5 artifact cannot carry knowledge_stale gaps")
+			}
+		}
+		if len(want.records) > 0 {
+			return fmt.Errorf("recipe 5 artifact cannot carry knowledge report records")
+		}
+		if err = compareTypedEdges(gotEdges, want.edges, false); err != nil {
+			return err
+		}
+		var gotGaps []Gap
+		gotGaps, err = decodeRows[Gap](gapsRaw)
+		if err != nil {
+			return err
+		}
+		if !equalGaps(gotGaps, want.gaps) {
+			return fmt.Errorf("relate artifact gaps mismatch")
+		}
+		return nil
+	}
+	if err = compareTypedEdges(gotEdges, want.edges, true); err != nil {
 		return err
 	}
-	if recipeVersion == 6 && !bytes.Equal(edgesRaw, want.edgesBytes) {
+	if !bytes.Equal(edgesRaw, want.edgesBytes) {
 		return fmt.Errorf("relate artifact edges bytes mismatch")
 	}
 	if !bytes.Equal(gapsRaw, want.gapsBytes) {
@@ -128,8 +153,15 @@ func compareTypedEdges(got, want []relate.TypedEdge, checkTextSource bool) error
 	gotByKey := make(map[string]relate.TypedEdge, len(got))
 	for _, edge := range got {
 		key := publicKeyID(edge.PublicKey())
-		if _, ok := wantByKey[key]; !ok {
+		if _, dup := gotByKey[key]; dup {
+			return fmt.Errorf("relate artifact has duplicate edge key")
+		}
+		wantEdge, ok := wantByKey[key]
+		if !ok {
 			return fmt.Errorf("relate artifact has extra edge key")
+		}
+		if edge.Kind != wantEdge.Kind {
+			return fmt.Errorf("relate artifact kind mismatch")
 		}
 		gotByKey[key] = edge
 	}
@@ -137,6 +169,9 @@ func compareTypedEdges(got, want []relate.TypedEdge, checkTextSource bool) error
 		if _, ok := gotByKey[publicKeyID(edge.PublicKey())]; !ok {
 			return fmt.Errorf("relate artifact missing edge key")
 		}
+	}
+	if len(got) != len(want) {
+		return fmt.Errorf("relate artifact edge count mismatch")
 	}
 	for i := range want {
 		g, w := got[i], want[i]
@@ -166,6 +201,19 @@ func compareTypedEdges(got, want []relate.TypedEdge, checkTextSource bool) error
 		}
 	}
 	return nil
+}
+
+func equalGaps(got, want []Gap) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if g.Kind != w.Kind || g.Code != w.Code || g.Version != w.Version || !equalStringPtr(g.Citation, w.Citation) || g.Count != w.Count || g.Detail != w.Detail {
+			return false
+		}
+	}
+	return true
 }
 
 func equalStringPtr(a, b *string) bool {

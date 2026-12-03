@@ -64,7 +64,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if validateErr != nil {
 		return validateErr
 	}
-	data, err := readDatabaseInputs(base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen)
 	if err != nil {
 		return err
 	}

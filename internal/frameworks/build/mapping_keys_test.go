@@ -52,6 +52,7 @@ func TestRelate_DropsInvalidBusinessKeys(t *testing.T) {
 		{"publisher document", "Invented Publisher Document: A-2"},
 		{"unregistered code", "fw-unregistered: A-2"},
 		{"long citation", "BetaRef: " + strings.Repeat("X", 65)},
+		{"malformed version", "BetaRef 1..0: A-2"},
 		{"normalized self-link", "AlphaRef: xx"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,5 +115,5 @@ func TestRelate_OldRecipeStopsResume(t *testing.T) {
 	data, err := json.Marshal(m)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, data, 0600))
-	require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "relate: inputs or recipe changed")
+	require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "unsupported relate recipe")
 }

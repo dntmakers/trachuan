@@ -76,7 +76,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err != nil {
 		return err
 	}
-	data, err := readDatabaseInputs(base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen)
 	if err != nil {
 		return err
 	}
