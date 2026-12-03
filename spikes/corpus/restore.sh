@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 DUMP=banhmi-v049.dump
 mkdir -p work/dumps
 if [[ ! -f "work/dumps/$DUMP" ]]; then
-  aws s3 cp "s3://danny-banhmi-data-vn/dumps/$DUMP" "work/dumps/$DUMP"
+  gcloud storage cp "gs://trachuan-source-cache/vn/dumps/$DUMP" "work/dumps/$DUMP"
 fi
 set -a
 # shellcheck disable=SC1091
