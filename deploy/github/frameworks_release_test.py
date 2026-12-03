@@ -1,9 +1,11 @@
 import importlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from frameworks_test_support import PREVIOUS, REL, STEPS, bind, digest, object_bytes, rebind_build, state, write_objects
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, bind, changes_bytes, digest, link_previous,
+                                     object_bytes, rebind_build, state, write_objects)
 
 
 class FrameworksReleaseChecksTest(unittest.TestCase):
@@ -29,48 +31,48 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                                 changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
-    def refuse(self, change):
+    def refuse(self, change, pattern):
         value = state()
         change(value)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, pattern):
             self.check(value)
 
     def test_refuses_each_listed_mismatch(self):
         changes = {
-            'quality false': lambda v: v['report'].update(quality_pass=False),
-            'quality string': lambda v: v['report'].update(quality_pass='true'),
-            'quality missing': lambda v: v['report'].pop('quality_pass'),
-            'report dump hash': lambda v: v['report'].update(dump_sha256='0' * 64),
-            'dump bytes': lambda v: v.update(dump=b'other'),
-            'build dump hash': lambda v: (v['build']['dump'].update(sha256='0' * 64), rebind_build(v)),
-            'build dump missing': lambda v: (v['build'].pop('dump'), rebind_build(v)),
-            'build manifest hash': lambda v: v['report'].update(build_manifest_sha256='0' * 64),
-            'report rel': lambda v: v['report'].update(rel='20990103'),
-            'row rel': lambda v: v['row'].update(rel='20990103'),
-            'row kind': lambda v: v['row'].update(kind='law'),
-            'build recipe': lambda v: v['report']['recipe_hashes'].update(build='0' * 64),
-            'evaluate recipe': lambda v: v['report']['recipe_hashes'].update(evaluate='0' * 64),
-            'missing hashes': lambda v: v['report'].pop('recipe_hashes'),
+            'quality false': (lambda v: v['report'].update(quality_pass=False), '^report quality_pass must be true$'),
+            'quality string': (lambda v: v['report'].update(quality_pass='true'), '^report quality_pass must be true$'),
+            'quality missing': (lambda v: v['report'].pop('quality_pass'), '^report quality_pass must be true$'),
+            'report dump hash': (lambda v: v['report'].update(dump_sha256='0' * 64), '^report dump hash differs from dump$'),
+            'dump bytes': (lambda v: v.update(dump=b'other'), '^report dump hash differs from dump$'),
+            'build dump hash': (lambda v: (v['build']['dump'].update(sha256='0' * 64), rebind_build(v)), '^build manifest dump hash differs from dump$'),
+            'build dump missing': (lambda v: (v['build'].pop('dump'), rebind_build(v)), '^build manifest dump hash differs from dump$'),
+            'build manifest hash': (lambda v: v['report'].update(build_manifest_sha256='0' * 64), '^report build manifest hash differs from build\\.json$'),
+            'report rel': (lambda v: v['report'].update(rel='20990103'), '^release identity differs from request$'),
+            'row rel': (lambda v: v['row'].update(rel='20990103'), '^release identity differs from request$'),
+            'row kind': (lambda v: v['row'].update(kind='law'), '^release row is not a frameworks release$'),
+            'build recipe': (lambda v: v['report']['recipe_hashes'].update(build='0' * 64), '^build recipe differs from report$'),
+            'evaluate recipe': (lambda v: v['report']['recipe_hashes'].update(evaluate='0' * 64), '^evaluate recipe differs from report$'),
+            'missing hashes': (lambda v: v['report'].pop('recipe_hashes'), '^missing recipe hashes$'),
         }
-        for name, change in changes.items():
+        for name, (change, pattern) in changes.items():
             with self.subTest(name=name):
-                self.refuse(change)
+                self.refuse(change, pattern)
 
     def test_refuses_each_step_recipe_difference_from_the_row(self):
         for step in STEPS:
             with self.subTest(step=step):
-                self.refuse(lambda v: v['report']['recipe_hashes'].update({step: '0' * 64}))
+                self.refuse(lambda v: v['report']['recipe_hashes'].update({step: '0' * 64}), '^' + step + ' recipe differs from report$')
             with self.subTest(step=step, side='row'):
-                self.refuse(lambda v: v['row'][step + '_recipe']['parameters'].update(changed=True))
+                self.refuse(lambda v: v['row'][step + '_recipe']['parameters'].update(changed=True), '^' + step + ' recipe differs from report$')
             with self.subTest(step=step, side='missing'):
-                self.refuse(lambda v: v['row'].pop(step + '_recipe'))
+                self.refuse(lambda v: v['row'].pop(step + '_recipe'), '^invalid recipe$')
 
     def test_build_and_evaluate_recipes_bind_their_own_files(self):
-        self.refuse(lambda v: v['evaluate']['recipe'].update(version=2))
+        self.refuse(lambda v: v['evaluate']['recipe'].update(version=2), '^evaluate recipe differs from report$')
         value = state()
         value['build']['recipe']['version'] = 2
         rebind_build(value)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^build recipe differs from report$'):
             self.check(value)
 
     def test_row_matches_bound_build_fields(self):
@@ -138,77 +140,183 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
             self.check(value)
 
     def test_previous_must_be_null_or_a_closed_reference(self):
-        good = state()
-        good['report']['previous'] = dict(rel=PREVIOUS, report_sha256='b' * 64)
+        earlier = state(PREVIOUS)
+        good = link_previous(state(), earlier)
         self.assertEqual(self.check(good).report['previous']['rel'], PREVIOUS)
-        for previous in ('20990101', [], dict(rel=PREVIOUS), dict(rel='bad', report_sha256='b' * 64),
-                         dict(rel=PREVIOUS, report_sha256='B' * 64),
-                         dict(rel=PREVIOUS, report_sha256='b' * 64, extra=1)):
+        for previous, pattern in (
+                ('20990101', '^invalid previous reference$'),
+                ([], '^invalid previous reference$'),
+                (dict(rel=PREVIOUS), '^invalid previous reference$'),
+                (dict(rel='bad', report_sha256='b' * 64), '^invalid frameworks release$'),
+                (dict(rel=PREVIOUS, report_sha256='B' * 64), '^invalid previous report hash$'),
+                (dict(rel=PREVIOUS, report_sha256='b' * 64, extra=1), '^invalid previous reference$')):
             with self.subTest(previous=previous):
-                self.refuse(lambda v: v['report'].update(previous=previous))
-        self.refuse(lambda v: v['report'].pop('previous'))
+                self.refuse(lambda v: v['report'].update(previous=previous), pattern)
+        self.refuse(lambda v: v['report'].pop('previous'), '^report previous reference missing$')
 
     def test_requested_release_must_match_and_be_valid(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^release identity differs from request$'):
             self.check(rel='20990103')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks release$'):
             self.check(rel='../x')
 
     def test_object_set_size_and_json_are_enforced(self):
         paths = write_objects(self.path / 'objects', self.value)
-        with self.assertRaises(ValueError):
-            self.module.validate_release(REL, {name: path for name, path in paths.items() if name != 'build.json'})
+        for missing in tuple(paths):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, '^invalid frameworks object set$'):
+                self.module.validate_release(REL, {name: path for name, path in paths.items() if name != missing})
         paths['report.json'].write_bytes(b'{"rel":')
-        with self.assertRaises(ValueError):
+        with self.assertRaises(json.JSONDecodeError):
             self.module.validate_release(REL, paths)
         paths['report.json'].write_bytes(b'')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid object size: report\\.json$'):
             self.module.validate_release(REL, paths)
-        with paths['release.json'].open('wb') as stream:
+        fresh = write_objects(self.path / 'oversize-release', self.value)
+        with fresh['release.json'].open('wb') as stream:
             stream.truncate(16 * 1024**2 + 1)
-        with self.assertRaises(ValueError):
-            self.module.validate_release(REL, paths)
+        with self.assertRaisesRegex(ValueError, '^invalid object size: release\\.json$'):
+            self.module.validate_release(REL, fresh)
+        for sidecar in ('identity.jsonl', 'changes.jsonl'):
+            with self.subTest(oversize=sidecar):
+                fresh = write_objects(self.path / ('oversize-' + sidecar), self.value)
+                with fresh[sidecar].open('wb') as stream:
+                    stream.truncate(64 * 1024**2 + 1)
+                with self.assertRaisesRegex(ValueError, '^invalid object size: ' + sidecar.replace('.', '\\.') + '$'):
+                    self.module.validate_release(REL, fresh)
 
     def test_locations_and_limits_match_the_design(self):
         self.assertEqual(self.module.BUCKET, 'trachuan-frameworks-releases')
         self.assertEqual(self.module.object_key('20990102_1', 'report.json'), 'frameworks/20990102_1/report.json')
         self.assertEqual(self.module.LIMITS, {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2,
                                               'evaluate.json': 16 * 1024**2, 'report.json': 16 * 1024**2,
+                                              'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
                                               'release.json': 16 * 1024**2})
         for rel in ('20990102', '20990102_1', '20990102_12'):
             self.module.release_id(rel)
-        for rel in ('2099010', '20990102_', '20990102_0', '20990102_01', '20990102_123', '20990230', '00000101', '20990102\n', 'x'):
-            with self.subTest(rel=rel), self.assertRaises(ValueError):
+        for rel, pattern in (
+                ('2099010', '^invalid frameworks release$'),
+                ('20990102_', '^invalid frameworks release$'),
+                ('20990102_0', '^invalid frameworks release$'),
+                ('20990102_01', '^invalid frameworks release$'),
+                ('20990102_123', '^invalid frameworks release$'),
+                ('20990230', r'^(day is out of range for month|day 30 must be in range 1\.\.28 for month 2 in year 2099)$'),
+                ('00000101', r'^(year 0 is out of range|year must be in 1\.\.9999, not 0)$'),
+                ('20990102\n', '^invalid frameworks release$'),
+                ('x', '^invalid frameworks release$')):
+            with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, pattern):
                 self.module.release_id(rel)
 
     def test_build_downstream_is_required_and_closed(self):
-        good = state()
-        good['build']['downstream']['previous'] = dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64)
-        rebind_build(good)
-        self.assertEqual(self.check(good).downstream['version'], 1)
+        earlier = state(PREVIOUS)
+        good = link_previous(state(), earlier)
+        facts = self.check(good)
+        self.assertEqual(facts.downstream['version'], 1)
+        self.assertEqual(facts.downstream_previous['rel'], PREVIOUS)
         changes = [
-            lambda b: b.pop('downstream'),
-            lambda b: b.update(downstream=None),
-            lambda b: b['downstream'].update(version=2),
-            lambda b: b['downstream'].update(version=True),
-            lambda b: b['downstream'].update(identity_sha256='E' * 64),
-            lambda b: b['downstream'].update(changes_sha256='short'),
-            lambda b: b['downstream'].update(extra=1),
-            lambda b: b['downstream'].pop('previous'),
-            lambda b: b['downstream'].update(previous='20990101'),
-            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64)),
-            lambda b: b['downstream'].update(previous=dict(rel='20990101_0', manifest_sha256='1' * 64, identity_sha256='2' * 64)),
-            lambda b: b['downstream'].update(previous=dict(rel='20990230', manifest_sha256='1' * 64, identity_sha256='2' * 64)),
-            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='A' * 64, identity_sha256='2' * 64)),
-            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='bad')),
-            lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64, extra=1)),
+            (lambda b: b.pop('downstream'), '^invalid build downstream$'),
+            (lambda b: b.update(downstream=None), '^invalid build downstream$'),
+            (lambda b: b['downstream'].update(version=2), '^invalid build downstream version$'),
+            (lambda b: b['downstream'].update(version=True), '^invalid build downstream version$'),
+            (lambda b: b['downstream'].update(identity_sha256='E' * 64), '^invalid downstream identity hash$'),
+            (lambda b: b['downstream'].update(changes_sha256='short'), '^invalid downstream changes hash$'),
+            (lambda b: b['downstream'].update(extra=1), '^invalid build downstream$'),
+            (lambda b: b['downstream'].pop('previous'), '^invalid build downstream$'),
+            (lambda b: b['downstream'].update(previous='20990101'), '^invalid build downstream previous$'),
+            (lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64)), '^invalid build downstream previous$'),
+            (lambda b: b['downstream'].update(previous=dict(rel='20990101_0', manifest_sha256='1' * 64, identity_sha256='2' * 64)), '^invalid frameworks release$'),
+            (lambda b: b['downstream'].update(previous=dict(rel='20990230', manifest_sha256='1' * 64, identity_sha256='2' * 64)), r'^(day is out of range for month|day 30 must be in range 1\.\.28 for month 2 in year 2099)$'),
+            (lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='A' * 64, identity_sha256='2' * 64)), '^invalid downstream previous manifest hash$'),
+            (lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='bad')), '^invalid downstream previous identity hash$'),
+            (lambda b: b['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64, extra=1)), '^invalid build downstream previous$'),
         ]
-        for index, change in enumerate(changes):
+        for index, (change, pattern) in enumerate(changes):
             value = state()
             change(value['build'])
             rebind_build(value)
-            with self.subTest(index=index), self.assertRaises(ValueError):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, pattern):
                 self.check(value)
+
+    def test_sidecars_must_match_downstream_digests_and_contract(self):
+        for field, target in (('identity_sha256', 'identity.jsonl'), ('changes_sha256', 'changes.jsonl')):
+            with self.subTest(digest_mismatch=field):
+                value = state()
+                value['build']['downstream'][field] = '0' * 64
+                rebind_build(value)
+                with self.assertRaisesRegex(ValueError, '^' + target.replace('.', '\\.') + ' differs from build\\.json downstream$') as caught:
+                    self.check(value)
+                self.assertNotIn(SENTINEL, str(caught.exception))
+        extra_version = ('{"access":"licensed","amends":null,"id":{"code":"fw-gamma","version":"1.0"},'
+                         '"kind":"version","language":"en","licence_kind":"proprietary","licence_url":null,'
+                         '"name":"Gamma ' + SENTINEL + '","ordinal":3,"publisher":"Synthetic","released":null,'
+                         '"supersedes":null}\n').encode('utf-8')
+        valid_id_mutated = state()
+        valid_id_mutated['identity'] = valid_id_mutated['identity'] + extra_version
+        with self.assertRaisesRegex(ValueError, '^identity\\.jsonl differs from build\\.json downstream$') as caught:
+            self.check(valid_id_mutated)
+        self.assertNotIn(SENTINEL, str(caught.exception))
+        valid_ch_mutated = link_previous(state(), state(PREVIOUS))
+        valid_ch_mutated['changes'] = changes_bytes(
+            REL,
+            previous=dict(rel=PREVIOUS, identity_sha256=valid_ch_mutated['build']['downstream']['previous']['identity_sha256']),
+            records=(dict(kind='control_added', id=dict(code='fw-alpha', version='1.0', citation=SENTINEL)),))
+        with self.assertRaisesRegex(ValueError, '^changes\\.jsonl differs from build\\.json downstream$') as caught:
+            self.check(valid_ch_mutated)
+        self.assertNotIn(SENTINEL, str(caught.exception))
+        for key, label in (('identity', 'identity.jsonl'), ('changes', 'changes.jsonl')):
+            with self.subTest(mutated=key):
+                value = state()
+                value[key] = value[key] + b'{"kind":"other"}\n'
+                pattern = '^unknown identity\\.jsonl record kind$' if key == 'identity' else '^baseline changes\\.jsonl must have zero records$'
+                with self.assertRaisesRegex(ValueError, pattern) as caught:
+                    self.check(value)
+                self.assertNotIn(SENTINEL, str(caught.exception))
+            with self.subTest(invalid_bound=key):
+                value = state()
+                value[key] = b'{"extra":"' + SENTINEL.encode() + b'","kind":"header"}\n'
+                bind(value)
+                with self.assertRaisesRegex(ValueError, '^invalid ' + label.replace('.', '\\.') + ' header fields$') as caught:
+                    self.check(value)
+                self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_predecessor_bindings_must_agree_across_report_build_and_changes(self):
+        earlier = state(PREVIOUS)
+        def make(base, mutate):
+            mutate(base)
+            return base
+        cases = {
+            'unexpected build previous on bootstrap': (
+                lambda: make(state(), lambda v: (v['build']['downstream'].update(previous=dict(rel=PREVIOUS, manifest_sha256='1' * 64, identity_sha256='2' * 64)), rebind_build(v))),
+                '^unexpected downstream previous reference$'),
+            'unexpected changes previous on bootstrap': (
+                lambda: make(state(), lambda v: (v.update(changes=changes_bytes(REL, previous=dict(rel=PREVIOUS, identity_sha256='2' * 64))), bind(v))),
+                '^changes\\.jsonl bootstrap binding differs from report$'),
+            'previous rel equals current': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v['report']['previous'].update(rel=REL), v['build']['downstream']['previous'].update(rel=REL), rebind_build(v))),
+                '^report previous release equals release$'),
+            'missing build previous': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v['build']['downstream'].update(previous=None), rebind_build(v))),
+                '^missing downstream previous reference$'),
+            'missing report previous': (
+                lambda: make(link_previous(state(), earlier), lambda v: v['report'].update(previous=None)),
+                '^unexpected downstream previous reference$'),
+            'previous rel differs build vs report': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v['build']['downstream']['previous'].update(rel='20981231'), rebind_build(v))),
+                '^downstream previous release differs from report$'),
+            'changes baseline with report previous': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v.update(changes=changes_bytes(REL)), bind(v))),
+                '^changes\\.jsonl previous binding missing$'),
+            'changes previous rel mismatch': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v.update(changes=changes_bytes(REL, previous=dict(rel='20981231', identity_sha256=digest(earlier['identity'])))), bind(v))),
+                '^changes\\.jsonl previous release differs from build\\.json$'),
+            'changes previous identity hash mismatch': (
+                lambda: make(link_previous(state(), earlier), lambda v: (v.update(changes=changes_bytes(REL, previous=dict(rel=PREVIOUS, identity_sha256='0' * 64))), bind(v))),
+                '^changes\\.jsonl previous identity hash differs from build\\.json$'),
+        }
+        for name, (factory, pattern) in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, pattern) as caught:
+                    self.check(factory())
+                self.assertNotIn(SENTINEL, str(caught.exception))
 
 
 if __name__ == '__main__':

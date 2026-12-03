@@ -15,6 +15,7 @@ from repositories import require_listed, write_repository
 
 SOURCES = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/build.json',
            'evaluate.json': 'evaluate/manifest.json', 'report.json': 'evaluate/report.json',
+           'identity.jsonl': 'evaluate/identity.jsonl', 'changes.jsonl': 'evaluate/changes.jsonl',
            'release.json': 'release/release.json'}
 PROFILE = 'trachuan-release-upload'
 CONFIG = (f'[profile {PROFILE}]\nregion = ap-singapore-1\ns3 =\n'
@@ -60,7 +61,7 @@ def upload(rel, base, paths, facts, endpoint, repository):
             return aws_call(command, args)
 
         require_empty_prefix(command, BUCKET, f'frameworks/{rel}/')
-        require_active(facts.report, directory / 'previous', client, repository)
+        require_active(facts.report, facts.downstream_previous, directory / 'previous', client, repository)
         receipts = {object_key(rel, name): upload_file(path, object_key(rel, name), client, bucket=BUCKET,
                                                        expected=facts.files[name])
                     for name, path in paths.items()}

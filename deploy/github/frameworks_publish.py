@@ -10,11 +10,29 @@ from frameworks_previous import require_signed
 from frameworks_registry import PRODUCTION, WORKFLOW, production, tagged_release
 from frameworks_release import LIMITS, report_id, validate_release
 from frameworks_verified import require_verified
+from manifest import canonical
 from publish import push
 from repositories import require_listed, write_repository
 from signing import sign
 
 MAIN = 'refs/heads/main'
+RESIGN_MAY_CHANGE = {'commit', 'sequence'}
+
+
+def changed_fields(signed, rebuilt):
+    return sorted(field for field in signed.keys() | rebuilt.keys() if field not in RESIGN_MAY_CHANGE
+                  and (field not in signed or field not in rebuilt
+                       or canonical(rebuilt[field]) != canonical(signed[field])))
+
+
+def require_resign_binding(tagged, obj, tag):
+    if tagged is None:
+        return
+    if tagged['sequence'] >= obj['sequence']:
+        raise ValueError(f"signed {tag} sequence {tagged['sequence']} is not below release sequence {obj['sequence']}")
+    changed = changed_fields(tagged, obj)
+    if changed:
+        raise ValueError('signing again would change signed fields: ' + ', '.join(changed))
 
 
 def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
@@ -27,7 +45,11 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
         raise ValueError('report differs from the dispatched SHA-256')
     require_verified(facts)
     data = document(repository, commit, sequence, rel, facts)
-    require_signed(facts.report, directory / 'previous', repository)
+    obj = read_manifest(data)
+    tagged = tagged_release(repository, rel, directory / 'existing')
+    require_resign_binding(tagged, obj, 'frameworks-' + rel)
+    require_signed(facts.report, facts.downstream_previous, directory / 'previous', repository,
+                   check_manifest_sha256=tagged is None)
     output = directory / 'sign'
     output.mkdir(mode=0o700)
     (output / 'manifest.json').write_bytes(data)
@@ -44,8 +66,7 @@ def publish(directory, current_directory, ref, commit, repository):
         raise ValueError('manifest source differs from workflow source')
     tag = 'frameworks-' + obj['rel']
     tagged = tagged_release(repository, obj['rel'], current_directory / 'release')
-    if tagged is not None and tagged['sequence'] >= obj['sequence']:
-        raise ValueError(f"signed {tag} sequence {tagged['sequence']} is not below release sequence {obj['sequence']}")
+    require_resign_binding(tagged, obj, tag)
     sign(path, directory / 'manifest.sigstore.json', repository, WORKFLOW, ref, commit, stdout=subprocess.DEVNULL)
     push(directory, channel(repository), tag, 'application/vnd.trachuan.corpus-release.v1', repository)
     current = production(repository, current_directory)

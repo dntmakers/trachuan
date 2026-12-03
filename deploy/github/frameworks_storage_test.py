@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -38,7 +39,7 @@ class FrameworksStorageTest(unittest.TestCase):
         with patch.dict(os.environ, self.env | extra, clear=True):
             self.module.download(REL, report_sha256 or self.report_sha256, self.path / target)
 
-    def test_downloads_the_five_objects_with_head_range_and_etag_checks(self):
+    def test_downloads_the_seven_objects_with_head_range_and_etag_checks(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.download()
@@ -51,7 +52,7 @@ class FrameworksStorageTest(unittest.TestCase):
         s3 = [call for call in log if '--version' not in call['args']]
         heads = [i for i, call in enumerate(s3) if 'head-object' in call['args']]
         gets = [i for i, call in enumerate(s3) if 'get-object' in call['args']]
-        self.assertEqual((len(heads), len(gets)), (5, 5))
+        self.assertEqual((len(heads), len(gets)), (7, 7))
         self.assertLess(max(heads), min(gets))
         for call in s3:
             args = call['args']
@@ -68,7 +69,7 @@ class FrameworksStorageTest(unittest.TestCase):
         self.assertNotIn(SENTINEL, output.getvalue())
 
     def test_forged_report_stops_before_the_dump_is_fetched(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^report differs from the dispatched SHA-256$'):
             self.download('forged', report_sha256='0' * 64)
         fetched = [call['args'][call['args'].index('--key') + 1] for call in calls(self.log) if 'get-object' in call['args']]
         self.assertEqual(fetched, [f'frameworks/{REL}/report.json'])
@@ -76,46 +77,58 @@ class FrameworksStorageTest(unittest.TestCase):
 
     def test_refuses_limits_before_any_download(self):
         limits = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
-                  'report.json': 16 * 1024**2, 'release.json': 16 * 1024**2}
+                  'report.json': 16 * 1024**2, 'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
+                  'release.json': 16 * 1024**2}
         for name, limit in limits.items():
             self.log.unlink(missing_ok=True)
-            with self.subTest(name=name), self.assertRaises(ValueError):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, '^object exceeds download limit: ' + name.replace('.', '\\.') + '$'):
                 self.download('limit-' + name, FAKE_HEAD_SIZES=json.dumps({name: limit + 1}))
             self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
 
     def test_refuses_when_free_disk_would_fall_below_the_reserve(self):
         total = sum(map(len, self.objects.values()))
         with patch('shutil.disk_usage', return_value=SimpleNamespace(free=2 * 1024**3 + total)), \
-                self.assertRaises(ValueError):
+                self.assertRaisesRegex(ValueError, '^frameworks objects exceed free disk minus 2 GiB$'):
             self.download('space')
         self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
 
     def test_refuses_changed_objects_and_missing_metadata(self):
         name = 'report.json'
         size = len(self.objects[name])
-        faults = [dict(FAKE_BAD_SIZE=name), dict(FAKE_GROW_AFTER_HEAD=name),
-                  dict(FAKE_HEAD_ETAGS=json.dumps({name: None})),
-                  dict(FAKE_GET_METADATA=json.dumps({name: {'ETag': '"other"'}})),
-                  dict(FAKE_GET_METADATA=json.dumps({name: {'ContentRange': f'bytes 0-{size - 1}/*'}}))]
-        for index, fault in enumerate(faults):
-            with self.subTest(fault=fault), self.assertRaises(ValueError):
+        faults = [(dict(FAKE_BAD_SIZE=name), '^downloaded size differs: report\\.json$'),
+                  (dict(FAKE_GROW_AFTER_HEAD=name), '^GET object identity or full size differs from HEAD: report\\.json$'),
+                  (dict(FAKE_HEAD_ETAGS=json.dumps({name: None})), '^HEAD did not return an ETag: report\\.json$'),
+                  (dict(FAKE_GET_METADATA=json.dumps({name: {'ETag': '"other"'}})), '^GET object identity or full size differs from HEAD: report\\.json$'),
+                  (dict(FAKE_GET_METADATA=json.dumps({name: {'ContentRange': f'bytes 0-{size - 1}/*'}})), '^GET object identity or full size differs from HEAD: report\\.json$')]
+        for index, (fault, pattern) in enumerate(faults):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, pattern):
                 self.download(f'fault-{index}', **fault)
 
     def test_missing_object_and_wrong_tool_or_identity_stop(self):
-        (self.stored / 'evaluate.json').unlink()
-        with self.assertRaises(Exception):
-            self.download('missing')
-        self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
+        for missing in OBJECTS:
+            with self.subTest(missing=missing):
+                self.log.unlink(missing_ok=True)
+                saved = (self.stored / missing).read_bytes()
+                (self.stored / missing).unlink()
+                try:
+                    with self.assertRaises(subprocess.CalledProcessError) as caught:
+                        self.download('missing-' + missing)
+                    self.assertEqual(caught.exception.returncode, 254)
+                    self.assertIn('head-object', caught.exception.cmd)
+                    self.assertIn(f'frameworks/{REL}/{missing}', caught.exception.cmd)
+                    self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
+                finally:
+                    (self.stored / missing).write_bytes(saved)
         for version in ('2.39.0', '2.40.01', '3.0.0'):
-            with self.subTest(version=version), self.assertRaises(ValueError):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, '^AWS CLI 2\\.40\\.0 is required$'):
                 self.download('tool', FAKE_AWS_VERSION=version)
             self.assertFalse((self.path / 'tool').exists())
-        with patch.dict(os.environ, self.env, clear=True), self.assertRaises(ValueError):
+        with patch.dict(os.environ, self.env, clear=True), self.assertRaisesRegex(ValueError, '^invalid frameworks release$'):
             self.module.download('../x', self.report_sha256, self.path / 'unused')
-        with patch.dict(os.environ, self.env, clear=True), self.assertRaises(ValueError):
+        with patch.dict(os.environ, self.env, clear=True), self.assertRaisesRegex(ValueError, '^invalid report SHA-256$'):
             self.module.download(REL, 'short', self.path / 'unused')
         self.assertFalse((self.path / 'unused').exists())
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^OCI_S3_ENDPOINT must be HTTPS without credentials$'):
             self.download('endpoint', OCI_S3_ENDPOINT='http://synthetic.example')
 
 

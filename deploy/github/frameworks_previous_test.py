@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import PREVIOUS, calls, digest, install_fakes, manifest_object, object_bytes, publish_tag, state
+from frameworks_test_support import (PREVIOUS, calls, canonical, digest, install_fakes, manifest_object, object_bytes,
+                                     publish_tag, state)
 
 
 class FrameworksPreviousTest(unittest.TestCase):
@@ -22,9 +23,12 @@ class FrameworksPreviousTest(unittest.TestCase):
         self.registry = self.path / 'registry'
         self.log = self.path / 'calls.jsonl'
         self.earlier = state(PREVIOUS)
+        self.earlier_manifest = manifest_object(self.earlier)
         self.earlier_report = object_bytes(self.earlier)['report.json']
         self.sha = digest(self.earlier_report)
         self.named = dict(rel=PREVIOUS, report_sha256=self.sha)
+        self.downstream_previous = dict(rel=PREVIOUS, manifest_sha256=digest(canonical(self.earlier_manifest)),
+                                        identity_sha256=digest(self.earlier['identity']))
         patcher = patch.dict(os.environ, dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'],
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.registry)))
         patcher.start()
@@ -43,14 +47,20 @@ class FrameworksPreviousTest(unittest.TestCase):
     def publish(self, tag='frameworks-production', **changes):
         publish_tag(self.registry, tag, manifest_object(self.earlier) | changes)
 
-    def active(self, previous):
-        return self.module.require_active(dict(previous=previous), self.path / 'work', self.client, 'dannyota/trachuan')
+    def active(self, previous, downstream_previous='default'):
+        if downstream_previous == 'default':
+            downstream_previous = None if previous is None else self.downstream_previous
+        return self.module.require_active(dict(previous=previous), downstream_previous, self.path / 'work',
+                                          self.client, 'dannyota/trachuan')
 
     def test_first_release_needs_null_previous_and_no_fetch(self):
         self.active(None)
         self.assertEqual(self.requests, [])
-        with self.assertRaises(ValueError):
-            self.active(self.named)
+        for previous, down_prev in ((self.named, self.downstream_previous), (self.named, None),
+                                    (None, self.downstream_previous)):
+            with self.subTest(previous=previous, down_prev=down_prev):
+                with self.assertRaisesRegex(ValueError, '^report names a previous release but none is published$'):
+                    self.active(previous, down_prev)
 
     def test_published_release_requires_the_active_reference(self):
         self.publish()
@@ -64,22 +74,31 @@ class FrameworksPreviousTest(unittest.TestCase):
 
     def test_active_check_refuses_each_mismatch(self):
         self.publish()
-        for previous in (None, dict(self.named, rel='20990100'), dict(self.named, report_sha256='0' * 64)):
-            with self.subTest(previous=previous), self.assertRaises(ValueError):
-                self.active(previous)
+        for previous, down_prev, pattern in (
+                (None, None, '^report must name the active frameworks release$'),
+                (None, self.downstream_previous, '^report must name the active frameworks release$'),
+                (self.named, None, '^report must name the active frameworks release$'),
+                (dict(self.named, rel='20981231'), self.downstream_previous, '^report previous differs from the active frameworks release$'),
+                (dict(self.named, report_sha256='0' * 64), self.downstream_previous, '^report previous differs from the active frameworks release$'),
+                (self.named, dict(self.downstream_previous, rel='20981231'), '^downstream previous release differs from the active frameworks release$'),
+                (self.named, dict(self.downstream_previous, identity_sha256='0' * 64), '^downstream previous identity hash differs from the active frameworks release$'),
+                (self.named, dict(self.downstream_previous, manifest_sha256='0' * 64), '^downstream previous manifest hash differs from the active frameworks release$')):
+            with self.subTest(previous=previous, down_prev=down_prev):
+                with self.assertRaisesRegex(ValueError, pattern):
+                    self.active(previous, down_prev)
         self.stored = b'replaced report'
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^previous report SHA-256 differs from report$'):
             self.active(self.named)
 
     def test_active_check_requires_the_signed_hash_too(self):
         self.publish(report=dict(sha256='0' * 64, quality_pass=True))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^report previous differs from the active frameworks release$'):
             self.active(self.named)
 
     def test_active_check_refuses_oversize_and_wrong_ranges(self):
         self.publish()
-        with self.assertRaises(ValueError):
-            self.module.require_active(dict(previous=self.named), self.path / 'work',
+        with self.assertRaisesRegex(ValueError, '^invalid previous report size or ETag$'):
+            self.module.require_active(dict(previous=self.named), self.downstream_previous, self.path / 'work',
                                        lambda args: dict(ContentLength=16 * 1024**2 + 1, ETag='"opaque"'), 'dannyota/trachuan')
         size = len(self.stored)
 
@@ -89,8 +108,9 @@ class FrameworksPreviousTest(unittest.TestCase):
             Path(args[-1]).write_bytes(self.stored)
             return dict(ETag='"opaque"', ContentRange=f'bytes 0-{size - 1}/{size + 1}')
 
-        with self.assertRaises(ValueError):
-            self.module.require_active(dict(previous=self.named), self.path / 'work', bad_range, 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^previous report download identity or size differs$'):
+            self.module.require_active(dict(previous=self.named), self.downstream_previous, self.path / 'work',
+                                       bad_range, 'dannyota/trachuan')
 
     def test_bad_signature_stops_the_active_check_before_any_fetch(self):
         self.publish()
@@ -99,24 +119,45 @@ class FrameworksPreviousTest(unittest.TestCase):
         self.assertEqual(self.requests, [])
 
     def test_signed_check_allows_null_and_a_retry_or_rollback_target(self):
-        self.module.require_signed(dict(previous=None), self.path / 'previous', 'dannyota/trachuan')
+        self.module.require_signed(dict(previous=None), None, self.path / 'previous', 'dannyota/trachuan')
         self.assertEqual(calls(self.log), [])
         self.publish('frameworks-' + PREVIOUS)
         self.publish('frameworks-production', rel='20990103', database='frameworks_20990103',
                      dump=dict(object='frameworks/20990103/frameworks.dump', sha256='1' * 64, size=1))
-        self.module.require_signed(dict(previous=self.named), self.path / 'previous', 'dannyota/trachuan')
+        self.module.require_signed(dict(previous=self.named), self.downstream_previous, self.path / 'previous',
+                                   'dannyota/trachuan')
         resolved = [call['args'][1] for call in calls(self.log) if call['args'][0] == 'resolve']
         self.assertEqual(resolved, ['ghcr.io/dannyota/trachuan-corpus-release:frameworks-' + PREVIOUS])
         self.assertTrue(any(call['name'] == 'cosign' for call in calls(self.log)))
 
-    def test_signed_check_refuses_missing_unsigned_or_different_reports(self):
-        with self.assertRaises(ValueError):
-            self.module.require_signed(dict(previous=self.named), self.path / 'previous', 'dannyota/trachuan')
+    def test_signed_check_refuses_missing_unsigned_or_different_reports_or_downstream(self):
+        with self.assertRaisesRegex(ValueError, '^unexpected downstream previous reference$'):
+            self.module.require_signed(dict(previous=None), self.downstream_previous, self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^missing downstream previous reference$'):
+            self.module.require_signed(dict(previous=self.named), None, self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^signed frameworks manifest missing: frameworks-' + PREVIOUS + '$'):
+            self.module.require_signed(dict(previous=self.named), self.downstream_previous, self.path / 'previous', 'dannyota/trachuan')
         self.publish('frameworks-' + PREVIOUS)
-        with self.assertRaises(ValueError):
-            self.module.require_signed(dict(previous=dict(self.named, report_sha256='0' * 64)), self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^previous report SHA-256 differs from its signed manifest$'):
+            self.module.require_signed(dict(previous=dict(self.named, report_sha256='0' * 64)),
+                                       self.downstream_previous, self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^downstream previous release differs from its signed manifest$'):
+            self.module.require_signed(dict(previous=self.named),
+                                       dict(self.downstream_previous, rel='20981231'),
+                                       self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^downstream previous identity hash differs from its signed manifest$'):
+            self.module.require_signed(dict(previous=self.named),
+                                       dict(self.downstream_previous, identity_sha256='0' * 64),
+                                       self.path / 'previous', 'dannyota/trachuan')
+        with self.assertRaisesRegex(ValueError, '^downstream previous manifest hash differs from its signed manifest$'):
+            self.module.require_signed(dict(previous=self.named),
+                                       dict(self.downstream_previous, manifest_sha256='0' * 64),
+                                       self.path / 'previous', 'dannyota/trachuan')
+        self.module.require_signed(dict(previous=self.named),
+                                   dict(self.downstream_previous, manifest_sha256='0' * 64),
+                                   self.path / 'previous', 'dannyota/trachuan', check_manifest_sha256=False)
         with patch.dict(os.environ, FAKE_BAD_SIGNATURE='1'), self.assertRaises(subprocess.CalledProcessError):
-            self.module.require_signed(dict(previous=self.named), self.path / 'previous', 'dannyota/trachuan')
+            self.module.require_signed(dict(previous=self.named), self.downstream_previous, self.path / 'previous', 'dannyota/trachuan')
         self.assertEqual(json.loads(json.dumps(self.named))['rel'], PREVIOUS)
 
 

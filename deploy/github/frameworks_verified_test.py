@@ -3,7 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from frameworks_test_support import REL, SENTINEL, bind, digest, fake_dump, report_hash, state, use_fake_pg_restore, write_objects
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, bind, changes_bytes, digest, fake_dump, link_previous,
+                                     report_hash, state, use_fake_pg_restore, write_objects)
 
 
 class FrameworksVerifiedTest(unittest.TestCase):
@@ -51,12 +52,62 @@ class FrameworksVerifiedTest(unittest.TestCase):
         value = state(schema_version=2)
         directory = self.objects(value)
         self.module.compare(REL, report_hash(value), directory, self.verified(value))
-        for changes in (dict(VERIFIED_DUMP_SHA256='0' * 64), dict(VERIFIED_SCHEMA_VERSION='1'), dict(VERIFIED_DUMP_SHA256=''),
-                        dict(VERIFIED_SCHEMA_VERSION='2.0'), dict(VERIFIED_SCHEMA_VERSION='02'), dict(VERIFIED_DUMP_SHA256='A' * 64)):
-            with self.subTest(changes=changes), self.assertRaises(ValueError):
+        for changes, pattern in (
+                (dict(VERIFIED_DUMP_SHA256='0' * 64), '^frameworks dump differs from the verified dump$'),
+                (dict(VERIFIED_SCHEMA_VERSION='1'), '^frameworks dump differs from the verified dump$'),
+                (dict(VERIFIED_DUMP_SHA256=''), '^invalid verified dump SHA-256$'),
+                (dict(VERIFIED_SCHEMA_VERSION='2.0'), '^invalid verified schema version$'),
+                (dict(VERIFIED_SCHEMA_VERSION='02'), '^invalid verified schema version$'),
+                (dict(VERIFIED_DUMP_SHA256='A' * 64), '^invalid verified dump SHA-256$')):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, pattern):
                 self.module.compare(REL, report_hash(value), directory, self.verified(value, **changes))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid verified dump SHA-256$'):
             self.module.compare(REL, report_hash(value), directory, {})
+
+    def test_verify_and_compare_refuse_missing_or_mutated_sidecars(self):
+        value = state(schema_version=2)
+        for name, pattern in (('identity.jsonl', '^unknown identity\\.jsonl record kind$'),
+                              ('changes.jsonl', '^baseline changes\\.jsonl must have zero records$')):
+            with self.subTest(mutated=name):
+                directory = self.objects(value)
+                (directory / name).write_bytes((directory / name).read_bytes() + b'{"kind":"other"}\n')
+                with self.assertRaisesRegex(ValueError, pattern) as caught:
+                    self.module.verify(REL, report_hash(value), directory)
+                self.assertNotIn(SENTINEL, str(caught.exception))
+                with self.assertRaisesRegex(ValueError, pattern) as caught:
+                    self.module.compare(REL, report_hash(value), directory, self.verified(value))
+                self.assertNotIn(SENTINEL, str(caught.exception))
+            with self.subTest(missing=name):
+                directory = self.objects(value)
+                (directory / name).unlink()
+                with self.assertRaises(FileNotFoundError):
+                    self.module.verify(REL, report_hash(value), directory)
+                with self.assertRaises(FileNotFoundError):
+                    self.module.compare(REL, report_hash(value), directory, self.verified(value))
+        extra_version = ('{"access":"licensed","amends":null,"id":{"code":"fw-gamma","version":"1.0"},'
+                         '"kind":"version","language":"en","licence_kind":"proprietary","licence_url":null,'
+                         '"name":"Gamma ' + SENTINEL + '","ordinal":3,"publisher":"Synthetic","released":null,'
+                         '"supersedes":null}\n').encode('utf-8')
+        directory = self.objects(value)
+        (directory / 'identity.jsonl').write_bytes((directory / 'identity.jsonl').read_bytes() + extra_version)
+        with self.assertRaisesRegex(ValueError, '^identity\\.jsonl differs from build\\.json downstream$') as caught:
+            self.module.verify(REL, report_hash(value), directory)
+        self.assertNotIn(SENTINEL, str(caught.exception))
+        with self.assertRaisesRegex(ValueError, '^identity\\.jsonl differs from build\\.json downstream$') as caught:
+            self.module.compare(REL, report_hash(value), directory, self.verified(value))
+        self.assertNotIn(SENTINEL, str(caught.exception))
+        linked = link_previous(state(schema_version=2), state(PREVIOUS, schema_version=2))
+        directory = self.objects(linked)
+        (directory / 'changes.jsonl').write_bytes(changes_bytes(
+            REL,
+            previous=dict(rel=PREVIOUS, identity_sha256=linked['build']['downstream']['previous']['identity_sha256']),
+            records=(dict(kind='control_added', id=dict(code='fw-alpha', version='1.0', citation=SENTINEL)),)))
+        with self.assertRaisesRegex(ValueError, '^changes\\.jsonl differs from build\\.json downstream$') as caught:
+            self.module.verify(REL, report_hash(linked), directory)
+        self.assertNotIn(SENTINEL, str(caught.exception))
+        with self.assertRaisesRegex(ValueError, '^changes\\.jsonl differs from build\\.json downstream$') as caught:
+            self.module.compare(REL, report_hash(linked), directory, self.verified(linked))
+        self.assertNotIn(SENTINEL, str(caught.exception))
 
 
 if __name__ == '__main__':
