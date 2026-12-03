@@ -17,11 +17,13 @@ const (
 	downstreamChangesOutput  = "changes.jsonl"
 )
 
-type buildDownstreamPrevious struct {
+type DownstreamPrevious struct {
 	Rel            string `json:"rel"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	IdentitySHA256 string `json:"identity_sha256"`
 }
+
+type buildDownstreamPrevious = DownstreamPrevious
 
 type buildDownstream struct {
 	Version        int                      `json:"version"`
@@ -110,43 +112,49 @@ func readFrozenPredecessor(frozen *snapshotParseInputs) (*downstream.Identity, *
 func checkDownstreamBinding(changes downstream.Changes, binding *buildDownstreamPrevious) error {
 	if binding == nil {
 		if changes.Header.Previous != nil || !changes.Header.Baseline {
-			return fmt.Errorf("downstream bootstrap binding mismatch")
+			return staticEvaluationError("downstream bootstrap binding mismatch")
 		}
 		return nil
 	}
 	if changes.Header.Previous == nil || changes.Header.Baseline {
-		return fmt.Errorf("downstream previous binding missing from changes")
+		return staticEvaluationError("downstream previous binding missing from changes")
 	}
 	if changes.Header.Previous.Rel != binding.Rel {
-		return fmt.Errorf("downstream previous release mismatch")
+		return staticEvaluationError("downstream previous release mismatch")
 	}
 	if !isLowerHex64(binding.ManifestSHA256) {
-		return fmt.Errorf("invalid downstream previous manifest digest")
+		return staticEvaluationError("invalid downstream previous manifest digest")
 	}
 	if changes.Header.Previous.IdentitySHA256 != binding.IdentitySHA256 {
-		return fmt.Errorf("downstream previous identity digest mismatch")
+		return staticEvaluationError("downstream previous identity digest mismatch")
 	}
 	return nil
 }
 
-func writeBuildDownstream(dir string, stage *stagedOutputs, previous *downstream.Identity, binding *buildDownstreamPrevious, current downstream.Identity) (*buildDownstream, error) {
+func encodeDownstreamFiles(previous *downstream.Identity, binding *buildDownstreamPrevious, current downstream.Identity) ([]byte, []byte, error) {
 	changes, err := downstream.Compare(previous, current)
 	if err != nil {
-		return nil, hide("compare downstream identity", err)
+		return nil, nil, hide("compare downstream identity", err)
 	}
 	if err = checkDownstreamBinding(changes, binding); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var idBuf bytes.Buffer
 	if err = downstream.WriteIdentity(&idBuf, current); err != nil {
-		return nil, hide("encode downstream identity", err)
+		return nil, nil, hide("encode downstream identity", err)
 	}
 	var chBuf bytes.Buffer
 	if err = downstream.WriteChanges(&chBuf, changes); err != nil {
-		return nil, hide("encode downstream changes", err)
+		return nil, nil, hide("encode downstream changes", err)
 	}
-	idBytes := idBuf.Bytes()
-	chBytes := chBuf.Bytes()
+	return idBuf.Bytes(), chBuf.Bytes(), nil
+}
+
+func writeBuildDownstream(dir string, stage *stagedOutputs, previous *downstream.Identity, binding *buildDownstreamPrevious, current downstream.Identity) (*buildDownstream, error) {
+	idBytes, chBytes, err := encodeDownstreamFiles(previous, binding, current)
+	if err != nil {
+		return nil, err
+	}
 	if err = writeFile(dir, downstreamIdentityOutput, idBytes, stage); err != nil {
 		return nil, err
 	}

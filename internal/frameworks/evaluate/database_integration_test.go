@@ -5,6 +5,8 @@ package evaluate
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -117,4 +119,57 @@ func TestInvariant_AttributesRealEngineLeakStages(t *testing.T) {
 			require.NotEmpty(t, failure.Cause.GoType)
 		}
 	}
+}
+
+func TestRestored_InvokesInspectRestoredAndPreservesStaticErrors(t *testing.T) {
+	ctx := context.Background()
+	conn, req := evaluationFixture(t)
+	restore := func(ctx context.Context, _ build.DatabaseRequest, suffix string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
+		if temporary {
+			copyConn, _ := evaluationFixture(t)
+			return use(ctx, copyConn)
+		}
+		require.Equal(t, "_eval", suffix)
+		return fmt.Errorf("restore wrapper: %w", use(ctx, conn))
+	}
+
+	called := false
+	req.InspectRestored = func(_ context.Context, gotConn *pgx.Conn) error {
+		called = true
+		require.Same(t, conn, gotConn)
+		return build.ErrRestoredNotInspected
+	}
+	_, err := Restored(ctx, req, restore, fixtureOpener)
+	require.True(t, called)
+	require.ErrorIs(t, err, build.ErrRestoredNotInspected)
+	require.ErrorContains(t, err, "restored database was not inspected")
+
+	req.InspectRestored = func(_ context.Context, _ *pgx.Conn) error {
+		return errors.New("sensitive driver detail")
+	}
+	_, err = Restored(ctx, req, restore, fixtureOpener)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "sensitive driver detail")
+
+	var mappingCount int
+	passRestore := func(ctx context.Context, _ build.DatabaseRequest, suffix string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
+		if temporary {
+			copyConn, _ := evaluationFixture(t)
+			return use(ctx, copyConn)
+		}
+		require.Equal(t, "_eval", suffix)
+		return use(ctx, conn)
+	}
+	req.InspectRestored = func(ctx context.Context, gotConn *pgx.Conn) error {
+		require.Same(t, conn, gotConn)
+		return gotConn.QueryRow(ctx, `SELECT count(*) FROM control_mapping`).Scan(&mappingCount)
+	}
+	result, err := Restored(ctx, req, passRestore, fixtureOpener)
+	require.NoError(t, err)
+	require.True(t, result.Restored)
+	require.Equal(t, 3, mappingCount)
+	require.Equal(t, "measured", result.RetrievalRecipeStatus)
+	require.Len(t, result.Cases, len(req.Cases))
+	require.Contains(t, result.Cohorts, "public")
+	require.Contains(t, result.Cohorts, "licensed")
 }

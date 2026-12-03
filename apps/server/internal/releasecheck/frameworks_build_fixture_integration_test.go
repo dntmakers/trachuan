@@ -34,7 +34,12 @@ func (d builtFrameworks) Build(ctx context.Context, r build.DatabaseRequest, loa
 	return os.WriteFile(r.DumpPath, []byte("invented build dump"), 0600)
 }
 
-func (builtFrameworks) Evaluate(context.Context, build.EvaluationRequest) (build.EvaluationResult, error) {
+func (d builtFrameworks) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
+	if req.InspectRestored != nil {
+		if err := req.InspectRestored(ctx, d.conn); err != nil {
+			return build.EvaluationResult{}, err
+		}
+	}
 	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
 }
 

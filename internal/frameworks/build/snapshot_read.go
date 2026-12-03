@@ -52,6 +52,7 @@ type snapshotParseInputs struct {
 	approvals         []byte
 	textSources       map[string]string
 	projectDownstream downstreamProjector
+	inspectRestored   restoredInspector
 }
 
 func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {

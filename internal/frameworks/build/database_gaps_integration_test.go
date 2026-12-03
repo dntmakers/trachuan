@@ -109,7 +109,11 @@ func TestBlockedOCRGapReachesEvaluationReport(t *testing.T) {
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	out := t.TempDir()
-	require.NoError(t, evaluateStep(ctx, base, out, DatabaseRequest{Rel: "20990101"}, loadedGapEvaluator{conn: conn}))
+	evalFrozen, err := readSnapshotParseInputs(base, nil)
+	require.NoError(t, err)
+	evalFrozen.ocr = &fakeCapture{}
+	evalFrozen.inspectRestored = syntheticRestoredInspector
+	require.NoError(t, evaluateStep(ctx, base, out, DatabaseRequest{Rel: "20990101"}, loadedGapEvaluator{conn: conn}, evalFrozen))
 	reports := readRows[EvaluationReport](t, filepath.Join(out, "report.json"))
 	require.Len(t, reports, 1)
 	require.Contains(t, reports[0].Gaps, GapTotal{Kind: "ocr_blocked", Class: "text", Blocks: true, Count: 1})

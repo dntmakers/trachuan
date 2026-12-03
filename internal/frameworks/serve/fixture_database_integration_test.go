@@ -21,18 +21,12 @@ import (
 )
 
 type fixtureDatabase struct {
-	conn              *pgx.Conn
-	changed, extended bool
+	conn *pgx.Conn
 }
 
 func (d fixtureDatabase) Build(ctx context.Context, r build.DatabaseRequest, load func(context.Context, *pgx.Conn) error) error {
 	if err := load(ctx, d.conn); err != nil {
 		return err
-	}
-	if d.extended {
-		if err := extendOperationFixture(ctx, d.conn, d.changed); err != nil {
-			return err
-		}
 	}
 	if err := os.WriteFile(r.DumpPath, []byte("invented database dump"), 0600); err != nil {
 		return fmt.Errorf("write invented dump: %w", err)
@@ -114,7 +108,10 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 		fixtureGoldenCases(t, root)
 	}
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn, changed: changed, extended: extended}, testframeworks.RunOptions(), openFixtureCalibration)
+	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, testframeworks.RunOptions(), openFixtureCalibration)
+	if err == nil && extended {
+		err = extendOperationFixture(ctx, conn, changed)
+	}
 	var classes map[string]relationClass
 	if err == nil {
 		classes = readRelationClasses(t, conn)

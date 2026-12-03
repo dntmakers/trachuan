@@ -65,7 +65,7 @@ func TestParseOCRGate(t *testing.T) {
 					class, blocks, classifyErr := classifyGap(gaps[0].Kind, version.Access)
 					require.NoError(t, classifyErr)
 					threshold := .5
-					report := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+					report := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
 					require.True(t, qualityPass(report))
 					report.Gaps = []GapTotal{{Kind: gaps[0].Kind, Class: class, Blocks: blocks, Count: gaps[0].Count}}
 					report.QualityPass = qualityPass(report)

@@ -2,6 +2,8 @@ package build
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type EvaluationRequest struct {
@@ -15,6 +17,7 @@ type EvaluationRequest struct {
 	RetrievalRecipe   map[string]any
 	Controls          []Control
 	ProbeTargets      []string
+	InspectRestored   func(context.Context, *pgx.Conn) error
 }
 
 type Evaluator interface {
@@ -28,6 +31,21 @@ type EvaluationResult struct {
 	Invariant             InvariantResult          `json:"invariant"`
 	Gaps                  []GapTotal               `json:"gap_totals"`
 	RetrievalRecipeStatus string                   `json:"retrieval_recipe_status"`
+}
+
+type RestoredEdgesResult struct {
+	EdgeCount     int  `json:"edge_count"`
+	EvidenceCount int  `json:"evidence_count"`
+	LawBasisCount int  `json:"law_basis_count"`
+	Pass          bool `json:"pass"`
+}
+
+type DownstreamCheckResult struct {
+	Version        int                 `json:"version"`
+	IdentitySHA256 string              `json:"identity_sha256"`
+	ChangesSHA256  string              `json:"changes_sha256"`
+	Previous       *DownstreamPrevious `json:"previous"`
+	Pass           bool                `json:"pass"`
 }
 
 type GapTotal struct {

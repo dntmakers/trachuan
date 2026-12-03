@@ -165,7 +165,12 @@ func TestGapPolicy_ClassAndBlocking(t *testing.T) {
 	require.Error(t, err)
 }
 
-func (d fakeDatabase) Evaluate(_ context.Context, _ EvaluationRequest) (EvaluationResult, error) {
+func (d fakeDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
+	if req.InspectRestored != nil {
+		if err := req.InspectRestored(ctx, nil); err != nil {
+			return EvaluationResult{}, err
+		}
+	}
 	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", Cohorts: map[string]CohortMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
 }
 

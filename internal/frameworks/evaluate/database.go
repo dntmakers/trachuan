@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -23,6 +24,11 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 	err := restore(ctx, req.DatabaseRequest, "_eval", false, func(ctx context.Context, conn *pgx.Conn) error {
 		if err := verifyRestored(ctx, conn, req); err != nil {
 			return err
+		}
+		if req.InspectRestored != nil {
+			if err := req.InspectRestored(ctx, conn); err != nil {
+				return err
+			}
 		}
 		result.Restored = true
 		gaps, err := build.ReadEvaluationGaps(ctx, conn)
@@ -60,6 +66,10 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 		return nil
 	})
 	if err != nil {
+		var staticErr *build.StaticEvaluationError
+		if errors.As(err, &staticErr) {
+			return EvaluationResult{}, staticErr
+		}
 		return EvaluationResult{}, hide("evaluate restored database", err)
 	}
 	return result, nil

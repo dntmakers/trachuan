@@ -425,6 +425,7 @@ func TestSnapshotLaw_FullPathFreezesSortedTargetsAndClosesVerified(t *testing.T)
 		OCRCapture:        &fakeCapture{},
 		LawReleases:       []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 		projectDownstream: syntheticDownstreamProjector,
+		inspectRestored:   syntheticRestoredInspector,
 		law: lawRunOptions{
 			verify: func(_ context.Context, sel lawinput.Selection) (verifiedLawInput, error) {
 				require.Equal(t, lawinput.Selection{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}, sel)

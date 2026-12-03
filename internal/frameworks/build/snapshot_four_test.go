@@ -18,7 +18,7 @@ func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
 	t.Helper()
 	work := fixture(t)
 	var out bytes.Buffer
-	opts := RunOptions{OCRCapture: capture, projectDownstream: syntheticDownstreamProjector}
+	opts := RunOptions{OCRCapture: capture, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
 	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Contains(t, out.String(), "snapshot complete")
 	require.Contains(t, out.String(), "parse complete")

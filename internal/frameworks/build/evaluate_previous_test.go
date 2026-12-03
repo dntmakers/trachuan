@@ -22,6 +22,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		projectDownstream: syntheticDownstreamProjector,
+		inspectRestored:   syntheticRestoredInspector,
 	}
 	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 1, calls)
@@ -44,7 +45,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 
 func passingQualityReport() EvaluationReport {
 	threshold := .5
-	return EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+	return EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
 }
 func TestQualityPass_PreviousRegressionFails(t *testing.T) {
 	report := passingQualityReport()
