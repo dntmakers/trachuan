@@ -17,8 +17,8 @@ func TestReadRelate_ResumePreservesArtifact(t *testing.T) {
 	path := filepath.Join(work, "20990101", "relate", "edges.jsonl")
 	manifestPath := filepath.Join(work, "20990101", "relate", "manifest.json")
 	m := readRows[manifest](t, manifestPath)[0]
-	require.Equal(t, 4, m.Recipe.Version)
-	require.Equal(t, "edges/1", m.Recipe.Parameters["schema"])
+	require.Equal(t, 6, m.Recipe.Version)
+	require.Equal(t, "edges/3", m.Recipe.Parameters["schema"])
 	before, err := os.ReadFile(path)
 	require.NoError(t, err)
 	info, err := os.Stat(path)

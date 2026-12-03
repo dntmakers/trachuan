@@ -1,6 +1,7 @@
 package relate
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -8,6 +9,8 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
+
+var ErrReviewedKeyForDirectSource = errors.New("reviewed key not allowed for direct source")
 
 type SourceReader interface {
 	ReadSource(version registry.Framework, file registry.File) ([]byte, error)
@@ -165,7 +168,7 @@ func Admit(reg *registry.Registry, catalogs map[string]*parse.Result, reader Sou
 						break
 					}
 				}
-				if !known || !valid.Valid(from.Code, from.Version, from.Citation) || !valid.Valid(to.Code, to.Version, to.Citation) || from == to {
+				if !known || !valid.Valid(from.Code, from.Version, from.Citation) || !valid.Valid(to.Code, to.Version, to.Citation) || (from.Code == to.Code && from.Version == to.Version && SameNormalizedCitation(from.Citation, to.Citation)) {
 					result.MappingDropped[VersionKey{v.Code, v.Version}]++
 					continue
 				}
@@ -197,7 +200,7 @@ func Admit(reg *registry.Registry, catalogs map[string]*parse.Result, reader Sou
 	}
 	for _, row := range reviewedKeys {
 		if approved[sourceOwner{row.Source, VersionKey{row.From.Code, row.From.Version}}] {
-			continue
+			return nil, ErrReviewedKeyForDirectSource
 		}
 		to := row.To
 		if err := add(PublicKey{From: row.From, Control: &to, Relation: row.Relation, Source: row.Source}, "reviewed_key"); err != nil {

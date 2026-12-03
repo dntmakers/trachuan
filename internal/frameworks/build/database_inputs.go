@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -39,6 +40,10 @@ func (d databaseInputs) relateRecipeVersion() int {
 }
 
 func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databaseInputs, error) {
+	return readDatabaseInputsContext(context.Background(), base, snapshots...)
+}
+
+func readDatabaseInputsContext(ctx context.Context, base string, snapshots ...*snapshotParseInputs) (databaseInputs, error) {
 	var d databaseInputs
 	frozen, err := snapshotForStep(base, snapshots...)
 	if err != nil {
@@ -92,6 +97,15 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 	}
 	if d.edges, err = readRelateRows(frozen, base); err != nil {
 		return d, err
+	}
+	relateArtifact, err := frozen.artifactState().capture(base, "relate")
+	if err != nil {
+		return d, err
+	}
+	if relateArtifact.manifest.Recipe.Version >= 5 {
+		if err = verifyRelateArtifact(ctx, frozen, base, relateArtifact.manifest.Recipe.Version); err != nil {
+			return d, err
+		}
 	}
 	d.steps = map[string]stepProvenance{}
 	access := map[string]string{}

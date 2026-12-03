@@ -4,6 +4,7 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/knowledge"
 )
 
 func PublishedStepVersions() map[string]int {
@@ -26,11 +27,12 @@ func stepRecipe(step string) recipe {
 		version = newRunRecipePair().parse
 		params = steprecipe.NewParseParameters(nil, "").BaseMap()
 	case "relate":
-		version = 4
-		params["schema"] = "edges/1"
-		params["mapping_scope"] = "cross-version/2"
-		params["gap_counts"] = "kind-version-subject/1"
+		version = 6
+		params["schema"] = "edges/3"
+		params["mapping_scope"] = "typed/1"
+		params["gap_counts"] = "kind-version-subject-detail/1"
 		params["business_key_forms"] = businesskey.Forms()
+		params["knowledge_rules_version"] = knowledge.RulesVersion
 	case "embed":
 		params["embedding_recipe_hash"] = embedding.DocumentRecipe1().Hash()
 	case "chunk":

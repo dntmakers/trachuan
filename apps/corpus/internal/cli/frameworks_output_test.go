@@ -36,7 +36,7 @@ func TestFrameworksOutput_PublicBuild(t *testing.T) {
 	require.NoError(t, os.Mkdir("source", 0700))
 	data := []byte(`{"catalog":{"groups":[{"id":"aa","title":"invented"}]}}`)
 	require.NoError(t, os.WriteFile("source/catalog.json", data, 0600))
-	reg := fmt.Sprintf("frameworks:\n  - code: fw-alpha\n    version: v1\n    name: Invented\n    publisher: Invented\n    language: en\n    access: free\n    licence_kind: cc0\n    licence_url: https://example.invalid/license\n    ordinal: 1\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 1\n    files:\n      - path: catalog.json\n        sha256: %x\n        size: %d\n        role: catalog\n        format: json\n", sha256.Sum256(data), len(data)) //nolint:misspell // Match registry field names.
+	reg := fmt.Sprintf("frameworks:\n  - code: fw-alpha\n    version: v1\n    name: Invented\n    publisher: Invented\n    language: en\n    access: free\n    licence_kind: cc0\n    licence_url: https://example.invalid/license\n    ordinal: 1\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 1\n    files:\n      - path: catalog.json\n        sha256: %x\n        size: %d\n        role: catalog\n        format: oscal-json\n", sha256.Sum256(data), len(data)) //nolint:misspell // Match registry field names.
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(reg), 0600))
 	var out, errout bytes.Buffer
 	require.Equal(t, 1, Run(context.Background(), []string{"frameworks", "build", "20990101"}, &out, &errout))

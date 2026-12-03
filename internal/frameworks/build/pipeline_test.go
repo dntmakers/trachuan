@@ -55,27 +55,45 @@ func TestRun_CanonicalControlAndChunkOrder(t *testing.T) {
 
 func TestRun_WorkbookDroppedCount(t *testing.T) {
 	work := fixture(t)
+	source := os.Getenv("FRAMEWORKS_SOURCE_DIR")
+	nistData := []byte(`{"catalog":{"groups":[{"id":"ac","title":"Access","controls":[{"id":"ac-1","title":"Policy","parts":[{"prose":"policy text"}]}]}]}}`)
+	require.NoError(t, os.WriteFile(filepath.Join(source, "nist.json"), nistData, 0600))
 	f := excelize.NewFile()
 	t.Cleanup(func() { require.NoError(t, f.Close()) })
 	require.NoError(t, f.SetSheetRow("Sheet1", "A1", &[]string{"Focal Document Element", "Reference Document Element", "Comments (Optional)"}))
-	require.NoError(t, f.SetSheetRow("Sheet1", "A2", &[]string{"unrecognized control", "another control", "invented mapping text"}))
+	require.NoError(t, f.SetSheetRow("Sheet1", "A2", &[]string{"unrecognized control 1", "another control", "invented parser reject"}))
+	require.NoError(t, f.SetSheetRow("Sheet1", "A3", &[]string{"unrecognized control 2", "another control", "invented parser reject"}))
+	require.NoError(t, f.SetSheetRow("Sheet1", "A4", &[]string{"unrecognized control 3", "another control", "invented parser reject"}))
+	require.NoError(t, f.SetSheetRow("Sheet1", "A5", &[]string{"AC-1", "5.2", "invented mapping text"}))
 	buffer, err := f.WriteToBuffer()
 	require.NoError(t, err)
 	data := buffer.Bytes()
-	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "mapping.xlsx"), data, 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(source, "mapping.xlsx"), data, 0600))
 	editRegistry(t, func(reg *registry.Registry) {
-		reg.Frameworks[0].Files = append(reg.Frameworks[0].Files, registry.File{Path: "mapping.xlsx", SHA256: digest(data), Size: int64(len(data)), Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir"})
+		count := 2
+		reg.Frameworks = []registry.Framework{{
+			Code: "nist80053", Version: "r5", Name: "NIST 800-53", Publisher: "Invented",
+			Language: "en", Access: "free", LicenceKind: "public-domain", LicenceURL: "https://example.invalid/license",
+			Ordinal: 1, CitationScheme: "oscal-catalog", Parser: "nist-oscal-800-53", ExpectedControls: &count,
+			Files: []registry.File{
+				{Path: "nist.json", SHA256: digest(nistData), Size: int64(len(nistData)), Role: "catalog", Format: "oscal-json"},
+				{Path: "mapping.xlsx", SHA256: digest(data), Size: int64(len(data)), Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir"},
+			},
+		}}
 	})
+	require.NoError(t, os.Remove(filepath.Join(source, "trachuan/titles.csv")))
 	var out bytes.Buffer
 	require.NoError(t, testRun(context.Background(), "20990101", &out))
-	require.NotContains(t, out.String(), "invented mapping text")
+	for _, secret := range []string{"invented parser reject", "invented mapping text"} {
+		require.NotContains(t, out.String(), secret)
+	}
+	gapsRaw, err := os.ReadFile(filepath.Join(work, "20990101/relate/gaps.jsonl"))
+	require.NoError(t, err)
+	for _, secret := range []string{"invented parser reject", "invented mapping text"} {
+		require.NotContains(t, string(gapsRaw), secret)
+	}
 	gaps := readRows[Gap](t, filepath.Join(work, "20990101/relate/gaps.jsonl"))
-	require.Len(t, gaps, 1)
-	require.Equal(t, "mapping_dropped", gaps[0].Kind)
-	require.Equal(t, "fw-alpha", gaps[0].Code)
-	require.Equal(t, "v1", gaps[0].Version)
-	require.Nil(t, gaps[0].Citation)
-	require.Equal(t, 1, gaps[0].Count)
+	require.Equal(t, []Gap{{Kind: "mapping_dropped", Code: "nist80053", Version: "r5", Count: 1}}, gaps)
 }
 
 func TestRun_LicensedTextDoesNotChangePublicChunks(t *testing.T) {

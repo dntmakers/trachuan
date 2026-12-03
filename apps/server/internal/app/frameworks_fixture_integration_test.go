@@ -69,7 +69,7 @@ func frameworkFixtureSources(t *testing.T, changed bool) {
 		name := code + ".json"
 		require.NoError(t, os.WriteFile(filepath.Join(source, name), data, 0600))
 		//nolint:misspell // Registry field names follow the schema.
-		_, err := fmt.Fprintf(&registry, "  - code: %s\n    version: '1'\n    name: Invented %s\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: public-domain\n    licence_url: https://example.invalid/license\n    released: '2099-01-01'\n    ordinal: %d\n    aliases: ['%s standard']\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 4\n    files:\n      - path: %s\n        sha256: %x\n        size: %d\n        role: catalog\n        format: json\n", code, code, access, i+1, code, name, sha256.Sum256(data), len(data))
+		_, err := fmt.Fprintf(&registry, "  - code: %s\n    version: '1'\n    name: Invented %s\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: public-domain\n    licence_url: https://example.invalid/license\n    released: '2099-01-01'\n    ordinal: %d\n    aliases: ['%s standard']\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 4\n    files:\n      - path: %s\n        sha256: %x\n        size: %d\n        role: catalog\n        format: oscal-json\n", code, code, access, i+1, code, name, sha256.Sum256(data), len(data))
 		require.NoError(t, err)
 		for _, citation := range []string{"A", "A-1", "A-2", "A-3"} {
 			_, err = fmt.Fprintf(&titles, "%s,1,%s,Invented quartz safeguard\n", code, citation)
