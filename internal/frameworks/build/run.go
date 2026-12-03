@@ -12,8 +12,6 @@ import (
 	"regexp"
 	"strings"
 
-	"danny.vn/trachuan/internal/embedding"
-	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -36,6 +34,7 @@ type RunOptions struct {
 	verifyPredecessor     predecessorVerifier
 	LawReleases           []lawinput.Selection
 	law                   lawRunOptions
+	projectDownstream     downstreamProjector
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
@@ -102,40 +101,6 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	}
 	return nil
 }
-func PublishedStepVersions() map[string]int {
-	versions := make(map[string]int, 5)
-	for _, name := range []string{"chunk", "snapshot", "parse", "relate", "embed"} {
-		versions[name] = stepRecipe(name).Version
-	}
-	return versions
-}
-func stepRecipe(step string) recipe {
-	params := map[string]any{}
-	version := 1
-	switch step {
-	case "snapshot":
-		snapshot := steprecipe.NewSnapshotRecipe()
-		version, params = newRunRecipePair().snapshot, snapshot.Parameters
-	case "evaluate":
-		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
-	case "parse":
-		version = newRunRecipePair().parse
-		params = steprecipe.NewParseParameters(nil, "").BaseMap()
-	case "relate":
-		version = 4
-		params["schema"] = "edges/1"
-		params["mapping_scope"] = "cross-version/2"
-		params["gap_counts"] = "kind-version-subject/1"
-		params["business_key_forms"] = businesskey.Forms()
-	case "embed":
-		params["embedding_recipe_hash"] = embedding.DocumentRecipe1().Hash()
-	case "chunk":
-		params["schema"] = "chunks/1"
-		params["limit"] = 512
-		params["prefix_format_version"] = 1
-	}
-	return recipe{Name: step, Version: version, Parameters: params}
-}
 func runStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
 	options.ParserTable = options.ParserTable.Clone()
 	if err := options.ParserTable.Validate(); err != nil {
@@ -189,6 +154,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	if parseInputs != nil {
 		parseInputs.state = options.state
 		parseInputs.ocr = options.OCRCapture
+		parseInputs.projectDownstream = options.projectDownstream
 	}
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")

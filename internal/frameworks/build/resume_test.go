@@ -149,7 +149,7 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work := fixture(t)
-			require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}}))
+			require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector}))
 			base := filepath.Join(work, "20990101")
 			for _, step := range []string{"snapshot", "parse"} {
 				path := filepath.Join(base, step, "manifest.json")
@@ -189,7 +189,7 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 	fixtureDir, err := filepath.Abs("testdata")
 	require.NoError(t, err)
 	work := fixture(t)
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}}))
+	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector}))
 	base := filepath.Join(work, "20990101")
 	originals := map[string][]byte{}
 	for _, step := range []string{"snapshot", "parse"} {
@@ -214,7 +214,7 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 
 func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	work := fixture(t)
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector}))
 	base, err := checkedDir(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	for _, step := range []string{"snapshot", "parse"} {
@@ -232,7 +232,7 @@ func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector}))
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
 	capture := &fakeCapture{}
@@ -256,7 +256,7 @@ func TestLegacySnapshotRebuildsParseFive(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{recipePair: recipePair{2, 5}}))
+	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector}))
 	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 	data, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
 	require.NoError(t, err)

@@ -33,24 +33,25 @@ func checkSnapshotTree(dir string) error {
 }
 
 type snapshotParseInputs struct {
-	stage        *stagedOutputs
-	state        *runState
-	dir          string
-	manifestHash string
-	manifestData []byte
-	outputs      map[string]string
-	manifest     manifest
-	files        map[string][]byte
-	hashes       map[string]string
-	loaded       map[string]bool
-	table        parse.Table
-	registry     *registry.Registry
-	titles       []byte
-	sources      map[string][]byte
-	ocr          OCRCapture
-	waivers      []byte
-	approvals    []byte
-	textSources  map[string]string
+	stage             *stagedOutputs
+	state             *runState
+	dir               string
+	manifestHash      string
+	manifestData      []byte
+	outputs           map[string]string
+	manifest          manifest
+	files             map[string][]byte
+	hashes            map[string]string
+	loaded            map[string]bool
+	table             parse.Table
+	registry          *registry.Registry
+	titles            []byte
+	sources           map[string][]byte
+	ocr               OCRCapture
+	waivers           []byte
+	approvals         []byte
+	textSources       map[string]string
+	projectDownstream downstreamProjector
 }
 
 func (s *snapshotParseInputs) read(name string, optional bool) ([]byte, error) {
