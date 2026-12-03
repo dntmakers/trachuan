@@ -28,6 +28,7 @@ const units = computed(() => {
 })
 function isLawEnd(end: End): end is LawEnd { return 'country' in end }
 function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in end }
+function isCurrentEnd(end: End) { return !isLawEnd(end) && isResolvedEnd(end) && end.handle === props.handle }
 function endPath(end: ControlEnd) { return isResolvedEnd(end) ? controlPath(end.handle, end.citation) : undefined }
 function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>
@@ -58,7 +59,7 @@ function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, en
       <div v-else-if="['title_original', 'body', 'note', 'table'].includes(unit.kind)" class="container fw-content"><p class="fw-source">{{ unit.text }}</p></div>
       <div v-else-if="unit.edge" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'mapping'" class="fw-section-title">{{ labels.mappings }}</h2>
-        <div class="fw-row"><div v-for="(end, key) in ([unit.edge.from, unit.edge.to] as End[])" :key="key"><template v-if="isLawEnd(end)"><p class="fw-meta">{{ labels.lawProvision }} · <NuxtLink v-if="lawPath(end)" :to="lawPath(end)" class="fw-mono">{{ end.key }}#{{ end.anchor }}</NuxtLink><span v-else class="fw-mono">{{ end.key }}#{{ end.anchor }}</span></p></template><template v-else><p class="fw-meta"><NuxtLink v-if="endPath(end)" :to="endPath(end)" class="fw-mono">{{ end.citation }}</NuxtLink><span v-else class="fw-mono">{{ isResolvedEnd(end) ? end.citation : `${end.code} ${end.citation}` }}</span> · {{ end.version }}</p><p v-if="isResolvedEnd(end) && end.title" class="fw-title">{{ end.title }}</p></template></div><p class="fw-meta">{{ labels.relation[unit.edge.relation] }} · {{ unit.edge.source }}</p><p v-if="unit.edge.evidence" class="fw-source">{{ unit.edge.evidence }}</p></div>
+        <div class="fw-row"><template v-for="(end, endIndex) in ([unit.edge.from, unit.edge.to] as End[])" :key="endIndex"><div><template v-if="isLawEnd(end)"><p class="fw-meta">{{ labels.lawProvision }} · <NuxtLink v-if="lawPath(end)" :to="lawPath(end)" class="fw-mono">{{ end.key }}#{{ end.anchor }}</NuxtLink><span v-else class="fw-mono">{{ end.key }}#{{ end.anchor }}</span></p></template><template v-else><p class="fw-meta"><span v-if="isCurrentEnd(end)" class="fw-mono">{{ end.citation }}</span><NuxtLink v-else-if="endPath(end)" :to="endPath(end)" class="fw-mono">{{ end.citation }}</NuxtLink><span v-else class="fw-mono">{{ isResolvedEnd(end) ? end.citation : `${end.code} ${end.citation}` }}</span><span v-if="isCurrentEnd(end)"> · {{ labels.thisControl }}</span> · {{ end.version }}</p><p v-if="isResolvedEnd(end) && end.title" class="fw-title">{{ end.title }}</p></template></div><p v-if="endIndex === 0" class="fw-meta">{{ labels.relation[unit.edge.relation] }}</p></template><p class="fw-meta">{{ unit.edge.source }}</p><p v-if="unit.edge.evidence" class="fw-source">{{ unit.edge.evidence }}</p></div>
       </div>
       <div v-else-if="unit.outline" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'outline'" class="fw-section-title">{{ labels.children }}</h2>

@@ -88,11 +88,17 @@ they arrive:
 - **Title**: our title when present; when absent, the citation and kind alone.
   Never `title_original` in its place, never text from another field.
 - **Mappings**: the read's mapping units are the one source of edges on this
-  page; the mappings route is not called. One row per edge with the relation
-  label and both ends (citation, version, our title; an unresolved end shows its
-  business key and no title), the source name, and `evidence` only when the unit
-  carries it, verbatim. An edge without evidence shows nothing in its place, so
-  withheld and absent evidence render the same.
+  page; the mappings route is not called. One row per edge, in the order `from`,
+  relation label, `to`, source name, then `evidence` only when the unit carries
+  it, verbatim. A control end shows citation, version and our title; an
+  unresolved end shows its business key and no title. The end that is this
+  page's control is plain text with the "this control" marker, so an incoming
+  edge reads in its real direction; the other end, when resolved, links to its
+  page. A law end shows the "Legal provision" label and `key#anchor`, linked to
+  the law reader at that anchor with the edge's `release`; an end the reader
+  cannot open shows the same text without a link. Evidence split across units,
+  also across "Show more", joins into the one row. An edge without evidence
+  shows nothing in its place, so withheld and absent evidence render the same.
 - **Outline**: the child controls as citations and our titles.
 
 "Xem tiếp" / "Show more" appears only when the item carries `next`, and calls
@@ -131,24 +137,27 @@ reader's layout.
   text, where the publisher's text would start.
 - **Lists.** Versions, outline entries, hits, mappings and gaps are rows with
   hairline separators: the identifier as a link in Roboto Mono, then our title
-  (or the name) on its own line, then a muted meta line (counts, kind, relation,
-  source). Sections have Plus Jakarta Sans headings: "Mục lục" / "Contents",
-  "Liên kết" / "Mappings", "Giới hạn dữ liệu" / "Data limits".
+  (or the name) on its own line, then a muted meta line (counts, kind, source).
+  A mapping row puts its relation label on its own muted line between the two
+  ends. Sections have Plus Jakarta Sans headings: "Mục lục" / "Contents", "Liên
+  kết" / "Mappings", "Giới hạn dữ liệu" / "Data limits".
 - **Faces.** The publisher's title, body, notes, tables, snippets and evidence
   are the words of the source, in Noto Serif; everything ours is in Plus Jakarta
   Sans.
 
 ## Words
 
-| Field or state       | vi                                                                                  | en                                                               |
-| -------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `access: free`       | Đọc tự do                                                                           | Free to read                                                     |
-| `access: licensed`   | Cần cấp quyền                                                                       | Access required                                                  |
-| `readable: true`     | Bạn đọc được                                                                        | You can read this                                                |
-| `readable: false`    | Bạn chưa được cấp quyền                                                             | You do not have access                                           |
-| `access_unavailable` | Tạm thời chưa kiểm tra được quyền đọc; trang đang hiện phần đọc tự do.              | Access could not be checked right now; this shows the free part. |
-| counts               | {n} mục kiểm soát · {n} liên kết đã xác định đích · {n} liên kết chưa xác định đích | {n} controls · {n} resolved mappings · {n} unresolved mappings   |
-| relation             | tương đương, là một phần của, bao gồm, giao với, liên quan                          | equivalent to, subset of, superset of, intersects, related to    |
+| Field or state       | vi                                                                                  | en                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `access: free`       | Đọc tự do                                                                           | Free to read                                                                               |
+| `access: licensed`   | Cần cấp quyền                                                                       | Access required                                                                            |
+| `readable: true`     | Bạn đọc được                                                                        | You can read this                                                                          |
+| `readable: false`    | Bạn chưa được cấp quyền                                                             | You do not have access                                                                     |
+| `access_unavailable` | Tạm thời chưa kiểm tra được quyền đọc; trang đang hiện phần đọc tự do.              | Access could not be checked right now; this shows the free part.                           |
+| counts               | {n} mục kiểm soát · {n} liên kết đã xác định đích · {n} liên kết chưa xác định đích | {n} controls · {n} resolved mappings · {n} unresolved mappings                             |
+| relation             | tương đương, là một phần của, bao gồm, giao với, liên quan, chuyển sang, gộp vào    | equivalent to, subset of, superset of, intersects, related to, moved to, incorporated into |
+| law end              | Quy định pháp luật                                                                  | Legal provision                                                                            |
+| this page's end      | mục kiểm soát này                                                                   | this control                                                                               |
 
 | Gap kind                                                     | vi                                            | en                                     |
 | ------------------------------------------------------------ | --------------------------------------------- | -------------------------------------- |

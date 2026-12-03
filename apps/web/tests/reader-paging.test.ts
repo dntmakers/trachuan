@@ -130,3 +130,18 @@ it('observes provision and clause units as pages load and removes old targets', 
   wrapper.unmount()
   expect(observers.every(observer => observer.targets.size === 0)).toBe(true)
 })
+
+it('finds a non-ASCII provision anchor from the hash the router decoded', async () => {
+  const hash = '#dieu-5/khoan-2/diem-đ'
+  setupReader([{ data: { release: '20990101', item: { complete: true, units: [
+    { kind: 'provision', anchor: 'dieu-5', label: 'Điều 5', text: 'Article text' },
+    { kind: 'provision', anchor: 'dieu-5/khoan-2/diem-đ', label: 'Điểm đ', text: 'Point text' },
+  ] } } }])
+  vi.stubGlobal('useRoute', () => ({ params: { key: 'vn:vbpl:1' }, query: {}, hash }))
+  const scroll = vi.fn()
+  HTMLElement.prototype.scrollIntoView = scroll
+  const wrapper = mount(Reader)
+  await flushPromises()
+  expect(scroll).toHaveBeenCalledOnce()
+  expect(wrapper.find('.reader-unit-target [data-anchor="dieu-5/khoan-2/diem-đ"]').exists()).toBe(true)
+})
