@@ -15,7 +15,7 @@ func OrderedExport(ctx context.Context, conn *pgx.Conn) ([]byte, error) {
 		{"framework", "id"}, {"framework_version", "id"}, {"control", "id"},
 		{"control_text", "control_id"}, {"source_file", "id"}, {"body_chunk", "id"}, {"public_chunk", "id"},
 		{"body_posting", "version_id,chunk_id,token"}, {"public_posting", "version_id,chunk_id,token"},
-		{"control_mapping", "id"}, {"mapping_evidence", "mapping_id"},
+		{"mapping_law_basis", "country"}, {"control_mapping", "id"}, {"mapping_evidence", "mapping_id"},
 		{"quality_gap", "kind,version_id,subject,detail"}, {"release", "singleton"},
 	} {
 		query := `SELECT to_jsonb(r)::text FROM ` + table.name + ` r ORDER BY ` + table.order

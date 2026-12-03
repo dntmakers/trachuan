@@ -2,25 +2,10 @@ package build
 
 import (
 	"context"
-	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/relate"
 )
-
-func readRelateRows(frozen *snapshotParseInputs, base string) ([]relate.Edge, error) {
-	step, err := frozen.artifactState().capture(base, "relate")
-	if err != nil {
-		return nil, err
-	}
-	switch step.manifest.Recipe.Version {
-	case 4:
-		if step.manifest.Recipe.Name == "relate" && step.manifest.Recipe.Parameters["schema"] == "edges/1" {
-			return readStepRows[relate.Edge](frozen, base, "relate", "edges.jsonl")
-		}
-	}
-	return nil, fmt.Errorf("unsupported relate recipe")
-}
 
 func relateStep(ctx context.Context, base, dir string, snapshots ...*snapshotParseInputs) error {
 	frozen, err := snapshotForStep(base, snapshots...)

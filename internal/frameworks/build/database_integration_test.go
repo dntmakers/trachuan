@@ -30,10 +30,10 @@ func databaseFixture(t *testing.T) (string, databaseInputs) {
 	base := filepath.Join(work, "20990101")
 	d, err := readDatabaseInputs(base)
 	require.NoError(t, err)
-	d.edges = []relate.Edge{
+	d.edges = relate.TypedEdgesFromLegacy([]relate.Edge{
 		{From: relate.Key{Code: "fw-alpha", Version: "v1", Citation: "A-2"}, To: relate.Key{Code: "fw-beta", Version: "v1", Citation: "A-2"}, Relation: "related", Source: "invented", Resolved: true, Evidence: &relate.Evidence{Value: "Invented licensed evidence", Requires: []string{"fw:fw-alpha:v1"}}},
 		{From: relate.Key{Code: "fw-alpha", Version: "v1", Citation: "A-2"}, To: relate.Key{Code: "fw-beta", Version: "v2", Citation: "B-9"}, Relation: "related", Source: "invented", Resolved: false},
-	}
+	})
 	return base, d
 }
 

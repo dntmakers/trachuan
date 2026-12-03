@@ -24,6 +24,7 @@ type Gap struct {
 	Version  string  `json:"version"`
 	Citation *string `json:"citation"`
 	Count    int     `json:"count"`
+	Detail   string  `json:"detail,omitempty"`
 }
 
 type Chunk struct {
