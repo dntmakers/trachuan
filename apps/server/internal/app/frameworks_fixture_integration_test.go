@@ -83,6 +83,11 @@ func frameworkFixtureSources(t *testing.T, changed bool) {
 
 func frameworkFixture(t *testing.T, changed bool, logicalRelease string) (*frameworkserve.Engine, *pgxpool.Pool, *url.URL) {
 	t.Helper()
+	return frameworkFixtureWith(t, changed, logicalRelease, nil)
+}
+
+func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, extra func(context.Context, *pgx.Conn) error) (*frameworkserve.Engine, *pgxpool.Pool, *url.URL) {
+	t.Helper()
 	ctx := t.Context()
 	builder := testpg.NewBuilder(t)
 	admin, base, err := testpg.OpenAdministrator(ctx)
@@ -112,6 +117,9 @@ func frameworkFixture(t *testing.T, changed bool, logicalRelease string) (*frame
 	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, testframeworks.RunOptions())
 	if err == nil {
 		err = extendFrameworkFixture(ctx, conn, changed)
+	}
+	if err == nil && extra != nil {
+		err = extra(ctx, conn)
 	}
 	require.NoError(t, conn.Close(ctx))
 	require.NoError(t, err)
