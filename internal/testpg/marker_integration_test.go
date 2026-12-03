@@ -5,7 +5,9 @@ package testpg
 import (
 	"context"
 	"testing"
+	"time"
 
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -21,6 +23,7 @@ func TestDropIdleMarkedCorpus_LeavesConnectedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = conn.Close(ctx) })
 	dropped, err := dropIdleForTest(t, ctx, admin, name, key)
 	if err != nil || dropped {
 		t.Fatalf("connected database: dropped=%v error=%v", dropped, err)
@@ -29,13 +32,19 @@ func TestDropIdleMarkedCorpus_LeavesConnectedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconnect after skip: %v", err)
 	}
+	t.Cleanup(func() { _ = second.Close(ctx) })
 	if closeErr := second.Close(ctx); closeErr != nil {
 		t.Fatal(closeErr)
 	}
 	if closeErr := conn.Close(ctx); closeErr != nil {
 		t.Fatal(closeErr)
 	}
-	dropped, err = dropIdleForTest(t, ctx, admin, name, "vn/20990101")
+	waitNoDatabaseSessions(t, ctx, admin, name)
+	foreign := "vn/20990101"
+	if key == foreign {
+		foreign = "vn/20990102"
+	}
+	dropped, err = dropIdleForTest(t, ctx, admin, name, foreign)
 	if err != nil || dropped {
 		t.Fatalf("foreign marker: dropped=%v error=%v", dropped, err)
 	}
@@ -106,6 +115,27 @@ func dropIdleForTest(t *testing.T, ctx context.Context, conn *pgx.Conn, name, ru
 	}
 	dropped, _, err := DropIdleMarkedCorpus(ctx, conn, name, marker)
 	return dropped, err
+}
+
+func waitNoDatabaseSessions(t *testing.T, ctx context.Context, conn *pgx.Conn, name string) {
+	t.Helper()
+	guard := testwait.Context(t, ctx)
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var sessions int
+		if err := conn.QueryRow(guard, databaseSessionCountQuery, name).Scan(&sessions); err != nil {
+			t.Fatalf("wait for database %q sessions to clear: %v", name, err)
+		}
+		if sessions == 0 {
+			return
+		}
+		select {
+		case <-guard.Done():
+			t.Fatalf("database %q still had %d session(s) in pg_stat_activity: %v", name, sessions, guard.Err())
+		case <-ticker.C:
+		}
+	}
 }
 
 func TestDropIdleMarkedCorpus_RejectsChangedIdentity(t *testing.T) {

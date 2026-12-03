@@ -2,8 +2,10 @@ package testpg
 
 import (
 	"context"
-	"github.com/jackc/pgx/v5/pgconn"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestMarkerRunKey(t *testing.T) {
@@ -72,5 +74,14 @@ func TestProtectedPruneDatabase(t *testing.T) {
 		if got := protectedPruneDatabase(tc.name); got != tc.want {
 			t.Errorf("protectedPruneDatabase(%q) = %t, want %t", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestDatabaseSessionCountQuery_RequiresLoginRole(t *testing.T) {
+	if !strings.Contains(databaseSessionCountQuery, "usesysid IS NOT NULL") {
+		t.Fatalf("databaseSessionCountQuery = %q, want login role predicate usesysid IS NOT NULL", databaseSessionCountQuery)
+	}
+	if !strings.Contains(inspectMarkedCorpusQuery, databaseSessionCountQuery) {
+		t.Fatalf("inspectMarkedCorpusQuery = %q, does not embed databaseSessionCountQuery", inspectMarkedCorpusQuery)
 	}
 }
