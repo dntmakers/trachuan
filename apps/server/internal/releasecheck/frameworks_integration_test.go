@@ -127,7 +127,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := json.Marshal(report)
-	if err != nil || string(data) != `{"status":"ok","search_hits":1,"read_items":1}` {
+	if err != nil || string(data) != `{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":1,"edge_kinds_present":0}` {
 		t.Fatal("unsafe smoke output")
 	}
 	if len(transport.calls) != 2 || transport.calls[0] != "/v1/recipe" || transport.calls[1] != "/v1/embed" {

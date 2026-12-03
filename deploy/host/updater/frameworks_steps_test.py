@@ -76,7 +76,7 @@ class StepsFixture:
             validate=json.dumps(dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
                                      kind='frameworks')).encode(),
             check=b'ok\n', strays=b'f\n', protected=b'[]', catalog=b'{}', connections=b'f\n',
-            **{'release-check': b'{"status":"ok","search_hits":1,"read_items":1}\n', 'end-backends': b'0\nf\n',
+            **{'release-check': b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n', 'end-backends': b'0\nf\n',
                'target-oid': b'16400\n'})
         def runner(args, **kwargs):
             if args[:2] == ['podman', 'rm']:

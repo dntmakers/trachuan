@@ -9,10 +9,23 @@ from .deploy_verify import positive
 
 
 STEPS = ('configuration', 'create reader pool', 'connect reader', 'log settings', 'release row',
-         'release identity or schema', 'create smoke key', 'open engine', 'engine release identity', 'search',
-         'search hits', 'read', 'read result')
+         'release identity or schema', 'create smoke key', 'open engine', 'engine release identity',
+         'edge source version', 'evidence dependencies', 'control law evidence',
+         'search', 'search hits', 'read', 'read result',
+         'mapping targets', 'mappings handle', 'mappings handle result',
+         'mappings pair', 'mappings pair result', 'mappings absent handle', 'mappings absent pair')
 SAFE = re.compile(r'server: (frameworks release-check (?:' + '|'.join(STEPS) + r'): '
                   r'(?:SQLSTATE [0-9A-Z]{5}|Go type [A-Za-z0-9_.*\[\]]{1,120}))')
+SMOKE_COUNTS = ('search_hits', 'read_items', 'mapping_handle_checks', 'mapping_pair_checks', 'edge_kinds_present')
+SMOKE_FIELDS = frozenset(('status', *SMOKE_COUNTS))
+
+
+def smoke_ok(report):
+    if not isinstance(report, dict) or set(report) != SMOKE_FIELDS or report.get('status') != 'ok':
+        return False
+    if any(type(report[field]) is not int or report[field] < 0 for field in SMOKE_COUNTS):
+        return False
+    return report['mapping_handle_checks'] >= 1
 
 
 def text(raw, what):
@@ -102,5 +115,5 @@ class Steps:
         self.db.verify_target(row)
         report = self.db.describe(image, name, safe=SAFE)
         self.db.verify_target(row)
-        if not isinstance(report, dict) or report.get('status') != 'ok':
+        if not smoke_ok(report):
             raise ValueError('frameworks release-check did not report ok')
