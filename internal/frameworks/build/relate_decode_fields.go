@@ -195,16 +195,23 @@ func decodeEvidenceTextSource(raw json.RawMessage) (*string, error) {
 }
 
 func splitEdgeLines(data []byte) ([][]byte, error) {
-	if len(bytes.TrimSpace(data)) == 0 {
+	if len(data) == 0 {
 		return nil, nil
 	}
-	var lines [][]byte
-	for _, line := range bytes.Split(data, []byte("\n")) {
+	if data[len(data)-1] != '\n' {
+		return nil, fmt.Errorf("edges artifact missing final newline")
+	}
+	rawLines := bytes.Split(data[:len(data)-1], []byte("\n"))
+	lines := make([][]byte, 0, len(rawLines))
+	for _, line := range rawLines {
 		trimmed := bytes.TrimSpace(line)
 		if len(trimmed) == 0 {
-			continue
+			return nil, fmt.Errorf("empty edge line")
 		}
-		lines = append(lines, trimmed)
+		if len(trimmed) != len(line) {
+			return nil, fmt.Errorf("edge line has surrounding whitespace")
+		}
+		lines = append(lines, line)
 	}
 	return lines, nil
 }
@@ -266,7 +273,7 @@ func checkUniqueJSONKeys(data []byte) error {
 		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return fmt.Errorf("invalid edge JSON")
+		return fmt.Errorf("trailing data after edge JSON")
 	}
 	return nil
 }

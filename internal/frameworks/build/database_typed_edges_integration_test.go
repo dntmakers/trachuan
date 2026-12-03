@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
@@ -236,11 +237,69 @@ func TestDatabase_TypedEdgesRefusals(t *testing.T) {
 		err := loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{})
 		require.ErrorContains(t, err, "unexpected gap detail")
 	})
+
+	t.Run("invalid law basis release", func(t *testing.T) {
+		base, d := typedV3Fixture(t)
+		d.lawReleases[0].Rel = "invalid"
+		conn := frameworkDB(t)
+		err := loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{})
+		require.ErrorContains(t, err, "invalid law basis release")
+	})
+
+	t.Run("invalid law basis country", func(t *testing.T) {
+		base, d := typedV3Fixture(t)
+		d.lawReleases[0].Country = "TH"
+		conn := frameworkDB(t)
+		err := loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{})
+		require.ErrorContains(t, err, "invalid law basis release")
+	})
+
+	t.Run("duplicate law basis country", func(t *testing.T) {
+		base, d := typedV3Fixture(t)
+		dup := d.lawReleases[1]
+		dup.Rel = "20990103"
+		d.lawReleases = append(d.lawReleases, dup)
+		conn := frameworkDB(t)
+		err := loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{})
+		require.ErrorContains(t, err, "duplicate law basis country")
+	})
+
+	t.Run("control_law source control not loaded", func(t *testing.T) {
+		base, d := typedV3Fixture(t)
+		d.edges[3].From.Citation = "A-999"
+		conn := frameworkDB(t)
+		err := loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{})
+		require.ErrorContains(t, err, "control_law source control not loaded")
+	})
 }
 
 func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
-	base, d := databaseFixture(t)
 	ctx := context.Background()
+	work := fixture(t)
+	require.NoError(t, testRun(ctx, "20990101", &bytes.Buffer{}))
+	base := filepath.Join(work, "20990101")
+
+	edgesData := []byte(strings.Join([]string{
+		`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2"},"to":{"code":"fw-alpha","version":"v1","citation":"A-2(1)"},"relation":"related","source":"nist-oscal","resolved":true}`,
+		`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2(1)"},"to":{"code":"fw-beta","version":"v1","citation":"A-2(1)"},"relation":"related","source":"invented","resolved":true}`,
+		`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2"},"to":{"code":"fw-beta","version":"v1","citation":"A-2"},"relation":"related","source":"invented","resolved":true,"evidence":{"value":"Invented licensed evidence","requires":["fw:fw-alpha:v1"]}}`,
+		`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2"},"to":{"code":"fw-beta","version":"v2","citation":"B-9"},"relation":"related","source":"invented","resolved":false}`,
+	}, "\n") + "\n")
+	relateDir := filepath.Join(base, "relate")
+	require.NoError(t, os.WriteFile(filepath.Join(relateDir, "edges.jsonl"), edgesData, 0600))
+	manifestPath := filepath.Join(relateDir, "manifest.json")
+	m := readRows[manifest](t, manifestPath)[0]
+	require.Equal(t, "relate", m.Recipe.Name)
+	require.Equal(t, 4, m.Recipe.Version)
+	require.Equal(t, "edges/1", m.Recipe.Parameters["schema"])
+	m.Outputs["edges.jsonl"] = digest(edgesData)
+	rawManifest, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(manifestPath, rawManifest, 0600))
+
+	d, err := readDatabaseInputs(base)
+	require.NoError(t, err)
+
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	before, err := OrderedExport(ctx, conn)
@@ -255,10 +314,88 @@ func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(before, after))
 
+	strPtr := func(s string) *string { return &s }
+	i64Ptr := func(n int64) *int64 { return &n }
+
+	type mappingRow struct {
+		id                            int
+		kind                          string
+		fromCode, fromVer, fromCit    string
+		toCode, toVer, toCit          *string
+		lawCountry, lawKey, lawAnchor *string
+		relation, source              string
+		fromID, toID                  *int64
+		resolved                      bool
+	}
+	mRows, err := restored.Query(ctx, `SELECT id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,to_version_id,resolved FROM control_mapping ORDER BY id`)
+	require.NoError(t, err)
+	var gotMappings []mappingRow
+	for mRows.Next() {
+		var r mappingRow
+		require.NoError(t, mRows.Scan(&r.id, &r.kind, &r.fromCode, &r.fromVer, &r.fromCit, &r.toCode, &r.toVer, &r.toCit, &r.lawCountry, &r.lawKey, &r.lawAnchor, &r.relation, &r.source, &r.fromID, &r.toID, &r.resolved))
+		gotMappings = append(gotMappings, r)
+	}
+	require.NoError(t, mRows.Err())
+	mRows.Close()
+	require.Equal(t, []mappingRow{
+		{
+			id: 1, kind: "within_version",
+			fromCode: "fw-alpha", fromVer: "v1", fromCit: "A-2",
+			toCode: strPtr("fw-alpha"), toVer: strPtr("v1"), toCit: strPtr("A-2(1)"),
+			relation: "related", source: "nist-oscal",
+			fromID: i64Ptr(1), toID: i64Ptr(1), resolved: true,
+		},
+		{
+			id: 2, kind: "cross_version",
+			fromCode: "fw-alpha", fromVer: "v1", fromCit: "A-2(1)",
+			toCode: strPtr("fw-beta"), toVer: strPtr("v1"), toCit: strPtr("A-2(1)"),
+			relation: "related", source: "invented",
+			fromID: i64Ptr(1), toID: i64Ptr(2), resolved: true,
+		},
+		{
+			id: 3, kind: "cross_version",
+			fromCode: "fw-alpha", fromVer: "v1", fromCit: "A-2",
+			toCode: strPtr("fw-beta"), toVer: strPtr("v1"), toCit: strPtr("A-2"),
+			relation: "related", source: "invented",
+			fromID: i64Ptr(1), toID: i64Ptr(2), resolved: true,
+		},
+		{
+			id: 4, kind: "cross_version",
+			fromCode: "fw-alpha", fromVer: "v1", fromCit: "A-2",
+			toCode: strPtr("fw-beta"), toVer: strPtr("v2"), toCit: strPtr("B-9"),
+			relation: "related", source: "invented",
+			fromID: i64Ptr(1), toID: nil, resolved: false,
+		},
+	}, gotMappings)
+
+	type evidenceRow struct {
+		mappingID  int
+		kind       string
+		evidence   string
+		deps       []int64
+		textSource *string
+	}
+	eRows, err := restored.Query(ctx, `SELECT mapping_id,kind,evidence,licensed_version_ids,text_source FROM mapping_evidence ORDER BY mapping_id`)
+	require.NoError(t, err)
+	var gotEvidence []evidenceRow
+	for eRows.Next() {
+		var r evidenceRow
+		require.NoError(t, eRows.Scan(&r.mappingID, &r.kind, &r.evidence, &r.deps, &r.textSource))
+		gotEvidence = append(gotEvidence, r)
+	}
+	require.NoError(t, eRows.Err())
+	eRows.Close()
+	require.Equal(t, []evidenceRow{
+		{
+			mappingID:  3,
+			kind:       "cross_version",
+			evidence:   "Invented licensed evidence",
+			deps:       []int64{1},
+			textSource: nil,
+		},
+	}, gotEvidence)
+
 	var lawBasisRows int
 	require.NoError(t, restored.QueryRow(ctx, `SELECT count(*) FROM mapping_law_basis`).Scan(&lawBasisRows))
 	require.Zero(t, lawBasisRows)
-	var nullTextSource int
-	require.NoError(t, restored.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence WHERE text_source IS NULL`).Scan(&nullTextSource))
-	require.Equal(t, 1, nullTextSource)
 }

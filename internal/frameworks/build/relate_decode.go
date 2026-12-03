@@ -1,7 +1,11 @@
 package build
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/relate"
@@ -35,13 +39,16 @@ func readRelateRows(frozen *snapshotParseInputs, base string) ([]relate.TypedEdg
 }
 
 func decodeEdgesV1(data []byte) ([]relate.TypedEdge, error) {
-	lines, err := splitEdgeLines(data)
-	if err != nil {
-		return nil, err
-	}
 	var out []relate.TypedEdge
-	for _, line := range lines {
-		fields, err := decodeUniqueObject(line)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("invalid edge JSON")
+		}
+		fields, err := decodeUniqueObject(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +100,6 @@ func decodeEdgesV1(data []byte) ([]relate.TypedEdge, error) {
 			Evidence: ev,
 		}))
 	}
-	return out, nil
 }
 
 func decodeEdgesV2(data []byte) ([]relate.TypedEdge, error) {
@@ -216,6 +222,9 @@ func decodeTypedEdgeLine(line []byte, validator businesskey.Validator, requireTe
 		return relate.TypedEdge{}, fmt.Errorf("control_law edge must be resolved")
 	}
 	rawEv, hasEv := fields["evidence"]
+	if admission == "reviewed_key" && hasEv {
+		return relate.TypedEdge{}, fmt.Errorf("reviewed_key edge must not carry evidence")
+	}
 	if kind == "control_law" && !hasEv {
 		return relate.TypedEdge{}, fmt.Errorf("control_law edge requires evidence")
 	}

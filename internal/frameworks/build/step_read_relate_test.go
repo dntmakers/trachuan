@@ -61,10 +61,10 @@ func TestReadRelate_RecipeDispatch(t *testing.T) {
 		valid   bool
 	}{
 		{"recipe 4", 4, "edges/1", v1, true},
-		{"mismatched schema", 4, "edges/2", []byte("not json"), false},
+		{"mismatched schema", 4, "edges/2", v2, false},
 		{"recipe 5", 5, "edges/2", v2, true},
 		{"recipe 6", 6, "edges/3", v3, true},
-		{"unknown recipe", 99, "edges/1", []byte("not json"), false},
+		{"unknown recipe", 99, "edges/1", v1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()
