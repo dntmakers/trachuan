@@ -54,9 +54,12 @@ func frameworksDatabaseConfig(template, name string) (*pgxpool.Config, error) {
 }
 
 type FrameworksSmoke struct {
-	Status     string `json:"status"`
-	SearchHits int    `json:"search_hits"`
-	ReadItems  int    `json:"read_items"`
+	Status              string `json:"status"`
+	SearchHits          int    `json:"search_hits"`
+	ReadItems           int    `json:"read_items"`
+	MappingHandleChecks int    `json:"mapping_handle_checks"`
+	MappingPairChecks   int    `json:"mapping_pair_checks"`
+	EdgeKindsPresent    int    `json:"edge_kinds_present"`
 }
 
 func CheckFrameworks(ctx context.Context, template, name string, client *embedding.Client) (FrameworksSmoke, error) {
@@ -73,6 +76,10 @@ func CheckFrameworks(ctx context.Context, template, name string, client *embeddi
 }
 
 func checkFrameworksDatabase(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client) (FrameworksSmoke, error) {
+	return checkFrameworksDatabaseWith(ctx, db, name, client, defaultMappingPageSize, nil)
+}
+
+func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, pageSize int, beforeStage func(stage, kind string)) (FrameworksSmoke, error) {
 	conn, err := db.Acquire(ctx)
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("connect reader", err)
@@ -102,6 +109,12 @@ func checkFrameworksDatabase(ctx context.Context, db *pgxpool.Pool, name string,
 	if "frameworks_"+engine.Release() != name {
 		return FrameworksSmoke{}, frameworksCheckFailure("engine release identity", serve.ErrUnavailable)
 	}
+	if beforeStage != nil {
+		beforeStage("integrity", "")
+	}
+	if err = checkFrameworksEdgeIntegrity(ctx, db, version); err != nil {
+		return FrameworksSmoke{}, err
+	}
 	caller := serve.Caller{Readable: func(string, string) bool { return true }}
 	search, err := engine.Search(ctx, serve.Request{Query: "control security", Limit: 1}, caller)
 	if err != nil {
@@ -117,5 +130,16 @@ func checkFrameworksDatabase(ctx context.Context, db *pgxpool.Pool, name string,
 	if len(read.Items) != 1 || read.Items[0].Error != "" || read.Items[0].NotRead != "" || len(read.Items[0].Units) == 0 {
 		return FrameworksSmoke{}, frameworksCheckFailure("read result", serve.ErrUnavailable)
 	}
-	return FrameworksSmoke{Status: "ok", SearchHits: len(search.Hits), ReadItems: len(read.Items)}, nil
+	handleChecks, pairChecks, present, err := checkFrameworksMappings(ctx, db, engine, version, caller, search.Hits[0].Handle, pageSize, beforeStage)
+	if err != nil {
+		return FrameworksSmoke{}, err
+	}
+	return FrameworksSmoke{
+		Status:              "ok",
+		SearchHits:          len(search.Hits),
+		ReadItems:           len(read.Items),
+		MappingHandleChecks: handleChecks,
+		MappingPairChecks:   pairChecks,
+		EdgeKindsPresent:    present,
+	}, nil
 }

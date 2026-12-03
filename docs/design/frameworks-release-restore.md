@@ -70,6 +70,15 @@ check above, the owner's grants to the corpus reader, and validation of the
 `release` row (`kind`, `rel`, schema version, recipes, version and control
 counts) against the manifest.
 
+`server release-check --kind frameworks` then checks the edge rules that no
+table constraint enforces (the dependency trigger does not run on restored rows;
+table constraints are trusted with the signed dump): every edge's source version
+is in the release; every `mapping_evidence` dependency set is strictly
+increasing, names only licensed versions of the release, and on a
+framework-to-framework edge requires both endpoint versions in the release and
+includes each licensed one; and every `control_law` edge has exactly one
+evidence row with no dependencies and no text source.
+
 ## Smoke
 
 `server release-check --kind frameworks --database frameworks_<rel>` opens the
@@ -84,5 +93,7 @@ only, because the pair selector refuses an unknown version. If a kind is absent,
 run its applicable selectors on valid handles and versions from the release and
 require success with no edges of that kind.
 
-Print only status and counts. Keep only a stderr line naming a fixed
-release-check step and a SQLSTATE or Go type as the cause.
+Print only status and counts: search hits, items read, handle checks, pair
+checks and edge kinds present. The host updater accepts only that closed shape.
+Keep only a stderr line naming a fixed release-check step and a SQLSTATE or Go
+type as the cause.

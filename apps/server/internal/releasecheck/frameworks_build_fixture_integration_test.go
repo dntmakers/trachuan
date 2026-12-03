@@ -95,7 +95,11 @@ func builtFrameworksSources(t *testing.T) {
 	titles.WriteString("code,version,citation,title\n")
 	for i, code := range []string{"fw-alpha", "fw-beta"} {
 		access := map[bool]string{true: "free", false: "licensed"}[i == 1]
-		data := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":"Invented family %s","controls":[{"id":"a-1","title":"Invented control security title","parts":[{"prose":"Invented control security safeguard."}]},{"id":"a-2","title":"Invented second control","parts":[{"prose":"Invented second safeguard."}]},{"id":"a-3","title":"Invented third control","parts":[{"prose":"Invented third safeguard."}]}]}]}}`, code))
+		links := ""
+		if i == 1 {
+			links = `,"links":[{"rel":"moved-to","href":"#a-2"}]`
+		}
+		data := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":"Invented family %s","controls":[{"id":"a-1","title":"Invented control security title","parts":[{"prose":"Invented control security safeguard."}]%s},{"id":"a-2","title":"Invented second control","parts":[{"prose":"Invented second safeguard."}]},{"id":"a-3","title":"Invented third control","parts":[{"prose":"Invented third safeguard."}]}]}]}}`, code, links))
 		name := code + ".json"
 		if err := os.WriteFile(filepath.Join(source, name), data, 0600); err != nil {
 			t.Fatal(err)
@@ -137,5 +141,42 @@ func frameworkBuildFixture(t *testing.T, rel string) *pgxpool.Pool {
 		t.Fatal("open invented build database")
 	}
 	t.Cleanup(pool.Close)
+	seedBuiltTypedEdges(t, pool)
 	return pool
+}
+
+func seedBuiltTypedEdges(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	var withinCount int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM control_mapping WHERE kind='within_version'`).Scan(&withinCount); err != nil || withinCount < 1 {
+		t.Fatalf("expected built within_version edge: count=%d err=%v", withinCount, err)
+	}
+	var alphaID, betaID, maxID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT id FROM framework_version WHERE framework_code='fw-beta' AND version='1'`).Scan(&betaID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT coalesce(max(id),0) FROM control_mapping`).Scan(&maxID); err != nil {
+		t.Fatal(err)
+	}
+	crossID, lawID := maxID+1, maxID+2
+	if _, err := pool.Exec(ctx, `INSERT INTO mapping_law_basis(country,rel) VALUES('vn','20990101')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+ VALUES($1,'cross_version','fw-alpha','1','A-1','fw-beta','1','A-1','equivalent','invented-cross',$2,$3,true)`, crossID, alphaID, betaID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,resolved)
+ VALUES($1,'control_law','fw-alpha','1','A-1','vn','vn:vbpl:1','dieu-5','related','reviewed-knowledge',$2,true)`, lawID, alphaID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source) VALUES
+ ($1,'cross_version','Invented licensed cross-version quote',ARRAY[$3::bigint],NULL),
+ ($2,'control_law','Invented verified law quote','{}'::bigint[],NULL)`, crossID, lawID, alphaID); err != nil {
+		t.Fatal(err)
+	}
 }

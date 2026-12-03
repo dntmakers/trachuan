@@ -4,7 +4,7 @@ import unittest
 
 from updater.deploy_corpus_database import Database
 from updater.deploy_corpus_kind import FRAMEWORKS, LAW
-from updater.deploy_frameworks_steps import SAFE
+from updater.deploy_frameworks_steps import SAFE, STEPS
 from updater.deploy_io import command, CommandError, describe
 from updater.deploy_release_target import LockLost
 from updater.frameworks_steps_test import StepsFixture
@@ -75,9 +75,27 @@ class FrameworksSmokeTest(StepsFixture, unittest.TestCase):
         self.assertNotIn('release-check', self.names())
 
     def test_smoke_requires_ok_status(self):
-        for value in (b'{"status":"failed"}\n', b'[]\n'):
+        for value in (
+                b'{"status":"failed"}\n',
+                b'{"status":"failed","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n',
+                b'[]\n',
+                b'{"status":"ok"}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3,"extra":1}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":0,"mapping_pair_checks":2,"edge_kinds_present":3}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":true,"mapping_pair_checks":2,"edge_kinds_present":3}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":-1,"edge_kinds_present":3}\n',
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":"3"}\n'):
             self.responses['release-check'] = value
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, '^frameworks release-check did not report ok$'):
+                self.steps.smoke(self.row, 'server-image')
+        for value in (
+                b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n',
+                b'{"status":"ok","search_hits":0,"read_items":0,"mapping_handle_checks":1,"mapping_pair_checks":0,"edge_kinds_present":0}\n'):
+            self.responses['release-check'] = value
+            with self.subTest(value=value):
                 self.steps.smoke(self.row, 'server-image')
 
     def test_dead_advisory_lock_refuses_smoke(self):
@@ -97,8 +115,19 @@ class FrameworksSmokeTest(StepsFixture, unittest.TestCase):
 
 class FrameworksCauseTest(unittest.TestCase):
     def test_safe_release_check_line_grammar(self):
+        expected_steps = (
+            'configuration', 'create reader pool', 'connect reader', 'log settings', 'release row',
+            'release identity or schema', 'create smoke key', 'open engine', 'engine release identity',
+            'edge source version', 'evidence dependencies', 'control law evidence',
+            'search', 'search hits', 'read', 'read result',
+            'mapping targets', 'mappings handle', 'mappings handle result',
+            'mappings pair', 'mappings pair result', 'mappings absent handle', 'mappings absent pair',
+        )
+        self.assertEqual(STEPS, expected_steps)
         for line, cause in (('server: frameworks release-check search: SQLSTATE 42P01',
                              'frameworks release-check search: SQLSTATE 42P01'),
+                            ('server: frameworks release-check evidence dependencies: SQLSTATE 42P01',
+                             'frameworks release-check evidence dependencies: SQLSTATE 42P01'),
                             ('server: frameworks release-check open engine: Go type serve.failure',
                              'frameworks release-check open engine: Go type serve.failure'),
                             ('server: frameworks release-check log settings: Go type *errors.errorString',
@@ -112,9 +141,7 @@ class FrameworksCauseTest(unittest.TestCase):
                      'server: frameworks release-check search results: SQLSTATE 42P01',
                      'server: invalid release-check arguments'):
             self.assertIsNone(SAFE.fullmatch(line))
-        for step in ('configuration', 'create reader pool', 'connect reader', 'log settings', 'release row',
-                     'release identity or schema', 'create smoke key', 'open engine', 'engine release identity',
-                     'search', 'search hits', 'read', 'read result'):
+        for step in expected_steps:
             line = 'server: frameworks release-check ' + step + ': Go type serve.failure'
             self.assertEqual(SAFE.fullmatch(line)[1], line[len('server: '):])
 
