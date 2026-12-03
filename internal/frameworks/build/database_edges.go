@@ -11,15 +11,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func edgeVersion(ids databaseIDs, key relate.Key) *int64 {
-	if _, ok := ids.controls[key]; !ok {
+func edgeVersionID(controlPresent func(relate.Key) bool, versionIDs map[string]int64, key relate.Key) *int64 {
+	if !controlPresent(key) {
 		return nil
 	}
-	id, ok := ids.versions[versionKey(key.Code, key.Version)]
+	id, ok := versionIDs[versionKey(key.Code, key.Version)]
 	if !ok {
 		return nil
 	}
 	return &id
+}
+
+func edgeVersion(ids databaseIDs, key relate.Key) *int64 {
+	return edgeVersionID(func(k relate.Key) bool { _, ok := ids.controls[k]; return ok }, ids.versions, key)
 }
 
 func evidenceSourceVersions(versions []registry.Framework, edge relate.TypedEdge) ([]string, error) {
@@ -57,57 +61,54 @@ func evidenceSourceVersions(versions []registry.Framework, edge relate.TypedEdge
 	}
 }
 
-func evidenceDependencies(d databaseInputs, ids databaseIDs, edge relate.TypedEdge) ([]int64, error) {
+func expectedEvidenceRequires(versions []registry.Framework, relateVersion int, edge relate.TypedEdge) ([]string, []string, error) {
 	if edge.Evidence == nil {
-		return nil, fmt.Errorf("missing edge evidence")
+		return nil, nil, fmt.Errorf("missing edge evidence")
 	}
 	kind := edge.PublicKey().Kind()
 	if kind == "control_law" {
 		if edge.Source != "reviewed-knowledge" {
-			return nil, fmt.Errorf("unknown evidence source dependencies")
+			return nil, nil, fmt.Errorf("unknown evidence source dependencies")
 		}
 		if edge.Evidence.TextSource != nil {
-			return nil, fmt.Errorf("control_law evidence text_source must be null")
+			return nil, nil, fmt.Errorf("control_law evidence text_source must be null")
 		}
 		if len(edge.Evidence.Requires) != 0 {
-			return nil, fmt.Errorf("evidence dependency mismatch")
+			return nil, nil, fmt.Errorf("evidence dependency mismatch")
 		}
-		return []int64{}, nil
+		return []string{}, nil, nil
 	}
 	if edge.Control == nil {
-		return nil, fmt.Errorf("edge kind endpoint mismatch")
+		return nil, nil, fmt.Errorf("edge kind endpoint mismatch")
 	}
-	access := map[string]string{}
-	for _, v := range d.versions {
+	access := make(map[string]string, len(versions))
+	for _, v := range versions {
 		access[versionKey(v.Code, v.Version)] = v.Access
 	}
 	keys := []string{
 		versionKey(edge.From.Code, edge.From.Version),
 		versionKey(edge.Control.Code, edge.Control.Version),
 	}
-	if edge.Admission != "" || d.relateRecipeVersion() >= 5 {
+	if edge.Admission != "" || relateVersion >= 5 {
 		if edge.Admission == "reviewed_key" {
-			return nil, fmt.Errorf("reviewed_key edge must not carry evidence")
+			return nil, nil, fmt.Errorf("reviewed_key edge must not carry evidence")
 		}
-		sourceKeys, err := evidenceSourceVersions(d.versions, edge)
+		sourceKeys, err := evidenceSourceVersions(versions, edge)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		keys = append(keys, sourceKeys...)
 	}
 	sort.Strings(keys)
 	keys = slices.Compact(keys)
-	want := []string{}
+	want := make([]string, 0, len(keys))
 	for _, key := range keys {
 		class, ok := access[key]
 		if !ok {
-			return nil, fmt.Errorf("evidence version not in release")
-		}
-		if _, err := requiredID(ids.versions, key); err != nil {
-			return nil, fmt.Errorf("evidence version not loaded: %w", err)
+			return nil, nil, fmt.Errorf("evidence version not in release")
 		}
 		if class != "free" && class != "licensed" {
-			return nil, fmt.Errorf("unknown evidence access")
+			return nil, nil, fmt.Errorf("unknown evidence access")
 		}
 		if class == "licensed" {
 			want = append(want, "fw:"+key)
@@ -116,7 +117,20 @@ func evidenceDependencies(d databaseInputs, ids databaseIDs, edge relate.TypedEd
 	sort.Strings(want)
 	want = slices.Compact(want)
 	if !slices.Equal(want, edge.Evidence.Requires) {
-		return nil, fmt.Errorf("evidence dependency mismatch")
+		return nil, nil, fmt.Errorf("evidence dependency mismatch")
+	}
+	return want, keys, nil
+}
+
+func evidenceDependencies(d databaseInputs, ids databaseIDs, edge relate.TypedEdge) ([]int64, error) {
+	want, keys, err := expectedEvidenceRequires(d.versions, d.relateRecipeVersion(), edge)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range keys {
+		if _, err := requiredID(ids.versions, key); err != nil {
+			return nil, fmt.Errorf("evidence version not loaded: %w", err)
+		}
 	}
 	deps := make([]int64, 0, len(want))
 	for _, handle := range want {

@@ -22,7 +22,8 @@ func stepRecipe(step string) recipe {
 		snapshot := steprecipe.NewSnapshotRecipe()
 		version, params = newRunRecipePair().snapshot, snapshot.Parameters
 	case "evaluate":
-		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "floors": 1, "previous_report": "paired-cases/2"}
+		version = 2
+		params = map[string]any{"limit": 8, "metrics": 1, "invariant": 5, "restored_edges": 1, "downstream": 1, "floors": 1, "previous_report": "paired-cases/2"}
 	case "parse":
 		version = newRunRecipePair().parse
 		params = steprecipe.NewParseParameters(nil, "").BaseMap()

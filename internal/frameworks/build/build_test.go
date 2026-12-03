@@ -194,6 +194,11 @@ func TestRun_Determinism(t *testing.T) {
 	}))
 	a := readRows[EvaluationReport](t, filepath.Join(work, "20990101/evaluate/report.json"))[0]
 	b := readRows[EvaluationReport](t, filepath.Join(work, "20990102/evaluate/report.json"))[0]
+	require.Equal(t, dA.identity, a.Downstream.IdentitySHA256)
+	require.Equal(t, dA.changes, a.Downstream.ChangesSHA256)
+	require.Equal(t, dB.identity, b.Downstream.IdentitySHA256)
+	require.Equal(t, dB.changes, b.Downstream.ChangesSHA256)
+	require.Equal(t, a.RestoredEdges, b.RestoredEdges)
 	require.Equal(t, a.EvaluationResult, b.EvaluationResult)
 	require.Equal(t, a.QualityPass, b.QualityPass)
 	require.Equal(t, a.Floors, b.Floors)

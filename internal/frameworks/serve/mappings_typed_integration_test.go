@@ -39,7 +39,7 @@ func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 	root := t.TempDir()
 	fixtureSources(t, root, changed)
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn, changed: changed}, testframeworks.RunOptions(), openFixtureCalibration)
+	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, testframeworks.RunOptions(), openFixtureCalibration)
 	require.NoError(t, err)
 	require.NoError(t, populateSchemaTwoEdges(ctx, conn, changed))
 	require.NoError(t, execFixture(ctx, conn, `ANALYZE control_mapping, mapping_law_basis, mapping_evidence`))

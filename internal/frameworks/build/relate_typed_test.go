@@ -221,7 +221,7 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 		require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan/mapping-edges.jsonl"), []byte(cfg.reviewedEdges), 0600))
 	}
 
-	opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
+	opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
 	if cfg.knowledgeYAML != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(root, "sources/vn-knowledge.yaml"), []byte(cfg.knowledgeYAML), 0600))
 		lawDir := filepath.Join(root, "law-vn")
@@ -733,7 +733,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		require.NoError(t, err)
 		infoBefore, err := os.Stat(edgesPath)
 		require.NoError(t, err)
-		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, state: &runState{}}
+		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector, state: &runState{}}
 		var out bytes.Buffer
 		require.NoError(t, runStep(context.Background(), realBase, "relate", DatabaseRequest{WorkDir: realWork, Rel: "20990101", RunID: "r4"}, realSource, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 		require.Contains(t, out.String(), "relate skipped")

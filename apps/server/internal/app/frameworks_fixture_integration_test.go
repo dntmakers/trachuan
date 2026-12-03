@@ -23,15 +23,11 @@ import (
 )
 
 type frameworkFixtureDatabase struct {
-	conn    *pgx.Conn
-	changed bool
+	conn *pgx.Conn
 }
 
 func (d frameworkFixtureDatabase) Build(ctx context.Context, r build.DatabaseRequest, load func(context.Context, *pgx.Conn) error) error {
 	if err := load(ctx, d.conn); err != nil {
-		return err
-	}
-	if err := extendFrameworkFixture(ctx, d.conn, d.changed); err != nil {
 		return err
 	}
 	if err := os.WriteFile(r.DumpPath, []byte("invented fixture dump"), 0600); err != nil {
@@ -40,7 +36,12 @@ func (d frameworkFixtureDatabase) Build(ctx context.Context, r build.DatabaseReq
 	return nil
 }
 
-func (d frameworkFixtureDatabase) Evaluate(_ context.Context, _ build.EvaluationRequest) (build.EvaluationResult, error) {
+func (d frameworkFixtureDatabase) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
+	if req.InspectRestored != nil {
+		if err := req.InspectRestored(ctx, d.conn); err != nil {
+			return build.EvaluationResult{}, err
+		}
+	}
 	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
 }
 
@@ -108,7 +109,10 @@ func frameworkFixture(t *testing.T, changed bool, logicalRelease string) (*frame
 		logicalRelease = strings.TrimPrefix(name, "frameworks_")
 	}
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn, changed: changed}, testframeworks.RunOptions())
+	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, testframeworks.RunOptions())
+	if err == nil {
+		err = extendFrameworkFixture(ctx, conn, changed)
+	}
 	require.NoError(t, conn.Close(ctx))
 	require.NoError(t, err)
 	require.NotContains(t, progress.String(), "quartz")

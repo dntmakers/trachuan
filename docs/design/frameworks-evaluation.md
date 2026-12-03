@@ -217,3 +217,28 @@ per cohort and mode its rank or miss and its abstention outcome, so the next
 release can pair cases and recompute paired metrics. It holds case ids, handles
 and counts, never question text or control text, and stays beside the dump,
 never in Git.
+
+## Restored edges and downstream files
+
+The evaluate recipe is version 2. On the restored copy, in one read-only
+transaction, evaluate makes two more checks before it writes a report.
+
+It compares every `control_mapping` row, every `mapping_evidence` row and every
+`mapping_law_basis` row with the frozen relate artifact and the frozen snapshot:
+the same keys in the same order, the same kind, resolution and version
+references, the same evidence value and dependency set, one evidence row with an
+empty dependency set per `control_law` edge, and a law basis equal to every law
+release frozen in the snapshot. The admission marker is not stored; the relate
+artifact check covers it.
+
+It projects the restored copy, regenerates the change list against the frozen
+predecessor, and requires byte equality with the build step's `identity.jsonl`
+and `changes.jsonl` and equality with the `downstream` object in `build.json`,
+as [downstream](frameworks-downstream.md#build-signing-and-command) defines. The
+checked copies are outputs of the evaluate step.
+
+A difference in either check stops the step with a static message and no report.
+The report records both as closed objects: `restored_edges` (`edge_count`,
+`evidence_count`, `law_basis_count`, `pass`) and `downstream` (`version`,
+`identity_sha256`, `changes_sha256`, `previous`, `pass`). `quality_pass` needs
+both. An evaluation that did not inspect the restored copy is refused.

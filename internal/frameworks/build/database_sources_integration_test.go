@@ -59,5 +59,10 @@ func TestRun_SupplementaryFilesStayInSnapshot(t *testing.T) {
 }
 
 func (db sourceTestDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
-	return fakeDatabase{}.Evaluate(ctx, req)
+	if req.InspectRestored != nil {
+		if err := req.InspectRestored(ctx, db.conn); err != nil {
+			return EvaluationResult{}, err
+		}
+	}
+	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", Cohorts: map[string]CohortMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
 }

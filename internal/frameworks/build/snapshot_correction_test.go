@@ -167,6 +167,7 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base, source, capture, opts, _ := correctedOCRRun(t, tc.decision)
 			opts.projectDownstream = syntheticDownstreamProjector
+			opts.inspectRestored = syntheticRestoredInspector
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR"), Rel: "20990101"}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 				require.NoError(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)

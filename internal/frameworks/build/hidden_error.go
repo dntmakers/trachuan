@@ -26,3 +26,15 @@ func (e *hiddenError) Unwrap() error { return e.cause }
 func hide(message string, err error) error {
 	return fmt.Errorf("%s: %w", message, &hiddenError{cause: err})
 }
+
+type StaticEvaluationError struct {
+	message string
+}
+
+func (e *StaticEvaluationError) Error() string { return e.message }
+
+func staticEvaluationError(message string) error {
+	return &StaticEvaluationError{message: message}
+}
+
+var ErrRestoredNotInspected = &StaticEvaluationError{message: "restored database was not inspected"}

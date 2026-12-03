@@ -460,6 +460,7 @@ func TestBuild_NonBootstrapRunStepReadsBothPredecessorFiles(t *testing.T) {
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 		projectDownstream: syntheticDownstreamProjector,
+		inspectRestored:   syntheticRestoredInspector,
 	}
 
 	ctx := context.Background()

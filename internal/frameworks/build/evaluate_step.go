@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type EvaluationReport struct {
@@ -21,10 +23,12 @@ type EvaluationReport struct {
 	Threshold           *float64          `json:"threshold"`
 	Noise               string            `json:"noise"`
 	EvaluationResult
-	Floors       map[string]FloorResult `json:"floors"`
-	Previous     *previousReference     `json:"previous"`
-	PreviousDiff previousComparison     `json:"previous_diff"`
-	QualityPass  bool                   `json:"quality_pass"`
+	RestoredEdges RestoredEdgesResult    `json:"restored_edges"`
+	Downstream    DownstreamCheckResult  `json:"downstream"`
+	Floors        map[string]FloorResult `json:"floors"`
+	Previous      *previousReference     `json:"previous"`
+	PreviousDiff  previousComparison     `json:"previous_diff"`
+	QualityPass   bool                   `json:"quality_pass"`
 }
 
 func optionalArtifact(path string) ([]byte, error) {
@@ -60,10 +64,11 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if _, err = frozen.catalogProvenance(base); err != nil {
 		return err
 	}
-	built, raw, validateErr := validatedBuildManifest(base, state, buildRecipe())
+	vb, validateErr := validatedBuildManifest(base, state, buildRecipe())
 	if validateErr != nil {
 		return validateErr
 	}
+	built, raw := vb.manifest, vb.raw
 	data, err := readDatabaseInputsContext(ctx, base, frozen)
 	if err != nil {
 		return err
@@ -75,6 +80,11 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if RecipeSHA256(builtCases) != RecipeSHA256(data.cases) {
 		return fmt.Errorf("built case mapping mismatch")
 	}
+	previousIdentity, previousBinding, err := readFrozenPredecessor(frozen)
+	if err != nil {
+		return err
+	}
+	buildIDBytes, buildChBytes := vb.identityBytes, vb.changesBytes
 	request.DumpPath, err = state.artifactPath(base, "build", "frameworks.dump")
 	if err != nil {
 		return err
@@ -83,7 +93,33 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if err != nil {
 		return err
 	}
-	req := EvaluationRequest{DatabaseRequest: request, Cases: data.cases, CaseFileSHA256: data.caseHash, Controls: data.controls, CalibrationSHA256: built.CalibrationSHA256, RecipeHashes: map[string]string{}, InputHashes: map[string]string{}, RetrievalRecipe: built.RetrievalRecipe}
+	inspector := resolveRestoredInspector(frozen.inspectRestored)
+	var inspected *restoredInspection
+	req := EvaluationRequest{
+		DatabaseRequest:   request,
+		Cases:             data.cases,
+		CaseFileSHA256:    data.caseHash,
+		Controls:          data.controls,
+		CalibrationSHA256: built.CalibrationSHA256,
+		RecipeHashes:      map[string]string{},
+		InputHashes:       map[string]string{},
+		RetrievalRecipe:   built.RetrievalRecipe,
+		InspectRestored: func(ctx context.Context, conn *pgx.Conn) error {
+			inspected = nil
+			res, inspectErr := inspector(ctx, conn, data, built, buildIDBytes, buildChBytes, previousIdentity, previousBinding, request.Rel)
+			if inspectErr != nil {
+				return inspectErr
+			}
+			if !res.edges.Pass {
+				return staticEvaluationError("restored edges check failed")
+			}
+			if !res.downstream.Pass {
+				return staticEvaluationError("evaluated downstream check failed")
+			}
+			inspected = &res
+			return nil
+		},
+	}
 	if built.CalibrationSHA256 != "" {
 		calibrationRaw, readErr := state.read(base, "build", "calibration.json")
 		if readErr != nil {
@@ -139,6 +175,10 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	}
 	result, err := evaluator.Evaluate(ctx, req)
 	if err != nil {
+		var staticErr *StaticEvaluationError
+		if errors.As(err, &staticErr) {
+			return staticErr
+		}
 		return hide("evaluate database", err)
 	}
 	resultData, encodeErr := json.Marshal(result)
@@ -152,12 +192,23 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if err := state.verifyExternal(base, "build", "frameworks.dump"); err != nil {
 		return err
 	}
+	if inspected == nil {
+		return ErrRestoredNotInspected
+	}
 	report.EvaluationResult = result
+	report.RestoredEdges = inspected.edges
+	report.Downstream = inspected.downstream
 	for _, cohort := range []string{"public", "licensed"} {
 		report.Floors[cohort] = checkFloors(baselines[cohort], floorHashes[cohort], result.Cohorts[cohort])
 	}
 	report.PreviousDiff = comparePrevious(previous, previousData, result.Cases, report.CaseCounts)
 	report.QualityPass = qualityPass(report)
+	if err := writeFile(dir, downstreamIdentityOutput, inspected.identityBytes, frozen.stage); err != nil {
+		return err
+	}
+	if err := writeFile(dir, downstreamChangesOutput, inspected.changesBytes, frozen.stage); err != nil {
+		return err
+	}
 	if err := writeJSON(dir, "report.json", report, frozen.stage); err != nil {
 		return err
 	}
@@ -175,7 +226,7 @@ func qualityPass(r EvaluationReport) bool {
 	} else if r.PreviousDiff.Status != "evaluated" || !r.PreviousDiff.Pass {
 		return false
 	}
-	if !r.Restored || r.RetrievalRecipeStatus != "measured" || r.CalibrationSHA256 == "" || r.Threshold == nil || !r.Invariant.Pass {
+	if !r.Restored || r.RetrievalRecipeStatus != "measured" || r.CalibrationSHA256 == "" || r.Threshold == nil || !r.Invariant.Pass || !r.RestoredEdges.Pass || !r.Downstream.Pass {
 		return false
 	}
 	for _, g := range r.Gaps {

@@ -19,16 +19,31 @@ func TestRun_EvaluatesAndSnapshotsPublicFloors(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, testRun(context.Background(), "20990101", &out))
 	require.FileExists(t, filepath.Join(work, "20990101/evaluate/report.json"))
+	require.FileExists(t, filepath.Join(work, "20990101/evaluate/identity.jsonl"))
+	require.FileExists(t, filepath.Join(work, "20990101/evaluate/changes.jsonl"))
 	require.FileExists(t, filepath.Join(work, "20990101/snapshot/sources/frameworks-floors.yaml"))
 	require.Contains(t, out.String(), "evaluate complete")
+	buildID, err := os.ReadFile(filepath.Join(work, "20990101/build/identity.jsonl"))
+	require.NoError(t, err)
+	evalID, err := os.ReadFile(filepath.Join(work, "20990101/evaluate/identity.jsonl"))
+	require.NoError(t, err)
+	require.Equal(t, buildID, evalID)
+	buildCh, err := os.ReadFile(filepath.Join(work, "20990101/build/changes.jsonl"))
+	require.NoError(t, err)
+	evalCh, err := os.ReadFile(filepath.Join(work, "20990101/evaluate/changes.jsonl"))
+	require.NoError(t, err)
+	require.Equal(t, buildCh, evalCh)
+	evalManifest := readRows[manifest](t, filepath.Join(work, "20990101/evaluate/manifest.json"))[0]
+	require.Equal(t, digest(evalID), evalManifest.Outputs["identity.jsonl"])
+	require.Equal(t, digest(evalCh), evalManifest.Outputs["changes.jsonl"])
 }
 
 func TestEvaluationReport_QualityConditions(t *testing.T) {
 	threshold := .5
-	good := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+	good := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
 	require.True(t, qualityPass(good))
 	for _, change := range []func(*EvaluationReport){
-		func(r *EvaluationReport) { r.Restored = false }, func(r *EvaluationReport) { r.RetrievalRecipeStatus = "placeholder" }, func(r *EvaluationReport) { r.Invariant.Pass = false }, func(r *EvaluationReport) { r.CalibrationSHA256 = "" }, func(r *EvaluationReport) { r.Threshold = nil }, func(r *EvaluationReport) { r.Gaps = []GapTotal{{Blocks: true, Count: 1}} }, func(r *EvaluationReport) { r.Floors = map[string]FloorResult{} }, func(r *EvaluationReport) { r.Cohorts = map[string]CohortMetrics{} },
+		func(r *EvaluationReport) { r.Restored = false }, func(r *EvaluationReport) { r.RetrievalRecipeStatus = "placeholder" }, func(r *EvaluationReport) { r.Invariant.Pass = false }, func(r *EvaluationReport) { r.RestoredEdges.Pass = false }, func(r *EvaluationReport) { r.Downstream.Pass = false }, func(r *EvaluationReport) { r.CalibrationSHA256 = "" }, func(r *EvaluationReport) { r.Threshold = nil }, func(r *EvaluationReport) { r.Gaps = []GapTotal{{Blocks: true, Count: 1}} }, func(r *EvaluationReport) { r.Floors = map[string]FloorResult{} }, func(r *EvaluationReport) { r.Cohorts = map[string]CohortMetrics{} },
 	} {
 		r := good
 		change(&r)
@@ -140,7 +155,12 @@ func TestRun_EvaluationFailureAfterResultDoesNotPublish(t *testing.T) {
 
 type returnedResultEvaluator struct{ fakeDatabase }
 
-func (returnedResultEvaluator) Evaluate(_ context.Context, _ EvaluationRequest) (EvaluationResult, error) {
+func (returnedResultEvaluator) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
+	if req.InspectRestored != nil {
+		if err := req.InspectRestored(ctx, nil); err != nil {
+			return EvaluationResult{}, err
+		}
+	}
 	return EvaluationResult{Restored: true, Cases: []CaseResult{{ID: "original"}}, Cohorts: map[string]CohortMetrics{}, Gaps: []GapTotal{}}, nil
 }
 

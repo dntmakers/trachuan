@@ -145,38 +145,81 @@ func verifyRelateBytes(ctx context.Context, frozen *snapshotParseInputs, base st
 	return nil
 }
 
+type keyCompareMessages struct {
+	dupWant  string
+	dupGot   string
+	extra    string
+	missing  string
+	count    string
+	order    string
+	asStatic bool
+}
+
+func compareOrderedKeys(gotKeys, wantKeys []string, msgs keyCompareMessages) error {
+	fail := func(msg string) error {
+		if msgs.asStatic {
+			return staticEvaluationError(msg)
+		}
+		return fmt.Errorf("%s", msg)
+	}
+	wantSet := make(map[string]struct{}, len(wantKeys))
+	for _, key := range wantKeys {
+		if msgs.dupWant != "" {
+			if _, dup := wantSet[key]; dup {
+				return fail(msgs.dupWant)
+			}
+		}
+		wantSet[key] = struct{}{}
+	}
+	gotSet := make(map[string]struct{}, len(gotKeys))
+	for _, key := range gotKeys {
+		if _, dup := gotSet[key]; dup {
+			return fail(msgs.dupGot)
+		}
+		if _, ok := wantSet[key]; !ok {
+			return fail(msgs.extra)
+		}
+		gotSet[key] = struct{}{}
+	}
+	for _, key := range wantKeys {
+		if _, ok := gotSet[key]; !ok {
+			return fail(msgs.missing)
+		}
+	}
+	if len(gotKeys) != len(wantKeys) {
+		return fail(msgs.count)
+	}
+	for i := range wantKeys {
+		if gotKeys[i] != wantKeys[i] {
+			return fail(msgs.order)
+		}
+	}
+	return nil
+}
+
 func compareTypedEdges(got, want []relate.TypedEdge, checkTextSource bool) error {
-	wantByKey := make(map[string]relate.TypedEdge, len(want))
-	for _, edge := range want {
-		wantByKey[publicKeyID(edge.PublicKey())] = edge
+	wantKeys := make([]string, len(want))
+	for i, edge := range want {
+		wantKeys[i] = publicKeyID(edge.PublicKey())
 	}
-	gotByKey := make(map[string]relate.TypedEdge, len(got))
-	for _, edge := range got {
-		key := publicKeyID(edge.PublicKey())
-		if _, dup := gotByKey[key]; dup {
-			return fmt.Errorf("relate artifact has duplicate edge key")
-		}
-		wantEdge, ok := wantByKey[key]
-		if !ok {
-			return fmt.Errorf("relate artifact has extra edge key")
-		}
-		if edge.Kind != wantEdge.Kind {
-			return fmt.Errorf("relate artifact kind mismatch")
-		}
-		gotByKey[key] = edge
+	gotKeys := make([]string, len(got))
+	for i, edge := range got {
+		gotKeys[i] = publicKeyID(edge.PublicKey())
 	}
-	for _, edge := range want {
-		if _, ok := gotByKey[publicKeyID(edge.PublicKey())]; !ok {
-			return fmt.Errorf("relate artifact missing edge key")
-		}
-	}
-	if len(got) != len(want) {
-		return fmt.Errorf("relate artifact edge count mismatch")
+	err := compareOrderedKeys(gotKeys, wantKeys, keyCompareMessages{
+		dupGot:  "relate artifact has duplicate edge key",
+		extra:   "relate artifact has extra edge key",
+		missing: "relate artifact missing edge key",
+		count:   "relate artifact edge count mismatch",
+		order:   "edges out of order",
+	})
+	if err != nil {
+		return err
 	}
 	for i := range want {
 		g, w := got[i], want[i]
-		if publicKeyID(g.PublicKey()) != publicKeyID(w.PublicKey()) {
-			return fmt.Errorf("edges out of order")
+		if g.Kind != w.Kind {
+			return fmt.Errorf("relate artifact kind mismatch")
 		}
 		if g.Admission != w.Admission {
 			return fmt.Errorf("relate artifact admission mismatch")

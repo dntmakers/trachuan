@@ -36,6 +36,7 @@ type RunOptions struct {
 	LawReleases           []lawinput.Selection
 	law                   lawRunOptions
 	projectDownstream     downstreamProjector
+	inspectRestored       restoredInspector
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
@@ -156,6 +157,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		parseInputs.state = options.state
 		parseInputs.ocr = options.OCRCapture
 		parseInputs.projectDownstream = options.projectDownstream
+		parseInputs.inspectRestored = options.inspectRestored
 	}
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")

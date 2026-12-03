@@ -379,6 +379,7 @@ func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Emb
 	opts := RunOptions{OCRCapture: &fakeCapture{}}
 	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
 		opts.projectDownstream = syntheticDownstreamProjector
+		opts.inspectRestored = syntheticRestoredInspector
 	}
 	return RunWithOptions(ctx, rel, out, embedder, database, opts, calibration...)
 }
