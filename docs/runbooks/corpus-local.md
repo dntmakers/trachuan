@@ -54,11 +54,25 @@ export CORPUS_BUILDER_DATABASE_URL="postgres://corpus_builder:${BUILDER_PASSWORD
 export CORPUS_DATABASE_DISK_PATH=work
 export CORPUS_PHAPDIEN_PACKAGE=work/phapdien/BoPhapDienDienTu.zip
 export CORPUS_OCR_STORE="$PWD/work/ocr"
-export CORPUS_FILE_CACHE="$PWD/work/cache/banhmi-vn"
+export CORPUS_FILE_CACHE="$PWD/work/cache/vn"
 go run ./apps/corpus/cmd/corpus migrate
 go run ./apps/corpus/cmd/corpus start vn 20261109 --until relate --no-previous-report --no-classification-set
 go run ./apps/corpus/cmd/corpus status vn 20261109
 ```
+
+`work/cache/<country>` holds the downloaded source files (`files/`), their OCR
+text (`ocr/`) and old database dumps (`dumps/`). The bucket
+`gs://trachuan-source-cache` in project `trachuan-vn` is its backup, with the
+same layout and all six countries; `manifests/<country>.json` lists each file's
+size and MD5. Only `vn` is kept on the MacBook. Back up new files, or fetch a
+country, with the account that owns `trachuan-vn`:
+
+```sh
+gcloud storage rsync -r work/cache/vn gs://trachuan-source-cache/vn
+gcloud storage rsync -r gs://trachuan-source-cache/sg work/cache/sg
+```
+
+Never pass `--delete-unmatched-destination-objects` towards the bucket.
 
 Creating a run takes exactly one of `--previous-report <report.json>` and
 `--no-previous-report`, and exactly one of `--classification-set SHA256` and
