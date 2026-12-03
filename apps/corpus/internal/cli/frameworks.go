@@ -11,6 +11,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
+	frameworkexport "danny.vn/trachuan/internal/frameworks/export"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/output"
@@ -42,6 +43,7 @@ type frameworkBuildDeps struct {
 	calibration build.CalibrationOpener
 	runBuild    func(context.Context, string, io.Writer, build.Embedder, build.Database, build.RunOptions, ...build.CalibrationOpener) error
 	checkLinks  func(context.Context, io.Writer, build.RunOptions) error
+	runExport   func(context.Context, frameworkexport.Request) error
 }
 
 func defaultFrameworkBuildDeps() frameworkBuildDeps {
@@ -51,6 +53,7 @@ func defaultFrameworkBuildDeps() frameworkBuildDeps {
 		calibration: openFrameworkCalibration,
 		runBuild:    build.RunWithOptions,
 		checkLinks:  build.CheckLinks,
+		runExport:   frameworkexport.Export,
 	}
 }
 
@@ -108,6 +111,13 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		}
 		return runFrameworksOCR(ctx, args[1:], errout)
 	}
+	if len(args) > 0 && args[0] == "export" {
+		runExport := deps.runExport
+		if runExport == nil {
+			runExport = frameworkexport.Export
+		}
+		return runFrameworksExportWith(ctx, args[1:], errout, runExport)
+	}
 	runtime := build.NewLazyPDFRuntime(ctx)
 	localGate := func(ctx context.Context, reg *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
 		service := ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}
@@ -161,7 +171,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	})
 }
 
-const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | release-row <rel> | import-titles --input <file> | check-titles"
+const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | export <rel> --signed-release <dir> --out <dir> | release-row <rel> | import-titles --input <file> | check-titles"
 
 func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string, []string, error) {
 	var rel string
