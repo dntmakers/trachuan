@@ -275,6 +275,16 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 	})
 
+	t.Run("nil connection reaching real inspector returns hidden evaluate database error", func(t *testing.T) {
+		work := fixture(t)
+		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
+		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		require.Error(t, err)
+		require.ErrorContains(t, err, "evaluate database")
+		require.NotContains(t, err.Error(), "database connection unavailable")
+		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
+	})
+
 	t.Run("hides non-static error from Evaluate", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{

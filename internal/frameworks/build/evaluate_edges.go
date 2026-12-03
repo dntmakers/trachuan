@@ -204,9 +204,6 @@ func compareRestoredEdges(wantEdges []relate.TypedEdge, wantLaw []lawRelease, wa
 	if err != nil {
 		return RestoredEdgesResult{}, err
 	}
-	if len(gotMappings) != len(wantEdges) {
-		return RestoredEdgesResult{}, staticEvaluationError("restored edges count mismatch")
-	}
 	controlSet := make(map[relate.Key]bool, len(wantControls))
 	for _, c := range wantControls {
 		controlSet[relate.Key{Code: c.Code, Version: c.Version, Citation: c.Citation}] = true
@@ -214,6 +211,16 @@ func compareRestoredEdges(wantEdges []relate.TypedEdge, wantLaw []lawRelease, wa
 	versionIDByKey := make(map[string]int64, len(versionsByID))
 	for _, v := range versionsByID {
 		versionIDByKey[versionKey(v.code, v.version)] = v.id
+	}
+	for _, v := range wantVersions {
+		if _, ok := versionIDByKey[versionKey(v.Code, v.Version)]; !ok {
+			return RestoredEdgesResult{}, staticEvaluationError("restored framework version missing")
+		}
+	}
+	for _, c := range wantControls {
+		if _, ok := versionIDByKey[versionKey(c.Code, c.Version)]; !ok {
+			return RestoredEdgesResult{}, staticEvaluationError("restored framework version missing")
+		}
 	}
 	controlPresent := func(k relate.Key) bool { return controlSet[k] }
 	for i, wantEdge := range wantEdges {

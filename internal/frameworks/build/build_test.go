@@ -198,6 +198,10 @@ func TestRun_Determinism(t *testing.T) {
 	require.Equal(t, dA.changes, a.Downstream.ChangesSHA256)
 	require.Equal(t, dB.identity, b.Downstream.IdentitySHA256)
 	require.Equal(t, dB.changes, b.Downstream.ChangesSHA256)
+	aDown := a.Downstream
+	aDown.IdentitySHA256 = b.Downstream.IdentitySHA256
+	aDown.ChangesSHA256 = b.Downstream.ChangesSHA256
+	require.Equal(t, aDown, b.Downstream)
 	require.Equal(t, a.RestoredEdges, b.RestoredEdges)
 	require.Equal(t, a.EvaluationResult, b.EvaluationResult)
 	require.Equal(t, a.QualityPass, b.QualityPass)

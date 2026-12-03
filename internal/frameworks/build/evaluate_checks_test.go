@@ -149,11 +149,13 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 	require.Equal(t, RestoredEdgesResult{EdgeCount: 5, EvidenceCount: 2, LawBasisCount: 1, Pass: true}, res)
 
 	cases := []struct {
-		name      string
-		extraLaw  []lawRelease
-		mutate    func(*[]restoredMappingRow, *[]restoredEvidenceRow, *[]restoredLawBasis)
-		wantErr   string
-		forbidden []string
+		name          string
+		extraLaw      []lawRelease
+		omitWantLaw   bool
+		dropVersionID int64
+		mutate        func(*[]restoredMappingRow, *[]restoredEvidenceRow, *[]restoredLawBasis)
+		wantErr       string
+		forbidden     []string
 	}{
 		{
 			name: "extra edge row",
@@ -199,11 +201,20 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 			wantErr: "restored edges out of order",
 		},
 		{
-			name: "endpoint mismatch",
+			name: "endpoint mismatch on law edge",
 			mutate: func(m *[]restoredMappingRow, _ *[]restoredEvidenceRow, _ *[]restoredLawBasis) {
 				(*m)[2].toCode = strPtr("iso27001")
 			},
-			wantErr: "restored edge endpoint mismatch",
+			wantErr:   "restored edge endpoint mismatch",
+			forbidden: []string{"iso27001"},
+		},
+		{
+			name: "endpoint mismatch on within_version edge with law_country",
+			mutate: func(m *[]restoredMappingRow, _ *[]restoredEvidenceRow, _ *[]restoredLawBasis) {
+				(*m)[3].lawCountry = strPtr("zz")
+			},
+			wantErr:   "restored edge endpoint mismatch",
+			forbidden: []string{"zz"},
 		},
 		{
 			name: "changed kind",
@@ -240,6 +251,15 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 				(*m)[4].fromVersionID = nil
 			},
 			wantErr: "restored edge version reference mismatch",
+		},
+		{
+			name:          "missing restored version with wiped unresolved from_version_id",
+			dropVersionID: 3,
+			mutate: func(m *[]restoredMappingRow, _ *[]restoredEvidenceRow, _ *[]restoredLawBasis) {
+				(*m)[4].fromVersionID = nil
+			},
+			wantErr:   "restored framework version missing",
+			forbidden: []string{"nist80053", "r5"},
 		},
 		{
 			name: "unresolved edge wrong to_version_id",
@@ -359,7 +379,8 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "edge country missing in mapping_law_basis",
+			name:        "edge country missing in mapping_law_basis",
+			omitWantLaw: true,
 			mutate: func(_ *[]restoredMappingRow, _ *[]restoredEvidenceRow, b *[]restoredLawBasis) {
 				*b = nil
 			},
@@ -395,10 +416,19 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			mappings, evidence, basis := baseState()
-			law := append([]lawRelease{}, wantLaw...)
+			var law []lawRelease
+			if !tc.omitWantLaw {
+				law = append(law, wantLaw...)
+			}
 			law = append(law, tc.extraLaw...)
+			versions := make(map[int64]restoredVersion, len(versionsByID))
+			for id, v := range versionsByID {
+				if id != tc.dropVersionID {
+					versions[id] = v
+				}
+			}
 			tc.mutate(&mappings, &evidence, &basis)
-			_, checkErr := compareRestoredEdges(wantEdges, law, wantVersions, wantControls, 6, mappings, evidence, basis, versionsByID)
+			_, checkErr := compareRestoredEdges(wantEdges, law, wantVersions, wantControls, 6, mappings, evidence, basis, versions)
 			require.ErrorContains(t, checkErr, tc.wantErr)
 			for _, secret := range append([]string{secretQuote, secretNote, "CIS-1", "vn:vbpl:1"}, tc.forbidden...) {
 				require.NotContains(t, checkErr.Error(), secret)
@@ -412,6 +442,9 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 		dupWant = append(dupWant, wantEdges[0])
 		_, checkErr := compareRestoredEdges(dupWant, wantLaw, wantVersions, wantControls, 6, mappings, evidence, basis, versionsByID)
 		require.ErrorContains(t, checkErr, "restored edges duplicate expected key")
+		for _, secret := range []string{secretQuote, secretNote, "CIS-1", "A.5.2", "cis-v8.1-mappings", "vn:vbpl:1"} {
+			require.NotContains(t, checkErr.Error(), secret)
+		}
 	})
 
 	t.Run("count mismatch guard", func(t *testing.T) {
@@ -424,11 +457,5 @@ func TestCompareRestoredEdges_PassAndRefusals(t *testing.T) {
 			asStatic: true,
 		})
 		require.ErrorContains(t, checkErr, "restored edges count mismatch")
-	})
-
-	t.Run("edge country missing when wantLaw is empty", func(t *testing.T) {
-		mappings, evidence, _ := baseState()
-		_, checkErr := compareRestoredEdges(wantEdges, nil, wantVersions, wantControls, 6, mappings, evidence, nil, versionsByID)
-		require.ErrorContains(t, checkErr, "restored mapping_law_basis missing row")
 	})
 }
