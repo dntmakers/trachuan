@@ -31,6 +31,14 @@ func TestOpen_RefusesDDLThatDisagreesWithTheReleaseRow(t *testing.T) {
  ALTER TABLE mapping_evidence ADD CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected')) NOT VALID`,
 			`ALTER TABLE mapping_evidence DROP CONSTRAINT mapping_evidence_text_source_check;
  ALTER TABLE mapping_evidence ADD CONSTRAINT mapping_evidence_text_source_check CHECK (text_source IN ('ocr','ocr_agent_corrected'))`},
+		{"schema 2 drifted source_file provenance", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+ ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr')) NOT VALID`,
+			`ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+ ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected'))`},
+		{"schema 2 unvalidated source_file provenance", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+ ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected')) NOT VALID`,
+			`ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+ ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected'))`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, execErr := e.db.Exec(ctx, tc.change)

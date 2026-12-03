@@ -159,6 +159,12 @@ class FrameworksManifestTest(unittest.TestCase):
             with self.subTest(downstream=bad), self.assertRaisesRegex(ValueError, '^invalid frameworks downstream fields$'):
                 self.module.document('dannyota/trachuan', COMMIT, 3, REL, facts._replace(downstream=bad))
 
+    def test_document_refuses_schema_version_1(self):
+        facts = self.release.validate_release(REL, write_objects(self.path / 'objects', state()))
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            self.module.document('dannyota/trachuan', COMMIT, 3, REL,
+                                 facts._replace(row=dict(facts.row, schema_version=1)))
+
     def test_law_manifest_is_refused(self):
         law = (ROOT / 'deploy/host/updater/fixtures/corpus-manifest.json').read_bytes().rstrip(b'\n')
         with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest fields$'):

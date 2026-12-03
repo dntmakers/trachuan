@@ -21,6 +21,9 @@ func TestFrameworksManifest_ClosedShape(t *testing.T) {
 			if (err == nil) != (name == "valid") {
 				t.Fatalf("manifest acceptance: %v", err)
 			}
+			if name == "schema-1" && err.Error() != "invalid frameworks manifest" {
+				t.Fatalf("schema-1 error = %q, want %q", err.Error(), "invalid frameworks manifest")
+			}
 			if _, err = parseManifest(data, Law, "vn", "20990101"); err == nil {
 				t.Fatal("frameworks accepted as law")
 			}
@@ -88,8 +91,12 @@ func TestFrameworksManifest_RejectsInvalidFields(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = parseManifest(encoded, Frameworks, "", "20990101"); err == nil {
+			_, err = parseManifest(encoded, Frameworks, "", "20990101")
+			if err == nil {
 				t.Fatal("accepted invalid field")
+			}
+			if tc.name == "schema version 1" && err.Error() != "invalid frameworks manifest" {
+				t.Fatalf("schema version 1 error = %q, want %q", err.Error(), "invalid frameworks manifest")
 			}
 		})
 	}

@@ -66,7 +66,8 @@ func TestMutation_AllThreeEdgeKindsPreservesControlLawEvidence(t *testing.T) {
   VALUES(1,'control_law','fw-alpha','1','A','vn','vn:vbpl:1','dieu-5','related','reviewed-knowledge',1,true),
         (3,'control_law','fw-gamma','1','A','vn','vn:vbpl:2','dieu-6','related','reviewed-knowledge',4,true);
  INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
-  VALUES(1,'control_law','Verified Vietnamese law quote.','{}',NULL);
+  VALUES(1,'control_law','Verified Vietnamese law quote.','{}',NULL),
+        (2,'cross_version','Pre-existing licensed evidence','{2}',NULL);
  INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
   VALUES(5,'within_version','fw-alpha','1','A','fw-alpha','1','B','related','invented',1,1,true),
         (20,'cross_version','fw-gamma','1','A','fw-beta','1','A','related','invented',4,3,true);`)
@@ -74,10 +75,15 @@ func TestMutation_AllThreeEdgeKindsPreservesControlLawEvidence(t *testing.T) {
 
 	require.NoError(t, mutateClass(ctx, conn, freeCaller(), "mapping_evidence"))
 
-	var lawEvidence string
+	var totalEvidence int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence`).Scan(&totalEvidence))
+	require.Equal(t, 4, totalEvidence)
+
+	var lawKind, lawEvidence string
 	var lawDeps []int64
 	var lawTextSource *string
-	require.NoError(t, conn.QueryRow(ctx, `SELECT evidence,licensed_version_ids,text_source FROM mapping_evidence WHERE mapping_id=1`).Scan(&lawEvidence, &lawDeps, &lawTextSource))
+	require.NoError(t, conn.QueryRow(ctx, `SELECT kind,evidence,licensed_version_ids,text_source FROM mapping_evidence WHERE mapping_id=1`).Scan(&lawKind, &lawEvidence, &lawDeps, &lawTextSource))
+	require.Equal(t, "control_law", lawKind)
 	require.Equal(t, "Verified Vietnamese law quote.", lawEvidence)
 	require.Empty(t, lawDeps)
 	require.Nil(t, lawTextSource)
@@ -87,19 +93,20 @@ func TestMutation_AllThreeEdgeKindsPreservesControlLawEvidence(t *testing.T) {
 	require.Zero(t, unseededLawCount)
 
 	for _, tc := range []struct {
-		id   int
-		kind string
-		deps []int64
+		id       int
+		kind     string
+		evidence string
+		deps     []int64
 	}{
-		{2, "cross_version", []int64{2}},
-		{5, "within_version", []int64{1}},
-		{20, "cross_version", []int64{4}},
+		{2, "cross_version", "Invariant replacement evidence", []int64{2}},
+		{5, "within_version", "Invariant added evidence", []int64{1}},
+		{20, "cross_version", "Invariant added evidence", []int64{4}},
 	} {
 		var kind, evidence string
 		var deps []int64
 		require.NoError(t, conn.QueryRow(ctx, `SELECT kind,evidence,licensed_version_ids FROM mapping_evidence WHERE mapping_id=$1`, tc.id).Scan(&kind, &evidence, &deps))
 		require.Equal(t, tc.kind, kind)
-		require.Equal(t, "Invariant added evidence", evidence)
+		require.Equal(t, tc.evidence, evidence)
 		require.Equal(t, tc.deps, deps)
 	}
 }

@@ -377,6 +377,16 @@ class FrameworksConfinementTest(UploadCase):
         self.assertNotIn(SENTINEL, result.stdout + result.stderr)
         self.assertEqual([call for call in self.calls() if 'put-object' in call['args']], [])
 
+    def test_consistent_schema_1_run_is_refused_before_any_client_call(self):
+        value = state(schema_version=1)
+        value['build']['recipe']['parameters']['schema_sha256'] = '0' * 64
+        bind(value)
+        self.save(value)
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertEqual(result.stderr.strip(), 'unsupported frameworks schema version')
+        self.assertEqual(self.calls(), [])
+
     def test_multipart_parts_stay_under_the_private_directory(self):
         self.value['dump'] = fake_dump(2) + b'x' * (64 * 1024**2 + 1)
         bind(self.value)

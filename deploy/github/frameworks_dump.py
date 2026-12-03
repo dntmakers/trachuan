@@ -130,7 +130,7 @@ def row_version(script):
 
 
 def check_dump(path, version):
-    if version not in FACTS:
+    if type(version) is not int or version not in FACTS:
         raise ValueError('unsupported frameworks schema version')
     restore = program()
     if schema_facts(run([restore, '--schema-only', '--file=-'], path)) != FACTS[version]:

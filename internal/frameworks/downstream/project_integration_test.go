@@ -640,19 +640,14 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 
 	t.Run("schema version 1", func(t *testing.T) {
 		conn := openSchemaDB(t, 2)
-		ctx := context.Background()
-		insertReleaseRow(t, conn, "20990102", 2, 1, 1, 1)
-		//nolint:misspell // Database column name.
-		_, err := conn.Exec(ctx, `
- INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-alpha','Alpha','Org','{}');
- INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
-  VALUES(1,'fw-alpha','1.0','en','free','cc-by-4.0','2099-01-01',1);
+		seedFullSchema2(t, conn, syntheticSeedOptions{})
+		_, err := conn.Exec(context.Background(), `
  ALTER TABLE release DROP CONSTRAINT release_schema_version_check;
- UPDATE release SET schema_version=1,versions_sealed=true;
+ UPDATE release SET schema_version=1;
  ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 1);`)
 		require.NoError(t, err)
 		_, err = projectReadOnly(t, conn, "20990102")
-		require.Error(t, err)
+		require.EqualError(t, err, "unsupported schema version")
 	})
 
 	t.Run("schema 2 tables missing evidence provenance", func(t *testing.T) {

@@ -321,6 +321,23 @@ class FrameworksPublishTest(unittest.TestCase):
             self.module.publish(sign, self.directory / 'production', MAIN, 'b' * 40, 'dannyota/trachuan')
         self.assertEqual(calls(self.log), [])
 
+    def test_consistent_schema_1_is_refused_before_signing(self):
+        value = state(schema_version=1)
+        value['build']['recipe']['parameters']['schema_sha256'] = '0' * 64
+        bind(value)
+        write_objects(self.directory / 'objects', value)
+        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(value['dump']), VERIFIED_SCHEMA_VERSION='1'):
+            with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+                self.run_release(report_sha256=report_hash(value))
+            self.assertEqual(calls(self.log), [])
+            self.assertFalse((self.directory / 'sign').exists())
+            sign = self.directory / 'sign'
+            sign.mkdir()
+            (sign / 'manifest.json').write_bytes(canonical(manifest_object(value, sequence=5)))
+            with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+                self.module.publish(sign, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.assertEqual(calls(self.log), [])
+
     def test_failed_signing_pushes_nothing(self):
         with patch.dict(os.environ, FAKE_BAD_SIGNATURE='1'), self.assertRaises(subprocess.CalledProcessError):
             self.run_release()

@@ -72,7 +72,7 @@ class FrameworksDumpTest(unittest.TestCase):
     def test_dump_accepts_only_schema_two(self):
         self.module.check_dump(self.dump(fake_dump(2)), 2)
         self.refused(fake_dump(1), 2, 'schema differs')
-        for version in (1, 3):
+        for version in (1, 3, 2.0, True, '2'):
             self.refused(fake_dump(2), version, 'unsupported frameworks schema version')
 
     def test_version_distinguishing_ddl_must_match(self):
