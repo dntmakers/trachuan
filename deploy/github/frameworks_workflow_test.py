@@ -210,7 +210,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
             verified = run(self.step('Verify frameworks dump schema', self.verify_steps))
             self.assertEqual(verified.returncode, 0, verified.stderr)
             outputs = dict(line.split('=', 1) for line in github_output.read_text().splitlines())
-            self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': '1'})
+            self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': '2'})
             self.assertEqual(run(self.verify_steps[-1]).returncode, 0)
             self.assertFalse(Path(exported['RELEASE_DIR']).exists())
             self.assertEqual([call['name'] for call in calls(log) if call['name'] != 'aws'], [])
@@ -225,7 +225,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
             self.assertNotEqual(run(compare, verified_env | dict(VERIFIED_DUMP_SHA256='0' * 64)).returncode, 0)
             self.assertEqual(registry_calls(), [])
             self.assertNotIn('if', sign)
-            self.assertNotEqual(run(sign, verified_env | dict(VERIFIED_SCHEMA_VERSION='2')).returncode, 0)
+            self.assertNotEqual(run(sign, verified_env | dict(VERIFIED_SCHEMA_VERSION='1')).returncode, 0)
             self.assertEqual([call['args'][0] for call in registry_calls()], ['login', 'logout'])
             self.assertEqual(list(registry.iterdir()), [])
 

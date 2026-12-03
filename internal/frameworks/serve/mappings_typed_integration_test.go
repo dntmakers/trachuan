@@ -423,26 +423,26 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 		}{
 			{
 				name:        "handle first page",
-				sql:         mappingsHandleSQLV2,
+				sql:         mappingsHandleSQL,
 				wantIndexes: []string{"control_mapping_from", "control_mapping_to"},
 				args:        []any{"fw-alpha", "2", "A-1", []string{}, false, "", "", "", false, "", "", "", "", "", 2},
 			},
 			{
 				name:                "handle after cursor",
-				sql:                 mappingsHandleSQLV2,
+				sql:                 mappingsHandleSQL,
 				wantIndexes:         []string{"control_mapping_from", "control_mapping_to"},
 				wantKeysetIndexCond: true,
 				args:                []any{"fw-alpha", "2", "A-1", []string{}, true, "fw-alpha", "2", "A-1", false, "fw-beta", "1", "A-1", "equivalent", "invented-cross-eq", 2},
 			},
 			{
 				name:        "pair first page",
-				sql:         mappingsPairSQLV2,
+				sql:         mappingsPairSQL,
 				wantIndexes: []string{"control_mapping_version_pair"},
 				args:        []any{"fw-alpha", "2", "fw-alpha", "2", []string{}, false, "", "", "", "", 2},
 			},
 			{
 				name:                "pair after cursor",
-				sql:                 mappingsPairSQLV2,
+				sql:                 mappingsPairSQL,
 				wantIndexes:         []string{"control_mapping_version_pair"},
 				wantKeysetIndexCond: true,
 				args:                []any{"fw-alpha", "2", "fw-beta", "1", []string{}, true, "A-1", "A-2", "subset", "invented-cross-sub", 2},
@@ -475,27 +475,4 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 			require.NotContains(t, plan, "Seq Scan on control_mapping", tc.name+": "+plan)
 		}
 	})
-}
-
-func TestSchemaOne_ServesCrossVersionKind(t *testing.T) {
-	e, trace := buildSchemaOneFixture(t, true)
-	ctx := context.Background()
-	caller := fakeCaller()
-	res, err := e.Mappings(ctx, MappingsRequest{Handle: "fw:fw-alpha:2#A-1", Limit: 5}, caller)
-	require.NoError(t, err)
-	trace.assertProjection(t, e.project(caller).readable)
-	require.Len(t, res.Edges, 5)
-	for _, edge := range res.Edges {
-		require.Equal(t, "cross_version", edge.Kind)
-		require.Empty(t, edge.To.Country)
-	}
-	pair, err := e.Mappings(ctx, MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-beta:1", Limit: 2}, caller)
-	require.NoError(t, err)
-	require.Len(t, pair.Edges, 2)
-	for _, edge := range pair.Edges {
-		require.Equal(t, "cross_version", edge.Kind)
-	}
-	same, err := e.Mappings(ctx, MappingsRequest{From: "fw:fw-alpha:2", To: "fw:fw-alpha:2"}, caller)
-	require.NoError(t, err)
-	require.Empty(t, same.Edges)
 }

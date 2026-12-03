@@ -16,8 +16,7 @@ LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate
           'report.json': 16 * 1024**2, 'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
           'release.json': 16 * 1024**2}
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
-SCHEMA_SHA256 = {1: 'fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15',
-                 2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
+SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
 
 
 class Facts(NamedTuple):

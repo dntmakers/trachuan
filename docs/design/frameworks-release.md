@@ -123,10 +123,9 @@ has its own certificate identity and `run_number` sequence.
    `deploy/host/updater/deploy_frameworks_verify.py` with one shared fixture.
    Both refuse missing or malformed `downstream`.
 
-   To remove schema 1, replace the host updater manifest fixture, release-check
-   fixtures and the
-   [signer's schema 2 DDL digest](../../deploy/github/frameworks_release.py#L19).
-   Rebuild old unsigned runs under a new `rel`.
+   Schema 2 is the only schema version: the signer binds it to its
+   [DDL digest](../../deploy/github/frameworks_release.py#L19), and every reader
+   refuses any other. Rebuild old unsigned runs under a new `rel`.
 
 4. Signs it keyless with `cosign sign-blob --bundle` and pushes `manifest.json`
    and `manifest.sigstore.json` to `ghcr.io/dntmakers/trachuan-corpus-release`,

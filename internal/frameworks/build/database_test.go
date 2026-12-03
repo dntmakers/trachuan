@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"danny.vn/trachuan/internal/corpusdb/frameworks"
-	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -195,8 +193,7 @@ func TestBuild_ResumeRefusesSchemaOneBuildDirectory(t *testing.T) {
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 	base := filepath.Join(work, "20990101")
 	dir := filepath.Join(base, "build")
-	hashOne, err := frameworks.SchemaSHA256(1, embedding.DocumentRecipe1().Dimensions)
-	require.NoError(t, err)
+	const hashOne = "fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15"
 	m := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
 	m.Recipe.Parameters["schema_version"] = 1
 	m.Recipe.Parameters["schema_sha256"] = hashOne

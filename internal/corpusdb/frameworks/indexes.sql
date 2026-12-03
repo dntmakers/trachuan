@@ -5,7 +5,11 @@ CREATE INDEX IF NOT EXISTS body_chunk_version ON body_chunk (version_id,control_
 CREATE INDEX IF NOT EXISTS public_chunk_version ON public_chunk (version_id,control_id);
 CREATE INDEX IF NOT EXISTS body_posting_token ON body_posting (version_id,token,chunk_id);
 CREATE INDEX IF NOT EXISTS public_posting_token ON public_posting (token,chunk_id);
-{{control_mapping_indexes}}
+CREATE UNIQUE INDEX IF NOT EXISTS control_mapping_control_key ON control_mapping (from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source) WHERE kind IN ('within_version','cross_version');
+CREATE UNIQUE INDEX IF NOT EXISTS control_mapping_law_key ON control_mapping (from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source) WHERE kind = 'control_law';
+CREATE INDEX IF NOT EXISTS control_mapping_to ON control_mapping (to_code,to_version,to_citation) WHERE to_code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS control_mapping_from ON control_mapping (from_code,from_version,from_citation,(kind = 'control_law'),coalesce(to_code,law_country),coalesce(to_version,law_document_key),coalesce(to_citation,law_anchor),relation,source);
+CREATE INDEX IF NOT EXISTS control_mapping_version_pair ON control_mapping (from_code,from_version,to_code,to_version,from_citation,to_citation,relation,source) WHERE to_code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS mapping_evidence_versions ON mapping_evidence USING gin (licensed_version_ids);
 CREATE INDEX IF NOT EXISTS quality_gap_public ON quality_gap (kind,version_id,subject,detail) WHERE class='public';
 CREATE INDEX IF NOT EXISTS quality_gap_text ON quality_gap (version_id,kind,subject,detail) WHERE class='text';

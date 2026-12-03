@@ -11,19 +11,15 @@ TIMEOUT = 600
 TABLES = ('mapping_evidence', 'release', 'source_file')
 CONSTRAINTS = ('mapping_evidence_text_source_check', 'release_schema_version_check', 'source_file_text_source_check')
 VERSION = re.compile(r'pg_restore \(PostgreSQL\) ([0-9]+)(?:\.[0-9]+)*(?: [^\n]*)?\n?')
-TEXT_SOURCES_1 = "CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text])))"
-TEXT_SOURCES_2 = ("CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, "
-                  "'ocr_agent_corrected'::text])))")
+TEXT_SOURCES = ("CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, "
+                "'ocr_agent_corrected'::text])))")
 EVIDENCE_SOURCES = "CHECK ((text_source = ANY (ARRAY['ocr'::text, 'ocr_agent_corrected'::text])))"
 FACTS = {
-    1: ['release constraint release_schema_version_check CHECK ((schema_version = 1)) true',
-        'source_file column text_source text true',
-        'source_file constraint source_file_text_source_check ' + TEXT_SOURCES_1 + ' true'],
     2: ['mapping_evidence column text_source text false',
         'mapping_evidence constraint mapping_evidence_text_source_check ' + EVIDENCE_SOURCES + ' true',
         'release constraint release_schema_version_check CHECK ((schema_version = 2)) true',
         'source_file column text_source text true',
-        'source_file constraint source_file_text_source_check ' + TEXT_SOURCES_2 + ' true'],
+        'source_file constraint source_file_text_source_check ' + TEXT_SOURCES + ' true'],
 }
 
 

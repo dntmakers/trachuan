@@ -255,7 +255,7 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
         args, kwargs = self.call('schema')
         self.assertEqual(args, ['podman', 'run', '--name', args[3], '--label', 'trachuan.updater=' + args[3].removeprefix('trachuan-updater-smoke-'), '--network=host', '--read-only', '--cap-drop=ALL',
                                 '--security-opt=no-new-privileges', '--env-file', str(self.paths.host / 'server.env'),
-                                'server-image', 'frameworks-schema', '--version', '1'])
+                                'server-image', 'frameworks-schema', '--version', '2'])
         self.assertEqual(kwargs['timeout'], 150)
         self.assertEqual(self.call('list')[1]['input_file'], '/synthetic/dump')
         listing = '/run/pgbackrest/corpus-' + 'e' * 32 + '.list'

@@ -44,11 +44,17 @@ class FrameworksManifestTest(unittest.TestCase):
 
     def test_signer_and_host_accept_the_same_schema_versions(self):
         self.assertEqual(set(self.release.SCHEMA_SHA256), set(HOST.SCHEMA_VERSIONS))
+        self.assertEqual(HOST.SCHEMA_VERSIONS, (2,))
         for version in HOST.SCHEMA_VERSIONS:
             with self.subTest(version=version):
                 data = self.document(state(schema_version=version))
                 self.assertEqual(self.module.read_manifest(data)['schema_version'], version)
                 self.assertEqual(HOST.manifest(data, RULES)['schema_version'], version)
+        schema_one = canonical(dict(json.loads(self.document()), schema_version=1))
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            self.module.read_manifest(schema_one)
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            HOST.manifest(schema_one, RULES)
 
     def test_previous_is_the_named_release(self):
         value = link_previous(state(), state(PREVIOUS))
@@ -90,6 +96,7 @@ class FrameworksManifestTest(unittest.TestCase):
             (lambda m: m.update(sequence=0), '^invalid frameworks sequence$', '^invalid frameworks sequence$'),
             (lambda m: m.update(sequence=True), '^invalid frameworks sequence$', '^invalid frameworks sequence$'),
             (lambda m: m.update(schema_version=0), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
+            (lambda m: m.update(schema_version=1), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m.update(schema_version=3), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m.update(schema_version=True), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m['dump'].update(object='vn/x/corpus.dump'), '^invalid frameworks dump object$', '^frameworks dump object mismatch$'),

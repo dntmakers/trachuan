@@ -26,8 +26,8 @@ func releaseShapedFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 		`INSERT INTO body_posting(version_id,chunk_id,token,tf) SELECT b.version_id,b.id,'invented'||n,1 FROM body_chunk b CROSS JOIN generate_series(1,128) n WHERE b.id>=100`,
 		`INSERT INTO public_chunk(id,version_id,control_id,content,input_sha256,token_count,embedding) SELECT c.id,c.version_id,c.id,'invented public metadata',b.input_sha256,3,b.embedding FROM control c JOIN body_chunk b ON b.id=c.version_id WHERE c.id>=100`,
 		`INSERT INTO public_posting(version_id,chunk_id,token,tf) SELECT b.version_id,b.id,token,1 FROM public_chunk b CROSS JOIN unnest(ARRAY['invented','public','metadata']) token WHERE b.id>=100`,
-		`INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
- SELECT c.id,v.framework_code,v.version,c.citation,'fw-beta','1','X-'||(c.id/4*4+2),'related','invented',c.version_id,3,true
+		`INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+ SELECT c.id,'cross_version',v.framework_code,v.version,c.citation,'fw-beta','1','X-'||(c.id/4*4+2),'related','invented',c.version_id,3,true
  FROM control c JOIN framework_version v ON v.id=c.version_id WHERE c.id>=100 AND c.version_id<>3`,
 		`UPDATE release SET control_count=(SELECT count(*) FROM control)`,
 	}

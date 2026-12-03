@@ -21,21 +21,22 @@ class FrameworksVerifiedTest(unittest.TestCase):
         return directory
 
     def test_verify_outputs_the_dump_digest_and_schema_version(self):
-        for version in (1, 2):
-            with self.subTest(version=version):
-                value = state(schema_version=version)
-                output = self.module.verify(REL, report_hash(value), self.objects(value))
-                self.assertEqual(output, f"dump_sha256={digest(value['dump'])}\nschema_version={version}\n")
+        value = state(schema_version=2)
+        output = self.module.verify(REL, report_hash(value), self.objects(value))
+        self.assertEqual(output, f"dump_sha256={digest(value['dump'])}\nschema_version=2\n")
+        schema_one = state(schema_version=1)
+        schema_one['build']['recipe']['parameters']['schema_sha256'] = 'fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15'
+        bind(schema_one)
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            self.module.verify(REL, report_hash(schema_one), self.objects(schema_one))
 
     def test_verify_refuses_consistent_metadata_over_a_dump_of_another_schema(self):
-        for metadata, dumped in ((2, 1), (1, 2)):
-            with self.subTest(metadata=metadata, dumped=dumped):
-                value = state(schema_version=metadata)
-                value['dump'] = fake_dump(dumped)
-                bind(value)
-                with self.assertRaisesRegex(ValueError, '^frameworks dump schema differs from release schema version$') as caught:
-                    self.module.verify(REL, report_hash(value), self.objects(value))
-                self.assertNotIn(SENTINEL, str(caught.exception))
+        value = state(schema_version=2)
+        value['dump'] = fake_dump(1)
+        bind(value)
+        with self.assertRaisesRegex(ValueError, '^frameworks dump schema differs from release schema version$') as caught:
+            self.module.verify(REL, report_hash(value), self.objects(value))
+        self.assertNotIn(SENTINEL, str(caught.exception))
 
     def test_verify_and_compare_require_the_dispatched_report(self):
         value = state()

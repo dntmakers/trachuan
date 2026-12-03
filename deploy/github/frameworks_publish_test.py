@@ -35,7 +35,7 @@ class FrameworksPublishTest(unittest.TestCase):
         self.value = state()
         write_objects(self.directory / 'objects', self.value)
         patcher = patch.dict(os.environ, dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'],
-                                              VERIFIED_DUMP_SHA256=digest(self.value['dump']), VERIFIED_SCHEMA_VERSION='1',
+                                              VERIFIED_DUMP_SHA256=digest(self.value['dump']), VERIFIED_SCHEMA_VERSION='2',
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.registry)))
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -172,7 +172,7 @@ class FrameworksPublishTest(unittest.TestCase):
         reset_dirs()
         rollback_dir = self.path / 'rollback-earlier'
         write_objects(rollback_dir / 'objects', earlier)
-        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(earlier['dump']), VERIFIED_SCHEMA_VERSION='1'):
+        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(earlier['dump']), VERIFIED_SCHEMA_VERSION='2'):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.module.release(PREVIOUS, report_hash(earlier), rollback_dir, MAIN, 'c' * 40, 7, 'dannyota/trachuan')
         rolled = self.pushed('frameworks-' + PREVIOUS)
@@ -235,7 +235,6 @@ class FrameworksPublishTest(unittest.TestCase):
             ('dump', 'dump', 'dannyota/trachuan', lambda m: m['dump'].update(sha256='0' * 64)),
             ('report', 'report', 'dannyota/trachuan', lambda m: m['report'].update(sha256='0' * 64)),
             ('build_artifact_sha256', 'build_artifact_sha256', 'dannyota/trachuan', lambda m: m.update(build_artifact_sha256='0' * 64)),
-            ('schema_version', 'schema_version', 'dannyota/trachuan', lambda m: m.update(schema_version=2)),
             ('extensions', 'extensions', 'dannyota/trachuan', lambda m: m['extensions'].update(ltree='1.4')),
             ('recipes', 'recipes', 'dannyota/trachuan', lambda m: m['recipes']['dense'].update(dimensions=512)),
             ('counts', 'counts', 'dannyota/trachuan', lambda m: m['counts'].update(controls=99)),
@@ -298,9 +297,9 @@ class FrameworksPublishTest(unittest.TestCase):
     def test_objects_other_than_the_verified_dump_are_never_signed(self):
         for name, verified, pattern in (
                 ('dump', dict(VERIFIED_DUMP_SHA256='0' * 64), '^frameworks dump differs from the verified dump$'),
-                ('schema', dict(VERIFIED_SCHEMA_VERSION='2'), '^frameworks dump differs from the verified dump$'),
+                ('schema', dict(VERIFIED_SCHEMA_VERSION='1'), '^frameworks dump differs from the verified dump$'),
                 ('missing', dict(VERIFIED_DUMP_SHA256=''), '^invalid verified dump SHA-256$'),
-                ('malformed', dict(VERIFIED_SCHEMA_VERSION='1.0'), '^invalid verified schema version$')):
+                ('malformed', dict(VERIFIED_SCHEMA_VERSION='2.0'), '^invalid verified schema version$')):
             with self.subTest(name=name), patch.dict(os.environ, verified):
                 with self.assertRaisesRegex(ValueError, pattern):
                     self.run_release()

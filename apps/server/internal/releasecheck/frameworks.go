@@ -112,7 +112,7 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if beforeStage != nil {
 		beforeStage("integrity", "")
 	}
-	if err = checkFrameworksEdgeIntegrity(ctx, db, version); err != nil {
+	if err = checkFrameworksEdgeIntegrity(ctx, db); err != nil {
 		return FrameworksSmoke{}, err
 	}
 	caller := serve.Caller{Readable: func(string, string) bool { return true }}
@@ -130,7 +130,7 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if len(read.Items) != 1 || read.Items[0].Error != "" || read.Items[0].NotRead != "" || len(read.Items[0].Units) == 0 {
 		return FrameworksSmoke{}, frameworksCheckFailure("read result", serve.ErrUnavailable)
 	}
-	handleChecks, pairChecks, present, err := checkFrameworksMappings(ctx, db, engine, version, caller, search.Hits[0].Handle, pageSize, beforeStage)
+	handleChecks, pairChecks, present, err := checkFrameworksMappings(ctx, db, engine, caller, search.Hits[0].Handle, pageSize, beforeStage)
 	if err != nil {
 		return FrameworksSmoke{}, err
 	}

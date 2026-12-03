@@ -378,7 +378,7 @@ class FrameworksConfinementTest(UploadCase):
         self.assertEqual([call for call in self.calls() if 'put-object' in call['args']], [])
 
     def test_multipart_parts_stay_under_the_private_directory(self):
-        self.value['dump'] = fake_dump(1) + b'x' * (64 * 1024**2 + 1)
+        self.value['dump'] = fake_dump(2) + b'x' * (64 * 1024**2 + 1)
         bind(self.value)
         self.save()
         result = self.upload()

@@ -85,8 +85,6 @@ type Engine struct {
 	partitions     map[int64]*partition
 	partitionBytes int64
 	partitionLimit int64
-	mappingSQL     mappingQueries
-	evidenceSQL    string
 }
 
 type version struct {

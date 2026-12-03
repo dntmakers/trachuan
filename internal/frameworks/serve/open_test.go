@@ -55,16 +55,16 @@ func TestOpen_MissingDependenciesAreUnavailable(t *testing.T) {
 }
 
 func TestRelease_RejectsWrongKindSchemaAndUnsealed(t *testing.T) {
-	require.NoError(t, validateIdentity("frameworks", "20990101", 1, true))
 	require.NoError(t, validateIdentity("frameworks", "20990101", 2, true))
 	for _, tc := range []struct {
 		kind, rel string
 		schema    int
 		sealed    bool
 	}{
-		{"law", "20990101", 1, true}, {"frameworks", "", 1, true},
-		{"frameworks", "../20990101", 1, true}, {"frameworks", "20990101", 3, true},
-		{"frameworks", "20990101", 0, true}, {"frameworks", "20990101", 1, false},
+		{"law", "20990101", 2, true}, {"frameworks", "", 2, true},
+		{"frameworks", "../20990101", 2, true}, {"frameworks", "20990101", 1, true},
+		{"frameworks", "20990101", 3, true}, {"frameworks", "20990101", 0, true},
+		{"frameworks", "20990101", 2, false},
 	} {
 		require.ErrorIs(t, validateIdentity(tc.kind, tc.rel, tc.schema, tc.sealed), ErrUnavailable)
 	}

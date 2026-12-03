@@ -172,7 +172,7 @@ class FrameworksRunTest(FrameworksCase, unittest.TestCase):
                 self.assertNotIn(marker, json.dumps(self.db.rows))
 
     def test_compatibility_difference_waits_without_download(self):
-        for change in (dict(query_recipe_hash='f' * 64), dict(schema_versions=[2]),
+        for change in (dict(query_recipe_hash='f' * 64), dict(schema_versions=[1]), dict(schema_versions=[3]),
                        dict(retrieval_recipe_versions=[9]), dict(lexical_recipe_versions=[9])):
             with self.subTest(change=change):
                 self.db.describe.return_value = dict(description(self.m), **change)

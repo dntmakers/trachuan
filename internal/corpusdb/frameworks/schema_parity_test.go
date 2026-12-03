@@ -43,5 +43,5 @@ func TestSchemaVersions_MatchSignerDumpAndHostValidators(t *testing.T) {
 	require.Equal(t, want, validators.Signer)
 	require.Equal(t, facts, validators.Facts)
 	require.Equal(t, SupportedSchemaVersions(), validators.Host)
-	require.Equal(t, "fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15", validators.Signer["1"])
+	require.Equal(t, "b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351", validators.Signer["2"])
 }

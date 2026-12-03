@@ -77,8 +77,7 @@ func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
 	hashTwo, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)
 	require.Equal(t, hashTwo, current.Parameters["schema_sha256"])
-	hashOne, err := schema.SchemaSHA256(1, embedding.DocumentRecipe1().Dimensions)
-	require.NoError(t, err)
+	const hashOne = "fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15"
 	require.NotEqual(t, hashOne, hashTwo)
 	previous := buildRecipe()
 	previous.Parameters["schema_version"] = 1

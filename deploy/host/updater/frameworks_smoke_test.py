@@ -26,7 +26,7 @@ class FrameworksValidateTest(StepsFixture, unittest.TestCase):
 
     def test_validate_refuses_any_difference_from_manifest(self):
         expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks')
-        changes = [dict(expected, rel='20990101'), dict(expected, schema_version=2), dict(expected, kind='law'),
+        changes = [dict(expected, rel='20990101'), dict(expected, schema_version=1), dict(expected, kind='law'),
                    {key: value for key, value in expected.items() if key != 'kind'},
                    dict(expected, counts=dict(expected['counts'], versions=expected['counts']['versions'] + 1)),
                    dict(expected, counts=dict(expected['counts'], controls=expected['counts']['controls'] - 1)),

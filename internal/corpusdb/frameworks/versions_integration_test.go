@@ -44,7 +44,7 @@ func TestSchema_VersionsAreImmutable(t *testing.T) {
 	for _, phase := range []string{"unsealed", "sealed"} {
 		if phase == "sealed" {
 			if _, execErr := conn.Exec(ctx, `UPDATE release SET version_count=3,versions_sealed=true;
- INSERT INTO mapping_evidence VALUES(1,'Invented evidence quoting version 3','{}')`); execErr != nil {
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented evidence quoting version 3','{}')`); execErr != nil {
 				t.Fatal(execErr)
 			}
 		}
@@ -65,7 +65,7 @@ func TestSchema_VersionsSealIsOneWay(t *testing.T) {
 	if err := conn.QueryRow(ctx, `SELECT versions_sealed FROM release`).Scan(&sealed); err != nil || sealed {
 		t.Fatalf("initial seal=%v error=%v", sealed, err)
 	}
-	_, err := conn.Exec(ctx, `INSERT INTO mapping_evidence VALUES(1,'Invented public evidence','{}')`)
+	_, err := conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented public evidence','{}')`)
 	requireViolation(t, err, "23514", "mapping_evidence_insert")
 	if _, execErr := conn.Exec(ctx, `UPDATE release SET versions_sealed=true`); execErr != nil {
 		t.Fatal(execErr)
@@ -77,7 +77,7 @@ func TestSchema_VersionsSealIsOneWay(t *testing.T) {
 	_, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=false`)
 	requireViolation(t, err, "23514", "release_versions_sealed")
 	if _, execErr := conn.Exec(ctx, `UPDATE release SET versions_sealed=true;
- INSERT INTO mapping_evidence VALUES(1,'Invented public evidence','{}')`); execErr != nil {
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented public evidence','{}')`); execErr != nil {
 		t.Fatal(execErr)
 	}
 }
@@ -108,7 +108,7 @@ func TestSchema_SealWaitsForVersionInsert(t *testing.T) {
 	if _, execErr := connB.Exec(ctx, `SET default_transaction_isolation='read committed'`); execErr != nil {
 		t.Fatal(execErr)
 	}
-	_, err = connB.Exec(ctx, `INSERT INTO mapping_evidence VALUES(1,'Invented public evidence','{}')`)
+	_, err = connB.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented public evidence','{}')`)
 	requireViolation(t, err, "23514", "mapping_evidence_insert")
 	if _, execErr := connB.Exec(ctx, `SET lock_timeout='100ms'`); execErr != nil {
 		t.Fatal(execErr)
@@ -119,7 +119,7 @@ func TestSchema_SealWaitsForVersionInsert(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, execErr := connB.Exec(ctx, `UPDATE release SET versions_sealed=true;
- INSERT INTO mapping_evidence VALUES(1,'Invented public evidence','{}')`); execErr != nil {
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented public evidence','{}')`); execErr != nil {
 		t.Fatal(execErr)
 	}
 	var count int
@@ -132,8 +132,8 @@ func TestSchema_VersionAndEvidenceInsertsRequireRelease(t *testing.T) {
 	conn := schemaDB(t)
 	ctx := context.Background()
 	_, err := conn.Exec(ctx, `INSERT INTO framework VALUES(1,'fw-alpha','Framework Alpha','Invented publisher','{}');
- INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,resolved)
- VALUES(1,'fw-alpha','2.1','A.1','fw-beta','1.0','B.1','related','invented',false);`)
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,resolved)
+ VALUES(1,'cross_version','fw-alpha','2.1','A.1','fw-beta','1.0','B.1','related','invented',false);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestSchema_VersionAndEvidenceInsertsRequireRelease(t *testing.T) {
 	_, err = conn.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
  VALUES(3,'fw-alpha','3.0','en','free','synthetic','2099-01-02',2)`)
 	requireViolation(t, err, "23514", "framework_version_insert")
-	_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence VALUES(1,'Invented public evidence','{}')`)
+	_, err = conn.Exec(ctx, `INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented public evidence','{}')`)
 	requireViolation(t, err, "23514", "mapping_evidence_insert")
 }
 

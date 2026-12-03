@@ -54,6 +54,56 @@ func TestMutation_RealEngineProjectionAndPositiveControls(t *testing.T) {
 	require.Equal(t, "public", public)
 }
 
+func TestMutation_AllThreeEdgeKindsPreservesControlLawEvidence(t *testing.T) {
+	ctx := context.Background()
+	conn, _ := evaluationFixture(t)
+	_, err := conn.Exec(ctx, `
+ INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(10,1,2,'B','B','control','Our second title','active');
+ INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES(10,'Invented publisher title B','Invented body B','{}','{}');
+ INSERT INTO mapping_law_basis(country,rel) VALUES('vn','20990101');
+ DELETE FROM control_mapping WHERE id IN (1,4);
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,law_country,law_document_key,law_anchor,relation,source,from_version_id,resolved)
+  VALUES(1,'control_law','fw-alpha','1','A','vn','vn:vbpl:1','dieu-5','related','reviewed-knowledge',1,true),
+        (3,'control_law','fw-gamma','1','A','vn','vn:vbpl:2','dieu-6','related','reviewed-knowledge',4,true);
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids,text_source)
+  VALUES(1,'control_law','Verified Vietnamese law quote.','{}',NULL);
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+  VALUES(5,'within_version','fw-alpha','1','A','fw-alpha','1','B','related','invented',1,1,true),
+        (20,'cross_version','fw-gamma','1','A','fw-beta','1','A','related','invented',4,3,true);`)
+	require.NoError(t, err)
+
+	require.NoError(t, mutateClass(ctx, conn, freeCaller(), "mapping_evidence"))
+
+	var lawEvidence string
+	var lawDeps []int64
+	var lawTextSource *string
+	require.NoError(t, conn.QueryRow(ctx, `SELECT evidence,licensed_version_ids,text_source FROM mapping_evidence WHERE mapping_id=1`).Scan(&lawEvidence, &lawDeps, &lawTextSource))
+	require.Equal(t, "Verified Vietnamese law quote.", lawEvidence)
+	require.Empty(t, lawDeps)
+	require.Nil(t, lawTextSource)
+
+	var unseededLawCount int
+	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*) FROM mapping_evidence WHERE mapping_id=3`).Scan(&unseededLawCount))
+	require.Zero(t, unseededLawCount)
+
+	for _, tc := range []struct {
+		id   int
+		kind string
+		deps []int64
+	}{
+		{2, "cross_version", []int64{2}},
+		{5, "within_version", []int64{1}},
+		{20, "cross_version", []int64{4}},
+	} {
+		var kind, evidence string
+		var deps []int64
+		require.NoError(t, conn.QueryRow(ctx, `SELECT kind,evidence,licensed_version_ids FROM mapping_evidence WHERE mapping_id=$1`, tc.id).Scan(&kind, &evidence, &deps))
+		require.Equal(t, tc.kind, kind)
+		require.Equal(t, "Invariant added evidence", evidence)
+		require.Equal(t, tc.deps, deps)
+	}
+}
+
 func TestInvariant_MixedCallersUseFrameworkCodes(t *testing.T) {
 	ctx := context.Background()
 	conn, req := evaluationFixture(t)
