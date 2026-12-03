@@ -50,28 +50,28 @@ func TestDatabaseInputs_RejectsMismatchedRelateSchema(t *testing.T) {
 }
 
 func TestReadRelate_RecipeDispatch(t *testing.T) {
+	v1 := []byte("{\"from\":{\"code\":\"alpha\",\"version\":\"1\",\"citation\":\"A\"},\"to\":{\"code\":\"beta\",\"version\":\"2\",\"citation\":\"B\"},\"relation\":\"related\",\"source\":\"book\",\"resolved\":true}\n")
+	v2 := []byte("{\"kind\":\"cross_version\",\"from\":{\"code\":\"alpha\",\"version\":\"1\",\"citation\":\"A\"},\"to\":{\"code\":\"beta\",\"version\":\"2\",\"citation\":\"B\"},\"relation\":\"related\",\"source\":\"nist-olir\",\"resolved\":true,\"admission\":\"direct\"}\n")
+	v3 := []byte("{\"kind\":\"cross_version\",\"from\":{\"code\":\"alpha\",\"version\":\"1\",\"citation\":\"A\"},\"to\":{\"code\":\"beta\",\"version\":\"2\",\"citation\":\"B\"},\"relation\":\"related\",\"source\":\"nist-olir\",\"resolved\":true,\"admission\":\"direct\",\"evidence\":{\"value\":\"Note\",\"requires\":[],\"text_source\":null}}\n")
 	for _, tc := range []struct {
 		name    string
 		version int
 		schema  string
+		data    []byte
 		valid   bool
 	}{
-		{"recipe 4", 4, "edges/1", true},
-		{"mismatched schema", 4, "edges/2", false},
-		{"recipe 5", 5, "edges/2", false},
-		{"recipe 6", 6, "edges/3", false},
-		{"unknown recipe", 99, "edges/1", false},
+		{"recipe 4", 4, "edges/1", v1, true},
+		{"mismatched schema", 4, "edges/2", v2, false},
+		{"recipe 5", 5, "edges/2", v2, true},
+		{"recipe 6", 6, "edges/3", v3, true},
+		{"unknown recipe", 99, "edges/1", v1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()
 			dir := filepath.Join(base, "relate")
 			require.NoError(t, os.Mkdir(dir, 0700))
-			data := []byte("{\"from\":{\"code\":\"alpha\",\"version\":\"1\",\"citation\":\"A\"},\"to\":{\"code\":\"beta\",\"version\":\"2\",\"citation\":\"B\"},\"relation\":\"related\",\"source\":\"book\",\"resolved\":true}\n")
-			if !tc.valid {
-				data = []byte("not json")
-			}
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "edges.jsonl"), data, 0600))
-			m := manifest{Recipe: recipe{Name: "relate", Version: tc.version, Parameters: map[string]any{"schema": tc.schema}}, Outputs: map[string]string{"edges.jsonl": digest(data)}}
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "edges.jsonl"), tc.data, 0600))
+			m := manifest{Recipe: recipe{Name: "relate", Version: tc.version, Parameters: map[string]any{"schema": tc.schema}}, Outputs: map[string]string{"edges.jsonl": digest(tc.data)}}
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0600))
@@ -83,7 +83,8 @@ func TestReadRelate_RecipeDispatch(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, rows, 1)
 			require.Equal(t, "alpha", rows[0].From.Code)
-			require.Equal(t, "beta", rows[0].To.Code)
+			require.NotNil(t, rows[0].Control)
+			require.Equal(t, "beta", rows[0].Control.Code)
 		})
 	}
 }

@@ -2,7 +2,6 @@ package build
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -22,7 +21,11 @@ func loadGaps(ctx context.Context, tx pgx.Tx, d databaseInputs, ids databaseIDs)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO quality_gap(kind,class,version_id,subject,detail,blocks) VALUES($1,$2,$3,$4,$5,$6)`, gap.Kind, class, version, gapSubject(gap), strconv.Itoa(gap.Count), blocks); err != nil {
+		detail, err := gapDetail(gap)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO quality_gap(kind,class,version_id,subject,detail,blocks) VALUES($1,$2,$3,$4,$5,$6)`, gap.Kind, class, version, gapSubject(gap), detail, blocks); err != nil {
 			return hide("load quality gap", err)
 		}
 	}

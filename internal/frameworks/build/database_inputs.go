@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"slices"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -21,13 +21,21 @@ type databaseInputs struct {
 	versions    []registry.Framework
 	controls    []Control
 	chunks      []Chunk
-	edges       []relate.Edge
+	edges       []relate.TypedEdge
+	lawReleases []lawRelease
 	gaps        []Gap
 	textSources map[string]string
 	steps       map[string]stepProvenance
 	cases       []GoldenCase
 	caseHash    string
 	state       *runState
+}
+
+func (d databaseInputs) relateRecipeVersion() int {
+	if step, ok := d.steps["relate"]; ok {
+		return step.Recipe.Version
+	}
+	return 0
 }
 
 func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databaseInputs, error) {
@@ -51,6 +59,9 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 		return d, fmt.Errorf("gap kind table changed")
 	}
 	d.versions = releaseVersions(reg)
+	if frozen.manifest.LawReleases != nil {
+		d.lawReleases = slices.Clone(*frozen.manifest.LawReleases)
+	}
 	if d.controls, err = readStepRows[Control](frozen, base, "parse", "controls.jsonl"); err != nil {
 		return d, err
 	}
@@ -123,10 +134,11 @@ func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databas
 			if _, _, err = classifyGap(g.Kind, access[g.Code+":"+g.Version]); err != nil {
 				return d, err
 			}
-			if g.Count <= 0 {
-				return d, fmt.Errorf("invalid gap count")
+			var detail string
+			if detail, err = gapDetail(g); err != nil {
+				return d, err
 			}
-			key, _ := json.Marshal([]string{g.Kind, g.Code, g.Version, gapSubject(g), strconv.Itoa(g.Count)})
+			key, _ := json.Marshal([]string{g.Kind, g.Code, g.Version, gapSubject(g), detail})
 			if seen[string(key)] {
 				return d, fmt.Errorf("duplicate gap key")
 			}

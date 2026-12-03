@@ -37,7 +37,7 @@ func TestDatabase_RelateEvidenceOnlyUsesLoadedVersions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, edges, 4)
 	require.Equal(t, 2, stats.Dropped)
-	d.edges = edges
+	d.edges = relate.TypedEdgesFromLegacy(edges)
 	ctx := context.Background()
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
