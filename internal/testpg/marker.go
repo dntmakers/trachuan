@@ -67,6 +67,11 @@ func sameMarkerIdentity(expected, actual DatabaseMarker) bool {
 	return expected == actual
 }
 
+const (
+	databaseSessionCountQuery = `SELECT pg_catalog.count(*) FROM pg_catalog.pg_stat_activity WHERE datname=$1 AND usesysid IS NOT NULL`
+	inspectMarkedCorpusQuery  = `SELECT oid, pg_catalog.shobj_description(oid, 'pg_database'), (` + databaseSessionCountQuery + `) FROM pg_catalog.pg_database WHERE datname=$1`
+)
+
 func DropIdleMarkedCorpus(ctx context.Context, conn *pgx.Conn, name string, expected DatabaseMarker) (bool, string, error) {
 	if protectedPruneDatabase(name) {
 		return false, "protected database", nil
@@ -77,7 +82,7 @@ func DropIdleMarkedCorpus(ctx context.Context, conn *pgx.Conn, name string, expe
 	var actual DatabaseMarker
 	var marker *string
 	var sessions int
-	err := conn.QueryRow(ctx, `SELECT oid, pg_catalog.shobj_description(oid, 'pg_database'), (SELECT pg_catalog.count(*) FROM pg_catalog.pg_stat_activity WHERE datname=$1) FROM pg_catalog.pg_database WHERE datname=$1`, name).Scan(&actual.OID, &marker, &sessions)
+	err := conn.QueryRow(ctx, inspectMarkedCorpusQuery, name).Scan(&actual.OID, &marker, &sessions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, "database missing", nil
 	}
