@@ -255,3 +255,26 @@ it('shows the fixed not-found page when the gaps restart returns invalid_request
   expect(notFound).toHaveBeenCalledTimes(1)
   expect(wrapper.text()).not.toContain(reloadedText)
 })
+
+it('joins a split mapping unit across a read continuation boundary into one row', async () => {
+  const baseEdge = {
+    kind: 'cross_version' as const,
+    from: { handle: 'fw:fw-alpha:2.1#A', citation: 'A', version: 'fw:fw-alpha:2.1' },
+    to: { handle: 'fw:fw-beta:1.0#B', citation: 'B', version: 'fw:fw-beta:1.0' },
+    relation: 'related' as const,
+    source: 'Synthetic split source',
+    resolved: true,
+  }
+  const { wrapper, calls } = setup(FrameworkRead, [
+    response({ release: '20990101', items: [{ units: [head, { kind: 'mapping', part: 1, parts: 2, edge: { ...baseEdge, evidence: 'Part one and ' } }], next: 'next-split' }] }),
+    response({ release: '20990101', items: [{ units: [{ kind: 'mapping', part: 2, parts: 2, edge: { ...baseEdge, evidence: 'part two.' } }], complete: true }] }),
+  ])
+  await flushPromises()
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(calls).toHaveLength(2)
+  expect(calls[1]).toMatchObject({ params: { query: { next: 'next-split', release: '20990101' } } })
+  expect(wrapper.findAll('.fw-row')).toHaveLength(1)
+  expect(wrapper.get('.fw-source').text()).toBe('Part one and part two.')
+  expect(wrapper.find('button').exists()).toBe(false)
+})

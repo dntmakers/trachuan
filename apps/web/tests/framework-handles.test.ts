@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { controlHandle, controlPath, frameworkNext, lawProvisionPath, versionPath } from '../app/utils/framework-handles'
 import { safeNext } from '../app/api/next'
 
@@ -53,5 +54,17 @@ describe('lawProvisionPath', () => {
   ])('refuses malformed anchor (%s) without throwing', (_name, anchor) => {
     expect(() => lawProvisionPath('vn', 'vn:vbpl:invented-1', anchor, '20990101')).not.toThrow()
     expect(lawProvisionPath('vn', 'vn:vbpl:invented-1', anchor, '20990101')).toBeUndefined()
+  })
+
+  it('delivers a decoded non-ASCII anchor and release query through vue-router', async () => {
+    const path = lawProvisionPath('vn', 'vn:vbpl:invented-1', 'dieu-5/khoan-2/diem-đ', '20990101')
+    expect(path).toBe('/vn/documents/vn:vbpl:invented-1?release=20990101#dieu-5/khoan-2/diem-%C4%91')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],
+    })
+    await router.push(path!)
+    expect(router.currentRoute.value.hash.slice(1)).toBe('dieu-5/khoan-2/diem-đ')
+    expect(router.currentRoute.value.query.release).toBe('20990101')
   })
 })
