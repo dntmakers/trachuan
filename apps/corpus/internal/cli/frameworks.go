@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,7 +36,29 @@ func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.W
 	return nil
 }
 
+type frameworkBuildDeps struct {
+	newEmbedder func() build.Embedder
+	newDatabase func() build.Database
+	calibration build.CalibrationOpener
+	runBuild    func(context.Context, string, io.Writer, build.Embedder, build.Database, build.RunOptions, ...build.CalibrationOpener) error
+	checkLinks  func(context.Context, io.Writer, build.RunOptions) error
+}
+
+func defaultFrameworkBuildDeps() frameworkBuildDeps {
+	return frameworkBuildDeps{
+		newEmbedder: func() build.Embedder { return newFrameworkEmbedder() },
+		newDatabase: func() build.Database { return newFrameworkDatabase() },
+		calibration: openFrameworkCalibration,
+		runBuild:    build.RunWithOptions,
+		checkLinks:  build.CheckLinks,
+	}
+}
+
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
+	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps())
+}
+
+func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
 	isBuild := len(args) > 0 && args[0] == "build"
 	isOCR := len(args) > 0 && (args[0] == "ocr" || args[0] == "ocr-activate")
 	child, isChild := ctx.Value(frameworksChildKey{}).(frameworksChild)
@@ -106,6 +129,15 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	if len(args) == 2 && args[0] == "release-row" {
 		return runFrameworksReleaseRow(ctx, args[1], errout)
 	}
+	if len(args) > 0 && args[0] == "check-links" {
+		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, out io.Writer, options build.RunOptions) error {
+			err := deps.checkLinks(ctx, out, options)
+			if err != nil && !errors.Is(err, build.ErrLinksStale) {
+				gate.RecordError(err)
+			}
+			return err
+		})
+	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
 		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
@@ -121,7 +153,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 		return 2
 	}
 	return runFrameworksBuildWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, rel string, options build.RunOptions) error {
-		err := build.RunWithOptions(ctx, rel, out, newFrameworkEmbedder(), newFrameworkDatabase(), options, openFrameworkCalibration)
+		err := deps.runBuild(ctx, rel, out, deps.newEmbedder(), deps.newDatabase(), options, deps.calibration)
 		if err != nil {
 			gate.RecordError(err)
 		}
@@ -129,9 +161,9 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	})
 }
 
-const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | release-row <rel> | import-titles --input <file> | check-titles"
+const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | release-row <rel> | import-titles --input <file> | check-titles"
 
-func parseFrameworkBuildFlags(args []string) (string, []string, error) {
+func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string, []string, error) {
 	var rel string
 	var raw []string
 	for i := 0; i < len(args); i++ {
@@ -148,20 +180,24 @@ func parseFrameworkBuildFlags(args []string) (string, []string, error) {
 		case strings.HasPrefix(arg, "-"):
 			return "", nil, fmt.Errorf("unknown flag %q", arg)
 		default:
-			if rel != "" {
+			if !allowPositional || rel != "" {
 				return "", nil, fmt.Errorf("unexpected argument %q", arg)
 			}
 			rel = arg
 		}
 	}
-	if rel == "" {
+	if allowPositional && rel == "" {
 		return "", nil, fmt.Errorf("missing release id")
 	}
 	return rel, raw, nil
 }
 
-func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
-	rel, raw, err := parseFrameworkBuildFlags(args)
+func parseFrameworkBuildFlags(args []string) (string, []string, error) {
+	return parseFrameworkLawReleaseFlags(args, true)
+}
+
+func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, []lawinput.Selection, bool, error) {
+	rel, raw, err := parseFrameworkLawReleaseFlags(args, allowPositional)
 	if err != nil {
 		return "", nil, true, err
 	}
@@ -170,6 +206,37 @@ func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool,
 		return "", nil, false, err
 	}
 	return rel, selections, false, nil
+}
+
+func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
+	return parseFrameworkLawReleaseArgs(args, true)
+}
+
+func parseFrameworkCheckLinksArgs(args []string) ([]lawinput.Selection, bool, error) {
+	_, selections, usageErr, err := parseFrameworkLawReleaseArgs(args, false)
+	return selections, usageErr, err
+}
+
+func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout io.Writer, runtime build.PDFRuntime, runCheck func(context.Context, io.Writer, build.RunOptions) error) int {
+	selections, usageErr, err := parseFrameworkCheckLinksArgs(args)
+	if usageErr {
+		_, _ = fmt.Fprintln(errout, frameworksUsage)
+		return 2
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, err)
+		return 2
+	}
+	options := newFrameworkBuildOptions(runtime)
+	options.LawReleases = selections
+	if err := runCheck(ctx, out, options); err != nil {
+		if errors.Is(err, build.ErrLinksStale) {
+			return 1
+		}
+		_, _ = fmt.Fprintln(errout, err)
+		return 1
+	}
+	return 0
 }
 
 func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, errout io.Writer, runtime build.PDFRuntime, runBuild func(context.Context, string, build.RunOptions) error) int {

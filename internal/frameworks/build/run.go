@@ -32,6 +32,7 @@ type RunOptions struct {
 	ParserTable           parse.Table
 	validateReleaseRecipe bool
 	verifyPredecessor     predecessorVerifier
+	skipPredecessor       bool
 	LawReleases           []lawinput.Selection
 	law                   lawRunOptions
 	projectDownstream     downstreamProjector
