@@ -8,7 +8,8 @@ import sys
 import tempfile
 import unittest
 
-from frameworks_test_support import COMMIT, PREVIOUS, REL, canonical, digest, manifest_object, object_bytes, state, write_objects
+from frameworks_test_support import (COMMIT, PREVIOUS, REL, canonical, digest, link_previous, manifest_object,
+                                     object_bytes, state, write_objects)
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / 'deploy/host'))
@@ -50,8 +51,7 @@ class FrameworksManifestTest(unittest.TestCase):
                 self.assertEqual(HOST.manifest(data, RULES)['schema_version'], version)
 
     def test_previous_is_the_named_release(self):
-        value = state()
-        value['report']['previous'] = dict(rel=PREVIOUS, report_sha256='b' * 64)
+        value = link_previous(state(), state(PREVIOUS))
         self.assertEqual(json.loads(self.document(value))['previous'], PREVIOUS)
 
     def test_host_verifier_accepts_the_document_and_binds_the_frameworks_identity(self):
@@ -76,38 +76,55 @@ class FrameworksManifestTest(unittest.TestCase):
 
     def test_read_manifest_refuses_what_the_host_refuses(self):
         good = json.loads(self.document())
-        changes = [lambda m: m.update(extra=1), lambda m: m.pop('counts'), lambda m: m.update(corpus_kind='law'),
-                   lambda m: m.update(kind='other'), lambda m: m.update(version=2),
-                   lambda m: m.update(repository='evil/repo'), lambda m: m.update(commit='z'),
-                   lambda m: m.update(rel='bad'), lambda m: m.update(database='frameworks_20990103'),
-                   lambda m: m.update(previous='bad'), lambda m: m.update(sequence=0),
-                   lambda m: m.update(sequence=True), lambda m: m.update(schema_version=0),
-                   lambda m: m.update(schema_version=3), lambda m: m.update(schema_version=True),
-                   lambda m: m['dump'].update(object='vn/x/corpus.dump'), lambda m: m['dump'].update(sha256='x'),
-                   lambda m: m['dump'].update(size=0), lambda m: m['dump'].update(extra=1),
-                   lambda m: m['report'].update(quality_pass=False), lambda m: m['report'].update(sha256='x'),
-                   lambda m: m.update(build_artifact_sha256='x'), lambda m: m['extensions'].pop('ltree'),
-                   lambda m: m['extensions'].update(other='1.0'), lambda m: m['extensions'].update(vector='latest'),
-                   lambda m: m['counts'].update(controls=0), lambda m: m['counts'].update(extra=1),
-                   lambda m: m['recipes'].pop('chunk'), lambda m: m['recipes'].update(chunk={}),
-                   lambda m: m['recipes']['dense'].pop('query_hash'),
-                   lambda m: m['recipes']['dense']['query'].update(extra=1),
-                   lambda m: m['recipes']['lexical'].update(version=0),
-                   lambda m: m['recipes']['lexical'].update(k1=9007199254740993),
-                   lambda m: m['recipes']['retrieval'].pop('version'),
-                   lambda m: m.pop('downstream'),
-                   lambda m: m['downstream'].update(version=2),
-                   lambda m: m['downstream'].update(version=True),
-                   lambda m: m['downstream'].update(identity_sha256='A' * 64),
-                   lambda m: m['downstream'].update(changes_sha256='bad'),
-                   lambda m: m['downstream'].update(extra=1)]
-        for index, change in enumerate(changes):
+        changes = [
+            (lambda m: m.update(extra=1), '^invalid frameworks manifest fields$', '^invalid frameworks manifest fields$'),
+            (lambda m: m.pop('counts'), '^invalid frameworks manifest fields$', '^invalid frameworks manifest fields$'),
+            (lambda m: m.update(corpus_kind='law'), '^invalid frameworks corpus_kind$', '^invalid frameworks corpus_kind$'),
+            (lambda m: m.update(kind='other'), '^invalid frameworks kind$', '^invalid frameworks kind$'),
+            (lambda m: m.update(version=2), '^invalid frameworks version$', '^invalid frameworks version$'),
+            (lambda m: m.update(repository='evil/repo'), 'deploy policy', 'frameworks repository'),
+            (lambda m: m.update(commit='z'), '^invalid frameworks commit$', '^invalid frameworks commit$'),
+            (lambda m: m.update(rel='bad'), '^invalid frameworks release$', '^invalid frameworks release$'),
+            (lambda m: m.update(database='frameworks_20990103'), '^frameworks database differs from release$', '^frameworks database mismatch$'),
+            (lambda m: m.update(previous='bad'), '^invalid frameworks release$', '^invalid frameworks previous release$'),
+            (lambda m: m.update(sequence=0), '^invalid frameworks sequence$', '^invalid frameworks sequence$'),
+            (lambda m: m.update(sequence=True), '^invalid frameworks sequence$', '^invalid frameworks sequence$'),
+            (lambda m: m.update(schema_version=0), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
+            (lambda m: m.update(schema_version=3), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
+            (lambda m: m.update(schema_version=True), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
+            (lambda m: m['dump'].update(object='vn/x/corpus.dump'), '^invalid frameworks dump object$', '^frameworks dump object mismatch$'),
+            (lambda m: m['dump'].update(sha256='x'), '^invalid dump hash$', '^invalid dump hash$'),
+            (lambda m: m['dump'].update(size=0), '^invalid dump size$', '^invalid dump size$'),
+            (lambda m: m['dump'].update(extra=1), '^invalid frameworks dump fields$', '^invalid frameworks dump fields$'),
+            (lambda m: m['report'].update(quality_pass=False), '^invalid frameworks report fields$', '^frameworks report quality_pass required$'),
+            (lambda m: m['report'].update(sha256='x'), '^invalid report hash$', '^invalid report hash$'),
+            (lambda m: m.update(build_artifact_sha256='x'), '^invalid build artifact hash$', '^invalid build artifact hash$'),
+            (lambda m: m['extensions'].pop('ltree'), '^expected exactly vector and ltree extensions$', '^unlisted or missing frameworks extension$'),
+            (lambda m: m['extensions'].update(other='1.0'), '^expected exactly vector and ltree extensions$', '^unlisted or missing frameworks extension$'),
+            (lambda m: m['extensions'].update(vector='latest'), '^invalid extension version$', '^invalid extension version$'),
+            (lambda m: m['counts'].update(controls=0), '^invalid frameworks control count$', '^invalid frameworks controls count$'),
+            (lambda m: m['counts'].update(extra=1), '^invalid frameworks counts$', '^invalid frameworks counts$'),
+            (lambda m: m['recipes'].pop('chunk'), '^invalid frameworks recipe set$', '^invalid frameworks recipe set$'),
+            (lambda m: m['recipes'].update(chunk={}), '^unknown frameworks recipe version: chunk$', '^unknown frameworks recipe version: chunk$'),
+            (lambda m: m['recipes']['dense'].pop('query_hash'), '^invalid frameworks recipe fields: dense$', '^invalid frameworks recipe fields: dense$'),
+            (lambda m: m['recipes']['dense']['query'].update(extra=1), '^invalid frameworks recipe fields: dense\\.query$', '^invalid frameworks recipe fields: dense\\.query$'),
+            (lambda m: m['recipes']['lexical'].update(version=0), '^unknown frameworks recipe version: lexical$', '^unknown frameworks recipe version: lexical$'),
+            (lambda m: m['recipes']['lexical'].update(k1=9007199254740993), '^invalid frameworks recipe value: lexical\\.k1$', '^invalid frameworks recipe value: lexical\\.k1$'),
+            (lambda m: m['recipes']['retrieval'].pop('version'), '^unknown frameworks recipe version: retrieval$', '^unknown frameworks recipe version: retrieval$'),
+            (lambda m: m.pop('downstream'), '^invalid frameworks manifest fields$', '^invalid frameworks manifest fields$'),
+            (lambda m: m['downstream'].update(version=2), '^invalid frameworks downstream version$', '^invalid frameworks downstream version$'),
+            (lambda m: m['downstream'].update(version=True), '^invalid frameworks downstream version$', '^invalid frameworks downstream version$'),
+            (lambda m: m['downstream'].update(identity_sha256='A' * 64), '^invalid downstream identity hash$', '^invalid downstream identity hash$'),
+            (lambda m: m['downstream'].update(changes_sha256='bad'), '^invalid downstream changes hash$', '^invalid downstream changes hash$'),
+            (lambda m: m['downstream'].update(extra=1), '^invalid frameworks downstream fields$', '^invalid frameworks downstream fields$'),
+        ]
+        for index, (change, signer_pattern, host_pattern) in enumerate(changes):
             value = copy.deepcopy(good)
             change(value)
             with self.subTest(index=index):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, signer_pattern):
                     self.module.read_manifest(canonical(value))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, host_pattern):
                     HOST.manifest(canonical(value), RULES)
 
     def test_read_manifest_requires_canonical_bytes(self):
@@ -137,24 +154,29 @@ class FrameworksManifestTest(unittest.TestCase):
 
     def test_law_manifest_is_refused(self):
         law = (ROOT / 'deploy/host/updater/fixtures/corpus-manifest.json').read_bytes().rstrip(b'\n')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks manifest fields$'):
             self.module.read_manifest(law)
 
     def test_document_refuses_a_row_the_host_would_refuse(self):
-        changes = [lambda v: v['row'].update(version_count=0), lambda v: v['row'].update(control_count=0),
-                   lambda v: v['row']['extensions'].pop('ltree'), lambda v: v['row'].update(schema_version=0),
-                   lambda v: v['row']['dense_recipe'].pop('query_hash'),
-                   lambda v: v['row']['retrieval_recipe'].pop('version'),
-                   lambda v: v['row']['lexical_recipe'].update(note='text'),
-                   lambda v: v['row']['dense_recipe']['query'].update(note='text'),
-                   lambda v: v['row']['retrieval_recipe'].update(status='placeholder')]
-        for index, change in enumerate(changes):
+        changes = [
+            (lambda v: v['row'].update(version_count=0), '^invalid frameworks version count$'),
+            (lambda v: v['row'].update(control_count=0), '^invalid frameworks control count$'),
+            (lambda v: v['row']['extensions'].pop('ltree'), '^expected exactly vector and ltree extensions$'),
+            (lambda v: v['row'].update(schema_version=0), '^schema_version$'),
+            (lambda v: v['row']['dense_recipe'].pop('query_hash'), '^dense_recipe$'),
+            (lambda v: v['row']['retrieval_recipe'].pop('version'), '^retrieval_recipe$'),
+            (lambda v: v['row']['lexical_recipe'].update(note='text'), '^lexical_recipe$'),
+            (lambda v: v['row']['dense_recipe']['query'].update(note='text'), '^dense_recipe$'),
+            (lambda v: v['row']['retrieval_recipe'].update(status='placeholder'), '^retrieval_recipe$'),
+        ]
+        for index, (change, pattern) in enumerate(changes):
             value = state()
             change(value)
-            with self.subTest(index=index), self.assertRaises(ValueError):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, pattern):
                 self.document(value)
-        for commit, sequence in (('short', 3), (COMMIT, 0)):
-            with self.subTest(commit=commit), self.assertRaises(ValueError):
+        for commit, sequence, pattern in (('short', 3, '^invalid frameworks commit$'),
+                                          (COMMIT, 0, '^invalid frameworks sequence$')):
+            with self.subTest(commit=commit), self.assertRaisesRegex(ValueError, pattern):
                 self.document(commit=commit, sequence=sequence)
 
     def test_report_hash_is_of_the_exact_report_bytes(self):

@@ -13,7 +13,8 @@ import unittest
 from unittest.mock import patch
 
 from frameworks_test_support import (COMMIT, PREVIOUS, REL, SENTINEL, bind, calls, canonical, digest, install_fakes,
-                                     manifest_object, object_bytes, publish_tag, report_hash, state, write_objects)
+                                     link_previous, manifest_object, object_bytes, publish_tag, rebind_build,
+                                     report_hash, state, write_objects)
 
 MAIN = 'refs/heads/main'
 REPOSITORY = 'ghcr.io/dannyota/trachuan-corpus-release'
@@ -98,28 +99,169 @@ class FrameworksPublishTest(unittest.TestCase):
 
     def test_unverifiable_release_tag_stops_before_signing(self):
         publish_tag(self.registry, 'frameworks-' + REL, manifest_object(self.value, sequence=4) | {'corpus_kind': 'law'})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks corpus_kind$'):
             self.run_release()
         self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
 
     def test_unverifiable_production_stops_before_the_tag_moves(self):
         publish_tag(self.registry, 'frameworks-production', manifest_object(state(PREVIOUS), sequence=1) | {'corpus_kind': 'law'})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks corpus_kind$'):
             self.run_release()
         self.assertFalse(any(call['args'][0] == 'tag' for call in calls(self.log)))
 
     def test_previous_is_checked_before_signing(self):
         earlier = state(PREVIOUS)
-        named = dict(rel=PREVIOUS, report_sha256=digest(object_bytes(earlier)['report.json']))
-        self.value['report']['previous'] = named
+        earlier_manifest = manifest_object(earlier)
+        link_previous(self.value, earlier, earlier_manifest)
         write_objects(self.directory / 'objects', self.value)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^signed frameworks manifest missing: frameworks-' + PREVIOUS + '$'):
             self.run_release()
         self.assertFalse(any(call['name'] == 'cosign' and call['args'][0] == 'sign-blob' for call in calls(self.log)))
         shutil.rmtree(self.directory / 'previous', ignore_errors=True)
-        publish_tag(self.registry, 'frameworks-' + PREVIOUS, manifest_object(earlier))
+        shutil.rmtree(self.directory / 'existing', ignore_errors=True)
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
         self.run_release()
         self.assertEqual(self.pushed('frameworks-' + REL)['previous'], PREVIOUS)
+
+    def test_previous_downstream_mismatch_stops_before_signing(self):
+        earlier = state(PREVIOUS)
+        earlier_manifest = manifest_object(earlier)
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
+        for field, pattern in (('manifest_sha256', '^downstream previous manifest hash differs from its signed manifest$'),
+                               ('identity_sha256', '^downstream previous identity hash differs from its signed manifest$')):
+            with self.subTest(field=field):
+                self.log.unlink(missing_ok=True)
+                shutil.rmtree(self.directory / 'previous', ignore_errors=True)
+                shutil.rmtree(self.directory / 'existing', ignore_errors=True)
+                shutil.rmtree(self.directory / 'sign', ignore_errors=True)
+                value = link_previous(state(), earlier, earlier_manifest)
+                value['build']['downstream']['previous'][field] = '0' * 64
+                if field == 'identity_sha256':
+                    value['changes'] = value['changes'].replace(
+                        digest(earlier['identity']).encode(), b'0' * 64)
+                    bind(value)
+                else:
+                    rebind_build(value)
+                write_objects(self.directory / 'objects', value)
+                with self.assertRaisesRegex(ValueError, pattern):
+                    self.run_release(report_sha256=report_hash(value))
+                self.assertFalse(any(call['name'] == 'cosign' and call['args'][0] == 'sign-blob' for call in calls(self.log)))
+
+    def test_resign_retry_rollback_predecessor_failures_and_all_signed_fields(self):
+        earlier = state(PREVIOUS)
+        earlier_manifest = manifest_object(earlier, sequence=3)
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
+        link_previous(self.value, earlier, earlier_manifest)
+        write_objects(self.directory / 'objects', self.value)
+        self.run_release(sequence=5, commit=COMMIT)
+        signed = self.pushed('frameworks-' + REL)
+
+        def reset_dirs():
+            self.log.unlink(missing_ok=True)
+            for name in ('sign', 'previous', 'existing', 'production'):
+                shutil.rmtree(self.directory / name, ignore_errors=True)
+
+        reset_dirs()
+        self.run_release(sequence=6, commit='b' * 40)
+        retried = self.pushed('frameworks-' + REL)
+        self.assertEqual(retried['sequence'], 6)
+        self.assertEqual(retried['commit'], 'b' * 40)
+        self.assertEqual(retried['downstream'], signed['downstream'])
+        self.assertEqual(retried['previous'], signed['previous'])
+
+        reset_dirs()
+        rollback_dir = self.path / 'rollback-earlier'
+        write_objects(rollback_dir / 'objects', earlier)
+        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(earlier['dump']), VERIFIED_SCHEMA_VERSION='1'):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.module.release(PREVIOUS, report_hash(earlier), rollback_dir, MAIN, 'c' * 40, 7, 'dannyota/trachuan')
+        rolled = self.pushed('frameworks-' + PREVIOUS)
+        self.assertEqual(rolled['sequence'], 7)
+        self.assertEqual(self.pushed('frameworks-production'), rolled)
+        self.assertEqual(rolled['downstream'], earlier_manifest['downstream'])
+        self.assertIsNone(rolled['previous'])
+
+        reset_dirs()
+        self.run_release(sequence=8, commit='d' * 40)
+        resigned = self.pushed('frameworks-' + REL)
+        self.assertEqual(resigned['sequence'], 8)
+        self.assertEqual(resigned['downstream'], signed['downstream'])
+        self.assertEqual(resigned['previous'], signed['previous'])
+
+        resign_pred_failures = [
+            ('predecessor rel mismatch',
+             earlier_manifest | {'rel': '20981231', 'database': 'frameworks_20981231',
+                                 'dump': dict(earlier_manifest['dump'], object='frameworks/20981231/frameworks.dump')},
+             '^signed frameworks manifest differs from its tag: frameworks-' + PREVIOUS + '$'),
+            ('predecessor report mismatch',
+             earlier_manifest | {'report': dict(sha256='0' * 64, quality_pass=True)},
+             '^previous report SHA-256 differs from its signed manifest$'),
+            ('predecessor identity mismatch',
+             earlier_manifest | {'downstream': dict(earlier_manifest['downstream'], identity_sha256='0' * 64)},
+             '^downstream previous identity hash differs from its signed manifest$'),
+        ]
+        for name, bad_prev, pattern in resign_pred_failures:
+            with self.subTest(resign_predecessor=name):
+                reset_dirs()
+                publish_tag(self.registry, 'frameworks-' + PREVIOUS, bad_prev)
+                with self.assertRaisesRegex(ValueError, pattern):
+                    self.run_release(sequence=9, commit='e' * 40)
+                self.assertFalse((self.directory / 'sign').exists())
+                self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
+        (self.registry / ('frameworks-' + PREVIOUS) / 'manifest.sigstore.json').write_bytes(b'{"mediaType":"legacy"}')
+        reset_dirs()
+        with self.assertRaisesRegex(ValueError, '^unsupported bundle format$'):
+            self.run_release(sequence=9, commit='e' * 40)
+        self.assertIn(['resolve', f'{REPOSITORY}:frameworks-{PREVIOUS}'], [call['args'] for call in calls(self.log)])
+        self.assertFalse((self.directory / 'sign').exists())
+        self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
+
+        expected_immutable = {'kind', 'version', 'corpus_kind', 'repository', 'rel', 'database', 'previous', 'dump',
+                              'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes',
+                              'counts', 'downstream'}
+        self.assertEqual(set(signed) - self.module.RESIGN_MAY_CHANGE, expected_immutable)
+        for field in sorted(expected_immutable):
+            with self.subTest(binding_field=field):
+                candidate = manifest_object(self.value, sequence=9, commit='e' * 40)
+                candidate[field] = 'changed'
+                with self.assertRaisesRegex(ValueError, '^signing again would change signed fields: ' + field + '$'):
+                    self.module.require_resign_binding(resigned, candidate, 'frameworks-' + REL)
+
+        publish_altered = [
+            ('repository', 'repository', 'dntmakers/trachuan', lambda m: m.update(repository='dntmakers/trachuan')),
+            ('previous', 'previous', 'dannyota/trachuan', lambda m: m.update(previous=None)),
+            ('dump', 'dump', 'dannyota/trachuan', lambda m: m['dump'].update(sha256='0' * 64)),
+            ('report', 'report', 'dannyota/trachuan', lambda m: m['report'].update(sha256='0' * 64)),
+            ('build_artifact_sha256', 'build_artifact_sha256', 'dannyota/trachuan', lambda m: m.update(build_artifact_sha256='0' * 64)),
+            ('schema_version', 'schema_version', 'dannyota/trachuan', lambda m: m.update(schema_version=2)),
+            ('extensions', 'extensions', 'dannyota/trachuan', lambda m: m['extensions'].update(ltree='1.4')),
+            ('recipes', 'recipes', 'dannyota/trachuan', lambda m: m['recipes']['dense'].update(dimensions=512)),
+            ('counts', 'counts', 'dannyota/trachuan', lambda m: m['counts'].update(controls=99)),
+            ('downstream_identity', 'downstream', 'dannyota/trachuan', lambda m: m['downstream'].update(identity_sha256='0' * 64)),
+            ('downstream_changes', 'downstream', 'dannyota/trachuan', lambda m: m['downstream'].update(changes_sha256='0' * 64)),
+        ]
+        for name, field, repo, mutate in publish_altered:
+            with self.subTest(publish_altered=name):
+                self.log.unlink(missing_ok=True)
+                sign_dir = self.directory / ('sign-' + name)
+                sign_dir.mkdir()
+                candidate = manifest_object(self.value, sequence=9, commit='e' * 40)
+                mutate(candidate)
+                (sign_dir / 'manifest.json').write_bytes(canonical(candidate))
+                with self.assertRaisesRegex(ValueError, '^signing again would change signed fields: ' + field + '$'):
+                    self.module.publish(sign_dir, self.directory / ('prod-' + name), MAIN, 'e' * 40, repo)
+                self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
+
+        reset_dirs()
+        changed_value = link_previous(state(), earlier, earlier_manifest)
+        changed_value['row']['control_count'] = 999
+        write_objects(self.directory / 'objects', changed_value)
+        with self.assertRaisesRegex(ValueError, '^signing again would change signed fields: counts$'):
+            self.module.prepare(REL, report_hash(changed_value), self.directory, MAIN, 'e' * 40, 9, 'dannyota/trachuan')
+        self.assertFalse((self.directory / 'sign').exists())
+        self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
 
     def test_a_retry_of_a_signed_release_needs_no_active_previous(self):
         publish_tag(self.registry, 'frameworks-production', manifest_object(self.value, sequence=9))
@@ -130,14 +272,15 @@ class FrameworksPublishTest(unittest.TestCase):
     def test_invalid_release_is_never_signed(self):
         self.value['report']['quality_pass'] = False
         write_objects(self.directory / 'objects', self.value)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^report quality_pass must be true$'):
             self.run_release()
         self.assertEqual(calls(self.log), [])
         self.assertFalse((self.directory / 'sign').exists())
 
     def test_report_must_have_the_dispatched_hash(self):
-        for report_sha256 in ('0' * 64, 'short'):
-            with self.subTest(report_sha256=report_sha256), self.assertRaises(ValueError):
+        for report_sha256, pattern in (('0' * 64, '^report differs from the dispatched SHA-256$'),
+                                       ('short', '^invalid report SHA-256$')):
+            with self.subTest(report_sha256=report_sha256), self.assertRaisesRegex(ValueError, pattern):
                 self.run_release(report_sha256=report_sha256)
         self.assertEqual(calls(self.log), [])
         self.assertFalse((self.directory / 'sign').exists())
@@ -148,23 +291,26 @@ class FrameworksPublishTest(unittest.TestCase):
         forged['dump'] = b'forged dump'
         bind(forged)
         write_objects(self.directory / 'objects', forged)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^report differs from the dispatched SHA-256$'):
             self.run_release(report_sha256=dispatched)
         self.assertEqual(calls(self.log), [])
 
     def test_objects_other_than_the_verified_dump_are_never_signed(self):
-        for name, verified in (('dump', dict(VERIFIED_DUMP_SHA256='0' * 64)), ('schema', dict(VERIFIED_SCHEMA_VERSION='2')),
-                               ('missing', dict(VERIFIED_DUMP_SHA256='')), ('malformed', dict(VERIFIED_SCHEMA_VERSION='1.0'))):
+        for name, verified, pattern in (
+                ('dump', dict(VERIFIED_DUMP_SHA256='0' * 64), '^frameworks dump differs from the verified dump$'),
+                ('schema', dict(VERIFIED_SCHEMA_VERSION='2'), '^frameworks dump differs from the verified dump$'),
+                ('missing', dict(VERIFIED_DUMP_SHA256=''), '^invalid verified dump SHA-256$'),
+                ('malformed', dict(VERIFIED_SCHEMA_VERSION='1.0'), '^invalid verified schema version$')):
             with self.subTest(name=name), patch.dict(os.environ, verified):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, pattern):
                     self.run_release()
                 self.assertEqual(calls(self.log), [])
                 self.assertFalse((self.directory / 'sign').exists())
 
     def test_wrong_ref_or_commit_prevents_signing(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^dispatch frameworks release from main$'):
             self.run_release(ref='refs/heads/other')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^invalid frameworks commit$'):
             self.run_release(commit='short')
         self.assertEqual(calls(self.log), [])
 
@@ -172,7 +318,7 @@ class FrameworksPublishTest(unittest.TestCase):
         sign = self.directory / 'sign'
         sign.mkdir()
         (sign / 'manifest.json').write_bytes(canonical(manifest_object(self.value)))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '^manifest source differs from workflow source$'):
             self.module.publish(sign, self.directory / 'production', MAIN, 'b' * 40, 'dannyota/trachuan')
         self.assertEqual(calls(self.log), [])
 

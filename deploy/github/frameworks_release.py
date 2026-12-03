@@ -4,6 +4,8 @@ import hashlib
 from typing import NamedTuple
 
 from corpus_manifest import sha256
+from frameworks_downstream import validate_identity
+from frameworks_downstream_changes import validate_changes
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from manifest import require_match
 
@@ -11,7 +13,8 @@ BUCKET = 'trachuan-frameworks-releases'
 RELEASE = r'[0-9]{8}(?:_[1-9][0-9]?)?'
 HASH = r'[0-9a-f]{64}'
 LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
-          'report.json': 16 * 1024**2, 'release.json': 16 * 1024**2}
+          'report.json': 16 * 1024**2, 'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
+          'release.json': 16 * 1024**2}
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 SCHEMA_SHA256 = {1: 'fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15',
                  2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
@@ -26,6 +29,7 @@ class Facts(NamedTuple):
     build_sha256: str
     files: dict
     downstream: dict
+    downstream_previous: dict | None = None
 
 
 def release_id(rel):
@@ -86,7 +90,28 @@ def check_downstream(value):
         release_id(previous['rel'])
         require_match(HASH, previous['manifest_sha256'], 'downstream previous manifest hash')
         require_match(HASH, previous['identity_sha256'], 'downstream previous identity hash')
-    return dict(version=1, identity_sha256=value['identity_sha256'], changes_sha256=value['changes_sha256'])
+    return dict(version=1, identity_sha256=value['identity_sha256'], changes_sha256=value['changes_sha256']), previous
+
+
+def check_predecessor_bindings(rel, report_previous, downstream_previous, changes_header):
+    if report_previous is None:
+        if downstream_previous is not None:
+            raise ValueError('unexpected downstream previous reference')
+        if not changes_header['baseline'] or changes_header['previous'] is not None:
+            raise ValueError('changes.jsonl bootstrap binding differs from report')
+        return
+    if report_previous['rel'] == rel:
+        raise ValueError('report previous release equals release')
+    if downstream_previous is None:
+        raise ValueError('missing downstream previous reference')
+    if downstream_previous['rel'] != report_previous['rel']:
+        raise ValueError('downstream previous release differs from report')
+    if changes_header['baseline'] or changes_header['previous'] is None:
+        raise ValueError('changes.jsonl previous binding missing')
+    if changes_header['previous']['rel'] != downstream_previous['rel']:
+        raise ValueError('changes.jsonl previous release differs from build.json')
+    if changes_header['previous']['identity_sha256'] != downstream_previous['identity_sha256']:
+        raise ValueError('changes.jsonl previous identity hash differs from build.json')
 
 
 def check_recipes(report, row_numbers, build_numbers, evaluate_numbers):
@@ -151,12 +176,24 @@ def validate_release(rel, paths):
     if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
         raise ValueError('schema_sha256')
     check_recipes(report, row_numbers, build_numbers, evaluate_numbers)
-    downstream = check_downstream(build.get('downstream'))
+    downstream, downstream_previous = check_downstream(build.get('downstream'))
     if 'previous' not in report:
         raise ValueError('report previous reference missing')
     check_previous(report['previous'])
+    object_size(paths['identity.jsonl'], 'identity.jsonl')
+    object_size(paths['changes.jsonl'], 'changes.jsonl')
+    identity_sha256, identity_size, _ = validate_identity(paths['identity.jsonl'], rel)
+    if identity_sha256 != downstream['identity_sha256']:
+        raise ValueError('identity.jsonl differs from build.json downstream')
+    changes_sha256, changes_size, changes_header = validate_changes(paths['changes.jsonl'], rel)
+    if changes_sha256 != downstream['changes_sha256']:
+        raise ValueError('changes.jsonl differs from build.json downstream')
+    check_predecessor_bindings(rel, report['previous'], downstream_previous, changes_header)
     files = {name: (hashlib.sha256(data).hexdigest(), len(data))
              for name, data in (('build.json', build_bytes), ('evaluate.json', evaluate_bytes),
                                 ('report.json', report_bytes), ('release.json', row_bytes))}
     files['frameworks.dump'] = (dump_sha256, dump_size)
-    return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files, downstream)
+    files['identity.jsonl'] = (identity_sha256, identity_size)
+    files['changes.jsonl'] = (changes_sha256, changes_size)
+    return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files, downstream,
+                 downstream_previous)

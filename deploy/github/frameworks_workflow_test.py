@@ -236,7 +236,10 @@ class FrameworksWorkflowTest(unittest.TestCase):
             self.assertEqual((registry / 'frameworks-production/manifest.json').read_bytes(), data)
             from updater import deploy_frameworks_verify
             from frameworks_manifest_test import RULES
-            self.assertEqual(deploy_frameworks_verify.manifest(data, RULES)['sequence'], 5)
+            signed = deploy_frameworks_verify.manifest(data, RULES)
+            self.assertEqual(signed['sequence'], 5)
+            self.assertEqual(signed['downstream'], dict(version=1, identity_sha256=digest(value['identity']),
+                                                        changes_sha256=digest(value['changes'])))
             self.assertEqual({call['tmpdir'] for call in calls(log)}, {exported['TMPDIR']})
             self.assertEqual(run(self.steps[-1]).returncode, 0)
             self.assertFalse(Path(exported['RELEASE_DIR']).exists())

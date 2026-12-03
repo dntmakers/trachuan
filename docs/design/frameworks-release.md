@@ -125,7 +125,7 @@ has its own certificate identity and `run_number` sequence.
 
    To remove schema 1, replace the host updater manifest fixture, release-check
    fixtures and the
-   [signer's schema 2 DDL digest](../../deploy/github/frameworks_release.py#L15).
+   [signer's schema 2 DDL digest](../../deploy/github/frameworks_release.py#L19).
    Rebuild old unsigned runs under a new `rel`.
 
 4. Signs it keyless with `cosign sign-blob --bundle` and pushes `manifest.json`

@@ -110,7 +110,7 @@ bash scripts/corpus-upload.sh --repository "$REPOSITORY" frameworks "$REL"
 ```
 
 Dry-run validates the files and prints the upload and dispatch plan; its last
-line is the dispatch command. The real run uploads the five objects to
+line is the dispatch command. The real run uploads the seven objects to
 `frameworks/<rel>/` in `trachuan-frameworks-releases`, rechecks every size, and
 dispatches `frameworks-release.yml` from `main` with the SHA-256 of the report
 it validated. The first release names no previous report; every later one must

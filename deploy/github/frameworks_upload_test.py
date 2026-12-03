@@ -9,9 +9,9 @@ import tempfile
 import unittest
 
 from repositories_test_support import enable_dual_policy
-from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, digest, encoded, fake_dump,
-                                     install_fakes, manifest_object, object_bytes, publish_tag, rebind_build, report_hash,
-                                     state, write_run)
+from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, changes_bytes, digest,
+                                     encoded, fake_dump, install_fakes, link_previous, manifest_object, object_bytes,
+                                     publish_tag, rebind_build, report_hash, state, write_run)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/corpus-upload.sh'
@@ -72,12 +72,13 @@ class UploadCase(unittest.TestCase):
 
     def publish_previous(self):
         earlier = state(PREVIOUS)
-        publish_tag(self.registry, 'frameworks-production', manifest_object(earlier))
+        earlier_manifest = manifest_object(earlier)
+        publish_tag(self.registry, 'frameworks-production', earlier_manifest)
         report = object_bytes(earlier)['report.json']
         path = self.stored('report.json', PREVIOUS)
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(report)
-        self.value['report']['previous'] = dict(rel=PREVIOUS, report_sha256=digest(report))
+        link_previous(self.value, earlier, earlier_manifest)
         self.save()
         return report
 
@@ -102,7 +103,7 @@ class FrameworksUploadTest(UploadCase):
         log = self.calls()
         puts = [i for i, call in enumerate(log) if 'put-object' in call['args']]
         heads = [i for i, call in enumerate(log) if 'head-object' in call['args']]
-        self.assertEqual((len(puts), len(heads)), (5, 5))
+        self.assertEqual((len(puts), len(heads)), (7, 7))
         self.assertLess(max(puts), min(heads))
         self.assertEqual(log[-1]['name'], 'gh')
         self.assertEqual(log[-1]['args'], ['workflow', 'run', 'frameworks-release.yml', '--repo', 'dannyota/trachuan',
@@ -176,7 +177,11 @@ class FrameworksUploadTest(UploadCase):
                    lambda v: v['report']['recipe_hashes'].update(build='0' * 64),
                    lambda v: v['report']['recipe_hashes'].update(evaluate='0' * 64),
                    lambda v: v['row']['extensions'].pop('ltree'),
-                   lambda v: v['row']['retrieval_recipe'].update(note=SENTINEL)]
+                   lambda v: v['row']['retrieval_recipe'].update(note=SENTINEL),
+                   lambda v: (v['build']['downstream'].update(identity_sha256='0' * 64), rebind_build(v)),
+                   lambda v: (v['build']['downstream'].update(changes_sha256='0' * 64), rebind_build(v)),
+                   lambda v: v.update(identity=v['identity'] + b'{"kind":"other"}\n'),
+                   lambda v: v.update(changes=v['changes'] + b'{"kind":"other"}\n')]
         changes += [(lambda name: lambda v: v['report']['recipe_hashes'].update({name: '0' * 64}))(name) for name in STEPS]
         for index, change in enumerate(changes):
             with self.subTest(index=index):
@@ -204,25 +209,67 @@ class FrameworksUploadTest(UploadCase):
                                            capture_output=True, text=True))
         self.assert_refused(self.upload(OCI_S3_ENDPOINT='http://synthetic.example'))
 
+    def test_contract_valid_sidecar_digest_mismatch_stops_before_any_client_call(self):
+        extra_version = ('{"access":"licensed","amends":null,"id":{"code":"fw-gamma","version":"1.0"},'
+                         '"kind":"version","language":"en","licence_kind":"proprietary","licence_url":null,'
+                         '"name":"Gamma ' + SENTINEL + '","ordinal":3,"publisher":"Synthetic","released":null,'
+                         '"supersedes":null}\n').encode('utf-8')
+        value = state()
+        value['identity'] = value['identity'] + extra_version
+        self.save(value)
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertEqual(result.stderr.strip(), 'identity.jsonl differs from build.json downstream')
+        self.assertEqual(self.calls(), [])
+        linked = link_previous(state(), state(PREVIOUS))
+        linked['changes'] = changes_bytes(
+            REL,
+            previous=dict(rel=PREVIOUS, identity_sha256=linked['build']['downstream']['previous']['identity_sha256']),
+            records=(dict(kind='control_added', id=dict(code='fw-alpha', version='1.0', citation=SENTINEL)),))
+        self.save(linked)
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertEqual(result.stderr.strip(), 'changes.jsonl differs from build.json downstream')
+        self.assertEqual(self.calls(), [])
+
     def test_previous_refusals_stop_before_any_upload(self):
-        named = dict(rel=PREVIOUS, report_sha256='b' * 64)
-        self.value['report']['previous'] = named
+        earlier = state(PREVIOUS)
+        link_previous(self.value, earlier)
         self.save()
         self.assert_refused(self.upload())
         self.assert_nothing_uploaded()
+        self.value = state()
         report = self.publish_previous()
-        good = dict(self.value['report']['previous'])
-        cases = [(None, {}), (dict(good, rel='20990100'), {}), (dict(good, report_sha256='0' * 64), {}),
-                 (good, dict(FAKE_BAD_SIGNATURE='1')), (good, dict(FAKE_RESOLVE_ERROR='Error: unauthorized'))]
-        for previous, extra in cases:
-            with self.subTest(previous=previous, extra=extra):
+        good_report = dict(self.value['report']['previous'])
+        good_down = dict(self.value['build']['downstream']['previous'])
+        cases = [(None, None, {}, 'report must name the active frameworks release'),
+                 (dict(good_report, rel='20981231'), dict(good_down, rel='20981231'), {},
+                  'report previous differs from the active frameworks release'),
+                 (dict(good_report, report_sha256='0' * 64), good_down, {},
+                  'report previous differs from the active frameworks release'),
+                 (good_report, dict(good_down, identity_sha256='0' * 64), {},
+                  'downstream previous identity hash differs from the active frameworks release'),
+                 (good_report, dict(good_down, manifest_sha256='0' * 64), {},
+                  'downstream previous manifest hash differs from the active frameworks release'),
+                 (good_report, good_down, dict(FAKE_BAD_SIGNATURE='1'), 'command failed: cosign exit 1'),
+                 (good_report, good_down, dict(FAKE_RESOLVE_ERROR='Error: unauthorized'),
+                  'registry lookup failed: frameworks-production')]
+        for previous, down_prev, extra, message in cases:
+            with self.subTest(previous=previous, down_prev=down_prev, extra=extra):
                 self.log.unlink(missing_ok=True)
                 self.value['report']['previous'] = previous
+                self.value['build']['downstream']['previous'] = down_prev
+                self.value['changes'] = changes_bytes(
+                    REL,
+                    None if down_prev is None else dict(rel=down_prev['rel'], identity_sha256=down_prev['identity_sha256']))
+                bind(self.value)
                 self.save()
-                self.assert_refused(self.upload(**extra))
+                result = self.upload(**extra)
+                self.assert_refused(result)
+                self.assertEqual(result.stderr.strip(), message)
                 self.assert_nothing_uploaded()
-        self.value['report']['previous'] = good
-        self.save()
+        self.value = state()
+        self.publish_previous()
         self.log.unlink(missing_ok=True)
         self.stored('report.json', PREVIOUS).write_bytes(report + b' ')
         self.assert_refused(self.upload())
@@ -315,7 +362,7 @@ class FrameworksConfinementTest(UploadCase):
                 self.assertTrue(all(arg.startswith(upload) for arg in call['args'] if '/' in arg and arg.startswith('/')))
         self.assertTrue(next(c for c in log if 'get-object' in c['args'])['args'][-1].startswith(upload + '/'))
         bodies = [c['args'][c['args'].index('--body') + 1] for c in log if 'put-object' in c['args']]
-        self.assertEqual(len(bodies), 5)
+        self.assertEqual(len(bodies), 7)
         self.assertTrue(all(body.startswith(upload + '/') for body in bodies))
         self.assert_clean()
 

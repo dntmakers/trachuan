@@ -13,6 +13,7 @@ VECTORS = Path(__file__).with_name('testdata') / 'frameworks-recipe-vectors.json
 COMMIT = 'a' * 40
 OBJECTS = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/build.json',
            'evaluate.json': 'evaluate/manifest.json', 'report.json': 'evaluate/report.json',
+           'identity.jsonl': 'evaluate/identity.jsonl', 'changes.jsonl': 'evaluate/changes.jsonl',
            'release.json': 'release/release.json'}
 STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 
@@ -263,6 +264,39 @@ def canonical(obj):
     return json.dumps(obj, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
 
 
+def jsonl(records):
+    from corpus_projection import canonical_payload
+    return b''.join(canonical_payload(json.dumps(item, ensure_ascii=False).encode('utf-8')).encode('utf-8') + b'\n'
+                    for item in records)
+
+
+def identity_bytes(rel=REL):
+    return jsonl([
+        dict(kind='header', version=1, rel=rel, law_basis=dict(vn='20990101')),
+        dict(kind='control', id=dict(code='fw-alpha', version='1.0', citation='A-1'), control_kind='control',
+             parent=None, ordinal=1, status='active', title=dict(value='Alpha 1', terms='pending'),
+             supersedes=None, amends=None,
+             text=dict(title_original='Original A-1', body='Body ' + SENTINEL, notes=[], tables=[])),
+        dict(kind='control', id=dict(code='fw-beta', version='1.0', citation='B-1'), control_kind='requirement',
+             parent=None, ordinal=1, status='active', title=dict(value='', terms='pending'),
+             supersedes=None, amends=None),
+        dict(kind='edge', edge_kind='control_law', from_=dict(code='fw-beta', version='1.0', citation='B-1'),
+             to=dict(country='vn', key='vn:synthetic-doc', anchor='dieu-1'), relation='related',
+             source='reviewed-knowledge', resolved=True, evidence='Verified law quote.'),
+        dict(kind='version', id=dict(code='fw-alpha', version='1.0'), name='Alpha', publisher='Synthetic',
+             language='en', released='2099-01-01', ordinal=1, access='free', licence_kind='cc-by-4.0',
+             licence_url=None, supersedes=None, amends=None),
+        dict(kind='version', id=dict(code='fw-beta', version='1.0'), name='Beta', publisher='Synthetic',
+             language='en', released=None, ordinal=2, access='licensed', licence_kind='proprietary',
+             licence_url=None, supersedes=None, amends=None),
+    ]).replace(b'"from_":', b'"from":')
+
+
+def changes_bytes(rel=REL, previous=None, records=()):
+    header = dict(kind='header', version=1, rel=rel, previous=previous, baseline=previous is None)
+    return jsonl([header, *records])
+
+
 def step(name, **parameters):
     return dict(name=name, version=1, parameters=parameters)
 
@@ -292,9 +326,12 @@ def state(rel=REL, schema_version=1):
                embed_recipe=step('embed', embedding_recipe_hash='d' * 64),
                framework_count=2, version_count=3, control_count=1612, versions_sealed=True,
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
-    result = dict(row=row, dump=fake_dump(schema_version),
+    identity = identity_bytes(rel)
+    changes = changes_bytes(rel)
+    result = dict(row=row, dump=fake_dump(schema_version), identity=identity, changes=changes,
                   build=dict(dump=dict(sha256='', size=0),
-                             downstream=dict(version=1, identity_sha256='e' * 64, changes_sha256='f' * 64, previous=None),
+                             downstream=dict(version=1, identity_sha256=digest(identity),
+                                             changes_sha256=digest(changes), previous=None),
                              recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
@@ -307,6 +344,10 @@ def state(rel=REL, schema_version=1):
 def bind(value):
     from frameworks_recipes import recipe_sha256
     value['build']['dump'] = dict(sha256=digest(value['dump']), size=len(value['dump']))
+    downstream = value['build'].get('downstream')
+    if isinstance(downstream, dict):
+        downstream['identity_sha256'] = digest(value['identity'])
+        downstream['changes_sha256'] = digest(value['changes'])
     report = value['report']
     report['dump_sha256'] = digest(value['dump'])
     report['build_manifest_sha256'] = digest(encoded(value['build']))
@@ -316,6 +357,20 @@ def bind(value):
     hashes['evaluate'] = recipe_sha256(json.loads(json.dumps(value['evaluate']['recipe']), parse_int=float))
     report['recipe_hashes'] = hashes
     return value
+
+
+def link_previous(value, earlier, earlier_manifest=None, records=()):
+    earlier_manifest = earlier_manifest or manifest_object(earlier)
+    prev_rel = earlier['row']['rel']
+    prev_identity = digest(earlier['identity'])
+    prev_manifest = digest(canonical(earlier_manifest))
+    value['report']['previous'] = dict(rel=prev_rel, report_sha256=report_hash(earlier))
+    value['build']['downstream']['previous'] = dict(rel=prev_rel, manifest_sha256=prev_manifest,
+                                                    identity_sha256=prev_identity)
+    value['changes'] = changes_bytes(value['row']['rel'],
+                                     previous=dict(rel=prev_rel, identity_sha256=prev_identity),
+                                     records=records)
+    return bind(value)
 
 
 def rebind_build(value):
@@ -330,6 +385,7 @@ def report_hash(value):
 def object_bytes(value):
     return {'frameworks.dump': value['dump'], 'build.json': encoded(value['build']),
             'evaluate.json': encoded(value['evaluate']), 'report.json': encoded(value['report']),
+            'identity.jsonl': value['identity'], 'changes.jsonl': value['changes'],
             'release.json': encoded(value['row'])}
 
 
