@@ -48,6 +48,13 @@ each step before the next:
    sudo tail -n 20 /var/log/trachuan/release-frameworks.log
    ```
 
+4. **The reader image and its floor.** The serving image reads frameworks schema
+   2, typed mapping edges and the downstream files, and the release floor in
+   force is that image's sequence, so no rollback reaches an image that cannot
+   read the release. v0.1.64 (Images run 79) is that image and the policy's
+   `release_floor` is 79. Do not upload or sign before the host metric
+   `deploy_release_floor` (namespace `trachuan_host`) reads 79.
+
 ## Build on the MacBook
 
 `corpus frameworks build <rel>` runs every step in order, offline; the contract
