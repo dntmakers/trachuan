@@ -372,7 +372,7 @@ func TestAdmissionDoesNotCombineReviewedAndDirect(t *testing.T) {
 }
 
 func TestAdmissionDropsNormalizedSelfLink(t *testing.T) {
-	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"},{"rel":"related","href":"#xx-2"}]},{"id":"xx-2","props":[{"name":"label","value":"XX-2"}]}]}]}}`)
+	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-3","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"},{"rel":"related","href":"#xx-2"}]},{"id":"xx-2","props":[{"name":"label","value":"XX-2"}]}]}]}}`)
 	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
 	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
