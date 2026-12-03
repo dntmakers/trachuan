@@ -78,7 +78,8 @@ VALUES
 (2,'vn','vn:vbpl:2','02/2099','02/2099','Synthetic Ambiguous','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',true,'indexed',$1),
 (3,'vn','vn:vbpl:3','03/2099','03/2099','Synthetic Parent Child','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',true,'indexed',$1),
 (4,'vn','vn:vbpl:4','04/2099','04/2099','Synthetic Ambiguous Own','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',true,'indexed',$1),
-(5,'vn','vn:vbpl:5','05/2099','05/2099','Synthetic Baseline','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',false,'indexed',$1)`,
+(5,'vn','vn:vbpl:5','05/2099','05/2099','Synthetic Baseline','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',false,'indexed',$1),
+(6,'vn','vn:vbpl:6','06/2099','06/2099','Synthetic Incomplete','luat','Quoc hoi','primary','vbpl',NULL,'','','','1','Con hieu luc','in_force','source_status',false,true,false,'source_tree',false,'indexed',$1)`,
 			[]any{fetchSHA},
 		},
 		{
@@ -100,7 +101,9 @@ VALUES
 (31,3,30,'n31','khoan','Khoản 1','',1,2,'n1.n2','Child exclusive duty.','dieu-6/khoan-1',NULL),
 
 (40,4,NULL,'n40','dieu','Điều 7','',1,1,'n1','Repeated duty. Repeated duty.','dieu-7',NULL),
-(41,4,40,'n41','khoan','Khoản 1','',1,2,'n1.n2','Repeated duty.','dieu-7/khoan-1',NULL)`,
+(41,4,40,'n41','khoan','Khoản 1','',1,2,'n1.n2','Repeated duty.','dieu-7/khoan-1',NULL),
+
+(60,6,NULL,'n60','dieu','Điều 1','Incomplete Heading',1,1,'n1','Standalone incomplete document text.','dieu-1',NULL)`,
 			nil,
 		},
 	} {

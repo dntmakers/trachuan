@@ -21,11 +21,12 @@ import (
 )
 
 type typedRelateConfig struct {
-	licensedTitle     string
-	extraRegistryYAML string
-	reviewedEdges     string
-	knowledgeYAML     string
-	lawTargets        []lawinput.ProjectedTarget
+	licensedTitle                string
+	extraUntitledLicensedControl bool
+	extraRegistryYAML            string
+	reviewedEdges                string
+	knowledgeYAML                string
+	lawTargets                   []lawinput.ProjectedTarget
 }
 
 type typedRelateEnv struct {
@@ -72,6 +73,14 @@ func syntheticControlHash(t *testing.T, code, version, citation, kind string, pa
 }
 
 func syntheticKnowledgeEntryYAML(id, docKey, anchor, code, version, citation, quote, controlSHA string, target lawinput.ProjectedTarget) string {
+	ancestorsYAML := "[]"
+	if len(target.Ancestors) > 0 {
+		items := make([]string, len(target.Ancestors))
+		for i, ancestor := range target.Ancestors {
+			items[i] = fmt.Sprintf(`{ anchor: %q, heading_sha256: %q }`, ancestor.Anchor, knowledge.Hash(ancestor.Heading))
+		}
+		ancestorsYAML = "[" + strings.Join(items, ", ") + "]"
+	}
 	return fmt.Sprintf(`- id: %q
   kind: control_law_link
   target: { key: %q, anchor: %q }
@@ -84,13 +93,14 @@ func syntheticKnowledgeEntryYAML(id, docKey, anchor, code, version, citation, qu
       text_source: %q
       text_sha256: %q
       heading_sha256: %q
-      ancestors: []
+      ancestors: %s
     target_own_sha256: %q
     control_sha256: %q
   reviewed: { date: "2099-11-18", by: "owner", method: "human" }
 `, id, docKey, anchor, code, version, citation, quote, knowledge.ContractVersion,
 		target.Document.NumberNorm, target.Document.TextSource,
 		knowledge.Hash(target.Text), knowledge.Hash(target.Heading),
+		ancestorsYAML,
 		knowledge.Hash(target.OwnText), controlSHA)
 }
 
@@ -116,7 +126,13 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 
 	nistData := []byte(`{"catalog":{"groups":[{"id":"ac","title":"Access Control","controls":[{"id":"ac-1","title":"Policy","parts":[{"prose":"NIST AC-1 body"}],"links":[{"rel":"moved-to","href":"#ac-2"},{"rel":"related","href":"#ac-9"},{"rel":"related","href":"#ac-1"}]},{"id":"ac-2","title":"Account Management","parts":[{"prose":"NIST AC-2 body"}]}]}]}}`)
 	cisData := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"cis","title":%q,"controls":[{"id":"cis-1","title":%q,"parts":[{"prose":"CIS 1 licensed body"}]}]}]}}`, licensedTitle, licensedTitle))
-	isoData := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":%q,"controls":[{"id":"a-5-2","props":[{"name":"label","value":"A.5.2"}],"title":%q,"parts":[{"prose":"ISO A.5.2 licensed body"}]}]}]}}`, licensedTitle, licensedTitle))
+	isoControls := fmt.Sprintf(`{"id":"a-5-2","props":[{"name":"label","value":"A.5.2"}],"title":%q,"parts":[{"prose":"ISO A.5.2 licensed body"}]}`, licensedTitle)
+	isoExpected := 2
+	if cfg.extraUntitledLicensedControl {
+		isoControls += fmt.Sprintf(`,{"id":"a-5-3","props":[{"name":"label","value":"A.5.3"}],"title":%q,"parts":[{"prose":"ISO A.5.3 licensed body"}]}`, licensedTitle)
+		isoExpected = 3
+	}
+	isoData := []byte(fmt.Sprintf(`{"catalog":{"groups":[{"id":"a","title":%q,"controls":[%s]}]}}`, licensedTitle, isoControls))
 
 	olirData := makeOLIRWorkbookBytes(t, [][]string{
 		{"Focal Document Element", "Reference Document Element", "Comments (Optional)"},
@@ -194,7 +210,7 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
     ordinal: 1
     citation_scheme: iso-ams
     parser: nist-oscal-800-53
-    expected_controls: 2
+    expected_controls: %d
     files:
       - path: iso.json
         sha256: %x
@@ -205,6 +221,7 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 		sha256.Sum256(olirData), len(olirData),
 		sha256.Sum256(cisData), len(cisData),
 		sha256.Sum256(cisWorkbookData), len(cisWorkbookData),
+		isoExpected,
 		sha256.Sum256(isoData), len(isoData)) + cfg.extraRegistryYAML
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "sources/frameworks.yaml"), []byte(regYAML), 0600))
