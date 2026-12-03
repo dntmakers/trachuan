@@ -144,6 +144,9 @@ func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err err
 }
 
 func writeCheckLinksOutcome(out io.Writer, releases []CheckLinksLawRelease, res linkcheck.Result, checkErr error) error {
+	if checkErr != nil {
+		return hide("validate control-law links", checkErr)
+	}
 	if releases == nil {
 		releases = []CheckLinksLawRelease{}
 	}
@@ -154,12 +157,6 @@ func writeCheckLinksOutcome(out io.Writer, releases []CheckLinksLawRelease, res 
 	report := CheckLinksReport{
 		LawReleases: releases,
 		Records:     records,
-	}
-	if checkErr != nil {
-		if len(res.Records) > 0 {
-			_ = writeCheckLinksReport(out, report)
-		}
-		return hide("validate control-law links", checkErr)
 	}
 	if err := writeCheckLinksReport(out, report); err != nil {
 		return err

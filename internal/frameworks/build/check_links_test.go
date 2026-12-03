@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,16 +21,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func requireNoScratchDirs(t *testing.T, work string) {
+func requireNoScratchDirs(t *testing.T, work string, want ...string) {
 	t.Helper()
 	entries, err := os.ReadDir(work)
 	if errors.Is(err, os.ErrNotExist) {
+		require.Empty(t, want)
 		return
 	}
 	require.NoError(t, err)
-	for _, entry := range entries {
-		require.False(t, strings.HasPrefix(entry.Name(), "check-links-"), "leftover scratch dir %s", entry.Name())
+	got := make([]string, len(entries))
+	for i, entry := range entries {
+		got[i] = entry.Name()
 	}
+	slices.Sort(got)
+	if want == nil {
+		want = []string{}
+	}
+	slices.Sort(want)
+	require.Equal(t, want, got)
+}
+
+type failingWriter struct {
+	err error
+}
+
+func (f failingWriter) Write([]byte) (int, error) {
+	return 0, f.err
 }
 
 func fixtureControlSHA(t *testing.T, code, version, citation, kind string, parent *string, path []string, ordinal int, title string) string {
@@ -121,7 +138,7 @@ func TestCheckLinks_NoEntries(t *testing.T) {
 			require.Zero(t, counts.verify)
 			require.Zero(t, counts.restore)
 			require.Zero(t, counts.sig)
-			requireNoScratchDirs(t, work)
+			requireNoScratchDirs(t, work, "tmp")
 		})
 	}
 }
@@ -169,7 +186,7 @@ func TestCheckLinks_OneAdmittedEntry(t *testing.T) {
 	require.Equal(t, 1, counts.restore)
 	require.Zero(t, counts.sig)
 	require.Equal(t, 1, fake.closed)
-	requireNoScratchDirs(t, work)
+	requireNoScratchDirs(t, work, "tmp")
 
 	want := fmt.Sprintf(
 		`{"law_releases":[{"country":"vn","rel":"20990101","sequence":7,"manifest_sha256":%q,"dump_sha256":%q,"knowledge_sha256":%q}],"records":[{"id":"link-001","kind":"control_law_link","target_key":"vn:vbpl:1","outcome":"applied"}]}`+"\n",
@@ -286,7 +303,7 @@ func TestCheckLinks_StaleReasons(t *testing.T) {
 			require.Equal(t, 1, counts.restore)
 			require.Zero(t, counts.sig)
 			require.Equal(t, 1, fake.closed)
-			requireNoScratchDirs(t, work)
+			requireNoScratchDirs(t, work, "tmp")
 
 			var got CheckLinksReport
 			require.NoError(t, json.Unmarshal(out.Bytes(), &got))
@@ -348,7 +365,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 		require.Equal(t, 1, counts.restore)
 		require.Zero(t, counts.sig)
 		require.Equal(t, 1, fake.closed)
-		requireNoScratchDirs(t, work)
+		requireNoScratchDirs(t, work, "tmp")
 		for _, secret := range []string{quote, "Our title", "publisher private title", "own synthetic text"} {
 			require.NotContains(t, err.Error(), secret)
 		}
@@ -378,7 +395,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
 		require.Zero(t, counts.sig)
-		requireNoScratchDirs(t, work)
+		requireNoScratchDirs(t, work, "tmp")
 		for _, secret := range []string{quote, "Our title", "publisher private title"} {
 			require.NotContains(t, err.Error(), secret)
 		}
@@ -401,7 +418,7 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
 		require.Zero(t, counts.sig)
-		requireNoScratchDirs(t, work)
+		requireNoScratchDirs(t, work, "tmp")
 	})
 
 	t.Run("selection for country without entries", func(t *testing.T) {
@@ -419,7 +436,7 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
 		require.Zero(t, counts.sig)
-		requireNoScratchDirs(t, work)
+		requireNoScratchDirs(t, work, "tmp")
 	})
 }
 
@@ -456,7 +473,62 @@ func TestCheckLinks_CancellationDuringRestoreCleansScratch(t *testing.T) {
 	require.Equal(t, 1, counts.restore)
 	require.Zero(t, counts.sig)
 	require.Equal(t, 1, fake.closed)
-	requireNoScratchDirs(t, work)
+	requireNoScratchDirs(t, work, "tmp")
+}
+
+func TestCheckLinks_StdoutWriteError(t *testing.T) {
+	parent := "A"
+	controlSHA := fixtureControlSHA(t, "fw-alpha", "v1", "A-2", "control", &parent, []string{"A"}, 2, "Our title")
+	quote := "synthetic stdout write error quote phrase"
+
+	for _, tc := range []struct {
+		name     string
+		citation string
+	}{
+		{"admitted", "A-2"},
+		{"stale", "A-99"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work := fixture(t)
+			pt := baseProjectedTarget("vn:vbpl:1", "dieu-5", "full "+quote, "Article 5", "own "+quote)
+			knowledgeBytes := []byte(matchingLawEntryYAML("link-write-err", "vn:vbpl:1", "dieu-5", "fw-alpha", "v1", tc.citation, quote, pt, controlSHA))
+			require.NoError(t, os.WriteFile("sources/vn-knowledge.yaml", knowledgeBytes, 0600))
+
+			manifestBytes := []byte(`{"country":"vn","rel":"20990101","synthetic":"manifest"}`)
+			bundleBytes := []byte(`{"synthetic":"bundle"}`)
+			fake := syntheticLawRelease("vn", "20990101", manifestBytes, bundleBytes)
+			var counts lawSeamCounters
+			lawOpts := refusingLawSeams(&counts)
+			lawOpts.verify = func(context.Context, lawinput.Selection) (verifiedLawInput, error) {
+				counts.verify++
+				return fake, nil
+			}
+			lawOpts.restore = func(context.Context, verifiedLawInput, []lawinput.Target, lawinput.RestoreConfig) (lawinput.Result, error) {
+				counts.restore++
+				return lawinput.Result{
+					Release:       fake.release,
+					ManifestBytes: bytes.Clone(manifestBytes),
+					BundleBytes:   bytes.Clone(bundleBytes),
+					Projection:    lawinput.Projection{Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{pt}},
+				}, nil
+			}
+			opts := RunOptions{
+				OCRCapture:  &fakeCapture{},
+				LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
+				law:         lawOpts,
+			}
+
+			err := CheckLinks(context.Background(), failingWriter{err: errors.New("secret write failure")}, opts)
+			require.ErrorContains(t, err, "write link check report")
+			require.NotErrorIs(t, err, ErrLinksStale)
+			require.NotContains(t, err.Error(), "secret write failure")
+			require.Equal(t, 1, counts.verify)
+			require.Equal(t, 1, counts.restore)
+			require.Zero(t, counts.sig)
+			require.Equal(t, 1, fake.closed)
+			requireNoScratchDirs(t, work, "tmp")
+		})
+	}
 }
 
 func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) {
@@ -480,7 +552,7 @@ func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) 
 	require.NoError(t, CheckLinks(context.Background(), &out, opts))
 	require.Equal(t, "{\"law_releases\":[],\"records\":[]}\n", out.String())
 	require.Zero(t, predCalls)
-	requireNoScratchDirs(t, work)
+	requireNoScratchDirs(t, work, "release-inputs", "tmp")
 
 	base := filepath.Join(work, "20990102")
 	require.NoError(t, os.MkdirAll(base, 0700))
@@ -491,39 +563,13 @@ func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) 
 	require.Equal(t, 1, predCalls)
 }
 
-func TestWriteCheckLinksOutcome_PrintsPartialRecordsOnValidationError(t *testing.T) {
-	var out bytes.Buffer
-	releases := []CheckLinksLawRelease{{
-		Country:         "vn",
-		Rel:             "20990101",
-		Sequence:        7,
-		ManifestSHA256:  strings.Repeat("a", 64),
-		DumpSHA256:      strings.Repeat("b", 64),
-		KnowledgeSHA256: strings.Repeat("c", 64),
-	}}
-	res := linkcheck.Result{
-		Records: []knowledge.Record{{
-			ID:        "link-1",
-			Kind:      "control_law_link",
-			TargetKey: "vn:vbpl:1",
-			Outcome:   knowledge.OutcomeApplied,
-		}},
-	}
-	err := writeCheckLinksOutcome(&out, releases, res, errors.New("secret quote text must stay hidden"))
-	require.ErrorContains(t, err, "validate control-law links")
-	require.NotContains(t, err.Error(), "secret quote text")
-	var got CheckLinksReport
-	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-	require.Equal(t, releases, got.LawReleases)
-	require.Equal(t, res.Records, got.Records)
-}
-
 func TestLinkCheckControls_MatchesLoaderLineageAndTitle(t *testing.T) {
 	str := func(s string) *string { return &s }
 	versions := []registry.Framework{
 		{Code: "fw-alpha", Version: "v1", Access: "licensed"},
 		{Code: "fw-alpha", Version: "v2", Access: "licensed", Amends: "v1"},
 		{Code: "fw-beta", Version: "v1", Access: "free"},
+		{Code: "fw-empty", Version: "v1", Access: "free"},
 	}
 
 	cases := []struct {
@@ -545,6 +591,7 @@ func TestLinkCheckControls_MatchesLoaderLineageAndTitle(t *testing.T) {
 					{Code: "fw-alpha", Version: "v1"},
 					{Code: "fw-alpha", Version: "v2"},
 					{Code: "fw-beta", Version: "v1"},
+					{Code: "fw-empty", Version: "v1"},
 				}, vers)
 				require.Len(t, got, 4)
 				require.Equal(t, "Approved C-1", got[0].Title)
@@ -563,6 +610,7 @@ func TestLinkCheckControls_MatchesLoaderLineageAndTitle(t *testing.T) {
 
 				indexed, err := linkcheck.NewControls(got, vers)
 				require.NoError(t, err)
+				require.True(t, indexed.HasVersion(linkcheck.VersionKey{Code: "fw-empty", Version: "v1"}))
 				rec, _, ok := indexed.Lookup(knowledge.ControlKey{Code: "fw-alpha", Version: "v1", Citation: "C-2"})
 				require.True(t, ok)
 				require.Equal(t, 2, rec.Ordinal)
@@ -592,6 +640,13 @@ func TestLinkCheckControls_MatchesLoaderLineageAndTitle(t *testing.T) {
 			name: "amends on version without base amends",
 			controls: []Control{
 				{Code: "fw-alpha", Version: "v1", Citation: "C-1", Kind: "amendment", Ordinal: 0, Status: "active", Amends: str("C-1")},
+			},
+			wantErr: "unknown database identity",
+		},
+		{
+			name: "amends on unlisted version does not fall back to own version",
+			controls: []Control{
+				{Code: "fw-unlisted", Version: "v2", Citation: "C-1", Kind: "amendment", Ordinal: 0, Status: "active", Amends: str("C-1")},
 			},
 			wantErr: "unknown database identity",
 		},

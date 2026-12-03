@@ -946,3 +946,53 @@ func TestCheck_EmptyInputsJSON(t *testing.T) {
 		t.Fatalf("got %s, want empty arrays", raw)
 	}
 }
+
+func TestCheck_TwoCountriesSortedByCountryThenEntryID(t *testing.T) {
+	f := makeFixture(t)
+	laLink := f.link
+	laLink.ID = "link-z"
+	laLink.TargetKey = "la:vbpl:1"
+	vnLink := f.link
+	vnLink.ID = "link-a"
+	vnLink.TargetKey = "vn:vbpl:1"
+
+	_, err := Check(
+		map[string][]knowledge.ControlLawLink{
+			"vn": {vnLink},
+			"la": {laLink},
+		},
+		f.controls,
+		map[string]lawinput.Projection{
+			"vn": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{}},
+			"la": {Version: lawinput.ProjectionVersion, Targets: []lawinput.ProjectedTarget{}},
+		},
+	)
+	if err == nil || !strings.HasPrefix(err.Error(), "link-z:") {
+		t.Fatalf("expected country la entry link-z to sort before country vn entry link-a, got err=%v", err)
+	}
+
+	entries := []scopedLink{
+		{country: "vn", link: knowledge.ControlLawLink{ID: "link-a", TargetKey: "vn:vbpl:1", TargetAnchor: "dieu-1"}},
+		{country: "la", link: knowledge.ControlLawLink{ID: "link-z", TargetKey: "la:vbpl:1", TargetAnchor: "dieu-1"}},
+		{country: "vn", link: knowledge.ControlLawLink{ID: "link-b", TargetKey: "vn:vbpl:2", TargetAnchor: "dieu-2"}},
+		{country: "la", link: knowledge.ControlLawLink{ID: "link-y", TargetKey: "la:vbpl:2", TargetAnchor: "dieu-2"}},
+	}
+	slices.SortFunc(entries, compareScopedLinks)
+	got := make([]string, len(entries))
+	for i, e := range entries {
+		got[i] = e.country + "/" + e.link.ID
+	}
+	want := []string{"la/link-y", "la/link-z", "vn/link-a", "vn/link-b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("scoped link order = %v, want %v", got, want)
+	}
+
+	edges := []AdmittedEdge{
+		{EntryID: "link-a", Control: f.link.Control, LawCountry: "vn", DocumentKey: "vn:vbpl:1", Anchor: "dieu-1", Relation: "related"},
+		{EntryID: "link-z", Control: f.link.Control, LawCountry: "la", DocumentKey: "la:vbpl:1", Anchor: "dieu-1", Relation: "related"},
+	}
+	slices.SortFunc(edges, compareEdges)
+	if edges[0].LawCountry != "la" || edges[1].LawCountry != "vn" {
+		t.Fatalf("edge order = [%s %s], want [la vn]", edges[0].LawCountry, edges[1].LawCountry)
+	}
+}

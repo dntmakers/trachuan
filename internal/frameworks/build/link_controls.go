@@ -39,11 +39,16 @@ func resolveControlLineage[V any](c Control, versions []registry.Framework, know
 		}
 		version := c.Version
 		if target.isAmends {
+			found := false
 			for _, v := range versions {
 				if v.Code == c.Code && v.Version == c.Version {
 					version = v.Amends
+					found = true
 					break
 				}
+			}
+			if !found {
+				return resolvedControlLineage{}, fmt.Errorf("unknown database identity")
 			}
 		}
 		key := relate.Key{Code: c.Code, Version: version, Citation: *target.citation}

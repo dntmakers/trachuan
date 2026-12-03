@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -77,19 +76,25 @@ func TestFrameworksCheckLinks_FlagsAndExitCodes(t *testing.T) {
 
 func TestFrameworksCheckLinks_UsageAndMalformedFlags(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		args      []string
-		wantUsage bool
+		name        string
+		args        []string
+		wantFlagErr string
+		wantStderr  string
 	}{
-		{"positional argument", []string{"20990101"}, true},
-		{"unknown flag", []string{"--unknown", "x"}, true},
-		{"missing flag value", []string{"--law-release"}, true},
-		{"malformed selection", []string{"--law-release", "bad"}, false},
-		{"duplicate country", []string{"--law-release", "vn/20990101=/tmp/a", "--law-release=vn/20990102=/tmp/b"}, false},
-		{"unsupported country", []string{"--law-release=la/20990101=/tmp/la"}, false},
-		{"relative dir", []string{"--law-release=vn/20990101=relative/dir"}, false},
+		{"positional argument", []string{"20990101"}, `unexpected argument "20990101"`, frameworksUsage},
+		{"unknown flag", []string{"--unknown", "x"}, `unknown flag "--unknown"`, frameworksUsage},
+		{"missing flag value", []string{"--law-release"}, "missing value for --law-release", frameworksUsage},
+		{"missing equals", []string{"--law-release", "vn/20990101"}, "", "invalid law release selection: missing '='"},
+		{"missing slash", []string{"--law-release", "vn=/tmp/law-vn"}, "", "invalid law release selection: missing '/'"},
+		{"duplicate country", []string{"--law-release", "vn/20990101=/tmp/a", "--law-release=vn/20990102=/tmp/b"}, "", `duplicate law release selection for country "vn"`},
+		{"unsupported country", []string{"--law-release=la/20990101=/tmp/la"}, "", `unsupported law release country "la"`},
+		{"relative dir", []string{"--law-release=vn/20990101=relative/dir"}, "", "law release directory must be a clean absolute path"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantFlagErr != "" {
+				_, _, flagErr := parseFrameworkLawReleaseFlags(tc.args, false)
+				require.ErrorContains(t, flagErr, tc.wantFlagErr)
+			}
 			calls := 0
 			var out, errout bytes.Buffer
 			code := runFrameworksCheckLinksWith(context.Background(), tc.args, &out, &errout, nil, func(context.Context, io.Writer, build.RunOptions) error {
@@ -99,11 +104,7 @@ func TestFrameworksCheckLinks_UsageAndMalformedFlags(t *testing.T) {
 			require.Equal(t, 2, code)
 			require.Zero(t, calls)
 			require.Empty(t, out.String())
-			if tc.wantUsage {
-				require.Contains(t, errout.String(), "check-links")
-			} else {
-				require.NotEmpty(t, errout.String())
-			}
+			require.Contains(t, errout.String(), tc.wantStderr)
 		})
 	}
 
@@ -116,7 +117,7 @@ func TestFrameworksCheckLinks_UsageAndMalformedFlags(t *testing.T) {
 	var out, errout bytes.Buffer
 	code := Run(context.Background(), []string{"frameworks", "check-links", "extra"}, &out, &errout)
 	require.Equal(t, 2, code)
-	require.Contains(t, errout.String(), "check-links")
+	require.Equal(t, frameworksUsage+"\n", errout.String())
 	_, statErr := os.Stat(work)
 	require.True(t, os.IsNotExist(statErr))
 }
@@ -182,7 +183,9 @@ func TestFrameworksCheckLinks_DoesNotConstructEmbedderOrDatabase(t *testing.T) {
 	require.Empty(t, errout.String())
 	entries, err := os.ReadDir(work)
 	require.NoError(t, err)
-	for _, entry := range entries {
-		require.False(t, strings.HasPrefix(entry.Name(), "check-links-"))
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
 	}
+	require.Equal(t, []string{"tmp"}, names)
 }
