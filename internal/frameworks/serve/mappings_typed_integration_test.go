@@ -21,6 +21,11 @@ import (
 
 func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 	t.Helper()
+	return buildSchemaTwoFixtureWith(t, changed, nil)
+}
+
+func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Context, *pgx.Conn) error) (*Engine, *queryTrace) {
+	t.Helper()
 	ctx := context.Background()
 	template := testpg.NewBuilder(t)
 	admin, base, err := testpg.OpenAdministrator(ctx)
@@ -42,6 +47,9 @@ func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, testframeworks.RunOptions(), openFixtureCalibration)
 	require.NoError(t, err)
 	require.NoError(t, populateSchemaTwoEdges(ctx, conn, changed))
+	if extra != nil {
+		require.NoError(t, extra(ctx, conn))
+	}
 	require.NoError(t, execFixture(ctx, conn, `ANALYZE control_mapping, mapping_law_basis, mapping_evidence`))
 	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
 	classes := readRelationClasses(t, conn)

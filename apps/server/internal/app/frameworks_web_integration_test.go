@@ -20,8 +20,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func frameworkWebTransport(engine *frameworkserve.Engine, auth *frameworkTransportAuth) http.Handler {
+func frameworkWebTransport(engine *frameworkserve.Engine, auth *frameworkTransportAuth, law ...mcpapi.Resolver) http.Handler {
 	cfg := mcpapi.Config{Frameworks: true, FrameworkResolver: frameworkTransportLease{engine}, FrameworkAccess: frameworkCaller(auth), Limiter: frameworkTransportLimiter{}, Caches: mcpapi.NewCaches(time.Now)}
+	if len(law) > 0 {
+		cfg.Resolver = law[0]
+	}
 	return newWebMux(webDeps{store: routeAccountStore{}, sessions: &websession.Manager{Store: routeSessionStore{}, PublicURL: "http://localhost"}, login: &weblogin.Handler{}, tools: cfg, loginLimit: newLoginLimiter(time.Now, nil), publicURL: "http://localhost"})
 }
 

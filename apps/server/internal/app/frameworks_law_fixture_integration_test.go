@@ -33,13 +33,18 @@ func (i *frameworkLawTexts) Next(context.Context) (string, bool, error) {
 
 func frameworkLawEngine(t *testing.T) *retrieval.Engine {
 	t.Helper()
+	return frameworkLawEngineRelease(t, "20990101", strings.Repeat("Văn bản ngân hàng giả lập. ", 2500))
+}
+
+func frameworkLawEngineRelease(t *testing.T, rel, dieu1Text string) *retrieval.Engine {
+	t.Helper()
 	ctx := t.Context()
 	query, document := embedding.QueryRecipe1(), embedding.DocumentRecipe1()
 	db, err := pgxpool.New(ctx, testpg.NewDatabase(t, "vector", "ltree"))
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
 	require.NoError(t, corpusdb.Apply(ctx, db, query.Dimensions))
-	texts := []string{strings.Repeat("Văn bản ngân hàng giả lập. ", 2500), "Văn bản ngân hàng giả lập thứ hai."}
+	texts := []string{dieu1Text, "Văn bản ngân hàng giả lập thứ hai."}
 	stats, err := lexical.Train(ctx, &frameworkLawTexts{values: texts}, lexical.Recipe1())
 	require.NoError(t, err)
 	exec := func(statement string, args ...any) {
@@ -76,7 +81,7 @@ func frameworkLawEngine(t *testing.T) *retrieval.Engine {
 		require.NoError(t, marshalErr)
 		return raw
 	}
-	exec(`INSERT INTO release VALUES(true,'vn','20990101',$1,'v1',$2,'{}',$3,$4,$5,$6,$6,$6,'{}','2099-01-01')`, corpusdb.SchemaVersion, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(stats.Summary(lexical.Recipe1(), nil)), hash)
+	exec(`INSERT INTO release VALUES(true,'vn',$7,$1,'v1',$2,'{}',$3,$4,$5,$6,$6,$6,'{}','2099-01-01')`, corpusdb.SchemaVersion, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(stats.Summary(lexical.Recipe1(), nil)), hash, rel)
 	engine, err := retrieval.Open(ctx, db, frameworkFixtureQuery{}, retrieval.Options{Now: func() time.Time { return time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC) }, Profile: "evaluation"})
 	require.NoError(t, err)
 	t.Cleanup(engine.Close)
