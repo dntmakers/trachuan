@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -74,10 +75,10 @@ func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table
 }
 
 func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
-	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil)
+	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil, nil, lawRunOptions{})
 }
 
-func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier) (map[string]*string, error) {
+func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier, lawSelections []lawinput.Selection, lawOpts lawRunOptions) (map[string]*string, error) {
 	selection := steprecipe.OCRSelection(pair.snapshot)
 	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
@@ -92,11 +93,18 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 	}
 	defer func() { _ = root.Close() }()
 	var predecessor *verifiedPredecessor
+	var lawInputs []frozenLawCountry
 	if pair.snapshot == 4 {
 		predecessor, err = verifyStagedPredecessor(ctx, root, sourceDir, work, currentRel, verify)
 		if err != nil {
 			return nil, err
 		}
+		lawInputs, err = prepareLawInputs(ctx, work, lawSelections, lawOpts)
+		if err != nil {
+			return nil, err
+		}
+	} else if len(lawSelections) > 0 {
+		return nil, fmt.Errorf("law release selections require snapshot version 4")
 	}
 	if err = writeFile(dir, "sources/frameworks.yaml", data, stage); err != nil {
 		return nil, err
@@ -177,6 +185,9 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 	if err := freezePredecessor(dir, stage, predecessor); err != nil {
 		return nil, err
 	}
+	if lawErr := freezeLawInputs(dir, stage, lawInputs); lawErr != nil {
+		return nil, lawErr
+	}
 	if err := writeRows(dir, "gaps.jsonl", []Gap{}, stage); err != nil {
 		return nil, err
 	}
@@ -186,7 +197,16 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			return nil, err
 		}
 	}
-	return snapshotInputsWithMode(dir, table, pair.snapshot)
+	inputs, inputErr := snapshotInputsWithMode(dir, table, pair.snapshot)
+	if inputErr != nil {
+		return nil, inputErr
+	}
+	if pair.snapshot == 4 && stage != nil {
+		if addErr := addFrozenLawInputs(dir, inputs, stage.lawReleases); addErr != nil {
+			return nil, addErr
+		}
+	}
+	return inputs, nil
 }
 
 func CheckedSourceFile(source, name string) (string, error) {

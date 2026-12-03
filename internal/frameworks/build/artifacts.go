@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 )
 
@@ -74,9 +75,10 @@ func WriteEmptyOCRSelection(root string) error {
 }
 
 type stagedOutputs struct {
-	dir      string
-	hashes   map[string]string
-	manifest []byte
+	dir         string
+	hashes      map[string]string
+	manifest    []byte
+	lawReleases []lawRelease
 }
 
 func newStagedOutputs(dir string) *stagedOutputs {
@@ -327,8 +329,11 @@ func seal(dir, target string, r recipe, inputs map[string]*string, stage *staged
 	}
 	m := manifest{Recipe: r, Inputs: inputs, Outputs: outputs}
 	if r.Name == "snapshot" && r.Version == 4 {
-		empty := []lawRelease{}
-		m.LawReleases = &empty
+		releases := slices.Clone(stage.lawReleases)
+		if releases == nil {
+			releases = []lawRelease{}
+		}
+		m.LawReleases = &releases
 	}
 	manifestData, err := json.Marshal(m)
 	if err != nil {

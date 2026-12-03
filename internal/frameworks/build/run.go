@@ -14,6 +14,7 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
+	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"golang.org/x/sys/unix"
@@ -33,6 +34,8 @@ type RunOptions struct {
 	ParserTable           parse.Table
 	validateReleaseRecipe bool
 	verifyPredecessor     predecessorVerifier
+	LawReleases           []lawinput.Selection
+	law                   lawRunOptions
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
@@ -277,10 +280,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	if exists {
 		if step == "snapshot" {
-			err = validateFrozenSnapshot(parseInputs, r, inputs)
-			if err == nil {
-				err = verifySnapshotOCR(parseInputs, options.OCRCapture)
-			}
+			err = validateExistingSnapshot(ctx, parseInputs, r, inputs, options)
 		} else {
 			err = options.state.validateStep(base, step, r, inputs)
 		}

@@ -110,6 +110,29 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 				return manifest{}, fmt.Errorf("snapshot output %s invalid", key)
 			}
 		}
+		allowedLawKeys := make(map[string]bool, len(*m.LawReleases)*4)
+		for _, entry := range *m.LawReleases {
+			for _, key := range lawFrozenInputs(entry.Country) {
+				allowedLawKeys[key] = true
+				digestPtr, bound := m.Inputs[key]
+				if !bound || digestPtr == nil {
+					return manifest{}, fmt.Errorf("snapshot law input %s missing", key)
+				}
+			}
+			if *m.Inputs[lawManifestInput(entry.Country)] != entry.ManifestSHA {
+				return manifest{}, fmt.Errorf("snapshot law manifest digest mismatch")
+			}
+		}
+		for key := range m.Inputs {
+			if isLawSnapshotKey(key) && !allowedLawKeys[key] {
+				return manifest{}, fmt.Errorf("snapshot unexpected law input %s", key)
+			}
+		}
+		for key := range m.Outputs {
+			if isLawSnapshotKey(key) && !allowedLawKeys[key] {
+				return manifest{}, fmt.Errorf("snapshot unexpected law output %s", key)
+			}
+		}
 		for key, digestPtr := range m.Inputs {
 			out, outBound := m.Outputs[key]
 			if digestPtr == nil {
@@ -146,12 +169,16 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 	return m, nil
 }
 
-func expectedLawReleases(version int) *[]lawRelease {
+func expectedLawReleases(version int, frozen *[]lawRelease) *[]lawRelease {
 	if version != 4 {
 		return nil
 	}
-	empty := []lawRelease{}
-	return &empty
+	if frozen == nil {
+		empty := []lawRelease{}
+		return &empty
+	}
+	cloned := slices.Clone(*frozen)
+	return &cloned
 }
 
 func equalLawReleases(expected, actual *[]lawRelease) bool {

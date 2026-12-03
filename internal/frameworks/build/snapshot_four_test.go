@@ -252,6 +252,17 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 		}
 	}
 
+	addLawKeys := func(m map[string]any, country, manifestSHA string) {
+		for i, key := range lawFrozenInputs(country) {
+			h := strings.Repeat(string(rune('1'+i)), 64)
+			if key == lawManifestInput(country) {
+				h = manifestSHA
+			}
+			m["inputs"].(map[string]any)[key] = h
+			m["outputs"].(map[string]any)[key] = h
+		}
+	}
+
 	cases := []struct {
 		name   string
 		mutate func(map[string]any)
@@ -261,8 +272,17 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 		{"null law_releases", func(m map[string]any) { m["law_releases"] = nil }, false},
 		{"object law_releases", func(m map[string]any) { m["law_releases"] = map[string]any{} }, false},
 		{"extra top-level field", func(m map[string]any) { m["extra"] = 1 }, false},
-		{"valid single law release", func(m map[string]any) { m["law_releases"] = []any{validEntry("vn")} }, true},
-		{"valid sorted law releases", func(m map[string]any) { m["law_releases"] = []any{validEntry("la"), validEntry("vn")} }, true},
+		{"valid single law release", func(m map[string]any) {
+			e := validEntry("vn")
+			m["law_releases"] = []any{e}
+			addLawKeys(m, "vn", e["manifest_sha256"].(string))
+		}, true},
+		{"valid sorted law releases", func(m map[string]any) {
+			la, vn := validEntry("la"), validEntry("vn")
+			m["law_releases"] = []any{la, vn}
+			addLawKeys(m, "la", la["manifest_sha256"].(string))
+			addLawKeys(m, "vn", vn["manifest_sha256"].(string))
+		}, true},
 		{"unsorted law releases", func(m map[string]any) { m["law_releases"] = []any{validEntry("vn"), validEntry("la")} }, false},
 		{"duplicate country", func(m map[string]any) { m["law_releases"] = []any{validEntry("vn"), validEntry("vn")} }, false},
 		{"extra field in entry", func(m map[string]any) {
@@ -354,6 +374,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			e := validEntry("vn")
 			e["rel"] = "20990101_12"
 			m["law_releases"] = []any{e}
+			addLawKeys(m, "vn", e["manifest_sha256"].(string))
 		}, true},
 		{"invalid rel suffix zero", func(m map[string]any) {
 			e := validEntry("vn")
@@ -441,17 +462,24 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 		})
 	}
 
-	t.Run("resume and replay refuse unexpected law release", func(t *testing.T) {
+	t.Run("resume and replay refuse law release without keys or frozen files", func(t *testing.T) {
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(baseline, &m))
-		m["law_releases"] = []any{validEntry("vn")}
+		e := validEntry("vn")
+		m["law_releases"] = []any{e}
 		raw, marshalErr := json.Marshal(m)
 		require.NoError(t, marshalErr)
 		_, readErr := readSnapshotWithManifest(base, nil, raw)
+		require.Error(t, readErr)
+
+		addLawKeys(m, "vn", e["manifest_sha256"].(string))
+		raw, marshalErr = json.Marshal(m)
+		require.NoError(t, marshalErr)
+		_, readErr = readSnapshotWithManifest(base, nil, raw)
 		require.NoError(t, readErr)
 		require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 		for _, step := range []string{"snapshot", "parse"} {
-			require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "inputs or recipe changed", step)
+			require.Error(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), step)
 		}
 	})
 }

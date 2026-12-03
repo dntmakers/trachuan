@@ -261,6 +261,16 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 			names = append(names, "files/"+file.Path)
 		}
 	}
+	if version == 4 && frozen.manifest.LawReleases != nil {
+		for _, entry := range *frozen.manifest.LawReleases {
+			for _, name := range lawFrozenInputs(entry.Country) {
+				if _, readErr := frozen.read(name, false); readErr != nil {
+					return nil, readErr
+				}
+				names = append(names, name)
+			}
+		}
+	}
 	optional := map[string]bool{}
 	for _, name := range optionalSnapshotInputs(version) {
 		optional[name] = true
@@ -293,7 +303,7 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 	if err != nil {
 		return hide("encode recipe", err)
 	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version), frozen.manifest.LawReleases) {
+	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version, frozen.manifest.LawReleases), frozen.manifest.LawReleases) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}
