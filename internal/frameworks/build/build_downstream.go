@@ -165,9 +165,6 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 	if _, err := steprecipe.CanonicalJSON(data); err != nil {
 		return buildManifest{}, hide("decode build manifest", err)
 	}
-	if !isJSONObject(data) {
-		return buildManifest{}, fmt.Errorf("build manifest must be JSON object")
-	}
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(data, &root); err != nil || root == nil {
 		return buildManifest{}, fmt.Errorf("build manifest must be JSON object")
@@ -198,9 +195,6 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 }
 
 func decodeBuildDownstream(raw json.RawMessage) (*buildDownstream, error) {
-	if !isJSONObject(raw) {
-		return nil, fmt.Errorf("build downstream must be JSON object")
-	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return nil, fmt.Errorf("build downstream must be JSON object")
@@ -244,9 +238,6 @@ func decodeBuildDownstreamPrevious(raw json.RawMessage) (*buildDownstreamPreviou
 	trimmed := bytes.TrimSpace(raw)
 	if bytes.Equal(trimmed, []byte("null")) {
 		return nil, nil
-	}
-	if !isJSONObject(trimmed) {
-		return nil, fmt.Errorf("build downstream previous must be JSON object")
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(trimmed, &fields); err != nil || fields == nil {

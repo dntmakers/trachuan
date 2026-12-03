@@ -314,7 +314,7 @@ func TestReadFrozenPredecessor(t *testing.T) {
 			require.ErrorContains(t, err, "incomplete frozen predecessor inputs")
 		})
 		t.Run("partial predecessor key absent "+key, func(t *testing.T) {
-			frozen := makeFrozenPredecessorFixture(t, 4, validIdentity, validManifest)
+			frozen := makeFrozenPredecessorFixture(t, 4, nil, nil)
 			delete(frozen.manifest.Inputs, key)
 			_, _, err := readFrozenPredecessor(frozen)
 			require.ErrorContains(t, err, "incomplete frozen predecessor inputs")
@@ -366,6 +366,21 @@ func TestReadFrozenPredecessor(t *testing.T) {
 		_, _, err := readFrozenPredecessor(frozen)
 		require.ErrorContains(t, err, "frozen predecessor input missing")
 	})
+	t.Run("bound predecessor refuses nil cached manifest read", func(t *testing.T) {
+		frozen := makeFrozenPredecessorFixture(t, 4, validIdentity, validManifest)
+		frozen.loaded[previousManifestInput] = true
+		frozen.files[previousManifestInput] = nil
+		_, _, err := readFrozenPredecessor(frozen)
+		require.ErrorContains(t, err, "frozen predecessor input missing")
+	})
+	for _, name := range []string{previousIdentityInput, previousManifestInput} {
+		t.Run("bound predecessor refuses changed "+name, func(t *testing.T) {
+			frozen := makeFrozenPredecessorFixture(t, 4, validIdentity, validManifest)
+			require.NoError(t, os.WriteFile(filepath.Join(frozen.dir, name), []byte(`{"changed":true}`), 0600))
+			_, _, err := readFrozenPredecessor(frozen)
+			require.ErrorContains(t, err, "snapshot input changed")
+		})
+	}
 }
 
 func TestWriteBuildDownstream_BindingMismatch(t *testing.T) {
