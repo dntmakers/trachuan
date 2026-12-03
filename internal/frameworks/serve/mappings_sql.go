@@ -6,46 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type mappingQueries struct{ handle, pair string }
-
-const mappingsHandleSQLV1 = `SELECT id,kind,from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source,resolved,from_version_id,to_version_id,law_release
- FROM (
-  (SELECT m.id,'cross_version'::text AS kind,m.from_code,m.from_version,m.from_citation,false AS is_law,
-   m.to_code AS to_a,m.to_version AS to_b,m.to_citation AS to_c,
-   m.relation,m.source,m.resolved,m.from_version_id,m.to_version_id,NULL::text AS law_release
-   FROM control_mapping m
-   WHERE m.from_code=$1 AND m.from_version=$2 AND m.from_citation=$3
-   AND (cardinality($4::text[])=0 OR m.relation=ANY($4::text[]))
-   AND (NOT $5::boolean OR (m.from_code,m.from_version,m.from_citation,false,m.to_code,m.to_version,m.to_citation,m.relation,m.source)
-    >($6,$7,$8,$9::boolean,$10,$11,$12,$13,$14))
-   ORDER BY m.from_code,m.from_version,m.from_citation,m.to_code,m.to_version,m.to_citation,m.relation,m.source
-   LIMIT $15::bigint)
-  UNION ALL
-  (SELECT m.id,'cross_version'::text AS kind,m.from_code,m.from_version,m.from_citation,false AS is_law,
-   m.to_code AS to_a,m.to_version AS to_b,m.to_citation AS to_c,
-   m.relation,m.source,m.resolved,m.from_version_id,m.to_version_id,NULL::text AS law_release
-   FROM control_mapping m
-   WHERE m.to_code=$1 AND m.to_version=$2 AND m.to_citation=$3
-   AND (cardinality($4::text[])=0 OR m.relation=ANY($4::text[]))
-   AND (NOT $5::boolean OR (m.from_code,m.from_version,m.from_citation,false,m.to_code,m.to_version,m.to_citation,m.relation,m.source)
-    >($6,$7,$8,$9::boolean,$10,$11,$12,$13,$14))
-   ORDER BY m.from_code,m.from_version,m.from_citation,m.to_code,m.to_version,m.to_citation,m.relation,m.source
-   LIMIT $15::bigint)
- ) edges
- ORDER BY from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source
- LIMIT $15::bigint`
-
-const mappingsPairSQLV1 = `SELECT m.id,'cross_version'::text,m.from_code,m.from_version,m.from_citation,false,
- m.to_code,m.to_version,m.to_citation,
- m.relation,m.source,m.resolved,m.from_version_id,m.to_version_id,NULL::text
- FROM control_mapping m
- WHERE m.to_code IS NOT NULL AND m.from_code=$1 AND m.from_version=$2 AND m.to_code=$3 AND m.to_version=$4
- AND (cardinality($5::text[])=0 OR m.relation=ANY($5::text[]))
- AND (NOT $6::boolean OR (m.from_citation,m.to_citation,m.relation,m.source)>($7,$8,$9,$10))
- ORDER BY m.from_citation,m.to_citation,m.relation,m.source
- LIMIT $11::bigint`
-
-const mappingsHandleSQLV2 = `SELECT id,kind,from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source,resolved,from_version_id,to_version_id,law_release
+const mappingsHandleSQL = `SELECT id,kind,from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source,resolved,from_version_id,to_version_id,law_release
  FROM (
   (SELECT m.id,m.kind,m.from_code,m.from_version,m.from_citation,(m.kind='control_law') AS is_law,
    coalesce(m.to_code,m.law_country) AS to_a,coalesce(m.to_version,m.law_document_key) AS to_b,coalesce(m.to_citation,m.law_anchor) AS to_c,
@@ -76,7 +37,7 @@ const mappingsHandleSQLV2 = `SELECT id,kind,from_code,from_version,from_citation
  ORDER BY from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source
  LIMIT $15::bigint`
 
-const mappingsPairSQLV2 = `SELECT m.id,m.kind,m.from_code,m.from_version,m.from_citation,false,
+const mappingsPairSQL = `SELECT m.id,m.kind,m.from_code,m.from_version,m.from_citation,false,
  m.to_code,m.to_version,m.to_citation,
  m.relation,m.source,m.resolved,m.from_version_id,m.to_version_id,NULL::text
  FROM control_mapping m
@@ -86,30 +47,10 @@ const mappingsPairSQLV2 = `SELECT m.id,m.kind,m.from_code,m.from_version,m.from_
  ORDER BY m.from_citation,m.to_citation,m.relation,m.source
  LIMIT $11::bigint`
 
-const mappingEvidenceSQL = `SELECT mapping_id,evidence,NULL::text FROM mapping_evidence
+const mappingEvidenceSQL = `SELECT mapping_id,evidence,text_source FROM mapping_evidence
  WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`
-
-const mappingEvidenceProvenanceSQL = `SELECT mapping_id,evidence,text_source FROM mapping_evidence
- WHERE licensed_version_ids <@ $1::bigint[] AND mapping_id=ANY($2::bigint[]) ORDER BY mapping_id`
-
-func mappingQueriesFor(schemaVersion int) mappingQueries {
-	if schemaVersion >= 2 {
-		return mappingQueries{handle: mappingsHandleSQLV2, pair: mappingsPairSQLV2}
-	}
-	return mappingQueries{handle: mappingsHandleSQLV1, pair: mappingsPairSQLV1}
-}
-
-func evidenceSQLFor(schemaVersion int) string {
-	if schemaVersion >= 2 {
-		return mappingEvidenceProvenanceSQL
-	}
-	return mappingEvidenceSQL
-}
 
 func (e *Engine) loadMappingRows(ctx context.Context, tx pgx.Tx, r MappingsRequest, after []string, limit int) ([]mappingRow, error) {
-	if e.mappingSQL.handle == "" || e.mappingSQL.pair == "" {
-		return nil, ErrUnavailable
-	}
 	relations := r.Relations
 	if relations == nil {
 		relations = []string{}
@@ -125,12 +66,12 @@ func (e *Engine) loadMappingRows(ctx context.Context, tx pgx.Tx, r MappingsReque
 	var err error
 	if r.Handle != "" {
 		h, _ := parseHandle(r.Handle)
-		rows, err = tx.Query(ctx, e.mappingSQL.handle, h.code, h.version, h.citation, relations, hasAfter,
+		rows, err = tx.Query(ctx, mappingsHandleSQL, h.code, h.version, h.citation, relations, hasAfter,
 			key[0], key[1], key[2], key[3] == "law_provision", key[4], key[5], key[6], key[7], key[8], limitArg)
 	} else {
 		from, _ := parseHandle(r.From)
 		to, _ := parseHandle(r.To)
-		rows, err = tx.Query(ctx, e.mappingSQL.pair, from.code, from.version, to.code, to.version, relations, hasAfter,
+		rows, err = tx.Query(ctx, mappingsPairSQL, from.code, from.version, to.code, to.version, relations, hasAfter,
 			key[2], key[6], key[7], key[8], limitArg)
 	}
 	if err != nil {
@@ -189,10 +130,7 @@ func (e *Engine) mappingEvidence(ctx context.Context, tx pgx.Tx, page []mappingR
 	if readable == nil {
 		readable = []int64{}
 	}
-	if e.evidenceSQL == "" {
-		return ErrUnavailable
-	}
-	rows, err := tx.Query(ctx, e.evidenceSQL, readable, ids)
+	rows, err := tx.Query(ctx, mappingEvidenceSQL, readable, ids)
 	if err != nil {
 		return ErrUnavailable
 	}

@@ -18,7 +18,7 @@ func validateFrameworks(m map[string]any, country, rel string, p policy) error {
 	if !ok || p.frameworksIdentity[repo] == "" || country != "" || m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["corpus_kind"] != "frameworks" || m["rel"] != rel || !ValidFrameworksRelease(rel) || (m["previous"] != nil && !validFrameworksPrevious(m["previous"])) || m["database"] != "frameworks_"+rel || !matches(m["commit"], `[0-9a-f]{40}`) || !positive(m["sequence"]) {
 		return bad
 	}
-	if m["schema_version"] != json.Number("1") && m["schema_version"] != json.Number("2") {
+	if m["schema_version"] != json.Number("2") {
 		return bad
 	}
 	dump, ok := fields(m["dump"], "object sha256 size", "")

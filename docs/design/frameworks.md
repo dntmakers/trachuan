@@ -65,9 +65,9 @@ A release database `frameworks_<rel>` uses schema 2:
   schema.
 
 Amend schema 2 in place for the first signed release. After the first signature,
-use a new schema version for any DDL change. Schema 1 was never signed. Remove
-its DDL and its restore, serving and signing branches. Old step artifacts follow
-the [build resume rules](frameworks-build.md#runs-resume-and-failure).
+use a new schema version for any DDL change. Schema 1 was never signed and no
+reader accepts it. Old step artifacts follow the
+[build resume rules](frameworks-build.md#runs-resume-and-failure).
 
 Public identity is `(framework code, version, citation)`; integer ids are
 release-local.

@@ -315,7 +315,7 @@ def release_recipes():
                 retrieval=retrieval)
 
 
-def state(rel=REL, schema_version=1):
+def state(rel=REL, schema_version=2):
     from frameworks_release import SCHEMA_SHA256
     recipes = release_recipes()
     row = dict(kind='frameworks', rel=rel, schema_version=schema_version, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],

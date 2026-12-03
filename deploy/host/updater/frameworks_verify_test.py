@@ -33,7 +33,7 @@ def rules():
 
 
 def description(m):
-    return dict(schema_versions=[1], retrieval_recipe_versions=[m['recipes']['retrieval']['version']],
+    return dict(schema_versions=[2], retrieval_recipe_versions=[m['recipes']['retrieval']['version']],
                 lexical_recipe_versions=[m['recipes']['lexical']['version']],
                 query_recipe_hash=m['recipes']['dense']['query_hash'])
 
@@ -82,7 +82,8 @@ class FrameworksVerificationTest(unittest.TestCase):
                    dict(database='corpus_vn_20990102'), dict(database='frameworks_20990103'),
                    dict(previous='bad'), dict(previous=''), dict(previous='20990101_0'),
                    dict(previous='20990101_01'), dict(previous='20990230'), dict(previous='00000101'), dict(sequence=0), dict(sequence=True),
-                   dict(schema_version=0), dict(schema_version=3), dict(schema_version=True), dict(schema_version='2'),
+                   dict(schema_version=0), dict(schema_version=1), dict(schema_version=3),
+                   dict(schema_version=True), dict(schema_version='2'),
                    dict(dump=dict(self.m['dump'], object='vn/20990102/corpus.dump')),
                    dict(dump=dict(self.m['dump'], sha256='bad')), dict(dump=dict(self.m['dump'], size=0)),
                    dict(dump=dict(self.m['dump'], extra=1)), dict(report=dict(self.m['report'], quality_pass=False)),
@@ -149,14 +150,13 @@ class FrameworksVerificationTest(unittest.TestCase):
             self.assertEqual(calls, [])
 
     def test_schema_versions_are_closed_and_wait_for_image_support(self):
-        self.assertEqual(v.SCHEMA_VERSIONS, (1, 2))
-        two = dict(self.m, schema_version=2)
-        self.assertEqual(v.manifest(canonical(two), self.rules), two)
-        report = description(two)
-        self.assertFalse(v.compatible(two, report))
-        self.assertTrue(v.compatible(two, dict(report, schema_versions=[1, 2])))
-        self.assertTrue(v.compatible(self.m, dict(report, schema_versions=[1, 2])))
-        self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[2])))
+        self.assertEqual(v.SCHEMA_VERSIONS, (2,))
+        with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
+            v.manifest(canonical(dict(self.m, schema_version=1)), self.rules)
+        report = description(self.m)
+        self.assertTrue(v.compatible(self.m, report))
+        self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[1])))
+        self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[3])))
 
     def test_manifest_refuses_unknown_recipe_fields(self):
         recipes = json.loads(json.dumps(self.m['recipes']))
@@ -238,7 +238,7 @@ class FrameworksVerificationTest(unittest.TestCase):
     def test_compatibility_parses_closed_report_and_waits_on_any_difference(self):
         report = description(self.m)
         self.assertTrue(v.compatible(self.m, report))
-        for change in (dict(schema_versions=[2]), dict(retrieval_recipe_versions=[1, 3]),
+        for change in (dict(schema_versions=[1]), dict(schema_versions=[3]), dict(retrieval_recipe_versions=[1, 3]),
                        dict(lexical_recipe_versions=[]), dict(query_recipe_hash='f' * 64)):
             with self.subTest(change=change):
                 self.assertFalse(v.compatible(self.m, dict(report, **change)))

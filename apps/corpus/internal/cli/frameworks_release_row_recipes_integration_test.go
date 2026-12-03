@@ -172,11 +172,11 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
  snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,
  snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at,edge_recipe,negative_zero_recipe)
- VALUES(true,'frameworks',$1,1,'{}',$2::text::jsonb,'{}','{}',
+ VALUES(true,'frameworks',$1,$10,'{}',$2::text::jsonb,'{}','{}',
  $3::text::jsonb,$4::text::jsonb,$5::text::jsonb,$6::text::jsonb,
  $7,$7,$7,$7,$7,0,0,0,now(),$8::text::jsonb,$9::text::jsonb)`,
 		rel, string(vectors["step_chunk"].Input), string(vectors["step_snapshot"].Input), string(parseRecipe),
-		string(vectors["step_relate"].Input), string(vectors["step_embed"].Input), hash, edge, string(vectors["negative_zero"].Input)); err != nil {
+		string(vectors["step_relate"].Input), string(vectors["step_embed"].Input), hash, edge, string(vectors["negative_zero"].Input), schema.SchemaVersion); err != nil {
 		t.Fatal(err)
 	}
 	work := t.TempDir()

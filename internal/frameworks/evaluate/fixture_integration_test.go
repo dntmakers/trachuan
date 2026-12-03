@@ -71,7 +71,7 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	req.RetrievalRecipe = map[string]any{"version": 2, "status": "measured", "dense_depth": law.DenseDepth, "lexical_depth": law.LexicalDepth, "rrf": law.RRF, "abstention": map[string]any{"statistic": "first-hit-best-permitted-cosine", "threshold": .5, "status": "measured", "calibration_sha256": hash}, "source": map[string]any{"release": "vn/20990101", "recipe_version": 3, "calibration_sha256": hash}}
 	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
 	dense := retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()}
-	_, err = conn.Exec(ctx, `INSERT INTO release(singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,framework_count,version_count,control_count,built_at) VALUES(true,'frameworks','20990101',1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$9,$9,$9,3,4,4,now())`, dense, steps["chunk"], lexical.Recipe1(), req.RetrievalRecipe, steps["snapshot"], steps["parse"], steps["relate"], steps["embed"], hash)
+	_, err = conn.Exec(ctx, `INSERT INTO release(singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,framework_count,version_count,control_count,built_at) VALUES(true,'frameworks','20990101',$10,$1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$9,$9,$9,3,4,4,now())`, dense, steps["chunk"], lexical.Recipe1(), req.RetrievalRecipe, steps["snapshot"], steps["parse"], steps["relate"], steps["embed"], hash, schema.SchemaVersion)
 	require.NoError(t, err)
 	_, err = conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(1,'fw-alpha','Alpha','Invented','{}'),(2,'fw-beta','Beta','Invented','{}'),(3,'fw-gamma','Gamma','Invented','{}')`)
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 		require.NoError(t, err)
 		req.Controls = append(req.Controls, Control{Code: v.code, Version: v.version, Citation: "A"})
 	}
-	_, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=true; INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) SELECT id,framework_code,version,'A','fw-beta','1','A','related','invented',id,3,true FROM framework_version WHERE access='licensed'`)
+	_, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=true; INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) SELECT id,'cross_version',framework_code,version,'A','fw-beta','1','A','related','invented',id,3,true FROM framework_version WHERE access='licensed'`)
 	require.NoError(t, err)
 	req.Cases = []GoldenCase{{ID: "p", Question: "needle", Code: "fw-beta", Version: "1", Target: "fw:fw-beta:1#A", Access: "free", Adjudication: "accepted"}, {ID: "n", Question: "absent", Negative: true, Adjudication: "accepted"}}
 	req.Calibration = &build.CalibrationRecord{Threshold: .5}

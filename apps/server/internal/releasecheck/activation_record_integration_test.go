@@ -297,8 +297,12 @@ func (f *phaseFixture) create(t *testing.T, name string) {
 }
 
 func (f *phaseFixture) manifest(index int, previous string, sequence int, digest string) map[string]any {
+	schemaVersion := 1
+	if f.kind == "frameworks" {
+		schemaVersion = 2
+	}
 	manifest := map[string]any{"database": f.name(index), "rel": f.rels[index], "sequence": sequence,
-		"dump": map[string]any{"sha256": strings.Repeat(digest, 64), "size": 1}, "extensions": map[string]any{}, "schema_version": 1}
+		"dump": map[string]any{"sha256": strings.Repeat(digest, 64), "size": 1}, "extensions": map[string]any{}, "schema_version": schemaVersion}
 	if f.kind == "law" {
 		manifest["country"] = "vn"
 	}

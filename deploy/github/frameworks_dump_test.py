@@ -69,46 +69,44 @@ class FrameworksDumpTest(unittest.TestCase):
         for version, facts in self.module.FACTS.items():
             self.assertEqual(facts, sorted(facts))
 
-    def test_dump_of_each_version_passes_only_as_that_version(self):
-        for version in (1, 2):
-            with self.subTest(version=version):
-                self.module.check_dump(self.dump(fake_dump(version)), version)
-                self.refused(fake_dump(version), 3 - version, 'schema differs')
-        self.refused(fake_dump(1), 3, 'unsupported frameworks schema version')
+    def test_dump_accepts_only_schema_two(self):
+        self.module.check_dump(self.dump(fake_dump(2)), 2)
+        self.refused(fake_dump(1), 2, 'schema differs')
+        for version in (1, 3, 2.0, True, '2'):
+            self.refused(fake_dump(2), version, 'unsupported frameworks schema version')
 
     def test_version_distinguishing_ddl_must_match(self):
-        not_valid = schema_sql(1).replace(
-            ",\n    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text])))",
+        not_valid = schema_sql(2).replace(
+            ",\n    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, 'ocr_agent_corrected'::text])))",
             '') + ("ALTER TABLE public.source_file\n    ADD CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY "
-                   "(ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text]))) NOT VALID;\n")
+                   "(ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, 'ocr_agent_corrected'::text]))) NOT VALID;\n")
         cases = {
-            'evidence provenance in schema 1': (1, schema_sql(1, evidence=',\n    text_source text')),
-            'missing evidence provenance': (2, schema_sql(2, evidence='')),
-            'widened schema 1 sources': (1, schema_sql(1, sources=schema_sql(2).split('ARRAY[')[-1].split('])')[0])),
-            'relabeled release check': (1, schema_sql(1, release='CHECK ((schema_version = 2))')),
-            'unvalidated text source check': (1, not_valid),
-            'repeated table': (1, schema_sql(1) + schema_sql(1)),
-            'missing table': (1, schema_sql(1).replace('CREATE TABLE public.release (', 'CREATE TABLE public.other (')),
-            'collated text source': (1, schema_sql(1).replace('    text_source text NOT NULL,',
-                                                              '    text_source text COLLATE public.invented_ci NOT NULL,')),
-            'collated evidence provenance': (2, schema_sql(2).replace('    text_source text,',
-                                                                      '    text_source text COLLATE public.invented_ci,')),
+            'missing evidence provenance': schema_sql(2, evidence=''),
+            'narrowed schema 2 sources': schema_sql(2, sources=schema_sql(1).split('ARRAY[')[-1].split('])')[0]),
+            'relabeled release check': schema_sql(2, release='CHECK ((schema_version = 1))'),
+            'unvalidated text source check': not_valid,
+            'repeated table': schema_sql(2) + schema_sql(2),
+            'missing table': schema_sql(2).replace('CREATE TABLE public.release (', 'CREATE TABLE public.other ('),
+            'collated text source': schema_sql(2).replace('    text_source text NOT NULL,',
+                                                          '    text_source text COLLATE public.invented_ci NOT NULL,'),
+            'collated evidence provenance': schema_sql(2).replace('    text_source text,',
+                                                                  '    text_source text COLLATE public.invented_ci,'),
         }
-        for name, (version, schema) in cases.items():
+        for name, schema in cases.items():
             with self.subTest(name=name):
-                self.refused(fake_dump(version, schema=schema), version, 'schema differs')
+                self.refused(fake_dump(2, schema=schema), 2, 'schema differs')
 
     def test_release_row_must_carry_the_version(self):
         cases = {
-            'other version': release_sql(2),
-            'two rows': release_sql(1, rows=['t\tframeworks\t1', 't\tframeworks\t1']),
+            'other version': release_sql(1),
+            'two rows': release_sql(2, rows=['t\tframeworks\t2', 't\tframeworks\t2']),
             'no row': 'SET standard_conforming_strings = on;\n',
-            'text value': release_sql(1, rows=['t\tframeworks\tone']),
-            'short row': release_sql(1, rows=['t\t1']),
+            'text value': release_sql(2, rows=['t\tframeworks\ttwo']),
+            'short row': release_sql(2, rows=['t\t2']),
         }
         for name, data in cases.items():
             with self.subTest(name=name):
-                self.refused(fake_dump(1, data=data), 1, 'release row differs')
+                self.refused(fake_dump(2, data=data), 2, 'release row differs')
 
     def test_pg_restore_must_be_version_18_or_newer(self):
         for output, accepted in (('pg_restore (PostgreSQL) 18.1 (Ubuntu 18.1-1.pgdg24.04+1)\n', True),
@@ -123,15 +121,15 @@ class FrameworksDumpTest(unittest.TestCase):
                         self.module.program()
                 run.assert_called_once_with([os.environ['CORPUS_PG_RESTORE'], '--version'])
         self.fake(version='16.4 (Ubuntu 16.4-1)')
-        self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
+        self.refused(fake_dump(2), 2, 'pg_restore 18 or newer is required')
 
     def test_failing_or_unreadable_archives_are_refused(self):
         self.fake(fail=True)
-        self.refused(fake_dump(1), 1, 'could not read')
+        self.refused(fake_dump(2), 2, 'could not read')
         self.fake()
-        self.refused(b'not an archive ' + SENTINEL.encode(), 1, 'could not read')
+        self.refused(b'not an archive ' + SENTINEL.encode(), 2, 'could not read')
         with self.assertRaisesRegex(ValueError, 'invalid frameworks dump'):
-            self.module.check_dump(self.path / 'missing.dump', 1)
+            self.module.check_dump(self.path / 'missing.dump', 2)
 
     def test_child_environment_holds_no_inherited_secrets(self):
         capture = self.path / 'environment'
@@ -142,7 +140,7 @@ class FrameworksDumpTest(unittest.TestCase):
                        OCI_SECRET_VALUE='SECRET-7', COSIGN_KEY='SECRET-8', FAKE_LOG='SECRET-9')
         with patch.dict(os.environ, secrets):
             environments = [json.loads(self.module.run([str(capture), '--version'])),
-                            json.loads(self.module.run([str(capture), '--schema-only', '--file=-'], self.dump(fake_dump(1))))]
+                            json.loads(self.module.run([str(capture), '--schema-only', '--file=-'], self.dump(fake_dump(2))))]
         for environment in environments:
             self.assertEqual(set(environment) - COREFOUNDATION_CHILD_VARIABLES, {'PATH', 'LC_ALL', 'TZ'})
             self.assertEqual((environment['LC_ALL'], environment['TZ']), ('C', 'UTC'))
@@ -198,19 +196,19 @@ class FrameworksDumpTest(unittest.TestCase):
         pid = self.path / 'child.pid'
         self.fake(pid=pid, linger=True)
         with patch.object(self.module, 'LIMIT', 256):
-            self.refused(fake_dump(1), 1, 'exceeds size limit')
+            self.refused(fake_dump(2), 2, 'exceeds size limit')
         with self.assertRaises(ProcessLookupError):
             os.kill(int(pid.read_text()), 0)
 
     def test_missing_pg_restore_is_refused_and_path_is_the_fallback(self):
         with patch.dict(os.environ, CORPUS_PG_RESTORE=str(self.path / 'missing')):
-            self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
+            self.refused(fake_dump(2), 2, 'pg_restore 18 or newer is required')
         environment = {key: value for key, value in os.environ.items() if key != 'CORPUS_PG_RESTORE'}
         with patch.dict(os.environ, environment | dict(PATH=str(self.path / 'empty')), clear=True):
-            self.refused(fake_dump(1), 1, 'pg_restore 18 or newer is required')
+            self.refused(fake_dump(2), 2, 'pg_restore 18 or newer is required')
         system = os.pathsep.join([str(self.path / 'bin'), '/usr/bin', '/bin'])
         with patch.dict(os.environ, environment | dict(PATH=system), clear=True):
-            self.module.check_dump(self.dump(fake_dump(1)), 1)
+            self.module.check_dump(self.dump(fake_dump(2)), 2)
 
 
 if __name__ == '__main__':

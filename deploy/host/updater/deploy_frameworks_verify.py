@@ -12,7 +12,7 @@ RELEASE = r'[0-9]{8}(?:_[1-9][0-9]?)?'
 FIELDS = {'kind', 'version', 'corpus_kind', 'repository', 'commit', 'rel', 'database', 'sequence', 'previous',
           'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts', 'downstream'}
 REPORT = ('schema_versions', 'retrieval_recipe_versions', 'lexical_recipe_versions', 'query_recipe_hash')
-SCHEMA_VERSIONS = (1, 2)
+SCHEMA_VERSIONS = (2,)
 
 
 def release_name(value, field='frameworks release'):

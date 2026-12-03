@@ -36,29 +36,27 @@ var evidence string
 var indexes string
 
 func TablesSQL(version, dimensions int) (string, error) {
-	ddl, err := ddlFor(version)
-	if err != nil {
+	if err := requireVersion(version); err != nil {
 		return "", err
 	}
 	if dimensions != 1024 {
 		return "", fmt.Errorf("dimensions %d: %w", dimensions, ErrUnsupportedDimensions)
 	}
-	return ddl.render(strings.ReplaceAll(schema, "{{dimensions}}", "1024"), version), nil
+	return strings.ReplaceAll(schema, "{{dimensions}}", "1024"), nil
 }
 
 func ExecutableSQL(version int) (string, error) {
-	if _, err := ddlFor(version); err != nil {
+	if err := requireVersion(version); err != nil {
 		return "", err
 	}
 	return views + versions + evidence, nil
 }
 
 func IndexesSQL(version int) (string, error) {
-	ddl, err := ddlFor(version)
-	if err != nil {
+	if err := requireVersion(version); err != nil {
 		return "", err
 	}
-	return ddl.renderIndexes(indexes), nil
+	return indexes, nil
 }
 
 func rendered(version, dimensions int) (string, error) {

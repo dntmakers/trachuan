@@ -142,11 +142,16 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 	if len(transport.calls) != 2 {
 		t.Fatal("mismatched identity opened the engine")
 	}
-	if _, err = admin.Exec(t.Context(), `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=3`); err != nil {
+	if _, err = admin.Exec(t.Context(), `ALTER TABLE release DROP CONSTRAINT release_schema_version_check`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = checkFrameworksDatabase(t.Context(), db, name, client); err == nil {
-		t.Fatal("smoke accepted unsupported schema")
+	for _, unsupported := range []int{1, 3} {
+		if _, err = admin.Exec(t.Context(), `UPDATE release SET schema_version=$1`, unsupported); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = checkFrameworksDatabase(t.Context(), db, name, client); err == nil || err.Error() != "frameworks release-check release identity or schema: Go type serve.failure" {
+			t.Fatalf("smoke accepted unsupported schema %d: %v", unsupported, err)
+		}
 	}
 }
 

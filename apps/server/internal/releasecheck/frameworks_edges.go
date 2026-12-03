@@ -55,17 +55,7 @@ const (
  )
 )`
 
-	smokeEdgeV1SQL = `SELECT m.from_code,m.from_version,m.from_citation,m.from_version_id IS NOT NULL,
- m.to_code,m.to_version,m.to_citation,m.to_version_id IS NOT NULL,
- EXISTS(SELECT 1 FROM public.framework_version fv WHERE fv.framework_code=m.to_code AND fv.version=m.to_version),
- m.relation,m.source,m.resolved
-FROM public.control_mapping m
-ORDER BY
- EXISTS(SELECT 1 FROM public.framework_version fv WHERE fv.framework_code=m.to_code AND fv.version=m.to_version) DESC,
- m.id ASC
-LIMIT 1`
-
-	smokeEdgeV2SQL = `SELECT m.from_code,m.from_version,m.from_citation,m.from_version_id IS NOT NULL,
+	smokeEdgeSQL = `SELECT m.from_code,m.from_version,m.from_citation,m.from_version_id IS NOT NULL,
  coalesce(m.to_code,''),coalesce(m.to_version,''),coalesce(m.to_citation,''),m.to_version_id IS NOT NULL,
  (m.to_code IS NOT NULL AND EXISTS(SELECT 1 FROM public.framework_version fv WHERE fv.framework_code=m.to_code AND fv.version=m.to_version)),
  coalesce(m.law_country,''),coalesce(m.law_document_key,''),coalesce(m.law_anchor,''),coalesce(lb.rel,''),
@@ -121,7 +111,7 @@ type smokeMappingTargets struct {
 	versions []string
 }
 
-func checkFrameworksEdgeIntegrity(ctx context.Context, db *pgxpool.Pool, schemaVersion int) error {
+func checkFrameworksEdgeIntegrity(ctx context.Context, db *pgxpool.Pool) error {
 	var invalid bool
 	if err := db.QueryRow(ctx, edgeSourceVersionInvalidSQL).Scan(&invalid); err != nil {
 		return frameworksCheckFailure("edge source version", err)
@@ -135,18 +125,16 @@ func checkFrameworksEdgeIntegrity(ctx context.Context, db *pgxpool.Pool, schemaV
 	if invalid {
 		return frameworksCheckFailure("evidence dependencies", serve.ErrUnavailable)
 	}
-	if schemaVersion >= 2 {
-		if err := db.QueryRow(ctx, controlLawEvidenceInvalidSQL).Scan(&invalid); err != nil {
-			return frameworksCheckFailure("control law evidence", err)
-		}
-		if invalid {
-			return frameworksCheckFailure("control law evidence", serve.ErrUnavailable)
-		}
+	if err := db.QueryRow(ctx, controlLawEvidenceInvalidSQL).Scan(&invalid); err != nil {
+		return frameworksCheckFailure("control law evidence", err)
+	}
+	if invalid {
+		return frameworksCheckFailure("control law evidence", serve.ErrUnavailable)
 	}
 	return nil
 }
 
-func loadSmokeMappingTargets(ctx context.Context, db *pgxpool.Pool, schemaVersion int) (smokeMappingTargets, error) {
+func loadSmokeMappingTargets(ctx context.Context, db *pgxpool.Pool) (smokeMappingTargets, error) {
 	rows, err := db.Query(ctx, `SELECT 'fw:'||framework_code||':'||version FROM public.framework_version ORDER BY id LIMIT 2`)
 	if err != nil {
 		return smokeMappingTargets{}, err
@@ -159,25 +147,10 @@ func loadSmokeMappingTargets(ctx context.Context, db *pgxpool.Pool, schemaVersio
 		return smokeMappingTargets{}, serve.ErrUnavailable
 	}
 	targets := smokeMappingTargets{edges: map[string]*storedSmokeEdge{}, versions: versions}
-	if schemaVersion < 2 {
-		var edge storedSmokeEdge
-		edge.kind = "cross_version"
-		err = db.QueryRow(ctx, smokeEdgeV1SQL).Scan(
-			&edge.fromCode, &edge.fromVersion, &edge.fromCitation, &edge.fromResolved,
-			&edge.toCode, &edge.toVersion, &edge.toCitation, &edge.toResolved, &edge.toInRelease,
-			&edge.relation, &edge.source, &edge.resolved,
-		)
-		if err == nil {
-			targets.edges["cross_version"] = &edge
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return smokeMappingTargets{}, err
-		}
-		return targets, nil
-	}
 	for _, kind := range []string{"within_version", "cross_version", "control_law"} {
 		var edge storedSmokeEdge
 		edge.kind = kind
-		err = db.QueryRow(ctx, smokeEdgeV2SQL, kind).Scan(
+		err = db.QueryRow(ctx, smokeEdgeSQL, kind).Scan(
 			&edge.fromCode, &edge.fromVersion, &edge.fromCitation, &edge.fromResolved,
 			&edge.toCode, &edge.toVersion, &edge.toCitation, &edge.toResolved, &edge.toInRelease,
 			&edge.lawCountry, &edge.lawDocumentKey, &edge.lawAnchor, &edge.lawRelease,
@@ -196,7 +169,6 @@ func checkFrameworksMappings(
 	ctx context.Context,
 	db *pgxpool.Pool,
 	engine mappingQuerier,
-	schemaVersion int,
 	caller serve.Caller,
 	defaultHandle string,
 	pageSize int,
@@ -205,7 +177,7 @@ func checkFrameworksMappings(
 	if beforeStage != nil {
 		beforeStage("targets", "")
 	}
-	targets, err := loadSmokeMappingTargets(ctx, db, schemaVersion)
+	targets, err := loadSmokeMappingTargets(ctx, db)
 	if err != nil {
 		return 0, 0, 0, frameworksCheckFailure("mapping targets", err)
 	}

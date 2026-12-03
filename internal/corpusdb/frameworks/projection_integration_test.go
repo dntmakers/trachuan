@@ -118,7 +118,7 @@ func TestSchema_EvidenceRequiresEveryDependency(t *testing.T) {
 	_, err := conn.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal)
  VALUES(3,'fw-alpha','3.0','en','licensed','synthetic','2099-01-02',2);
  UPDATE release SET version_count=3,versions_sealed=true;
- INSERT INTO mapping_evidence VALUES(1,'Invented evidence','{1,3}');`)
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented evidence','{1,3}');`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,12 +41,6 @@ func seedUnsealed(t *testing.T, conn *pgx.Conn) {
 
 func seedUnsealedVersion(t *testing.T, conn *pgx.Conn, version int) {
 	t.Helper()
-	mappingSQL := `INSERT INTO control_mapping(id,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
- VALUES(1,'fw-alpha','2.1','A.1','fw-beta','1.0','B.1','related','invented',1,2,true);`
-	if version >= 2 {
-		mappingSQL = `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
- VALUES(1,'cross_version','fw-alpha','2.1','A.1','fw-beta','1.0','B.1','related','invented',1,2,true);`
-	}
 	//nolint:misspell // Match the registry field names.
 	_, err := conn.Exec(context.Background(), releaseFixtureSQLVersion(t, version)+`
  INSERT INTO framework(id,code,name,publisher,aliases) VALUES
@@ -66,7 +60,8 @@ func seedUnsealedVersion(t *testing.T, conn *pgx.Conn, version int) {
  VALUES(1,1,1,'A.1 Our alpha title control',repeat('b',64),5,array_fill(0::real,ARRAY[1024])::vector);
  INSERT INTO body_posting(version_id,chunk_id,token,tf) VALUES(1,1,'invented',1);
  INSERT INTO public_posting(version_id,chunk_id,token,tf) VALUES(1,1,'alpha',1);
- `+mappingSQL+`
+ INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved)
+ VALUES(1,'cross_version','fw-alpha','2.1','A.1','fw-beta','1.0','B.1','related','invented',1,2,true);
  INSERT INTO quality_gap(kind,class,version_id,subject,detail,blocks) VALUES('title_missing','public',1,'A.1','1:0',true);`)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +72,7 @@ func seed(t *testing.T, conn *pgx.Conn) {
 	t.Helper()
 	seedUnsealed(t, conn)
 	if _, err := conn.Exec(context.Background(), `UPDATE release SET versions_sealed=true;
- INSERT INTO mapping_evidence(mapping_id,evidence,licensed_version_ids) VALUES(1,'Invented evidence','{1}');`); err != nil {
+ INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) VALUES(1,'cross_version','Invented evidence','{1}');`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -92,7 +87,7 @@ func TestApply_IdempotentAndSeparate(t *testing.T) {
 	if err := conn.QueryRow(context.Background(), `SELECT count(*) FROM control`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("controls = %d, error = %v", count, err)
 	}
-	for _, table := range []string{"framework", "framework_version", "source_file", "control", "control_text", "body_chunk", "public_chunk", "body_posting", "public_posting", "control_mapping", "mapping_evidence", "quality_gap", "release"} {
+	for _, table := range []string{"framework", "framework_version", "source_file", "control", "control_text", "body_chunk", "public_chunk", "body_posting", "public_posting", "mapping_law_basis", "control_mapping", "mapping_evidence", "quality_gap", "release"} {
 		var exists bool
 		if err := conn.QueryRow(context.Background(), `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&exists); err != nil || !exists {
 			t.Fatalf("table %s: %v %v", table, exists, err)

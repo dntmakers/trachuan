@@ -22,13 +22,13 @@ import (
 )
 
 func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *testing.T) {
-	t.Run("1", func(t *testing.T) {
+	t.Run("2/ocr", func(t *testing.T) {
 		rel := testpg.Release(t)
-		source, _, _ := frameworkSmokeFixtureVersion(t, 1, "ocr")
+		source, _, _ := frameworkSmokeFixtureVersion(t, 2, "ocr")
 		if _, err := source.Exec(t.Context(), `UPDATE release SET rel=$1`, rel); err != nil {
 			t.Fatal(err)
 		}
-		requireFrameworksRestore(t, 1, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
+		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
 	t.Run("2/build", func(t *testing.T) {
 		rel := testpg.Release(t)
@@ -240,26 +240,28 @@ func relabelFrameworksRelease(label int) string {
 
 func TestFrameworksRestore_MislabeledSchemaNeverActivates(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		tables, label int
-		textSource    string
-	}{{"schema 1 tables labeled 2", 1, 2, "ocr"}, {"schema 2 tables labeled 1", 2, 1, "ocr_agent_corrected"}} {
+		name, change, wantPrefix string
+		wantLabel                int
+	}{
+		{"schema 2 tables labeled 1", relabelFrameworksRelease(1), "frameworks release-check release identity or schema: ", 1},
+		{"schema 2 missing evidence provenance", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, "frameworks release-check open engine: ", 2},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			rel := testpg.Release(t)
-			source, _, _ := frameworkSmokeFixtureVersion(t, tc.tables, tc.textSource)
-			if _, err := source.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS ltree; UPDATE release SET rel='`+rel+`'; `+relabelFrameworksRelease(tc.label)); err != nil {
+			source, _, _ := frameworkSmokeFixtureVersion(t, 2, "ocr_agent_corrected")
+			if _, err := source.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS ltree; UPDATE release SET rel='`+rel+`'; `+tc.change); err != nil {
 				t.Fatal(err)
 			}
-			r := newFrameworksRestore(t, tc.label, rel)
+			r := newFrameworksRestore(t, 2, rel)
 			pool := r.restoreAndGrant(t, r.dump(t, source))
 			var label int
-			if err := pool.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&label); err != nil || label != tc.label {
+			if err := pool.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&label); err != nil || label != tc.wantLabel {
 				t.Fatalf("restored label %d: %v", label, err)
 			}
 			client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
 			_, err := checkFrameworksDatabase(ctx, pool, r.name, client)
-			if err == nil || !strings.HasPrefix(err.Error(), "frameworks release-check open engine: ") {
+			if err == nil || !strings.HasPrefix(err.Error(), tc.wantPrefix) {
 				t.Fatalf("mislabeled restore passed release-check: %v", err)
 			}
 		})

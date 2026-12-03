@@ -87,75 +87,62 @@ func requireHitLabels(t *testing.T, hits []Hit, want map[string]string) {
 func TestOCRProvenance_LabelsOnlyReadableOCRText(t *testing.T) {
 	ctx := context.Background()
 	full, reduced := fakeCaller("*"), fakeCaller()
-
-	t.Run("schema 1", func(t *testing.T) {
-		e, _ := buildSchemaOneFixture(t, true)
-		setTextSource(t, e, "fw-gamma", "1", "ocr")
-		setTextSource(t, e, "fw-beta", "1", "pdf_text")
-		search, err := e.Search(ctx, Request{Query: "quartz", Limit: 50}, full)
-		require.NoError(t, err)
-		requireHitLabels(t, search.Hits, map[string]string{"fw:fw-gamma:1": "ocr"})
-		search, err = e.Search(ctx, Request{Query: "quartz", Limit: 50}, reduced)
-		require.NoError(t, err)
-		requireHitLabels(t, search.Hits, nil)
-		lookup, err := e.Search(ctx, Request{Query: "fw-gamma A-1", Limit: 10}, full)
-		require.NoError(t, err)
-		require.NotNil(t, lookup.Hits[0].Lookup)
-		requireHitLabels(t, lookup.Hits, map[string]string{"fw:fw-gamma:1": "ocr"})
-		lookup, err = e.Search(ctx, Request{Query: "fw-gamma A-1", Limit: 10}, reduced)
-		require.NoError(t, err)
-		requireHitLabels(t, lookup.Hits, nil)
-		requireUnitLabels(t, readAll(t, e, "fw:fw-gamma:1#A-1", full), "ocr", "")
-		requireUnitLabels(t, readAll(t, e, "fw:fw-gamma:1#A-1", reduced), "", "")
-		requireUnitLabels(t, readAll(t, e, "fw:fw-beta:1#A-1", full), "", "")
-		requireUnitLabels(t, readAll(t, e, "fw:fw-alpha:2#A-1", full), "", "")
-	})
-
-	t.Run("schema 2", func(t *testing.T) {
-		two, _ := buildOperationsFixture(t, false)
-		setTextSource(t, two, "fw-gamma", "1", "ocr")
-		setTextSource(t, two, "fw-beta", "1", "pdf_text")
-		setTextSource(t, two, "fw-alpha", "2", "ocr_agent_corrected")
-		_, err := two.db.Exec(ctx, `UPDATE mapping_evidence SET text_source='ocr_agent_corrected' WHERE mapping_id=1`)
-		require.NoError(t, err)
-		labels := map[string]string{"fw:fw-gamma:1": "ocr", "fw:fw-alpha:2": "ocr_agent_corrected"}
-		search, err := two.Search(ctx, Request{Query: "quartz", Limit: 50}, full)
-		require.NoError(t, err)
-		requireHitLabels(t, search.Hits, labels)
-		lookup, err := two.Search(ctx, Request{Query: "fw-alpha A-1", Limit: 10}, full)
-		require.NoError(t, err)
-		require.Len(t, lookup.Hits, 2)
-		require.Equal(t, "ocr_agent_corrected", lookup.Hits[0].TextSource)
-		require.Empty(t, lookup.Hits[1].TextSource)
-		lookup, err = two.Search(ctx, Request{Query: "fw-alpha A-1", Limit: 10}, reduced)
-		require.NoError(t, err)
-		requireHitLabels(t, lookup.Hits, nil)
-		requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:2#A-1", full), "ocr_agent_corrected", "ocr_agent_corrected")
-		requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:2#A-1", reduced), "", "")
-		requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:1#A-1", full), "", "")
-		for _, tc := range []struct {
-			caller Caller
-			want   string
-		}{{full, "ocr_agent_corrected"}, {reduced, ""}} {
-			labeled, cursor := 0, ""
-			for {
-				mappings, mappingsErr := two.Mappings(ctx, MappingsRequest{Handle: "fw:fw-alpha:2#A-1", Limit: 200, Cursor: cursor}, tc.caller)
-				require.NoError(t, mappingsErr)
-				for _, edge := range mappings.Edges {
-					if edge.Evidence == "" {
-						require.Empty(t, edge.TextSource)
-						continue
-					}
-					if edge.TextSource != "" {
-						labeled++
-					}
-					require.Contains(t, []string{tc.want, ""}, edge.TextSource)
+	two, _ := buildOperationsFixture(t, false)
+	setTextSource(t, two, "fw-gamma", "1", "ocr")
+	setTextSource(t, two, "fw-beta", "1", "pdf_text")
+	setTextSource(t, two, "fw-alpha", "2", "ocr_agent_corrected")
+	_, err := two.db.Exec(ctx, `UPDATE mapping_evidence SET text_source='ocr_agent_corrected' WHERE mapping_id=1`)
+	require.NoError(t, err)
+	labels := map[string]string{"fw:fw-gamma:1": "ocr", "fw:fw-alpha:2": "ocr_agent_corrected"}
+	search, err := two.Search(ctx, Request{Query: "quartz", Limit: 50}, full)
+	require.NoError(t, err)
+	requireHitLabels(t, search.Hits, labels)
+	search, err = two.Search(ctx, Request{Query: "quartz", Limit: 50}, reduced)
+	require.NoError(t, err)
+	requireHitLabels(t, search.Hits, nil)
+	lookup, err := two.Search(ctx, Request{Query: "fw-gamma A-1", Limit: 10}, full)
+	require.NoError(t, err)
+	require.NotNil(t, lookup.Hits[0].Lookup)
+	requireHitLabels(t, lookup.Hits, map[string]string{"fw:fw-gamma:1": "ocr"})
+	lookup, err = two.Search(ctx, Request{Query: "fw-gamma A-1", Limit: 10}, reduced)
+	require.NoError(t, err)
+	requireHitLabels(t, lookup.Hits, nil)
+	lookup, err = two.Search(ctx, Request{Query: "fw-alpha A-1", Limit: 10}, full)
+	require.NoError(t, err)
+	require.Len(t, lookup.Hits, 2)
+	require.Equal(t, "ocr_agent_corrected", lookup.Hits[0].TextSource)
+	require.Empty(t, lookup.Hits[1].TextSource)
+	lookup, err = two.Search(ctx, Request{Query: "fw-alpha A-1", Limit: 10}, reduced)
+	require.NoError(t, err)
+	requireHitLabels(t, lookup.Hits, nil)
+	requireUnitLabels(t, readAll(t, two, "fw:fw-gamma:1#A-1", full), "ocr", "")
+	requireUnitLabels(t, readAll(t, two, "fw:fw-gamma:1#A-1", reduced), "", "")
+	requireUnitLabels(t, readAll(t, two, "fw:fw-beta:1#A-1", full), "", "ocr_agent_corrected")
+	requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:2#A-1", full), "ocr_agent_corrected", "ocr_agent_corrected")
+	requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:2#A-1", reduced), "", "")
+	requireUnitLabels(t, readAll(t, two, "fw:fw-alpha:1#A-1", full), "", "")
+	for _, tc := range []struct {
+		caller Caller
+		want   string
+	}{{full, "ocr_agent_corrected"}, {reduced, ""}} {
+		labeled, cursor := 0, ""
+		for {
+			mappings, mappingsErr := two.Mappings(ctx, MappingsRequest{Handle: "fw:fw-alpha:2#A-1", Limit: 200, Cursor: cursor}, tc.caller)
+			require.NoError(t, mappingsErr)
+			for _, edge := range mappings.Edges {
+				if edge.Evidence == "" {
+					require.Empty(t, edge.TextSource)
+					continue
 				}
-				if cursor = mappings.NextCursor; cursor == "" {
-					break
+				if edge.TextSource != "" {
+					labeled++
 				}
+				require.Contains(t, []string{tc.want, ""}, edge.TextSource)
 			}
-			require.Equal(t, map[bool]int{true: 1, false: 0}[tc.want != ""], labeled)
+			if cursor = mappings.NextCursor; cursor == "" {
+				break
+			}
 		}
-	})
+		require.Equal(t, map[bool]int{true: 1, false: 0}[tc.want != ""], labeled)
+	}
 }

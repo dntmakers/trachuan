@@ -51,7 +51,7 @@ func TestSchema_RejectsConstraintViolations(t *testing.T) {
 	cases := map[string]violationCase{
 		"duplicate citation norm":         {`INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(3,1,2,'a.1','A.1','control','Our title','active')`, "23505", "control_version_citation_norm_key"},
 		"citation norm mismatch":          {`UPDATE control SET citation_norm='OTHER' WHERE id=1`, "23514", "control_citation_norm_check"},
-		"duplicate edge tuple":            {`INSERT INTO control_mapping SELECT 2,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved FROM control_mapping`, "23505", "control_mapping_tuple_key"},
+		"duplicate edge tuple":            {`INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) SELECT 2,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved FROM control_mapping`, "23505", "control_mapping_control_key"},
 		"relation":                        {`UPDATE control_mapping SET relation='bad'`, "23514", "control_mapping_relation_check"},
 		"edge source empty":               {`UPDATE control_mapping SET source=''`, "23514", "control_mapping_source_check"},
 		"edge same version":               {`UPDATE control_mapping SET to_code='fw-alpha',to_version='2.1',to_citation='A.1',to_version_id=1`, "23514", "control_mapping_versions_check"},

@@ -39,24 +39,23 @@ func frameworksDumpCheck(t *testing.T, restorePath, dump string, version int) st
 func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 	dumpPath, restorePath, _ := frameworksClients(t)
 	const differs = "frameworks dump schema differs from release schema version"
+	const unsupported = "unsupported frameworks schema version"
 	for _, tc := range []struct {
 		name       string
-		tables     int
 		textSource string
 		change     string
-		one, two   string
+		wantTwo    string
 	}{
-		{"schema 1", 1, "ocr", "", "ok", differs},
-		{"schema 2", 2, "ocr_agent_corrected", "", differs, "ok"},
-		{"schema 1 tables labeled 2", 1, "ocr", relabelFrameworksRelease(2), differs, differs},
-		{"schema 2 tables labeled 1", 2, "ocr_agent_corrected", relabelFrameworksRelease(1), differs, differs},
-		{"unvalidated schema 1 text source", 1, "ocr", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
- ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr')) NOT VALID`, differs, differs},
-		{"case-insensitive schema 1 text source", 1, "ocr", `CREATE COLLATION invented_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
- ALTER TABLE source_file ALTER COLUMN text_source TYPE text COLLATE invented_ci`, differs, differs},
+		{"schema 2", "ocr_agent_corrected", "", "ok"},
+		{"schema 2 tables labeled 1", "ocr_agent_corrected", relabelFrameworksRelease(1), differs},
+		{"unvalidated schema 2 text source", "ocr", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+ ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected')) NOT VALID`, differs},
+		{"case-insensitive schema 2 text source", "ocr", `CREATE COLLATION invented_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+ ALTER TABLE source_file ALTER COLUMN text_source TYPE text COLLATE invented_ci`, differs},
+		{"missing schema 2 evidence provenance", "ocr", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, differs},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, _, _ := frameworkSmokeFixtureVersion(t, tc.tables, tc.textSource)
+			source, _, _ := frameworkSmokeFixtureVersion(t, 2, tc.textSource)
 			if tc.change != "" {
 				if _, err := source.Exec(t.Context(), tc.change); err != nil {
 					t.Fatal(err)
@@ -65,7 +64,7 @@ func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 			config := source.Config().ConnConfig
 			dump := filepath.Join(t.TempDir(), "frameworks.dump")
 			pgCommand(t, config, dumpPath, nil, "-Fc", "-Z", "zstd:1", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
-			for version, want := range map[int]string{1: tc.one, 2: tc.two} {
+			for version, want := range map[int]string{1: unsupported, 2: tc.wantTwo} {
 				if got := frameworksDumpCheck(t, restorePath, dump, version); got != want {
 					t.Fatalf("dump of %s checked as schema %d: got %q, want %q", tc.name, version, got, want)
 				}

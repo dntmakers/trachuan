@@ -28,18 +28,15 @@ const schemaFactsSQL = `SELECT r.relname||' column '||a.attname||' '||pg_catalog
  AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')`
 
 func schemaFacts(version int) ([]string, error) {
-	ddl, err := ddlFor(version)
-	if err != nil {
+	if err := requireVersion(version); err != nil {
 		return nil, err
 	}
 	facts := []string{
+		"mapping_evidence column text_source text false",
+		"mapping_evidence constraint mapping_evidence_text_source_check " + textCheck(schemaEvidenceTextSources) + " true",
 		"release constraint release_schema_version_check CHECK ((schema_version = " + strconv.Itoa(version) + ")) true",
 		"source_file column text_source text true",
-		"source_file constraint source_file_text_source_check " + textCheck(ddl.textSources) + " true",
-	}
-	if len(ddl.evidenceTextSources) > 0 {
-		facts = append(facts, "mapping_evidence column text_source text false",
-			"mapping_evidence constraint mapping_evidence_text_source_check "+textCheck(ddl.evidenceTextSources)+" true")
+		"source_file constraint source_file_text_source_check " + textCheck(schemaTextSources) + " true",
 	}
 	slices.Sort(facts)
 	return facts, nil
