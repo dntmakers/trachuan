@@ -89,21 +89,21 @@ func scoreCases(ctx context.Context, e EvaluationEngine, request EvaluationReque
 				}
 			}
 		}
-		r.Cohorts = map[string]map[string]CaseOutcome{}
-		for _, cohort := range []string{"public", "licensed"} {
-			if len(r.Results) > 0 && (cohort == "licensed" || r.Access == "free" || r.Negative) {
-				r.Cohorts[cohort] = r.Results[cohortCaller(cohort)]
+		r.CaseSets = map[string]map[string]CaseOutcome{}
+		for _, caseSet := range []string{"public", "licensed"} {
+			if len(r.Results) > 0 && (caseSet == "licensed" || r.Access == "free" || r.Negative) {
+				r.CaseSets[caseSet] = r.Results[caseSetCaller(caseSet)]
 			}
-			r.Filter[cohort] = "not_applicable"
-			if c.Negative || r.Adjudication != "accepted" || (cohort != "licensed" && r.Access != "free") {
+			r.Filter[caseSet] = "not_applicable"
+			if c.Negative || r.Adjudication != "accepted" || (caseSet != "licensed" && r.Access != "free") {
 				continue
 			}
-			a, b := r.Results[cohortCaller(cohort)]["open"], r.Results[cohortCaller(cohort)]["filtered"]
-			r.Filter[cohort] = "pass"
+			a, b := r.Results[caseSetCaller(caseSet)]["open"], r.Results[caseSetCaller(caseSet)]["filtered"]
+			r.Filter[caseSet] = "pass"
 			if a.Error || b.Error {
-				r.Filter[cohort] = "unavailable"
+				r.Filter[caseSet] = "unavailable"
 			} else if a.Rank > 0 && b.Rank == 0 {
-				r.Filter[cohort] = "fail"
+				r.Filter[caseSet] = "fail"
 			}
 		}
 		results = append(results, r)

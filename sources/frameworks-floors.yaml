@@ -3,7 +3,7 @@ baselines:
   report_sha256: 9abe9181a14cd6ad5695a34275d58c0ee179e3347ee5aabe3dc8684c56b2df98
   reviewer: coordinator
   date: '2026-11-17'
-  cohort_change: ''
+  lower_floor_reason: ''
   floors:
     open: {recall_at_8: 63, mrr_at_8: 49}
     filtered: {recall_at_8: 75, mrr_at_8: 58}
@@ -12,7 +12,7 @@ baselines:
   report_sha256: 0f13be3cf68a4b3ed9ca4de12d0a6f73346cc00a694f4597132a983a17b007ff
   reviewer: coordinator
   date: '2026-12-04'
-  cohort_change: bootstrap baseline for the first signed release. The hash-recorded 20261116 report is not on disk; an archived 20261116 run with nist80053 r5 and nistcsf 2.0 only (open MRR 0.493) is reproduced case for case by a current-engine probe with those two versions. Adding ciscontrols v8.1 gives 0.479, with three cases changed; fifteen versions give 0.457 and lower balanced abstention accuracy from 0.888 to 0.855, with one more negative answered. The lower floors record corpus growth on an unchanged engine
+  lower_floor_reason: bootstrap baseline for the first signed release. The hash-recorded 20261116 report is not on disk; an archived 20261116 run with nist80053 r5 and nistcsf 2.0 only (open MRR 0.493) is reproduced case for case by a current-engine probe with those two versions. Adding ciscontrols v8.1 gives 0.479, with three cases changed; fifteen versions give 0.457 and lower balanced abstention accuracy from 0.888 to 0.855, with one more negative answered. The lower floors record corpus growth on an unchanged engine
   floors:
     open: {recall_at_8: 66, mrr_at_8: 45}
     filtered: {recall_at_8: 81, mrr_at_8: 59}

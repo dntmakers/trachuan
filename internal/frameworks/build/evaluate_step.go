@@ -145,7 +145,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if err != nil {
 		return err
 	}
-	report := EvaluationReport{Version: 1, Release: request.Rel, DumpSHA256: built.Dump.SHA256, BuildManifestSHA256: digest(raw), RecipeHashes: recipes, CaseFileSHA256: data.caseHash, CaseCounts: CountGoldenCases(data.cases), CalibrationSHA256: built.CalibrationSHA256, Noise: "Small cohorts: one case moves recall by several percentage points. Abstention is biased by calibration on the scored public cohort.", Floors: map[string]FloorResult{}}
+	report := EvaluationReport{Version: 1, Release: request.Rel, DumpSHA256: built.Dump.SHA256, BuildManifestSHA256: digest(raw), RecipeHashes: recipes, CaseFileSHA256: data.caseHash, CaseCounts: CountGoldenCases(data.cases), CalibrationSHA256: built.CalibrationSHA256, Noise: "Small case sets: one case moves recall by several percentage points. Abstention is biased by calibration on the scored public case set.", Floors: map[string]FloorResult{}}
 	previous, previousData, previousErr := readPreviousReportFrozen(frozen, request.Rel)
 	if previousErr != nil {
 		return previousErr
@@ -160,17 +160,17 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	baselineFiles := map[string]string{"public": "sources/frameworks-floors.yaml", "licensed": "trachuan/floors.yaml"}
 	baselines := map[string][]floorBaseline{}
 	floorHashes := map[string]string{}
-	for _, cohort := range []string{"public", "licensed"} {
-		file, fileErr := frozen.read(baselineFiles[cohort], true)
+	for _, caseSet := range []string{"public", "licensed"} {
+		file, fileErr := frozen.read(baselineFiles[caseSet], true)
 		if fileErr != nil {
 			return fileErr
 		}
 		if file != nil {
-			baselines[cohort], err = parseFloors(file)
+			baselines[caseSet], err = parseFloors(file)
 			if err != nil {
 				return err
 			}
-			floorHashes[cohort] = digest(file)
+			floorHashes[caseSet] = digest(file)
 		}
 	}
 	result, err := evaluator.Evaluate(ctx, req)
@@ -198,8 +198,8 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	report.EvaluationResult = result
 	report.RestoredEdges = inspected.edges
 	report.Downstream = inspected.downstream
-	for _, cohort := range []string{"public", "licensed"} {
-		report.Floors[cohort] = checkFloors(baselines[cohort], floorHashes[cohort], result.Cohorts[cohort])
+	for _, caseSet := range []string{"public", "licensed"} {
+		report.Floors[caseSet] = checkFloors(baselines[caseSet], floorHashes[caseSet], result.CaseSets[caseSet])
 	}
 	report.PreviousDiff = comparePrevious(previous, previousData, result.Cases, report.CaseCounts)
 	report.QualityPass = qualityPass(report)
@@ -234,9 +234,9 @@ func qualityPass(r EvaluationReport) bool {
 			return false
 		}
 	}
-	for _, cohort := range []string{"public", "licensed"} {
-		c, ok := r.Cohorts[cohort]
-		if !ok || !c.Filter.Pass || !r.Floors[cohort].Pass {
+	for _, caseSet := range []string{"public", "licensed"} {
+		c, ok := r.CaseSets[caseSet]
+		if !ok || !c.Filter.Pass || !r.Floors[caseSet].Pass {
 			return false
 		}
 	}

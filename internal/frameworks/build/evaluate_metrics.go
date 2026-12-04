@@ -5,7 +5,7 @@ import (
 )
 
 func metric(n float64, d int, failed bool) Metric {
-	m := Metric{Status: "unavailable", Numerator: n, Denominator: d, Noise: "Small cohorts: one case can move a metric by several percentage points; abstention is biased by calibration on the scored public cohort."}
+	m := Metric{Status: "unavailable", Numerator: n, Denominator: d, Noise: "Small case sets: one case can move a metric by several percentage points; abstention is biased by calibration on the scored public case set."}
 	if d > 0 && !failed {
 		v := n / float64(d)
 		m.Value = &v
@@ -14,12 +14,12 @@ func metric(n float64, d int, failed bool) Metric {
 	return m
 }
 
-func cohortMember(c CaseResult, cohort string) bool {
-	return c.Adjudication == "accepted" && (cohort == "licensed" || c.Negative || c.Access == "free")
+func caseSetMember(c CaseResult, caseSet string) bool {
+	return c.Adjudication == "accepted" && (caseSet == "licensed" || c.Negative || c.Access == "free")
 }
 
-func callerFor(cohort string) string {
-	if cohort == "public" {
+func callerFor(caseSet string) string {
+	if caseSet == "public" {
 		return "free-only"
 	}
 	return "full"
@@ -79,13 +79,13 @@ func modeMetrics(cases []CaseResult, caller, mode string, versions map[string]in
 	return ModeMetrics{NearHits: nearHits, Recall: metric(float64(hits), positives, positiveError), MRR: metric(reciprocal, positives, positiveError), CurrentVersion: cv, PositiveAnswerRate: p, NegativeAbstentionRate: n, BalancedAccuracy: b}
 }
 
-func ComputeMetrics(cases []CaseResult, cohort string, versions map[string]int) CohortMetrics {
-	caller := callerFor(cohort)
-	result := CohortMetrics{Caller: caller, Modes: map[string]ModeMetrics{}, Versions: map[string]map[string]ModeMetrics{}, Filter: FilterGate{Pass: true, Losses: []string{}}}
+func ComputeMetrics(cases []CaseResult, caseSet string, versions map[string]int) CaseSetMetrics {
+	caller := callerFor(caseSet)
+	result := CaseSetMetrics{Caller: caller, Modes: map[string]ModeMetrics{}, Versions: map[string]map[string]ModeMetrics{}, Filter: FilterGate{Pass: true, Losses: []string{}}}
 	var members []CaseResult
 	perVersion := map[string][]CaseResult{}
 	for _, c := range cases {
-		if !cohortMember(c, cohort) {
+		if !caseSetMember(c, caseSet) {
 			continue
 		}
 		members = append(members, c)

@@ -46,7 +46,7 @@ func (d restoredEvalDatabase) Evaluate(ctx context.Context, req EvaluationReques
 	return EvaluationResult{
 		Restored:              true,
 		RetrievalRecipeStatus: "placeholder",
-		Cohorts:               map[string]CohortMetrics{},
+		CaseSets:              map[string]CaseSetMetrics{},
 		Cases:                 []CaseResult{},
 		Gaps:                  []GapTotal{},
 	}, nil

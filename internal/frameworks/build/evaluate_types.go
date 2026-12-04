@@ -25,12 +25,12 @@ type Evaluator interface {
 }
 
 type EvaluationResult struct {
-	Restored              bool                     `json:"restored"`
-	Cases                 []CaseResult             `json:"cases"`
-	Cohorts               map[string]CohortMetrics `json:"cohorts"`
-	Invariant             InvariantResult          `json:"invariant"`
-	Gaps                  []GapTotal               `json:"gap_totals"`
-	RetrievalRecipeStatus string                   `json:"retrieval_recipe_status"`
+	Restored              bool                      `json:"restored"`
+	Cases                 []CaseResult              `json:"cases"`
+	CaseSets              map[string]CaseSetMetrics `json:"case_sets"`
+	Invariant             InvariantResult           `json:"invariant"`
+	Gaps                  []GapTotal                `json:"gap_totals"`
+	RetrievalRecipeStatus string                    `json:"retrieval_recipe_status"`
 }
 
 type RestoredEdgesResult struct {
@@ -56,7 +56,7 @@ type GapTotal struct {
 }
 
 type CaseResult struct {
-	Cohorts      map[string]map[string]CaseOutcome `json:"cohorts"`
+	CaseSets     map[string]map[string]CaseOutcome `json:"case_sets"`
 	ID           string                            `json:"id"`
 	Adjudication string                            `json:"adjudication"`
 	Target       string                            `json:"target"`
@@ -108,7 +108,7 @@ type FilterGate struct {
 	Gains  int      `json:"gains"`
 }
 
-type CohortMetrics struct {
+type CaseSetMetrics struct {
 	Caller   string                            `json:"caller"`
 	Modes    map[string]ModeMetrics            `json:"modes"`
 	Versions map[string]map[string]ModeMetrics `json:"versions"`

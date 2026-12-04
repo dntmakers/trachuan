@@ -9,7 +9,7 @@ import (
 )
 
 func floorEntry(value int, change string) string {
-	return fmt.Sprintf("- release: '20990101'\n  report_sha256: %s\n  reviewer: coordinator\n  date: '2099-01-01'\n  cohort_change: %q\n  floors:\n    open: {recall_at_8: %d, mrr_at_8: %d}\n    filtered: {recall_at_8: %d, mrr_at_8: %d}\n    abstention_balanced_accuracy: %d\n", strings.Repeat("a", 64), change, value, value, value, value, value)
+	return fmt.Sprintf("- release: '20990101'\n  report_sha256: %s\n  reviewer: coordinator\n  date: '2099-01-01'\n  lower_floor_reason: %q\n  floors:\n    open: {recall_at_8: %d, mrr_at_8: %d}\n    filtered: {recall_at_8: %d, mrr_at_8: %d}\n    abstention_balanced_accuracy: %d\n", strings.Repeat("a", 64), change, value, value, value, value, value)
 }
 
 func TestFloors_ClosedShapeAndLowering(t *testing.T) {
@@ -18,7 +18,7 @@ func TestFloors_ClosedShapeAndLowering(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, floors, 1)
 	for _, bad := range []string{
-		raw + "unknown: true\n", strings.Replace(raw, "mrr_at_8: 50", "mrr_at_8: 50.5", 1), strings.Replace(raw, "recall_at_8: 50", "recall_at_8: 101", 1), strings.Replace(raw, "cohort_change: \"\"\n", "", 1), raw + "---\nbaselines: []\n", "baselines:\n" + floorEntry(50, "") + floorEntry(49, ""), strings.Replace(raw, "open: {recall_at_8: 50, mrr_at_8: 50}", "open: {recall_at_8: 50}", 1),
+		raw + "unknown: true\n", strings.Replace(raw, "mrr_at_8: 50", "mrr_at_8: 50.5", 1), strings.Replace(raw, "recall_at_8: 50", "recall_at_8: 101", 1), strings.Replace(raw, "lower_floor_reason: \"\"\n", "", 1), raw + "---\nbaselines: []\n", "baselines:\n" + floorEntry(50, "") + floorEntry(49, ""), strings.Replace(raw, "open: {recall_at_8: 50, mrr_at_8: 50}", "open: {recall_at_8: 50}", 1),
 	} {
 		_, parseErr := parseFloors([]byte(bad))
 		require.Error(t, parseErr)
@@ -35,5 +35,5 @@ func TestFloors_GatesAndUnavailable(t *testing.T) {
 	require.True(t, checkFloors(baselines, "hash", ComputeMetrics(cases, "public", nil)).Pass)
 	cases[0].Results["free-only"]["open"] = CaseOutcome{Error: true}
 	require.False(t, checkFloors(baselines, "hash", ComputeMetrics(cases, "public", nil)).Pass)
-	require.False(t, checkFloors(nil, "", CohortMetrics{}).Pass)
+	require.False(t, checkFloors(nil, "", CaseSetMetrics{}).Pass)
 }
