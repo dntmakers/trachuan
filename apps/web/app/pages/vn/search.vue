@@ -2,7 +2,7 @@
 import type { components } from '@trachuan/schema/gen/openapi'
 import { ApiError, type Action } from '../../api/client'
 import { isNodeCode } from '../../utils/node-code'
-import { tabFrameworkProbe } from '../../utils/framework-probe'
+import { createFrameworkProbe } from '../../utils/framework-probe'
 import { appendSearchPage } from '../../utils/search-results'
 import { errorMessage, messagesFor, shellMessages, type Language } from '../../../i18n'
 import { homeSuggestions } from '../../../i18n/home'
@@ -24,6 +24,21 @@ const filterButton = ref<HTMLButtonElement | null>(null)
 const dialogOpen = ref(false)
 const api = useApi({ userAction: true, localUnavailable: true })
 const filterApi = useApi({ localUnavailable: true })
+const frameworkProbe = createFrameworkProbe(async () => (await filterApi.client.GET('/api/v1/frameworks')).response.status === 200)
+let probeGeneration = 0
+function refreshCorpus() {
+  const generation = probeGeneration
+  void frameworkProbe.probe().then((available) => {
+    if (generation === probeGeneration && available !== null) showCorpus.value = available
+  })
+}
+function accountChanged() {
+  showCorpus.value = false
+  result.value = null
+  probeGeneration++
+  frameworkProbe.invalidate()
+  refreshCorpus()
+}
 const route = useRoute()
 const router = useRouter()
 const searchMain = ref<HTMLElement | null>(null)
@@ -74,7 +89,7 @@ onMounted(() => {
     router.replace({ query: route.query.node === undefined ? {} : { node: route.query.node }, hash: route.hash })
   }
   loadFacets()
-  void tabFrameworkProbe(async () => (await filterApi.client.GET('/api/v1/frameworks')).response.status === 200).then((available) => { showCorpus.value = available })
+  refreshCorpus()
   if (draft.draft) {
     query.value = draft.draft.query
     inForce.value = draft.draft.inForceOnly
@@ -133,7 +148,8 @@ async function request(input: SearchInput, captured: Action, signal: AbortSignal
   try {
     const response = await api.forAction(captured).POST('/api/v1/search', { body: input, signal, params: { header: { 'X-CSRF-Token': captured.csrfToken || '' } } })
     if (signal.aborted) return
-    if (api.session.account?.id !== captured.accountId) { error.value = 'account_changed'; result.value = null; return }
+    const responseCode: string | undefined = response.error?.error?.code
+    if (api.session.account?.id !== captured.accountId || responseCode === 'account_changed') { error.value = 'account_changed'; accountChanged(); return }
     if (response.data) {
       if (more && result.value) {
         result.value = appendSearchPage(result.value, response.data)
@@ -150,6 +166,7 @@ async function request(input: SearchInput, captured: Action, signal: AbortSignal
     if (signal.aborted) return
     if (!more) result.value = null
     error.value = cause instanceof ApiError ? cause.code : 'generic'
+    if (error.value === 'account_changed') accountChanged()
     failedRequest = { input, more }
   }
 }

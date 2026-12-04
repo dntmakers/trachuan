@@ -85,7 +85,7 @@ for (const mode of ['reduced', 'mixed', 'full']) {
   })
 }
 
-test('probes once per tab and hides the corpus switch after failure', async ({ page, context }) => {
+test('probes each mount and hides the corpus switch after failure', async ({ page, context }) => {
   await fixture(context, 'mixed')
   let probes = 0
   await page.route('**/api/v1/frameworks', async (route) => { probes++; await route.fallback() })
@@ -93,7 +93,7 @@ test('probes once per tab and hides the corpus switch after failure', async ({ p
   await expect(page.locator('select').filter({ hasText: 'Khung kiểm soát' })).toBeVisible()
   await page.reload()
   await expect(page.locator('select').filter({ hasText: 'Khung kiểm soát' })).toBeVisible()
-  expect(probes).toBe(1)
+  expect(probes).toBe(2)
   await page.locator('select').filter({ hasText: 'Khung kiểm soát' }).selectOption('frameworks')
   await expect(page).toHaveURL(/\/frameworks\/search$/)
   const other = await context.newPage()
@@ -102,6 +102,22 @@ test('probes once per tab and hides the corpus switch after failure', async ({ p
   await other.goto('/vn/search')
   await expect(other.locator('select').filter({ hasText: 'Khung kiểm soát' })).toHaveCount(0)
   await expect(other.getByRole('alert')).toHaveCount(0)
+})
+
+test('hides the corpus switch when availability changes in the same tab', async ({ page, context }) => {
+  await fixture(context, 'mixed')
+  let available = true
+  await page.route('**/api/v1/frameworks', route => available ? route.fallback() : route.fulfill({ status: 404, json: { error: { code: 'not_found' } } }))
+  await page.goto('/vn/search')
+  const control = page.locator('select').filter({ hasText: 'Khung kiểm soát' })
+  await expect(control).toBeVisible()
+  await control.selectOption('frameworks')
+  await expect(page).toHaveURL(/\/frameworks\/search$/)
+  available = false
+  const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/frameworks' && response.status() === 404)
+  await page.goBack()
+  await response
+  await expect(control).toHaveCount(0)
 })
 
 for (const width of [320, 390, 1366]) for (const colorScheme of ['light', 'dark'] as const) {
