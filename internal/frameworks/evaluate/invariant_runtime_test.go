@@ -3,6 +3,7 @@ package evaluate
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -30,14 +31,14 @@ func (e workloadLeak) Search(ctx context.Context, r serve.Request, caller serve.
 	}
 	return response, err
 }
-func countedRestores(copies invariantCopies) (invariantCopies, *int) {
-	restores := 0
+func countedRestores(copies invariantCopies) (invariantCopies, *atomic.Int32) {
+	restores := &atomic.Int32{}
 	original := copies.restore
 	copies.restore = func(ctx context.Context, req build.DatabaseRequest, suffix string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
-		restores++
+		restores.Add(1)
 		return original(ctx, req, suffix, temporary, use)
 	}
-	return copies, &restores
+	return copies, restores
 }
 func workloadInvariant(t *testing.T, req EvaluationRequest, copies invariantCopies) InvariantResult {
 	t.Helper()
@@ -66,7 +67,7 @@ func TestInvariant_AttributesEachStageMismatch(t *testing.T) {
 			copies, restores := countedRestores(copies)
 			result := workloadInvariant(t, req, copies)
 			require.False(t, result.Pass)
-			require.Equal(t, 3, *restores)
+			require.EqualValues(t, 3, restores.Load())
 			require.Equal(t, 16, counts.opens)
 			for _, caller := range result.Callers {
 				require.False(t, caller.Classes[class].Pass)
@@ -96,7 +97,7 @@ func TestInvariant_PositiveFailureUsesOneCopy(t *testing.T) {
 	copies, restores := countedRestores(copies)
 	result := workloadInvariant(t, req, copies)
 	require.False(t, result.Pass)
-	require.Equal(t, 3, *restores)
+	require.EqualValues(t, 3, restores.Load())
 	require.Equal(t, 16, counts.opens)
 	for _, caller := range result.Callers {
 		require.False(t, caller.Classes["body_index"].PositiveControl)

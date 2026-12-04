@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -63,10 +64,10 @@ func typedLinksEvaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 func TestTypedLinksProof_RestoredAndInvariantWithMixedCallers(t *testing.T) {
 	ctx := context.Background()
 	conn, req := typedLinksEvaluationFixture(t)
-	clones := 0
+	var clones atomic.Int32
 	restore := func(ctx context.Context, _ build.DatabaseRequest, suffix string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
 		if temporary {
-			clones++
+			clones.Add(1)
 			copyConn, _ := typedLinksEvaluationFixture(t)
 			return use(ctx, copyConn)
 		}
@@ -84,7 +85,7 @@ func TestTypedLinksProof_RestoredAndInvariantWithMixedCallers(t *testing.T) {
 	require.Equal(t, 7, inspectedEdges)
 	require.True(t, result.Invariant.Pass, "invariant failed: %+v", result.Invariant.Callers)
 	require.Equal(t, "evaluated", result.Invariant.MixedCoverage)
-	require.Equal(t, 3, clones)
+	require.EqualValues(t, 3, clones.Load())
 	require.Len(t, result.Invariant.Callers, 3)
 	require.Equal(t, []string{"free-only", "fw-alpha", "fw-gamma"}, []string{
 		result.Invariant.Callers[0].Caller,

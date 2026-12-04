@@ -5,6 +5,7 @@ package evaluate
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -16,6 +17,7 @@ import (
 type chunkCountLeakEngine struct {
 	Engine
 	conn *pgx.Conn
+	mu   *sync.Mutex
 }
 
 func (e chunkCountLeakEngine) CorpusStatus(ctx context.Context, r serve.StatusRequest, caller serve.Caller) (serve.StatusResponse, error) {
@@ -24,6 +26,8 @@ func (e chunkCountLeakEngine) CorpusStatus(ctx context.Context, r serve.StatusRe
 		return response, err
 	}
 	var chunks int
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	err = e.conn.QueryRow(ctx, `SELECT count(*) FROM body_chunk b JOIN framework_version v ON v.id=b.version_id WHERE v.access='licensed'`).Scan(&chunks)
 	response.Totals.Controls += chunks
 	return response, err
@@ -35,7 +39,7 @@ func TestMutation_ChangesCardinalityAndDetectsCountLeak(t *testing.T) {
 	engine, closeEngine, err := fixtureOpener(ctx, conn, key)
 	require.NoError(t, err)
 	defer closeEngine()
-	leaking := chunkCountLeakEngine{Engine: engine, conn: conn}
+	leaking := chunkCountLeakEngine{Engine: engine, conn: conn, mu: &sync.Mutex{}}
 	before, err := observe(ctx, leaking, req, freeCaller())
 	require.NoError(t, err)
 	fullBefore, err := observe(ctx, leaking, req, fullCaller())
@@ -44,7 +48,7 @@ func TestMutation_ChangesCardinalityAndDetectsCountLeak(t *testing.T) {
 	mutated, closeMutated, err := fixtureOpener(ctx, conn, key)
 	require.NoError(t, err)
 	defer closeMutated()
-	leaking = chunkCountLeakEngine{Engine: mutated, conn: conn}
+	leaking = chunkCountLeakEngine{Engine: mutated, conn: conn, mu: &sync.Mutex{}}
 	after, err := observe(ctx, leaking, req, freeCaller())
 	require.NoError(t, err)
 	fullAfter, err := observe(ctx, leaking, req, fullCaller())

@@ -21,7 +21,9 @@ func (integrationWorkloadQuery) Recipe(context.Context) (embedding.Recipe, error
 	return embedding.QueryRecipe1(), nil
 }
 func (q integrationWorkloadQuery) Embed(ctx context.Context, text string) (embedding.Vector, error) {
+	q.counts.mu.Lock()
 	q.counts.embeds++
+	q.counts.mu.Unlock()
 	if strings.HasPrefix(text, "fixture-negative") {
 		text = "absent"
 	}
@@ -34,19 +36,27 @@ type integrationWorkloadEngine struct {
 }
 
 func (e integrationWorkloadEngine) Search(ctx context.Context, r serve.Request, c serve.Caller) (serve.Response, error) {
+	e.counts.mu.Lock()
 	e.counts.searches++
+	e.counts.mu.Unlock()
 	return e.Engine.Search(ctx, r, c)
 }
 func (e integrationWorkloadEngine) Read(ctx context.Context, r serve.ReadRequest, c serve.Caller) (serve.ReadResponse, error) {
+	e.counts.mu.Lock()
 	e.counts.reads++
+	e.counts.mu.Unlock()
 	return e.Engine.Read(ctx, r, c)
 }
 func (e integrationWorkloadEngine) Mappings(ctx context.Context, r serve.MappingsRequest, c serve.Caller) (serve.MappingsResponse, error) {
+	e.counts.mu.Lock()
 	e.counts.mappings++
+	e.counts.mu.Unlock()
 	return e.Engine.Mappings(ctx, r, c)
 }
 func (e integrationWorkloadEngine) CalibrationSearch(ctx context.Context, query string) (*float64, bool, error) {
+	e.counts.mu.Lock()
 	e.counts.calibrations++
+	e.counts.mu.Unlock()
 	return e.Engine.CalibrationSearch(ctx, query)
 }
 func TestEvaluate_IntegrationWorkload(t *testing.T) {
@@ -65,7 +75,9 @@ func TestEvaluate_IntegrationWorkload(t *testing.T) {
 	require.NoError(t, cache.Prepare(ctx, req.Cases))
 	copies := invariantCopies{
 		open: func(ctx context.Context, conn *pgx.Conn, key []byte) (Engine, func(), error) {
+			counts.mu.Lock()
 			counts.opens++
+			counts.mu.Unlock()
 			engine, closeEngine, err := fixtureQueryOpener(ctx, conn, key, cache)
 			if err != nil {
 				return nil, nil, err

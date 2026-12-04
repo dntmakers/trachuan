@@ -5,6 +5,8 @@ package evaluate
 import (
 	"context"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -16,6 +18,7 @@ import (
 type cancellingCountLeakEngine struct {
 	Engine
 	conn *pgx.Conn
+	mu   *sync.Mutex
 }
 
 func (e cancellingCountLeakEngine) CorpusStatus(ctx context.Context, r serve.StatusRequest, caller serve.Caller) (serve.StatusResponse, error) {
@@ -24,6 +27,8 @@ func (e cancellingCountLeakEngine) CorpusStatus(ctx context.Context, r serve.Sta
 		return response, err
 	}
 	var count int
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	err = e.conn.QueryRow(ctx, `SELECT
  (SELECT count(*) FROM body_chunk b JOIN framework_version v ON v.id=b.version_id WHERE v.access='licensed')-
  (SELECT count(*) FROM quality_gap g JOIN framework_version v ON v.id=g.version_id WHERE v.access='licensed' AND g.class='text')`).Scan(&count)
@@ -39,23 +44,23 @@ func TestInvariant_DetectsCancellingPrivateLeaks(t *testing.T) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return cancellingCountLeakEngine{Engine: engine, conn: conn}, closeEngine, nil
+		return cancellingCountLeakEngine{Engine: engine, conn: conn, mu: &sync.Mutex{}}, closeEngine, nil
 	}
 	base, closeEngine, err := opens(ctx, conn, key)
 	require.NoError(t, err)
 	defer closeEngine()
 	status, err := base.CorpusStatus(ctx, serve.StatusRequest{}, fullCaller())
 	require.NoError(t, err)
-	clones := 0
+	var clones atomic.Int32
 	restore := func(ctx context.Context, _ build.DatabaseRequest, _ string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
 		require.True(t, temporary)
-		clones++
+		clones.Add(1)
 		copyConn, _ := evaluationFixture(t)
 		return use(ctx, copyConn)
 	}
 	result := checkInvariant(ctx, req, base, invariantCopies{restore: restore, open: opens, mutate: mutateClass}, key, status)
 	require.False(t, result.Pass)
-	require.Equal(t, 3, clones)
+	require.EqualValues(t, 3, clones.Load())
 	for _, caller := range result.Callers {
 		require.False(t, caller.Pass)
 		require.False(t, caller.Classes["body_index"].Pass)

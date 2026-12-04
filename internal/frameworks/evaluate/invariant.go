@@ -3,8 +3,10 @@ package evaluate
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -53,6 +55,10 @@ func failedInvariant(name, op string, err error) InvariantCaller {
 	return r
 }
 
+func InvariantConcurrency() int {
+	return max(1, runtime.GOMAXPROCS(0)/2)
+}
+
 func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationEngine, copies invariantCopies, key []byte, status serve.StatusResponse) InvariantResult {
 	codes := []string{}
 	for h, v := range status.Versions {
@@ -70,21 +76,35 @@ func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationE
 		r.MixedCoverage = "evaluated"
 		callers = append(callers, codes...)
 	}
-	for i, name := range callers {
-		caller := freeCaller()
-		if name != "free-only" {
-			caller = serve.Caller{Readable: func(code, access string) bool { return access == "free" || code == name }}
+	if len(codes) == 0 {
+		c := InvariantCaller{Caller: callers[0], Classes: map[string]InvariantClass{}, Calibration: "not_applicable", Failures: []InvariantFailure{}, Pass: true}
+		for _, class := range privateClasses() {
+			c.Classes[class] = InvariantClass{Status: "not_applicable", Pass: true}
 		}
-		if len(codes) == 0 {
-			c := InvariantCaller{Caller: name, Classes: map[string]InvariantClass{}, Calibration: "not_applicable", Failures: []InvariantFailure{}, Pass: true}
-			for _, class := range privateClasses() {
-				c.Classes[class] = InvariantClass{Status: "not_applicable", Pass: true}
-			}
-			r.Callers = append(r.Callers, c)
-			continue
-		}
-		c := runCallerInvariant(ctx, req, base, copies, key, caller, name, i)
 		r.Callers = append(r.Callers, c)
+		return r
+	}
+	r.Callers = make([]InvariantCaller, len(callers))
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for range min(len(callers), InvariantConcurrency()) {
+		workers.Go(func() {
+			for i := range jobs {
+				name := callers[i]
+				caller := freeCaller()
+				if name != "free-only" {
+					caller = serve.Caller{Readable: func(code, access string) bool { return access == "free" || code == name }}
+				}
+				r.Callers[i] = runCallerInvariant(ctx, req, base, copies, key, caller, name, i)
+			}
+		})
+	}
+	for i := range callers {
+		jobs <- i
+	}
+	close(jobs)
+	workers.Wait()
+	for _, c := range r.Callers {
 		r.Pass = r.Pass && c.Pass
 	}
 	return r
