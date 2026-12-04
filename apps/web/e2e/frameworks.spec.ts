@@ -113,6 +113,7 @@ test('hides the corpus switch when availability changes in the same tab', async 
   await expect(control).toBeVisible()
   await control.selectOption('frameworks')
   await expect(page).toHaveURL(/\/frameworks\/search$/)
+  await expect(page.getByRole('heading', { name: 'Khung kiểm soát', exact: true })).toBeVisible()
   available = false
   const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/frameworks' && response.status() === 404)
   await page.goBack()
