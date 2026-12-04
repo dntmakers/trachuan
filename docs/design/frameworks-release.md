@@ -219,8 +219,8 @@ The owner generates it locally, as for `account_keys`, and never prints it:
 `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. The host mounts it at
 `/run/secrets/server_frameworks_key` (owner `65532`, mode `0400`), and
 `server.env` sets `SERVER_FRAMEWORKS_KEY_FILE` to that path and
-`SERVER_FRAMEWORKS=false`. The server reads the key only when the flag is `true`
-or `entitled`. Rotating it invalidates frameworks cursors and access set
+`SERVER_FRAMEWORKS=entitled`. The server reads the key only when the flag is
+`true` or `entitled`. Rotating it invalidates frameworks cursors and access set
 versions; clients search again.
 
 A Podman secret exists only after an updater that lists it has reconciled, and a
