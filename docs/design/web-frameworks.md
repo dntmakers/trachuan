@@ -197,10 +197,13 @@ than the response states. `access_unavailable` is a notice, not an error page.
   reader uses; responses are never stored in the browser or shared state beyond
   the page.
 - With `SERVER_FRAMEWORKS` off every route answers 404, so every page renders
-  the fixed 404. The law search shows the corpus control only after
-  `GET /api/v1/frameworks` has answered 200 in this tab; the probe runs once per
-  tab, and any failure hides the control and shows no error on the law search.
-  The header has no frameworks link until the flag is on in production.
+  the fixed 404. Each time the law search mounts, it asks
+  `GET /api/v1/frameworks` and shows the corpus control only for a 200 response.
+  Concurrent calls during that mount share one request; no result is stored,
+  because the answer depends on the account when the flag is `entitled`. If the
+  page detects an account change while open, it hides the control and asks
+  again. Any failure hides the control and shows no error on the law search. The
+  header has no frameworks link until the flag is on in production.
 
 ## Tests
 
