@@ -51,6 +51,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [control frameworks: results](frameworks-results.md)                                   | Handles, inputs, search, read, mappings, diagnostics and web routes for frameworks                               |
 | [control frameworks: results and the invariant](frameworks-results-invariant.md)       | Why each results rule holds the invariant, and its tests                                                         |
 | [framework links](frameworks-links.md)                                                 | Edge kinds, mapping schema, reviewed law links and serving                                                       |
+| [link review commands](frameworks-links-review.md)                                     | The check and the draft command for reviewed control-to-law entries                                              |
 | [framework relate recipes](frameworks-relate-recipes.md)                               | Saved edge artifact decoding, rollout and acceptance tests                                                       |
 | [downstream framework releases](frameworks-downstream.md)                              | Reduced export, signed identity and change files, and sc365 import                                               |
 | [control frameworks: evaluation](frameworks-evaluation.md)                             | Golden cases, hits, cohorts, measured recipe, release invariant check, floors                                    |

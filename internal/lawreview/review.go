@@ -190,19 +190,37 @@ func documentAvailable(present, textComplete, baseline bool, targetKey, targetAn
 	return present && textComplete && !baseline && retrieval.ValidReadHandle(targetKey+"#"+targetAnchor)
 }
 
-func CheckTargetDepends(link knowledge.ControlLawLink, target TargetFacts) string {
-	if !documentAvailable(target.DocumentPresent, target.TextComplete, target.BaselineServed, link.TargetKey, link.TargetAnchor) || !target.TargetPresent {
-		return "2"
+func TargetAvailable(targetKey, targetAnchor string, target TargetFacts) bool {
+	return documentAvailable(target.DocumentPresent, target.TextComplete, target.BaselineServed, targetKey, targetAnchor) && target.TargetPresent
+}
+
+func BuildTargetDepends(targetKey, targetAnchor string, target TargetFacts) (knowledge.ProvisionDepends, string, string) {
+	if !TargetAvailable(targetKey, targetAnchor, target) {
+		return knowledge.ProvisionDepends{}, "", "2"
 	}
 	if target.anyAnchorAmbiguous() || target.OwnTextAmbiguous {
-		return "3"
+		return knowledge.ProvisionDepends{}, "", "3"
 	}
 	ancestors := make([]knowledge.Ancestor, 0, len(target.Ancestors))
 	for _, node := range target.Ancestors {
 		ancestors = append(ancestors, knowledge.Ancestor{Anchor: node.Anchor, HeadingSHA256: knowledge.Hash(node.Heading)})
 	}
+	return knowledge.ProvisionDepends{
+		NumberNorm:    target.NumberNorm,
+		TextSource:    target.TextSource,
+		TextSHA256:    knowledge.Hash(target.Text),
+		HeadingSHA256: knowledge.Hash(target.Heading),
+		Ancestors:     ancestors,
+	}, knowledge.Hash(target.OwnText), ""
+}
+
+func CheckTargetDepends(link knowledge.ControlLawLink, target TargetFacts) string {
+	dep, ownSHA, staleReason := BuildTargetDepends(link.TargetKey, link.TargetAnchor, target)
+	if staleReason != "" {
+		return staleReason
+	}
 	want := link.TargetDepends
-	if link.Contract != knowledge.ContractVersion || want.NumberNorm != target.NumberNorm || want.TextSource != target.TextSource || want.TextSHA256 != knowledge.Hash(target.Text) || want.HeadingSHA256 != knowledge.Hash(target.Heading) || !slices.Equal(want.Ancestors, ancestors) || link.TargetOwnSHA256 != knowledge.Hash(target.OwnText) {
+	if link.Contract != knowledge.ContractVersion || want.NumberNorm != dep.NumberNorm || want.TextSource != dep.TextSource || want.TextSHA256 != dep.TextSHA256 || want.HeadingSHA256 != dep.HeadingSHA256 || !slices.Equal(want.Ancestors, dep.Ancestors) || link.TargetOwnSHA256 != ownSHA {
 		return "4"
 	}
 	return ""

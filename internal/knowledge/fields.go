@@ -27,6 +27,7 @@ var (
 
 type parser struct {
 	country  string
+	draft    bool
 	problems []string
 }
 
@@ -47,7 +48,15 @@ func (p *parser) fields(at string, n *yaml.Node, names ...string) map[string]*ya
 		name := n.Content[i].Value
 		switch {
 		case !slices.Contains(names, name):
-			p.add("%s: unknown field %q", at, name)
+			if p.draft {
+				if !strings.Contains(at, ".") && name == "depends" {
+					p.add("%s: unknown field \"depends\"", at)
+				} else {
+					p.add("%s: unknown field", at)
+				}
+			} else {
+				p.add("%s: unknown field %q", at, name)
+			}
 		case values[name] != nil:
 			p.add("%s: duplicate field %q", at, name)
 		default:
@@ -108,7 +117,11 @@ func (p *parser) slug(at string, n *yaml.Node) string {
 func (p *parser) oneOf(at string, n *yaml.Node, allowed []string) string {
 	value := p.text(at, n)
 	if n != nil && n.ShortTag() == "!!str" && !slices.Contains(allowed, value) {
-		p.add("%s: %q is not allowed", at, value)
+		if p.draft {
+			p.add("%s: value is not allowed", at)
+		} else {
+			p.add("%s: %q is not allowed", at, value)
+		}
 	}
 	return value
 }
@@ -148,7 +161,11 @@ func (p *parser) anchor(at string, n *yaml.Node) string {
 	if strings.Contains(value, "~") {
 		p.add("%s: a ~k component is refused", at)
 	} else if !validAnchor(value) {
-		p.add("%s: invalid anchor %q", at, value)
+		if p.draft {
+			p.add("%s: invalid anchor", at)
+		} else {
+			p.add("%s: invalid anchor %q", at, value)
+		}
 	}
 	return value
 }

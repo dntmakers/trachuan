@@ -13,6 +13,7 @@ type batchUse struct{ read, of, count int }
 
 type structure struct {
 	p           *parser
+	ordered     bool
 	lastID      string
 	seen        map[string]bool
 	effects     map[effectPair]string
@@ -23,7 +24,7 @@ type structure struct {
 }
 
 func newStructure(p *parser) *structure {
-	return &structure{p: p, seen: map[string]bool{}, effects: map[effectPair]string{}, relations: map[relationIdentity]bool{}, decisions: map[decisionIdentity]bool{}, batches: map[string]*batchUse{}, controlLaws: map[controlLawIdentity]bool{}}
+	return &structure{p: p, ordered: true, seen: map[string]bool{}, effects: map[effectPair]string{}, relations: map[relationIdentity]bool{}, decisions: map[decisionIdentity]bool{}, batches: map[string]*batchUse{}, controlLaws: map[controlLawIdentity]bool{}}
 }
 
 func (s *structure) id(at, id string) {
@@ -33,7 +34,7 @@ func (s *structure) id(at, id string) {
 		return
 	case s.seen[id]:
 		s.p.add("%s: duplicate id", at)
-	case id < s.lastID:
+	case s.ordered && id < s.lastID:
 		s.p.add("%s: entries must be in id order", at)
 	}
 	s.seen[id] = true
@@ -83,9 +84,17 @@ func (s *structure) batch(at string, r Reviewed) {
 	}
 	use.count++
 	if use.read != r.SampleRead || use.of != r.SampleOf {
-		s.p.add("%s: batch %q disagrees on its sample numbers", at, r.Batch)
+		if s.p.draft {
+			s.p.add("%s.reviewed.batch: disagrees on its sample numbers", at)
+		} else {
+			s.p.add("%s: batch %q disagrees on its sample numbers", at, r.Batch)
+		}
 	}
 	if use.count > use.of {
-		s.p.add("%s: batch %q has more entries than sample_of", at, r.Batch)
+		if s.p.draft {
+			s.p.add("%s.reviewed.batch: has more entries than sample_of", at)
+		} else {
+			s.p.add("%s: batch %q has more entries than sample_of", at, r.Batch)
+		}
 	}
 }

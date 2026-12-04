@@ -220,6 +220,28 @@ func distinctLawTargets(links []knowledge.ControlLawLink) []lawinput.Target {
 	for i, link := range links {
 		targets[i] = lawinput.Target{DocumentKey: link.TargetKey, Anchor: link.TargetAnchor}
 	}
+	return mergeLawTargets(targets, nil)
+}
+
+func mergeExtraLawCountries(countries []string, onDisk map[string]bool, extraTargets map[string][]lawinput.Target) ([]string, error) {
+	for cc, extra := range extraTargets {
+		if len(extra) == 0 {
+			continue
+		}
+		if !isCountryCode(cc) {
+			return nil, fmt.Errorf("invalid draft country code")
+		}
+		if !onDisk[cc] {
+			countries = append(countries, cc)
+		}
+	}
+	return countries, nil
+}
+
+func mergeLawTargets(base, extra []lawinput.Target) []lawinput.Target {
+	targets := make([]lawinput.Target, 0, len(base)+len(extra))
+	targets = append(targets, base...)
+	targets = append(targets, extra...)
 	slices.SortFunc(targets, func(a, b lawinput.Target) int {
 		if cmp := strings.Compare(a.DocumentKey, b.DocumentKey); cmp != 0 {
 			return cmp

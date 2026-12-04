@@ -13,7 +13,7 @@ file is at most 8 MiB and 20,000 entries. A pull request changes at most 500
 entries, except a `rebind`. For law effects, relations and decisions, the pull
 request carries the output of `corpus knowledge check <cc> <rel>` against the
 production release. For `control_law_link`, use the
-[framework link review check](frameworks-links.md#reviewed-control-to-law-entries).
+[framework link review check](frameworks-links-review.md#check).
 
 With at least one entry, the build input hash gains the rules version
 `knowledge/1` and the SHA-256 of the file's bytes, read once per build, and the
