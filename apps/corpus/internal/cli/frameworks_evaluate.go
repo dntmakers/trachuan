@@ -71,7 +71,7 @@ func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, qu
 		return nil, nil, fmt.Errorf("configure evaluation database: %w", &frameworkEmbedError{cause: err})
 	}
 	config.ConnConfig = conn.Config().Copy()
-	config.MaxConns = 1
+	config.MaxConns = int32(evaluate.InvariantConcurrency())
 	config.ConnConfig.Tracer = evaluate.CauseTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

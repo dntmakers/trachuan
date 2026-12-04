@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"danny.vn/trachuan/internal/embedding"
@@ -15,6 +16,7 @@ import (
 )
 
 type workloadCounts struct {
+	mu                                       sync.Mutex
 	embeds, opens, reads, mappings, searches int
 	reducedSearches, calibrations            int
 	embeddingTime, openTime                  time.Duration
@@ -26,10 +28,14 @@ func (q workloadQuery) Recipe(context.Context) (embedding.Recipe, error) {
 }
 func (q workloadQuery) Embed(context.Context, string) (embedding.Vector, error) {
 	start := time.Now()
+	q.counts.mu.Lock()
 	q.counts.embeds++
+	q.counts.mu.Unlock()
 	v := make([]float32, embedding.QueryRecipe1().Dimensions)
 	v[0] = 1
+	q.counts.mu.Lock()
 	q.counts.embeddingTime += time.Since(start)
+	q.counts.mu.Unlock()
 	return embedding.Vector{Values: v, TokenCount: 4, RecipeHash: embedding.QueryRecipe1().Hash()}, nil
 }
 
@@ -53,10 +59,12 @@ func (e workloadEngine) any(c serve.Caller, class string) bool {
 	return false
 }
 func (e workloadEngine) Search(ctx context.Context, r serve.Request, c serve.Caller) (serve.Response, error) {
+	e.counts.mu.Lock()
 	e.counts.searches++
 	if !c.Readable("fw-alpha", "licensed") || !c.Readable("fw-gamma", "licensed") {
 		e.counts.reducedSearches++
 	}
+	e.counts.mu.Unlock()
 	if _, err := e.query.Embed(ctx, r.Query); err != nil {
 		return serve.Response{}, err
 	}
@@ -75,7 +83,9 @@ func (e workloadEngine) Search(ctx context.Context, r serve.Request, c serve.Cal
 	return response, nil
 }
 func (e workloadEngine) Read(_ context.Context, r serve.ReadRequest, c serve.Caller) (serve.ReadResponse, error) {
+	e.counts.mu.Lock()
 	e.counts.reads++
+	e.counts.mu.Unlock()
 	h := r.Items[0].Handle
 	next := r.Items[0].Next
 	if next != "" {
@@ -101,7 +111,9 @@ func (e workloadEngine) Read(_ context.Context, r serve.ReadRequest, c serve.Cal
 	return serve.ReadResponse{Items: []serve.ReadItemResult{item}}, nil
 }
 func (e workloadEngine) Mappings(_ context.Context, _ serve.MappingsRequest, c serve.Caller) (serve.MappingsResponse, error) {
+	e.counts.mu.Lock()
 	e.counts.mappings++
+	e.counts.mu.Unlock()
 	evidence := ""
 	if e.any(c, "mapping_evidence") {
 		evidence = "changed"
@@ -135,7 +147,9 @@ func (e workloadEngine) QualityGaps(_ context.Context, _ serve.GapsRequest, c se
 	return r, nil
 }
 func (e workloadEngine) CalibrationSearch(ctx context.Context, q string) (*float64, bool, error) {
+	e.counts.mu.Lock()
 	e.counts.calibrations++
+	e.counts.mu.Unlock()
 	if _, err := e.query.Embed(ctx, q); err != nil {
 		return nil, false, err
 	}
@@ -171,25 +185,30 @@ func workloadRequest() EvaluationRequest {
 	}
 	return req
 }
+
+type workloadStateKey struct{}
+
 func workloadCopies(counts *workloadCounts, query retrieval.Embedder, cases []GoldenCase) invariantCopies {
-	state := workloadState{}
 	byQuestion := map[string]GoldenCase{}
 	for _, c := range cases {
 		byQuestion[c.Question] = c
 	}
 	return invariantCopies{
 		restore: func(ctx context.Context, _ build.DatabaseRequest, _ string, _ bool, use func(context.Context, *pgx.Conn) error) error {
-			state = workloadState{}
-			return use(ctx, nil)
+			return use(context.WithValue(ctx, workloadStateKey{}, workloadState{}), nil)
 		},
-		open: func(context.Context, *pgx.Conn, []byte) (Engine, func(), error) {
+		open: func(ctx context.Context, _ *pgx.Conn, _ []byte) (Engine, func(), error) {
 			start := time.Now()
+			state, _ := ctx.Value(workloadStateKey{}).(workloadState)
+			counts.mu.Lock()
 			counts.opens++
-			e := workloadEngine{counts: counts, state: state, query: query, cases: byQuestion}
 			counts.openTime += time.Since(start)
+			counts.mu.Unlock()
+			e := workloadEngine{counts: counts, state: state, query: query, cases: byQuestion}
 			return e, func() {}, nil
 		},
-		mutate: func(_ context.Context, _ *pgx.Conn, caller serve.Caller, class string) error {
+		mutate: func(ctx context.Context, _ *pgx.Conn, caller serve.Caller, class string) error {
+			state := ctx.Value(workloadStateKey{}).(workloadState)
 			for _, code := range []string{"fw-alpha", "fw-gamma"} {
 				if !caller.Readable(code, "licensed") {
 					if state[code] == nil {

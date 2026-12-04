@@ -157,6 +157,11 @@ scores, evidence, text gaps, sources). Any failure, or a class with no observed
 difference, sets `quality_pass` false and names the operation, class and case
 id, never text.
 
+The callers are checked concurrently: at most half of `GOMAXPROCS` at once,
+never fewer than one. Each caller has its own mutated copy and its own
+connection, and the report lists the callers in the same order as a serial run,
+with the same results.
+
 ## Floors
 
 Floors are adopted, not inferred. After the first measured run the coordinator
