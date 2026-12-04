@@ -4,14 +4,14 @@ The primary session plans, writes documentation, edits and decides designs and A
 
 ## Routes
 
-Use the first route that works, left to right. The owner prefers Carbon for review and the GPT agents Sol and Terra for writing (2026-12-04).
+Use the first route that works, left to right. The owner prefers the GPT agents Sol and Terra for writing and code review, and Carbon for design review (2026-12-04).
 
 |Work|First|Fallback|Claude stand-in|
 |-|-|-|-|
 |Design, ADR or contract draft (role `designer`)|Sol|Neon|Opus|
 |Design review (role `reviewer`)|Carbon|Astra|Fable|
 |Implementation and troubleshooting (role `implementer`)|Terra|Neon|Sonnet|
-|Code review (role `reviewer`)|Carbon|Sol|Opus|
+|Code review (role `reviewer`)|Sol|Carbon|Opus|
 |Searches, summaries, mechanical reading|-|-|Claude `Explore` agent|
 
 The primary writes documentation and prose itself, edits every design draft and decides. Role rules are in `instructions/roles.md`; each brief names the role and points the worker there.
@@ -24,7 +24,7 @@ Antigravity runs through the duolane bridge (`mcp__plugin_duolane_agy__*`, avail
 
 Antigravity never receives licensed framework material: [frameworks access](../docs/design/frameworks-access.md#licensed-material-and-where-it-may-be) allows only the Anthropic and OpenAI coding agents for parser acceptance, title drafting, OCR checks and corrections, so that work stays on the `sol` route.
 
-When a route is down or a turn fails twice, take the next column: Neon when the GPT writer fails, Sol or Astra when the bridge or Carbon fails. When neither works, use the Claude stand-in with the `Agent` `model` `sonnet`, `opus` or `fable`. Never fork for independent review: a fork inherits the parent model and context.
+When a route is down or a turn fails twice, take the next column: Neon when the GPT writer fails, Carbon when Sol fails or wrote the change, Astra when the bridge or Carbon fails. When neither works, use the Claude stand-in with the `Agent` `model` `sonnet`, `opus` or `fable`. Never fork for independent review: a fork inherits the parent model and context.
 
 A reviewer never runs on the author's model. Carbon, Astra and Fable never write code. Every worker has every tool, so a reviewer brief forbids edits, writing commands and Git. Give reviewers the exact diff, worktree status, local checks and exact-commit CI evidence. Resume the same reviewer to confirm fixes, and answer a worker's question in the same agent or session instead of starting a fresh one.
 
