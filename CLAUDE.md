@@ -16,10 +16,15 @@
 
 ## Gotchas
 
-- The Bash tool runs zsh: `$var` does not word-split; `"$sha:refs/heads/main"` is a history modifier, write `"${sha}:refs/heads/main"`.
+- The Bash tool runs zsh: `$var` does not word-split (use `${=var}`); `"$sha:refs/heads/main"` is a history modifier and `"$m[1m]"` a subscript, write `"${sha}:refs/heads/main"` and `"${m}[1m]"`.
 - GNU tools come first on PATH: `sed -i`, not `sed -i ''`. Use `/usr/bin/grep` when `grep` is aliased to ugrep and a pattern fails with a complexity error.
 - `gh` holds several accounts; for repository writes use `GH_TOKEN=$(gh auth token -u dannyota)`, and push with `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`, since the default helper answers as another account (403).
 - Integration tests in a worktree: `ln -s /Users/danny/src/dntmakers/trachuan/.env .env` (gitignored; worktrees live under `../trachuan-worktrees/`, where a relative `../trachuan/.env` dangles), run `make test-integration` (it loads `.env`), then remove the link; a bare `go test -tags integration` misses the database settings.
-- Edited Markdown under `docs/` (not plans) must pass Prettier: run `make docs-fmt` or `npx prettier --write <file>` before `make pre-push`.
+- Edited Markdown under `docs/` (not plans) must pass Prettier before `make pre-push`: `make docs-fmt`, or for a worktree file `npx --no-install prettier --write <absolute path>` run from `apps/web` of the main checkout, since worktrees have no `node_modules`.
 - For a reviewer diff that includes new files: `git add -N . && git diff > <scratchpad>/x.diff`.
 - OCR private-path checks need ACLs, which only Darwin inspects, so Ubuntu CI fails tests that touch private paths without `requireOCRFS`. Before pushing changes to `internal/frameworks/`, run the tests on Linux: `m=$(go env GOMODCACHE); podman run --pull=never --rm -e GOPROXY=off -v "$PWD":/src -v "$m":/go/pkg/mod:ro -w /src docker.io/library/golang:1.27 go test ./internal/frameworks/... ./apps/corpus/internal/cli` (proxies unset).
+- `deploy/host/deploy-policy.json` and its embedded copy `internal/releaseverify/deploy-policy.json` stay byte-identical; change both in one commit.
+- `gh pr merge` can answer 502 after the merge happened; read `gh pr view <n> --json state` before retrying.
+- With several worktrees in use, start `make pre-push` only when `pgrep -x golangci-lint` prints nothing, and run one heavy job at a time (`GOMAXPROCS=4`, `go test -p 2`).
+- A safety check blocks `rm` on `$S/...` globs; write `"${S:?}"/file` or the literal path.
+- Never print raw OCI log or audit records; they can carry short-lived tokens. Query metrics, or select named fields.
