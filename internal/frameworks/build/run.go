@@ -37,6 +37,7 @@ type RunOptions struct {
 	law                   lawRunOptions
 	projectDownstream     downstreamProjector
 	inspectRestored       restoredInspector
+	removeScratch         func(string) error
 }
 
 func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {

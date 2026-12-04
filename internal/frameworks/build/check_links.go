@@ -30,10 +30,20 @@ type CheckLinksReport struct {
 	Records     []knowledge.Record     `json:"records"`
 }
 
-func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err error) {
+func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) error {
 	if out == nil {
 		return fmt.Errorf("output writer is required")
 	}
+	return stageLinkReview(ctx, "check-links", options, func(frozen *snapshotParseInputs, base string) error {
+		reportReleases, _, res, checkErr := checkFrozenLawLinks(frozen, base)
+		if checkErr != nil {
+			return checkErr
+		}
+		return writeCheckLinksOutcome(out, reportReleases, res, nil)
+	})
+}
+
+func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn func(*snapshotParseInputs, string) error) (err error) {
 	options.ParserTable = options.ParserTable.Clone()
 	if err = options.ParserTable.Validate(); err != nil {
 		return err
@@ -50,7 +60,7 @@ func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err err
 		return hide("create run id", err)
 	}
 	runID := fmt.Sprintf("%x", id)
-	base, err := checkedDir(filepath.Join(work, "check-links-"+runID))
+	base, err := checkedDir(filepath.Join(work, prefix+"-"+runID))
 	if err != nil {
 		return err
 	}
@@ -60,8 +70,12 @@ func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err err
 	if err = os.Mkdir(base, 0700); err != nil {
 		return hide("create scratch directory", err)
 	}
+	removeScratch := options.removeScratch
+	if removeScratch == nil {
+		removeScratch = removeTemp
+	}
 	defer func() {
-		if removeErr := removeTemp(base); removeErr != nil && err == nil {
+		if removeErr := removeScratch(base); removeErr != nil && err == nil {
 			err = removeErr
 		}
 	}()
@@ -87,12 +101,7 @@ func CheckLinks(ctx context.Context, out io.Writer, options RunOptions) (err err
 		return err
 	}
 	frozen.state = options.state
-
-	reportReleases, _, res, checkErr := checkFrozenLawLinks(frozen, base)
-	if checkErr != nil {
-		return checkErr
-	}
-	return writeCheckLinksOutcome(out, reportReleases, res, nil)
+	return fn(frozen, base)
 }
 
 func writeCheckLinksOutcome(out io.Writer, releases []CheckLinksLawRelease, res linkcheck.Result, checkErr error) error {

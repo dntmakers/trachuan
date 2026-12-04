@@ -45,32 +45,10 @@ func Parse(country string, data []byte) (File, error) {
 	if !countryPattern.MatchString(country) {
 		return File{}, fmt.Errorf("invalid country %q", country)
 	}
-	if len(data) > MaxFileBytes {
-		return File{}, invalid("file exceeds 8 MiB")
-	}
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	var document yaml.Node
-	if err := decoder.Decode(&document); err != nil {
-		if errors.Is(err, io.EOF) {
-			return File{}, nil
-		}
-		return File{}, invalid("decode: " + err.Error())
-	}
-	var further yaml.Node
-	if err := decoder.Decode(&further); !errors.Is(err, io.EOF) {
-		return File{}, invalid("further documents are refused")
-	}
 	p := &parser{country: country}
-	p.refuseGraph(&document, sourceLines(data))
-	if len(p.problems) > 0 {
-		return File{}, &ValidationError{Problems: p.problems}
-	}
-	root := document.Content[0]
-	if root.Kind != yaml.SequenceNode {
-		return File{}, invalid("the file must be one list")
-	}
-	if len(root.Content) > MaxEntries {
-		return File{}, invalid(fmt.Sprintf("file has more than %d entries", MaxEntries))
+	root, err := decodeSequence(data, p)
+	if err != nil || root == nil {
+		return File{}, err
 	}
 	file := File{}
 	rules := newStructure(p)
@@ -81,6 +59,39 @@ func Parse(country string, data []byte) (File, error) {
 		return File{}, &ValidationError{Problems: p.problems}
 	}
 	return file, nil
+}
+
+func decodeSequence(data []byte, p *parser) (*yaml.Node, error) {
+	if len(data) > MaxFileBytes {
+		return nil, invalid("file exceeds 8 MiB")
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	var document yaml.Node
+	if err := decoder.Decode(&document); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, nil
+		}
+		if p.draft {
+			return nil, invalid("decode: invalid yaml")
+		}
+		return nil, invalid("decode: " + err.Error())
+	}
+	var further yaml.Node
+	if err := decoder.Decode(&further); !errors.Is(err, io.EOF) {
+		return nil, invalid("further documents are refused")
+	}
+	p.refuseGraph(&document, sourceLines(data))
+	if len(p.problems) > 0 {
+		return nil, &ValidationError{Problems: p.problems}
+	}
+	root := document.Content[0]
+	if root.Kind != yaml.SequenceNode {
+		return nil, invalid("the file must be one list")
+	}
+	if len(root.Content) > MaxEntries {
+		return nil, invalid(fmt.Sprintf("file has more than %d entries", MaxEntries))
+	}
+	return root, nil
 }
 
 func invalid(problem string) error { return &ValidationError{Problems: []string{problem}} }

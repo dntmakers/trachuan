@@ -29,6 +29,7 @@ type lawRunOptions struct {
 	verify          lawInputVerifier
 	restore         lawInputRestorer
 	verifySignature predecessorVerifier
+	extraTargets    map[string][]lawinput.Target
 }
 
 type neededLawCountry struct {
@@ -163,7 +164,7 @@ func lawInputLimit(name string) int64 {
 	return -1
 }
 
-func discoverLawKnowledge() ([]neededLawCountry, error) {
+func discoverLawKnowledge(extraTargets map[string][]lawinput.Target) ([]neededLawCountry, error) {
 	checkedSources, err := checkedDir("sources")
 	if err != nil {
 		return nil, err
@@ -182,6 +183,7 @@ func discoverLawKnowledge() ([]neededLawCountry, error) {
 	if err != nil {
 		return nil, hide("read sources directory", err)
 	}
+	onDisk := make(map[string]bool)
 	var countries []string
 	for _, entry := range entries {
 		name := entry.Name()
@@ -192,11 +194,25 @@ func discoverLawKnowledge() ([]neededLawCountry, error) {
 		if !isCountryCode(cc) {
 			return nil, fmt.Errorf("invalid knowledge file country code")
 		}
+		onDisk[cc] = true
 		countries = append(countries, cc)
+	}
+	countries, err = mergeExtraLawCountries(countries, onDisk, extraTargets)
+	if err != nil {
+		return nil, err
 	}
 	slices.Sort(countries)
 	var needed []neededLawCountry
 	for _, cc := range countries {
+		extra := extraTargets[cc]
+		if !onDisk[cc] {
+			needed = append(needed, neededLawCountry{
+				country: cc,
+				bytes:   []byte("[]\n"),
+				targets: mergeLawTargets(nil, extra),
+			})
+			continue
+		}
 		fileName := cc + "-knowledge.yaml"
 		info, statErr := sourcesRoot.Lstat(fileName)
 		if statErr != nil {
@@ -216,13 +232,13 @@ func discoverLawKnowledge() ([]neededLawCountry, error) {
 		if parseErr != nil {
 			return nil, hide("parse knowledge "+cc, parseErr)
 		}
-		if len(parsed.ControlLawLinks) == 0 {
+		if len(parsed.ControlLawLinks) == 0 && len(extra) == 0 {
 			continue
 		}
 		needed = append(needed, neededLawCountry{
 			country: cc,
 			bytes:   data,
-			targets: distinctLawTargets(parsed.ControlLawLinks),
+			targets: mergeLawTargets(distinctLawTargets(parsed.ControlLawLinks), extra),
 		})
 	}
 	return needed, nil
@@ -233,7 +249,7 @@ func prepareLawInputs(ctx context.Context, work string, selections []lawinput.Se
 	if err != nil {
 		return nil, err
 	}
-	needed, err := discoverLawKnowledge()
+	needed, err := discoverLawKnowledge(opts.extraTargets)
 	if err != nil {
 		return nil, err
 	}

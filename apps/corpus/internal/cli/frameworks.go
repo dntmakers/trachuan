@@ -43,6 +43,7 @@ type frameworkBuildDeps struct {
 	calibration build.CalibrationOpener
 	runBuild    func(context.Context, string, io.Writer, build.Embedder, build.Database, build.RunOptions, ...build.CalibrationOpener) error
 	checkLinks  func(context.Context, io.Writer, build.RunOptions) error
+	draftLinks  func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error
 	runExport   func(context.Context, frameworkexport.Request) error
 }
 
@@ -53,6 +54,7 @@ func defaultFrameworkBuildDeps() frameworkBuildDeps {
 		calibration: openFrameworkCalibration,
 		runBuild:    build.RunWithOptions,
 		checkLinks:  build.CheckLinks,
+		draftLinks:  build.DraftLinks,
 		runExport:   frameworkexport.Export,
 	}
 }
@@ -148,6 +150,15 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 			return err
 		})
 	}
+	if len(args) > 0 && args[0] == "draft-links" {
+		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
+			err := deps.draftLinks(ctx, path, out, errOut, options)
+			if err != nil && !errors.Is(err, build.ErrDraftLinksFailed) {
+				gate.RecordError(err)
+			}
+			return err
+		})
+	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
 		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
@@ -171,10 +182,10 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	})
 }
 
-const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | export <rel> --signed-release <dir> --out <dir> | release-row <rel> | import-titles --input <file> | check-titles"
+const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | draft-links [--law-release '<cc>/<rel>=<dir>'] <drafts.yaml> | export <rel> --signed-release <dir> --out <dir> | release-row <rel> | import-titles --input <file> | check-titles"
 
 func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string, []string, error) {
-	var rel string
+	var positional string
 	var raw []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -190,16 +201,16 @@ func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string,
 		case strings.HasPrefix(arg, "-"):
 			return "", nil, fmt.Errorf("unknown flag %q", arg)
 		default:
-			if !allowPositional || rel != "" {
+			if !allowPositional || positional != "" {
 				return "", nil, fmt.Errorf("unexpected argument %q", arg)
 			}
-			rel = arg
+			positional = arg
 		}
 	}
-	if allowPositional && rel == "" {
-		return "", nil, fmt.Errorf("missing release id")
+	if allowPositional && positional == "" {
+		return "", nil, fmt.Errorf("missing required argument")
 	}
-	return rel, raw, nil
+	return positional, raw, nil
 }
 
 func parseFrameworkBuildFlags(args []string) (string, []string, error) {
@@ -207,7 +218,7 @@ func parseFrameworkBuildFlags(args []string) (string, []string, error) {
 }
 
 func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, []lawinput.Selection, bool, error) {
-	rel, raw, err := parseFrameworkLawReleaseFlags(args, allowPositional)
+	positional, raw, err := parseFrameworkLawReleaseFlags(args, allowPositional)
 	if err != nil {
 		return "", nil, true, err
 	}
@@ -215,7 +226,7 @@ func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, 
 	if err != nil {
 		return "", nil, false, err
 	}
-	return rel, selections, false, nil
+	return positional, selections, false, nil
 }
 
 func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
@@ -225,6 +236,32 @@ func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool,
 func parseFrameworkCheckLinksArgs(args []string) ([]lawinput.Selection, bool, error) {
 	_, selections, usageErr, err := parseFrameworkLawReleaseArgs(args, false)
 	return selections, usageErr, err
+}
+
+func parseFrameworkDraftLinksArgs(args []string) (string, []lawinput.Selection, bool, error) {
+	return parseFrameworkLawReleaseArgs(args, true)
+}
+
+func runFrameworksDraftLinksWith(ctx context.Context, args []string, out, errout io.Writer, runtime build.PDFRuntime, runDraft func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error) int {
+	draftsPath, selections, usageErr, err := parseFrameworkDraftLinksArgs(args)
+	if usageErr {
+		_, _ = fmt.Fprintln(errout, frameworksUsage)
+		return 2
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, err)
+		return 2
+	}
+	options := newFrameworkBuildOptions(runtime)
+	options.LawReleases = selections
+	if err = runDraft(ctx, draftsPath, out, errout, options); err != nil {
+		if errors.Is(err, build.ErrDraftLinksFailed) {
+			return 1
+		}
+		_, _ = fmt.Fprintln(errout, err)
+		return 1
+	}
+	return 0
 }
 
 func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout io.Writer, runtime build.PDFRuntime, runCheck func(context.Context, io.Writer, build.RunOptions) error) int {
