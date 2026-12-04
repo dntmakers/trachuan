@@ -1434,3 +1434,563 @@
     batch: "claims-2026-11-22"
     sample_read: 7
     sample_of: 62
+- id: "link-tcvn11930-5-nd85-dieu-19-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-19/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "5"}
+    relation_kind: "related"
+  evidence: {quote: "Phương án bảo đảm an toàn hệ thống thông tin phải đáp ứng yêu cầu cơ bản trong tiêu chuẩn, quy chuẩn kỹ thuật về bảo đảm an toàn hệ thống thông tin theo cấp độ."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-iv"
+          heading_sha256: "sha256:5bb319e793ddc7b8476dcc9efc57fbc8aeadb5c5c0a907414c6ac7ba03cf5a96"
+        - anchor: "dieu-19"
+          heading_sha256: "sha256:63cd39b66c2f97ae5eb383b4f1eb04730d4284b8bdfbfaecca217cf7645bf677"
+    target_own_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+    control_sha256: "sha256:968f510e7986024eba06dd417ef9cbc4b12bb779eb4d969ff32977f29c630a6e"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-5-nd85-dieu-7"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-7"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "5"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 1 là hệ thống thông tin phục vụ hoạt động nội bộ của cơ quan, tổ chức và chỉ xử lý thông tin công cộng."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6a44889ef393be5f3697c6acfa402360c33c5f893448a9d43bc142d2c2720d43"
+      heading_sha256: "sha256:6625c1a2e3b422b6f0d1b0f2d4be2f4bbd602517a945d0539b768f94e820d298"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:36862d5700ce3fa5d0e241dc60969468e8345db46b6d313e80089c88e906f8f1"
+    target_own_sha256: "sha256:6a44889ef393be5f3697c6acfa402360c33c5f893448a9d43bc142d2c2720d43"
+    control_sha256: "sha256:968f510e7986024eba06dd417ef9cbc4b12bb779eb4d969ff32977f29c630a6e"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-5-tt09-dieu-25-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-25/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "5"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cung cấp dịch vụ trực tuyến cho khách hàng phải tuân thủ tiêu chuẩn TCVN 11930:2017"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:ca1698de7f8cd01ad6be29383dca3870f7532036f14e8dcb3e06d971a584d749"
+        - anchor: "chuong-ii/muc-4"
+          heading_sha256: "sha256:f1cee91f41f35e563e32e9b5a268ca26a735cdf84466f0ff8f54c777a1b1ef1a"
+        - anchor: "dieu-25"
+          heading_sha256: "sha256:f0ed4b454c7f577f98558a2cc2f64a71b8ac4ef2cfc9b00d617775fdf4835f97"
+    target_own_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+    control_sha256: "sha256:968f510e7986024eba06dd417ef9cbc4b12bb779eb4d969ff32977f29c630a6e"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-5-tt09-dieu-5-khoan-2"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-5/khoan-2"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "5"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 1 là hệ thống thông tin phục vụ hoạt động nội bộ của tổ chức và chỉ xử lý thông tin công cộng."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:cdf1d338beb7e0f08e44a34ce4bc9184d2f933cb5d87f0059f3ed2d393a9cd0a"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-i"
+          heading_sha256: "sha256:2407cb01fab8a166848efb18a55a9baccae578cf1c516b35af29dd9ce6c82b63"
+        - anchor: "dieu-5"
+          heading_sha256: "sha256:cf6caa17b308665698354e0df4c249b843d9db9fc6fbc93ad4e6cf3668df4a20"
+    target_own_sha256: "sha256:cdf1d338beb7e0f08e44a34ce4bc9184d2f933cb5d87f0059f3ed2d393a9cd0a"
+    control_sha256: "sha256:968f510e7986024eba06dd417ef9cbc4b12bb779eb4d969ff32977f29c630a6e"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-6-nd85-dieu-19-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-19/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "6"}
+    relation_kind: "related"
+  evidence: {quote: "Phương án bảo đảm an toàn hệ thống thông tin phải đáp ứng yêu cầu cơ bản trong tiêu chuẩn, quy chuẩn kỹ thuật về bảo đảm an toàn hệ thống thông tin theo cấp độ."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-iv"
+          heading_sha256: "sha256:5bb319e793ddc7b8476dcc9efc57fbc8aeadb5c5c0a907414c6ac7ba03cf5a96"
+        - anchor: "dieu-19"
+          heading_sha256: "sha256:63cd39b66c2f97ae5eb383b4f1eb04730d4284b8bdfbfaecca217cf7645bf677"
+    target_own_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+    control_sha256: "sha256:94033d935919de6db117c4aa8bc3962f32647d5491ece2bdcace9ece51fc71fb"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-6-nd85-dieu-8"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-8"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "6"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 2 là hệ thống thông tin có một trong các tiêu chí cụ thể như sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:bd5ac58a3f8ad74761410dd16317950bbf0352567e339c9c44b57dec0e2f00ab"
+      heading_sha256: "sha256:e5ac4228cd92ef456860939c624dd0ca89c1e28b34c57b2db70b9c2687f0566c"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:36862d5700ce3fa5d0e241dc60969468e8345db46b6d313e80089c88e906f8f1"
+    target_own_sha256: "sha256:e138c62c979af029b1e300d43645545a0a736d18c322f94f24b0046a6bec0fde"
+    control_sha256: "sha256:94033d935919de6db117c4aa8bc3962f32647d5491ece2bdcace9ece51fc71fb"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-6-tt09-dieu-25-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-25/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "6"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cung cấp dịch vụ trực tuyến cho khách hàng phải tuân thủ tiêu chuẩn TCVN 11930:2017"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:ca1698de7f8cd01ad6be29383dca3870f7532036f14e8dcb3e06d971a584d749"
+        - anchor: "chuong-ii/muc-4"
+          heading_sha256: "sha256:f1cee91f41f35e563e32e9b5a268ca26a735cdf84466f0ff8f54c777a1b1ef1a"
+        - anchor: "dieu-25"
+          heading_sha256: "sha256:f0ed4b454c7f577f98558a2cc2f64a71b8ac4ef2cfc9b00d617775fdf4835f97"
+    target_own_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+    control_sha256: "sha256:94033d935919de6db117c4aa8bc3962f32647d5491ece2bdcace9ece51fc71fb"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-6-tt09-dieu-5-khoan-3"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-5/khoan-3"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "6"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 2 là hệ thống thông tin có một trong các tiêu chí sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:0cf687457058a47521ac3072f5f910cd58207642faf7f3a436de2f5853b264bf"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-i"
+          heading_sha256: "sha256:2407cb01fab8a166848efb18a55a9baccae578cf1c516b35af29dd9ce6c82b63"
+        - anchor: "dieu-5"
+          heading_sha256: "sha256:cf6caa17b308665698354e0df4c249b843d9db9fc6fbc93ad4e6cf3668df4a20"
+    target_own_sha256: "sha256:0cf687457058a47521ac3072f5f910cd58207642faf7f3a436de2f5853b264bf"
+    control_sha256: "sha256:94033d935919de6db117c4aa8bc3962f32647d5491ece2bdcace9ece51fc71fb"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-7-nd85-dieu-19-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-19/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "7"}
+    relation_kind: "related"
+  evidence: {quote: "Phương án bảo đảm an toàn hệ thống thông tin phải đáp ứng yêu cầu cơ bản trong tiêu chuẩn, quy chuẩn kỹ thuật về bảo đảm an toàn hệ thống thông tin theo cấp độ."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-iv"
+          heading_sha256: "sha256:5bb319e793ddc7b8476dcc9efc57fbc8aeadb5c5c0a907414c6ac7ba03cf5a96"
+        - anchor: "dieu-19"
+          heading_sha256: "sha256:63cd39b66c2f97ae5eb383b4f1eb04730d4284b8bdfbfaecca217cf7645bf677"
+    target_own_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+    control_sha256: "sha256:bc5b0658069a07e2fd0b3d7e4cf29e6b2d5d6b4577ee38863f7cda9135fc4d3b"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-7-nd85-dieu-9"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-9"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "7"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 3 là hệ thống thông tin có một trong các tiêu chí cụ thể như sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:aca6ef49444b70553b4c485a7fe4b89cc8b0c4141893ca102ebc407866788a66"
+      heading_sha256: "sha256:e839f826e0f5c83f142a9a60b9aa09bddebeadf5e3c16dfc3e0b06d04e44b16d"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:36862d5700ce3fa5d0e241dc60969468e8345db46b6d313e80089c88e906f8f1"
+    target_own_sha256: "sha256:abc2291f4bcbedae32953e20b35622ebac7dd975ed4a6afd56b283a7b45f2321"
+    control_sha256: "sha256:bc5b0658069a07e2fd0b3d7e4cf29e6b2d5d6b4577ee38863f7cda9135fc4d3b"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-7-tt09-dieu-25-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-25/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "7"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cung cấp dịch vụ trực tuyến cho khách hàng phải tuân thủ tiêu chuẩn TCVN 11930:2017"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:ca1698de7f8cd01ad6be29383dca3870f7532036f14e8dcb3e06d971a584d749"
+        - anchor: "chuong-ii/muc-4"
+          heading_sha256: "sha256:f1cee91f41f35e563e32e9b5a268ca26a735cdf84466f0ff8f54c777a1b1ef1a"
+        - anchor: "dieu-25"
+          heading_sha256: "sha256:f0ed4b454c7f577f98558a2cc2f64a71b8ac4ef2cfc9b00d617775fdf4835f97"
+    target_own_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+    control_sha256: "sha256:bc5b0658069a07e2fd0b3d7e4cf29e6b2d5d6b4577ee38863f7cda9135fc4d3b"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-7-tt09-dieu-5-khoan-4"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-5/khoan-4"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "7"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 3 là hệ thống thông tin có một trong các tiêu chí sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:2994ecb01d60b1c9494879f1f6d986abd330d5e5e14e3f662f22d95daa288e88"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-i"
+          heading_sha256: "sha256:2407cb01fab8a166848efb18a55a9baccae578cf1c516b35af29dd9ce6c82b63"
+        - anchor: "dieu-5"
+          heading_sha256: "sha256:cf6caa17b308665698354e0df4c249b843d9db9fc6fbc93ad4e6cf3668df4a20"
+    target_own_sha256: "sha256:2994ecb01d60b1c9494879f1f6d986abd330d5e5e14e3f662f22d95daa288e88"
+    control_sha256: "sha256:bc5b0658069a07e2fd0b3d7e4cf29e6b2d5d6b4577ee38863f7cda9135fc4d3b"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-8-nd85-dieu-10"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-10"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "8"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 4 là hệ thống thông tin có một trong các tiêu chí cụ thể như sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6c70b9e5b471776e0b9aa7c7ddcb60bcf2a9c630540a305cb92e6700de84dc17"
+      heading_sha256: "sha256:66d379de68f5d415884eff7d1634f53e7fd93002c6f0b8f523da05e33a84712e"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:36862d5700ce3fa5d0e241dc60969468e8345db46b6d313e80089c88e906f8f1"
+    target_own_sha256: "sha256:5793b5e29931985352c50cd419332f5a99a3c0f63a584e5c4d5cd9aa22997e43"
+    control_sha256: "sha256:8bddeb295a24e3328cb82a4597850a8a142fca2af320e733ae5d994ca0b0dac8"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-8-nd85-dieu-19-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-19/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "8"}
+    relation_kind: "related"
+  evidence: {quote: "Phương án bảo đảm an toàn hệ thống thông tin phải đáp ứng yêu cầu cơ bản trong tiêu chuẩn, quy chuẩn kỹ thuật về bảo đảm an toàn hệ thống thông tin theo cấp độ."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-iv"
+          heading_sha256: "sha256:5bb319e793ddc7b8476dcc9efc57fbc8aeadb5c5c0a907414c6ac7ba03cf5a96"
+        - anchor: "dieu-19"
+          heading_sha256: "sha256:63cd39b66c2f97ae5eb383b4f1eb04730d4284b8bdfbfaecca217cf7645bf677"
+    target_own_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+    control_sha256: "sha256:8bddeb295a24e3328cb82a4597850a8a142fca2af320e733ae5d994ca0b0dac8"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-8-tt09-dieu-25-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-25/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "8"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cung cấp dịch vụ trực tuyến cho khách hàng phải tuân thủ tiêu chuẩn TCVN 11930:2017"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:ca1698de7f8cd01ad6be29383dca3870f7532036f14e8dcb3e06d971a584d749"
+        - anchor: "chuong-ii/muc-4"
+          heading_sha256: "sha256:f1cee91f41f35e563e32e9b5a268ca26a735cdf84466f0ff8f54c777a1b1ef1a"
+        - anchor: "dieu-25"
+          heading_sha256: "sha256:f0ed4b454c7f577f98558a2cc2f64a71b8ac4ef2cfc9b00d617775fdf4835f97"
+    target_own_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+    control_sha256: "sha256:8bddeb295a24e3328cb82a4597850a8a142fca2af320e733ae5d994ca0b0dac8"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-8-tt09-dieu-5-khoan-5"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-5/khoan-5"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "8"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 4 là hệ thống thông tin có một trong các tiêu chí sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:23dd243840d099b45d3a36423545208741bde8cbe3658c67738e94679f506383"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-i"
+          heading_sha256: "sha256:2407cb01fab8a166848efb18a55a9baccae578cf1c516b35af29dd9ce6c82b63"
+        - anchor: "dieu-5"
+          heading_sha256: "sha256:cf6caa17b308665698354e0df4c249b843d9db9fc6fbc93ad4e6cf3668df4a20"
+    target_own_sha256: "sha256:23dd243840d099b45d3a36423545208741bde8cbe3658c67738e94679f506383"
+    control_sha256: "sha256:8bddeb295a24e3328cb82a4597850a8a142fca2af320e733ae5d994ca0b0dac8"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-9-nd85-dieu-11"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-11"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "9"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 5 là hệ thống thông tin có một trong các tiêu chí cụ thể như sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:7a7d83813715a9804456bb6f99a83ff7b52d0914343f3ac0a4f4add5b78eea22"
+      heading_sha256: "sha256:8565c87da4341680f537d5a45f1057ed05b871b1099fdc208fd7eb30626cb494"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:36862d5700ce3fa5d0e241dc60969468e8345db46b6d313e80089c88e906f8f1"
+    target_own_sha256: "sha256:215d4f670e384d130b4e9df2c320d0d11b33d5be087ebff3366a4f947c69e65b"
+    control_sha256: "sha256:79841b39e1fedb4abf494f98a4e378d84967e239537c2bb7e2e7785b6f9fdad0"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-9-nd85-dieu-19-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:112057", anchor: "dieu-19/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "9"}
+    relation_kind: "related"
+  evidence: {quote: "Phương án bảo đảm an toàn hệ thống thông tin phải đáp ứng yêu cầu cơ bản trong tiêu chuẩn, quy chuẩn kỹ thuật về bảo đảm an toàn hệ thống thông tin theo cấp độ."}
+  depends:
+    contract: 1
+    target:
+      number_norm: "85/2016/ND-CP"
+      text_source: "source_tree"
+      text_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-iv"
+          heading_sha256: "sha256:5bb319e793ddc7b8476dcc9efc57fbc8aeadb5c5c0a907414c6ac7ba03cf5a96"
+        - anchor: "dieu-19"
+          heading_sha256: "sha256:63cd39b66c2f97ae5eb383b4f1eb04730d4284b8bdfbfaecca217cf7645bf677"
+    target_own_sha256: "sha256:6cdeccdc136f4076ec00c015d665693feb97b625a7eeb1de4d14449dcb5ff270"
+    control_sha256: "sha256:79841b39e1fedb4abf494f98a4e378d84967e239537c2bb7e2e7785b6f9fdad0"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-9-tt09-dieu-25-khoan-1"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-25/khoan-1"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "9"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cung cấp dịch vụ trực tuyến cho khách hàng phải tuân thủ tiêu chuẩn TCVN 11930:2017"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-ii"
+          heading_sha256: "sha256:ca1698de7f8cd01ad6be29383dca3870f7532036f14e8dcb3e06d971a584d749"
+        - anchor: "chuong-ii/muc-4"
+          heading_sha256: "sha256:f1cee91f41f35e563e32e9b5a268ca26a735cdf84466f0ff8f54c777a1b1ef1a"
+        - anchor: "dieu-25"
+          heading_sha256: "sha256:f0ed4b454c7f577f98558a2cc2f64a71b8ac4ef2cfc9b00d617775fdf4835f97"
+    target_own_sha256: "sha256:3d6f38bda173106a375b24af4b78b374b58385c43e607912f7dfd90ac7a7a0dd"
+    control_sha256: "sha256:79841b39e1fedb4abf494f98a4e378d84967e239537c2bb7e2e7785b6f9fdad0"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
+- id: "link-tcvn11930-9-tt09-dieu-5-khoan-6"
+  kind: "control_law_link"
+  target: {key: "vn:vbpl:144532", anchor: "dieu-5/khoan-6"}
+  claim:
+    control: {code: "tcvn11930", version: "2017", citation: "9"}
+    relation_kind: "related"
+  evidence: {quote: "Hệ thống thông tin cấp độ 5 là hệ thống thông tin có một trong các tiêu chí sau:"}
+  depends:
+    contract: 1
+    target:
+      number_norm: "09/2020/TT-NHNN"
+      text_source: "source_tree"
+      text_sha256: "sha256:523777752f65b96d2504883d601102c5d728bc1838701974ec20713b013dd037"
+      heading_sha256: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ancestors:
+        - anchor: "chuong-i"
+          heading_sha256: "sha256:2407cb01fab8a166848efb18a55a9baccae578cf1c516b35af29dd9ce6c82b63"
+        - anchor: "dieu-5"
+          heading_sha256: "sha256:cf6caa17b308665698354e0df4c249b843d9db9fc6fbc93ad4e6cf3668df4a20"
+    target_own_sha256: "sha256:523777752f65b96d2504883d601102c5d728bc1838701974ec20713b013dd037"
+    control_sha256: "sha256:79841b39e1fedb4abf494f98a4e378d84967e239537c2bb7e2e7785b6f9fdad0"
+  reviewed:
+    date: "2026-12-04"
+    by: "primary"
+    method: "model-adjudicated"
+    batch: "links-2026-12-04"
+    sample_read: 20
+    sample_of: 20
