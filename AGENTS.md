@@ -37,7 +37,7 @@ Precedence: an accepted ADR wins over design text; design wins over a plan. Code
 
 ## Agents
 
-The primary session owns documentation, design and ADR decisions, briefs, verification, Git, tags and deploys. A writer model drafts designs and implements, and a reviewer on a different model reviews designs and code; `instructions/workflow.md` owns the routes (Carbon reviews and the GPT agents write first, then the fallbacks, then Claude stand-ins), dispatch and fallbacks. No model reviews its own work.
+The primary session owns documentation, design and ADR decisions, briefs, verification, Git, tags and deploys. A writer model drafts designs and implements, and a reviewer on a different model reviews designs and code; `instructions/workflow.md` owns the routes (GPT agents write and review code first, Carbon reviews designs, then the fallbacks, then Claude stand-ins), dispatch and fallbacks. No model reviews its own work.
 
 |Lane|Owned paths|Never|
 |-|-|-|
