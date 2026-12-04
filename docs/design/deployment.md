@@ -232,7 +232,9 @@ Their log files under `/var/log/trachuan/` go to custom log `trachuan-host-jobs`
 in log group `trachuan-logs` through the
 [Custom Logs Monitoring plugin](https://docs.oracle.com/en-us/iaas/Content/Logging/Concepts/agent_management.htm),
 which reads files from local directories, so results and logs are readable
-without SSH. Log lines carry status, never secret values or account data.
+without SSH. Log lines carry status, never secret values or account data. The
+lines have no `time` field, so the JSON parser stamps each with its arrival
+time; without that setting the agent drops every line as unmatched.
 
 Set thresholds from [host budgets](budgets-host.md#host-alarms). Deliver OCI
 alarms through

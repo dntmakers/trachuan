@@ -30,7 +30,7 @@ resource "oci_logging_unified_agent_configuration" "host_jobs" {
       paths       = ["/var/log/trachuan/*.log", "/var/log/trachuan/watch/*.log"]
       source_type = "LOG_TAIL"
       parser {
-        is_estimate_current_event  = false
+        is_estimate_current_event  = true
         is_keep_time_key           = false
         is_merge_cri_fields        = false
         is_null_empty_string       = false
