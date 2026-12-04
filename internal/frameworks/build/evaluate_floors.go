@@ -23,12 +23,12 @@ type floorValues struct {
 }
 
 type floorBaseline struct {
-	Release  *string      `yaml:"release" json:"release"`
-	Report   *string      `yaml:"report_sha256" json:"report_sha256"`
-	Reviewer *string      `yaml:"reviewer" json:"reviewer"`
-	Date     *string      `yaml:"date" json:"date"`
-	Change   *string      `yaml:"cohort_change" json:"cohort_change"`
-	Floors   *floorValues `yaml:"floors" json:"floors"`
+	Release          *string      `yaml:"release" json:"release"`
+	Report           *string      `yaml:"report_sha256" json:"report_sha256"`
+	Reviewer         *string      `yaml:"reviewer" json:"reviewer"`
+	Date             *string      `yaml:"date" json:"date"`
+	LowerFloorReason *string      `yaml:"lower_floor_reason" json:"lower_floor_reason"`
+	Floors           *floorValues `yaml:"floors" json:"floors"`
 }
 
 func floorNumbers(f *floorValues) []*int {
@@ -54,10 +54,10 @@ func parseFloors(raw []byte) ([]floorBaseline, error) {
 	}
 	var previous []*int
 	for _, b := range *file.Baselines {
-		if b.Release == nil || b.Report == nil || b.Reviewer == nil || b.Date == nil || b.Change == nil {
+		if b.Release == nil || b.Report == nil || b.Reviewer == nil || b.Date == nil || b.LowerFloorReason == nil {
 			return invalid()
 		}
-		if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(*b.Release) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(*b.Report) || strings.TrimSpace(*b.Reviewer) == "" || strings.ContainsAny(*b.Change, "\r\n") {
+		if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(*b.Release) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(*b.Report) || strings.TrimSpace(*b.Reviewer) == "" || strings.ContainsAny(*b.LowerFloorReason, "\r\n") {
 			return invalid()
 		}
 		d, err := time.Parse("2006-01-02", *b.Date)
@@ -72,8 +72,8 @@ func parseFloors(raw []byte) ([]floorBaseline, error) {
 			if n == nil || *n < 0 || *n > 100 {
 				return invalid()
 			}
-			if previous != nil && *n < *previous[i] && strings.TrimSpace(*b.Change) == "" {
-				return nil, fmt.Errorf("floor lowered without cohort_change")
+			if previous != nil && *n < *previous[i] && strings.TrimSpace(*b.LowerFloorReason) == "" {
+				return nil, fmt.Errorf("floor lowered without lower_floor_reason")
 			}
 		}
 		previous = numbers
@@ -101,7 +101,7 @@ type FloorResult struct {
 	Pass     bool            `json:"pass"`
 }
 
-func checkFloors(baselines []floorBaseline, hash string, c CohortMetrics) FloorResult {
+func checkFloors(baselines []floorBaseline, hash string, c CaseSetMetrics) FloorResult {
 	r := FloorResult{Status: "no_baseline", SHA256: hash, Checks: []FloorCheck{}}
 	if len(baselines) == 0 {
 		return r

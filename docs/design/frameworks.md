@@ -122,12 +122,12 @@ reviewed before serving work starts. Its fixed rules:
 
 ## Evaluation
 
-The cases, hits, cohorts, measured recipe, release invariant check and floors
+The cases, hits, case sets, measured recipe, release invariant check and floors
 are in [frameworks evaluation](frameworks-evaluation.md).
 
-compliary's 205 golden cases are the starting cohort, re-adjudicated against
-this release. Floors are adopted after the first measured run: the public
-cohort's in `sources/frameworks-floors.yaml`, the licensed cohort's in a private
+compliary's 205 golden cases are the starting case set, re-adjudicated against
+this release. Floors are adopted after the first measured run: the public case
+set's in `sources/frameworks-floors.yaml`, the licensed case set's in a private
 file; compliary measured recall@8 of 86.3% without a framework filter and 93.2%
 with one. Evaluation measures a free-only and a full-access caller. A second
 suite runs the [invariant](frameworks-access.md#the-invariant) with reduced and
@@ -138,7 +138,7 @@ full-access evaluation measures and gates them but does not set them
 build writes the fusion constant, arm depths and abstention threshold of the
 active signed law release as a placeholder frameworks retrieval recipe, naming
 that release, with status `placeholder` in the release row; they depend on no
-framework text, but the law threshold was calibrated on law cohorts and means
+framework text, but the law threshold was calibrated on law case sets and means
 nothing for controls. `corpus_status` and `quality_gaps` report the status,
 `quality_pass` is false while it stands. A build whose snapshot holds a reviewed
 case file calibrates the threshold before it writes the release row and the

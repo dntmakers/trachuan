@@ -169,7 +169,7 @@ func (d fakeDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (Eval
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", Cohorts: map[string]CohortMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
+	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", CaseSets: map[string]CaseSetMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
 }
 
 type finalPingFailureDatabase struct{ fakeDatabase }

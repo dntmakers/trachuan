@@ -40,10 +40,10 @@ func TestRun_EvaluatesAndSnapshotsPublicFloors(t *testing.T) {
 
 func TestEvaluationReport_QualityConditions(t *testing.T) {
 	threshold := .5
-	good := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+	good := EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, CaseSets: map[string]CaseSetMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
 	require.True(t, qualityPass(good))
 	for _, change := range []func(*EvaluationReport){
-		func(r *EvaluationReport) { r.Restored = false }, func(r *EvaluationReport) { r.RetrievalRecipeStatus = "placeholder" }, func(r *EvaluationReport) { r.Invariant.Pass = false }, func(r *EvaluationReport) { r.RestoredEdges.Pass = false }, func(r *EvaluationReport) { r.Downstream.Pass = false }, func(r *EvaluationReport) { r.CalibrationSHA256 = "" }, func(r *EvaluationReport) { r.Threshold = nil }, func(r *EvaluationReport) { r.Gaps = []GapTotal{{Blocks: true, Count: 1}} }, func(r *EvaluationReport) { r.Floors = map[string]FloorResult{} }, func(r *EvaluationReport) { r.Cohorts = map[string]CohortMetrics{} },
+		func(r *EvaluationReport) { r.Restored = false }, func(r *EvaluationReport) { r.RetrievalRecipeStatus = "placeholder" }, func(r *EvaluationReport) { r.Invariant.Pass = false }, func(r *EvaluationReport) { r.RestoredEdges.Pass = false }, func(r *EvaluationReport) { r.Downstream.Pass = false }, func(r *EvaluationReport) { r.CalibrationSHA256 = "" }, func(r *EvaluationReport) { r.Threshold = nil }, func(r *EvaluationReport) { r.Gaps = []GapTotal{{Blocks: true, Count: 1}} }, func(r *EvaluationReport) { r.Floors = map[string]FloorResult{} }, func(r *EvaluationReport) { r.CaseSets = map[string]CaseSetMetrics{} },
 	} {
 		r := good
 		change(&r)
@@ -161,7 +161,7 @@ func (returnedResultEvaluator) Evaluate(ctx context.Context, req EvaluationReque
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{Restored: true, Cases: []CaseResult{{ID: "original"}}, Cohorts: map[string]CohortMetrics{}, Gaps: []GapTotal{}}, nil
+	return EvaluationResult{Restored: true, Cases: []CaseResult{{ID: "original"}}, CaseSets: map[string]CaseSetMetrics{}, Gaps: []GapTotal{}}, nil
 }
 
 func TestRun_EvaluationStoresReturnedResult(t *testing.T) {

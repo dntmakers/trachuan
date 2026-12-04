@@ -54,7 +54,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [link review commands](frameworks-links-review.md)                                     | The check and the draft command for reviewed control-to-law entries                                              |
 | [framework relate recipes](frameworks-relate-recipes.md)                               | Saved edge artifact decoding, rollout and acceptance tests                                                       |
 | [downstream framework releases](frameworks-downstream.md)                              | Reduced export, signed identity and change files, and sc365 import                                               |
-| [control frameworks: evaluation](frameworks-evaluation.md)                             | Golden cases, hits, cohorts, measured recipe, release invariant check, floors                                    |
+| [control frameworks: evaluation](frameworks-evaluation.md)                             | Golden cases, hits, case sets, measured recipe, release invariant check, floors                                  |
 | [control frameworks: restore](frameworks-release-restore.md)                           | What a frameworks dump may do on the host, log settings, restore steps and smoke                                 |
 | [control frameworks: release](frameworks-release.md)                                   | Bucket, upload, signing workflow, host phase, schema, key and flag, and order for frameworks releases            |
 | [control frameworks: build](frameworks-build.md)                                       | Offline build command: steps, artifacts, resume, gaps and signing evidence                                       |

@@ -14,14 +14,14 @@ type previousReference struct {
 }
 
 type previousComparison struct {
-	Status  string                  `json:"status"`
-	Reason  string                  `json:"reason"`
-	Pass    bool                    `json:"pass"`
-	Cohorts map[string]pairedCohort `json:"cohorts"`
-	Changes cohortChanges           `json:"cohort_changes"`
+	Status   string                   `json:"status"`
+	Reason   string                   `json:"reason"`
+	Pass     bool                     `json:"pass"`
+	CaseSets map[string]pairedCaseSet `json:"case_sets"`
+	Changes  caseSetChanges           `json:"case_set_changes"`
 }
 
-type pairedCohort struct {
+type pairedCaseSet struct {
 	Caller string                `json:"caller"`
 	Modes  map[string]pairedMode `json:"modes"`
 }
@@ -36,7 +36,7 @@ type pairedMode struct {
 	Pass           bool     `json:"pass"`
 }
 
-type cohortChanges struct {
+type caseSetChanges struct {
 	Added            []string `json:"added"`
 	Removed          []string `json:"removed"`
 	Rejected         []string `json:"rejected"`
@@ -93,26 +93,26 @@ func parsePreviousReport(raw []byte, rel string) (*previousReference, previousRe
 }
 
 func comparePrevious(reference *previousReference, before previousReport, after []CaseResult, afterCounts []GoldenCaseCount) previousComparison {
-	result := previousComparison{Status: "not_applicable", Reason: "The previous signed report input is absent.", Pass: true, Cohorts: map[string]pairedCohort{}}
+	result := previousComparison{Status: "not_applicable", Reason: "The previous signed report input is absent.", Pass: true, CaseSets: map[string]pairedCaseSet{}}
 	if reference == nil {
 		return result
 	}
 	result.Status, result.Reason = "evaluated", ""
-	result.Changes = compareCohortChanges(before.Cases, after)
+	result.Changes = compareCaseSetChanges(before.Cases, after)
 	result.Changes.NewVersions = newlyInReleaseVersions(before.CaseCounts, afterCounts)
-	for _, cohort := range []string{"public", "licensed"} {
-		c := pairedCohort{Caller: callerFor(cohort), Modes: map[string]pairedMode{}}
+	for _, caseSet := range []string{"public", "licensed"} {
+		c := pairedCaseSet{Caller: callerFor(caseSet), Modes: map[string]pairedMode{}}
 		for _, mode := range []string{"open", "filtered"} {
-			m := comparePairedMode(before.Cases, after, cohort, mode)
+			m := comparePairedMode(before.Cases, after, caseSet, mode)
 			c.Modes[mode] = m
 			result.Pass = result.Pass && m.Pass
 		}
-		result.Cohorts[cohort] = c
+		result.CaseSets[caseSet] = c
 	}
 	return result
 }
 
-func comparePairedMode(before, after []CaseResult, cohort, mode string) pairedMode {
+func comparePairedMode(before, after []CaseResult, caseSet, mode string) pairedMode {
 	const reciprocalScale = 840
 	old := map[string]CaseResult{}
 	for _, c := range before {
@@ -125,12 +125,12 @@ func comparePairedMode(before, after []CaseResult, cohort, mode string) pairedMo
 	previousError, currentError := false, false
 	for _, c := range current {
 		previous, ok := old[c.ID]
-		if !ok || c.Negative || previous.Negative || c.Target != previous.Target || !cohortMember(c, cohort) || !cohortMember(previous, cohort) {
+		if !ok || c.Negative || previous.Negative || c.Target != previous.Target || !caseSetMember(c, caseSet) || !caseSetMember(previous, caseSet) {
 			continue
 		}
 		result.Cases = append(result.Cases, c.ID)
-		p, pValid := pairedOutcome(previous, cohort, mode)
-		n, nValid := pairedOutcome(c, cohort, mode)
+		p, pValid := pairedOutcome(previous, caseSet, mode)
+		n, nValid := pairedOutcome(c, caseSet, mode)
 		previousError, currentError = previousError || !pValid, currentError || !nValid
 		if pValid && p.Rank > 0 {
 			previousHits++
@@ -153,13 +153,13 @@ func comparePairedMode(before, after []CaseResult, cohort, mode string) pairedMo
 	return result
 }
 
-func pairedOutcome(c CaseResult, cohort, mode string) (CaseOutcome, bool) {
-	outcome, ok := c.Cohorts[cohort][mode]
+func pairedOutcome(c CaseResult, caseSet, mode string) (CaseOutcome, bool) {
+	outcome, ok := c.CaseSets[caseSet][mode]
 	return outcome, ok && !outcome.Error && outcome.Rank >= 0 && outcome.Rank <= 8 && outcome.Miss == (outcome.Rank == 0)
 }
 
-func compareCohortChanges(before, after []CaseResult) cohortChanges {
-	result := cohortChanges{Added: []string{}, Removed: []string{}, Rejected: []string{}, Retargeted: []string{}, NoLongerAccepted: []string{}, NewlyInRelease: []string{}, NewVersions: []string{}}
+func compareCaseSetChanges(before, after []CaseResult) caseSetChanges {
+	result := caseSetChanges{Added: []string{}, Removed: []string{}, Rejected: []string{}, Retargeted: []string{}, NoLongerAccepted: []string{}, NewlyInRelease: []string{}, NewVersions: []string{}}
 	old := map[string]CaseResult{}
 	current := map[string]CaseResult{}
 	for _, c := range before {

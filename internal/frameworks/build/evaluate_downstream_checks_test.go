@@ -181,7 +181,7 @@ func TestVerifyEvaluatedDownstream_PassAndRefusals(t *testing.T) {
 type skippingInspectEvaluator struct{ fakeDatabase }
 
 func (skippingInspectEvaluator) Evaluate(context.Context, EvaluationRequest) (EvaluationResult, error) {
-	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", Cohorts: map[string]CohortMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
+	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", CaseSets: map[string]CaseSetMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
 }
 
 type hiddenErrorEvaluator struct{ fakeDatabase }
@@ -197,7 +197,7 @@ func (doubleInspectFailSecondEvaluator) Evaluate(ctx context.Context, req Evalua
 		return EvaluationResult{}, err
 	}
 	_ = req.InspectRestored(ctx, nil)
-	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", Cohorts: map[string]CohortMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
+	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", CaseSets: map[string]CaseSetMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
 }
 
 func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {

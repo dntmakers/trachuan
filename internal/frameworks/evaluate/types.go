@@ -29,7 +29,7 @@ type Control = build.Control
 type CaseResult = build.CaseResult
 type CaseOutcome = build.CaseOutcome
 type NearHit = build.NearHit
-type CohortMetrics = build.CohortMetrics
+type CaseSetMetrics = build.CaseSetMetrics
 type GapTotal = build.GapTotal
 type InvariantResult = build.InvariantResult
 type InvariantCaller = build.InvariantCaller
@@ -58,8 +58,8 @@ func equalJSON(a, b []byte) bool {
 	}
 	return build.RecipeSHA256(x) == build.RecipeSHA256(y)
 }
-func cohortCaller(cohort string) string {
-	if cohort == "public" {
+func caseSetCaller(caseSet string) string {
+	if caseSet == "public" {
 		return "free-only"
 	}
 	return "full"

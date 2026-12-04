@@ -51,9 +51,9 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 		for handle := range status.Versions {
 			versions[versionCode(handle)]++
 		}
-		result.Cohorts = map[string]CohortMetrics{}
-		for _, cohort := range []string{"public", "licensed"} {
-			result.Cohorts[cohort] = build.ComputeMetrics(result.Cases, cohort, versions)
+		result.CaseSets = map[string]CaseSetMetrics{}
+		for _, caseSet := range []string{"public", "licensed"} {
+			result.CaseSets[caseSet] = build.ComputeMetrics(result.Cases, caseSet, versions)
 		}
 		req.ProbeTargets, err = mappingProbeTargets(ctx, conn)
 		if err != nil {

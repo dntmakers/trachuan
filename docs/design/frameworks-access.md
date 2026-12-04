@@ -149,7 +149,7 @@ Third-party sync services are not a place:
 directory inside a synced folder. It is never in this repository's Git, CI logs
 or artifacts, public buckets, log lines, operational metrics, quality gap
 details, error reports, cache keys or PR text. The frameworks evaluation report
-and the licensed cohort's floors ([evaluation](frameworks-evaluation.md)) are
+and the licensed case set's floors ([evaluation](frameworks-evaluation.md)) are
 licensed derivatives and stay in the places above: the work directory, the
 source directory and the private releases bucket. The public integrity fields of
 the signed manifest (`dump` SHA-256 and size, `report` SHA-256,

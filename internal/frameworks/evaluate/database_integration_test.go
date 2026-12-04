@@ -229,6 +229,6 @@ func TestRestored_InvokesInspectRestoredAndPreservesStaticErrors(t *testing.T) {
 	require.Equal(t, 3, mappingCount)
 	require.Equal(t, "measured", result.RetrievalRecipeStatus)
 	require.Len(t, result.Cases, len(req.Cases))
-	require.Contains(t, result.Cohorts, "public")
-	require.Contains(t, result.Cohorts, "licensed")
+	require.Contains(t, result.CaseSets, "public")
+	require.Contains(t, result.CaseSets, "licensed")
 }

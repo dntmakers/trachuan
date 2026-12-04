@@ -32,7 +32,7 @@ func TestEvaluationMetrics_Unavailable(t *testing.T) {
 	require.Equal(t, "unavailable", ComputeMetrics(cases, "public", nil).Modes["open"].Recall.Status)
 }
 
-func TestEvaluationMetrics_CurrentVersionAndCohortCaller(t *testing.T) {
+func TestEvaluationMetrics_CurrentVersionAndCaseSetCaller(t *testing.T) {
 	cases := []CaseResult{{Adjudication: "accepted", Code: "fw-alpha", Version: "1", Access: "licensed", Results: map[string]map[string]CaseOutcome{"full": {"open": {CurrentHits: 2, FrameworkHits: 3, Rank: 1}, "filtered": {Rank: 1}}}}}
 	require.Equal(t, 0, ComputeMetrics(cases, "public", map[string]int{"fw-alpha": 2}).Modes["open"].Recall.Denominator)
 	m := ComputeMetrics(cases, "licensed", map[string]int{"fw-alpha": 2})

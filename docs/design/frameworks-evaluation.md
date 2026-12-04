@@ -1,15 +1,15 @@
 # Control frameworks: evaluation
 
 This note owns how a frameworks release is evaluated: the golden cases and their
-adjudication, what counts as a hit, the cohorts, the measured retrieval recipe,
-the release invariant check, the floors and the report. The steps that run it
-are in [build](frameworks-build.md); the gate rules are in
+adjudication, what counts as a hit, the case sets, the measured retrieval
+recipe, the release invariant check, the floors and the report. The steps that
+run it are in [build](frameworks-build.md); the gate rules are in
 [frameworks](frameworks.md#evaluation); the access rules are in
 [framework access](frameworks-access.md).
 
 ## Golden cases
 
-The starting cohort is compliary's 205 cases (`deploy/eval/golden.csv`: `id`,
+The starting case set is compliary's 205 cases (`deploy/eval/golden.csv`: `id`,
 `question`, `framework_code`, `version_label`, `citation_norm`,
 `expect_abstain`, `expect_fail`, `notes`); `expect_fail` is compliary's
 known-failure flag and must be false for an accepted case. The working copy is
@@ -71,7 +71,7 @@ metric with a zero denominator, or one with an errored case among its gated
 cases, is `unavailable`, and an unavailable gated metric fails. `unverified`
 cases are diagnostic only: no gate, error, filter or floor counts them.
 
-## Cohorts and callers
+## Case sets and callers
 
 Each scored case runs through the engine entry points the server uses, at limit
 8, on the restored evaluation copy, in two modes:
@@ -87,26 +87,27 @@ The filter gate is per case: every positive that hits in `open` must hit in
 Two callers run every case: **free-only** (free versions readable, licensed
 versions reduced to their public fields) and **full** (every version readable).
 
-| Cohort     | Caller    | Cases                                          | Floors live in                   |
+| Case set   | Caller    | Cases                                          | Floors live in                   |
 | ---------- | --------- | ---------------------------------------------- | -------------------------------- |
 | `public`   | free-only | accepted positives on free versions, negatives | `sources/frameworks-floors.yaml` |
 | `licensed` | full      | every accepted positive and negative           | `trachuan/floors.yaml`           |
 
-The `public` cohort depends only on free text and licensed public fields, so its
-metrics and floors may be published. The `licensed` cohort's ranking depends on
-licensed bodies; its metrics stay in the private report and its floors in
-`FRAMEWORKS_SOURCE_DIR/trachuan/floors.yaml`, coordinator-owned, never in Git.
+The `public` case set depends only on free text and licensed public fields, so
+its metrics and floors may be published. The `licensed` case set's ranking
+depends on licensed bodies; its metrics stay in the private report and its
+floors in `FRAMEWORKS_SOURCE_DIR/trachuan/floors.yaml`, coordinator-owned, never
+in Git.
 
 ## The measured recipe
 
 Only the abstention threshold is measured. The fusion constant, arm weights and
 depths keep the law release's values: 33 free-version positives cannot tune more
-parameters without fitting noise; they are revisited when the cohort grows.
+parameters without fitting noise; they are revisited when the case set grows.
 
 `build` calibrates after loading and indexing and before it writes the release
 row and the dump, the way the law build does ([calibration](calibration.md)):
 
-- it runs every `public` cohort case in `open` mode as the free-only caller on
+- it runs every `public` case set case in `open` mode as the free-only caller on
   the build database, through the engine without the threshold, recording for
   each answered response the top hit's best permitted cosine;
 - an empty response is a fixed abstention; a lookup response is not fitted (the
@@ -123,7 +124,7 @@ step directory; its SHA-256 goes into `release.retrieval_recipe`, whose status
 becomes `measured`. When the snapshot holds no reviewed case file, `build`
 writes the `placeholder` recipe instead and `quality_pass` stays false. A retry
 of `build` recomputes the calibration inside the same atomic step; `evaluate`
-always runs on the dump that step published. Calibrating on the scored cohort
+always runs on the dump that step published. Calibrating on the scored case set
 biases its abstention result; the report says so.
 
 ## Release invariant check
@@ -167,20 +168,20 @@ with the same results.
 Floors are adopted, not inferred. After the first measured run the coordinator
 reviews its numbers and records the baseline: recall@8 and MRR@8 per mode and
 the balanced abstention accuracy, each rounded down to the whole percent, for
-the `public` cohort in `sources/frameworks-floors.yaml` (in Git) and for the
-`licensed` cohort in `floors.yaml`, each with the report's SHA-256. Until a
-baseline is recorded, `quality_pass` is false. The cohorts are small (33
+the `public` case set in `sources/frameworks-floors.yaml` (in Git) and for the
+`licensed` case set in `floors.yaml`, each with the report's SHA-256. Until a
+baseline is recorded, `quality_pass` is false. The case sets are small (33
 free-version positives, 12 licensed, 15 negatives), so one case moves recall by
 several points; the report states that next to every metric.
 
 Both floor files are closed YAML with the same shape: a `baselines` list whose
 entries have exactly `release`, `report_sha256`, `reviewer`, `date`,
-`cohort_change` (empty, or the recorded change that explains a lower floor) and
-`floors`, which holds `open` and `filtered`, each with `recall_at_8` and
+`lower_floor_reason` (empty, or the recorded change that explains a lower floor)
+and `floors`, which holds `open` and `filtered`, each with `recall_at_8` and
 `mrr_at_8`, and `abstention_balanced_accuracy`, every value a whole percent. The
 last entry is in force; `evaluate` reads both files from the snapshot and fails
 when an entry lowers a floor below the one before it with an empty
-`cohort_change`.
+`lower_floor_reason`.
 
 The previous signed report is a `snapshot` input:
 `FRAMEWORKS_SOURCE_DIR/trachuan/previous-report.json`, the active frameworks
@@ -194,31 +195,32 @@ frameworks release is active ([build](frameworks-build.md#gaps-and-signing)).
 
 Later releases:
 
-- every floor is met on the current cohort;
+- every floor is met on the current case set;
 - non-regression compares paired cases only: the same id with the same target,
   accepted in both releases; a case that hit at rank 8 or better in the previous
   signed report and misses now fails, and the paired recall and MRR may not
   fall;
-- added, rejected or re-targeted cases and newly in-release versions are cohort
-  changes, reported apart from retrieval changes; they take effect only through
-  a review entry made before the build, never to admit a failing release. A
-  version is newly in the release when this report counts any of its cases as
-  accepted, rejected or `unverified` and the previous report's per-version
-  counts have it only as `out_of_release` or not at all; case ids play no part;
-- a floor never falls below the previous release's floor unless a recorded
-  cohort change explains it.
+- added, rejected or re-targeted cases and newly in-release versions are case
+  set changes, reported apart from retrieval changes; they take effect only
+  through a review entry made before the build, never to admit a failing
+  release. A version is newly in the release when this report counts any of its
+  cases as accepted, rejected or `unverified` and the previous report's
+  per-version counts have it only as `out_of_release` or not at all; case ids
+  play no part;
+- a floor never falls below the previous release's floor unless a recorded case
+  set change explains it.
 
 ## Report
 
 `report.json` carries, besides the fields of
 [build](frameworks-build.md#gaps-and-signing): the case file and review hashes;
 per-version counts of accepted, rejected, `unverified` and `out_of_release`
-cases; every metric per cohort, mode and version with numerators, denominators
+cases; every metric per case set, mode and version with numerators, denominators
 and the noise statement; `near_hits`; the per-case filter result; the
 calibration record's hash and threshold; the invariant check per caller and
 class; each floor with its value and result; the paired comparison; the
 retrieval recipe status; and, per case, its id, adjudication, target handle, and
-per cohort and mode its rank or miss and its abstention outcome, so the next
+per case set and mode its rank or miss and its abstention outcome, so the next
 release can pair cases and recompute paired metrics. It holds case ids, handles
 and counts, never question text or control text, and stays beside the dump,
 never in Git.

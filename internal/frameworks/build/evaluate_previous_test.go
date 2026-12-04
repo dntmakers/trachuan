@@ -45,7 +45,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 
 func passingQualityReport() EvaluationReport {
 	threshold := .5
-	return EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, Cohorts: map[string]CohortMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
+	return EvaluationReport{PreviousDiff: previousComparison{Status: "not_applicable", Pass: true}, CalibrationSHA256: "hash", Threshold: &threshold, EvaluationResult: EvaluationResult{Restored: true, RetrievalRecipeStatus: "measured", Invariant: InvariantResult{Pass: true}, CaseSets: map[string]CaseSetMetrics{"public": {Filter: FilterGate{Pass: true}}, "licensed": {Filter: FilterGate{Pass: true}}}}, RestoredEdges: RestoredEdgesResult{Pass: true}, Downstream: DownstreamCheckResult{Pass: true}, Floors: map[string]FloorResult{"public": {Pass: true}, "licensed": {Pass: true}}}
 }
 func TestQualityPass_PreviousRegressionFails(t *testing.T) {
 	report := passingQualityReport()
@@ -54,12 +54,34 @@ func TestQualityPass_PreviousRegressionFails(t *testing.T) {
 }
 
 func pairedCaseFixture(id string, open, filtered int) CaseResult {
-	r := CaseResult{ID: id, Adjudication: "accepted", Code: "fw-alpha", Version: "1", Access: "free", Target: "fw:fw-alpha:1#A", Cohorts: map[string]map[string]CaseOutcome{}}
-	for _, cohort := range []string{"public", "licensed"} {
-		r.Cohorts[cohort] = map[string]CaseOutcome{"open": {Rank: open, Miss: open == 0}, "filtered": {Rank: filtered, Miss: filtered == 0}}
+	r := CaseResult{ID: id, Adjudication: "accepted", Code: "fw-alpha", Version: "1", Access: "free", Target: "fw:fw-alpha:1#A", CaseSets: map[string]map[string]CaseOutcome{}}
+	for _, caseSet := range []string{"public", "licensed"} {
+		r.CaseSets[caseSet] = map[string]CaseOutcome{"open": {Rank: open, Miss: open == 0}, "filtered": {Rank: filtered, Miss: filtered == 0}}
 	}
 	return r
 }
+func TestEvaluationReport_CaseSetJSONRoundTrip(t *testing.T) {
+	original := passingQualityReport()
+	original.Cases = []CaseResult{pairedCaseFixture("a", 1, 1)}
+	original.PreviousDiff = comparePreviousCases(&previousReference{}, original.Cases, original.Cases)
+	raw, err := json.Marshal(original)
+	require.NoError(t, err)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(raw, &fields))
+	require.Contains(t, fields, "case_sets")
+	var cases []map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fields["cases"], &cases))
+	require.Contains(t, cases[0], "case_sets")
+	var comparison map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fields["previous_diff"], &comparison))
+	require.Contains(t, comparison, "case_sets")
+	require.Contains(t, comparison, "case_set_changes")
+	var restored EvaluationReport
+	require.NoError(t, json.Unmarshal(raw, &restored))
+	require.Equal(t, original.Cases[0].CaseSets, restored.Cases[0].CaseSets)
+	require.True(t, comparePreviousCases(&previousReference{}, restored.Cases, original.Cases).Pass)
+}
+
 func TestPreviousComparison_PairedMetricsAndRegressions(t *testing.T) {
 	for _, test := range []struct {
 		name          string
@@ -78,7 +100,7 @@ func TestPreviousComparison_PairedMetricsAndRegressions(t *testing.T) {
 			diff := comparePreviousCases(ref, test.before, test.after)
 			require.Equal(t, test.pass, diff.Pass)
 			require.Equal(t, "evaluated", diff.Status)
-			m := diff.Cohorts["public"].Modes["open"]
+			m := diff.CaseSets["public"].Modes["open"]
 			require.Equal(t, len(test.before), m.PreviousRecall.Denominator)
 			require.Equal(t, len(test.before), m.CurrentRecall.Denominator)
 			require.ElementsMatch(t, test.lost, m.LostHits)
@@ -89,7 +111,7 @@ func TestPreviousComparison_PairedMetricsAndRegressions(t *testing.T) {
 		})
 	}
 }
-func TestPreviousComparison_ExcludesCohortChangesAndDiagnostics(t *testing.T) {
+func TestPreviousComparison_ExcludesCaseSetChangesAndDiagnostics(t *testing.T) {
 	before := []CaseResult{pairedCaseFixture("stable", 2, 2), pairedCaseFixture("rejected", 1, 1), pairedCaseFixture("retargeted", 1, 1), pairedCaseFixture("unverified", 1, 1), pairedCaseFixture("outside", 1, 1), pairedCaseFixture("removed", 1, 1)}
 	before[3].Adjudication = "unverified"
 	before[4].Adjudication = "out_of_release"
@@ -100,7 +122,7 @@ func TestPreviousComparison_ExcludesCohortChangesAndDiagnostics(t *testing.T) {
 	after[3].Adjudication = "unverified"
 	result := comparePreviousCases(&previousReference{}, before, after)
 	require.True(t, result.Pass)
-	require.Equal(t, []string{"stable"}, result.Cohorts["public"].Modes["open"].Cases)
+	require.Equal(t, []string{"stable"}, result.CaseSets["public"].Modes["open"].Cases)
 	require.Equal(t, []string{"rejected"}, result.Changes.Rejected)
 	require.Equal(t, []string{"retargeted"}, result.Changes.Retargeted)
 	require.Equal(t, []string{"outside"}, result.Changes.NewlyInRelease)
@@ -108,17 +130,17 @@ func TestPreviousComparison_ExcludesCohortChangesAndDiagnostics(t *testing.T) {
 	require.Equal(t, []string{"added"}, result.Changes.Added)
 	require.Equal(t, []string{"removed"}, result.Changes.Removed)
 }
-func TestPreviousComparison_CohortAndModeGates(t *testing.T) {
+func TestPreviousComparison_CaseSetAndModeGates(t *testing.T) {
 	previous := []CaseResult{pairedCaseFixture("free", 1, 1), pairedCaseFixture("licensed", 1, 1)}
 	current := []CaseResult{pairedCaseFixture("free", 1, 1), pairedCaseFixture("licensed", 0, 0)}
 	previous[1].Access, current[1].Access = "licensed", "licensed"
 	result := comparePreviousCases(&previousReference{}, previous, current)
 	require.False(t, result.Pass)
-	require.True(t, result.Cohorts["public"].Modes["open"].Pass)
-	require.False(t, result.Cohorts["licensed"].Modes["open"].Pass)
+	require.True(t, result.CaseSets["public"].Modes["open"].Pass)
+	require.False(t, result.CaseSets["licensed"].Modes["open"].Pass)
 	result = comparePreviousCases(&previousReference{}, []CaseResult{pairedCaseFixture("p", 1, 1)}, []CaseResult{pairedCaseFixture("p", 1, 0)})
-	require.True(t, result.Cohorts["public"].Modes["open"].Pass)
-	require.False(t, result.Cohorts["public"].Modes["filtered"].Pass)
+	require.True(t, result.CaseSets["public"].Modes["open"].Pass)
+	require.False(t, result.CaseSets["public"].Modes["filtered"].Pass)
 }
 func TestPreviousComparison_UnavailableAndAbsent(t *testing.T) {
 	absent := comparePreviousCases(nil, nil, nil)
@@ -126,17 +148,17 @@ func TestPreviousComparison_UnavailableAndAbsent(t *testing.T) {
 	require.Equal(t, "not_applicable", absent.Status)
 	empty := comparePreviousCases(&previousReference{}, nil, nil)
 	require.False(t, empty.Pass)
-	require.Equal(t, "unavailable", empty.Cohorts["public"].Modes["open"].CurrentRecall.Status)
+	require.Equal(t, "unavailable", empty.CaseSets["public"].Modes["open"].CurrentRecall.Status)
 	for _, change := range []func(*CaseResult){
-		func(c *CaseResult) { c.Cohorts["public"]["open"] = CaseOutcome{Error: true} },
-		func(c *CaseResult) { delete(c.Cohorts["public"], "open") },
-		func(c *CaseResult) { c.Cohorts["public"]["open"] = CaseOutcome{Rank: 9} },
+		func(c *CaseResult) { c.CaseSets["public"]["open"] = CaseOutcome{Error: true} },
+		func(c *CaseResult) { delete(c.CaseSets["public"], "open") },
+		func(c *CaseResult) { c.CaseSets["public"]["open"] = CaseOutcome{Rank: 9} },
 	} {
 		c := pairedCaseFixture("p", 1, 1)
 		change(&c)
 		result := comparePreviousCases(&previousReference{}, []CaseResult{pairedCaseFixture("p", 1, 1)}, []CaseResult{c})
 		require.False(t, result.Pass)
-		require.Equal(t, "unavailable", result.Cohorts["public"].Modes["open"].CurrentRecall.Status)
+		require.Equal(t, "unavailable", result.CaseSets["public"].Modes["open"].CurrentRecall.Status)
 	}
 }
 func TestPreviousReport_RejectsInvalidInputWithoutText(t *testing.T) {
