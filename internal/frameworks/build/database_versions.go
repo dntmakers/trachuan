@@ -46,8 +46,12 @@ func loadVersions(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databas
 			}
 			amends = base
 		}
+		var licenceURL any
+		if v.LicenceURL != "" {
+			licenceURL = v.LicenceURL
+		}
 		//nolint:misspell // Match the registry field names.
-		_, err := tx.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,licence_url,released,ordinal,amends_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10)`, id, v.Code, v.Version, v.Language, v.Access, v.LicenceKind, v.LicenceURL, date, v.Ordinal, amends)
+		_, err := tx.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,licence_url,released,ordinal,amends_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10)`, id, v.Code, v.Version, v.Language, v.Access, v.LicenceKind, licenceURL, date, v.Ordinal, amends)
 		if err != nil {
 			return 0, hide("load framework version", err)
 		}

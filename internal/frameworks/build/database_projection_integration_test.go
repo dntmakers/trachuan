@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -28,6 +29,36 @@ func databasePublicProjection(t *testing.T, conn *pgx.Conn) string {
  )::text`).Scan(&projection)
 	require.NoError(t, err)
 	return projection
+}
+
+func TestDatabase_EmptyLicenceURLProjectsNull(t *testing.T) {
+	base, d := databaseFixture(t)
+	for i := range d.versions {
+		if d.versions[i].Code == "fw-alpha" {
+			d.versions[i].LicenceURL = ""
+		}
+	}
+	ctx := context.Background()
+	conn := frameworkDB(t)
+	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
+	var isNull bool
+	require.NoError(t, conn.QueryRow(ctx, `SELECT licence_url IS NULL FROM framework_version WHERE framework_code='fw-alpha'`).Scan(&isNull)) //nolint:misspell // Match the database field name.
+	if !isNull {
+		t.Error("empty registry license URL was not stored as NULL")
+	}
+	tx, err := conn.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback(ctx)) }()
+	identity, err := downstream.Project(ctx, tx, "20990101")
+	require.NoError(t, err)
+	require.NoError(t, downstream.ValidateIdentity(identity))
+	for _, version := range identity.Versions {
+		if version.ID.Code == "fw-alpha" {
+			require.Nil(t, version.LicenceURL)
+			return
+		}
+	}
+	t.Fatal("missing fw-alpha version")
 }
 
 func TestDatabase_LicensedRebuildPreservesPublicIndex(t *testing.T) {
