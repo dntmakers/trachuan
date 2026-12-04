@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/output"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
@@ -65,6 +66,13 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
 	isBuild := len(args) > 0 && args[0] == "build"
+	if isBuild {
+		_, _, err := parseFrameworkBuildFlags(args[1:])
+		if err != nil {
+			_, _ = fmt.Fprintln(errout, frameworksUsage)
+			return 2
+		}
+	}
 	isOCR := len(args) > 0 && (args[0] == "ocr" || args[0] == "ocr-activate")
 	child, isChild := ctx.Value(frameworksChildKey{}).(frameworksChild)
 	gate := child.gate
@@ -214,7 +222,14 @@ func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string,
 }
 
 func parseFrameworkBuildFlags(args []string) (string, []string, error) {
-	return parseFrameworkLawReleaseFlags(args, true)
+	rel, raw, err := parseFrameworkLawReleaseFlags(args, true)
+	if err != nil {
+		return "", nil, err
+	}
+	if !releaseverify.ValidFrameworksRelease(rel) {
+		return "", nil, fmt.Errorf("invalid frameworks release")
+	}
+	return rel, raw, nil
 }
 
 func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, []lawinput.Selection, bool, error) {
@@ -230,7 +245,15 @@ func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, 
 }
 
 func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
-	return parseFrameworkLawReleaseArgs(args, true)
+	rel, raw, err := parseFrameworkBuildFlags(args)
+	if err != nil {
+		return "", nil, true, err
+	}
+	selections, err := lawinput.ParseSelections(raw)
+	if err != nil {
+		return "", nil, false, err
+	}
+	return rel, selections, false, nil
 }
 
 func parseFrameworkCheckLinksArgs(args []string) ([]lawinput.Selection, bool, error) {

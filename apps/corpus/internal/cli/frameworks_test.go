@@ -24,12 +24,8 @@ func TestFrameworks_Usage(t *testing.T) {
 	for _, args := range [][]string{{"frameworks"}, {"frameworks", "build"}, {"frameworks", "embed", "20990101"}, {"frameworks", "build", "20990101", "extra"}} {
 		var out, errout bytes.Buffer
 		require.Equal(t, 2, Run(context.Background(), args, &out, &errout))
-		if len(args) > 1 && args[1] == "build" {
-			require.Equal(t, "frameworks build started\n", out.String())
-			require.Empty(t, errout.String())
-		} else {
-			require.Contains(t, errout.String(), "corpus frameworks build <rel>")
-		}
+		require.Empty(t, out.String())
+		require.Contains(t, errout.String(), "corpus frameworks build <rel>")
 	}
 }
 
