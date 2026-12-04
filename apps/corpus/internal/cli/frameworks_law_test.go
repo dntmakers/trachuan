@@ -50,6 +50,30 @@ func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T)
 	require.Equal(t, []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}}, gotOpts.LawReleases)
 }
 
+func TestFrameworksBuild_InvalidReleaseUsage(t *testing.T) {
+	for _, rel := range []string{"--help", "-h", "--unknown-flag", "", "2026"} {
+		t.Run(rel, func(t *testing.T) {
+			var out, errout bytes.Buffer
+			calls := 0
+			code := runFrameworksBuildWith(context.Background(), []string{rel}, &out, &errout, nil, func(context.Context, string, build.RunOptions) error {
+				calls++
+				return nil
+			})
+			require.Equal(t, 2, code)
+			require.Zero(t, calls)
+			require.Empty(t, out.String())
+			require.Equal(t, frameworksUsage+"\n", errout.String())
+
+			out.Reset()
+			errout.Reset()
+			code = Run(context.Background(), []string{"frameworks", "build", rel}, &out, &errout)
+			require.Equal(t, 2, code)
+			require.Empty(t, out.String())
+			require.Equal(t, frameworksUsage+"\n", errout.String())
+		})
+	}
+}
+
 func TestFrameworksBuild_MalformedLawReleaseRefusedBeforeWork(t *testing.T) {
 	for _, tc := range []struct {
 		name string
