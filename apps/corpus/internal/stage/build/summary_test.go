@@ -2,6 +2,8 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,7 +11,72 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"danny.vn/trachuan/apps/corpus/internal/detector"
 )
+
+func TestSummary_RegistryClassificationAndBytes(t *testing.T) {
+	structuralKinds := map[string]bool{
+		"ambiguous_tree_text": true, "article_number_out_of_range": true, "article_sequence": true,
+		"invalid_ancestry": true, "no_tree": true, "structure_uncertain": true,
+		"text_number_mismatch": true, "text_source_ambiguous": true, "tree_headings_only": true,
+		"tree_headings_partial": true, "tree_text_partial": true, "unknown_node_kind": true,
+	}
+	wantHashes := map[string]string{
+		"structural": "eddda61dec3afbdefc9a89495bedfa00e800298acd4875b6f5a9e1a276bc0454",
+		"ordinary":   "13cbc8581efd684115c485132e727fb65f40e6b3ff0bcddab3f62f0153e91aa9",
+		"unordered":  "3fb59103afc13adb586b8d78ff8a5a6bfc2474313018a7a5b58c7b0a65595d5b",
+		"unresolved": "69da0cb003bb9b2460f94af5dd7e02cf3bec8022d70494cb5b4217baa84555a0",
+	}
+	registered := make(map[string]bool)
+	for _, d := range detector.All() {
+		if d.Subject != detector.SubjectStageItem {
+			continue
+		}
+		registered[d.ID] = true
+		wantStructural := structuralKinds[d.ID]
+		gotStructural, err := structuralSummaryGap(d.ID)
+		if err != nil || gotStructural != wantStructural {
+			t.Errorf("%s structural=%t, want %t: %v", d.ID, gotStructural, wantStructural, err)
+			continue
+		}
+		result, _, err := makeUnitSummary(summaryFixture(), []InventoryGap{{ItemKey: "vn:vbpl:1", Kind: d.ID}}, nil)
+		if err != nil {
+			t.Errorf("%s: %v", d.ID, err)
+			continue
+		}
+		output, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(output)
+		gotHash := hex.EncodeToString(sum[:])
+		wantHash := wantHashes["ordinary"]
+		if wantStructural {
+			wantHash = wantHashes["structural"]
+		} else if d.ID == "consolidated_status_unordered" {
+			wantHash = wantHashes["unordered"]
+		} else if d.ID == "consolidated_status_unresolved" {
+			wantHash = wantHashes["unresolved"]
+		}
+		if gotHash != wantHash {
+			t.Errorf("%s summary bytes hash=%s, want %s", d.ID, gotHash, wantHash)
+		}
+	}
+	if len(registered) == 0 {
+		t.Fatal("detector registry has no stage gap kinds")
+	}
+	for kind := range structuralKinds {
+		if !registered[kind] {
+			t.Errorf("structural kind %q is not a registered stage gap", kind)
+		}
+	}
+	for _, kind := range append([]string{"unknown_summary_gap"}, detector.CrossSignalIDs()...) {
+		if _, err := structuralSummaryGap(kind); err == nil {
+			t.Errorf("structuralSummaryGap(%q) accepted an unregistered stage gap", kind)
+		}
+	}
+}
 
 func summaryFixture() summaryDocument {
 	return summaryDocument{Key: "vn:vbpl:1", Class: "primary", TextSource: "source_tree", StatusClass: "unknown", StatusBasis: "source_status", Payload: summaryPayload{Number: "1", Title: "Title", Type: "Law", Issuer: "Issuer", Outline: []summaryOutline{{Kind: "chuong", Label: "Chương I", Anchor: "chuong-i", Heading: "General"}, {Kind: "dieu", Label: "Điều 1", Anchor: "dieu-1", Heading: "Scope"}}}}
