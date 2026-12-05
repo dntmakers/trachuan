@@ -35,6 +35,14 @@ uses a nonempty release pin, refuses an existing release tag and retains its
 object, evidence, recipe and comparison checks. A job interrupted after pushing
 the release tag continues through the re-sign path.
 
+Select this branch before storage, report/fixture checks or
+observation-validator imports. An unavailable new observation profile must not
+prevent re-sign module loading. Shared signature and manifest validation,
+country/rel/report pin, supported manifest schema and production sequence checks
+remain mandatory. Immutable-field comparison after reconstructing bucket inputs
+protects content; it does not prove the re-sign workflow can reach its
+publisher.
+
 Remove `corpus_production.resign_differences` and its local reconstruction
 branch. `resign-check <cc> <rel>` only verifies the signed manifest and prints
 the dispatch command. Remove its upload-directory argument, drift output and
@@ -187,15 +195,39 @@ a signature authorizes those bytes and `--no-owner` does not sandbox them
   target and a fully evaluated first-signing candidate. Use only synthetic 2099
   releases for host proofs.
 
+## Re-sign reachability proofs
+
+Use synthetic signed fixtures for both findings schema 2 and schema 3 observe.
+Prove the workflow, helper and publisher paths, not just field comparison:
+
+| Case                                   | Result with bucket and new observation validator unavailable  |
+| -------------------------------------- | ------------------------------------------------------------- |
+| Re-sign either already signed fixture  | Succeeds; immutable values and field presence unchanged       |
+| Compatible retained rollback to either | New authorization succeeds without sidecar/profile validation |
+| Fresh restore to either                | Re-sign succeeds; activation still needs the dump             |
+| First-sign new schema 3 candidate      | Fails closed before signature or tag                          |
+
+Trap storage, historical fixtures, comparison and observation-validator entry
+and import paths so reaching any fails a re-sign test. Verify retained host
+activation from an intact OID/digest binding; a missing dump blocks fresh
+restore. Refuse wrong signatures, country/release/report pins, unsupported
+manifest schemas and invalid sequences. First signing must still execute the
+[consumer contract](gap-observation-contract.md#consumer-verification-and-trust).
+These proofs must pass before enabling the new first-sign profile.
+
 ## Rollout and rollback
 
-Ship all three manifest readers and follow the host's
+Manifest-only re-signing can ship independently of optional recovery inputs. Its
+isolated branch and reachability proofs are mandatory before the
+[gap observation first-sign profile or cutover](gap-observation-contract.md#compatibility-and-rollout).
+
+For explicit recovery, ship all three manifest readers and follow the host's
 [compatibility, floor and record migration order](corpus-release-host-recovery.md#release-order-and-rollback)
 with signing recovery inputs disabled. Install the matching local verifier
 before fetching such a release as a build or review input.
 
-Then enable manifest-only re-signing, the explicit recovery inputs, uploader and
-helper. Update `docs/runbooks/release-restore.md` and
+Then enable explicit recovery inputs, uploader and helper while keeping the
+manifest-only branch. Update `docs/runbooks/release-restore.md` and
 `docs/runbooks/corpus-restore-manual.md` in those implementation slices,
 including the helper commands and host settlement evidence. Run signing Python
 tests, reader parity tests, host PostgreSQL proofs and `make pre-push` before
@@ -206,9 +238,11 @@ and readers. Do not remove the field from a pending operation or lower the
 stored sequence or release floor. Supersede a bad target with a higher signed
 sequence through the host's
 [verified replacement path](corpus-release-host-recovery.md#fetch-before-resuming-a-blocked-operation).
-Ordinary re-signing of an active release removes a historical recovery envelope;
-reverting the re-sign implementation alone restores its former object
-dependencies but changes no signed content.
+Ordinary re-signing of an active release removes a historical recovery envelope.
+Keep manifest-only re-sign reachable during rollback. Do not restore the former
+bucket reconstruction path while stricter first-sign gates remain enabled:
+unchanged signed content alone does not preserve historical rollback
+reachability.
 
 [github-contexts]:
   https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context

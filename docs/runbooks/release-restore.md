@@ -75,12 +75,15 @@ the LLM subjects the production release serves, pass the set its run froze
 pass a new digest. Review the `unassigned` gaps and the staged LLM gate before
 upload. See [Publish](../design/classification-publish.md#rollout).
 
-When the run is `evaluated`, accept its reviewed gaps with `corpus accept-gaps`.
-The report to upload is `report.json` of the run's `eval` artifact. A
-`corpus eval` report cannot publish. The upload requires completed quality
-checks, passing required gating comparisons in every product cohort with cases,
-and no research override. All cohorts must be present; empty cohorts require no
-comparisons.
+When the run is `evaluated`, accept reviewed legacy-policy gaps with
+`corpus accept-gaps <cc> <rel> --kind <kind>`. Enforce-migrated
+`knowledge_stale` rows instead require exact review decisions; do not
+manufacture accepted timestamps. Follow the
+[gap policy](../design/gap-finding-migration.md#named-migration-and-gate). The
+report to upload is `report.json` of the run's `eval` artifact. A `corpus eval`
+report cannot publish. The upload requires completed quality checks, passing
+required gating comparisons in every product cohort with cases, and no research
+override. All cohorts must be present; empty cohorts require no comparisons.
 
 Prepare a separate upload directory so the immutable build artifact stays
 unchanged. Copy its dump, original manifest and build record without
@@ -124,6 +127,9 @@ EVIDENCE=$CORPUS_ARTIFACTS/$(artifact evidence)
 mkdir "$UPLOAD"
 cp "$BUILD/corpus.dump" "$BUILD/MANIFEST.sha256" "$BUILD/build.json" "$UPLOAD/"
 cp "$EVIDENCE/findings.json" "$EVIDENCE/identity.jsonl" "$EVIDENCE/changes.jsonl" "$UPLOAD/"
+if python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])).get("gap_contract"); sys.exit(not(c and c["knowledge_report_sha256"] != "none"))' "$BUILD/build.json"; then
+  cp "$BUILD/knowledge-report.json" "$UPLOAD/"
+fi
 corpus release-row "$CC" "$REL" --out "$UPLOAD/release.json"
 bash scripts/corpus-upload.sh --dry-run --repository "$REPOSITORY" "$CC" "$REL" "$UPLOAD" "$REPORT"
 bash scripts/corpus-upload.sh --repository "$REPOSITORY" "$CC" "$REL" "$UPLOAD" "$REPORT"
@@ -137,14 +143,17 @@ has no selected report hashes; upload refuses that shape for every other
 release.
 
 A release with a decision uploads its three
-[evidence files](../design/release-evidence.md#upload) beside the dump.
-`corpus release-row` writes their SHA-256 into `release.json` from the run's
-verified `evidence` artifact and refuses a decided run without one. Upload and
-signing apply the [gate](../design/release-evidence.md#gate): they refuse a
-missing file, a hash or binding that differs from the dump, build, report or the
-previous release's signed manifest, a detector that is not complete, and an
-`open` finding of a `blocking` or unlisted detector. They print the count of
-`open` findings of `review` and `info` detectors, which do not block.
+[evidence files](../design/release-evidence.md#upload) beside the dump. Opted-in
+migration also copies the manifest-required knowledge report unchanged, as
+above; never upload raw knowledge, run snapshots or the local eval gap
+inventory. `corpus release-row` writes their SHA-256 into `release.json` from
+the run's verified `evidence` artifact and refuses a decided run without one.
+Upload and signing apply the [gate](../design/release-evidence.md#gate): they
+refuse a missing file, a hash or binding that differs from the dump, build,
+report or the previous release's signed manifest, a detector that is not
+complete, and an `open` finding of a `blocking` or unlisted detector. They print
+the count of `open` findings of `review` and `info` detectors, which do not
+block.
 
 The upload refuses unless production is settled: the report's previous `rel` and
 SHA-256 must equal `rel` and `report.sha256` of the verified `<cc>-production`
@@ -173,15 +182,18 @@ corpus. The signed manifest authorizes release; the report's `release_eligible`
 remains false. Host activation follows
 [corpus release](../design/corpus-release.md#host-activation).
 
-Signing repeats the production comparison before it signs or pushes anything, so
-a refusal leaves no tag and no signature. A release whose `<cc>-<rel>` manifest
-already exists with a sequence at or below production's is exempt, which keeps
-retry and rollback working. Dispatching the same release again retries a failed
-activation. Signing an existing `<cc>-<rel>` again keeps every field of its
-signed manifest except `commit`, `sequence` and `heading_review`, `evidence`
-included, and refuses before signing when the bucket's objects would change one
-or add a field the signed manifest lacks. A release without selected report
-hashes below `vn/20261118_2` signs only when its manifest already exists.
+The current signing workflow reconstructs bucket inputs. Before signing or
+pushing, it checks production predecessor equality; a refusal leaves no tag or
+signature. An existing release at or below production's sequence skips only that
+equality check. Re-signing preserves every signed field except `commit`,
+`sequence` and `heading_review`; bucket drift or an added signed field refuses
+it. A release without selected report hashes below `vn/20261118_2` needs an
+existing signed manifest. Re-signing the same release retries failed activation.
+
+[Manifest-only re-signing](../design/corpus-release-recovery.md#re-sign-from-the-signed-manifest)
+is the target after its implementation is deployed and reachability proofs pass.
+Until then, use the current procedure below; missing historical bucket objects
+can block re-signing even when the target database is retained.
 
 When an earlier run pushed the release but failed to move `<cc>-production`, the
 comparison applies to the retry only while production's sequence is below the
@@ -191,11 +203,11 @@ because its `previous` is not the active release, and uploads stay blocked.
 Recover by signing the active release again. Every re-sign passes
 `report.sha256` from that release's signed manifest and no `release_sha256`,
 which the job accepts only for a release already signed; `resign-check` verifies
-the manifest and prints the exact command as its last line, with or without the
-upload directory. A re-sign that fails at "Require a signed release for an empty
-release pin" names a release that was never signed, or a registry that could not
-be read anonymously or verified (an `oras` or `cosign` error there); sign a new
-release first from its upload, with its pins:
+the manifest and prints the command, with an optional upload-directory drift
+check. A re-sign that fails at "Require a signed release for an empty release
+pin" names a release that was never signed, or a registry that could not be read
+anonymously or verified (an `oras` or `cosign` error there); sign a new release
+first from its upload, with its pins:
 
 ```sh
 python3 deploy/github/corpus_production.py resign-check vn <active rel> [<upload-dir>] --repository "$REPOSITORY"
@@ -226,6 +238,12 @@ passing
 [`provision_effect` case](../design/evaluation-warning-cases.md#first-release)
 with `outcome:"applied"`. A `redundant` outcome does not qualify.
 
+### First release with migrated gap acceptance
+
+Follow [migrated gap acceptance](corpus-gap-migration.md), including the
+mandatory re-sign dependency and the fixed active observe release boundary
+before enforce.
+
 ### Roll back a corpus release
 
 Request a lasting rollback by signing the older release again, within its
@@ -238,21 +256,23 @@ it, and the host reactivates the retained database. A manual swap of
 `corpus_release.active_db` leaves the tag behind, and the next upload refuses
 until the two agree.
 
-Check a rollback target ahead of need, from its upload directory. The command
-needs `oras` and `cosign`, signs and pushes nothing, prints each signed field
-that would change and exits 3 when any would, and ends with the dispatch command
-for that release. A `signed absent` line means a field the signed manifest lacks
-would be added, so that release cannot be signed again. Without the upload
-directory it only verifies the manifest and prints the command:
+Check a rollback target ahead of need. The current helper needs `oras` and
+`cosign`, signs/pushes nothing and accepts an optional upload directory. With
+it, print signed-field drift and exit 3 on differences; `signed absent` means a
+new field would be added. Without it, only verify the signed manifest and print
+the dispatch command:
 
 ```sh
 python3 deploy/github/corpus_production.py resign-check vn <rel> [<upload-dir>] --repository <owner/name>
 ```
 
-`no signed field would change` does not prove the rollback will sign. Signing
-also runs `check_remote`, which fetches the previous release's report and
-recomputes the comparison with today's rules. It needs the S3 key, so
-`resign-check` does not run it.
+`no signed field would change` does not prove rollback will sign. The current
+workflow still downloads bucket objects and runs `check_remote` with today's
+comparison rules and the S3 key; `resign-check` does not run that remote check.
+Only after manifest-only re-signing is deployed and proven may it skip those
+inputs. Retained activation still needs compatible code and an intact OID/digest
+binding; a fresh restore needs the dump. Signatures, pins, schemas and sequences
+remain checked in either mode.
 
 ### Check the home sample
 
