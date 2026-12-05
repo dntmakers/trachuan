@@ -105,6 +105,8 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [corpus release](corpus-release.md)                                                    | Upload, signed corpus manifest, host restore and activation                                                      |
 | [corpus activation](corpus-release-activation.md)                                      | What a dump may do on the host, activation steps, recovery and cleanup                                           |
 | [corpus signing](corpus-signing.md)                                                    | The signing workflow and the signed corpus manifest                                                              |
+| [corpus recovery](corpus-release-recovery.md)                                          | Proposed signed recovery from manual restores or expired retention, and manifest-only re-signing                 |
+| [host corpus recovery](corpus-release-host-recovery.md)                                | Proposed unbound database protection, fixed retirements and replacement of blocked operations                    |
 | [signed release inputs](signed-release-inputs.md)                                      | MacBook input acquisition, offline verification and law restore                                                  |
 | [activation record](activation-record.md)                                              | What the host keeps about each activation; recovery and drops                                                    |
 | [repository move](repository-move.md)                                                  | Moving the repository to dntmakers: owner-neutral code, two accepted owners, the channel switch and cleanup      |
