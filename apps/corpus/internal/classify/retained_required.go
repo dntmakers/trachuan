@@ -29,6 +29,10 @@ func retainedRequired(typ reflect.Type) []string {
 		return []string{"version", "recipe_hash", "taxonomy_hash", "recipe", "documents"}
 	case reflect.TypeOf(ArticleArtifact{}):
 		return []string{"version", "country", "release", "recipe", "recipe_hash", "taxonomy_hash", "families_sha256", "labels_sha256", "articles", "dropped_anchors"}
+	case reflect.TypeOf(FamilyArtifactV2{}):
+		return []string{"version", "recipe_hash", "taxonomy_tree_sha256", "recipe", "documents"}
+	case reflect.TypeOf(ArticleArtifactV2{}):
+		return []string{"version", "country", "release", "recipe", "recipe_hash", "taxonomy_tree_sha256", "families_sha256", "labels_sha256", "articles", "dropped_anchors"}
 	case reflect.TypeOf(ArticleMetadata{}):
 		return []string{"labels_sha256"}
 	case reflect.TypeOf(ArticleRecord{}):

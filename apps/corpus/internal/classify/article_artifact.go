@@ -74,23 +74,11 @@ func readFamilyArtifact(path, taxonomyHash string, nodes []Node, historical bool
 	if err != nil {
 		return f, "", err
 	}
-	if f.Version != 1 || f.Recipe.validate(historical) != nil || f.Recipe.Article != nil || f.Recipe.Hash() != f.RecipeHash || f.TaxonomyHash != taxonomyHash || f.Recipe.TaxonomyHash != taxonomyHash || len(f.Documents) == 0 {
+	if f.Version != 1 || f.Recipe.Version != 1 || f.Recipe.validate(historical) != nil || f.Recipe.Article != nil || f.Recipe.Hash() != f.RecipeHash || f.TaxonomyHash != taxonomyHash || f.Recipe.TaxonomyHash != taxonomyHash || len(f.Documents) == 0 {
 		return f, "", fmt.Errorf("families artifact recipe or taxonomy mismatch")
 	}
-	for key, out := range f.Documents {
-		if key == "" || len(out.Codes) > f.Recipe.F || (out.Outcome != "ok" && out.Outcome != "no_family" && out.Outcome != "invalid_response") || (out.Outcome == "ok") != (len(out.Codes) > 0) {
-			return f, "", fmt.Errorf("invalid family artifact outcome")
-		}
-		seen := map[string]bool{}
-		for _, code := range out.Codes {
-			if seen[code] {
-				return f, "", fmt.Errorf("duplicate family artifact code")
-			}
-			seen[code] = true
-		}
-		if _, err = allowedNodes(out.Codes, nodes); err != nil {
-			return f, "", err
-		}
+	if err = validateFamilyOutcomes(f, nodes); err != nil {
+		return f, "", err
 	}
 	return f, hash, nil
 }
@@ -112,9 +100,13 @@ func readArticleArtifact(path, taxonomyHash, familiesHash string, historical boo
 }
 
 func validateArticleArtifact(a ArticleArtifact, taxonomyHash, familiesHash string, historical bool) error {
-	if a.Version != 1 || a.Recipe.validate(historical) != nil || a.Recipe.Article == nil || a.RecipeHash != a.Recipe.Hash() || a.TaxonomyHash != taxonomyHash || a.Recipe.TaxonomyHash != taxonomyHash || a.FamiliesHash != familiesHash || a.Recipe.Article.FamiliesHash != familiesHash {
+	if a.Version != 1 || a.Recipe.Version != 1 || a.Recipe.validate(historical) != nil || a.Recipe.Article == nil || a.RecipeHash != a.Recipe.Hash() || a.TaxonomyHash != taxonomyHash || a.Recipe.TaxonomyHash != taxonomyHash || a.FamiliesHash != familiesHash || a.Recipe.Article.FamiliesHash != familiesHash {
 		return fmt.Errorf("articles artifact recipe, taxonomy or families mismatch")
 	}
+	return validateArticleRecords(a)
+}
+
+func validateArticleRecords(a ArticleArtifact) error {
 	seen := map[string]bool{}
 	for _, record := range a.Articles {
 		key := record.DocumentKey + "/" + record.Anchor
@@ -201,6 +193,88 @@ func renderArticleArtifact(s Submission) (ArticleArtifact, error) {
 		return a.Articles[i].Anchor < a.Articles[j].Anchor
 	})
 	return a, nil
+}
+
+func validateFamilyOutcomes(f FamilyArtifact, nodes []Node) error {
+	for key, out := range f.Documents {
+		if key == "" || len(out.Codes) > f.Recipe.F || (out.Outcome != "ok" && out.Outcome != "no_family" && out.Outcome != "invalid_response") || (out.Outcome == "ok") != (len(out.Codes) > 0) {
+			return fmt.Errorf("invalid family artifact outcome")
+		}
+		seen := map[string]bool{}
+		for _, code := range out.Codes {
+			if seen[code] {
+				return fmt.Errorf("duplicate family artifact code")
+			}
+			seen[code] = true
+		}
+		if _, err := allowedNodes(out.Codes, nodes); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type FamilyArtifactV2 struct {
+	Version            int                `json:"version"`
+	RecipeHash         string             `json:"recipe_hash"`
+	TaxonomyTreeSHA256 string             `json:"taxonomy_tree_sha256"`
+	Recipe             Recipe             `json:"recipe"`
+	Documents          map[string]Outcome `json:"documents"`
+	Selection          *DocumentSelection `json:"selection,omitempty"`
+}
+
+type ArticleArtifactV2 struct {
+	Version            int             `json:"version"`
+	Country            string          `json:"country"`
+	Release            string          `json:"release"`
+	Recipe             Recipe          `json:"recipe"`
+	RecipeHash         string          `json:"recipe_hash"`
+	TaxonomyTreeSHA256 string          `json:"taxonomy_tree_sha256"`
+	FamiliesHash       string          `json:"families_sha256"`
+	LabelsHash         string          `json:"labels_sha256"`
+	Articles           []ArticleRecord `json:"articles"`
+	DroppedAnchors     int             `json:"dropped_anchors"`
+	InputHash          string          `json:"input_sha256,omitempty"`
+	Settled            bool            `json:"settled,omitempty"`
+}
+
+func ReadFamilyArtifactV2(path, treeHash string, nodes []Node) (FamilyArtifactV2, string, error) {
+	var f FamilyArtifactV2
+	hash, err := readArtifact(path, &f)
+	if err != nil {
+		return f, "", err
+	}
+	if f.Version != 2 || f.Recipe.Version != 2 || f.TaxonomyTreeSHA256 != treeHash || f.Recipe.TaxonomyHash != treeHash || f.Recipe.validate(false) != nil || f.Recipe.Article != nil || f.Recipe.Hash() != f.RecipeHash || len(f.Documents) == 0 {
+		return f, "", fmt.Errorf("families artifact recipe or tree identity mismatch")
+	}
+	legacyShape := FamilyArtifact{Version: 1, RecipeHash: f.RecipeHash, TaxonomyHash: treeHash, Recipe: f.Recipe, Documents: f.Documents, Selection: f.Selection}
+	if err = validateFamilyOutcomes(legacyShape, nodes); err != nil {
+		return f, "", err
+	}
+	return f, hash, nil
+}
+
+func ReadFamilyArtifactV2ForScore(path, treeHash string, nodes []Node) (FamilyArtifactV2, string, error) {
+	return ReadFamilyArtifactV2(path, treeHash, nodes)
+}
+
+func ReadArticleArtifactV2(path, treeHash, familiesHash string) (ArticleArtifactV2, error) {
+	var a ArticleArtifactV2
+	if _, err := readArtifact(path, &a); err != nil {
+		return a, err
+	}
+	if a.Version != 2 || a.Recipe.Version != 2 || a.Recipe.validate(false) != nil || a.Recipe.Article == nil || a.RecipeHash != a.Recipe.Hash() || a.TaxonomyTreeSHA256 != treeHash || a.Recipe.TaxonomyHash != treeHash || a.FamiliesHash != familiesHash || a.Recipe.Article.FamiliesHash != familiesHash {
+		return a, fmt.Errorf("articles artifact recipe, tree identity or families mismatch")
+	}
+	legacyShape := ArticleArtifact{Recipe: a.Recipe, Articles: a.Articles}
+	if err := validateArticleRecords(legacyShape); err != nil {
+		return a, err
+	}
+	return a, nil
+}
+
+func ReadArticleArtifactV2ForScore(path, treeHash, familiesHash string) (ArticleArtifactV2, error) {
+	return ReadArticleArtifactV2(path, treeHash, familiesHash)
 }
 
 func writeArticles(dir string, s Submission) error {
