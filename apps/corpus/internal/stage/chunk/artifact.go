@@ -148,7 +148,7 @@ func (f File) MarshalJSON() ([]byte, error) {
 		if err := validateLexicalExclusions(c.Content, c.LexicalExclusions); err != nil {
 			return nil, fmt.Errorf("chunk %d: %w", i, err)
 		}
-		candidate.Chunks[i] = chunkV2{c.Ordinal, c.NodeID, c.Anchor, c.ContextPrefix, c.Content, c.RoughTokens, c.Spans, c.LexicalExclusions}
+		candidate.Chunks[i] = chunkV2(c)
 	}
 	return json.Marshal(candidate)
 }

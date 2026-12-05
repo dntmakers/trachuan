@@ -82,7 +82,8 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, err
 	}
-	if err := admitChunkArtifact(file, coverage, item.Key); err != nil {
+	err = admitChunkArtifact(file, coverage, item.Key)
+	if err != nil {
 		return stage.Output{}, err
 	}
 	hits, err := s.lookup(ctx, env, run, item, file)

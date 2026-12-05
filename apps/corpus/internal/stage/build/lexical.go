@@ -131,29 +131,8 @@ func (it lexicalRowTexts) Next(ctx context.Context) (string, bool, error) {
 	return row.text, ok, err
 }
 
-type projectedRows struct {
-	rows []chunkText
-	pos  int
-}
-
-func (it *projectedRows) NextRow(ctx context.Context) (chunkText, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return chunkText{}, false, err
-	}
-	if it.pos == len(it.rows) {
-		return chunkText{}, false, nil
-	}
-	row := it.rows[it.pos]
-	it.pos++
-	return row, true, nil
-}
-
 func loadLexical(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe) (lexical.StatsSummary, error) {
 	return loadLexicalRows(ctx, tx, recipe, func() lexicalRowIterator { return &textIterator{tx: tx} })
-}
-
-func loadLexicalProjected(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe, rows []chunkText) (lexical.StatsSummary, error) {
-	return loadLexicalRows(ctx, tx, recipe, func() lexicalRowIterator { return &projectedRows{rows: rows} })
 }
 
 func loadLexicalRows(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe, iterator func() lexicalRowIterator) (lexical.StatsSummary, error) {

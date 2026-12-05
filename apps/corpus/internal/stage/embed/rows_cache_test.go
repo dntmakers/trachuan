@@ -133,8 +133,8 @@ func TestCache_MetadataReuseKeepsDistinctVerifiedManifestBindings(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := artifact.Verify(artifacts.Abs(newEmbed.Path)); err != nil || got != newEmbed.SHA256 {
-		t.Fatalf("new embed manifest verification = %q, %v", got, err)
+	if got, verifyErr := artifact.Verify(artifacts.Abs(newEmbed.Path)); verifyErr != nil || got != newEmbed.SHA256 {
+		t.Fatalf("new embed manifest verification = %q, %v", got, verifyErr)
 	}
 	newRead, err := ReadArtifact(artifacts.Abs(newEmbed.Path))
 	if err != nil || newRead.ChunkSHA256 != newChunk.SHA256 {
