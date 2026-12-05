@@ -101,12 +101,20 @@ clear only operator hold for controlled Access/browser and read-only acceptance:
 
 ```sh
 sudo python3 -I /usr/local/libexec/trachuan/ingress-hold.py clear operator
+sudo -iu trachuan
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+systemctl --user start trachuan-cloudflared.service
+systemctl --user is-active trachuan-cloudflared.service
 ```
 
-Verify admin health, anonymous denial, current JWT validation, expired POST,
-logout, stylesheet/error states and read-only list/history. Mutation proofs use
-scratch data. Any failed opening restores operator hold and closes the route. Do
-not clear deploy, restore or private-secret holds to force a launch.
+Clearing the hold does not start the connector, which earlier releases leave
+stopped, so start it and require `active`. If it does not become active, set
+operator hold again and stop it as in
+[close admission](#close-admission-and-recover). Verify admin health, anonymous
+denial, current JWT validation, expired POST, logout, stylesheet/error states
+and read-only list/history. Mutation proofs use scratch data. Any failed opening
+restores operator hold and closes the route. Do not clear deploy, restore or
+private-secret holds to force a launch.
 
 ## Close admission and recover
 

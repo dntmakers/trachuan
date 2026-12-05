@@ -180,12 +180,12 @@ before mutations. A paired candidate follows the
    `server.env` and `web.env` contain no `REPLACE` placeholder. The bundle's
    `images.env` is ignored; the manifest is the only source of image references.
 6. Activate (mode `activate` only):
-   - Set deploy hold before host/service changes and stop both ingresses. Stop
-     `serve`, draining both public and admin listeners before data changes;
-     preserve operator, restore and connector-secret holds.
    - Journal `started` with target/previous hashes, baseline serving association
      and verification root, auth schema version (`max(version_id)` in
      `goose_db_version`) and whether PostgreSQL restarts.
+   - Then set deploy hold before host/service changes and stop both ingresses.
+     Stop `serve`, draining both public and admin listeners before data changes;
+     preserve operator, restore and connector-secret holds.
    - When the bundle hash differs from the installed one: unpack into
      `/srv/trachuan/bundles/<sha256>/` and run its `install.sh` as root.
    - Write `/srv/trachuan/host/images.env` from the manifest; install the
