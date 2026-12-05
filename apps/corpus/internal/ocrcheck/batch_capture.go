@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,6 +77,13 @@ func saveBatchCapture(ctx context.Context, record batchCaptureRecord) error {
 }
 
 func writeBatchCapture(root string, data []byte) error {
+	return writeBatchCaptureWith(root, data, func(f *os.File, data []byte) error {
+		_, err := f.Write(data)
+		return err
+	})
+}
+
+func writeBatchCaptureWith(root string, data []byte, write func(*os.File, []byte) error) (result error) {
 	dir := filepath.Join(root, "ocr-check-batch-responses")
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
@@ -98,8 +106,13 @@ func writeBatchCapture(root string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	_, err = f.Write(data)
+	defer func() {
+		cleanupErr := os.Remove(f.Name())
+		if cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			result = errors.Join(result, fmt.Errorf("remove temporary OCR capture: %w", cleanupErr))
+		}
+	}()
+	err = write(f, data)
 	if err == nil {
 		err = f.Sync()
 	}

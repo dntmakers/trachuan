@@ -27,7 +27,7 @@ func captureRecords(t *testing.T, root string) []batchCaptureRecord {
 	}
 	var records []batchCaptureRecord
 	for _, entry := range entries {
-		info, err := entry.Info()
+		info, err = entry.Info()
 		if err != nil || info.Mode().Perm() != 0600 {
 			t.Fatalf("capture file mode: %v %v", info, err)
 		}
@@ -125,6 +125,22 @@ type captureRepository struct {
 }
 
 func (r *captureRepository) captureRoot() string { return r.root }
+
+func TestBatchCapture_WriteAndCleanupFailures(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "ocr-check-batch-responses")
+	writeErr := errors.New("synthetic write failure")
+	t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+	err := writeBatchCaptureWith(root, []byte("synthetic"), func(_ *os.File, _ []byte) error {
+		if err := os.Chmod(dir, 0500); err != nil {
+			t.Fatal(err)
+		}
+		return writeErr
+	})
+	if !errors.Is(err, writeErr) || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected write and cleanup errors, got %v", err)
+	}
+}
 
 func TestBatchCapture_WriteFailureKeepsPreparing(t *testing.T) {
 	root := t.TempDir()
