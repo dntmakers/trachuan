@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "law": [
+    {"schema": 4, "projection_versions": [], "write_projection": null, "knowledge_rules": "knowledge/1"},
+    {"schema": 5, "projection_versions": [], "write_projection": null, "knowledge_rules": "knowledge/1"},
+    {"schema": 6, "projection_versions": [], "write_projection": null, "knowledge_rules": "knowledge/1"},
+    {"schema": 7, "projection_versions": [], "write_projection": null, "knowledge_rules": "knowledge/1"},
+    {"schema": 8, "projection_versions": [], "write_projection": null, "knowledge_rules": "knowledge/1"},
+    {"schema": 9, "projection_versions": [2], "write_projection": 2, "knowledge_rules": "knowledge/1"},
+    {"schema": 10, "projection_versions": [2, 3], "write_projection": 3, "knowledge_rules": "knowledge/2"},
+    {"schema": 11, "projection_versions": [2, 3], "write_projection": 3, "knowledge_rules": "knowledge/2"}
+  ]
+}
