@@ -71,19 +71,25 @@ sequences; no failed authorization is reused.
 `deploy/github/manifest.py.validate_release` and
 `deploy/host/updater/deploy_verify.py.release` implement the same closed
 versioned shape. Version 1 still forbids pairs. Version 2 also requires
-[the query model descriptor](query-model-distribution.md#signed-reference).
+[the query model descriptor](query-model-distribution.md#signed-reference). The
+reviewed
+[bundle advertisement](release-contracts.md#authenticated-advertisement) must
+explicitly enable `pair_v1` before publication or host routing accepts a
+non-null pair. A pair reference alone never enables the coordinator.
 
 ### Preflight
 
-`deploy/host/updater/deploy_pair.py.PairActivator.preflight` runs after secrets
-are reconciled, before an activation journal or service change. Keep the deploy
-and backup locks throughout the pair. Then:
+`deploy/host/updater/deploy_pair.py.PairActivator.preflight` splits read-only
+input/baseline checks from model-dependent checks. The latter follow the
+[durable preparing barrier](release-contracts.md#preparation-before-installation)
+and precede corpus restore, target-specific secret reconciliation and service
+changes. Keep the deploy and backup locks throughout the pair. Then:
 
-1. Verify the image, attestations, host bundle and exact pinned corpus
-   artifacts; prepare the target model. Apply each kind's existing sequence/hash
-   rule. New target corpus manifests must be pending and newest for their kind.
-   Refuse a failed, retained or superseded authorization as a fresh forward
-   target.
+1. Verify the image, attestations, host bundle and exact pinned corpus artifacts
+   and retain verified inputs before preparing intent. Apply each kind's
+   existing sequence/hash rule. New target corpus manifests must be pending and
+   newest for their kind. Refuse a failed, retained or superseded authorization
+   as a fresh forward target.
 2. Require a signed active image and signed active corpus for each existing
    kind. Reconcile their host records and compare database OIDs, owners and dump
    digests with the catalog, and pointer metadata with those manifests. Refuse a
@@ -93,7 +99,8 @@ and backup locks throughout the pair. Then:
    require its predecessor or seven-day retention as appropriate. A frameworks
    first activation follows its existing bootstrap rules. A missing baseline for
    a first frameworks activation means its previous pointer is null.
-4. Obtain the target query recipe from queryembed's lightweight description. Add
+4. After durable preparing intent, stage the target model and obtain its query
+   recipe from queryembed's lightweight description. Add
    `server release-check --query-recipe-stdin` in
    `apps/server/internal/app/release_check.go`: this describe-only mode reads
    one bounded, strictly decoded embedding recipe and supplies it to the
@@ -130,9 +137,10 @@ Keep one coordinator for normal activation, recovery and authorized rollback;
 `PairActivator.activate` uses the existing restore and image helpers:
 
 1. Persist the [pair journal](paired-activation-recovery.md#durable-record),
-   including the baseline serving association and verification-root hash, then
-   begin each corpus operation and run restore and release-row validation while
-   the old bundle serves. Refactor `Activation.resume` into `prepare` (through
+   including baseline snapshots, under the shared preparing barrier. Complete
+   model-dependent preflight before target-specific secret reconciliation and
+   beginning corpus operations. Run restore and release-row validation while the
+   old bundle serves. Refactor `Activation.resume` into `prepare` (through
    `validated`), `check` (prewarm and target-image smoke) and `finish` (pointer
    transaction and host record); the ordinary path calls all three in order. No
    target corpus sequence becomes active during preparation. Persist
@@ -205,28 +213,28 @@ versioned pair input. Add the server probe and resolver identity tests in
 Existing null-pair deploys keep their current path, with compatibility checks
 for every active kind and the same atomic association/trust bookkeeping.
 
-Versioned manifest emission, journal/state writers and probe requirements below
-follow [contract rollout](release-floor.md#contract-rollout), including ordinary
-image operations. The reader/producer bridge keeps previous key sets and gates;
-legacy `release-check` invocations keep their response shape. Only the
-explicitly requested new describe mode returns `auth_schema_version` during that
-bridge.
+Versioned publication, state/journal writers and probe requirements use
+[release contract selection](release-contracts.md), including ordinary image and
+corpus operations. The bridge keeps exact previous output and gates. Legacy
+`release-check` invocations keep their response shape; only the explicitly
+requested describe mode returns `auth_schema_version` during the bridge.
 
-1. Complete that rollout for pair inputs, journal/root/association fields,
-   rollback version 2 and serving-bundle readiness before enabling their
-   production writers or gates.
-2. After the writer gate, establish a healthy version 2 image baseline, then
-   raise and confirm the floor to a pair-aware version 2 baseline. Seed baseline
-   corpus records from verified signed artifacts only after their writer gate;
-   every eligible recovery target must read them and provide the required
-   probes.
+1. Finish all registered readers, standalone producers and dormant paths, then
+   pass the central interruption proof. Deploy that bridge and confirm a
+   separate reader/producer floor before any enabling release.
+2. Enable the ordinary contracts in registry dependency order after their actual
+   host/process/trust proofs. Association writes start with `serving_state_v1`,
+   not the first pair. Record-v2 migration uses its separate closed-operation
+   gate. Establish and prove an unchanged-recipe ordinary v2 model baseline,
+   then confirm the second floor required by `pair_v1`.
 3. Prove forward activation, failure and interrupted recovery locally with both
-   kinds. Then prove a synthetic 2099 pair on the host behind the ingress hold,
-   following the host proof procedure added to the release runbook.
-4. Evaluate and sign the real target corpus or corpora, publish the model,
-   commit the exact pair reference and descriptor, pass exact-commit CI and tag
-   the image release. Confirm image/model/pointer identities and results
-   off-host.
+   kinds, then a synthetic 2099 pair on the host behind the hold using explicit
+   test selections. Only afterward enable production `pair_v1` in the reviewed
+   advertisement and complete pair/rollback publication. Test selections cannot
+   enable production writers.
+4. Evaluate and sign real corpora, publish the model, commit exact pair/model
+   descriptors, pass exact-commit CI and tag. Confirm image/model/pointer/OID,
+   association, receipt and result identities off-host.
 
 [Recovery and rollback](paired-activation-recovery.md) owns the failure table,
 authorizations and proof matrix. No implemented support or host proof is claimed

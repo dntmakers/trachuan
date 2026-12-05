@@ -9,18 +9,20 @@ read-only checks and required secret reconciliation may precede it.
 ## Durable record
 
 Extend `state.json`'s existing image `journal` with optional `pair`; preserve
-its top-level version. All fields and versions below follow
-[contract rollout](release-floor.md#contract-rollout), including ordinary
-operations before the first pair. The bridge accepts them but emits the old
-exact state/journal shape, and uses old probe gates; only the enabling release
-writes them after the confirmed reader floor. Null or absent `pair` means
+its top-level version. The
+[shared contract registry](release-contracts.md#contract-registry) selects
+`pair_v1` for pair records, `serving_state_v1` for association snapshots and
+`sigstore_root_v1` for root snapshots, including ordinary operations before the
+first pair. The bridge reads these but emits exact old state/journals and uses
+old probe gates until selection enables them. Null or absent `pair` means
 ordinary image activation. Keep `target`, `previous`, `baseline`,
 `restart_postgres`, `status`, `step` and `authorization` from the image journal.
-After that writer gate, add required `previous_serving` and `verification_root`
-for new operations. `previous_serving` snapshots the exact pre-operation serving
-association; `verification_root` pins its committed trust root before any
-install, as [Sigstore trust](sigstore-trust.md#host-root) defines.
-`journal.step` is the only pair phase; there is no `pair.step`.
+When their contracts select them, new operations require `previous_serving` and
+`verification_root`. The former snapshots the pre-operation association; the
+latter pins committed trust before any install, as
+[Sigstore trust](sigstore-trust.md#host-root) defines. The common receipt
+survives both forward commit and baseline restoration. `journal.step` is the
+only pair phase; there is no `pair.step`.
 
 ```json
 "pair": {
@@ -173,7 +175,8 @@ active corpus manifest hashes, with null only for absent frameworks.
 forward frameworks descriptor or null. Unknown fields and kinds fail. An
 existing active kind cannot be removed by authorization. Version 1 authorizes
 images only and is refused whenever changing recipe or corpus identity would be
-needed.
+needed. The shared `pair_v1` selection gates both publication and acceptance of
+version 2; it does not infer enablement from an authorization's version.
 
 For recipe rollback, re-sign the older corpus releases first through their own
 signing workflows. The authorization names those new hashes, with new corpus
@@ -210,9 +213,10 @@ mistake the original references for what is active. For rollback journal
 validation, the signed rollback's target descriptors replace the image
 manifest's original pair references; both are still verified independently.
 
-Persist associations in an optional root `serving_bundles` map after its writer
-gate, including the first enabled ordinary deploy or bootstrap, not only a pair.
-It is keyed by image manifest hash, each value exactly
+Persist associations in an optional root `serving_bundles` map when
+`serving_state_v1` is selected, including ordinary deploy or bootstrap before a
+pair. Missing baseline evidence refuses selection; it is never an empty map. It
+is keyed by image manifest hash, each value exactly
 `{corpora:{law:<hash>,frameworks:<hash>|null}}`. Every atomic image commit,
 including ordinary code-only deploy, paired activation, authorized rollback and
 failure recovery, writes the association for the image becoming active.

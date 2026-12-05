@@ -85,7 +85,8 @@ a loaded old engine or an entitled account is not a substitute.
 
 ## Host acceptance
 
-After its [contract rollout gate](release-floor.md#contract-rollout),
+When the shared selector requires
+[`serving_bundle_v1`](release-contracts.md#contract-registry),
 `Host.probe_bundle(expected)` fetches bounded JSON through loopback. It strictly
 checks version, fields, types, kind-specific database names, positive OIDs,
 release identities and lowercase hashes. Required keys with null values are
@@ -125,12 +126,16 @@ Test exact JSON and host mismatch rejection, response limits, timeout and
 public-route exclusion. Pair proofs must fail to open Caddy while a required
 serving engine still returns unavailable.
 
-Follow [contract rollout](release-floor.md#contract-rollout) for this probe,
-independently of when pairs are enabled. The bridge server provides the new
-endpoint alongside `/readyz`, but its updater keeps previous gates for ordinary
-activation, bootstrap and recovery while unsupported targets remain eligible.
-The enabling release requires the new endpoint only after the confirmed producer
-floor; rollback then checks the restored server against the journal snapshot
-with this same gate. Apply the central first-bridge interruption proof,
-including recovery to a server without this endpoint. No extra permanent
-process, model inference or corpus copy is introduced.
+Advertise the strict consumer's reader baseline and the endpoint's producer
+baseline under `serving_bundle_v1` in the
+[shared mapping](release-contracts.md#authenticated-advertisement). The bridge
+server provides the endpoint alongside `/readyz`; its updater retains previous
+gates for ordinary activation, bootstrap and recovery until selection enables
+this contract. No endpoint discovery or successful HTTP response enables it.
+After the confirmed floor and host proof, the installing bridge selects the new
+gate before target installation. A durable selection also requires it on a
+restored bridge, using the journal's expected association, with no `/readyz`
+fallback. Ordinary corpus completion uses the committed selection for its
+bundle-readiness check. Apply the central first-bridge proof, including recovery
+to a server without the endpoint before enablement. No extra permanent process,
+inference or corpus copy is introduced.

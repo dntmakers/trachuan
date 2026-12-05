@@ -37,7 +37,10 @@ confirmed active ([accounts](accounts.md)).
 ## Contract rollout
 
 Every new persisted field, record version or required probe follows this order,
-for ordinary image deploys, pairs, corpus settlement, bootstrap and recovery:
+for ordinary image deploys, pairs, corpus settlement, bootstrap and recovery.
+[Release contract selection](release-contracts.md) owns the exact authenticated
+baseline advertisement, durable receipts, selector and missing-value rules. This
+proposed mechanism must have readers before any feature enables.
 
 1. Ship all readers and standalone probe producers in a bridge release. Keep
    production writers on the previous exact key sets and versions, including
@@ -53,18 +56,14 @@ for ordinary image deploys, pairs, corpus settlement, bootstrap and recovery:
    stored floor against the reviewed reader/producer baseline sequence. Every
    still-eligible ordinary or paired recovery target must support that contract.
 
-Each feature's rollout names the affected readers, writers and producer
-baseline. The bridge includes dormant serializer and probe-consumer paths for
-the updater still running while it installs an enabling bundle. Select those
-paths only for the verified target contract after its stored-floor check;
-replacing installed Python modules cannot enable a writer in an already-running
-old process. Reader defaults are in-memory compatibility values, not permission
-to serialize new keys early. Writer gates cover `State.save`, journal creation,
-ordinary corpus settlement and bootstrap as well as the main activation commit.
-A missing floor leaves the new writers/gates disabled; it never permits
-optimistic use or recovery based on fields older readers refuse. Bootstrap after
-state loss uses the owner's last known floor and writes only formats permitted
-by that floor.
+The [contract registry](release-contracts.md#contract-registry) names each
+reader/producer baseline and the data or gate it enables. The shared selector
+runs in the installing process and preserves enabled contracts through recovery;
+replacing Python modules is not enablement. Reader defaults remain in memory.
+Writer gates cover every save, journal, corpus settlement and bootstrap path.
+Missing floor never authorizes new output. Lost-state bootstrap also requires
+the [explicit recovery inputs](release-contracts.md#bootstrap-and-publication)
+for contracts already in use.
 
 The required proof interrupts the first bridge release before and after bundle
 installation and before activation commit. The new updater must read the old
