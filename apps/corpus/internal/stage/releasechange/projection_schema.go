@@ -119,6 +119,39 @@ func nestedSchema(kind string) objectSchema {
 	return nil
 }
 
+func validateRelationSchema(record projectionRecord, changes bool) error {
+	schema := identityRelationSchema()
+	if changes {
+		schema = relationChangeSchema()
+	}
+	if err := validateObjectSchema(record, schema); err != nil {
+		return err
+	}
+	if changes && projectionString(record, "change") != "added" && projectionString(record, "change") != "removed" {
+		return fmt.Errorf("invalid relation change")
+	}
+	return nil
+}
+
+func validateIdentityRelation(data []byte) error {
+	var record projectionRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return err
+	}
+	return validateRelationSchema(record, false)
+}
+
+func identityRelationSchema() objectSchema {
+	return objectSchema{"type": required("string"), "kind": required("string"), "method": required("string"),
+		"source": required("end"), "target": required("end"), "count": required("positive")}
+}
+
+func relationChangeSchema() objectSchema {
+	schema := identityRelationSchema()
+	schema["change"] = required("string")
+	return schema
+}
+
 func changeSchema(kind string) objectSchema {
 	s := objectSchema{"type": required("string"), "key": required("string")}
 	switch kind {
@@ -160,7 +193,7 @@ func changeSchema(kind string) objectSchema {
 			s["removed"] = required(element)
 		}
 	case "relation":
-		return objectSchema{"type": required("string"), "kind": required("string"), "method": required("string"), "source": required("end"), "target": required("end"), "change": required("string"), "count": required("positive")}
+		return relationChangeSchema()
 	default:
 		return nil
 	}

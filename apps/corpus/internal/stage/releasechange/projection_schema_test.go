@@ -3,6 +3,8 @@ package releasechange
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,6 +32,41 @@ func TestProjection_ClosedSchema(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "line ") {
 			t.Fatalf("accepted %s: %v", input, err)
 		}
+	}
+}
+
+func TestRelationSchema_SharedMalformedFixtures(t *testing.T) {
+	type fixture struct {
+		Name     string          `json:"name"`
+		Identity json.RawMessage `json:"identity"`
+		Changes  json.RawMessage `json:"changes"`
+	}
+	data, err := os.ReadFile("testdata/relation_schema_invalid.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures []fixture
+	if err = json.Unmarshal(data, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+	identityHeader := `{"schema":1,"bindings":{"rel":"r","dump_sha256":"d","build_artifact_sha256":"b","report_sha256":"p"}}`
+	changesHeader := `{"schema":1,"bindings":{"rel":"r","dump_sha256":"d","build_artifact_sha256":"b","report_sha256":"p","predecessor_rel":"x","predecessor_identity_sha256":"i"},"baseline":false}`
+	for _, fixture := range fixtures {
+		t.Run(fixture.Name, func(t *testing.T) {
+			identityPath := filepath.Join(t.TempDir(), "identity.jsonl")
+			identityData := append([]byte(identityHeader+"\n"), fixture.Identity...)
+			identityData = append(identityData, '\n')
+			if err = os.WriteFile(identityPath, identityData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = readRelations(identityPath, nil); err == nil {
+				t.Fatalf("accepted identity relation %s", fixture.Identity)
+			}
+			input := strings.Join([]string{changesHeader, string(fixture.Changes)}, "\n") + "\n"
+			if err = ProjectStream(strings.NewReader(input), func(releasechanges.Row) error { return nil }); err == nil {
+				t.Fatalf("accepted changes relation %s", fixture.Changes)
+			}
+		})
 	}
 }
 

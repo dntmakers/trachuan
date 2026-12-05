@@ -18,6 +18,8 @@ CHANGE_TYPES = ('document', 'document_key', 'document_legal', 'document_metadata
 IDENTITY_RELATION_FIELDS = {'type', 'kind', 'method', 'source', 'target', 'count'}
 CHANGE_RELATION_FIELDS = IDENTITY_RELATION_FIELDS | {'change'}
 RELATION_END_FIELDS = {'key', 'number', 'in_release', 'anchor', 'exact', 'named', 'node'}
+RELATION_END_REQUIRED = {'key', 'number', 'in_release', 'anchor'}
+RELATION_INT64_MAX = 2**63 - 1
 FINDINGS_KEYS = {'schema', 'bindings', 'detectors', 'findings', 'new', 'gone', 'carried', 'unmatched'}
 DETECTOR_KEYS = {'complete', 'severity', 'observed', 'not_observable', 'excluded'}
 
@@ -89,20 +91,33 @@ def compact(record):
     return text.replace('\u2028', '\\u2028').replace('\u2029', '\\u2029').encode()
 
 
+def relation_end(value):
+    if not isinstance(value, dict) or set(value) - RELATION_END_FIELDS or not RELATION_END_REQUIRED <= set(value):
+        raise ValueError('invalid relation end fields')
+    if (value['key'] is not None and not isinstance(value['key'], str) or
+            not isinstance(value['number'], str) or type(value['in_release']) is not bool or
+            value['anchor'] is not None and not isinstance(value['anchor'], str) or
+            'exact' in value and type(value['exact']) is not bool or
+            any(name in value and not isinstance(value[name], str) for name in ('named', 'node'))):
+        raise ValueError('invalid relation end')
+
+
 def relation_key(record, body, relation_change_required):
     has_change = 'change' in record
     tail = ['change', 'count'] if relation_change_required else ['count']
     fields = CHANGE_RELATION_FIELDS if relation_change_required else IDENTITY_RELATION_FIELDS
-    if set(record) - fields or has_change != relation_change_required:
+    if set(record) != fields or has_change != relation_change_required:
         raise ValueError('invalid relation record fields')
-    if any(isinstance(record.get(name), dict) and set(record[name]) - RELATION_END_FIELDS for name in ('source', 'target')):
-        raise ValueError('invalid relation end fields')
-    if list(record)[-len(tail):] != tail or type(record['count']) is not int or record['count'] < 1:
-        raise ValueError('relation record must end with its change and a positive count')
-    if relation_change_required and record['change'] not in ('added', 'removed'):
-        raise ValueError('invalid relation change')
+    relation_end(record['source'])
+    relation_end(record['target'])
+    if (list(record)[-len(tail):] != tail or type(record['count']) is not int or
+            record['count'] < 1 or record['count'] > RELATION_INT64_MAX):
+        raise ValueError('relation record must end with its change and a positive int64 count')
+    if (not isinstance(record['kind'], str) or not isinstance(record['method'], str) or
+            relation_change_required and record['change'] not in ('added', 'removed')):
+        raise ValueError('invalid relation record')
     key = compact({name: value for name, value in record.items() if name not in tail})[:-1]
-    if not body.startswith(key) or not all(isinstance(record.get(name), str) for name in ('kind', 'method')):
+    if not body.startswith(key):
         raise ValueError('invalid relation record')
     return key
 

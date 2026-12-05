@@ -356,6 +356,14 @@ class LineOrderTest(unittest.TestCase):
             with self.subTest(record=record):
                 self.refuses(jsonl([self.header, record]))
 
+    def test_shared_malformed_relation_fixtures_are_refused(self):
+        shared = Path(__file__).resolve().parents[2] / 'apps/corpus/internal/stage/releasechange/testdata/relation_schema_invalid.json'
+        for fixture in json.loads(shared.read_bytes()):
+            for name, fixture_key, types in ((IDENTITY, 'identity', corpus_evidence.IDENTITY_TYPES),
+                                             (CHANGES, 'changes', corpus_evidence.CHANGE_TYPES)):
+                with self.subTest(fixture=fixture['name'], sidecar=name):
+                    self.refuses(jsonl([self.header, fixture[fixture_key]]), types)
+
     def test_lines_must_be_go_compact_json(self):
         doc = dict(type='document', key='vn:vbpl:1', absent=True)
         compact = jsonl([self.header, doc])
