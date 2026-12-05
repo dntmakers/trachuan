@@ -47,7 +47,9 @@ func (e *Engine) Search(ctx context.Context, req Request) (Response, error) {
 			return Response{}, fmt.Errorf("load filter documents: %w", err)
 		}
 	}
-	walk.filter(req, arms.EffectiveNodes, docs)
+	if err = walk.filter(req, arms.EffectiveNodes, arms.NodeAncestors, docs); err != nil {
+		return Response{}, fmt.Errorf("filter search: %w", err)
+	}
 	response, err := walk.page(arms, recipe, req, c)
 	if err != nil {
 		return Response{}, fmt.Errorf("shape search: %w", err)

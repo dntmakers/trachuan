@@ -9,6 +9,7 @@ func TestPagedHits_MatchesSearchWalk(t *testing.T) {
 	a, r := pagingFixture(30, 20)
 	a.Date = Date{Year: 2099, Month: 1, Day: 1}
 	a.EffectiveNodes = map[int64][]string{1: {"1.1"}, 5: {"1.1"}, 35: {"1.1"}}
+	a.NodeAncestors = map[string][]string{"1.1": {"1", "1.1"}}
 	req := Request{Limit: 8, Arms: "dense", Nodes: []string{"1.1"}}
 	got, err := PagedHits(a, r, req, 8, 100)
 	if err != nil {

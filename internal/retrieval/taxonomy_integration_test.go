@@ -24,6 +24,10 @@ func taxonomyFixture(t *testing.T) *Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.taxonomyAncestors, e.taxonomyRefs, err = loadTaxonomyAncestors(context.Background(), db, e.release.SchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 

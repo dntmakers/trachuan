@@ -59,13 +59,49 @@ func openEngine(ctx context.Context, db *pgxpool.Pool, embedder Embedder, r Rele
 	if err = validateDenseRecipe(r.DenseRecipe, running, typmod); err != nil {
 		return nil, err
 	}
-	engine := &Engine{db: db, embedder: embedder, queryRecipe: running, release: r, options: options, sparse: &sparseLifecycle{}}
+	ancestors, refs, err := loadTaxonomyAncestors(ctx, db, r.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
+	engine := &Engine{db: db, embedder: embedder, queryRecipe: running, release: r, options: options, taxonomyAncestors: ancestors, taxonomyRefs: refs, sparse: &sparseLifecycle{}}
 	engine.numberSegments, err = engine.loadNumberSegments(ctx)
 	if err != nil {
 		return nil, err
 	}
 	engine.sparse.init()
 	return engine, nil
+}
+
+func loadTaxonomyAncestors(ctx context.Context, db *pgxpool.Pool, schemaVersion int) (map[string][]string, map[string]NodeRef, error) {
+	ancestors := map[string][]string{}
+	refs := map[string]NodeRef{}
+	if schemaVersion < 5 {
+		return ancestors, refs, nil
+	}
+	rows, err := db.Query(ctx, `SELECT id,COALESCE(parent_id,0),level,code,status,path::text,provision_count FROM taxonomy_node ORDER BY id`)
+	if err != nil {
+		return nil, nil, databaseFailure("load taxonomy ancestry failed", err)
+	}
+	defer rows.Close()
+	var nodes []taxonomyGraphNode
+	for rows.Next() {
+		var node taxonomyGraphNode
+		if err = rows.Scan(&node.id, &node.parentID, &node.level, &node.code, &node.status, &node.path, &node.provisionCount); err != nil {
+			return nil, nil, databaseFailure("scan taxonomy ancestry failed", err)
+		}
+		nodes = append(nodes, node)
+		if node.status == "active" && node.provisionCount > 0 {
+			refs[node.code] = NodeRef{Level: node.level}
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, databaseFailure("read taxonomy ancestry failed", err)
+	}
+	ancestors, err = taxonomyAncestorIndex(nodes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid taxonomy ancestry: %w", err)
+	}
+	return ancestors, refs, nil
 }
 
 type dimensionReader interface {

@@ -63,7 +63,7 @@ func nodeCodePredicateSQL(code string) string {
 	return fmt.Sprintf("(%s=$4 OR left(%s,length($4)+1)=$4||'.')", code, code)
 }
 
-func matchesFilter(req Request, id Identity, nodes []string, doc DocumentEntry) bool {
+func matchesFilter(req Request, id Identity, nodes []string, ancestors map[string][]string, doc DocumentEntry) bool {
 	if req.IssuedFrom != nil || req.IssuedTo != nil {
 		if doc.Issued == nil || req.IssuedFrom != nil && dateOrder(*doc.Issued) < dateOrder(*req.IssuedFrom) || req.IssuedTo != nil && dateOrder(*doc.Issued) > dateOrder(*req.IssuedTo) {
 			return false
@@ -81,7 +81,7 @@ func matchesFilter(req Request, id Identity, nodes []string, doc DocumentEntry) 
 	if len(req.Nodes) > 0 {
 		for _, filter := range req.Nodes {
 			for _, code := range nodes {
-				if code == filter || strings.HasPrefix(code, filter+".") {
+				if slices.Contains(ancestors[code], filter) {
 					return true
 				}
 			}

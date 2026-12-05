@@ -148,6 +148,7 @@ type Arms struct {
 	AsOf              *Date
 	IncludeNonCurrent bool
 	EffectiveNodes    map[int64][]string
+	NodeAncestors     map[string][]string
 	Nodes             map[string]NodeRef
 	Articles          map[int64]Candidate `json:",omitempty"`
 	Primary           ArmGroup

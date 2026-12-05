@@ -12,13 +12,15 @@ import (
 )
 
 type Engine struct {
-	db             *pgxpool.Pool
-	release        Release
-	options        Options
-	embedder       Embedder
-	queryRecipe    embedding.Recipe
-	numberSegments map[string]struct{}
-	sparse         *sparseLifecycle
+	db                *pgxpool.Pool
+	release           Release
+	options           Options
+	embedder          Embedder
+	queryRecipe       embedding.Recipe
+	numberSegments    map[string]struct{}
+	taxonomyAncestors map[string][]string
+	taxonomyRefs      map[string]NodeRef
+	sparse            *sparseLifecycle
 }
 
 func (e *Engine) Prepare(ctx context.Context, req Request) (Prepared, error) {
@@ -43,14 +45,8 @@ func (e *Engine) prepare(ctx context.Context, req Request, legacy bool) (Prepare
 	if err != nil {
 		return Prepared{}, err
 	}
-	if len(req.Nodes) > 0 {
-		refs, loadErr := e.nodeIndex(ctx, req.Nodes)
-		if loadErr != nil {
-			return Prepared{}, loadErr
-		}
-		if err = validateServedFilters(req, refs); err != nil {
-			return Prepared{}, err
-		}
+	if err = validateServedFilters(req, e.taxonomyRefs); err != nil {
+		return Prepared{}, err
 	}
 	v, err := ValidateQuery(req.Query)
 	if err != nil {
