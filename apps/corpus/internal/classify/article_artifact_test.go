@@ -95,6 +95,62 @@ func TestClassificationArtifacts_Version2BindTreeIdentity(t *testing.T) {
 	}
 }
 
+func TestClassificationArtifactsV2_RejectMissingAndNullRequiredFields(t *testing.T) {
+	document, err := NewRecipe("claude-haiku-5-5", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	document.Version = 2
+	article, err := NewArticleRecipe(document, strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		value  any
+		fields []string
+		read   func(string) error
+	}{
+		{"family", FamilyArtifactV2{Version: 2, RecipeHash: document.Hash(), TaxonomyTreeSHA256: document.TaxonomyHash, Recipe: document, Documents: map[string]Outcome{"vn:vbpl:1": {Outcome: "ok", Codes: []string{"1.1"}}}}, []string{"version", "recipe_hash", "taxonomy_tree_sha256", "recipe", "documents"}, func(path string) error {
+			_, _, err := ReadFamilyArtifactV2(path, document.TaxonomyHash, articleNodes())
+			return err
+		}},
+		{"article", ArticleArtifactV2{Version: 2, Country: "vn", Release: "20990101", Recipe: article, RecipeHash: article.Hash(), TaxonomyTreeSHA256: document.TaxonomyHash, FamiliesHash: article.Article.FamiliesHash, LabelsHash: strings.Repeat("c", 64), Articles: []ArticleRecord{}, DroppedAnchors: 0}, []string{"version", "country", "release", "recipe", "recipe_hash", "taxonomy_tree_sha256", "families_sha256", "labels_sha256", "articles", "dropped_anchors"}, func(path string) error {
+			_, err := ReadArticleArtifactV2(path, document.TaxonomyHash, article.Article.FamiliesHash)
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.read(writeClassificationJSON(t, tc.name+".json", json.RawMessage(raw))); err != nil {
+				t.Fatalf("valid artifact: %v", err)
+			}
+			for _, field := range tc.fields {
+				for _, mode := range []string{"omitted", "null"} {
+					t.Run(field+"/"+mode, func(t *testing.T) {
+						var fields map[string]json.RawMessage
+						if err := json.Unmarshal(raw, &fields); err != nil {
+							t.Fatal(err)
+						}
+						if mode == "omitted" {
+							delete(fields, field)
+						} else {
+							fields[field] = json.RawMessage("null")
+						}
+						if err := tc.read(writeClassificationJSON(t, tc.name+".json", fields)); err == nil {
+							t.Fatalf("accepted %s %s", mode, field)
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
 func writeClassificationJSON(t *testing.T, name string, value any) string {
 	t.Helper()
 	raw, err := json.Marshal(value)

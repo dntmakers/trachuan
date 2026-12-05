@@ -97,6 +97,38 @@ func TestRecipe1CompatibilityProjectionValidatesAndNormalizes(t *testing.T) {
 	}
 }
 
+func TestRecipe1CompatibilityProjection_LegacyImplicitProvider(t *testing.T) {
+	document, err := NewRecipe("claude-haiku-5-5", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	document.Provider = ""
+	article, err := NewArticleRecipe(document, strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalDocumentHash, originalArticleHash := document.Hash(), article.Hash()
+	projectedDocument, projectedArticle, err := projectRecipe1(document, article, strings.Repeat("c", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projectedDocument.Provider != "" || projectedArticle.Provider != "anthropic" || projectedArticle.Article.SourceRecipeHash != projectedDocument.Hash() || document.Hash() != originalDocumentHash || article.Hash() != originalArticleHash {
+		t.Fatal("projection changed original fields or source recipes")
+	}
+	forged := article
+	forgedArticle := *article.Article
+	forged.Article = &forgedArticle
+	forged.Article.SourceRecipeHash = article.documentRecipe().Hash()
+	if _, _, err := projectRecipe1(document, forged, strings.Repeat("c", 64)); err == nil {
+		t.Fatal("accepted source hash for a different document")
+	}
+	changed := article
+	changed.Effort = "low"
+	if _, _, err := projectRecipe1(document, changed, strings.Repeat("c", 64)); err == nil {
+		t.Fatal("accepted different base recipe")
+	}
+}
+
 func TestRecipe_Version2UsesTreeIdentity(t *testing.T) {
 	r, err := NewRecipe("claude-haiku-5-5", strings.Repeat("a", 64))
 	if err != nil {

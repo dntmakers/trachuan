@@ -13,7 +13,11 @@ func projectRecipe1(document, article Recipe, treeHash string) (Recipe, Recipe, 
 	if err = document.validate(true); err != nil {
 		return Recipe{}, Recipe{}, fmt.Errorf("invalid original document recipe: %w", err)
 	}
-	if err = article.validate(true); err != nil || article.documentRecipe().Hash() != document.Hash() || article.Article.SourceRecipeHash != document.Hash() {
+	articleBase := article.documentRecipe()
+	if document.Provider == "" && articleBase.Provider == "anthropic" {
+		articleBase.Provider = ""
+	}
+	if err = article.validate(true); err != nil || articleBase.Hash() != document.Hash() || article.Article.SourceRecipeHash != document.Hash() {
 		return Recipe{}, Recipe{}, fmt.Errorf("invalid original article recipe source")
 	}
 	document.Version = 2
