@@ -12,15 +12,17 @@ type decisionIdentity struct {
 type batchUse struct{ read, of, count int }
 
 type structure struct {
-	p           *parser
-	ordered     bool
-	lastID      string
-	seen        map[string]bool
-	effects     map[effectPair]string
-	relations   map[relationIdentity]bool
-	decisions   map[decisionIdentity]bool
-	batches     map[string]*batchUse
-	controlLaws map[controlLawIdentity]bool
+	p               *parser
+	version         string
+	validityTargets map[[2]string]bool
+	ordered         bool
+	lastID          string
+	seen            map[string]bool
+	effects         map[effectPair]string
+	relations       map[relationIdentity]bool
+	decisions       map[decisionIdentity]bool
+	batches         map[string]*batchUse
+	controlLaws     map[controlLawIdentity]bool
 }
 
 func newStructure(p *parser) *structure {
@@ -71,6 +73,18 @@ func (s *structure) claim(at string, c Claim) {
 	default:
 		s.p.add("%s: same provisions as an earlier entry with different kinds", at)
 	}
+}
+
+func (s *structure) validity(at string, c ValidityClaim) {
+	if s.validityTargets == nil {
+		s.validityTargets = map[[2]string]bool{}
+	}
+	target := [2]string{c.TargetKey, c.TargetAnchor}
+	if s.validityTargets[target] {
+		s.p.add("%s: duplicate target", at)
+	}
+	s.validityTargets[target] = true
+	s.batch(at, c.Reviewed)
 }
 
 func (s *structure) batch(at string, r Reviewed) {
