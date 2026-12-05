@@ -19,6 +19,24 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 )
 
+func TestAdmitChunkArtifact_AcceptsVersionsOneAndTwo(t *testing.T) {
+	for _, version := range []int{1, 2} {
+		file := chunk.File{Version: version, DocumentKey: "doc"}
+		coverage := chunk.Coverage{Version: 1, DocumentKey: "doc"}
+		if err := admitChunkArtifact(file, coverage, "doc"); err != nil {
+			t.Errorf("version %d: %v", version, err)
+		}
+	}
+}
+
+func TestAdmitChunkArtifact_RejectsIdentityMismatch(t *testing.T) {
+	file := chunk.File{Version: 2, DocumentKey: "other"}
+	coverage := chunk.Coverage{Version: 1, DocumentKey: "doc"}
+	if err := admitChunkArtifact(file, coverage, "doc"); err == nil {
+		t.Fatal("accepted mismatched identity")
+	}
+}
+
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

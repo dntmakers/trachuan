@@ -34,6 +34,24 @@ func train(t *testing.T, texts ...string) Stats {
 	}
 	return s
 }
+func TestRecipe2_UsesNeutralTableProjectionWithoutChangingEncodingParameters(t *testing.T) {
+	recipe := Recipe2()
+	want := Recipe1()
+	want.Version = 2
+	want.Input = "non-table-neutral-content-space-prefix/1"
+	if recipe != want {
+		t.Fatalf("Recipe2() = %+v, want %+v", recipe, want)
+	}
+	stats, err := Train(context.Background(), &textIterator{texts: []string{"retained", ""}}, recipe)
+	if err != nil || stats.N != 2 || stats.TotalTokens != 1 || stats.DF["table"] != 0 {
+		t.Fatalf("Train() = %+v, %v", stats, err)
+	}
+	vector, err := Document("retained", stats, recipe)
+	if err != nil || len(vector) != 1 {
+		t.Fatalf("Document() = %v, %v", vector, err)
+	}
+}
+
 func TestTokenize_FoldsVietnamese(t *testing.T) {
 	got, err := Tokenize("Điều 3. Ngân hàng", Recipe1())
 	if err != nil || !reflect.DeepEqual(got, []string{"dieu", "3", "ngan", "hang"}) {

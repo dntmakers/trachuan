@@ -7,9 +7,48 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/apps/corpus/internal/stage/chunk"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 )
+
+func lexicalInput(version int, c chunk.Chunk) (string, error) {
+	if version == 1 {
+		return c.Content + " " + c.ContextPrefix, nil
+	}
+	if version != 2 {
+		return "", fmt.Errorf("unsupported chunk artifact version %d", version)
+	}
+	if c.LexicalExclusions == nil {
+		return "", fmt.Errorf("missing lexical exclusions")
+	}
+	content := []rune(c.Content)
+	var selected strings.Builder
+	previousEnd := 0
+	previousStart := -1
+	for _, exclusion := range c.LexicalExclusions {
+		if exclusion.Start <= previousStart || (previousStart >= 0 && exclusion.Start <= previousEnd) || exclusion.Start < 0 || exclusion.Start >= exclusion.End || exclusion.End > len(content) {
+			return "", fmt.Errorf("invalid lexical exclusion")
+		}
+		if selected.Len() > 0 {
+			selected.WriteByte(' ')
+		}
+		selected.WriteString(string(content[previousEnd:exclusion.Start]))
+		previousStart = exclusion.Start
+		previousEnd = exclusion.End
+	}
+	if previousEnd < len(content) {
+		if selected.Len() > 0 {
+			selected.WriteByte(' ')
+		}
+		selected.WriteString(string(content[previousEnd:]))
+	}
+	text := selected.String()
+	if strings.TrimSpace(text) == "" {
+		return "", nil
+	}
+	return text + " " + c.ContextPrefix, nil
+}
 
 func sparseText(v lexical.Vector) string {
 	var b strings.Builder
@@ -59,23 +98,66 @@ func (it *textIterator) fill(ctx context.Context) error {
 	}
 	return nil
 }
-func (it *textIterator) Next(ctx context.Context) (string, bool, error) {
+func (it *textIterator) NextRow(ctx context.Context) (chunkText, bool, error) {
 	if len(it.page) == 0 && !it.done {
 		if err := it.fill(ctx); err != nil {
-			return "", false, err
+			return chunkText{}, false, err
 		}
 	}
 	if len(it.page) == 0 {
-		return "", false, nil
+		return chunkText{}, false, nil
 	}
 	row := it.page[0]
 	it.page = it.page[1:]
 	it.after = row.id
-	return row.text, true, nil
+	return row, true, nil
+}
+
+func (it *textIterator) Next(ctx context.Context) (string, bool, error) {
+	row, ok, err := it.NextRow(ctx)
+	return row.text, ok, err
+}
+
+type lexicalRowIterator interface {
+	NextRow(context.Context) (chunkText, bool, error)
+}
+
+type lexicalRowTexts struct {
+	rows lexicalRowIterator
+}
+
+func (it lexicalRowTexts) Next(ctx context.Context) (string, bool, error) {
+	row, ok, err := it.rows.NextRow(ctx)
+	return row.text, ok, err
+}
+
+type projectedRows struct {
+	rows []chunkText
+	pos  int
+}
+
+func (it *projectedRows) NextRow(ctx context.Context) (chunkText, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return chunkText{}, false, err
+	}
+	if it.pos == len(it.rows) {
+		return chunkText{}, false, nil
+	}
+	row := it.rows[it.pos]
+	it.pos++
+	return row, true, nil
 }
 
 func loadLexical(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe) (lexical.StatsSummary, error) {
-	stats, err := lexical.Train(ctx, &textIterator{tx: tx}, recipe)
+	return loadLexicalRows(ctx, tx, recipe, func() lexicalRowIterator { return &textIterator{tx: tx} })
+}
+
+func loadLexicalProjected(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe, rows []chunkText) (lexical.StatsSummary, error) {
+	return loadLexicalRows(ctx, tx, recipe, func() lexicalRowIterator { return &projectedRows{rows: rows} })
+}
+
+func loadLexicalRows(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe, iterator func() lexicalRowIterator) (lexical.StatsSummary, error) {
+	stats, err := lexical.Train(ctx, lexicalRowTexts{rows: iterator()}, recipe)
 	if err != nil {
 		return lexical.StatsSummary{}, fmt.Errorf("train lexical index: %w", err)
 	}
@@ -97,28 +179,32 @@ func loadLexical(ctx context.Context, tx pgx.Tx, recipe lexical.Recipe) (lexical
 			return lexical.StatsSummary{}, fmt.Errorf("insert lexical frequencies: %w", err)
 		}
 	}
-	it := &textIterator{tx: tx}
+	it := iterator()
 	nnz := make([]int, 0, int(stats.N))
-	for !it.done {
-		if err = it.fill(ctx); err != nil {
-			return lexical.StatsSummary{}, err
-		}
+	done := false
+	for !done {
 		batch := &pgx.Batch{}
-		for _, row := range it.page {
+		for range 2000 {
+			row, ok, nextErr := it.NextRow(ctx)
+			if nextErr != nil {
+				return lexical.StatsSummary{}, nextErr
+			}
+			if !ok {
+				done = true
+				break
+			}
 			v, encodeErr := lexical.Document(row.text, stats, recipe)
 			if encodeErr != nil {
 				return lexical.StatsSummary{}, fmt.Errorf("encode lexical document: %w", encodeErr)
 			}
 			batch.Queue(`INSERT INTO chunk(id,document_id,provision_id,ordinal,context_prefix,content,spans,input_sha256,token_count,embedding,sparse) SELECT id,document_id,provision_id,ordinal,context_prefix,content,spans,input_sha256,token_count,embedding,$2::sparsevec FROM build_chunk WHERE id=$1`, row.id, sparseText(v))
 			nnz = append(nnz, len(v))
-			it.after = row.id
 		}
-		if len(it.page) > 0 {
+		if batch.Len() > 0 {
 			if err = tx.SendBatch(ctx, batch).Close(); err != nil {
 				return lexical.StatsSummary{}, fmt.Errorf("write lexical vectors: %w", err)
 			}
 		}
-		it.page = nil
 	}
 	return stats.Summary(recipe, nnz), nil
 }
