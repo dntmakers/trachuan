@@ -229,14 +229,23 @@ unavailable read or unresolved operation refuses the writer and leaves the
 version 1 updater available; it cannot leave a partly migrated frameworks
 operation. Check again under the locks before migrating.
 
-Commit a release floor at the compatible updater. Add policy
-`activation_record_version:2`, defaulting to 1, to host policy readers and both
-byte-identical policy copies. The writer checks the stored floor and the
-closed-operation gate before changing either record. Migrate both records as an
-idempotent gate before any new phase starts. Interrupted migration may resume
-with no new operation allowed until both records are version 2. Enable recovery
-publication only after these gates, matching manifest readers and the proofs.
-Keep ordinary role-map cutover rules unchanged.
+Map both policy readers and both kinds' complete v2 paths to
+`activation_record_v2` in the
+[shared registry](release-contracts.md#contract-registry). The policy-reader
+slice accepts optional `activation_record_version`, with an in-memory legacy
+default 1, without publishing it. After the confirmed floor, the enabling target
+explicitly selects that contract and publishes `activation_record_version:2` in
+both byte-identical policy copies. Missing or contradictory version input on
+that target refuses cutover.
+
+The writer checks the shared selection and closed-operation gate before changing
+either record. Migrate both records idempotently before any new phase starts;
+interrupted migration permits no new operation until both are v2. With a durable
+v2 receipt, an eligible retained bridge's omitted policy field cannot downgrade
+records: its dormant v2 writer preserves the selected version. Ordinary corpus
+settlement, reconciliation and bootstrap use that same selection, never the
+policy default. Enable signed recovery publication only after these gates,
+matching manifest readers and proofs. Keep role-map cutover rules unchanged.
 
 Rollback may reach only compatible code honoring version 2, the invariant and
 confirmation clocks. Never downgrade or discard records. Disable new recovery

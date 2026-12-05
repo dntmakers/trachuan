@@ -74,11 +74,16 @@ alone cannot authorize different bytes.
 ## Host staging and selection
 
 Add `deploy/host/updater/deploy_model.py` with `ModelStore.prepare(manifest)`,
-`ModelStore.describe(image, descriptor)` and `ModelStore.prune(state)`.
-`Updater.verified` calls preparation after manifest and image verification and
-before secret reconciliation or the activation journal. It streams downloads
-using the OCI SDK instance principal and the checked object transfer helper; do
-not buffer weights in the updater's 1 GiB cgroup.
+`ModelStore.describe(image, descriptor)` and `ModelStore.prune(state)`. After
+manifest, image and bundle verification, `Updater.verified` enters the
+[durable preparing phase](release-contracts.md#preparation-before-installation).
+Only after its receipt and journal are synced may `ModelStore.prepare` download,
+write staging files or publish a model, and `describe` run its helper. Both
+precede target-specific secret reconciliation and installation. Pair callers use
+the same barrier before model-dependent preflight. Stream downloads through the
+OCI SDK instance principal and checked transfer helper; do not buffer weights in
+the updater's 1 GiB cgroup. The linked phase owns resume, safe abort and the
+transition to installation.
 
 Preparation reads bounded metadata, requires its signed length and SHA-256,
 strictly validates its shape, then streams each required file into a fresh
@@ -114,13 +119,16 @@ requires the output hash to equal the image manifest's `query_hash`. This checks
 recipe/runtime identity without starting a second full embedder. Normal startup
 continues to verify actual model bytes.
 
+With `image_v2` selected by [release contracts](release-contracts.md),
 `Host.configure` writes a root-owned `/srv/trachuan/host/query-model.json` from
-the verified image manifest before rendering units. `render-units.sh` validates
-that descriptor and substitutes `@QUERY_MODEL_DIR@` in
+the verified v2 image manifest before rendering units. `render-units.sh`
+validates that descriptor and substitutes `@QUERY_MODEL_DIR@` in
 `quadlet/trachuan-queryembed.container` with the exact hash directory.
-`install.sh` renders from the installed descriptor, using the legacy path only
-when no version 2 selection exists during the bridge. A bundle cannot overwrite
-this selection with its own file. `Host.confirm` checks the selected descriptor
+`install.sh` preserves this selection; a bundle cannot overwrite it with its own
+file. Before the second model floor, an eligible verified v1 target explicitly
+selects the retained legacy mount and removes the v2 selection under the locks;
+it never invents a v2 descriptor. Without `image_v2`, no selection file is
+written. `Host.confirm` checks the manifest-selected descriptor or legacy path
 and the running container mount at bootstrap.
 
 After starting queryembed, require its reported recipe hash to equal the
@@ -148,16 +156,23 @@ every image would repeat large layer transfers and change the established image
 boundary. One object per file avoids archive extraction and expansion risks.
 Only the target model is downloaded; prior versions remain local for rollback.
 
-Apply [contract rollout](release-floor.md#contract-rollout) to image version 2,
-`query_model`, persisted `query-model.json` selection and recipe-description
-consumers. The reader/producer bridge emits version 1, keeps the legacy mount
-and writes no new selection, state or journal fields. Its first interrupted
-install must recover the old image without requiring `--describe-recipe`. After
-the writer gate, publish the current model unchanged, check its running query
-hash and emit a same-recipe version 2 baseline. Prove its activation and
-rollback, then raise and confirm the floor to that version 2 baseline before a
-different model or recipe pair. Only then remove the legacy directory under the
-updater's locks; no eligible retained manifest may still depend on it.
+The shared [contract registry](release-contracts.md#contract-registry) maps
+`image_v2` to both manifest readers, immutable model consumers and the
+standalone recipe-description producer. The bridge emits exact v1 and keeps the
+legacy mount, without new selection, state or journal fields. Its first
+interrupted install must recover the old image without requiring
+`--describe-recipe`. Publication reads `image_v2` from the reviewed bundle
+descriptor; host preparation and configuration use the installing process's
+selected contract, not installed module replacement.
+
+After its floor gate and actual host/process/trust proofs, publish the current
+model unchanged, check its running query hash and emit an ordinary same-recipe
+v2 baseline. Prove activation and rollback, then raise and confirm a separate
+floor to that healthy pair-aware v2 sequence. That sequence supplies the
+`pair_v1` producer baseline in the shared mapping. Only then may a different
+recipe pair enable or the legacy directory be removed under updater locks; no
+eligible retained or recovery manifest may still depend on it. A latched
+`image_v2` receipt permits v2 handling but does not turn a v1 manifest into v2.
 
 Rollback selects the retained manifest's descriptor and hash directory through
 `Host.configure`, never by replacing bytes in another model's directory. A lost
@@ -180,9 +195,12 @@ Test exact versioned shapes, canonical bytes, query-only recipe equivalence,
 wrong runtime/query hash, missing files, path traversal, duplicate and colliding
 paths, symlinked ancestors, bad ownership, short/oversized/replaced objects,
 insufficient boot space, retry after interruption, existing-object reuse and
-protected pruning. Run the real target image on Linux arm64 with a prepared
-model, compare its description with its live recipe, and prove activation and
-rollback use different immutable mounts. No host proof is claimed by this note.
+protected pruning. Assert no model download/staging/publication or description
+helper precedes the durable preparing journal; interrupt each and apply the
+shared pre-install recovery proof. Run the real target image on Linux arm64 with
+a prepared model, compare its description with its live recipe, and prove
+activation and rollback use different immutable mounts. No host proof is claimed
+by this note.
 
 Sources: OCI's
 [Object Storage SDK](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/object_storage/client/oci.object_storage.ObjectStorageClient.html)

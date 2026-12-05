@@ -177,11 +177,19 @@ units keep their expected separate cgroups and remain healthy. The installed
 Podman/SELinux/PAM behavior is unverified until this proof; a different outcome
 blocks rollout rather than weakening the boundary.
 
-Use [contract rollout](release-floor.md#contract-rollout) for new probe
-requirements and any changed result records. Ship wrapper, cancellation and
-probe support with the bridge, while ordinary activation/recovery retain the
-previous required probes and exact record formats. Enable the new required
-boundary only after its confirmed producer/reader floor, before model or paired
-activation relies on it. Include the central first-bridge interruption proof.
-After enablement, a failed confinement or startup-cleanup check holds ingress
-without a PAM fallback. This adds no cloud service or user-wide limit.
+The shared [contract registry](release-contracts.md#contract-registry) maps
+`updater_boundary_v1` to confinement, reserved-namespace sweeps and helper caps.
+Its reader/producer baseline includes every launch path, probe and cleanup
+consumer above. The PAM-free wrapper and typed cancellation ship in the bridge;
+new required checks, sweep/cap paths and changed result fields remain dormant,
+with exact previous output and required probes.
+
+After the confirmed floor and actual OL9.8 proof, the shared selector enables
+that boundary before target-specific secret reconciliation or a new helper.
+`Updater.locked` applies a committed or open-journal selection before Vault,
+secret inspection and recovery; a newly verified target must pass the same
+checks before continuing. Reinstalling a bundle cannot disable the receipt or
+reintroduce PAM. Ordinary, bootstrap, corpus and pair/recovery paths use this
+same selection. Include the central first-bridge interruption proof. A required
+confinement or sweep failure holds ingress without fallback. This adds no cloud
+service or user-wide limit.

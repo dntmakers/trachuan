@@ -108,6 +108,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [Sigstore trust](sigstore-trust.md)                                                    | Authenticated local roots for host, uploader and signing workflows, rotation and revocation floors               |
 | [updater processes](updater-processes.md)                                              | PAM-free credential switching, cgroup confinement, secret swap limits and helper cleanup                         |
 | [release floor](release-floor.md)                                                      | Stored image/trust floors, refusals and shared reader-before-writer contract rollout                             |
+| [release contract selection](release-contracts.md)                                     | Proposed authenticated baseline advertisement, shared selector and durable enablement receipts                   |
 | [corpus release](corpus-release.md)                                                    | Upload, signed corpus manifest, host restore and activation                                                      |
 | [corpus activation](corpus-release-activation.md)                                      | What a dump may do on the host, activation steps, recovery and cleanup                                           |
 | [corpus signing](corpus-signing.md)                                                    | The signing workflow and the signed corpus manifest                                                              |

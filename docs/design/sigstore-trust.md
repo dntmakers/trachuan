@@ -18,9 +18,9 @@ accept an unknown key or fall back to live TUF after a local-root failure.
 ## Host root
 
 Add the authenticated public-good root snapshot at
-`deploy/host/sigstore/trusted_root.json` and the following policy entry. It
-becomes required only after the
-[contract rollout writer gate](release-floor.md#contract-rollout):
+`deploy/host/sigstore/trusted_root.json` and the following policy entry. A
+target requesting [`sigstore_root_v1`](release-contracts.md#contract-registry)
+requires both; the shared selector enforces its reader/producer floor:
 
 ```json
 "sigstore_root": {"sha256":"<64 lowercase hex>"}
@@ -34,14 +34,22 @@ JSON keys, malformed root JSON, unsupported media type, empty trust material or
 an incorrect hash fail closed. Root and policy sizes are bounded by
 [host budgets](budgets-host.md#sigstore-trust).
 
-After the writer gate, `deploy_bundle.contents` requires and checks this file
-before installation. `install.sh` publishes it as root 0644 at
+For such a target, `deploy_bundle.contents` requires and checks this file before
+installation. `install.sh` publishes it as root 0644 at
 `/etc/trachuan/sigstore/roots/<sha256>.json`, under root-owned 0755 directories,
 with no symlink ancestors or writable-by-other entries. It syncs a fresh file
 before installing the policy that proposes it. Existing hash files must already
 match; never overwrite them with different bytes. Installation and rollback
 stage snapshots and policy only; neither changes committed trust. A candidate's
 root never verifies the artifact that introduces it.
+
+An eligible retained bridge may predate the policy entry. With a latched
+`sigstore_root_v1` receipt, its absent root proposal means keep the committed
+root, or the pinned baseline root during precommit recovery. It never selects
+legacy live trust or clears persisted root fields. Verify that bridge under the
+selected root and preserve the root file through installation. An explicitly
+enabling target missing the descriptor/file is invalid; a missing committed or
+journal root always stops. This is the only legacy-input exception.
 
 After that gate, store the committed root hash as
 `state.json.verification_root`, exactly 64 lowercase hex. Every new image
@@ -233,17 +241,22 @@ MacBook upload/re-sign entry points; add the three CLI operations in
 `apps/corpus/internal/cli/release_input.go`. Update the release and host
 runbooks with setup, normal rotation and break-glass instructions.
 
-Use [contract rollout](release-floor.md#contract-rollout) for the policy root
-field, state root, journal root snapshots and the run-boundary outcome. The
-reader bridge accepts these contracts but emits the old exact formats and uses
-legacy trust behavior; it does not seed new fields or require a local snapshot.
-Only after that writer gate may the enabling release retain an independently
-TUF-authenticated snapshot of current trust and pin it in its first new-format
-journal before installing proposed trust. This one-time acquisition is not a
-fallback after local-root failure. Steady-state missing roots fail. All eligible
-recovery targets must support the new fields and the
-[trust commit boundary](#verification-after-a-trust-commit) before it is
-enabled.
+Advertise `sigstore_root_v1` in the
+[shared mapping](release-contracts.md#authenticated-advertisement). Its baseline
+covers both policy readers, dormant host/root/journal writers, every signing and
+verification caller, and the trust-changing run exit. The bridge accepts the
+formats but emits exact old output and keeps legacy trust behavior; it neither
+seeds fields nor requires a local snapshot. CI uses the reviewed descriptor's
+selection; host verification and all ordinary/corpus/bootstrap paths use the
+shared durable selection.
+
+Only after its confirmed floor and actual trust proof may the enabling release
+retain an independently TUF-authenticated snapshot of current trust and pin it
+in the first new-format journal before installing proposed trust. This one-time
+acquisition is not a fallback after local-root failure. Required missing roots
+fail. Every eligible recovery target must honor the fields and
+[trust commit boundary](#verification-after-a-trust-commit), including the
+legacy bridge case above. Root installation alone never enables this contract.
 
 Test actual Cosign with synthetic current bundles and two roots, no verification
 network access, wrong/missing/root-hash mismatch, unsafe root paths, unsupported
