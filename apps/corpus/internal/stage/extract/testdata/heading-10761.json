@@ -11,10 +11,10 @@
     "Hold": false,
     "Reason": "whole replacement by 15-CP, effective on issue (1993-03-02).",
     "Evidence": {
-      "Key": "vn:vbpl:10761",
-      "Anchor": "dieu-20",
-      "URL": "",
-      "Quote": "Nghị định này thay thế Nghị định số 196-HĐBT ngày 11 tháng 12 năm 1989 và có hiệu lực kể từ ngày ban hành"
+      "key": "vn:vbpl:10761",
+      "anchor": "dieu-20",
+      "url": "",
+      "quote": "Nghị định này thay thế Nghị định số 196-HĐBT ngày 11 tháng 12 năm 1989 và có hiệu lực kể từ ngày ban hành"
     },
     "Reviewed": "2026-11-10"
   },

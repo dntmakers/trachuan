@@ -27,10 +27,11 @@ type CorrectionSet struct {
 }
 
 type CorrectionEvidence struct {
-	Key    string `yaml:"key"`
-	Anchor string `yaml:"anchor"`
-	URL    string `yaml:"url"`
-	Quote  string `yaml:"quote"`
+	Key      string                    `yaml:"key"`
+	Anchor   string                    `yaml:"anchor"`
+	URL      string                    `yaml:"url"`
+	Quote    string                    `yaml:"quote"`
+	Sequence []CorrectionEvidenceGroup `yaml:"-"`
 }
 
 func ParseCorrections(data []byte) ([]Correction, error) {
