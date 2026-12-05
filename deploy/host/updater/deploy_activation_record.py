@@ -69,7 +69,7 @@ def section(value, keys):
     require(isinstance(value, dict) and set(value) == keys)
 
 
-def validate(value, check):
+def validate_v1(value, check):
     section(value, TOP)
     require(type(value['version']) is int and value['version'] == VERSION)
     active = value['active']
@@ -105,6 +105,23 @@ def validate(value, check):
     for code, seen_at in value['alerts'].items():
         require(code in ALERTS)
         timestamp(seen_at)
+
+
+def validate(value, check):
+    if isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 2:
+        from .deploy_activation_v2 import validate_v2
+        validate_v2(value, check)
+        return
+    validate_v1(value, check)
+
+
+def serialize_v2(value, check):
+    from .deploy_activation_v2 import validate_v2
+    validate_v2(value, check)
+    raw = canonical(value) + b'\n'
+    if len(raw) > JSON_LIMIT:
+        raise ValueError('activation record too large')
+    return raw
 
 
 def unique(pairs):
