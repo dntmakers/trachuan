@@ -65,7 +65,7 @@ class ActivatorScramTest(LawFixture, unittest.TestCase):
     def test_every_activator_client_runs_through_the_wrapper(self):
         expected = wrapper(self.db.arguments('env'))
         self.db.query('SELECT 1;')
-        self.host.activator_psql(LAW_NAME, 'SELECT 1;')
+        self.host.restore_psql('law', LAW_NAME, 'SELECT 1;')
         self.db.make(self.row)
         self.db.drop_database(LAW_NAME)
         self.db.load(self.row, '/synthetic/dump', '/run/pgbackrest/corpus-x.list')

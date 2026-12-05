@@ -147,6 +147,24 @@ class CorpusVerificationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.toc(base+'5; 0 0 COMMENT - EXTENSION \n', self.rules['extensions'])
 
+    def test_toc_refuses_comments_acls_and_labels_and_drops_database_metadata(self):
+        base = '1; 0 0 EXTENSION - vector \n2; 0 0 EXTENSION - ltree \n4; 0 0 TABLE public document activator\n'
+        for extra in ('5; 0 0 COMMENT - DATABASE corpus_vn_20990101 activator',
+                      '5; 0 0 COMMENT public TABLE document activator',
+                      '5; 0 0 COMMENT - SCHEMA public activator',
+                      '5; 0 0 ACL - DATABASE corpus_vn_20990101 activator',
+                      '5; 0 0 ACL public TABLE document activator',
+                      '5; 0 0 DEFAULT ACL - DEFAULT PRIVILEGES FOR TABLES activator',
+                      '5; 0 0 DEFAULT ACL public DEFAULT PRIVILEGES FOR TABLES activator',
+                      '5; 0 0 SECURITY LABEL - DATABASE corpus_vn_20990101 activator'):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, 'unsafe dump TOC object'):
+                v.toc(base + extra + '\n', self.rules['extensions'])
+        selected = v.toc(base + '6; 1262 16384 DATABASE - corpus_vn_20990101 activator\n'
+                         '7; 0 0 DATABASE PROPERTIES - corpus_vn_20990101 activator\n'
+                         '8; 0 16500 DEFAULT public document id activator\n', self.rules['extensions'])
+        self.assertNotIn('DATABASE', selected)
+        self.assertIn('8; 0 16500 DEFAULT public document id activator', selected)
+
     def test_policy_rejects_unanchored_corpus_identity_and_extension_changes(self):
         for change in [dict(corpus_identity='.*'), dict(extensions=['vector','plpython3u']),
                        dict(release_namespace='../other'), dict(release_bucket='other/bucket')]:

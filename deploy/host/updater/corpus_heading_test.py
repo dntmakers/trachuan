@@ -1,5 +1,6 @@
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 from updater.deploy_corpus_heading import headings_approved
@@ -64,6 +65,7 @@ class HeadingTest(unittest.TestCase):
 
     def test_activation_probes_target_capability_before_recording_approval(self):
         from updater.deploy_corpus_database import Database
+        from updater.deploy_roles import Roles
         evidence = dict(projection=1, scan_sha256='a' * 64, exclusions_sha256='b' * 64)
         obj = dict(sample_manifest(), schema_version=8, heading_evidence=evidence,
                    heading_review=dict(evidence, reviewer='coordinator', date='2026-11-16'))
@@ -81,7 +83,7 @@ class HeadingTest(unittest.TestCase):
                 if text == 'SELECT NOT EXISTS(SELECT FROM public.document_summary WHERE projection <> 1);':
                     return 't' if supported else 'f'
                 self.fail('unexpected capability query')
-            db = Database(None, None)
+            db = Database(SimpleNamespace(roles=Roles()), None)
             db.query = query
             db.guarded = lambda row, statements: statements
             with self.subTest(present=present, supported=supported):

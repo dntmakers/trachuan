@@ -11,7 +11,7 @@ class LawCatalogTest(unittest.TestCase):
         self.sql = catalog.law(manifest()['extensions'])
 
     def test_frameworks_and_law_compare_the_same_snapshot(self):
-        self.assertIs(frameworks.SNAPSHOT, catalog.SNAPSHOT)
+        self.assertIs(frameworks.snapshot, catalog.snapshot)
         self.assertIs(frameworks.KINDS, catalog.KINDS)
         self.assertIn(catalog.SNAPSHOT, self.sql)
 
@@ -56,6 +56,28 @@ class LawCatalogTest(unittest.TestCase):
         self.assertIn("('extension','vector',NULL)", sql)
         self.assertNotIn('0.8.1', sql)
         self.assertIn("f.kind='extension' AND f.definition NOT LIKE '% public superuser'", sql)
+
+    def test_split_map_compares_role_settings_only_for_logins_the_host_admits(self):
+        sql = catalog.law(manifest()['extensions'], entrants=('activator', 'corpus_reader', 'postgres'))
+        self.assertIn("WHERE d.datname=pg_catalog.current_database() AND (s.setrole=0::oid OR "
+                      "pg_catalog.pg_get_userbyid(s.setrole)::text IN ('activator','corpus_reader','postgres'))", sql)
+        self.assertNotIn('pg_get_userbyid(s.setrole)::text IN', self.sql)
+        self.assertEqual(catalog.snapshot(), catalog.SNAPSHOT)
+        with self.assertRaises(ValueError):
+            catalog.snapshot(("activator') OR TRUE --",))
+
+    def test_new_targets_refuse_large_objects_and_any_login_that_can_create_one(self):
+        self.assertIn('large object', catalog.KINDS)
+        self.assertIn("SELECT 'large object' WHERE EXISTS(SELECT FROM pg_catalog.pg_largeobject_metadata)", self.sql)
+        for word in ("ARRAY['pg_catalog.lo_creat(integer)','pg_catalog.lo_create(oid)',"
+                     "'pg_catalog.lo_from_bytea(oid,bytea)','pg_catalog.lo_import(text)',"
+                     "'pg_catalog.lo_import(text,oid)']::pg_catalog.regprocedure[]",
+                     'r.rolcanlogin AND NOT r.rolsuper',
+                     "pg_catalog.has_function_privilege(r.oid,f.p,'EXECUTE')"):
+            self.assertIn(word, self.sql)
+        retained = catalog.law(manifest()['extensions'], 'corpus_reader', True, True)
+        self.assertIn('pg_catalog.pg_largeobject_metadata', retained)
+        self.assertNotIn('has_function_privilege', retained)
 
     def test_extension_names_must_be_plain(self):
         with self.assertRaises(ValueError):

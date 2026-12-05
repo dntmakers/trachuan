@@ -210,8 +210,7 @@ def toc(text, extensions, omit=None):
     kept, seen = [], set()
     allowed = ('SCHEMA ', 'TABLE ', 'TABLE DATA ', 'SEQUENCE ', 'SEQUENCE SET ',
                'SEQUENCE OWNED BY ', 'DEFAULT ', 'CONSTRAINT ', 'FK CONSTRAINT ',
-               'INDEX ', 'INDEX ATTACH ', 'STATISTICS ', 'COMMENT ', 'ACL ',
-               'DEFAULT ACL ', 'ENCODING ', 'STDSTRINGS ', 'SEARCHPATH ')
+               'INDEX ', 'INDEX ATTACH ', 'STATISTICS ', 'ENCODING ', 'STDSTRINGS ', 'SEARCHPATH ')
     for line in text.splitlines():
         if not line or line.startswith(';'):
             continue
@@ -228,9 +227,11 @@ def toc(text, extensions, omit=None):
             parts = entry.split()
             if len(parts) < 4 or parts[3] not in extensions:
                 raise ValueError('unlisted extension comment')
+        elif entry.startswith(('DATABASE - ', 'DATABASE PROPERTIES - ')):
+            continue
         elif omit is not None and omit(entry):
             continue
-        elif not entry.startswith(allowed) or ' EXTENSION ' in entry:
+        elif not entry.startswith(allowed) or entry.startswith('DEFAULT ACL ') or ' EXTENSION ' in entry:
             raise ValueError('unsafe dump TOC object')
         else:
             kept.append(line)
