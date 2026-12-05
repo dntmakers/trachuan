@@ -99,6 +99,24 @@ func TestEntitled_BlockAndGrantCannotCombineSnapshots(t *testing.T) {
 	}
 }
 
+func TestScopeOnlySnapshot(t *testing.T) {
+	s := &accessStore{account: store.Account{ID: 42, Email: "owner@example.test"}, rows: []store.FrameworkEntitlement{{Scope: "fw-alpha"}}}
+	service := Service{Store: s, Frameworks: []string{"fw-alpha"}}
+	if !service.Entitled(t.Context(), 42) {
+		t.Fatal("scope-only entitlement was not recognized")
+	}
+	set, err := service.AccessSet(t.Context(), 42)
+	if err != nil || Decide("fw-alpha", "licensed", set) != Full {
+		t.Fatalf("scope-only entitlement did not grant access: %v", err)
+	}
+	revoked := time.Now()
+	s.rows[0].RevokedAt = &revoked
+	set, err = service.AccessSet(t.Context(), 42)
+	if err != nil || service.Entitled(t.Context(), 42) || Decide("fw-alpha", "licensed", set) != Reduced {
+		t.Fatal("revoked scope-only entitlement granted access")
+	}
+}
+
 func TestEntitled_RechecksLiveAccess(t *testing.T) {
 	s := &accessStore{account: store.Account{ID: 42, Email: "Owner@example.test"}}
 	service := Service{Store: s, Frameworks: []string{"fw-alpha"}}
@@ -137,11 +155,6 @@ func TestEntitled_RechecksLiveAccess(t *testing.T) {
 	if !service.Entitled(t.Context(), 42) {
 		t.Fatal("wildcard entitlement was not recognized")
 	}
-	s.rows[0].Email = "other@example.test"
-	if service.Entitled(t.Context(), 42) {
-		t.Fatal("another email's entitlement was recognized")
-	}
-	s.rows[0].Email = "Owner@example.test"
 	s.account.Email = "invalid"
 	if service.Entitled(t.Context(), 42) {
 		t.Fatal("invalid account email was entitled")
@@ -180,7 +193,6 @@ func TestAccessSet_CanonicalEmailAndKnownScopes(t *testing.T) {
 	s := &accessStore{account: store.Account{ID: 42, Email: " \tOwner@EXAMPLE.test\n"}, rows: []store.FrameworkEntitlement{
 		{Email: "Owner@example.test", Scope: "fw-alpha"},
 		{Email: "Owner@example.test", Scope: "fw-unknown"},
-		{Email: "other@example.test", Scope: "*"},
 	}}
 	service := Service{Store: s, Frameworks: []string{"fw-alpha", "fw-beta"}}
 	set, err := service.AccessSet(t.Context(), 42)

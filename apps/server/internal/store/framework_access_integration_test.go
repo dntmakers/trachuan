@@ -9,6 +9,31 @@ import (
 	"danny.vn/trachuan/apps/server/internal/store"
 )
 
+func TestFrameworkAccess_SnapshotFiltersEntitlements(t *testing.T) {
+	ctx, _, q := setup(t)
+	a, err := q.CreateAccount(ctx, store.CreateAccountParams{GoogleSub: "snapshot-subject", Email: "owner@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, grant := range []store.FrameworkAllowance{
+		{Email: a.Email, Scope: "fw-zeta", By: "operator"},
+		{Email: a.Email, Scope: "fw-alpha", By: "operator"},
+		{Email: a.Email, Scope: "fw-beta", By: "operator"},
+		{Email: "other@example.test", Scope: "fw-other", By: "operator"},
+	} {
+		if _, err := q.AllowFrameworkEntitlement(ctx, grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := q.RevokeFrameworkEntitlement(ctx, store.FrameworkRevocation{Email: a.Email, Scope: "fw-beta", By: "operator"}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := q.FrameworkAccessSnapshot(ctx, a.ID)
+	if err != nil || len(snapshot.Entitlements) != 2 || snapshot.Entitlements[0].Scope != "fw-alpha" || snapshot.Entitlements[1].Scope != "fw-zeta" || snapshot.Entitlements[0].Email != "" || snapshot.Entitlements[1].Email != "" {
+		t.Fatalf("unexpected snapshot: %+v, error: %v", snapshot.Entitlements, err)
+	}
+}
+
 func TestFrameworkAccess_UnicodeSpaceAndDomainCase(t *testing.T) {
 	ctx, _, q := setup(t)
 	a, err := q.CreateAccount(ctx, store.CreateAccountParams{GoogleSub: "unicode-subject", Email: " Owner@EXAMPLE.test "})
