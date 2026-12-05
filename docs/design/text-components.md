@@ -36,6 +36,25 @@ The combined stage input still binds the complete fetch artifact and registry.
 An unrelated waiver or another document's mismatch entry therefore changes
 neither body hash; changed body input or behavior does.
 
+The `inputs` object always contains `members`, `candidates`, `ocr`, `waiver` and
+`mismatch`. The first two are arrays, empty when absent. Each entry is an object
+with `role`, `source_name`, `fields` and `content_sha256`. `fields` is a
+canonical JSON object containing exactly the fields of the source record read by
+body selection. `content_sha256` is the member bytes hash when selection read
+that content, otherwise null. Never hash complete `files.json` or
+`metadata.json` files. Order entries by role (`metadata`, `tree`,
+`transcription`, `pdf`, `unsupported`), then by `source_name` in byte order;
+refuse a duplicate role and source name. Candidates contain the body-source
+inventory when it decides selection, including every PDF and relevant
+unsupported format; DOCX entries are excluded. Fetch document decoding and
+validation are admission, outside the trace; bind their code version in the body
+recipe. After admission, `fields` binds the `Document` values actually read by
+selection, including derived values.
+
+`ocr` is null or an object with `engine`, `text_sha256` and `check_sha256`.
+`waiver` and `mismatch` are each null or an object with `sha256`, the hash of
+the matching entry's canonical JSON. All five keys are always present.
+
 At registration, record both body hashes. Planning and processing recompute them
 with the same helpers from the frozen inputs, before combining any appendix.
 These are content/algorithm identities, not the original extract artifact's

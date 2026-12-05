@@ -23,8 +23,9 @@ func selectOCRFiles(ctx context.Context, dir, id string, files []fetch.DocumentF
 	return selectOCRFilesMode(ctx, dir, id, files, source, engines, checker, false)
 }
 
-func selectOCRFilesMode(ctx context.Context, dir, id string, files []fetch.DocumentFile, source ocrReader, engines []string, checker string, unchecked bool, waivers ...*Waiver) (selection, error) {
+func selectOCRFilesMode(ctx context.Context, dir, id string, files []fetch.DocumentFile, source ocrReader, engines []string, checker string, unchecked bool, waivers ...*Waiver) (out selection, outErr error) {
 	selected, err := selectFiles(dir, id, files, absentOCR{})
+	defer func() { out.bodyTrace = selected.bodyTrace }()
 	if err != nil || selected.source != "none" {
 		return selected, err
 	}

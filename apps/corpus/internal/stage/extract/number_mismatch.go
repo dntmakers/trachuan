@@ -15,7 +15,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func frozenMismatch(dir, key string) (selection, error) {
+func frozenMismatch(dir, key string) (out selection, outErr error) {
+	var trace bodyTrace
+	defer func() { out.bodyTrace = trace }()
 	if reason := manualMismatches()[key]; reason != "" {
 		return selection{source: "none", gap: "text_number_mismatch", reason: reason, consulted: true}, nil
 	}
@@ -44,11 +46,12 @@ func frozenMismatch(dir, key string) (selection, error) {
 	if !found {
 		return selection{}, nil
 	}
+	trace.metadata = append(trace.metadata, "detail.json")
 	doc, err := fetch.ReadDocument(dir, key)
 	if err != nil {
 		return selection{}, fmt.Errorf("read fetch document: %w", err)
 	}
-	reason, err := transcriptionMismatch(dir, parts[2], doc)
+	reason, err := transcriptionMismatch(dir, parts[2], doc, &trace)
 	if err != nil {
 		return selection{}, err
 	}
@@ -58,8 +61,13 @@ func frozenMismatch(dir, key string) (selection, error) {
 	return selection{source: "none", gap: "text_number_mismatch", reason: reason, consulted: true}, nil
 }
 
-func transcriptionMismatch(dir, id string, doc fetch.Document) (string, error) {
-	if doc.IsConsolidated || strings.Contains(strings.ToUpper(doc.Number), "VBHN") {
+func transcriptionMismatch(dir, id string, doc fetch.Document, trace *bodyTrace) (string, error) {
+	trace.metadataFields = map[string]any{"IsConsolidated": doc.IsConsolidated}
+	if doc.IsConsolidated {
+		return "", nil
+	}
+	trace.metadataFields["Number"] = doc.Number
+	if strings.Contains(strings.ToUpper(doc.Number), "VBHN") {
 		return "", nil
 	}
 	for _, f := range doc.Files {
@@ -72,6 +80,7 @@ func transcriptionMismatch(dir, id string, doc fetch.Document) (string, error) {
 		if _, err := hex.DecodeString(f.SHA256); err != nil {
 			return "", fmt.Errorf("invalid transcription hash: %w", err)
 		}
+		trace.transcriptions = append(trace.transcriptions, f)
 		path := filepath.Join(dir, "files", f.SHA256)
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -87,6 +96,7 @@ func transcriptionMismatch(dir, id string, doc fetch.Document) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("read transcription: %w", err)
 		}
+		trace.textRead = append(trace.textRead, f)
 		paragraphs, err := textparse.ParagraphsFromHTML(data)
 		var limit *textparse.LimitError
 		if errors.As(err, &limit) {
@@ -121,7 +131,11 @@ func transcriptionMismatch(dir, id string, doc fetch.Document) (string, error) {
 			return n
 		}
 		for _, token := range matches {
-			if !strings.ContainsAny(token, "/-") || digits(token) == digits(doc.Number) || titleHasNumber(doc.Title, token) {
+			if !strings.ContainsAny(token, "/-") || digits(token) == digits(doc.Number) {
+				continue
+			}
+			trace.metadataFields["Title"] = doc.Title
+			if titleHasNumber(doc.Title, token) {
 				continue
 			}
 			if subjectMismatch(header, doc.Title) {
