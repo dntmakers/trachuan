@@ -115,7 +115,8 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_corpus_upload_is_refused_before_any_work(self):
         upload = importlib.import_module('corpus_upload')
-        with patch('corpus_upload.validated_inputs') as inputs, patch('corpus_upload.require_settled') as settled, \
+        with patch('local_verifier.local_verifier', return_value=lambda *args: None), \
+                patch('corpus_upload.validated_inputs') as inputs, patch('corpus_upload.require_settled') as settled, \
                 patch('corpus_upload.subprocess.run') as run, patch.dict(os.environ, OCI_S3_ENDPOINT='https://synthetic.invalid'):
             self.refused(lambda name: upload.upload('vn', '20990102_1', self.path, self.path / 'report.json', name),
                          inputs, settled, run)
@@ -457,6 +458,7 @@ class EntryPointRepositoryTest(unittest.TestCase):
         entry = importlib.import_module(module)
         returned = (dict(report=dict(sha256='a' * 64)), []) if target == 'resign_differences' else []
         with patch.dict(os.environ), patch('sys.argv', argv), patch(module + '.' + target, return_value=returned) as inner, \
+                patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                 patch('frameworks_upload.guarded', side_effect=lambda function: function()), \
                 redirect_stdout(io.StringIO()):
             os.environ.pop('GITHUB_REPOSITORY', None)
