@@ -16,6 +16,7 @@ from corpus_previous import verified_previous
 from corpus_production import require_settled
 from manifest import positive
 from repositories import require_listed, write_repository
+from upload_lock import lock_fds, upload_lock
 
 
 ATTEMPT = contextvars.ContextVar('aws_attempt', default=1)
@@ -41,7 +42,8 @@ def aws_run(command, operation):
     if operation == 'upload-part':
         env.update(AWS_MAX_ATTEMPTS='1', AWS_RETRY_MODE='standard')
     try:
-        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=3600, env=env)
+        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=3600, env=env,
+                                pass_fds=lock_fds())
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
         code = 'UnknownError'
         if isinstance(error, subprocess.TimeoutExpired):
@@ -210,7 +212,7 @@ def upload(country, rel, directory, report, repository):
     verify_receipts(receipts, client)
     (directory / 'report.json').write_bytes(inputs.data['report.json'])
     subprocess.run(dispatch_command(repository, country, rel, inputs.expected['report.json'][0],
-                                    inputs.expected['release.json'][0]), check=True)
+                                    inputs.expected['release.json'][0]), check=True, pass_fds=lock_fds())
 
 
 def print_dispatch(country, rel, directory, report, repository):
@@ -232,12 +234,13 @@ def main():
     if args.dry_run:
         print_dispatch(args.country, args.rel, args.directory, args.report, repository)
     else:
-        upload(args.country, args.rel, args.directory, args.report, repository)
+        with upload_lock():
+            upload(args.country, args.rel, args.directory, args.report, repository)
 
 
 if __name__ == '__main__':
     try:
         main()
-    except AWSError as error:
+    except (AWSError, ValueError) as error:
         print(error, file=sys.stderr)
         raise SystemExit(1) from None

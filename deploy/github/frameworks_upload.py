@@ -12,6 +12,7 @@ from frameworks_release import BUCKET, object_key, release_id
 from frameworks_verified import verified_release
 from object_store import s3_endpoint
 from repositories import require_listed, write_repository
+from upload_lock import lock_fds, upload_lock
 
 SOURCES = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/build.json',
            'evaluate.json': 'evaluate/manifest.json', 'report.json': 'evaluate/report.json',
@@ -66,7 +67,7 @@ def upload(rel, base, paths, facts, endpoint, repository):
                                                        expected=facts.files[name])
                     for name, path in paths.items()}
         verify_receipts(receipts, client, bucket=BUCKET)
-        subprocess.run(dispatch_command(rel, facts.report_sha256, repository), check=True)
+        subprocess.run(dispatch_command(rel, facts.report_sha256, repository), check=True, pass_fds=lock_fds())
 
 
 def run(rel, dry_run, repository):
@@ -91,7 +92,11 @@ def main():
     args = parser.parse_args()
     def upload_guarded():
         try:
-            run(args.rel, args.dry_run, write_repository(args.repository))
+            if args.dry_run:
+                run(args.rel, True, write_repository(args.repository))
+            else:
+                with upload_lock():
+                    run(args.rel, False, write_repository(args.repository))
         except AWSError as error:
             raise ValueError(str(error)) from None
 

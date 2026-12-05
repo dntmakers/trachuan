@@ -67,6 +67,10 @@ class UploadCase(unittest.TestCase):
         self.assertFalse(any(call['name'] == 'gh' for call in self.calls()))
         self.assert_clean()
 
+    def assert_lock_released(self):
+        with (self.home / '.cache/trachuan/corpus-upload.lock').open('w') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
     def assert_nothing_uploaded(self):
         self.assertFalse(any({'put-object', 'create-multipart-upload'} & set(call['args']) for call in self.calls()))
 
@@ -126,6 +130,7 @@ class FrameworksUploadTest(UploadCase):
         lock = self.home / '.cache/trachuan'
         self.assertEqual(lock.stat().st_mode & 0o777, 0o700)
         self.assertTrue((lock / 'corpus-upload.lock').exists())
+        self.assertEqual((lock / 'corpus-upload.lock').stat().st_mode & 0o777, 0o600)
 
     def test_prefix_is_checked_with_the_law_query_before_any_upload(self):
         self.assertEqual(self.upload().returncode, 0)
@@ -311,6 +316,25 @@ class FrameworksUploadTest(UploadCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sum(call['name'] == 'gh' for call in self.calls()), 1)
         self.assert_clean()
+        self.assert_lock_released()
+
+    def test_upload_requires_home_before_any_client_call(self):
+        result = self.upload(HOME='')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('HOME is required', result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_direct_frameworks_upload_refuses_existing_shell_lock(self):
+        lock = self.home / '.cache/trachuan/corpus-upload.lock'
+        lock.parent.mkdir(parents=True)
+        with lock.open('w') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            command = ['python3', str(SCRIPT.parents[1] / 'deploy/github/frameworks_upload.py'),
+                       '--repository', 'dannyota/trachuan', REL]
+            result = subprocess.run(command, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Another corpus upload holds the local lock', result.stderr)
+        self.assertEqual(self.calls(), [])
 
     def test_law_and_frameworks_uploads_share_the_lock(self):
         directory = self.home / '.cache/trachuan'
@@ -411,6 +435,7 @@ class FrameworksConfinementTest(UploadCase):
         result = self.upload(FAKE_TERMINATE_ON='put-object')
         self.assertEqual(result.returncode, 128 + signal.SIGTERM)
         self.assert_clean()
+        self.assert_lock_released()
         self.assertFalse(any(call['name'] == 'gh' for call in self.calls()))
 
     def test_symlinked_private_directory_is_refused_and_its_target_kept(self):
