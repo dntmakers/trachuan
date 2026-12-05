@@ -64,7 +64,7 @@ speaking intro around neutral facts.
 | Report evidence on the account page                                                   | neutral; shown as stored                         | chrome face                   |
 | OAuth consent, security warnings, recovery codes, re-authentication, account deletion | neutral, exact                                   | chrome face                   |
 | MCP tool output and `/llms.txt` agent guidance                                        | neutral                                          | none                          |
-| Privacy and terms                                                                     | neutral, third person ("Tra Chuẩn")              | chrome face                   |
+| Privacy and terms                                                                     | neutral, first person plural ("Chúng tôi")       | chrome face                   |
 | Headlines, intros, helper text, empty, idle and error states                          | may speak as "mình"                              | chrome face                   |
 | Maker panel                                                                           | the owner, first person                          | chrome face                   |
 
