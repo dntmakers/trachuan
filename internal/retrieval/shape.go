@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// Shape constructs a bounded evidence response from cached candidates.
 func Shape(arms Arms, recipe Recipe, limit int, mode ArmMode) (Response, error) {
 	return shapeWithPolicy(arms, recipe, limit, mode, recipe.DocumentCap, recipe.NonCurrentTail)
 }

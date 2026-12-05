@@ -5,7 +5,6 @@ import (
 	"math"
 )
 
-// siblingPlan freezes both partitions at the requested limit before reserving slots.
 func siblingPlan(arms Arms, recipe Recipe, limit int, mode ArmMode, cap, tail int, article ...*ArticleCapOverride) (responsePlan, error) {
 	if limit == 0 {
 		limit = 8

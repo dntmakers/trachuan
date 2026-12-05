@@ -4,6 +4,7 @@ package retrieval
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -123,4 +124,82 @@ func TestLoadDecisions_ShapedHits(t *testing.T) {
 		}
 	}
 	t.Fatal("missing hit")
+}
+
+func TestSearch_ExplicitDatePagingStableAcrossClockChange(t *testing.T) {
+	ctx := context.Background()
+	asOf := Date{2021, time.January, 1}
+	for _, mode := range []Mode{"exact", "ann"} {
+		t.Run(string(mode), func(t *testing.T) {
+			_, engine, _ := fixture(t)
+			request := Request{Query: "ngân hàng", Mode: mode, Limit: 50, AsOf: &asOf}
+			baseline, err := engine.Search(ctx, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			candidateRequest := Request{Query: request.Query, Mode: mode, AsOf: &asOf}
+			before := collectFixture(t, engine, candidateRequest, Depths{engine.release.RetrievalRecipe.DenseDepth, engine.release.RetrievalRecipe.LexicalDepth})
+			if len(baseline.Hits) < 2 {
+				t.Fatalf("fixture needs multiple primary hits, got %d", len(baseline.Hits))
+			}
+
+			pagedRequest := request
+			pagedRequest.Limit = 1
+			var cursor string
+			var paged []Hit
+			for page := 0; ; page++ {
+				pagedRequest.Cursor = cursor
+				response, searchErr := engine.Search(ctx, pagedRequest)
+				if searchErr != nil {
+					t.Fatal(searchErr)
+				}
+				notices := 0
+				for _, gap := range response.Gaps {
+					if gap.Kind == "historical_document_dates" {
+						notices++
+					}
+				}
+				if notices != 1 {
+					t.Fatalf("page %d historical notice count = %d, gaps %+v", page, notices, response.Gaps)
+				}
+				for _, hit := range response.Hits {
+					if hit.Stamp.AsOf == nil || *hit.Stamp.AsOf != asOf {
+						t.Fatalf("page %d lost explicit date on %s: %+v", page, hit.Identity.DocumentKey, hit.Stamp)
+					}
+					paged = append(paged, hit)
+				}
+				cursor = response.NextCursor
+				if cursor == "" {
+					break
+				}
+				if page == 0 {
+					engine.options.Now = func() time.Time { return time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC) }
+				}
+			}
+
+			after := collectFixture(t, engine, candidateRequest, Depths{engine.release.RetrievalRecipe.DenseDepth, engine.release.RetrievalRecipe.LexicalDepth})
+			for _, arms := range []struct {
+				name   string
+				before []Candidate
+				after  []Candidate
+			}{
+				{"primary dense", before.Primary.Dense, after.Primary.Dense},
+				{"primary lexical", before.Primary.Lexical, after.Primary.Lexical},
+				{"non-current dense", before.NonCurrent.Dense, after.NonCurrent.Dense},
+				{"non-current lexical", before.NonCurrent.Lexical, after.NonCurrent.Lexical},
+			} {
+				if !reflect.DeepEqual(arms.before, arms.after) {
+					t.Errorf("%s candidates changed across clock: before=%+v after=%+v", arms.name, arms.before, arms.after)
+				}
+			}
+			if len(paged) != len(baseline.Hits) {
+				t.Fatalf("paged hits = %d, baseline = %d", len(paged), len(baseline.Hits))
+			}
+			for i := range baseline.Hits {
+				if paged[i].Identity != baseline.Hits[i].Identity || paged[i].Score != baseline.Hits[i].Score {
+					t.Fatalf("rank %d changed: paged=%+v %.12f baseline=%+v %.12f", i+1, paged[i].Identity, paged[i].Score, baseline.Hits[i].Identity, baseline.Hits[i].Score)
+				}
+			}
+		})
+	}
 }
