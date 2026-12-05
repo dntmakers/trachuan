@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -123,6 +124,65 @@ func TestSparsePostings_CollectionsEqualSQL(t *testing.T) {
 	collectFixture(t, e, Request{Query: "ngân hàng"}, Depths{4, 4})
 	if e.LexicalSources().Postings != count+1 {
 		t.Fatal("retired lease lost postings")
+	}
+}
+
+func TestSparsePostings_NeutralTableProjectionMatchesSQL(t *testing.T) {
+	db, e, _ := fixture(t)
+	ctx := context.Background()
+	recipe := lexical.Recipe2()
+	texts := []string{"giữlại", "", "giữlại"}
+	stats, err := lexical.Train(ctx, &integrationTexts{texts: texts}, recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, text := range texts {
+		vector, encodeErr := lexical.Document(text, stats, recipe)
+		if encodeErr != nil {
+			t.Fatal(encodeErr)
+		}
+		if _, err = db.Exec(ctx, `UPDATE chunk SET sparse=$2::sparsevec WHERE id=$1`, i+1, sparseVector(vector, recipe.Dimensions)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	startFixturePostings(t, e)
+	for _, tc := range []struct {
+		query       string
+		wantLexical bool
+	}{
+		{query: "bảngđộcnhất"},
+		{query: "giữlại", wantLexical: true},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			prepared, prepareErr := e.Prepare(ctx, Request{Query: tc.query, Mode: "exact"})
+			if prepareErr != nil {
+				t.Fatal(prepareErr)
+			}
+			sqlBefore := e.LexicalSources().SQL
+			index := e.sparse.index.Swap(nil)
+			want, collectErr := e.Collect(ctx, prepared, Depths{Dense: 4, Lexical: 5})
+			e.sparse.index.Store(index)
+			if collectErr != nil {
+				t.Fatal(collectErr)
+			}
+			if e.LexicalSources().SQL != sqlBefore+1 {
+				t.Fatal("reference collection did not execute SQL lexical retrieval")
+			}
+			postingsBefore := e.LexicalSources().Postings
+			got, collectErr := e.Collect(ctx, prepared, Depths{Dense: 4, Lexical: 5})
+			if collectErr != nil {
+				t.Fatal(collectErr)
+			}
+			if e.LexicalSources().Postings != postingsBefore+1 {
+				t.Fatal("candidate collection did not execute postings retrieval")
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("query %q: postings differ from SQL", tc.query)
+			}
+			if (len(got.Primary.Lexical) > 0) != tc.wantLexical {
+				t.Fatalf("query %q: lexical candidates = %d", tc.query, len(got.Primary.Lexical))
+			}
+		})
 	}
 }
 
