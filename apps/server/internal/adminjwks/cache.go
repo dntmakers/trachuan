@@ -134,7 +134,7 @@ func (c *Cache) fetch(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("fetch keys: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("fetch keys: HTTP %d", resp.StatusCode)
 	}
@@ -146,7 +146,7 @@ func (c *Cache) fetch(ctx context.Context) error {
 		return errors.New("key response too large")
 	}
 	var set jose.JSONWebKeySet
-	if err := json.Unmarshal(data, &set); err != nil {
+	if err = json.Unmarshal(data, &set); err != nil {
 		return fmt.Errorf("decode keys: %w", err)
 	}
 	keys := make(map[string]*rsa.PublicKey, len(set.Keys))
