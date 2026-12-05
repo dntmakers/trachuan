@@ -28,11 +28,12 @@ const (
 )
 
 type Record struct {
-	ID        string `json:"id"`
-	Kind      string `json:"kind"`
-	TargetKey string `json:"target_key"`
-	Outcome   string `json:"outcome"`
-	Reason    string `json:"reason,omitempty"`
+	ID                string `json:"id"`
+	Kind              string `json:"kind"`
+	TargetKey         string `json:"target_key"`
+	Outcome           string `json:"outcome"`
+	Reason            string `json:"reason,omitempty"`
+	ObservationSHA256 string `json:"observation_sha256,omitempty"`
 }
 
 type Row struct {
@@ -116,7 +117,14 @@ func Check(ctx context.Context, reader Reader, file File) (Report, error) {
 			report.Problems = append(report.Problems, c.ID+": "+v.problem)
 			continue
 		}
-		report.Records = append(report.Records, Record{ID: c.ID, Kind: c.Kind, TargetKey: c.TargetKey, Outcome: v.outcome, Reason: v.reason})
+		record := Record{ID: c.ID, Kind: c.Kind, TargetKey: c.TargetKey, Outcome: v.outcome, Reason: v.reason}
+		if v.outcome == OutcomeStale {
+			record.ObservationSHA256, err = observeClaim(ctx, checks, c)
+			if err != nil {
+				return Report{}, fmt.Errorf("observe stale claim %s: %w", c.ID, err)
+			}
+		}
+		report.Records = append(report.Records, record)
 		if v.row != nil {
 			report.Rows = append(report.Rows, *v.row)
 		}
