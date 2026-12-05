@@ -22,6 +22,25 @@ func Kinds() []string { return slices.Clone(kinds[:]) }
 
 func CountColumns() string { return strings.Join(kinds[:], ",") }
 
+func KindsForVersion(version int) ([]string, error) {
+	switch version {
+	case 2:
+		return Kinds(), nil
+	case 3:
+		return append(Kinds(), "provision_validity"), nil
+	default:
+		return nil, fmt.Errorf("unknown projection version %d", version)
+	}
+}
+
+func CountColumnsForVersion(version int) (string, error) {
+	versionKinds, err := KindsForVersion(version)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(versionKinds, ","), nil
+}
+
 func SetDestinations[T int | int64](header *Header, country, release, digest **string, setCount *int, ok *bool, counts []T) []any {
 	dest := []any{&header.Version, country, release, &header.Predecessor, &header.PredecessorIdentityHash, &header.Baseline}
 	for i := range counts {
@@ -80,8 +99,9 @@ func NewWriter(header Header, output io.Writer) (*Hasher, error) {
 }
 
 func newHasher(header Header, output io.Writer, writer bool) (*Hasher, error) {
-	if header.Version != Version {
-		return nil, fmt.Errorf("unknown projection version %d", header.Version)
+	versionKinds, versionErr := KindsForVersion(header.Version)
+	if versionErr != nil {
+		return nil, versionErr
 	}
 	if header.Country == "" || header.Release == "" {
 		return nil, fmt.Errorf("empty header field")
@@ -110,11 +130,11 @@ func newHasher(header Header, output io.Writer, writer bool) (*Hasher, error) {
 	if header.Baseline {
 		baseline = "1"
 	}
-	h := &Hasher{hash: sha256.New(), output: output, baseline: header.Baseline, writer: writer, counts: make(map[string]int, len(kinds))}
-	for _, kind := range kinds {
+	h := &Hasher{hash: sha256.New(), output: output, baseline: header.Baseline, writer: writer, counts: make(map[string]int, len(versionKinds))}
+	for _, kind := range versionKinds {
 		h.counts[kind] = 0
 	}
-	if err := h.write(strings.Join([]string{"v" + strconv.Itoa(Version), header.Country, header.Release, predecessor, identity, baseline}, "\t") + "\n"); err != nil {
+	if err := h.write(strings.Join([]string{"v" + strconv.Itoa(header.Version), header.Country, header.Release, predecessor, identity, baseline}, "\t") + "\n"); err != nil {
 		return nil, err
 	}
 	return h, nil
