@@ -13,7 +13,10 @@ adds node ordinals and counts per [taxonomy](taxonomy.md). Version 6 adds the
 source-withdrawn columns per [pinned documents](pinned-documents.md). Version 8
 adds `document_summary` per
 [serving public summaries](web-public-documents-serving.md). Version 9 adds the
-[release change projection](release-changes-serving.md).
+[release change projection](release-changes-serving.md). Proposed schemas and
+knowledge/projection compatibility live in
+[corpus text compatibility](corpus-text-compatibility.md); this schema-9
+contract remains unchanged by those future templates.
 
 ## Conventions and identity
 
@@ -124,7 +127,9 @@ document status vocabulary, `evidence text CHECK(evidence <> '')`,
 `source_url text`, `method text`, `observed_at timestamptz`. CHECK at least one
 date is present and end is not before start. UNIQUE
 `(provision_id,observed_at)`; index `(provision_id,eff_from,eff_to)`. Empty in
-this release; relations alone never populate it.
+this release; relations alone never populate it. The proposed
+[reviewed writer](provision-validity-build.md) populates it in a later schema,
+without converting undated relation warnings into dated claims.
 
 `chunk`: `id bigint PRIMARY KEY`, `document_id bigint` FK document,
 `provision_id bigint`, `ordinal integer >= 0`, `context_prefix text`,

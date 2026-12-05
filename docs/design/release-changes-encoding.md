@@ -42,17 +42,20 @@ encoding fixture and the projection of the change-record fixture byte for byte.
 CI runs both implementations over the same fixtures, so a rule changed in one
 and not the other fails the build.
 
-The host updater keeps its own copy of the projection version and kind set for
-the `release-check` report. A committed fixture holds a `release-check` report;
-a Go test keeps it equal to the Go output and an updater test reads it, so a
-difference fails CI rather than the first production activation.
+The current host updater keeps local projection version/kind constants for its
+`release-check` report. The proposed
+[shared schema map](corpus-text-compatibility.md) replaces that version
+dispatch; kind sets remain versioned with their formats. A committed report
+fixture is checked by Go and the updater, so disagreement fails CI before
+activation.
 
 ## Version 2
 
 Version 2 is the first published projection. Version 1 also served
 `provision_validity`, which no build path writes, and was never in a published
-corpus release; every writer and reader accepts exactly version 2 and refuses
-version 1, including a version 1 set row, `build.json` and signed manifest.
+corpus release. Schema-9 producers/readers accept version 2 and refuse version
+1, including set rows, `build.json` and signed manifests; proposed dual-version
+support follows the [schema map](corpus-text-compatibility.md#one-schema-map).
 Corpus schema 9 changes in place with it: `release_change_set` drops the
 `provision_validity` count column, both checks drop the kind, and `build.json`
 `changes_counts` drops the key. The schema file is part of the build recipe, so
@@ -77,3 +80,9 @@ the one exception to additive tool schemas in [retrieval](retrieval.md): every
 production release when the kind was dropped predated schema 9, so the tool has
 only returned `state: "unavailable"` and no caller has received counts, rows or
 a cursor.
+
+## Version 3 proposal
+
+[Reviewed provision validity](provision-validity-build.md) defines the writer,
+new row and count, dual-version readers and cutover for version 3. Version 2
+remains immutable, with its original kind set and schema shape.

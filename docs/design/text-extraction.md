@@ -39,7 +39,11 @@ the backlog carries them with their counts.
 
 ## Text source per document
 
-Exactly one source supplies a document's text, chosen in this order:
+Exactly one source supplies a document's body, chosen in this order. Proposed
+[DOCX appendices](docx-appendices.md) add reviewed attachments beside that body
+with separate provision provenance; they do not enter this body-source order.
+[Text components](text-components.md) separates body admission from aggregate
+appendix completeness and defines the body-only identity hashes.
 
 1. `source_tree`: the source's tree, as today, unless some of its articles hold
    only their heading line: then [heading-only trees](heading-only-trees.md)
@@ -102,13 +106,14 @@ is a later change; until then the document has no text.
 
 A PDF's text layer is read only through that gate: most measured layers are
 garbage from an earlier non-Vietnamese OCR pass, and a scan with an embedded
-layer goes to OCR however fluent the layer looks. DOCX is not read: it would
-recover no document. Reason for the order: the transcription and the file's own
-text are the publisher's; OCR is a machine reading and says so.
+layer goes to OCR however fluent the layer looks. DOCX is not a body fallback;
+[registered appendices](docx-appendices.md) address separately attached lists.
+Reason for the order: the transcription and the file's own text are the
+publisher's; OCR is a machine reading and says so.
 
 ## Paragraphs
 
-Every text source becomes an ordered list of paragraphs, each NFC with
+Every body text source becomes an ordered list of paragraphs, each NFC with
 whitespace collapsed and a locator: the HTML block's ordinal, or the line of the
 stored OCR text. Table cells become paragraphs in reading order, marked `table`;
 images and formulas leave a marker paragraph `[hình]`, never invented text.
@@ -261,18 +266,18 @@ also binds a completed OCR check even when its text is not served.
 ## Validity rules
 
 Rules A, B and C of [validity corrections](validity-status.md) read effect
-articles only from documents whose text source is `source_tree`. For every other
-document the effect article (selected by its title without the `Điều n.` label)
-is review evidence: it appears in `validity-review.json` with a proposed manual
-entry and changes nothing. Consolidated texts are skipped here as they are for
-source trees. Reason: nothing proves a transcription or an OCR reading is
-complete, and a partial text can show a commencement sentence and hide its
-exception; a reviewed manual entry is the safe way to use it.
+articles only from a `source_tree` body, including one in a component document.
+For every other body the effect article (selected by its title without
+`Điều n.`) is review evidence: it appears in `validity-review.json` with a
+proposed manual entry and changes nothing. Consolidated texts are skipped here
+as they are for source trees. Reason: nothing proves a transcription or an OCR
+reading is complete, and a partial text can show a commencement sentence and
+hide its exception; a reviewed manual entry is the safe way to use it.
 
 ## Limits and safety
 
-Attachments are untrusted, and this work parses none of them: HTML is read with
-the tokenizer already used, under the paragraph and nesting caps in
+Attachments are untrusted; the body fallback parses none. HTML is read with the
+tokenizer already used, under the paragraph and nesting caps in
 [budgets](budgets.md#pipeline); PDFs are only hashed and, for fresh OCR, sent to
 the OCR engine. OCR text from the store is plain text and goes through the same
 paragraph parser. Any overrun is a gap for that document, never a failed run.

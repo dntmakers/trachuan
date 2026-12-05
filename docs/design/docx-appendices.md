@@ -1,0 +1,195 @@
+# Reading DOCX appendices
+
+Proposed schema-11 extension to [text extraction](text-extraction.md). Read a
+reviewed DOCX appendix beside the existing body. The first acceptance case is
+`20/2025/QĐ-TTg`, attachment `Phụ lục dulieucotloi.docx`. This draft did not
+inspect that attachment; its hash, key and expected rows must come from a
+verified fetch bundle before registration. Schema 10 ships first under the
+[shared compatibility map](corpus-text-compatibility.md).
+
+## Selection and drift
+
+Keep the existing body-source order. Do not promote arbitrary Word files to a
+body source or guess that every attachment is an appendix. Add reviewed input
+`sources/<cc>-docx-appendices.yaml`, a closed YAML list sorted by key and
+appendix id. Each row has exactly `key`, `number`, `id`, `file_sha256`, `title`,
+`reviewed`, `body_recipe_sha256` and `body_extract_sha256`. Hashes are bare 64
+lowercase hexadecimal digits; `id` is a lowercase ASCII slug unique within its
+document. `reviewed` is a civil date. Copy the title from the attachment. Review
+confirms that the file belongs to this document and is absent from the body and
+its existing tail scopes. DOCX-only documents remain outside this reader.
+
+[Text components](text-components.md#frozen-body-identity) defines the body-only
+recipe and extract hashes. Freeze the registry with the stage recipe; compare
+both registered body hashes before adding any appendix. Do not compare the
+combined artifact to itself or use the stage-wide waiver hash as the body hash.
+Resolve only the exact document key and number and file hash in its verified
+fetch manifest, never the display filename. Identical file hashes count once.
+
+Only malformed registry input fails planning globally: bad fields or values,
+duplicate document/id identities, repeated file hashes for one document or
+conflicting bindings. Plan validates the union of frozen registry keys and fetch
+inputs. A registered key without a fetch input gets a diagnostic item bound to
+membership and explicit absence; processing commits its per-document gap without
+attempting the ordinary fetch lookup. Well-formed entries with an
+absent/withdrawn key, changed number, changed body recipe or bytes, or a
+missing/mismatched attachment produce per-document
+`appendix_registration_stale`. Processing preserves any usable body and
+publishes no appendix for that registration. Register this detector as blocking;
+accepting ordinary gaps cannot waive stale registration. Review and
+update/remove the registration, then start a new run.
+
+A file missing solely under a recorded source-unavailable or missing-attachment
+gap is `appendix_unavailable`; an unsupported or unreadable matching file is
+`appendix_unreadable`. Both preserve the body and require ordinary release gap
+acceptance. A fetch artifact integrity or transport failure keeps its existing
+failure/retry semantics; it is not registry drift. Never substitute another
+file, publish a partial appendix or abort unrelated document planning for drift.
+
+## Bounded WordprocessingML reader
+
+Implement a small Go reader using `archive/zip` and `encoding/xml`, with no
+Office process, conversion service, network, scripts or ZIP extraction to disk.
+[Microsoft's document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document)
+defines `document/body/p/r/t` and separate header/footer and footnote stories.
+[Microsoft's table structure](https://learn.microsoft.com/en-us/office/open-xml/word/working-with-wordprocessingml-tables)
+defines `tbl/tr/tc`. This is a restricted content profile, not visual layout.
+
+Read `[Content_Types].xml`, `_rels/.rels`, the one internal main-document part
+selected by its package relationship and that part's relationships. Accept only
+ordinary DOCX main-document content and transitional WordprocessingML. Require
+canonical relative package paths. Refuse absolute paths, backslashes, traversal,
+duplicate names, encrypted members, macro-enabled content types and external
+main-document relationships. Check all ZIP names directly, independent of Go's
+optional insecure-path mode. [Go's ZIP reader](https://pkg.go.dev/archive/zip)
+provides per-member reads and checksum verification; declared sizes do not
+replace actual-byte limits. Read each selected member through bounded EOF, so
+CRC and truncation failures reject the appendix.
+
+Walk body blocks and table rows/cells in physical XML order. Normalize each
+paragraph separately: join adjacent `w:t` runs without inserted characters, map
+`w:tab` to U+0009 and ordinary `w:br` to LF, apply NFC, collapse Unicode
+whitespace runs to one ASCII space, then trim outer whitespace. A blank
+paragraph therefore serializes as the empty string. After normalization, use
+exactly these bytes:
+
+- A standalone nonempty paragraph is its normalized string, with no trailing LF.
+  Skip an empty standalone paragraph but advance its physical block counter.
+- Cell text joins every normalized paragraph, including empty ones, with one LF
+  byte. A cell with no paragraphs is the empty string. Do not normalize this
+  assembled cell again.
+- Row text joins cell strings, including empty cells, with the three ASCII bytes
+  `0x20 0x7c 0x20` (JSON string `" | "`), without outer padding or a final LF.
+  Preserve the cell strings separately in `text.json` so a source `|` is
+  distinguishable from a separator. Skip a wholly empty row but advance its
+  physical row counter.
+- The root text is the registered title, normalized by the paragraph rule. Its
+  label is exactly `Phụ lục <id>`. Paragraph labels are `Đoạn <block>`; row
+  labels are `Bảng <table>, hàng <row>`. Counters are unpadded decimal integers.
+  These neutral location labels do not assert legal numbering.
+
+Never infer a header row. Reject nested tables and merged cells in this first
+profile because flattening loses heading/value association. Reject tracked
+changes, hidden text, fields, automatic numbering, text boxes, drawings,
+embedded objects, equations, content imports, footnote/endnote references,
+alternate content and unknown content-bearing elements. Retain ordinary
+hyperlink visible text but never dereference targets. Registration review must
+confirm header/footer stories contain no substantive appendix text; pin that
+condition in the real attachment fixture. Refuse DTDs, custom entities and
+processing instructions except the XML declaration. Enforce
+[DOCX limits](budgets.md#corpus-text-inputs) and cancellation while reading and
+walking. Unsupported content rejects the entire appendix and leaves the source
+file available; it never silently disappears.
+
+## Identity, components and reading
+
+Append registrations in id order after the body. Each served appendix has one
+root of kind `other`, anchor `appendix-<id>`, no parent, heading and text equal
+to its registered normalized title. Its nonempty paragraph and row children have
+anchors `appendix-<id>/doan-<block>` and
+`appendix-<id>/bang-<table>/hang-<row>`. All are kind `other` and parented to
+that root. Block ordinals count direct body `p` and `tbl` elements, including
+empty paragraphs; table ordinals count body tables; row ordinals count every row
+of its table. Node ids hash the file hash, anchor and serialized text in the
+existing `tx:` namespace. Existing body node ids and anchors are unchanged.
+
+The root locator is exactly `file:<sha256>`. Paragraph locators are
+`file:<sha256>:block:<block>`; row locators are
+`file:<sha256>:table:<table>:row:<row>`. These are file positions, never pages.
+The DOCX reader adds `table_text` under existing component completeness rules.
+[Text components](text-components.md#components-and-storage) owns the exact
+`components.body`, appendix states, aggregate `mixed`/completeness calculation,
+node source map and schema-11 storage. A failed appendix must not poison body
+admission. Preserve the existing detector observations for the body.
+
+Build loads per-provision `text_source` and locators from verified `text.json`
+into `provision`; ordinary body nodes retain their actual source. Hydration
+attaches the source to returned provisions, leads, fragments and continued
+parts. Do not add source fields to chunk nodes or spans. Update OpenAPI result
+source vocabularies, including `changeTextSource`, to admit `mixed`; a unit's
+actual DOCX source is `docx`. A corrected OCR body with a served DOCX appendix
+is `mixed`, with correction provenance inside `components.body`.
+
+`readOutlineContext` includes top-level `appendix-*` roots even when articles
+exist, retaining their root locator and neutral label. Public summaries retain
+their existing heading restrictions and do not expose appendix headings.
+`readSourceFiles` prioritizes the canonical listed filename for each registered
+hash, ordered by appendix id, then lists other files by name/hash. Choose the
+byte-smallest name as the canonical alias of one registered hash. Apply this
+ordering in SQL before its limit and before the serialized file-preview cap;
+other aliases follow later. Preserve total/omitted counts and existing caps.
+
+## Implementation boundaries
+
+- Add `apps/corpus/internal/docx/reader.go:ReadAppendix` and split package/XML
+  walkers by concern; add `source/docx_appendices.go` for the registry.
+- Extend `stage/extract/{selection,extract,transcription}.go`, adding
+  `appendices.go:appendDOCX` and the body-hash helpers. Extend `stage/fetch`
+  lineage admission and `stage/build/{documents,text_metadata}.go` for the
+  component contract and per-provision source loading. Keep `stage/chunk` nodes,
+  spans, serialization and recipe unchanged.
+- Extend `internal/corpusdb/schema.sql` and schema readers for schema 11,
+  `document.components`, `mixed` and required `provision.text_source`. Extend
+  retrieval hydration, read SQL and units, `readOutlineContext` in
+  `read_units.go`, `source_files.go:readSourceFiles`, OpenAPI and generated
+  clients.
+- Update the body consumers named in
+  [text components](text-components.md#consumers-and-dependency-contracts):
+  `stage/relate/{text,read}.go`, `stage/build/validity_load.go`,
+  `internal/knowledge/{reader,sql_reader,check}.go`,
+  `stage/evidence/{cross_waived,cross_release}.go`, and
+  `stage/build/{summary,summary_load,heading_scan_omissions,summary_gaps}.go`.
+  Update dependency emission/rebind for contract 2.
+- Teach `apps/web` reader/search source labels about `docx` and `mixed`; keep
+  each unit's locator. Register all three appendix gap kinds and their distinct
+  release gates in the detector registry.
+
+## Proof and release
+
+Pin exact paragraph, row, cell and label bytes, including empty paragraphs,
+empty cells, source `|`, split text runs, tabs and line breaks. Hand-check every
+expected unit of the registered real appendix, especially its first and last
+data rows. Test root locators, outlines containing both articles and appendices,
+and registered files beyond the original filename-sorted preview limit.
+
+Cover unchanged body hashes after unrelated waiver/registry edits; per-document
+stale registration for changed body/number/hash/withdrawal; and malformed input
+that does fail planning. An appendix-only table, missing file or parse failure
+must preserve body relations, validity, knowledge admission and public headings.
+Test waived OCR findings under a mixed document and true body failures. Adverse
+ZIP/XML cases cover every path, checksum, bound, unsupported feature and
+cancellation rule. No failure may publish partial appendix rows.
+
+Ship through the
+[three-step schema rollout](corpus-text-compatibility.md#release-and-proof)
+after schema 10. New appendix text adds chunks and embeddings under the existing
+chunk, dense, lexical and retrieval recipes; it does not require paired
+activation. Reuse existing vectors for unchanged chunk inputs. Measure new
+chunks, cache reuse, table ranking, disk and restore size against existing
+budgets. Parser work adds no paid service. Do not change table weighting here.
+
+Rollback restores the previous complete dump and sidecars under a compatible
+image. Registry edits alone cannot change an active release. Retain source files
+and old extracts for replay. Automatic discovery and full Office rendering were
+rejected because they add ambiguous selection and a larger execution boundary
+without evidence this appendix requires.

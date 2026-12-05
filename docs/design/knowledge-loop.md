@@ -180,8 +180,9 @@ state none ([MCP results](mcp-results.md)). It is stored and served exactly as a
 relation read from text with the same kind:
 
 - **Stored** as a `relation` row from S to T with the kind, the quote as
-  evidence and method `reviewed`. `provision_validity` stays empty and the
-  document's status class is unchanged ([validity status](validity-status.md)).
+  evidence and method `reviewed`. This kind never writes `provision_validity` or
+  changes document status. Proposed [dated claims](provision-validity-build.md)
+  use a separate reviewed kind and leave these warning rules unchanged.
 - **Served** as the warning a text relation gives on T and on its document.
   Retrieval eligibility, validity stamps and historical reads do not change.
 - **Identity** is (S, T, kind). An entry equal to an existing row is redundant.

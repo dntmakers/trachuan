@@ -15,14 +15,19 @@ request carries the output of `corpus knowledge check <cc> <rel>` against the
 production release. For `control_law_link`, use the
 [framework link review check](frameworks-links-review.md#check).
 
-With at least one entry, the build input hash gains the rules version
-`knowledge/1` and the SHA-256 of the file's bytes, read once per build, and the
-artifact gains those bytes as `knowledge.yaml` and the outcomes as
-`knowledge-report.json` (an array of `{id, kind, target_key, outcome, reason}`,
-one per effect or relation; `outcome` is `applied`, `redundant` or `stale`, and
-only `stale` has a `reason`). With no entries the input hash and the artifact
-are unchanged. `evidence` reads `knowledge.yaml` from the build artifact and
-treats its absence as no entries. No stage recipe changes.
+With at least one entry, the build input hash gains the schema-mapped rules id
+and SHA-256 of the file bytes, read once per build. The
+[compatibility map](corpus-text-compatibility.md#one-schema-map) retains
+`knowledge/1` for old schemas and assigns `knowledge/2` to schema 10 onward; old
+artifact verification never substitutes today's global rules id. The build
+copies `knowledge.yaml` and `knowledge-report.json`, an array of
+`{id, kind, target_key, outcome, reason}` with one outcome per effect, relation
+or dated validity claim. `outcome` is `applied`, `redundant` or `stale`; only
+stale has `reason`. `File.Len()` includes dated claims, so a dated-only file is
+not empty. With no entries the input hash and artifact remain unchanged.
+Evidence reads the copied file, treating historical absence as empty. The
+original knowledge introduction changed no stage recipe; the schema-10 writer
+has its own new build recipe.
 
 Hashes in entries are `sha256:` and 64 lower-case hexadecimal characters
 ([conventions](release-evidence.md#conventions)). Lengths count Unicode code
@@ -30,7 +35,9 @@ points.
 
 ## Fields
 
-Each kind has exactly these fields:
+The implemented law kinds have exactly these fields. The proposed
+[dated provision kind](provision-validity-build.md) has its own closed shape and
+shares this validator and dependency contract.
 
 ```yaml
 - id: "decision-mau"
@@ -99,10 +106,14 @@ ancestors: [{ anchor: "dieu-30", heading_sha256: "sha256:..." }]
 ```
 
 Hashes are over the UTF-8 bytes of the `text` and `heading` columns, unchanged.
-`ancestors` runs from the top of the document to the parent. `contract` is 1. A
-change to this computation raises it and ships with
-`corpus knowledge rebind <cc> <rel>`, which rewrites `depends` only for entries
-whose old dependency still verifies on that release.
+`ancestors` runs from the top of the document to the parent. Contract 1 keeps
+its original source meaning; the proposed
+[component contract](text-components.md#consumers-and-dependency-contracts) adds
+contract 2 for actual provision sources and defines body admission for mixed
+documents. Dated claims accept both supported contracts; a mismatched or
+inapplicable contract is stale, not an error. A changed computation ships with
+`corpus knowledge rebind <cc> <rel>`, which first proves the old dependency
+under its declared contract before emitting a new one.
 `corpus knowledge depends <cc> <rel> <key> <anchor>` prints the block for an
 author and refuses a provision that is ambiguous or has an ambiguous ancestor.
 
@@ -152,12 +163,13 @@ accepted by kind, at stage `build` with the target document key as item and
 
 ## Storage
 
-Build inserts applied entries in `id` order, before document summaries are
-built. Validity rules A, B and C and the consolidated derivation never read
-`reviewed` rows, so an entry changes no status class, validity row or
-inheritance. The partial review and `partial_status_unexplained` do read them,
-so an effect can explain a partial document. An entry on a document that is on
-`hold` or not eligible is applied and not served.
+Build inserts applied effects and relations in `id` order before document
+summaries. Automatic validity rules and consolidated derivation never read
+`reviewed` relations, so those entries change no status class or validity row.
+The proposed [dated writer](provision-validity-build.md) has its separate
+validated result collection. Partial review reads reviewed relations, so an
+effect can explain a partial document; a held/ineligible document's effect is
+applied and not served.
 
 | `relation` column                       | `provision_effect`                 | `relation`      |
 | --------------------------------------- | ---------------------------------- | --------------- |

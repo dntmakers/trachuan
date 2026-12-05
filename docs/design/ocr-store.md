@@ -4,7 +4,9 @@ This note owns where OCR text and its cross-checks are kept and how `extract`
 reads them. [ADR 0014](../adr/0014-ocr-on-the-write-path.md) owns the decision;
 [text extraction](text-extraction.md) owns source selection and parsing. The
 [cross-check](ocr-check.md) and the [fresh OCR client](ocr-vision.md) have their
-own notes; this one fixes the records they write.
+own notes; this one fixes the records they write. Proposed
+[law corrected readings](law-ocr-corrections.md) add immutable finding-bound
+candidates only after the owner's ADR 0014 approval.
 
 ## Records
 
