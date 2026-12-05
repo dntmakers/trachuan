@@ -21,7 +21,7 @@ if [[ -z "$out_dir" ]]; then
 fi
 mkdir -p "$out_dir"
 out_dir="$(cd "$out_dir" && pwd -P)"
-for name in queries.txt samples.jsonl requests.jsonl report.json gates.json server.log web.log google.log edge.log sampler.log web-node-options.txt; do
+for name in queries.txt samples.jsonl connections.txt connections.log requests.jsonl report.json gates.json server.log web.log google.log edge.log sampler.log web-node-options.txt; do
   if [[ -e "$out_dir/$name" || -L "$out_dir/$name" ]]; then
     echo 'capacity: output already exists' >&2
     exit 1
@@ -121,10 +121,38 @@ google_pid=""
 web_pid=""
 edge_pid=""
 sampler_pid=""
+connections_pid=""
+connections_stop=""
 db_created=0
+connections_sampler() {
+  local count
+  while [[ ! -e "$connections_stop" ]]; do
+    count="$(podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh psql -XAt --no-password --host=127.0.0.1 --username=postgres --dbname=postgres --set=ON_ERROR_STOP=1 --command="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'")" || return 1
+    [[ "$count" =~ ^[0-9]+$ ]] || return 1
+    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$count" || return 1
+    sleep 1 || return 1
+  done
+}
+stop_connections_sampler() {
+  local status=0
+  if [[ -n "$connections_pid" ]]; then
+    : > "$connections_stop" || return 1
+    if wait "$connections_pid"; then :; else status=$?; fi
+    connections_pid=""
+  fi
+  return "$status"
+}
 cleanup() {
   local status=$?
   trap - EXIT
+  if [[ -n "$connections_pid" ]]; then
+    if ! : > "$connections_stop"; then
+      kill -TERM "$connections_pid" 2>/dev/null || true
+      status=1
+    fi
+    wait "$connections_pid" 2>/dev/null || true
+    connections_pid=""
+  fi
   for pid in "$sampler_pid" "$edge_pid" "$web_pid" "$server_pid" "$google_pid"; do
     if [[ -n "$pid" ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
   done
@@ -231,7 +259,20 @@ require_available_port "$edge_port"
 edge_pid=$!
 wait_for "http://127.0.0.1:$edge_port/" "$edge_pid" "$edge_port" || { echo 'capacity: edge failed' >&2; exit 1; }
 "$tmp_dir/loadcheck" queries --corpus-db "$query_url" --suite apps/corpus/internal/evaluation/testdata/vn --out "$out_dir/queries.txt"
-"$tmp_dir/loadcheck" sample --pg "$auth_url" --proc 'server=(^|/)capacity-server$' --proc 'web=(^|/)capacity-web$' --proc 'postgres=(^|/)postgres(:|$)' --proc 'generator=(^|/)load-gen$' --proc 'loadcheck_both=(^|/)(loadcheck|load-gen)$' --out "$out_dir/samples.jsonl" >"$out_dir/sampler.log" 2>&1 &
+connections_stop="$tmp_dir/connections.stop"
+connections_sampler >"$out_dir/connections.txt" 2>"$out_dir/connections.log" &
+connections_pid=$!
+connections_ready=0
+for ((attempt = 0; attempt < 50; attempt++)); do
+  if ! kill -0 "$connections_pid" 2>/dev/null; then break; fi
+  if [[ -s "$out_dir/connections.txt" ]]; then connections_ready=1; break; fi
+  sleep 0.1
+done
+if (( ! connections_ready )); then
+  echo 'capacity: connections sampler failed to start' >&2
+  exit 1
+fi
+"$tmp_dir/loadcheck" sample --proc 'server=(^|/)capacity-server$' --proc 'web=(^|/)capacity-web$' --proc 'postgres=(^|/)postgres(:|$)' --proc 'generator=(^|/)load-gen$' --proc 'loadcheck_both=(^|/)(loadcheck|load-gen)$' --out "$out_dir/samples.jsonl" >"$out_dir/sampler.log" 2>&1 &
 sampler_pid=$!
 sampler_ready=0
 for ((attempt = 0; attempt < 50; attempt++)); do
@@ -250,8 +291,12 @@ sleep 61
 kill -TERM "$sampler_pid"
 wait "$sampler_pid"
 sampler_pid=""
+if ! stop_connections_sampler; then
+  echo 'capacity: connections sampler failed' >&2
+  exit 1
+fi
 if [[ ",$phases," == *",C,"* ]] && ! grep -Eq '"msg"[[:space:]]*:[[:space:]]*"summary render"' "$out_dir/web.log"; then
   echo 'capacity: summary render log missing' >&2
   exit 1
 fi
-"$tmp_dir/loadcheck" report --run "$out_dir" --samples "$out_dir/samples.jsonl" --web-log "$out_dir/web.log" --server-log "$out_dir/server.log" --out "$out_dir/gates.json"
+"$tmp_dir/loadcheck" report --run "$out_dir" --samples "$out_dir/samples.jsonl" --connections "$out_dir/connections.txt" --web-log "$out_dir/web.log" --server-log "$out_dir/server.log" --out "$out_dir/gates.json"

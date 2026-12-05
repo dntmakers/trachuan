@@ -146,6 +146,29 @@ func TestCapacityScript_ExplicitActivationDirection(t *testing.T) {
 	}
 }
 
+func TestCapacityScript_UsesManagedConnectionsEvidence(t *testing.T) {
+	data, err := os.ReadFile("../../../../scripts/capacity-local.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(data)
+	for _, want := range []string{
+		"connections_pid=",
+		"connections_sampler",
+		"connections.txt",
+		"--connections \"$out_dir/connections.txt\"",
+		": > \"$connections_stop\"",
+		"wait \"$connections_pid\"",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("missing managed connections evidence %q", want)
+		}
+	}
+	if strings.Contains(script, `sample --pg `) {
+		t.Fatal("sampler still receives --pg")
+	}
+}
+
 func TestCapacityScript_TracksTrafficGenerator(t *testing.T) {
 	data, err := os.ReadFile("../../../../scripts/capacity-local.sh")
 	if err != nil {

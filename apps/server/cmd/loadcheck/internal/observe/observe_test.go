@@ -103,6 +103,13 @@ func TestProcesses_RecordsUnmatchedName(t *testing.T) {
 	}
 }
 
+func TestSample_RejectsRemovedPostgresOption(t *testing.T) {
+	err := sampleWithTicks(t.Context(), []string{"--pg", "postgres://unused", "--proc", "self=fixture", "--out", filepath.Join(t.TempDir(), "samples.jsonl")}, make(chan time.Time))
+	if err == nil || err.Error() != "invalid sample options" {
+		t.Fatalf("sample error = %v, want invalid sample options", err)
+	}
+}
+
 func TestSample_WithoutPostgres(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "samples.jsonl")

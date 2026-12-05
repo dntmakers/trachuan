@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 type sample struct {
@@ -43,9 +41,8 @@ func Sample(ctx context.Context, args []string) error {
 func sampleWithTicks(ctx context.Context, args []string, ticks <-chan time.Time) error {
 	fs := flag.NewFlagSet("sample", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	var pg, out, cgroupRoot, services string
+	var out, cgroupRoot, services string
 	var specs procFlags
-	fs.StringVar(&pg, "pg", "", "postgres URL")
 	fs.StringVar(&out, "out", "", "output JSONL")
 	fs.Var(&specs, "proc", "name=regex")
 	fs.StringVar(&cgroupRoot, "cgroup-root", "", "app.slice directory holding trachuan-<name>.service cgroups")
@@ -75,15 +72,6 @@ func sampleWithTicks(ctx context.Context, args []string, ticks <-chan time.Time)
 		}
 		expressions[parts[0]] = pattern
 	}
-	var conn *pgx.Conn
-	if pg != "" {
-		var err error
-		conn, err = pgx.Connect(ctx, pg)
-		if err != nil {
-			return errors.New("connect sampler database failed")
-		}
-		defer func() { _ = conn.Close(context.Background()) }()
-	}
 	f, err := os.OpenFile(out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("create samples: %w", err)
@@ -100,16 +88,6 @@ func sampleWithTicks(ctx context.Context, args []string, ticks <-chan time.Time)
 	for {
 		var s sample
 		s.Time = time.Now().UTC()
-		if conn != nil {
-			var connections int
-			if err = conn.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'").Scan(&connections); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return errors.New("sample database failed")
-			}
-			s.Connections = &connections
-		}
 		if cgroups != nil {
 			if s.Services, err = cgroups.read(s.Time); err != nil {
 				return err
