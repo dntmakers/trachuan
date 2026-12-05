@@ -61,17 +61,19 @@ ALTER DEFAULT PRIVILEGES FOR ROLE auth_owner IN SCHEMA public REVOKE ALL ON TABL
 ALTER DEFAULT PRIVILEGES FOR ROLE auth_owner IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, auth_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE auth_owner IN SCHEMA public REVOKE ALL ON ROUTINES FROM PUBLIC, auth_runtime;
 
+CREATE TEMP VIEW auth_acl_columns AS
+SELECT n.nspname, c.oid AS relid, c.relname, c.relkind, a.attname, a.attnum, a.attacl
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+  AND a.attnum <> 0 AND NOT a.attisdropped;
+
 DO $columns$
 DECLARE
     col record;
 BEGIN
-    FOR col IN
-        SELECT n.nspname, c.relname, a.attname
-        FROM pg_catalog.pg_class c
-        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
-        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
-          AND a.attnum > 0 AND NOT a.attisdropped
+    FOR col IN SELECT * FROM pg_temp.auth_acl_columns
     LOOP
         EXECUTE format('REVOKE ALL (%I) ON TABLE %I.%I FROM PUBLIC, auth_runtime', col.attname, col.nspname, col.relname);
     END LOOP;
@@ -92,7 +94,56 @@ GRANT USAGE ON SEQUENCE public.mail_outbox_id_seq, public.email_link_id_seq TO a
 
 DO $guard$
 BEGIN
-    IF has_database_privilege(to_regrole('auth_runtime'), current_database(), 'CREATE')
+    IF EXISTS (
+        WITH allowed(relname, privileges) AS (VALUES
+            ('corpus_release', ARRAY['SELECT']), ('frameworks_release', ARRAY['SELECT']),
+            ('account', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('personal_token', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('web_session', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('login_transaction', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('oauth_client', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('oauth_request', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('oauth_grant', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('oauth_code', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('oauth_token', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('email_link', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('pending_auth', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('totp_credential', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('totp_enrollment', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('recovery_code', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('mail_outbox', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('mail_delivery', ARRAY['SELECT','INSERT','UPDATE','DELETE']),
+            ('issue_report', ARRAY['SELECT','INSERT','UPDATE','DELETE']), ('password_credential', ARRAY['SELECT','INSERT','UPDATE']),
+            ('recovery_attempt', ARRAY['SELECT','INSERT','DELETE']), ('account_security_change', ARRAY['SELECT','INSERT','DELETE']),
+            ('issue_report_export', ARRAY['SELECT','DELETE'])
+        )
+        SELECT FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN allowed a ON a.relname = c.relname
+        CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) p(privilege)
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f')
+          AND has_table_privilege(to_regrole('auth_runtime'), c.oid, p.privilege)
+              IS DISTINCT FROM coalesce(p.privilege = ANY(a.privileges), false)
+    ) OR EXISTS (
+        SELECT FROM pg_temp.auth_acl_columns a
+        CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) p(privilege)
+        WHERE has_column_privilege(to_regrole('auth_runtime'), a.relid, a.attnum, p.privilege)
+          AND NOT CASE WHEN a.relkind = 'S' THEN
+              CASE WHEN p.privilege IN ('SELECT','UPDATE') THEN
+                  has_sequence_privilege(to_regrole('auth_runtime'), a.relid, p.privilege)
+              ELSE false END
+          ELSE has_table_privilege(to_regrole('auth_runtime'), a.relid, p.privilege) END
+          AND NOT (a.relname = 'framework_entitlement' AND a.attname IN ('email','scope','revoked_at') AND p.privilege = 'SELECT')
+    ) OR EXISTS (
+        SELECT FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(ARRAY['USAGE','SELECT','UPDATE']) p(privilege)
+        WHERE n.nspname = 'public' AND c.relkind = 'S'
+          AND has_sequence_privilege(to_regrole('auth_runtime'), c.oid, p.privilege)
+              IS DISTINCT FROM (c.relname IN ('mail_outbox_id_seq','email_link_id_seq') AND p.privilege = 'USAGE')
+    ) OR EXISTS (
+        SELECT FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL pg_catalog.aclexplode(c.relacl) acl
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f','S')
+          AND (acl.grantee = 0 OR (acl.grantee = to_regrole('auth_runtime') AND acl.is_grantable))
+    ) OR EXISTS (
+        SELECT FROM pg_temp.auth_acl_columns a
+        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+        WHERE acl.grantee = 0 OR (acl.grantee = to_regrole('auth_runtime') AND acl.is_grantable)
+    ) OR has_database_privilege(to_regrole('auth_runtime'), current_database(), 'CREATE')
        OR has_database_privilege(to_regrole('auth_runtime'), current_database(), 'TEMP')
        OR EXISTS (
            SELECT FROM pg_catalog.pg_namespace n
@@ -110,4 +161,5 @@ BEGIN
 END
 $guard$;
 
+DROP VIEW pg_temp.auth_acl_columns;
 COMMIT;

@@ -37,8 +37,8 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 	}
 	database := strings.TrimPrefix(parsed.Path, "/")
 	suffix := strings.TrimPrefix(database, "test_")
-	ownerName, runtimeName := "test_auth_owner_"+suffix, "test_auth_runtime_"+suffix
-	ownerIdent, runtimeIdent := pgx.Identifier{ownerName}.Sanitize(), pgx.Identifier{runtimeName}.Sanitize()
+	ownerName, runtimeName, grantorName := "test_auth_owner_"+suffix, "test_auth_runtime_"+suffix, "test_grantor_"+suffix
+	ownerIdent, runtimeIdent, grantorIdent := pgx.Identifier{ownerName}.Sanitize(), pgx.Identifier{runtimeName}.Sanitize(), pgx.Identifier{grantorName}.Sanitize()
 	admin, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +59,8 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 		}
 		for _, stmt := range []string{
 			"DROP OWNED BY " + runtimeIdent,
+			"DROP OWNED BY " + grantorIdent,
+			"DROP ROLE IF EXISTS " + grantorIdent,
 			"ALTER DATABASE " + pgx.Identifier{database}.Sanitize() + " OWNER TO " + pgx.Identifier{adminName}.Sanitize(),
 			"DROP OWNED BY " + ownerIdent,
 			"DROP ROLE IF EXISTS " + runtimeIdent,
@@ -69,7 +71,7 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 			}
 		}
 	})
-	if _, operationErr := admin.Exec(ctx, "CREATE ROLE "+ownerIdent+" LOGIN PASSWORD 'synthetic-2099-password'; CREATE ROLE "+runtimeIdent+" NOLOGIN; ALTER DATABASE "+pgx.Identifier{database}.Sanitize()+" OWNER TO "+ownerIdent); operationErr != nil {
+	if _, operationErr := admin.Exec(ctx, "CREATE ROLE "+ownerIdent+" LOGIN PASSWORD 'synthetic-2099-password'; CREATE ROLE "+runtimeIdent+" NOLOGIN; CREATE ROLE "+grantorIdent+" NOLOGIN; ALTER DATABASE "+pgx.Identifier{database}.Sanitize()+" OWNER TO "+ownerIdent); operationErr != nil {
 		t.Fatal(operationErr)
 	}
 	created = true
@@ -91,6 +93,28 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 	sql = strings.Replace(sql, "'auth'", "'"+database+"'", 1)
 	if _, err := owner.Exec(ctx, sql); err != nil {
 		t.Fatalf("apply manifest as non-superuser owner: %v", err)
+	}
+	for _, tc := range []struct{ name, ownerGrant, grant, revoke string }{
+		{"table", "UPDATE ON public.corpus_release", "UPDATE ON public.corpus_release", "UPDATE ON public.corpus_release"},
+		{"column", "UPDATE (active_db) ON public.corpus_release", "UPDATE (active_db) ON public.corpus_release", "UPDATE (active_db) ON public.corpus_release"},
+		{"system_column", "SELECT (ctid) ON public.framework_entitlement_event", "SELECT (ctid) ON public.framework_entitlement_event", "SELECT (ctid) ON public.framework_entitlement_event"},
+		{"sequence_column", "SELECT (last_value) ON public.framework_entitlement_id_seq", "SELECT (last_value) ON public.framework_entitlement_id_seq", "SELECT (last_value) ON public.framework_entitlement_id_seq"},
+		{"sequence", "USAGE ON SEQUENCE public.framework_entitlement_id_seq", "USAGE ON SEQUENCE public.framework_entitlement_id_seq", "USAGE ON SEQUENCE public.framework_entitlement_id_seq"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := owner.Exec(ctx, "GRANT "+tc.ownerGrant+" TO "+grantorIdent+" WITH GRANT OPTION"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := admin.Exec(ctx, "SET ROLE "+grantorIdent+"; GRANT "+tc.grant+" TO "+runtimeIdent+"; RESET ROLE"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := owner.Exec(ctx, sql); err == nil || !strings.Contains(err.Error(), "runtime role has unsafe object privileges") {
+				t.Fatalf("manifest accepted or misreported grant from intermediary: %v", err)
+			}
+			if _, err := owner.Exec(ctx, "ROLLBACK; REVOKE "+tc.revoke+" FROM "+grantorIdent+" CASCADE"); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	if _, err := store.New(owner).AllowFrameworkEntitlement(ctx, store.FrameworkAllowance{Email: "owner@example.test", Scope: "fw-alpha", By: "operator"}); err != nil {
 		t.Fatalf("allow entitlement as non-superuser owner: %v", err)
