@@ -65,7 +65,6 @@ type projectionBeginner interface {
 }
 
 func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits ProjectionLimits, visit func(releasechanges.Row) error) (ProjectionResult, error) {
-	var header releasechanges.Header
 	if limits.KeyCharacters <= 0 || limits.PayloadBytes <= 0 || limits.TotalBytes <= 0 {
 		return ProjectionResult{}, invalidProjection("invalid projection limits")
 	}
@@ -74,12 +73,39 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 		return ProjectionResult{}, fmt.Errorf("begin projection snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var counts [releasechanges.KindCount]int
+	schemaVersion, err := readProjectionSchemaVersion(ctx, tx)
+	if err != nil {
+		return ProjectionResult{}, err
+	}
+	projectionVersion, setCount, err := readProjectionVersion(ctx, tx)
+	if err != nil {
+		return ProjectionResult{}, err
+	}
+	if setCount != 1 {
+		return ProjectionResult{}, invalidProjection("invalid projection set count: %d", setCount)
+	}
+	actualTableColumns, err := readProjectionTableColumns(ctx, tx)
+	if err != nil {
+		return ProjectionResult{}, err
+	}
+	if err = validateProjectionTableColumns(schemaVersion, projectionVersion, actualTableColumns); err != nil {
+		return ProjectionResult{}, invalidProjection("invalid projection table columns: %w", err)
+	}
+	countColumns, err := projectionCountColumns(schemaVersion, projectionVersion)
+	if err != nil {
+		return ProjectionResult{}, invalidProjection("invalid projection version: %w", err)
+	}
+	kinds, err := releasechanges.KindsForVersion(projectionVersion)
+	if err != nil {
+		return ProjectionResult{}, invalidProjection("invalid projection version: %w", err)
+	}
+	counts := make([]int, len(kinds))
+	var header releasechanges.Header
 	var digest *string
 	var country, release *string
-	var setCount int
 	var headerOK bool
-	err = tx.QueryRow(ctx, `SELECT version,CASE WHEN ok THEN country END,CASE WHEN ok THEN release END,CASE WHEN ok THEN predecessor END,CASE WHEN ok THEN predecessor_identity_hash END,baseline,`+releasechanges.CountColumns()+`,CASE WHEN ok THEN digest END,count(*) OVER (),ok FROM (SELECT *, (octet_length(country) <= 2 AND octet_length(release) <= 11 AND coalesce(octet_length(predecessor),0) <= 11 AND coalesce(octet_length(predecessor_identity_hash),0) <= 64 AND octet_length(digest) <= 64 AND 8::bigint + octet_length(version::text) + octet_length(country) + octet_length(release) + coalesce(octet_length(predecessor),0) + coalesce(octet_length(predecessor_identity_hash),0) <= $1) AS ok FROM release_change_set) bounded`, limits.TotalBytes).Scan(releasechanges.SetDestinations(&header, &country, &release, &digest, &setCount, &headerOK, counts[:])...)
+	query := `SELECT version,CASE WHEN ok THEN country END,CASE WHEN ok THEN release END,CASE WHEN ok THEN predecessor END,CASE WHEN ok THEN predecessor_identity_hash END,baseline,` + countColumns + `,CASE WHEN ok THEN digest END,count(*) OVER (),ok FROM (SELECT *, (octet_length(country) <= 2 AND octet_length(release) <= 11 AND coalesce(octet_length(predecessor),0) <= 11 AND coalesce(octet_length(predecessor_identity_hash),0) <= 64 AND octet_length(digest) <= 64 AND 8::bigint + octet_length(version::text) + octet_length(country) + octet_length(release) + coalesce(octet_length(predecessor),0) + coalesce(octet_length(predecessor_identity_hash),0) <= $1) AS ok FROM release_change_set) bounded`
+	err = tx.QueryRow(ctx, query, limits.TotalBytes).Scan(releasechanges.SetDestinations(&header, &country, &release, &digest, &setCount, &headerOK, counts)...)
 	if err != nil {
 		var scanErr pgx.ScanArgError
 		var pgErr *pgconn.PgError
@@ -95,7 +121,7 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 		return ProjectionResult{}, invalidProjection("projection header exceeds limits")
 	}
 	header.Country, header.Release = *country, *release
-	h, err := releasechanges.NewHasher(header)
+	h, err := releasechanges.NewHasherForVersion(projectionVersion, header)
 	if err != nil {
 		return ProjectionResult{}, invalidProjection("invalid projection header: %w", err)
 	}
@@ -103,7 +129,7 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 	if headerBytes > limits.TotalBytes {
 		return ProjectionResult{}, invalidProjection("projection exceeds total limit")
 	}
-	result, err := tx.Query(ctx, `SELECT ordinal, CASE WHEN ok THEN kind END, CASE WHEN ok THEN key END, CASE WHEN ok THEN key2 END, CASE WHEN ok THEN payload END, ok FROM (SELECT *, (kind = ANY($5::text[]) AND coalesce(char_length(key),0) <= $1 AND coalesce(char_length(key2),0) <= $1 AND octet_length(payload) <= $2 AND $3::numeric + sum(octet_length(ordinal::text)::numeric + octet_length(kind) + coalesce(octet_length(key),0) + coalesce(octet_length(key2),0) + octet_length(payload) + 5) OVER (ORDER BY ordinal) <= $4) AS ok FROM release_change) bounded ORDER BY ordinal`, limits.KeyCharacters, limits.PayloadBytes, headerBytes, limits.TotalBytes, releasechanges.Kinds())
+	result, err := tx.Query(ctx, `SELECT ordinal, CASE WHEN ok THEN kind END, CASE WHEN ok THEN key END, CASE WHEN ok THEN key2 END, CASE WHEN ok THEN payload END, ok FROM (SELECT *, (kind = ANY($5::text[]) AND coalesce(char_length(key),0) <= $1 AND coalesce(char_length(key2),0) <= $1 AND octet_length(payload) <= $2 AND $3::numeric + sum(octet_length(ordinal::text)::numeric + octet_length(kind) + coalesce(octet_length(key),0) + coalesce(octet_length(key2),0) + octet_length(payload) + 5) OVER (ORDER BY ordinal) <= $4) AS ok FROM release_change) bounded ORDER BY ordinal`, limits.KeyCharacters, limits.PayloadBytes, headerBytes, limits.TotalBytes, kinds)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "42P01" {
@@ -116,23 +142,27 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 		var row releasechanges.Row
 		var kind, payload *string
 		var ok bool
-		if err := result.Scan(&row.Ordinal, &kind, &row.Key, &row.Key2, &payload, &ok); err != nil {
+		err = result.Scan(&row.Ordinal, &kind, &row.Key, &row.Key2, &payload, &ok)
+		if err != nil {
 			return ProjectionResult{}, invalidProjection("read projection row: %w", err)
 		}
 		if !ok || kind == nil || payload == nil {
 			return ProjectionResult{}, invalidProjection("projection exceeds limits")
 		}
 		row.Kind, row.Payload = *kind, *payload
-		if err := h.Add(row); err != nil {
+		err = h.Add(row)
+		if err != nil {
 			return ProjectionResult{}, invalidProjection("invalid projection row: %w", err)
 		}
 		if visit != nil {
-			if err := visit(row); err != nil {
+			err = visit(row)
+			if err != nil {
 				return ProjectionResult{}, fmt.Errorf("visit projection row: %w", err)
 			}
 		}
 	}
-	if err := result.Err(); err != nil {
+	err = result.Err()
+	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "42P01" {
 			return ProjectionResult{}, invalidProjection("stream projection: %w", err)
@@ -140,7 +170,7 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 		return ProjectionResult{}, fmt.Errorf("stream projection: %w", err)
 	}
 	actual := h.Counts()
-	for i, kind := range releasechanges.Kinds() {
+	for i, kind := range kinds {
 		if counts[i] != actual[kind] {
 			return ProjectionResult{}, invalidProjection("projection count mismatch: %s", kind)
 		}
@@ -148,17 +178,19 @@ func ReadReleaseChanges(ctx context.Context, db projectionBeginner, limits Proje
 	if *digest != h.Sum() {
 		return ProjectionResult{}, invalidProjection("projection digest mismatch")
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err = tx.Commit(ctx); err != nil {
 		return ProjectionResult{}, fmt.Errorf("finish projection snapshot: %w", err)
 	}
 	return ProjectionResult{Header: header, Digest: *digest, Counts: actual}, nil
 }
+
 func optionalString(s *string) string {
 	if s == nil {
 		return ""
 	}
 	return *s
 }
+
 func boolInt(b bool) int {
 	if b {
 		return 1

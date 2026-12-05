@@ -9,12 +9,21 @@ import (
 	"fmt"
 	"strings"
 
+	"danny.vn/trachuan/internal/corpuscompat"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const SchemaVersion = 9
 
-func SupportedSchemaVersions() []int { return []int{4, 5, 6, 7, 8, 9} }
+func SupportedSchemaVersions() []int {
+	versions := make([]int, 0)
+	for schemaVersion := 4; ; schemaVersion++ {
+		if _, err := corpuscompat.LookupLaw(schemaVersion); err != nil {
+			return versions
+		}
+		versions = append(versions, schemaVersion)
+	}
+}
 
 const SparseDimensions = 1048576
 
