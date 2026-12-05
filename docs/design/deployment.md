@@ -41,7 +41,10 @@ A records for the apex and `www` pointing at the reserved public IP
 `129.221.172.197`, and CAA records `0 issue "letsencrypt.org"` and
 `0 issuewild ";"`, because Caddy is configured with Let's Encrypt as its only
 issuer. Universal SSL is disabled on the zone, since no record is proxied;
-otherwise Cloudflare adds CAA records for its own certificate authorities.
+otherwise Cloudflare adds CAA records for its own certificate authorities. The
+one approved exception is `admin.trachuan.vn`, proxied through Cloudflare Access
+and a Tunnel; it changes the zone only when the
+[admin portal](admin-portal.md#release-order-and-rollback) launches.
 
 ## Images and deploy
 

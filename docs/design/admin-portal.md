@@ -1,23 +1,24 @@
 # Framework entitlement admin portal
 
-Proposed under [ADR 0016](../adr/0016-control-frameworks-corpus.md), decisions
-4, 9 and 10. The owner can list live entitlements, allow and revoke a scope, and
-read the audit history. The [framework access note](frameworks-access.md) owns
-entitlement meaning, the restore rule and the places for licensed material.
+Approved by the owner on 2026-12-05 under
+[ADR 0016](../adr/0016-control-frameworks-corpus.md), decisions 4, 9 and 10, and
+not built yet. The owner can list live entitlements, allow and revoke a scope,
+and read the audit history. The [framework access note](frameworks-access.md)
+owns entitlement meaning, the restore rule and the places for licensed material.
 
-## Choices for owner approval
+## Approved choices
 
-- Approve `admin.trachuan.vn` as the sole Cloudflare proxy exception in
+- `admin.trachuan.vn` is the sole Cloudflare proxy exception in
   [ADR 0006](../adr/0006-single-host-oci-podman.md), including Universal SSL and
-  the resulting zone-wide CAA additions. Approve Cloudflare processing the
-  operator identity and entitlement and audit metadata on that hostname.
-- Approve one explicit owner identity through a single IdP with independent
-  Access MFA at each login and a 15-minute application session. Use the same
-  canonical email as the sole grant recipient while the licence review is
-  pending. Supply the identity and record the Access configuration privately.
-- Approve the server-rendered interface and an estimated 128 MiB of host memory
-  for one connector. Verify plan features and actual memory headroom before
-  enabling the portal. A paid plan or larger host needs separate approval.
+  the resulting zone-wide CAA additions. Cloudflare processes the operator
+  identity and entitlement and audit metadata on that hostname.
+- One explicit owner identity through a single IdP with independent Access MFA
+  at each login and a 15-minute application session. Use the same canonical
+  email as the sole grant recipient while the licence review is pending. Supply
+  the identity and record the Access configuration privately.
+- The server-rendered interface and an estimated 128 MiB of host memory for one
+  connector. Verify plan features and actual memory headroom before enabling the
+  portal. A paid plan or larger host needs separate approval.
 
 ## Hostname and listener
 
@@ -268,10 +269,10 @@ clears the hold used during launch, MFA reset and incidents.
 
 ## Release order and rollback
 
-1. Approve and review the design. The primary records the ADR 0006 exception and
-   updates [deployment](deployment.md#domain-and-dns). Before launch, both
-   languages in `apps/web/i18n/legal.ts` disclose Cloudflare admin sign-in and
-   entitlement and audit traffic. The public apex reaches Caddy directly. Keep
+1. The ADR 0006 exception and [deployment](deployment.md#domain-and-dns) record
+   the approval. Before launch, both languages in `apps/web/i18n/legal.ts`
+   disclose Cloudflare admin sign-in and entitlement and audit traffic. The
+   public apex reaches Caddy directly. Keep
    [entitled-only serving](frameworks-access.md#rollout) in force.
 2. Configure Access, create the dedicated tunnel with the Go route closed and
    apply the reviewed OCI plan. Grant the updater Vault read access and create
