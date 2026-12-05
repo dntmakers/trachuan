@@ -10,6 +10,7 @@ RUN go mod download
 COPY apps/queryembed/ ./apps/queryembed/
 COPY internal/embedding/ ./internal/embedding/
 COPY scripts/queryembed-native.sh ./scripts/queryembed-native.sh
+COPY --from=native-cache / /src/work/native/cache/
 RUN bash scripts/queryembed-native.sh linux-arm64
 COPY deploy/images/healthcheck/ ./deploy/images/healthcheck/
 RUN CGO_ENABLED=1 CGO_LDFLAGS=-L/src/work/native/linux-arm64 \
