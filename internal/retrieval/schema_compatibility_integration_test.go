@@ -3,12 +3,57 @@
 package retrieval
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/testpg"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestSchemaCompatibility_ChangesOnSchema8(t *testing.T) {
+	ctx := t.Context()
+	schema, err := os.ReadFile("testdata/schema8.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%x", sha256.Sum256(schema)); got != "ed716c319d7d1796199dd8562033b19199d7f363fbb36d3d58dd3d1aa36418b3" {
+		t.Fatalf("schema 8 fixture SHA-256 = %s", got)
+	}
+	current, _, embedder := fixture(t)
+	var release []byte
+	if err = current.QueryRow(ctx, `SELECT jsonb_set(to_jsonb(release), '{schema_version}', '8') FROM release`).Scan(&release); err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.New(ctx, testpg.NewDatabase(t, "vector", "ltree"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	readExec(t, db, strings.Replace(string(schema), "{{dimensions}}", "1024", 1))
+	if _, err = db.Exec(ctx, `INSERT INTO release SELECT * FROM jsonb_populate_record(NULL::release, $1::jsonb)`, release); err != nil {
+		t.Fatal(err)
+	}
+	engine, err := Open(ctx, db, embedder, fixtureOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if engine.Release().SchemaVersion != 8 {
+		t.Fatalf("schema version = %d", engine.Release().SchemaVersion)
+	}
+	result, err := engine.Changes(ctx, ChangesRequest{Country: "vn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(result)
+	if err != nil || string(raw) != `{"country":"vn","release":"test","state":"unavailable","items":[]}` {
+		t.Fatalf("changes = %s, error = %v", raw, err)
+	}
+}
 
 func TestSchemaCompatibility_Version6To9Serve(t *testing.T) {
 	for _, version := range []int{6, 7, 8, 9} {

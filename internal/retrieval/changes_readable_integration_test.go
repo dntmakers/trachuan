@@ -12,16 +12,6 @@ import (
 	"danny.vn/trachuan/internal/releasechanges"
 )
 
-func TestChanges_Schema8WithoutProjectionTables(t *testing.T) {
-	db, e := readFixture(t)
-	readExec(t, db, `DROP TABLE release_change, release_change_set`)
-	e.release.SchemaVersion = 8
-	result, err := e.Changes(context.Background(), ChangesRequest{Country: "vn"})
-	if err != nil || result.State != "unavailable" || len(result.Items) != 0 {
-		t.Fatalf("schema 8: %+v %v", result, err)
-	}
-}
-
 func TestChanges_HandlesRequireReadableIdentity(t *testing.T) {
 	db, e := readFixture(t)
 	e.release.SchemaVersion = 9
