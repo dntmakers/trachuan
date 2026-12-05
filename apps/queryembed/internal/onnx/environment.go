@@ -11,9 +11,6 @@ import (
 	ort "github.com/microsoft/onnxruntime/go/onnxruntime"
 )
 
-// The binding's C environment is process-wide. This sync.Once and its result
-// are the sole exception to the rule against package-level mutable state.
-// Never shut it down while sessions or concurrent native calls can still exist.
 var environment struct {
 	once sync.Once
 	path string
@@ -42,7 +39,13 @@ func initialize(libraryPath string) error {
 	return nil
 }
 
-// Version returns the loaded ONNX Runtime version after OpenBytes initializes it.
+func LibraryVersion(libraryPath string) (string, error) {
+	if err := initialize(libraryPath); err != nil {
+		return "", err
+	}
+	return Version()
+}
+
 func Version() (string, error) {
 	version, err := ort.GetVersion()
 	if err != nil {
@@ -51,7 +54,6 @@ func Version() (string, error) {
 	return version, nil
 }
 
-// nativeError keeps native diagnostics, which can contain input, out of messages.
 type nativeError struct{ cause error }
 
 func (e nativeError) Error() string { return "native operation failed" }
