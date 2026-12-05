@@ -41,24 +41,15 @@ endpoint=${OCI_S3_ENDPOINT:?OCI_S3_ENDPOINT is required}
 }
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PYTHONDONTWRITEBYTECODE=1
-if [[ $dry_run != true ]]; then
-  umask 077
-  lock_directory="${HOME:?HOME is required}/.cache/trachuan"
-  mkdir -p "$lock_directory"
-  chmod 0700 "$lock_directory"
-  exec 9> "$lock_directory/corpus-upload.lock"
-  flock --exclusive --nonblock 9 || { echo 'Another corpus upload holds the local lock' >&2; exit 1; }
-fi
 if [[ $frameworks == true ]]; then
   if [[ $dry_run == true ]]; then
     exec python3 "$root/deploy/github/frameworks_upload.py" --dry-run --repository "$repository" "$rel"
   fi
   exec python3 "$root/deploy/github/frameworks_upload.py" --repository "$repository" "$rel"
 fi
-files=$(python3 "$root/deploy/github/corpus_manifest.py" validate "$country" "$rel" "$build_dir" "$report" --list-files)
-prefix="$country/$rel/"
-
 if [[ $dry_run == true ]]; then
+  files=$(python3 "$root/deploy/github/corpus_manifest.py" validate "$country" "$rel" "$build_dir" "$report" --list-files)
+  prefix="$country/$rel/"
   printf 'Require report previous rel and SHA-256 to equal the verified %s-production manifest\n' "$country"
   printf 'Require release of https://trachuan.vn/api/v1/public/status to equal that rel\n'
   printf 'Verify previous signed manifest and report SHA-256; recompute comparisons before upload\n'

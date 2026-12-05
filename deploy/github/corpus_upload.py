@@ -16,6 +16,7 @@ from corpus_previous import verified_previous
 from corpus_production import require_settled
 from manifest import positive
 from repositories import require_listed, write_repository
+from upload_lock import upload_lock
 
 
 ATTEMPT = contextvars.ContextVar('aws_attempt', default=1)
@@ -232,12 +233,13 @@ def main():
     if args.dry_run:
         print_dispatch(args.country, args.rel, args.directory, args.report, repository)
     else:
-        upload(args.country, args.rel, args.directory, args.report, repository)
+        with upload_lock():
+            upload(args.country, args.rel, args.directory, args.report, repository)
 
 
 if __name__ == '__main__':
     try:
         main()
-    except AWSError as error:
+    except (AWSError, ValueError) as error:
         print(error, file=sys.stderr)
         raise SystemExit(1) from None

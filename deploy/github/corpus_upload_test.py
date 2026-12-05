@@ -1,5 +1,6 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -690,6 +691,18 @@ class CorpusUploadTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(manifest.exists())
 
+    def test_direct_upload_refuses_existing_shell_lock(self):
+        lock = self.path / '.cache/trachuan/corpus-upload.lock'
+        lock.parent.mkdir(parents=True)
+        with lock.open('w') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            command = ['python3', str(self.repo_tool('corpus_upload.py')), '--repository', 'dannyota/trachuan',
+                       'vn', REL, str(self.build), str(self.build / 'report.json')]
+            result = subprocess.run(command, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Another corpus upload holds the local lock', result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_concurrent_uploads_cannot_interleave(self):
         self.assert_uploads_share_lock(self.script)
 
@@ -698,7 +711,35 @@ class CorpusUploadTest(unittest.TestCase):
         self.assertNotEqual(other.parent.parent, self.script.parent.parent)
         self.assert_uploads_share_lock(other)
 
-    def assert_uploads_share_lock(self, other_script):
+    def test_direct_law_sigterm_releases_lock_after_child_stops(self):
+        ready, resume = self.path / 'ready', self.path / 'resume'
+        os.mkfifo(ready)
+        os.mkfifo(resume)
+        descriptor = os.open(ready, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, descriptor)
+        command = ['python3', str(self.repo_tool('corpus_upload.py')), *self.upload_command()[2:]]
+        env = self.env | {'FAKE_READY': str(ready), 'FAKE_RESUME': str(resume)}
+        with selectors.DefaultSelector() as selector:
+            selector.register(descriptor, selectors.EVENT_READ)
+            with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+                try:
+                    self.assertTrue(selector.select(timeout=10))
+                    os.read(descriptor, 5)
+                    process.terminate()
+                    process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 143)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.communicate()
+        with (self.path / '.cache/trachuan/corpus-upload.lock').open('w') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_direct_law_excludes_script_and_direct_frameworks_from_other_checkout(self):
+        other = self.checkout_script('another-repo')
+        self.assert_uploads_share_lock(other, direct=True)
+
+    def assert_uploads_share_lock(self, other_script, direct=False):
         ready, resume = self.path / 'ready', self.path / 'resume'
         os.mkfifo(ready)
         os.mkfifo(resume)
@@ -707,7 +748,10 @@ class CorpusUploadTest(unittest.TestCase):
         with selectors.DefaultSelector() as selector:
             selector.register(descriptor, selectors.EVENT_READ)
             first_env = self.env | {'FAKE_READY': str(ready), 'FAKE_RESUME': str(resume), 'FAKE_RUN': 'first'}
-            with subprocess.Popen(self.upload_command(), env=first_env, stdout=subprocess.PIPE,
+            first_command = self.upload_command()
+            if direct:
+                first_command = ['python3', str(self.repo_tool('corpus_upload.py')), *first_command[2:]]
+            with subprocess.Popen(first_command, env=first_env, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, text=True) as first:
                 reached_upload = False
                 try:
@@ -716,6 +760,11 @@ class CorpusUploadTest(unittest.TestCase):
                     os.read(descriptor, 5)
                     result = subprocess.run(self.upload_command(script=other_script), env=self.env | {'FAKE_RUN': 'second'},
                                             capture_output=True, text=True, timeout=5)
+                    if direct:
+                        framework = other_script.parents[1] / 'deploy/github/frameworks_upload.py'
+                        second = subprocess.run(['python3', str(framework), '--repository', 'dannyota/trachuan', '20990102'],
+                                                env=self.env | {'FAKE_RUN': 'second'}, capture_output=True, text=True, timeout=5)
+                        self.assertIn('Another corpus upload holds the local lock', second.stderr)
                 finally:
                     if reached_upload:
                         with resume.open('w') as stream:
