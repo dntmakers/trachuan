@@ -51,7 +51,13 @@ code and version come from the registered source profile or an explicit
 reference. Resolve direct inputs through public registry keys and citations. The
 two direct catalogs also supply a fixed relation code. Any direct source must be
 the registered file and have approved public terms. When that approval lapses,
-use the reviewed-key input for that source or omit its edges.
+use the reviewed-key input for that source or omit its edges. The proposed
+[per-file approval contract](frameworks-source-approval.md) separates that
+approval from version text access and defines the registry/recipe cutover. It
+allows one OLIR workbook per `(owner edition, source name)`; each
+target-specific profile has its own registered source name. The existing
+`nist-olir` profile keeps its name and its NIST 800-53 r5 to ISO 27001:2022
+target.
 
 | `source`               | Key fields or reviewed input                                                                                                                                                                       |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

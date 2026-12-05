@@ -18,6 +18,12 @@ infer a label from either endpoint. Resume validates saved artifacts using their
 sealed recipes. To build a release from an older run, follow the
 [build resume rules](frameworks-build.md#runs-resume-and-failure).
 
+The proposed
+[per-file approval rollout](frameworks-source-approval.md#proof-and-rollout)
+adds recipe 7 readers first while recipe 6 remains the default. The source
+registry and this default change together only after the compatible serving
+image's host release floor is confirmed.
+
 ## Synthetic acceptance
 
 Resume a saved run with relate recipe 4 and verify its `edges/1` artifact is
