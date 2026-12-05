@@ -98,6 +98,13 @@ func TestWarnings_ReviewedDocumentSourceOnHit(t *testing.T) {
 		if !reflect.DeepEqual(hit.Warnings, want) {
 			t.Fatalf("warnings = %+v, want %+v", hit.Warnings, want)
 		}
+		if len(hit.Relations) != 1 {
+			t.Fatalf("relations = %+v, want exactly one", hit.Relations)
+		}
+		r := hit.Relations[0]
+		if r.Method != "reviewed" || r.Kind != "repeals" || r.SourceKey != "vn:1" || r.TargetKey == nil || *r.TargetKey != "vn:1" || r.SourceAnchor != nil || r.TargetAnchor == nil || *r.TargetAnchor != "p11" || !r.SourceResolved || !r.TargetResolved || r.Evidence != "operative sentence" || r.EvidenceSHA256 != "56532d3f28a444864023a8de867f799c94a0b709ddf3f2f5be58e25b00c7cc12" || !r.Complete {
+			t.Fatalf("unexpected relation: %+v", r)
+		}
 		return
 	}
 	t.Fatal("hit vn:1#p12 missing")
