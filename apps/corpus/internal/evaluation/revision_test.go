@@ -63,14 +63,45 @@ func TestCompareFixtures_ComparableSetAndReasons(t *testing.T) {
 }
 
 func TestCompareFixtures_FixtureOrder(t *testing.T) {
-	previous := []Case{fixtureCase("b", "qb", 1), fixtureCase("a", "qa", 1)}
-	current := []Case{fixtureCase("a", "qa", 1), fixtureCase("b", "qb", 1)}
-	got, err := compareFixtures(previous, current, map[string]string{"a": "development", "b": "development"})
-	if err != nil {
-		t.Fatal(err)
+	previous := []Case{fixtureCase("a", "qa", 1), fixtureCase("b", "qb", 1), fixtureCase("c", "qc", 1)}
+	cohorts := map[string]string{"a": "development", "b": "development", "c": "development"}
+	forward, reverse := 0.0, 0.0
+	for _, rank := range []float64{1, 2, 6} {
+		forward += 1 / rank
 	}
-	if !reflect.DeepEqual(got.comparable, []string{"a", "b"}) || !reflect.DeepEqual(got.previousOrder, []string{"b", "a"}) || len(got.revised) != 0 {
-		t.Fatalf("revision = %+v", got)
+	for _, rank := range []float64{6, 2, 1} {
+		reverse += 1 / rank
+	}
+	if forward == reverse {
+		t.Fatal("fixture ranks do not demonstrate order-dependent rounding")
+	}
+	for _, tc := range []struct {
+		name    string
+		current []Case
+		refused bool
+	}{
+		{"reordered", []Case{previous[2], previous[1], previous[0]}, true},
+		{"added", []Case{previous[0], fixtureCase("x", "qx", 1), previous[1], previous[2]}, false},
+		{"revised", []Case{previous[0], fixtureCase("b", "changed", 1), previous[2]}, false},
+		{"leaves cohort", []Case{previous[0], fixtureCase("b", "qb", 1, "historical"), previous[2]}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := compareFixtures(previous, tc.current, cohorts)
+			if tc.refused && (err == nil || !strings.Contains(err.Error(), "reorders comparable cases")) {
+				t.Fatalf("expected reorder refusal, got %v", err)
+			}
+			if !tc.refused && err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCompareFixtures_RefusesPeriodReordering(t *testing.T) {
+	previous := []Case{fixtureCase("a", "qa", 1), fixtureCase("b", "qb", 1, "historical")}
+	_, err := compareFixtures(previous, []Case{previous[1], previous[0]}, map[string]string{"a": "development", "b": "development_period"})
+	if err == nil || !strings.Contains(err.Error(), "reorders comparable cases") {
+		t.Fatalf("expected reorder refusal, got %v", err)
 	}
 }
 

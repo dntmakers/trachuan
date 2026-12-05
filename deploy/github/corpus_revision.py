@@ -40,7 +40,7 @@ def compare_fixtures(previous, current, cohorts):
     for case in previous:
         if case['id'] not in after:
             raise ValueError(f"development fixture revision removes case {case['id']}")
-    comparable, revised = [], []
+    comparable, all_comparable, revised = [], [], []
     for case in current:
         cohort, old = cohort_of(case), before.get(case['id'])
         if old is None:
@@ -50,10 +50,14 @@ def compare_fixtures(previous, current, cohorts):
         else:
             reason = None if content(old) == content(case) else 'changed'
         if reason is None:
+            all_comparable.append(case['id'])
             if cohort == 'development':
                 comparable.append(case['id'])
         elif cohort == 'development' or cohorts.get(case['id']) == 'development':
             revised.append(dict(case_id=case['id'], reason=reason))
+    all_chosen = set(all_comparable)
+    if [case['id'] for case in previous if case['id'] in all_chosen] != all_comparable:
+        raise ValueError('development fixture revision reorders comparable cases')
     chosen = set(comparable)
     return Revision(comparable, [case['id'] for case in previous if case['id'] in chosen],
                     sorted(revised, key=lambda item: item['case_id']))
