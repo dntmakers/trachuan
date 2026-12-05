@@ -87,6 +87,7 @@ func (s *Stage) verifyFrozenAuthority(ctx context.Context, dir, key, fetchHash, 
 		}
 	}
 	selected, nodes, data, err := verifyFrozenSelectionV1WithDecision(ctx, dir, key, fetchHash, inputHash, row, s.ocr, &decision, decisionNodes)
+	selected.bodyTrace = decision.bodyTrace
 	if err != nil || selected.entry == nil {
 		return selected, nodes, data, err
 	}
