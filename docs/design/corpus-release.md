@@ -5,8 +5,10 @@ Decision: [ADR 0006](../adr/0006-single-host-oci-podman.md) (History
 A host timer activates it. Code follows [pull deployment](pull-deployment.md).
 
 The **production release** is the one the verified `<cc>-production` manifest
-names. A lasting rollback is requested by signing the older `rel` within its
-retention window, not by a manual swap, so the tag follows it.
+names. Request an ordinary lasting rollback by signing the older `rel` within
+its retention window, so the tag follows it. The proposed
+[corpus recovery](corpus-release-recovery.md) covers expired rollback targets,
+manual restores and re-signing without report recomputation.
 
 ## Upload
 
@@ -117,9 +119,11 @@ corpus release published"; after that it fails the run.
 2. Choose the mode from the [activation record](activation-record.md#mode):
    `retained` when the host retired `database` with the manifest's dump SHA-256;
    refuse when the name is listed with another digest; else `new`. `new` also
-   requires `previous` to equal the active release, so every newly restored
-   release was compared with the release it replaces; `retained` is a rollback
-   within the seven-day window and is exempt.
+   requires `previous` to equal the active release, so every ordinary newly
+   restored release was compared with the release it replaces; `retained` is a
+   rollback within the seven-day window and is exempt. The proposed
+   [signed recovery exception](corpus-release-recovery.md#host-transition) binds
+   the actual source separately and preserves the evaluated predecessor.
 3. Check compatibility: `podman run --rm <server image> server release-check`
    prints the schema versions and recipes the deployed server serves and the
    running query embedder reports. A recipe difference is status `waiting`

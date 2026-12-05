@@ -51,6 +51,11 @@ another version or key set, or holds a value of the wrong type or a database
 name invalid for the kind. It replaces the `<kind>-targets/` files, which the
 updater deletes.
 
+The proposed [host recovery contract](corpus-release-host-recovery.md) adds
+version 2 with unbound-name protection, retirement identities and confirmed
+clocks. Its invariant, migration and release-floor gates supersede the
+reconstruction and recovery rules below where stated.
+
 The order for each change is: record, then tables, then `state.json`. The step
 moves in the record before the matching table write, and `swapping` is written
 before the pointer transaction. `swapping` has no journal row, because older
@@ -65,30 +70,32 @@ cannot be forged by the server, and reconciling writes only the file, so an
 alert raised later in the run is recorded even when the `activation` lock is
 unavailable.
 
-1. A missing or unreadable file is rebuilt, with a warning when it was
-   unreadable: `active` from the host's active manifest, `retired` from its
-   retained manifests, each only if its database exists and `activator` owns it,
-   and no operation. A retained database another role owns, such as one restored
-   by hand, gets no entry, so nothing here touches it. This is also how the
-   first run after this change seeds the file.
+1. Under the proposed
+   [identity-loss rule](corpus-release-host-recovery.md#lost-identity-means-protection-without-reuse),
+   a missing or unreadable file creates protection without reuse. Never pair the
+   current catalog OID with an old manifest digest or refresh retention while
+   rebuilding. Existing names become unbound; activation uses a fresh name.
 2. When `state.json` names another active manifest, because an older updater
-   activated one during a rollback, the old `active` moves to `retired` if its
-   database still has that OID, and `active` is rebuilt. This rule does not
-   apply while the operation is at `activated`, when the file is one write ahead
-   of `state.json`.
+   activated one during a rollback, preserve intact existing bindings only. A
+   name with no matching recorded OID/digest becomes unbound, not a rebuilt
+   active entry. This rule does not apply while the operation is at `activated`,
+   when the file is one write ahead of `state.json`.
 3. An operation whose manifest is no longer pending is closed and never resumed.
-4. A `retired` entry is removed when it is the file's `active`, or when it is
-   younger than seven days and its database is gone or has another OID or owner.
-   Older entries stay for prune.
+4. A `retired` entry is removed when it is the file's `active`, or the database
+   is proven absent. OID or owner disagreement invalidates reuse and preserves
+   the existing name as unbound. An intact expired entry stays for guarded
+   prune.
 5. An `active` whose database is gone, has another OID or is not owned by
-   `activator` becomes null, with an alarm. A restore of the cluster to an
-   earlier time lands here, and re-signing the release then restores it as
-   `new`. `active` stays null until an adoption or activation sets it.
+   `activator` becomes null, with an alarm. Preserve an existing name as
+   unbound; the replacement uses a fresh release name rather than re-signing to
+   invent identity evidence. `active` stays null until a verified restore or
+   reuse of an intact matching binding sets it.
 
-New entries take the time of the write as `retired_at`. In `verify` mode the
-updater reconciles the file and raises [alerts](#alerts) but starts, resumes,
-adopts and finishes nothing. A missing file for the other kind counts as empty;
-an unreadable one is rebuilt by the running phase before any drop.
+New retirement times come from the proposed
+[confirmed-event rule](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks).
+In `verify` mode the updater reconciles the file and raises [alerts](#alerts)
+but starts, resumes, adopts and finishes nothing. Reconcile both kinds before
+any drop; a missing file for the other kind never means empty protection.
 
 Losing all of `/var/lib/trachuan-deploy` is the
 [lost-state case](pull-deployment.md#bootstrap): nothing changes until
@@ -104,8 +111,11 @@ neither `active` nor in `retired`. When these do not hold the phase waits and
 spends nothing, because a forged pointer can cause them. A `retired` entry for
 the manifest's database with another dump digest is host data, so the manifest
 is refused and failed. A rollback to a database with no entry, such as one
-restored by hand, is the owner's manual swap. Only the newest accepted manifest
-starts an operation.
+restored by hand, cannot use ordinary retained activation. The proposed
+[signed recovery path](corpus-release-recovery.md#host-transition) changes only
+the predecessor check and keeps these protection rules. It also owns the
+retirement of both the actual pointer and a different prior host active entry.
+Only the newest accepted manifest starts an operation.
 
 ## Recovery
 
@@ -113,56 +123,54 @@ The target is _as recorded_ when it exists with the recorded OID, or when no OID
 is recorded yet, since a `new` operation records it after creating the database
 and re-creates whatever it finds before that. A row with an operation applies
 while its manifest is pending; the `none` rows apply to the newest pending
-manifest:
+manifest. The proposed
+[recovery invariant](corpus-release-host-recovery.md#recovery-invariant) takes
+precedence over this table whenever any required binding cannot be proved now:
 
 | Step              | Target             | Pointer        | What the updater does                                          |
 | ----------------- | ------------------ | -------------- | -------------------------------------------------------------- |
 | before `swapping` | as recorded        | not the target | resumes from the step                                          |
-| before `swapping` | missing, other OID | not the target | closes it and starts a new operation                           |
+| before `swapping` | missing, other OID | any            | applies the recovery invariant                                 |
 | before `swapping` | any                | the target     | adopts, below                                                  |
 | `swapping`        | as recorded        | the target     | finishes                                                       |
 | `swapping`        | as recorded        | `expected`     | runs the swap again, then finishes                             |
-| `swapping`        | missing, other OID | `expected`     | closes it and starts a new operation                           |
-| `swapping`        | missing, other OID | the target     | waits and alarms: the serving database is gone                 |
-| `swapping`        | any                | anything else  | waits with `pointer changed`, alarms                           |
+| `swapping`        | missing, other OID | any            | applies the recovery invariant                                 |
+| `swapping`        | any                | anything else  | applies the recovery invariant                                 |
 | `aborted`         | any                | any            | drops its target if allowed, marks the manifest failed, closes |
 | `activated`       | any                | any            | settles `state.json`, closes                                   |
 | none              | any                | not the target | starts a new operation                                         |
 | none              | any                | the target     | adopts, below                                                  |
 
-A lost record therefore costs a repeat restore. No row re-creates a database the
-pointer names, and no row spends the manifest on what a table says.
+A lost record therefore needs a fresh restore name under the proposed identity
+rule. No row re-creates a database the pointer names, adopts an unbound target
+or spends the manifest on what a table says.
 
-**Finishing** is one idempotent routine. Step 4's transaction accepts a pointer
-already at the target and still writes everything else: the retirement of the
-previous database, the removal of a `retained` target from `retired_release`,
-the summary fields and the `activated` row. When the journal already holds this
-operation's `activated` row and the pointer is at the target, the transaction
-writes nothing and returns that row, so a repeated finish leaves every stored
-value as it was. The previous database is the record's `active`, never the
-pointer's value; with no `active`, the table row names `expected` with a NULL
-digest, as for a database restored by hand, and the host records nothing. When
-`active` is already the target, as for a re-signed active release, nothing is
-retired. One atomic write of the file then moves `active` to `retired`, sets the
-new `active` and sets step `activated`; the updater settles `state.json` and
-clears the operation.
+**Finishing** is one idempotent routine. The proposed
+[retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks)
+freezes identities before swap, confirms commit and stores the retirement time
+once, publishes both retirement rows, then updates the host active record and
+state. Repeated metadata publication keeps the confirmed timestamp. Required
+binding loss at any step follows the invariant, even after commit; finish must
+not wait for a missing predecessor or manufacture its OID.
 
-**Adopting** covers a pointer that reached the target without a completed
-record: a re-signed active release, a crash combined with a lost file, or a
-forgery. The database must exist, belong to `activator`, have the recorded OID
-if one exists, and pass the release row check, the catalog check and the smoke
-test, all read-only. It is recorded as a `retained` operation and then finishes.
-Anything else waits and alarms, and the manifest stays pending.
+**Adopting** covers a pointer that reached the target without completed state,
+including a re-signed active release or a forgery. The database must have an
+intact host OID/digest binding, exist with that OID, belong to `activator`, and
+pass the release row, catalog and smoke checks, all read-only. It is recorded as
+a `retained` operation and then finishes. An unbound name cannot be adopted;
+binding loss during an open operation invokes the recovery invariant. Read-only
+checks cannot recreate lost identity evidence.
 
-**Leaving a wait.** Setting the pointer back to `expected` resumes the
-operation. A newer accepted manifest replaces it: the phase still fetches while
-waiting, the operation is cleared and its target goes with the next sweep. The
-older manifest stays pending until the newer one becomes active, as in
-[acceptance](pull-deployment.md#acceptance). An owner keeping a manual pointer
-first sets deploy mode to `verify`, and then either puts the pointer back or
-re-signs the release it serves, which the host adopts in `activate` mode. After
-a manual swap to a pipeline release, re-sign it the same day, or its `retired`
-entry ages out and only the tables protect it.
+**Leaving a wait.** Compatibility or resource waits with intact evidence can
+resume. The proposed
+[verified replacement path](corpus-release-host-recovery.md#fetch-before-resuming-a-blocked-operation)
+fetches before resume, so a missing dump or compatibility wait cannot prevent a
+newer authorization from replacing blocked work. Its state table uses the
+recovery invariant before any finish or supersession decision. Every drop guard
+still applies. A manual swap to an adoptable pipeline release can settle through
+ordinary re-signing; an unbound database needs a fresh-name successor. Use the
+proposed [explicit law recovery](corpus-release-recovery.md) when the
+predecessor exception is needed; frameworks keeps its ordinary predecessor rule.
 
 ## Drops
 
@@ -172,6 +180,8 @@ A database is dropped only when all of these hold:
 - it is not the host's active database or in `retired`, for either kind, whether
   or not the policy has a `frameworks` block, except that prune may drop an
   entry older than seven days;
+- it is not an unbound name, the source of an open operation or a name in its
+  frozen retirement plan;
 - it is not the pointer's database or otherwise protected by the tables;
 - it is not the target of an open operation, except that an operation may drop
   its own target to re-create it or after aborting.
@@ -180,11 +190,11 @@ The leftover sweep applies this to `activator`-owned databases, whatever their
 names. Prune handles only `retired` entries older than seven days, and drops a
 database only when its OID and `activator` ownership still match, so no
 `postgres` session takes part and a forged row cannot hand it a database. An
-entry whose database is gone is just finished; one with another OID or owner is
-removed without a drop. It keeps no operation: it journals `pruning`, drops the
-database, deletes the table row, journals `pruned` and removes the entry last,
-so repeating it after a crash is harmless. A database retired with no host entry
-is left to the owner.
+entry whose database is gone is just finished; one with another OID or owner
+becomes unbound without a drop. Prune keeps no operation: it journals `pruning`,
+drops the database, deletes the table row, journals `pruned` and removes the
+entry last, so repeating it after a crash is harmless. A database retired with
+no host entry is left to the owner.
 
 ## Alerts
 
@@ -225,5 +235,6 @@ operation's finish only lets a repeated finish skip its writes. An older updater
 running after a rollback trusts the journal as it always did; the release floor
 ends that window.
 
-An operation open when this change ships has no record, so it is closed and its
-release restarts as a new operation.
+An operation open without identity evidence is closed without resuming it; its
+existing target stays unbound and the release needs a fresh restore name under
+the proposed recovery contract.

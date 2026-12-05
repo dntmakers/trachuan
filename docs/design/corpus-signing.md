@@ -19,16 +19,16 @@ either with another hash before it fetches anything else. `release.json` binds
 with a decision, the report and the three evidence files; the report is pinned
 itself, so a holder of the upload key cannot swap any object between upload and
 signing. Signing a released `rel` again, for a retry or a rollback, passes
-`report.sha256` from that `rel`'s signed manifest and no `release_sha256`, which
-the job accepts only when `<cc>-<rel>` is already signed. Such a re-sign keeps
-every signed field, and refuses a field the signed manifest lacks, so a forged
-`release.json` cannot change it. The pins rest on who may dispatch: someone with
-repository write access and the upload key chooses them, and only the job's own
-checks remain. `scripts/corpus-upload.sh` is the only upload entry: it holds the
-local lock and the empty-prefix check. Because a re-sign refuses any field its
-signed manifest lacks, a new manifest field must be derived only for releases
-signed after it ships, or be added to the fields a re-sign may change; otherwise
-no earlier release can be signed again. The job:
+`report.sha256` from that `rel`'s signed manifest and no `release_sha256`. The
+proposed
+[re-signing contract](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
+copies the verified manifest and skips bucket reconstruction and report
+recomputation. That note also owns the explicit recovery inputs and the only
+fields that may change. A first signing keeps the checks below. The pins rest on
+who may dispatch: someone with repository write access and the upload key
+chooses them, and only the job's own checks remain. `scripts/corpus-upload.sh`
+is the only upload entry: it holds the local lock and the empty-prefix check.
+The first-signing job:
 
 1. HEADs every object before downloading: dump at most 16 GiB, each JSON file at
    most 16 MiB, the two [JSON Lines evidence files](release-evidence.md#upload)
@@ -116,14 +116,17 @@ A release with a [decision](release-evidence.md#selected-report) also carries
 `evidence: {findings_sha256, identity_sha256, changes_sha256}`.
 
 `schema_version` comes from a verified source before any file or check is
-chosen. A re-sign of a verified `<cc>-<rel>` manifest keeps that manifest's
-`schema_version`. Below schema 8 a missing `build.json` does not block it; from
-schema 8 the re-sign reads `build.json` as the first signing did. A storage
-object that cannot be read fails the re-sign closed. A first signing and an
-upload take it from the build record: the report binds `MANIFEST.sha256`, which
-must name `build.json`; they check its line, read it, and use its schema
-version. A first signing without `build.json` is refused. In both cases
+chosen. A first signing and an upload take it from the build record: the report
+binds `MANIFEST.sha256`, which must name `build.json`; they check its line, read
+it, and use its schema version. A first signing without `build.json` is refused.
 `release.json` must state the same version, and a version outside the supported
 list is refused. Only then do they choose which files and checks apply, such as
 `heading_evidence` from schema 8 and `changes_projection` from schema 9, so no
-unsigned file can change the schema of a release.
+unsigned file can change the schema of a release. The proposed re-sign path
+keeps the verified signed schema and does not read `build.json`.
+
+An explicit
+[recovery authorization](corpus-release-recovery.md#explicit-recovery-authorization)
+adds the optional `recovery` member. Ship its readers and host behavior before
+signing it. Its presence changes activation intent, never the evaluated
+predecessor or content identity.

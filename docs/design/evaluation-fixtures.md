@@ -104,8 +104,9 @@ rename is a removal: a revision that removes a case is refused.
   definition. Recall@20 compares integer matched counts over the same
   denominator. A value that cannot be recomputed (a missing or duplicate case
   record, a mapping issue, or no comparable case to score) makes the record
-  `unavailable`, except that when only the previous value is missing and the
-  previous report's metric is null, the status is `no_previous`.
+  `unavailable`, including when the previous report's cohort metric is null or
+  absent. The proposed [revision failure rule](#unavailable-revision-values)
+  removes that `no_previous` exception.
 - `high_water` is the recomputed previous value plus the
   [tolerance used](evaluation-mrr-tolerance.md#rule) by the previous record. A
   tag-only revision so keeps the watermark exactly, and a revision never resets
@@ -170,6 +171,61 @@ that revises it, and a case moved into `development_period` leaves the gate for
 good, which takes an ADR 0010 History line naming it. The tolerance already used
 is carried as a difference measured over the previous membership. The guard is
 the Git review of the fixture change, and `revised` lists every such case.
+
+## Unavailable revision values
+
+Proposed. Once a development revision has a previous report and a comparable
+set, both gated values must be recomputable. In
+`apps/corpus/internal/evaluation/revision_quality.go:applyRevision`, remove the
+branch that chooses `no_previous` from a missing stated previous metric. A
+missing or nonfinite recomputed value on either side always produces
+`status:"unavailable"`, with `gating:true`; `finishProductQuality` must
+therefore leave `quality_pass:false`. Do not substitute the stated whole-cohort
+metric, zero, a previous watermark or a smaller comparable set.
+
+Keep the current report shape. `previous_value` and the MRR `previous` and
+`high_water` stay null when the previous comparable value is unavailable;
+`revision.value` stays null when the candidate comparable value is unavailable.
+Available candidate fields and `revision.cases` remain diagnostic. A failed
+revision cannot consume tolerance or create a watermark. Empty development still
+uses `not_run`, and a run with no previous report keeps its existing baseline
+behavior; neither case enters `applyRevision`.
+
+The upload and signing validators already reject missing comparable values in
+`deploy/github/corpus_revision.py:revision_fields`. Preserve that refusal,
+including when the report falsely states `pass` or `no_previous`. This change
+makes evaluator quality agree with those validators. Mapping-incomplete
+predecessors remain refused; this design adds no path for releasing one.
+
+Add regressions in `revision_status_test.go` for a previous cohort with its
+metrics removed, combined with each of: a duplicate case, a missing case, a
+mapping issue and no comparable positive cases. Cover exact and ANN, recall@20
+and MRR@8, plus candidate-side defects and a valid previous value whose stated
+cohort metric is null. Require `unavailable` and failed quality whenever either
+recomputed value is missing; an intact comparable set must keep its existing
+score and tolerance. In `corpus_revision_test.py`, feed the same malformed
+predecessor shapes through the first-signing validator and require refusal,
+including a forged passing record. Keep diagnostics fail closed even when an
+earlier structural validator rejects a shape before comparison.
+
+Add `revision-values/2` to
+`apps/corpus/internal/stage/eval/eval.go:Stage.Recipe`, so the stage cannot
+reuse an artifact with the old quality result. Do not change retrieval recipes,
+report version or scorer: ranking and valid metric values stay identical. Test
+the recipe hash change and artifact selection in the stage package. Completed
+selected reports and signed releases stay immutable; a corrected candidate
+report needs a new run and `rel`. Historical re-signing uses its
+[original signed authorization](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
+without executing this newer validator.
+
+Ship the evaluator, stage recipe marker and Go/Python regressions together
+before creating new evaluated runs. Run
+`go test ./apps/corpus/internal/evaluation ./apps/corpus/internal/stage/eval`
+and `python3 -m unittest discover -s deploy/github -p '*_test.py'`, then the
+normal release checks. Update the corpus release runbook's distinction between a
+completed evaluation and passing quality. Rolling code back cannot authorize an
+unavailable comparison: the upload/signing validators remain the gate. Preserve
+new immutable artifacts and never relabel a failed report as a baseline.
 
 ## Retiring the rejection checks
 

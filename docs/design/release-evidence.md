@@ -73,14 +73,15 @@ the run, and `corpus release-row` reports `complete` only with its item done.
 
 When recipe 4 is enabled for new builds, deploy the report version 5 validators
 before uploading or first signing a new release. Require report version 5 for
-both paths after that cutover. Validate previous and re-signed reports by their
-own version and keep their signed hashes.
+both paths after that cutover. First signing validates previous reports by their
+own version. The proposed re-sign path preserves the original signed report hash
+without running report validators.
 
 `corpus release-row` adds `eval_report_sha256`, `previous_report_sha256` (64
 hexadecimal characters, or `none`) and, from the run's verified evidence
 artifact, `findings_sha256`, `identity_sha256` and `changes_sha256` to `run`.
-The uploader and signing both require the report to hash to `eval_report_sha256`
-and `previous_diff.previous.report_sha256` to equal `previous_report_sha256`.
+Upload and first signing require the report to hash to `eval_report_sha256` and
+`previous_diff.previous.report_sha256` to equal `previous_report_sha256`.
 
 Upload also requires a settled production: the report's previous `rel` and
 SHA-256 equal `rel` and `report.sha256` of the verified `<cc>-production`
@@ -88,20 +89,22 @@ manifest, and `release` of `GET https://trachuan.vn/api/v1/public/status`, asked
 with `Cache-Control: no-cache`, is that same `rel`. Any other answer refuses,
 and so does a country other than `vn` until the endpoint takes one. A release
 still activating, waiting on recipes, failed or rolled back by hand therefore
-blocks the upload, and if production has moved on the release needs a new run
-and `rel`.
+blocks an ordinary upload, and if production has moved on the release needs a
+new run and `rel`. The proposed
+[explicit recovery path](corpus-release-recovery.md#explicit-recovery-authorization)
+replaces only the public-status equality check with signed activation intent; a
+first signing still compares its report and evidence with signed production.
 
-Signing repeats the manifest comparison first, before it signs or pushes
-anything, inside the workflow's concurrency group, so a refusal leaves no tag
-and the second of two uploads that froze one previous is refused. It is exempt
-only when a `<cc>-<rel>` manifest already exists with a sequence at or below
-production's, which keeps retry and rollback working. When a verified
-`<cc>-<rel>` manifest exists, every field it holds keeps its value in the new
-manifest, except `commit`, `sequence` and `heading_review`, so a `rel`'s signed
-content is fixed by its first signing. That exemption cannot tell a rollback
-from a release that was pushed but never became production: signing such a
-release moves the tag, the host refuses it because its `previous` is not the
-active release, and signing the active release again recovers.
+First signing repeats the manifest comparison before signing or pushing, inside
+the workflow's concurrency group, so a refusal leaves no tag and the second of
+two uploads that froze one previous is refused. An existing signed release uses
+the proposed
+[manifest-only re-sign path](corpus-release-recovery.md#re-sign-from-the-signed-manifest).
+That path owns the mutable envelope fields and production sequence checks; its
+content authorization stays fixed by the first signing. Recover an expired or
+manually displaced release through
+[host recovery](corpus-release-recovery.md#host-transition), without changing
+its selected report or evaluated predecessor.
 
 ### Runs before this rule
 
@@ -245,12 +248,12 @@ installed. Before the first release with a decision is signed, that updater is
 live and the [release floor](release-floor.md) is confirmed at its image, so an
 image rollback cannot strand corpus activation.
 
-Upload and signing both apply every row of the gate. The five `run` fields
-appear together or not at all. Upload and signing require the three file hashes,
-compared without the `sha256:` prefix, to equal the `run` fields of
-`release.json`, and the predecessor's `rel`, findings hash and identity hash to
-equal the `evidence` of its verified manifest, or `none` when that manifest has
-none.
+Upload and first signing apply every row of the gate. The five `run` fields
+appear together or not at all. Both require the three file hashes, compared
+without the `sha256:` prefix, to equal the `run` fields of `release.json`, and
+the predecessor's `rel`, findings hash and identity hash to equal the `evidence`
+of its verified manifest, or `none` when that manifest has none. A proposed
+manifest-only re-sign keeps the already signed evidence hashes.
 
 ## Gate
 
