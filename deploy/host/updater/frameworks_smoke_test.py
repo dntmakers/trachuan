@@ -51,7 +51,7 @@ class FrameworksValidateTest(StepsFixture, unittest.TestCase):
 class FrameworksSmokeTest(StepsFixture, unittest.TestCase):
     def test_smoke_checks_the_catalog_verifies_the_target_and_runs_no_prewarm(self):
         self.steps.smoke(self.row, 'server-image')
-        self.assertEqual(self.names(), ['schema', 'check', 'verify', 'release-check', 'verify'])
+        self.assertEqual(self.names(), ['shared', 'schema', 'check', 'verify', 'release-check', 'verify'])
         self.assertIn("'relation corpus_reader SELECT'", self.sql('check'))
         args, kwargs = self.call('release-check')
         self.assertEqual(args, ['podman', 'run', '--name', args[3], '--label', 'trachuan.updater=' + args[3].removeprefix('trachuan-updater-smoke-'), '--network=host', '--read-only', '--cap-drop=ALL',
@@ -64,7 +64,7 @@ class FrameworksSmokeTest(StepsFixture, unittest.TestCase):
     def test_retained_database_passes_the_catalog_check_before_the_release_check(self):
         row = dict(self.row, mode='retained')
         self.steps.smoke(row, 'server-image')
-        self.assertEqual(self.names(), ['schema', 'check', 'verify', 'release-check', 'verify'])
+        self.assertEqual(self.names(), ['shared', 'schema', 'check', 'verify', 'release-check', 'verify'])
         self.assert_activator(self.call('check')[0], self.name)
         self.assertIn('release_target', self.sql('check'))
         self.assertIn("('extension','vector',NULL)", self.sql('check'))

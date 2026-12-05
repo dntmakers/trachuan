@@ -1,10 +1,11 @@
 import re
 
 from . import deploy_corpus_sql, deploy_frameworks_sql
-from .deploy_corpus_sql import (AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION, CATALOG_PATH, PREWARM, PREWARM_SKIPPED,
-                                SCHEMA_PATH, database_owner)
-from .deploy_io import atomic, command, CommandError, JSON_LIMIT, remove
+from .deploy_corpus_sql import (AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION, CATALOG_PATH, LOCK_OPTIONS, PREWARM,
+                                PREWARM_SKIPPED, SCHEMA_PATH, database_owner)
+from .deploy_io import atomic, command, CommandError, interrupted, JSON_LIMIT, remove
 from .deploy_result import Result
+from .deploy_roles import AUTH_OWNER, Roles
 from .deploy_transfer import program
 from .deploy_user import UserCommand
 from .deploy_verify import pull_image
@@ -17,11 +18,16 @@ AUTH_OPTIONS = (SCHEMA_PATH + ' -c statement_timeout=10s -c lock_timeout=5s '
 RELEASE_OUTPUT_LIMIT = 4 * 1024 * 1024
 RELEASE_CLIENT_SECONDS = 60
 SCRAM_ONLY = ('--env', 'PGREQUIREAUTH=scram-sha-256')
-CLIENT_SHARED = ('auth', 'postgres')
 SUPERUSER_SHARED = ('postgres',)
+CLIENT_TAG = 'trachuan-updater'
+LOCK_TAG = 'trachuan-updater-lock'
+OWNER_CLIENTS = ("FROM pg_catalog.pg_stat_activity a WHERE a.usename='" + AUTH_OWNER.name + "' AND a.datname='auth' "
+                 "AND a.application_name='" + CLIENT_TAG + "' AND a.pid <> pg_catalog.pg_backend_pid()")
+END_OWNER_CLIENTS = ('SELECT pg_catalog.count(pg_catalog.pg_terminate_backend(a.pid,5000)) ' + OWNER_CLIENTS + ';\n'
+                     'SELECT EXISTS(SELECT ' + OWNER_CLIENTS + ');\n')
 
 
-def client_database(name, shared=CLIENT_SHARED):
+def client_database(name, shared=SUPERUSER_SHARED):
     if name in shared:
         return name
     for check in (deploy_corpus_sql.database, deploy_frameworks_sql.database):
@@ -45,19 +51,27 @@ def secret_arguments(secret, *args):
             '[ -n "$PGPASSWORD" ]; exec "$@"', 'sh', *args]
 
 
-def activator_arguments(*args):
-    return secret_arguments('activator_db_password', *args)
+def restore_arguments(role, *args):
+    return secret_arguments(role.secret, *args)
 
 
-def activator_client(database, options=SCHEMA_PATH):
+def restore_client(roles, kind, database, options=SCHEMA_PATH):
     return ('env', 'PGOPTIONS=' + options, 'psql', '--no-password', '-XqAt', '-h', '127.0.0.1',
-            '-U', 'activator', '-v', 'ON_ERROR_STOP=1', '-d', client_database(database))
+            '-U', roles.restore(kind).name, '-v', 'ON_ERROR_STOP=1', '-d', roles.database(kind, database))
+
+
+def lock_arguments(roles):
+    role = roles.lock()
+    tag = ('PGAPPNAME=' + LOCK_TAG,) if role == AUTH_OWNER else ()
+    return secret_arguments(role.secret, 'env', *tag, 'PGOPTIONS=' + LOCK_OPTIONS, 'psql', '--no-password', '-XqAt',
+                            '-h', '127.0.0.1', '-U', role.name, '-v', 'ON_ERROR_STOP=1', '-d', 'auth')
 
 
 def auth_arguments(sql):
     return secret_arguments('auth_db_password', 'timeout', '--signal=TERM', '--kill-after=2s', '15s',
-                            'env', 'PGCONNECT_TIMEOUT=5', 'PGOPTIONS=' + AUTH_OPTIONS, 'psql', '--no-password', '-XqAt',
-                            '-h', '127.0.0.1', '-U', 'auth_owner', '-v', 'ON_ERROR_STOP=1', '-d', 'auth', '-c', sql)
+                            'env', 'PGCONNECT_TIMEOUT=5', 'PGAPPNAME=' + CLIENT_TAG, 'PGOPTIONS=' + AUTH_OPTIONS, 'psql',
+                            '--no-password', '-XqAt', '-h', '127.0.0.1', '-U', 'auth_owner', '-v', 'ON_ERROR_STOP=1',
+                            '-d', 'auth', '-c', sql)
 
 
 def release_options(write):
@@ -68,14 +82,15 @@ def release_options(write):
 
 def release_arguments(write):
     return secret_arguments('auth_db_password', 'timeout', '--signal=TERM', '--kill-after=2s', '45s',
-                            'env', 'PGCONNECT_TIMEOUT=5', 'PGOPTIONS=' + release_options(write), 'psql',
+                            'env', 'PGCONNECT_TIMEOUT=5', 'PGAPPNAME=' + CLIENT_TAG, 'PGOPTIONS=' + release_options(write), 'psql',
                             '--no-password', '-XqAt', '-h', '127.0.0.1', '-U', 'auth_owner',
                             '-v', 'ON_ERROR_STOP=1', '-d', 'auth')
 
 
 class Host:
-    def __init__(self, paths, runner=command):
+    def __init__(self, paths, runner=command, roles=None):
         self.paths, self.runner = paths, runner
+        self.roles = Roles() if roles is None else roles
         self.unverified_ingress = False
         self.edge_cancelled = False
 
@@ -121,21 +136,39 @@ class Host:
                          '-h', '127.0.0.1', '-U', 'postgres', '-d', client_database(database, SUPERUSER_SHARED),
                          '-v', 'ON_ERROR_STOP=1', input=sql.encode())
 
-    def activator(self, *args, **kwargs):
-        return self.user(*activator_arguments(*args), **kwargs)
+    def restore(self, kind, *args, **kwargs):
+        return self.user(*restore_arguments(self.roles.restore(kind), *args), **kwargs)
 
-    def activator_psql(self, database, sql, options=SCHEMA_PATH):
-        return self.activator(*activator_client(database, options),
-                              input=('SET standard_conforming_strings=on;\n' + sql).encode(),
-                              stdout_limit=JSON_LIMIT).decode().strip()
+    def restore_psql(self, kind, database, sql, options=SCHEMA_PATH):
+        return self.restore(kind, *restore_client(self.roles, kind, database, options),
+                            input=('SET standard_conforming_strings=on;\n' + sql).encode(),
+                            stdout_limit=JSON_LIMIT).decode().strip()
+
+    def owner_client(self, args, **kwargs):
+        try:
+            output = self.user(*args, **kwargs)
+        except CommandError as error:
+            if not interrupted(error):
+                self.end_owner_clients()
+            raise
+        return output.decode().strip()
+
+    def end_owner_clients(self):
+        try:
+            lines = self.psql('postgres', END_OWNER_CLIENTS).decode().splitlines()
+        except (CommandError, UnicodeDecodeError) as error:
+            if interrupted(error):
+                raise
+            lines = []
+        if not lines or lines[-1] != 'f':
+            self.note('auth', 'auth owner leftover backend not ended')
 
     def auth_psql(self, sql):
-        return self.user(*auth_arguments(sql), stdout_limit=AUTH_OUTPUT_LIMIT,
-                         timeout=AUTH_CLIENT_SECONDS).decode().strip()
+        return self.owner_client(auth_arguments(sql), stdout_limit=AUTH_OUTPUT_LIMIT, timeout=AUTH_CLIENT_SECONDS)
 
     def release_sql(self, sql, write=False):
-        return self.user(*release_arguments(write), input=sql.encode(), stdout_limit=RELEASE_OUTPUT_LIMIT,
-                         timeout=RELEASE_CLIENT_SECONDS).decode().strip()
+        return self.owner_client(release_arguments(write), input=sql.encode(), stdout_limit=RELEASE_OUTPUT_LIMIT,
+                                 timeout=RELEASE_CLIENT_SECONDS)
 
     def schema(self):
         raw = self.auth_psql(AUTH_SCHEMA_VERSION)
@@ -195,11 +228,12 @@ class Host:
         self.prewarm_active(database)
 
     def prewarm_active(self, database):
+        role = self.roles.restore('law')
         if not self.provision_activator():
-            return self.prewarm_skipped('activator not provisioned')
-        if self.psql('postgres', database_owner(database)).decode().strip() != 'activator':
-            return self.prewarm_skipped('database not owned by activator')
-        if self.activator_psql(database, PREWARM, CATALOG_PATH) == PREWARM_SKIPPED:
+            return self.prewarm_skipped(role.name + ' not provisioned')
+        if self.psql('postgres', database_owner(database)).decode().strip() != role.name:
+            return self.prewarm_skipped('database not owned by ' + role.name)
+        if self.restore_psql('law', database, PREWARM, CATALOG_PATH) == PREWARM_SKIPPED:
             self.prewarm_skipped('database has no pg_prewarm')
 
     def prewarm_skipped(self, reason):
@@ -211,7 +245,8 @@ class Host:
         except FileNotFoundError:
             return False
         available = True
-        for path in ('/usr/local/bin/postgres-admin.sh', '/run/secrets/activator_db_password'):
+        secrets = tuple('/run/secrets/' + role.secret for role in self.roles.restorers())
+        for path in ('/usr/local/bin/postgres-admin.sh', *secrets):
             try:
                 self.user('podman', 'exec', 'trachuan-postgres', 'test', '-r', path)
             except CommandError as error:

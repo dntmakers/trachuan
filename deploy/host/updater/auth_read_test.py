@@ -3,7 +3,7 @@ import unittest
 from updater import activation_test as fixture
 from updater.deploy_corpus_sql import AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION
 from updater.deploy_host import auth_arguments, AUTH_CLIENT_SECONDS, AUTH_OUTPUT_LIMIT
-from updater.deploy_io import CommandError
+from updater.deploy_io import CommandError, StopRequested
 from updater.test_user_support import fake_runner
 
 
@@ -36,7 +36,7 @@ class AuthReadTest(fixture.ActivationFixture, unittest.TestCase):
     def expected(self, sql):
         return ['podman', 'exec', '-i', 'trachuan-postgres', 'sh', '-c', SCRIPT, 'sh',
                 'timeout', '--signal=TERM', '--kill-after=2s', '15s',
-                'env', 'PGCONNECT_TIMEOUT=5', OPTIONS, 'psql', '--no-password', '-XqAt',
+                'env', 'PGCONNECT_TIMEOUT=5', 'PGAPPNAME=trachuan-updater', OPTIONS, 'psql', '--no-password', '-XqAt',
                 '-h', '127.0.0.1', '-U', 'auth_owner', '-v', 'ON_ERROR_STOP=1', '-d', 'auth', '-c', sql]
 
     def test_arguments_name_the_owner_role_and_keep_the_password_in_the_container(self):
@@ -65,12 +65,68 @@ class AuthReadTest(fixture.ActivationFixture, unittest.TestCase):
         self.answers[b'max(version_id)'] = b'9223372036854775807\n'
         self.assertEqual(self.host.schema(), 9223372036854775807)
 
+    def cleanups(self):
+        return [(args, data) for args, data in self.calls if b'pg_terminate_backend' in (data or b'')]
+
     def test_a_failed_read_is_not_retried_as_another_role(self):
         self.answers[b'max(version_id)'] = CommandError('command failed', detail='psql: exit 2')
+        self.answers[b'pg_terminate_backend'] = b'1\nf\n'
         with self.assertRaises(CommandError):
             self.host.schema()
-        self.assertEqual(len(self.limits), 1)
-        self.assertFalse(any('postgres-admin.sh' in ' '.join(args) for args, _ in self.calls))
+        self.assertEqual(len([args for args, _ in self.calls if 'auth_owner' in args]), 1)
+        self.assertFalse(any(b'max(version_id)' in (data or b'') for args, data in self.calls if 'auth_owner' not in args))
+
+    def test_a_failed_read_ends_its_tagged_backend_from_the_postgres_database(self):
+        self.answers[b'max(version_id)'] = CommandError('command failed', detail='psql: exit 124')
+        self.answers[b'pg_terminate_backend'] = b'1\nf\n'
+        with self.assertRaisesRegex(CommandError, 'command failed'):
+            self.host.schema()
+        [(args, data)] = self.cleanups()
+        self.assertIn('/usr/local/bin/postgres-admin.sh', args)
+        self.assertEqual(args[args.index('-U') + 1], 'postgres')
+        self.assertEqual(args[args.index('-d') + 1], 'postgres')
+        self.assertIn('PGOPTIONS=-c search_path=pg_catalog', args)
+        text = data.decode()
+        for word in ("a.usename='auth_owner'", "a.datname='auth'", "a.application_name='trachuan-updater'",
+                     'a.pid <> pg_catalog.pg_backend_pid()', 'pg_catalog.pg_terminate_backend(a.pid,5000)',
+                     'SELECT EXISTS(SELECT FROM pg_catalog.pg_stat_activity a'):
+            self.assertIn(word, text)
+        self.assertNotIn('trachuan-updater-lock', text)
+        self.assertNotIn('LIKE', text)
+
+    def test_a_failed_release_table_session_is_cleaned_up_the_same_way(self):
+        self.answers[b'FROM public.release_journal'] = CommandError('command failed', detail='psql: exit 2')
+        self.answers[b'pg_terminate_backend'] = b'0\nf\n'
+        with self.assertRaises(CommandError):
+            self.host.release_sql('SELECT 1 FROM public.release_journal;')
+        self.assertEqual(len(self.cleanups()), 1)
+        args = next(args for args, _ in self.calls if 'auth_owner' in args)
+        self.assertIn('PGAPPNAME=trachuan-updater', args)
+
+    def test_a_backend_that_survives_or_a_failed_cleanup_keeps_the_read_error_and_warns(self):
+        for answer in (b'1\nt\n', b'', CommandError('command failed', detail='psql: exit 2')):
+            with self.subTest(answer=answer):
+                self.calls.clear()
+                self.answers[b'max(version_id)'] = CommandError('read failed', detail='psql: exit 2')
+                self.answers[b'pg_terminate_backend'] = answer
+                with self.assertRaisesRegex(CommandError, 'read failed'):
+                    self.host.schema()
+                warnings = [line for line in self.paths.log.read_text().splitlines()
+                            if 'auth owner leftover backend not ended' in line]
+                self.assertTrue(warnings)
+
+    def test_an_interrupted_read_starts_no_cleanup(self):
+        error = CommandError('stopped')
+        error.__cause__ = StopRequested()
+        self.answers[b'max(version_id)'] = error
+        with self.assertRaises(CommandError):
+            self.host.schema()
+        self.assertEqual(self.cleanups(), [])
+
+    def test_a_successful_read_starts_no_cleanup(self):
+        self.answers[b'max(version_id)'] = b'41\n'
+        self.host.schema()
+        self.assertEqual(self.cleanups(), [])
 
     def test_active_database_reads_as_the_owner_role(self):
         self.answers[b'active_db'] = b'corpus_vn_20990101_1\n'

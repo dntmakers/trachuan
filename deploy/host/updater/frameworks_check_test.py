@@ -40,10 +40,11 @@ class FrameworksCheckTest(StepsFixture, unittest.TestCase):
     def test_snapshot_covers_every_kind_with_qualified_catalog_names(self):
         sql = check.executable(executable_sql(), self.m['extensions'])
         for kind in check.KINDS:
-            self.assertIn("'" + kind + "'", check.SNAPSHOT)
+            self.assertIn("'" + kind + "'", sql if kind == 'large object' else check.snapshot())
         self.assertEqual(set(check.KINDS), {'view', 'materialized view', 'trigger', 'function', 'procedure',
                                             'aggregate', 'rule', 'policy', 'event trigger', 'operator', 'cast',
-                                            'schema', 'extension', 'type', 'domain', 'setting', 'access'})
+                                            'schema', 'extension', 'type', 'domain', 'setting', 'access',
+                                            'large object'})
         for source in ('pg_catalog.pg_class', 'pg_catalog.pg_trigger', 'pg_catalog.pg_proc', 'pg_catalog.pg_rewrite',
                        'pg_catalog.pg_policy', 'pg_catalog.pg_event_trigger', 'pg_catalog.pg_operator',
                        'pg_catalog.pg_cast', 'pg_catalog.pg_namespace', 'pg_catalog.pg_extension',
@@ -57,6 +58,22 @@ class FrameworksCheckTest(StepsFixture, unittest.TestCase):
             self.assertNotIn(unsafe, sql)
         self.assertIn('pg_temp.frameworks_before', sql)
         self.assertIn('pg_temp.frameworks_after', sql)
+
+    def test_large_objects_are_checked_after_the_snapshots(self):
+        sql = check.executable(executable_sql(), self.m['extensions'])
+        self.assertIn("UNION ALL SELECT 'large object', NULL, NULL WHERE EXISTS(SELECT FROM pg_catalog.pg_largeobject_metadata)", sql)
+        self.assertIn('has_function_privilege', sql)
+        self.assertNotIn('has_function_privilege', check.executable(executable_sql(), self.m['extensions'], retained=True))
+
+    def test_split_map_filters_role_settings_in_both_snapshots(self):
+        entrants = ('frameworks_activator', 'corpus_reader', 'postgres')
+        sql = check.executable(executable_sql(), self.m['extensions'], 'frameworks_activator', entrants=entrants)
+        filtered = ("(s.setrole=0::oid OR pg_catalog.pg_get_userbyid(s.setrole)::text IN "
+                    "('frameworks_activator','corpus_reader','postgres'))")
+        self.assertEqual(sql.count(filtered), 2)
+        self.assertIn("('setting','role frameworks_activator','" + LOGS + "')", sql)
+        self.assertNotIn("'role activator'", sql)
+        self.assertNotIn('pg_get_userbyid(s.setrole)::text IN', check.executable(executable_sql(), self.m['extensions']))
 
     def test_activator_setting_rows_for_the_database_are_compared_by_value(self):
         sql = check.executable(executable_sql(), self.m['extensions'])
@@ -103,8 +120,8 @@ class FrameworksCheckTest(StepsFixture, unittest.TestCase):
         self.steps.smoke(self.row, 'server-image')
         names = self.names()
         start = names.index('pg_restore')
-        self.assertEqual(names[start:], ['pg_restore', 'remove-list', 'verify', 'apply', 'check', 'grants', 'effective',
-                                         'validate', 'check', 'verify', 'release-check', 'verify'])
+        self.assertEqual(names[start:], ['pg_restore', 'remove-list', 'verify', 'apply', 'shared', 'check', 'grants',
+                                         'effective', 'validate', 'shared', 'check', 'verify', 'release-check', 'verify'])
         for name, args, _ in self.calls[start:]:
             joined = ' '.join(args)
             self.assertNotIn('postgres-admin.sh', joined)

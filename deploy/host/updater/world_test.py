@@ -17,6 +17,7 @@ from updater.deploy_corpus_sql import JournalRefused
 from updater.deploy_io import canonical
 from updater.deploy_release_tables import PointerRefused, TableFailure
 from updater.deploy_release_target import DATABASE_LEFT, Leftover, Waiting
+from updater.deploy_roles import ACTIVATOR, Roles
 from updater.frameworks_verify_test import BLOCK, description as frameworks_description, manifest as frameworks_manifest
 
 
@@ -35,9 +36,12 @@ class World:
     droppable = Database.droppable
     drop_target = Database.drop_target
     target = Database.target
+    creators = Database.creators
+    discard = Database.discard
 
     def __init__(self, kind):
         self.kind, self.tables, self.sql = kind, self, kind.sql
+        self.roles, self.role = Roles(), ACTIVATOR
         self.guard, self.remember = NoRecords(), lambda operation, oid: None
         self.pointer_value, self.pointer_bad, self.unavailable = None, False, False
         self.databases, self.next_oid = {}, 1000
@@ -49,6 +53,7 @@ class World:
         self.swaps, self.locks, self.lock_error, self.before_drop = [], 0, None, None
         self.describe = mock.Mock()
         self.check_extensions = mock.Mock()
+        self.cleared = []
 
     def check_lock(self):
         self.locks += 0
@@ -152,6 +157,13 @@ class World:
 
     def smoke(self, row, image):
         self.step('smoke', row)
+
+    def check_shared(self, row):
+        if 'shared' in self.failures:
+            raise self.failures['shared']
+
+    def clear_shared(self, row):
+        self.cleared.append((row['database_name'], row['oid']))
 
     def verify_target(self, row):
         if self.databases.get(row['database_name'], {}).get('oid') != row.get('oid'):

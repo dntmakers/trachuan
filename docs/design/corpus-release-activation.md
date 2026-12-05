@@ -165,7 +165,9 @@ role existed.
 1. `new` only:
    - List the TOC. Refuse functions, event triggers, and extensions other than
      `vector` and `ltree` at the versions in the manifest, which must equal the
-     versions the PostgreSQL image provides.
+     versions the PostgreSQL image provides. Refuse `COMMENT`, `ACL`,
+     `DEFAULT ACL` and `SECURITY LABEL` entries; skip `DATABASE` and
+     `DATABASE PROPERTIES` entries.
    - As `activator`: create the database. A target that already exists when this
      step starts is dropped and created again if `activator` owns it and the
      [drop rule](activation-record.md#drops) allows it, so nothing dump SQL made
@@ -174,11 +176,17 @@ role existed.
      with another owner is refused and left alone.
    - As `postgres`, before any byte of the dump: refuse when a role other than
      `postgres` is a superuser or a member of one, create `vector`, `ltree` and
-     `pg_prewarm` in `public`, and revoke `PUBLIC`'s rights on the database.
-   - As `activator`: `pg_restore --no-owner --no-privileges --exit-on-error`
-     with a TOC list (`-L`) that omits every extension entry and every entry
-     that belongs to an extension, including `COMMENT ON EXTENSION`, with
+     `pg_prewarm` in `public`, and revoke `PUBLIC`'s rights on the database and
+     `PUBLIC`'s `EXECUTE` on the large-object functions that create objects
+     (`lo_creat`, `lo_create`, `lo_from_bytea`, both `lo_import`).
+   - As `activator`:
+     `pg_restore --no-owner --no-privileges --no-comments --exit-on-error` with
+     a TOC list (`-L`) that omits every extension entry and every entry that
+     belongs to an extension, including `COMMENT ON EXTENSION`, with
      `maintenance_work_mem=2GB` and two maintenance workers.
+   - The shared-catalog check: no `pg_shdescription` or `pg_shseclabel` row may
+     name the target database. It runs after restore, again in smoke and again
+     before the swap.
    - As `activator`: the catalog check, then the owner's grants to
      `corpus_reader` (`CONNECT`, `USAGE` on `public`, `SELECT` on its tables and
      sequences).

@@ -56,7 +56,8 @@ def configure(name, extensions, activator='activator', reader='corpus_reader'):
             "SELECT 'granted';\n"
             '\\else\n'
             'BEGIN;\n'
-            'REVOKE ALL ON DATABASE ' + target + ' FROM PUBLIC;\n' + settings + law.create_extensions(extensions) +
+            'REVOKE ALL ON DATABASE ' + target + ' FROM PUBLIC;\n' + law.REVOKE_LARGE_OBJECTS + settings +
+            law.create_extensions(extensions) +
             'COMMIT;\n'
             "SELECT 'configured';\n"
             '\\endif\n')

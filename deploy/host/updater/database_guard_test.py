@@ -11,7 +11,7 @@ from updater.deploy_corpus import Corpus
 from updater.deploy_corpus_database import Database
 from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_corpus_lock import AdvisoryLock
-from updater.deploy_host import Host, activator_client
+from updater.deploy_host import Host, restore_client
 from updater.deploy_release_catalog import law as law_catalog
 from updater.deploy_release_tables import PointerRefused
 from updater.deploy_store import Paths
@@ -89,7 +89,7 @@ class LawFixture(GuardAssertions):
             return self.pointer
         if 'to_regclass' in text or 'document_summary' in text:
             return b't\n'
-        if 'retired_release' in text or 'EXISTS(SELECT FROM pg_catalog.pg_database' in text:
+        if 'retired_release' in text or 'EXISTS(SELECT FROM pg_catalog.pg_database' in text or 'pg_shdescription' in text:
             return b'f\n'
         return b''
 
@@ -234,9 +234,14 @@ class SessionGuardTest(LawFixture, unittest.TestCase):
     def test_activator_sessions_refuse_hostile_names_before_a_process(self):
         for value in HOSTILE:
             with self.subTest(value=value):
-                self.assert_refused(lambda: self.host.activator_psql(value, 'SELECT 1;'), value)
+                self.assert_refused(lambda: self.host.restore_psql('law', value, 'SELECT 1;'), value)
                 self.assert_refused(lambda: self.db.session(value), value)
-                self.assert_refused(lambda: activator_client(value), value)
+                self.assert_refused(lambda: restore_client(self.host.roles, 'law', value), value)
+
+    def test_restore_sessions_never_reach_auth(self):
+        for action in (lambda: self.host.restore_psql('law', 'auth', 'SELECT 1;'), lambda: self.db.session('auth'),
+                       lambda: restore_client(self.host.roles, 'law', 'auth'), lambda: self.db.query('SELECT 1;', 'auth')):
+            self.assert_refused(action, 'auth')
 
     def test_catalog_check_refuses_invalid_extension_values_before_a_process(self):
         for value in (None, [], 'vector', {'vector': 1}, {'vector': None}, {'bad name': '1.0'}):
@@ -259,8 +264,11 @@ class SessionGuardTest(LawFixture, unittest.TestCase):
 
 
 class LockGuardTest(LawFixture, unittest.TestCase):
-    def test_lock_session_passes_the_guard_before_starting(self):
-        self.db.target = mock.Mock(side_effect=ValueError('invalid corpus database name'))
+    def test_lock_session_reaches_only_auth_as_the_mapped_holder(self):
+        args = self.db.lock_arguments()
+        self.assertEqual(args[args.index('-d') + 1], 'auth')
+        self.assertEqual(args[args.index('-U') + 1], self.host.roles.lock().name)
+        self.db.roles = mock.Mock(lock=mock.Mock(side_effect=ValueError('unknown role map')))
         with mock.patch('updater.deploy_corpus_lock.subprocess.Popen') as start, self.assertRaises(ValueError):
             AdvisoryLock(self.db).__enter__()
         start.assert_not_called()

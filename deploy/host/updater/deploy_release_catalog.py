@@ -1,8 +1,9 @@
-from .deploy_corpus_sql import extension_versions, literal, plain
+from .deploy_corpus_sql import LARGE_OBJECT_FUNCTIONS, extension_versions, literal, plain
 
 
 KINDS = ('view', 'materialized view', 'trigger', 'function', 'procedure', 'aggregate', 'rule', 'policy',
-         'event trigger', 'operator', 'cast', 'schema', 'extension', 'type', 'domain', 'setting', 'access')
+         'event trigger', 'operator', 'cast', 'schema', 'extension', 'type', 'domain', 'setting', 'access',
+         'large object')
 USER = "n.nspname <> 'information_schema' AND pg_catalog.left(n.nspname,3) <> 'pg_'"
 
 
@@ -13,7 +14,17 @@ def member(catalog, alias):
 
 ENTRY = ("CASE WHEN x.grantee=0::oid THEN 'public' ELSE pg_catalog.pg_get_userbyid(x.grantee)::text END"
          "||' '||x.privilege_type||CASE WHEN x.is_grantable THEN ' grantable' ELSE '' END")
-SNAPSHOT = f"""SELECT kind, identity, definition FROM (
+
+
+def logins(entrants):
+    if entrants is None:
+        return ''
+    return (" AND (s.setrole=0::oid OR pg_catalog.pg_get_userbyid(s.setrole)::text IN (" +
+            ','.join(literal(plain(name)) for name in entrants) + '))')
+
+
+def snapshot(entrants=None):
+    return f"""SELECT kind, identity, definition FROM (
  SELECT CASE WHEN c.relkind='v' THEN 'view' ELSE 'materialized view' END AS kind,
   n.nspname::text||'.'||c.relname::text AS identity, pg_catalog.pg_get_viewdef(c.oid) AS definition
   FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
@@ -55,7 +66,7 @@ SNAPSHOT = f"""SELECT kind, identity, definition FROM (
   pg_catalog.array_to_string(ARRAY(SELECT u.c FROM pg_catalog.unnest(s.setconfig) AS u(c)
    ORDER BY u.c COLLATE pg_catalog."C"),',')
   FROM pg_catalog.pg_db_role_setting s JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase
-  WHERE d.datname=pg_catalog.current_database()
+  WHERE d.datname=pg_catalog.current_database(){logins(entrants)}
  UNION ALL SELECT 'access', 'database '||d.datname::text, 'database '||{ENTRY}
   FROM pg_catalog.pg_database d
   CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(d.datacl,pg_catalog.acldefault('d',d.datdba))) x
@@ -80,6 +91,9 @@ SNAPSHOT = f"""SELECT kind, identity, definition FROM (
 ) objects"""
 
 
+SNAPSHOT = snapshot()
+
+
 def rows(items):
     return ','.join('(' + ','.join(literal(value) for value in row) + ')'
                     for row in sorted(items, key=lambda row: row[:2]))
@@ -88,6 +102,15 @@ def rows(items):
 def extensions(versions, retained=False):
     return [('extension', name, None if retained else version + ' public superuser')
             for name, version in extension_versions(versions)]
+
+
+def large_objects(retained, columns=''):
+    exposed = 'EXISTS(SELECT FROM pg_catalog.pg_largeobject_metadata)'
+    if not retained:
+        functions = 'ARRAY[' + ','.join(literal(name) for name in LARGE_OBJECT_FUNCTIONS) + ']::pg_catalog.regprocedure[]'
+        exposed += (' OR EXISTS(SELECT FROM pg_catalog.pg_roles r CROSS JOIN pg_catalog.unnest(' + functions + ') f(p) '
+                    "WHERE r.rolcanlogin AND NOT r.rolsuper AND pg_catalog.has_function_privilege(r.oid,f.p,'EXECUTE'))")
+    return " UNION ALL SELECT 'large object'" + columns + ' WHERE ' + exposed + '\n'
 
 
 def access_allowed(alias, reader, granted):
@@ -100,8 +123,8 @@ def access_allowed(alias, reader, granted):
             ','.join(literal(value) for value in allowed) + '))')
 
 
-def law(versions, reader='corpus_reader', granted=False, retained=False):
-    return ('WITH found AS (' + SNAPSHOT + '),\nexpected(kind, identity, definition) AS (VALUES ' +
+def law(versions, reader='corpus_reader', granted=False, retained=False, entrants=None):
+    return ('WITH found AS (' + snapshot(entrants) + '),\nexpected(kind, identity, definition) AS (VALUES ' +
             rows(extensions(versions, retained)) + '), differences AS (\n'
             ' SELECT f.kind FROM found f WHERE NOT EXISTS (SELECT FROM expected e WHERE e.kind=f.kind '
             'AND e.identity=f.identity AND (e.definition IS NULL OR e.definition=f.definition))\n'
@@ -109,5 +132,6 @@ def law(versions, reader='corpus_reader', granted=False, retained=False):
             ' AND NOT ' + access_allowed('f', reader, granted) + '\n'
             " UNION ALL SELECT f.kind FROM found f WHERE f.kind='extension' AND f.definition NOT LIKE '% public superuser'\n"
             ' UNION ALL SELECT e.kind FROM expected e WHERE NOT EXISTS (SELECT FROM found f WHERE f.kind=e.kind '
-            'AND f.identity=e.identity AND (e.definition IS NULL OR f.definition=e.definition)))\n'
+            'AND f.identity=e.identity AND (e.definition IS NULL OR f.definition=e.definition))\n' +
+            large_objects(retained) + ')\n'
             "SELECT coalesce((SELECT kind FROM differences ORDER BY kind LIMIT 1),'ok');\n")

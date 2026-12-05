@@ -1,7 +1,8 @@
 from .deploy_frameworks_schema import objects
 from .deploy_frameworks_sql import LOG_SETTINGS, guard
 from .deploy_corpus_sql import plain
-from .deploy_release_catalog import KINDS, SNAPSHOT, access_allowed, extensions as extension_rows, rows
+from .deploy_release_catalog import (KINDS, access_allowed, extensions as extension_rows, large_objects, rows,
+                                     snapshot)
 
 
 def identity(item):
@@ -20,12 +21,13 @@ def expected(schema, extensions, activator, reader, retained=False):
     return rows(items)
 
 
-def executable(schema, extensions, activator='activator', reader='corpus_reader', granted=False, retained=False):
+def executable(schema, extensions, activator='activator', reader='corpus_reader', granted=False, retained=False,
+               entrants=None):
     return ('BEGIN;\n' + guard() +
-            'CREATE TEMP TABLE frameworks_before ON COMMIT DROP AS ' + SNAPSHOT + ';\n'
+            'CREATE TEMP TABLE frameworks_before ON COMMIT DROP AS ' + snapshot(entrants) + ';\n'
             'SET LOCAL search_path = public;\n' + schema + '\n'
             'SET LOCAL search_path = pg_catalog;\n'
-            'CREATE TEMP TABLE frameworks_after ON COMMIT DROP AS ' + SNAPSHOT + ';\n'
+            'CREATE TEMP TABLE frameworks_after ON COMMIT DROP AS ' + snapshot(entrants) + ';\n'
             'WITH expected(kind, identity, definition) AS (VALUES ' +
             expected(schema, extensions, activator, reader, retained) + '), differences AS (\n'
             ' (SELECT kind, identity, definition FROM pg_temp.frameworks_before EXCEPT '
@@ -40,6 +42,7 @@ def executable(schema, extensions, activator='activator', reader='corpus_reader'
             'JOIN expected e ON e.kind=a.kind AND e.identity=a.identity '
             'WHERE e.definition IS NOT NULL AND a.definition IS DISTINCT FROM e.definition\n'
             " UNION ALL SELECT a.kind, a.identity, NULL::text FROM pg_temp.frameworks_after a "
-            "WHERE a.kind='extension' AND a.definition NOT LIKE '% public superuser')\n"
+            "WHERE a.kind='extension' AND a.definition NOT LIKE '% public superuser'\n" +
+            large_objects(retained, ', NULL, NULL') + ')\n'
             "SELECT coalesce((SELECT kind FROM differences ORDER BY kind LIMIT 1),'ok');\n"
             'ROLLBACK;\n')

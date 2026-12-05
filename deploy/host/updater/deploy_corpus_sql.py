@@ -132,6 +132,11 @@ PREWARM = ('SET statement_timeout=0;\nSET lock_timeout=0;\nSET idle_in_transacti
            '\\endif\n')
 
 
+LARGE_OBJECT_FUNCTIONS = ('pg_catalog.lo_creat(integer)', 'pg_catalog.lo_create(oid)', 'pg_catalog.lo_from_bytea(oid,bytea)',
+                          'pg_catalog.lo_import(text)', 'pg_catalog.lo_import(text,oid)')
+REVOKE_LARGE_OBJECTS = 'REVOKE EXECUTE ON FUNCTION ' + ', '.join(LARGE_OBJECT_FUNCTIONS) + ' FROM PUBLIC;\n'
+
+
 def other_superuser(owner='postgres'):
     return SUPERUSER_ROLES.format(owner=literal(owner)) + ';'
 
@@ -160,7 +165,8 @@ def prepare(name, extensions):
             "SELECT 'superuser';\n"
             '\\else\n'
             'BEGIN;\n'
-            'REVOKE ALL ON DATABASE ' + database(name) + ' FROM PUBLIC;\n' + create_extensions(extensions) +
+            'REVOKE ALL ON DATABASE ' + database(name) + ' FROM PUBLIC;\n' + REVOKE_LARGE_OBJECTS +
+            create_extensions(extensions) +
             'CREATE EXTENSION IF NOT EXISTS pg_prewarm WITH SCHEMA public;\n'
             'COMMIT;\n'
             "SELECT 'configured';\n"
