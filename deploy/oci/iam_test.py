@@ -18,16 +18,14 @@ class HostDeployPolicyTest(unittest.TestCase):
         )
         self.assertIsNotNone(statements_match)
         statements = json.loads(statements_match.group(1))
-        secret_read = next(
-            (statement for statement in statements if "read secret-bundles" in statement),
-            None,
-        )
-        self.assertIsNotNone(secret_read)
-        self.assertIn("where any {", secret_read)
-        names = set(re.findall(r"target\.secret\.name = '([^']+)'", secret_read))
-        self.assertTrue(
-            {"cloudflared_tunnel_token", "server_admin_owner_email"}.issubset(names)
-        )
+        expected_statements = {
+            "Allow dynamic-group trachuan-host to read secret-bundles in compartment trachuan where any { target.secret.name = 'google_client_secret', target.secret.name = 'smtp_username', target.secret.name = 'smtp_password', target.secret.name = 'account_keys', target.secret.name = 'cloudflared_tunnel_token', target.secret.name = 'server_admin_owner_email', target.secret.name = 'server_frameworks_key', target.secret.name = 'postgres_password', target.secret.name = 'auth_db_password', target.secret.name = 'corpus_reader_password', target.secret.name = 'activator_db_password', target.secret.name = 'backup_s3_key', target.secret.name = 'backup_s3_key_secret', target.secret.name = 'telegram_bot_token', target.secret.name = 'telegram_chat_id'}",
+            "Allow dynamic-group trachuan-host to read objects in compartment trachuan where target.bucket.name = 'trachuan-releases'",
+            "Allow dynamic-group trachuan-host to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'",
+            "Allow dynamic-group trachuan-host to use log-content in compartment trachuan",
+        }
+        self.assertEqual(len(statements), 4)
+        self.assertEqual(set(statements), expected_statements)
 
 
 if __name__ == "__main__":
