@@ -56,7 +56,7 @@ func ParseDOCXAppendices(data []byte) ([]DOCXAppendix, error) {
 		fields := make(map[string]string, 8)
 		for i := 0; i < len(row.Content); i += 2 {
 			key, value := row.Content[i], row.Content[i+1]
-			if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || value.Kind != yaml.ScalarNode || (value.Tag != "!!str" && !(key.Value == "reviewed" && value.Tag == "!!timestamp")) {
+			if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || value.Kind != yaml.ScalarNode || (value.Tag != "!!str" && (key.Value != "reviewed" || value.Tag != "!!timestamp")) {
 				return nil, fmt.Errorf("invalid DOCX registry field")
 			}
 			if _, exists := fields[key.Value]; exists {
