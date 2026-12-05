@@ -138,8 +138,8 @@ func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts art
 		if !scanner.Scan() {
 			return refuse("identity.jsonl has no header")
 		}
-		if err := StrictDecode(scanner.Bytes(), &header); err != nil {
-			return refuse("identity.jsonl header: %v", err)
+		if decodeErr := StrictDecode(scanner.Bytes(), &header); decodeErr != nil {
+			return refuse("identity.jsonl header: %v", decodeErr)
 		}
 		return nil
 	})

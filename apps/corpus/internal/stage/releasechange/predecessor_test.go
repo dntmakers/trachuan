@@ -92,13 +92,13 @@ func TestResolvePredecessor_ArtifactBindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.name == "malformed manifest" {
-				if err := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), "MANIFEST.sha256"), []byte("malformed\n"), 0600); err != nil {
-					t.Fatal(err)
+				if writeErr := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), "MANIFEST.sha256"), []byte("malformed\n"), 0600); writeErr != nil {
+					t.Fatal(writeErr)
 				}
 			}
 			if tc.name == "identity file hash" {
-				if err := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), identityFile), []byte("changed\n"), 0600); err != nil {
-					t.Fatal(err)
+				if writeErr := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), identityFile), []byte("changed\n"), 0600); writeErr != nil {
+					t.Fatal(writeErr)
 				}
 			}
 			digest := art.SHA256

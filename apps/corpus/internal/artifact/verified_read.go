@@ -72,12 +72,12 @@ func StreamVerifiedMember(dir, name, manifestHash string, consume func(io.Reader
 	}
 	expected, ok := entries[filepath.ToSlash(name)]
 	if !ok {
-		_, err := os.Lstat(filepath.Join(dir, name))
-		if err == nil {
+		_, inspectErr := os.Lstat(filepath.Join(dir, name))
+		if inspectErr == nil {
 			return false, "", fmt.Errorf("%w: %s", ErrUnlistedMember, name)
 		}
-		if !os.IsNotExist(err) {
-			return false, "", fmt.Errorf("inspect %s: %w", name, err)
+		if !os.IsNotExist(inspectErr) {
+			return false, "", fmt.Errorf("inspect %s: %w", name, inspectErr)
 		}
 		return false, "", nil
 	}
@@ -108,8 +108,8 @@ func StreamVerifiedMember(dir, name, manifestHash string, consume func(io.Reader
 		_, copyErr = io.Copy(io.Discard, reader)
 	}
 	closeErr := f.Close()
-	if err := errors.Join(consumeErr, copyErr, closeErr); err != nil {
-		return false, "", err
+	if joinedErr := errors.Join(consumeErr, copyErr, closeErr); joinedErr != nil {
+		return false, "", joinedErr
 	}
 	if fmt.Sprintf("%x", h.Sum(nil)) != expected {
 		return false, "", fmt.Errorf("manifest mismatch for %s", name)
