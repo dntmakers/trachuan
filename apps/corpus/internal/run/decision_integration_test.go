@@ -29,6 +29,25 @@ func storedDecision(t *testing.T, d Deps) (*stage.PreviousReport, string) {
 	return snapshot.PreviousReport, *message
 }
 
+func TestStart_SelectionVersionZeroRefusesDecisionBeforeCommit(t *testing.T) {
+	path, _ := previousReportFile(t, func(report map[string]any) { report["rel"] = "20000101" })
+	for name, choice := range map[string]ReportChoice{"report": {Path: path}, "none": {None: true}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := lifecycleDeps(t)
+			d.SourceList = json.RawMessage(`{"vbpl":{"selection_version":0}}`)
+			d.PreviousReport = choice
+			if err := Start(context.Background(), d, "vn", d.TaskQueue, "", ""); err == nil || !strings.Contains(err.Error(), "selection version 0") {
+				t.Fatalf("err = %v", err)
+			}
+			var count int
+			if err := d.DB.QueryRow(context.Background(), `SELECT count(*) FROM run`).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("runs=%d err=%v", count, err)
+			}
+		})
+	}
+}
+
 func TestStart_NewRunNeedsDecisionAndWritesNoRow(t *testing.T) {
 	t.Parallel()
 	d := lifecycleDeps(t)
