@@ -38,20 +38,21 @@ An indeterminate observation (a missing result, `running`, `skipped`, a check
 skipped during a deploy) keeps the current state and does not advance or reset
 the window.
 
-| Signal                     | Fires when                                                                                                  | Clears when                                               | Mark |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---- |
-| site not ready             | `GET http://127.0.0.1:8080/readyz` is not 200 within 5 s on 3 consecutive observations spanning 3 min       | one 200                                                   | 🔴   |
-| deploy stopped             | deploy `result.json` status `stopped`                                                                       | status `ok` or `current`                                  | 🔴   |
-| backup failed              | a backup job result (`full`, `diff`, `verify`, `health`, `restore-check`) is `failed` or `unknown`          | that job is `ok` with `last_success_at` after the failure | 🔴   |
-| backup old                 | the newest `full` or `diff` `last_success_at` is over 26 h old                                              | a newer success brings it under 26 h                      | 🔴   |
-| deploy failing             | 3 consecutive completed updater attempts (distinct `started_at`) are `failed` or `rolled_back`, over 15 min | status `ok` or `current`                                  | 🟠   |
-| corpus release failing     | consecutive completed attempts in `release.json` are `failed` for 30 min                                    | status `ok`, `current` or `verified`                      | 🟠   |
-| corpus release waiting     | `release.json` `waiting_since` is over 24 h old                                                             | status `ok`, `current` or `verified`                      | 🟠   |
-| frameworks release failing | as corpus release failing, in `release-frameworks.json`                                                     | status `ok`, `current` or `verified`                      | 🟠   |
-| frameworks release waiting | as corpus release waiting, in `release-frameworks.json`                                                     | status `ok`, `current` or `verified`                      | 🟠   |
-| secrets failing or stale   | `secrets.json` attempts are `failed` for 30 min, or `last_success_at` is over 2 h old                       | `ok` or `current` with `last_success_at` under 2 h old    | 🟠   |
-| filesystem                 | `/` or `/srv/trachuan/data` used over 70% on every observation for 15 min                                   | used under 65%                                            | 🟠   |
-| memory                     | `MemAvailable` under 10% of `MemTotal` in `/proc/meminfo` on every observation for 15 min                   | `MemAvailable` over 15%                                   | 🟠   |
+| Signal                     | Fires when                                                                                                              | Clears when                                               | Mark |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---- |
+| site not ready             | `GET http://127.0.0.1:8080/readyz` is not 200 within 5 s on 3 consecutive observations spanning 3 min                   | one 200                                                   | 🔴   |
+| admin not ready            | With `SERVER_ADMIN_ENABLED=true`, admin health is failed, missing or stale on 3 consecutive observations spanning 3 min | one fresh `ok` observation                                | 🟠   |
+| deploy stopped             | deploy `result.json` status `stopped`                                                                                   | status `ok` or `current`                                  | 🔴   |
+| backup failed              | a backup job result (`full`, `diff`, `verify`, `health`, `restore-check`) is `failed` or `unknown`                      | that job is `ok` with `last_success_at` after the failure | 🔴   |
+| backup old                 | the newest `full` or `diff` `last_success_at` is over 26 h old                                                          | a newer success brings it under 26 h                      | 🔴   |
+| deploy failing             | 3 consecutive completed updater attempts (distinct `started_at`) are `failed` or `rolled_back`, over 15 min             | status `ok` or `current`                                  | 🟠   |
+| corpus release failing     | consecutive completed attempts in `release.json` are `failed` for 30 min                                                | status `ok`, `current` or `verified`                      | 🟠   |
+| corpus release waiting     | `release.json` `waiting_since` is over 24 h old                                                                         | status `ok`, `current` or `verified`                      | 🟠   |
+| frameworks release failing | as corpus release failing, in `release-frameworks.json`                                                                 | status `ok`, `current` or `verified`                      | 🟠   |
+| frameworks release waiting | as corpus release waiting, in `release-frameworks.json`                                                                 | status `ok`, `current` or `verified`                      | 🟠   |
+| secrets failing or stale   | `secrets.json` attempts are `failed` for 30 min, or `last_success_at` is over 2 h old                                   | `ok` or `current` with `last_success_at` under 2 h old    | 🟠   |
+| filesystem                 | `/` or `/srv/trachuan/data` used over 70% on every observation for 15 min                                               | used under 65%                                            | 🟠   |
+| memory                     | `MemAvailable` under 10% of `MemTotal` in `/proc/meminfo` on every observation for 15 min                               | `MemAvailable` over 15%                                   | 🟠   |
 
 The readiness check is skipped while
 `systemctl is-active trachuan-deploy.service` reports `active` or `activating`:
@@ -74,6 +75,49 @@ Two notices are events, not failures:
 
 An unreadable or malformed result file fails the run (see
 [watch health](#watch-health)) instead of guessing.
+
+## Admin health
+
+Read `SERVER_ADMIN_ENABLED` from `/srv/trachuan/host/server.env` without shell
+evaluation: trim lines, ignore blank/comment lines, and accept exactly one
+`SERVER_ADMIN_ENABLED=true|false` assignment. Default false when absent;
+duplicate/invalid values or an unreadable file fail the watch configuration.
+Observe only when true; false removes the signal without a failure/recovery
+message. Skip active/activating deploys as for site readiness. Public `/readyz`
+remains independent and cannot clear this signal.
+
+The Go admin component atomically publishes `/run/trachuan-admin/health.json`
+every 30 seconds and on health changes. Shape: `version: 1`, UTC `checked_at`,
+`status: ok|held|failed`, and fixed
+`reason: ready|operator|restore|deploy|configuration|socket|database|keys|holds|connector_secret`.
+It contains no email, JWT, database URL, row data or error text. Derive status
+from configuration, socket lifecycle, zero-row portal projection, usable JWKS
+and holds, not from a public HTTP request. Configuration/socket/store/key
+failures are `failed` even while another hold exists. Unreadable marker state
+and private-secret holds are failures: portal-secret uses reason `holds`,
+connector-secret uses `connector_secret`. Planned operator/restore/deploy holds
+alone yield `held`.
+
+The host-created socket directory grants `trachuan-watch` read/traverse ACL and
+default read ACL for the health file, mode `0640`, including across atomic
+replacement. It gives the watcher no socket write/connect authority or secret
+access. Failure to publish leaves the previous heartbeat stale and observable;
+missing directory/file, malformed data, time in the future or age over two
+minutes counts as bad, rather than an indeterminate job result. `held` is
+indeterminate and cannot clear an existing alert. One fresh `ok` clears it. No
+new HTTP route or Access credential is needed to observe health.
+
+Implement collection, transitions and fixed messages in
+`deploy/host/watch/observations.py`, `signals.py` and `messages.py`; install
+ACLs and the existing alert transport in `install.sh`. Test enabled/disabled
+gating, every reason, first startup, key outage with public readiness good,
+invalid configuration, stale heartbeat, planned holds and recovery. Messages
+name only `admin not ready` and the fixed reason, never exception text or
+identity. Failure/reminder action is exactly “Action: Keep admin ingress held;
+check admin health and connector secret reconciliation.” Recovery says “System:
+Admin readiness recovered.” Use job `admin-health` and runbook path
+`docs/runbooks/admin-portal.md` in the fourth line. The facts line reports only
+the fixed reason and observation count/time under the existing message template.
 
 ## Messages
 

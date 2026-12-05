@@ -183,18 +183,19 @@ check; [server-local.md](server-local.md) owns server command behavior.
 
 ### Repair an initialized cluster
 
-Changing init flags does not repair an existing cluster. For a cluster made by
-an earlier bundle, recreate PostgreSQL from its updated unit so the new helper
-mounts are present. The data directory is retained. Then rewrite `pg_hba.conf`
-and reload PostgreSQL as `trachuan`. The mounted passwords must match existing
-roles. See the [HBA reload rules][hba].
+Init flags do not repair an initialized cluster. Recreate PostgreSQL from its
+updated unit for new mounts, retaining data. As `trachuan`, rewrite HBA and
+reload with the current host script streamed over stdin; a single-file bind
+mount can retain a stale inode. Mounted passwords must match roles. [HBA
+reload][hba].
 
 ```sh
 systemctl --user stop trachuan-caddy trachuan-web trachuan-server trachuan-migrate trachuan-postgres
 systemctl --user daemon-reload
 systemctl --user start trachuan-postgres
 podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh /usr/local/bin/wait-postgres.sh
-podman exec trachuan-postgres /usr/local/bin/repair-postgres-auth.sh
+podman exec -i --user 999:999 trachuan-postgres bash -s \
+  </srv/trachuan/host/repair-postgres-auth.sh
 /srv/trachuan/host/check-postgres-auth.sh
 systemctl --user start trachuan-server trachuan-web
 curl --fail http://127.0.0.1:8080/readyz

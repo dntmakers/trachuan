@@ -209,7 +209,9 @@ leaves this hold in place on every path, including rollback and recovery. Only
 the restore operator may run the scoped recovery activation above. The updater's
 `deploy-hold` has a separate lifecycle. Require a release with the restore hold
 guards, and a rollback floor that preserves them, before replacing data. If a
-listener or updater cannot check the hold, it keeps ingress closed.
+listener or updater cannot check the hold, it keeps ingress closed. The
+[admin portal](admin-portal.md#ingress-holds) mirrors this canonical hold in
+`/srv/trachuan/state/holds` without changing its owner, path or lifecycle.
 
 Only the restore operator may clear the hold after confirming the fence
 committed for this restore attempt, the release checks passed and loopback

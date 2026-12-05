@@ -144,8 +144,8 @@ If no signed target is usable, create a fresh evaluated release using the report
 of signed production as its selected predecessor. Missing signed predecessor
 artifacts must be recovered from verified copies; recovery does not invent
 reports, waive quality gates or authorize unsigned manual contents. Lost host
-state still needs [bootstrap](pull-deployment.md#bootstrap). A missing pointer
-row still needs owner repair; this path compares an existing pointer.
+state still needs [bootstrap](pull-deployment-bootstrap.md#bootstrap). A missing
+pointer row still needs owner repair; this path compares an existing pointer.
 
 The recovery costs one ordinary restore when the target is not retained, and
 retains both displaced databases under the existing disk budget. It adds no

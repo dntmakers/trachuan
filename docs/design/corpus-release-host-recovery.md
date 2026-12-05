@@ -47,7 +47,7 @@ Failed catalog/protection reads stop all cleanup, never produce an empty set.
 Reconcile both kinds before a shared-owner sweep, including a disabled kind.
 This also applies to first seeding. A lost operation cannot resume from auth.
 Lost host state as a whole still needs
-[bootstrap](pull-deployment.md#bootstrap).
+[bootstrap](pull-deployment-bootstrap.md#bootstrap).
 
 Migrate a valid version 1 record only with no legacy operation open in either
 kind, as [release order](#release-order-and-rollback) requires. Copy intact

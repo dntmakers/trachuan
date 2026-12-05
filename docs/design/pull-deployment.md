@@ -127,8 +127,9 @@ and corpus), consumed rollback authorizations, failed manifest hashes, retained
 manifests and bundles (the last five), installed bundle hash, Vault secret
 versions, the journal and `<kind>-activation.json`. Application containers and
 the `trachuan` user cannot write policy or state. Lost state is not reset: the
-updater stops with `deploy_failed` until [bootstrap](#bootstrap). All new
-fields, record versions and required probes follow
+updater stops with `deploy_failed` until
+[bootstrap](pull-deployment-bootstrap.md#bootstrap). All new fields, record
+versions and required probes follow
 [contract rollout](release-floor.md#contract-rollout), for ordinary deployment,
 corpus settlement, bootstrap and recovery as well as pairs.
 
@@ -179,6 +180,9 @@ before mutations. A paired candidate follows the
    `server.env` and `web.env` contain no `REPLACE` placeholder. The bundle's
    `images.env` is ignored; the manifest is the only source of image references.
 6. Activate (mode `activate` only):
+   - Set deploy hold before host/service changes and stop both ingresses. Stop
+     `serve`, draining both public and admin listeners before data changes;
+     preserve operator, restore and connector-secret holds.
    - Journal `started` with target/previous hashes, baseline serving association
      and verification root, auth schema version (`max(version_id)` in
      `goose_db_version`) and whether PostgreSQL restarts.
@@ -196,9 +200,12 @@ before mutations. A paired candidate follows the
      queryembed, then migrate, a oneshot unit, and require success; start server
      and web.
    - Apply the readiness contract permitted by the rollout gate, including
-     [bundle readiness](serving-bundle-readiness.md) once enabled; start Caddy
-     and require `https://trachuan.vn/` to answer 200 on the host
-     (`curl --resolve trachuan.vn:443:127.0.0.1`).
+     [bundle readiness](serving-bundle-readiness.md) once enabled, on loopback
+     `http://127.0.0.1:8080/readyz`; clear only deploy hold after it passes.
+     Start Caddy and require `https://trachuan.vn/` to answer 200 through Caddy
+     on the host (`curl --resolve trachuan.vn:443:127.0.0.1`), since public
+     `/readyz` is not routed. Start connector only when installed and every
+     portal marker is clear.
    - Atomically commit `activated`, active image, serving association,
      verification root and release floor.
 
@@ -225,20 +232,28 @@ and every targeted corpus kind in one atomic host-state write.
 ### Failure and recovery
 
 One rule covers a failed step and an interrupted run. A run that finds an open
-journal first stops Caddy, then treats the journaled target as failed. A failed
-target is handled with the journal's baseline, never a fresh one: when the auth
-schema version still equals the journaled baseline and the previous manifest is
-retained, the updater activates the previous manifest the same way (its bundle's
-`install.sh` runs again when the bundle differs) and journals `rolled_back`.
-Otherwise Caddy stays stopped and the journal reads `stopped`. Either way the
-target joins the failed hashes and `deploy_failed` is recorded; a higher
-sequence is still accepted. A fetch or verification failure changes nothing on
-the host.
+journal first stops Caddy and connector, then treats the journaled target as
+failed. A failed target is handled with the journal's baseline, never a fresh
+one: when the auth schema version still equals the journaled baseline and the
+previous manifest is retained, the updater activates the previous manifest the
+same way (its bundle's `install.sh` runs again when the bundle differs) and
+journals `rolled_back`. Otherwise Caddy stays stopped and the journal reads
+`stopped`. Either way the target joins the failed hashes and `deploy_failed` is
+recorded; a higher sequence is still accepted. A fetch or verification failure
+changes nothing on the host.
 
-The updater atomically writes `/srv/trachuan/state/deploy-hold` (root 0644) on
-recovery start or failure, keeps it present for a `stopped` journal and stops
-Caddy again on each run, and clears the Caddy startup gate only after loopback
-readiness immediately before starting Caddy, restoring it on any later failure.
+The updater writes `/srv/trachuan/state/deploy-hold` (root 0644) before every
+image activation and on recovery/failure, keeps it for a `stopped` journal and
+stops both edges again on each run. It clears deploy hold only after loopback
+readiness immediately before Caddy startup, restoring it on later failure. The
+[portal hold contract](admin-portal-host.md#hold-files-and-locks) mirrors this
+canonical hold without changing its owner or path. Secret failure may close
+public ingress only for a currently rendered public consumer. Unconsumed portal
+credentials and connector tokens hold their own partition; a missing token does
+not block `Secrets.missing(candidate.files)`. Public phases and repair releases
+continue while public requirements are usable. Private-only failure leaves the
+public deployment result non-failed; the
+[secret contract](admin-portal-secrets.md) owns classification and state.
 
 A signed rollback authorization is applied when its `current` equals the active
 hash, its `target` is retained, it was accepted under the
@@ -257,20 +272,6 @@ The policy may set `release_floor`, an image sequence below which nothing is
 accepted, reactivated or rolled back to; [release floor](release-floor.md) owns
 the rule.
 
-## Bootstrap
-
-The leader's last planned SSH session installs the bundle containing the updater
-and runs `trachuan-deploy bootstrap <manifest-sha256>`, which pins that manifest
-as active and its sequence as the acceptance floor (not the release floor) after
-full verification and writes `/etc/trachuan/deploy-mode` as `verify`. Bootstrap
-sets the release floor to the highest of a stored floor, the installed policy's
-`release_floor` and a value the owner passes with `--release-floor`, and refuses
-a manifest below it; after state loss the owner must pass the last known floor,
-since an installed policy may lack it. After the host proofs pass, the same
-session sets mode `activate` locally, runs one updater run, and confirms its
-result before the deploy SSH key is removed. Later policy changes ship in
-releases.
-
 ## Results and alarms
 
 Each run writes `/srv/trachuan/state/deploy/result.json` (0640, readable by
@@ -282,13 +283,10 @@ through topic `trachuan-alarms` email the owner on `deploy_failed` and on a
 missing metric. Log lines go to `/var/log/trachuan/deploy.log`, shipped by
 [OCI Logging](deployment.md#observability).
 
-## Remote execution
-
-After cutover the deploy SSH key is removed from `opc` and `trachuan`; the
-owner's key and the OCI serial console remain for break-glass. The Compute
-Instance Run Command plugin is disabled because no job uses it.
-
 ## Proofs
 
 The acceptance fixtures, host checks and shared contract/trust gates are in
 [pull deployment proofs](pull-deployment-proofs.md).
+
+Bootstrap at cutover and remote execution afterwards are in
+[pull deployment bootstrap](pull-deployment-bootstrap.md).

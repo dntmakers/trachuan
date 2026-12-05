@@ -7,7 +7,8 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | Note                                                                                   | Owns                                                                                                             |
 | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [system](system.md)                                                                    | Success criteria, components, database roles, repository layout                                                  |
-| [database roles](database-roles.md)                                                    | Proposed restore ownership, auth grants and maintenance cutover                                                  |
+| [database roles](database-roles.md)                                                    | Proposed restore ownership, runtime and portal grants and maintenance cutover                                    |
+| [database role proofs](database-roles-proofs.md)                                       | Acceptance for cross-kind roles, auth and portal privileges, SCRAM and cutover recovery                          |
 | [data](data.md)                                                                        | Corpus and auth data models                                                                                      |
 | [workshop data](workshop-data.md)                                                      | Workshop tables, scope contracts, relation support and expand observations                                       |
 | [findings and reviewed knowledge](knowledge-loop.md)                                   | Detectors, findings, the reviewed-knowledge contract, intake                                                     |
@@ -60,7 +61,12 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [accounts](accounts.md)                                                                | Email and password accounts, TOTP, recovery codes, key ring                                                      |
 | [control frameworks](frameworks.md)                                                    | Framework corpus kind: sources, data model, pipeline, serving, release, downstream products                      |
 | [control frameworks: access](frameworks-access.md)                                     | Access classes, entitlements, reduced record, the invariant, places for licensed material                        |
-| [framework entitlement admin portal](admin-portal.md)                                  | Approved Access boundary, operator workflows, audit and rollout                                                  |
+| [framework entitlement admin portal](admin-portal.md)                                  | Approved Access boundary, JWT verification, ingress holds and rollout                                            |
+| [admin portal interface](admin-portal-ui.md)                                           | Vietnamese routes, forms, copy, states, accessibility and browser acceptance                                     |
+| [admin portal host controls](admin-portal-host.md)                                     | Socket lifecycle, hold locks/mirrors, optional-unit removal and held-unit checks                                 |
+| [admin portal secrets and provisioning](admin-portal-secrets.md)                       | Consumer-scoped ingress, private failure continuation, trusted inputs and live HBA before LOGIN                  |
+| [admin portal implementation slices](admin-portal-delivery.md)                         | Lane ownership, delivered components, integration seams and separate release checkpoints                         |
+| [admin portal visual rules](admin-portal-visual.md)                                    | Shell/session copy, authored embedded CSS, system stacks and exact element pairs                                 |
 | [control frameworks: results](frameworks-results.md)                                   | Handles, inputs, search, read, mappings, diagnostics and web routes for frameworks                               |
 | [control frameworks: results and the invariant](frameworks-results-invariant.md)       | Why each results rule holds the invariant, and its tests                                                         |
 | [framework links](frameworks-links.md)                                                 | Edge kinds, mapping schema, reviewed law links and serving                                                       |
@@ -102,7 +108,8 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [backup encryption](backups-encryption.md)                                             | Proposed pgBackRest cipher, passphrase custody, cutover and retention                                            |
 | [encrypted backup recovery](backups-encryption-recovery.md)                            | Recovery source, isolated WAL replay, restore proof and periodic checks                                          |
 | [backup encryption runtime](backups-encryption-runtime.md)                             | Generation config, pinned secret mounts, durable writer guard and result fields                                  |
-| [pull deployment](pull-deployment.md)                                                  | Signed release from a tag, host updater, rollback, remote execution                                              |
+| [pull deployment](pull-deployment.md)                                                  | Signed release from a tag, host updater, rollback                                                                |
+| [pull deployment bootstrap](pull-deployment-bootstrap.md)                              | Cutover bootstrap, lost-state recovery and remaining remote access                                               |
 | [pull deployment proofs](pull-deployment-proofs.md)                                    | Acceptance fixtures, host rejection checks and shared contract/trust proof gates                                 |
 | [query model distribution](query-model-distribution.md)                                | Signed model descriptors, private object upload, immutable host staging and rollback retention                   |
 | [Sigstore trust](sigstore-trust.md)                                                    | Authenticated local roots for host, uploader and signing workflows, rotation and revocation floors               |

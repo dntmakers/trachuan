@@ -98,9 +98,12 @@ and links and buttons keep their size and height. Every text field is at least
 Fonts are self-hosted woff2 with `font-display: swap`; the CSP keeps
 `font-src 'self'`. Plus Jakarta Sans ships with its OFL licence and covers
 U+1EA0 to U+1EF9, Đ đ Ơ ơ Ư ư Ă ă, U+20AB and the Vietnamese combining marks.
-Its stack is `'Plus Jakarta Sans', sans-serif` on every page, the static error
-pages and the OAuth consent page; there is no second sans. Only the Plus Jakarta
-Sans face goes above 700; Noto Serif and Roboto Mono declare 400 to 700.
+Its stack is `'Plus Jakarta Sans', sans-serif` on every public product page,
+including static errors and OAuth consent; there is no second product sans. Only
+Plus Jakarta Sans goes above 700; Noto Serif and Roboto Mono declare 400 to 700.
+The operator-only [admin portal](admin-portal-ui.md) uses system sans and
+monospace stacks, with no font route; its one stylesheet keeps shared colour,
+radius, type-size and spacing values.
 
 ## Home
 

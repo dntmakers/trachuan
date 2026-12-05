@@ -104,7 +104,7 @@ but starts, resumes, adopts and finishes nothing. Reconcile both kinds before
 any drop; a missing file for the other kind never means empty protection.
 
 Losing all of `/var/lib/trachuan-deploy` is the
-[lost-state case](pull-deployment.md#bootstrap): nothing changes until
+[lost-state case](pull-deployment-bootstrap.md#bootstrap): nothing changes until
 bootstrap.
 
 ## Mode
