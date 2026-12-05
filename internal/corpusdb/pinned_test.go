@@ -9,7 +9,7 @@ import (
 )
 
 func TestSchema_PinsKeepVersion5Supported(t *testing.T) {
-	if SchemaVersion != 9 || !slices.Equal(SupportedSchemaVersions(), []int{4, 5, 6, 7, 8, 9}) {
+	if SchemaVersion != 9 || !slices.Equal(SupportedSchemaVersions(), []int{4, 5, 6, 7, 8, 9, 10, 11}) {
 		t.Fatalf("schema=%d supported=%v", SchemaVersion, SupportedSchemaVersions())
 	}
 	for _, part := range []string{"schema_version = 9", "source_withdrawn_since date", "source_withdrawn_rel text"} {

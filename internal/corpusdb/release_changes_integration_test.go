@@ -11,11 +11,22 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/releasechanges"
+	"github.com/jackc/pgx/v5"
 )
+
+func seedSchemaNineRelease(t *testing.T, ctx context.Context, conn *pgx.Conn) {
+	t.Helper()
+	hash := strings.Repeat("a", 64)
+	_, err := conn.Exec(ctx, `INSERT INTO release VALUES (true,'vn','r',$2,'','{}','{}','{}','{}','{}',$1,$1,$1,'{}',now())`, hash, SchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestReleaseChanges_StreamWriter(t *testing.T) {
 	ctx := context.Background()
 	conn := schemaDB(t)
+	seedSchemaNineRelease(t, ctx, conn)
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +52,7 @@ func TestReleaseChanges_GoldenAndBaseline(t *testing.T) {
 	for _, baseline := range []bool{false, true} {
 		t.Run(map[bool]string{false: "golden", true: "baseline"}[baseline], func(t *testing.T) {
 			conn := schemaDB(t)
+			seedSchemaNineRelease(t, ctx, conn)
 			header := releasechanges.Header{Version: releasechanges.Version, Country: "vn", Release: "r", Baseline: baseline}
 			key := "vn:key"
 			payload, err := releasechanges.CanonicalPayload([]byte(`{"z":null,"s":"\"\\\u0001Việt","n":-2,"zero":0}`))
@@ -84,23 +96,27 @@ func TestReleaseChanges_GoldenAndBaseline(t *testing.T) {
 
 func TestReleaseChanges_RejectsCorruption(t *testing.T) {
 	ctx := context.Background()
-	for name, query := range map[string]string{
-		"payload":               `UPDATE release_change SET payload='{"x":2}'`,
-		"deleted":               `DELETE FROM release_change`,
-		"missing set":           `DELETE FROM release_change_set`,
-		"unknown version":       `UPDATE release_change_set SET version=1`,
-		"gap":                   `UPDATE release_change SET ordinal=2`,
-		"duplicate set":         `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_pkey; ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_singleton_check; INSERT INTO release_change_set SELECT false,version,country,release,predecessor,predecessor_identity_hash,baseline,document_added,document_removed,document_validity,provision_text,document_key,digest FROM release_change_set`,
-		"oversize release":      `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_release_length; UPDATE release_change_set SET release=repeat('a',10000)`,
-		"oversize country":      `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_country_length; UPDATE release_change_set SET country=repeat('a',10000)`,
-		"oversize predecessor":  `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_predecessor_length; UPDATE release_change_set SET predecessor=repeat('a',10000)`,
-		"oversize key":          `UPDATE release_change SET key=repeat('a',101)`,
-		"oversize payload":      `UPDATE release_change SET payload='{"x":"' || repeat('a',1001) || '"}'`,
-		"oversize total":        `UPDATE release_change SET payload='{"x":"' || repeat('a',100) || '"}'`,
-		"oversize header total": `SELECT 1`,
+	for name, tc := range map[string]struct {
+		query string
+		want  string
+	}{
+		"payload":               {query: `UPDATE release_change SET payload='{"x":2}'`, want: "projection digest mismatch"},
+		"deleted":               {query: `DELETE FROM release_change`, want: "projection count mismatch"},
+		"missing set":           {query: `DELETE FROM release_change_set`, want: "read projection version"},
+		"unknown version":       {query: `UPDATE release_change_set SET version=1`, want: "unsupported for corpus schema"},
+		"gap":                   {query: `UPDATE release_change SET ordinal=2`, want: "invalid sequence or baseline"},
+		"duplicate set":         {query: `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_pkey; ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_singleton_check; INSERT INTO release_change_set SELECT false,version,country,release,predecessor,predecessor_identity_hash,baseline,document_added,document_removed,document_validity,provision_text,document_key,digest FROM release_change_set`, want: "invalid projection set count"},
+		"oversize release":      {query: `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_release_length; UPDATE release_change_set SET release=repeat('a',10000)`, want: "projection header exceeds limits"},
+		"oversize country":      {query: `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_country_length; UPDATE release_change_set SET country=repeat('a',10000)`, want: "projection header exceeds limits"},
+		"oversize predecessor":  {query: `ALTER TABLE release_change_set DROP CONSTRAINT release_change_set_predecessor_length; UPDATE release_change_set SET predecessor=repeat('a',10000)`, want: "projection header exceeds limits"},
+		"oversize key":          {query: `UPDATE release_change SET key=repeat('a',101)`, want: "projection exceeds limits"},
+		"oversize payload":      {query: `UPDATE release_change SET payload='{"x":"' || repeat('a',1001) || '"}'`, want: "projection exceeds limits"},
+		"oversize total":        {query: `UPDATE release_change SET payload='{"x":"' || repeat('a',100) || '"}'`, want: "projection exceeds limits"},
+		"oversize header total": {query: `SELECT 1`, want: "projection header exceeds limits"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			conn := schemaDB(t)
+			seedSchemaNineRelease(t, ctx, conn)
 			tx, err := conn.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
@@ -113,7 +129,7 @@ func TestReleaseChanges_RejectsCorruption(t *testing.T) {
 			if callErr := tx.Commit(ctx); callErr != nil {
 				t.Fatal(callErr)
 			}
-			if _, callErr := conn.Exec(ctx, query); callErr != nil {
+			if _, callErr := conn.Exec(ctx, tc.query); callErr != nil {
 				t.Fatal(callErr)
 			}
 			limits := ProjectionLimits{KeyCharacters: 100, PayloadBytes: 1000, TotalBytes: 10000}
@@ -131,8 +147,8 @@ func TestReleaseChanges_RejectsCorruption(t *testing.T) {
 			if !errors.As(err, &invalid) {
 				t.Fatalf("expected invalid projection error, got %v", err)
 			}
-			if strings.HasPrefix(name, "oversize") && !strings.Contains(err.Error(), "exceeds limits") {
-				t.Fatalf("expected limit error, got %v", err)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want reason containing %q", err, tc.want)
 			}
 		})
 	}
