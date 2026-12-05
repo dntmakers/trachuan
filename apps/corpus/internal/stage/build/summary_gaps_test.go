@@ -28,27 +28,27 @@ func TestSummary_UnknownGapRefusesGapLoad(t *testing.T) {
 }
 
 func TestSummary_AllCorpusGapKindsRegisteredAndClassified(t *testing.T) {
-	files, err := gapsource.Parse("../../..")
-	if err != nil {
-		t.Fatal(err)
+	files, parseErr := gapsource.Parse("../../..")
+	if parseErr != nil {
+		t.Fatal(parseErr)
 	}
 	kinds := gapsource.Names(files)
 	if len(kinds) < 50 {
 		t.Fatalf("gap source enumeration incomplete: %d names", len(kinds))
 	}
 	for _, kind := range kinds {
-		if err := detector.ValidateKind(kind); err != nil {
-			t.Errorf("corpus gap %q is not registered: %v", kind, err)
+		if validationErr := detector.ValidateKind(kind); validationErr != nil {
+			t.Errorf("corpus gap %q is not registered: %v", kind, validationErr)
 			continue
 		}
-		structural, err := structuralSummaryGap(kind)
-		if err != nil {
-			t.Errorf("corpus gap %q is not classified: %v", kind, err)
+		structural, classificationErr := structuralSummaryGap(kind)
+		if classificationErr != nil {
+			t.Errorf("corpus gap %q is not classified: %v", kind, classificationErr)
 			continue
 		}
-		row, _, err := makeUnitSummary(summaryFixture(), []InventoryGap{{ItemKey: "vn:vbpl:1", Kind: kind}}, nil)
-		if err != nil {
-			t.Errorf("known gap %q rejected: %v", kind, err)
+		row, _, summaryErr := makeUnitSummary(summaryFixture(), []InventoryGap{{ItemKey: "vn:vbpl:1", Kind: kind}}, nil)
+		if summaryErr != nil {
+			t.Errorf("known gap %q rejected: %v", kind, summaryErr)
 			continue
 		}
 		if (row.Payload.Outline[0].Heading == "") != structural {
