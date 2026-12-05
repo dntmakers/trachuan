@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from updater.deploy_activation_reconcile import OWNER, Records, evaluate
+from updater.deploy_activation_reconcile import Records, evaluate
 from updater.deploy_activation_record import stamp
 from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_io import canonical
@@ -12,6 +12,7 @@ from updater.deploy_state import State
 
 
 NOW = 1800000000
+OWNER = 'activator'
 DAY = 86400
 DUMP, OTHER_DUMP = 'b' * 64, 'd' * 64
 ACTIVE, OLD, HAND, NEXT = 'corpus_vn_20261118_1', 'corpus_vn_20261116_1', 'corpus_vn_20261114_3', 'corpus_vn_20261120_1'

@@ -36,7 +36,8 @@ class ArgumentsTest(unittest.TestCase):
             with self.subTest(write=write):
                 self.assertEqual(release_arguments(write), [
                     'podman', 'exec', '-i', 'trachuan-postgres', 'sh', '-c', SCRIPT, 'sh',
-                    'timeout', '--signal=TERM', '--kill-after=2s', '45s', 'env', 'PGCONNECT_TIMEOUT=5', options(mode),
+                    'timeout', '--signal=TERM', '--kill-after=2s', '45s', 'env', 'PGCONNECT_TIMEOUT=5',
+                    'PGAPPNAME=trachuan-updater', options(mode),
                     'psql', '--no-password', '-XqAt', '-h', '127.0.0.1', '-U', 'auth_owner',
                     '-v', 'ON_ERROR_STOP=1', '-d', 'auth'])
 

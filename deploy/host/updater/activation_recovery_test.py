@@ -4,6 +4,7 @@ from unittest import mock
 from updater.deploy_activation_record import BEFORE_SWAPPING, stamp
 from updater.deploy_io import CommandError
 from updater.deploy_release_tables import TableFailure
+from updater.deploy_release_target import SharedValue
 from updater.world_test import Crash, FrameworksCase, LawCase, NOW
 
 
@@ -311,6 +312,80 @@ class Adoption(RecoveryChecks):
         self.finished()
 
 
+class SharedCatalog(RecoveryChecks):
+    def shared(self):
+        return SharedValue('release database carries a shared comment or label')
+
+    def test_a_new_target_with_a_shared_value_is_dropped_and_the_manifest_spent(self):
+        for step in ('restore', 'smoke', 'shared'):
+            with self.subTest(step=step):
+                self.setUp()
+                oid = self.db.add(self.name)
+                self.open_operation('restoring', oid)
+                self.db.failures[step] = self.shared()
+                self.assertFalse(self.run_phase())
+                self.assertEqual(self.result()['status'], 'failed')
+                self.assertIn(self.digest, self.state.failed(self.kind.key))
+                self.assertIn(self.name, self.db.dropped)
+                self.assertEqual(self.db.cleared, [])
+                self.assertEqual(self.db.swaps, [])
+                self.assertNotIn('adoption_failed', self.result()['integrity'])
+
+    def test_a_retained_target_with_a_shared_value_is_cleared_kept_and_waits_with_an_alert(self):
+        oid = self.db.add(self.name)
+        self.db.table_retired[self.name] = dict(dump_sha256=self.dump, live=True)
+        self.open_operation('restored', oid, mode='retained')
+        self.db.failures['smoke'] = self.shared()
+        self.assertTrue(self.run_phase())
+        self.waiting('release database carries a shared comment or label', 'adoption_failed')
+        self.assertEqual(self.db.cleared, [(self.name, oid)])
+        self.assertIn(self.name, self.db.databases)
+        self.assertEqual(self.stored()['operation']['step'], 'validated')
+        self.assertEqual(self.db.swaps, [])
+
+    def test_an_adopted_target_with_a_shared_value_is_cleared_and_refused(self):
+        self.baseline()
+        oid = self.db.add(self.name)
+        self.db.pointer_value = self.name
+        self.db.failures['smoke'] = self.shared()
+        self.assertTrue(self.run_phase())
+        self.waiting('adoption check failed', 'adoption_failed')
+        self.assertEqual(self.db.cleared, [(self.name, oid)])
+        self.assertEqual(self.db.swaps, [])
+
+    def test_the_check_runs_again_right_before_publication(self):
+        oid = self.db.add(self.name)
+        self.open_operation('validated', oid)
+        seen = []
+        self.db.check_shared = lambda row: seen.append((row['database_name'], row['oid'], len(self.db.swaps)))
+        self.assertTrue(self.run_phase())
+        self.assertEqual(seen, [(self.name, oid, 0)])
+        self.finished()
+
+    def test_recovery_from_swapping_checks_a_clean_target_before_publication(self):
+        oid = self.db.add(self.name)
+        self.open_operation('swapping', oid)
+        seen = []
+        self.db.check_shared = lambda row: seen.append((row['database_name'], row['oid'], len(self.db.swaps)))
+        self.assertTrue(self.run_phase())
+        self.assertEqual(seen, [(self.name, oid, 0)])
+        self.finished(oid)
+
+    def test_recovery_from_swapping_refuses_shared_comments_and_labels(self):
+        for value in ('shared comment', 'shared security label'):
+            with self.subTest(value=value):
+                self.setUp()
+                oid = self.db.add(self.name)
+                self.open_operation('swapping', oid)
+                self.db.failures['shared'] = SharedValue(value)
+                self.assertFalse(self.run_phase())
+                self.assertEqual(self.result()['status'], 'failed')
+                self.assertIn(self.digest, self.state.failed(self.kind.key))
+                self.assertIn(self.name, self.db.dropped)
+                self.assertEqual(self.db.swaps, [])
+                self.assertEqual(self.db.pointer_value, self.active_name)
+
+
 class CrashPoints(RecoveryChecks):
     def finishing_crash(self, point=None, settle=False, clear=False):
         oid = self.db.add(self.name)
@@ -610,6 +685,14 @@ class LawAdoption(Adoption, LawCase, unittest.TestCase):
 
 
 class FrameworksAdoption(Adoption, FrameworksCase, unittest.TestCase):
+    pass
+
+
+class LawSharedCatalog(SharedCatalog, LawCase, unittest.TestCase):
+    pass
+
+
+class FrameworksSharedCatalog(SharedCatalog, FrameworksCase, unittest.TestCase):
     pass
 
 

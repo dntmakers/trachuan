@@ -149,12 +149,12 @@ New targets follow this order.
    `activator` on its own releases. Avoid ownership sweeps across both kinds.
    [pg_restore][pg-restore], [archive rules][archive].
 
-Restore validators check for any target database comment in `pg_shdescription`
-by `classoid = 'pg_catalog.pg_database'::regclass` and recorded database OID.
-Check after restore and before retained adoption, smoke or publication. Check
-for unexpected shared security labels on the same identity. On a match, halt and
-alert without logging the contents. Quarantine the target and clear the shared
-value from `postgres` or drop the candidate under the normal guard.
+After restore and before retained adoption, smoke or publication, validators
+check `pg_shdescription` and `pg_shseclabel` for a comment or label on the
+target (`classoid = 'pg_catalog.pg_database'::regclass`, recorded OID), logging
+no contents. A new target aborts and is dropped under the normal guard, spending
+the manifest. A retained or adopted target raises `adoption_failed`, keeps
+protection, has its comment cleared from `postgres` by name and OID, and waits.
 [COMMENT][comment], [shared descriptions][descriptions].
 
 In `pg_db_role_setting`, always validate database defaults (`setrole = 0`).

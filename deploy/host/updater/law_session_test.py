@@ -10,7 +10,7 @@ from updater.law_restore_test import LawFixture
 class LawSmokeTest(LawFixture, unittest.TestCase):
     def test_prewarm_runs_as_activator_with_every_name_qualified(self):
         self.db.smoke(self.row, 'server-image')
-        self.assertEqual(self.names(), ['check', 'prewarm', 'verify', 'release-check', 'verify'])
+        self.assertEqual(self.names(), ['shared', 'check', 'prewarm', 'verify', 'release-check', 'verify'])
         self.assertIn("'relation corpus_reader SELECT'", self.sql('check'))
         self.assert_activator(self.call('prewarm')[0], self.name)
         text = self.sql('prewarm')
@@ -25,17 +25,17 @@ class LawSmokeTest(LawFixture, unittest.TestCase):
     def test_database_without_pg_prewarm_is_skipped_and_still_checked(self):
         self.responses['prewarm'] = b'skipped\n'
         self.db.smoke(self.row, 'server-image')
-        self.assertEqual(self.names(), ['check', 'prewarm', 'verify', 'release-check', 'verify'])
+        self.assertEqual(self.names(), ['shared', 'check', 'prewarm', 'verify', 'release-check', 'verify'])
 
     def test_a_new_operation_with_a_failing_check_stops_before_the_release_check(self):
         self.responses['check'] = b'trigger\n'
         with self.assertRaisesRegex(ValueError, '^corpus database trigger differs'):
             self.db.smoke(self.row, 'server-image')
-        self.assertEqual(self.names(), ['check'])
+        self.assertEqual(self.names(), ['shared', 'check'])
 
     def test_retained_database_is_checked_before_it_becomes_active_again(self):
         self.db.smoke(dict(self.row, mode='retained'), 'server-image')
-        self.assertEqual(self.names(), ['check', 'prewarm', 'verify', 'release-check', 'verify'])
+        self.assertEqual(self.names(), ['shared', 'check', 'prewarm', 'verify', 'release-check', 'verify'])
         self.assert_activator(self.call('check')[0], self.name)
         self.assertIn('release_target', self.sql('check'))
         self.assertIn("('extension','vector',NULL)", self.sql('check'))
@@ -43,7 +43,7 @@ class LawSmokeTest(LawFixture, unittest.TestCase):
         self.responses['check'] = b'function\n'
         with self.assertRaisesRegex(ValueError, '^corpus database function differs'):
             self.db.smoke(dict(self.row, mode='retained'), 'server-image')
-        self.assertEqual(self.names(), ['check'])
+        self.assertEqual(self.names(), ['shared', 'check'])
 
 
 class LawTidyTest(LawFixture, unittest.TestCase):
@@ -86,7 +86,7 @@ class LawSessionTest(LawFixture, unittest.TestCase):
         self.db.smoke(self.row, 'server-image')
         names = self.names()
         start = names.index('pg_restore')
-        self.assertEqual(names[start:], ['pg_restore', 'remove-list', 'verify', 'check', 'grants', 'validate', 'check',
+        self.assertEqual(names[start:], ['pg_restore', 'remove-list', 'verify', 'shared', 'check', 'grants', 'validate', 'shared', 'check',
                                          'prewarm', 'verify', 'release-check', 'verify'])
         self.assertLess(names.index('prepare'), start)
         for _, args, _ in self.calls[start:]:

@@ -44,7 +44,7 @@ class SessionFaultTest(unittest.TestCase):
             return b'{}'
         if 'AS target_oid' in text:
             return b'16400\n'
-        if 'datdba' in text:
+        if 'get_userbyid(datdba)' in text:
             return b'activator\n'
         if '-U' in args and args[args.index('-U') + 1] == 'auth_owner':
             return b'[]'

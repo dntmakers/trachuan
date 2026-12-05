@@ -48,10 +48,12 @@ def classify(args, text):
         return 'prewarm' if 'pg_prewarm' in text else 'configure' if 'ALTER DATABASE' in text else 'postgres'
     if 'DROP DATABASE %I' in text and "d.datname='" in text:
         return 'drop'
+    if 'pg_shdescription' in text:
+        return 'shared'
     for word, name in (('json_object_agg(d.datname', 'catalog'), ('pg_terminate_backend', 'end-backends'),
                        ('pg_stat_activity', 'connections'), ('DROP DATABASE %I', 'strays'),
                        ('AS target_oid', 'target-oid'), ('frameworks_before', 'check'),
-                       ('pg_available_extensions', 'extensions'), ('datdba', 'owner'),
+                       ('pg_available_extensions', 'extensions'), ('get_userbyid(datdba)', 'owner'),
                        ('EXISTS(SELECT FROM pg_catalog.pg_database', 'exists'),
                        ("to_regclass('public.release')", 'restored'),
                        ('frameworks_before', 'check'), ('CREATE OR REPLACE', 'apply'),
@@ -75,7 +77,7 @@ class StepsFixture:
             restored=b'f\n', list=(HEADER + DATA + EXECUTABLE).encode(),
             validate=json.dumps(dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
                                      kind='frameworks')).encode(),
-            check=b'ok\n', strays=b'f\n', protected=b'[]', catalog=b'{}', connections=b'f\n',
+            check=b'ok\n', strays=b'f\n', protected=b'[]', catalog=b'{}', connections=b'f\n', shared=b'f\n',
             **{'release-check': b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n', 'end-backends': b'0\nf\n',
                'target-oid': b'16400\n'})
         def runner(args, **kwargs):
@@ -152,7 +154,10 @@ class FrameworksCreateTest(StepsFixture, unittest.TestCase):
                      'REVOKE ALL ON DATABASE ' + target + ' FROM PUBLIC;\n',
                      "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public VERSION '0.8.1';",
                      "CREATE EXTENSION IF NOT EXISTS ltree WITH SCHEMA public VERSION '1.3';",
-                     "pg_catalog.pg_has_role(r.oid,s.oid,'MEMBER')"):
+                     "pg_catalog.pg_has_role(r.oid,s.oid,'MEMBER')",
+                     'REVOKE EXECUTE ON FUNCTION pg_catalog.lo_creat(integer), pg_catalog.lo_create(oid), '
+                     'pg_catalog.lo_from_bytea(oid,bytea), pg_catalog.lo_import(text), '
+                     'pg_catalog.lo_import(text,oid) FROM PUBLIC;\n'):
             self.assertIn(text, sql)
         self.assertNotIn('GRANT', sql)
         self.assertLess(sql.index('pg_has_role'), sql.index('\\if :release_superuser'))
@@ -248,7 +253,7 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
     def test_restore_checks_settings_filters_toc_restores_applies_image_schema_then_grants(self):
         self.restore()
         self.assertEqual(self.names(), ['effective', 'restored', 'schema', 'list', 'write-list', 'verify', 'pg_restore',
-                                        'remove-list', 'verify', 'apply', 'check', 'grants'])
+                                        'remove-list', 'verify', 'apply', 'shared', 'check', 'grants'])
         self.assert_activator(self.call('effective')[0], self.name)
         self.assert_activator(self.call('restored')[0], self.name)
         self.assert_guard_first(self.sql('restored'), "pg_catalog.to_regclass('public.release')")
@@ -265,7 +270,7 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
         args, kwargs = self.call('pg_restore')
         self.assert_activator(args, self.name)
         self.assertEqual(args[args.index('pg_restore') - 1].split(' -c ')[-1], 'search_path=pg_catalog')
-        for value in ('--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction'):
+        for value in ('--no-owner', '--no-privileges', '--no-comments', '--exit-on-error', '--single-transaction'):
             self.assertIn(value, args)
         self.assertEqual(args[args.index('--use-list') + 1], listing)
         self.assertEqual(kwargs['input_file'], '/synthetic/dump')
@@ -292,6 +297,16 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
                           'GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO "corpus_reader";'):
             self.assertIn(statement + '\n', sql)
         self.assertNotIn('grant-corpus', self.names())
+
+    def test_a_shared_value_stops_the_restore_and_the_smoke_before_the_reader_or_the_check(self):
+        self.responses['shared'] = b't\n'
+        with self.assertRaisesRegex(ValueError, '^release database carries a shared comment or label$'):
+            self.restore()
+        self.assertNotIn('grants', self.names())
+        self.calls.clear()
+        with self.assertRaisesRegex(ValueError, '^release database carries a shared comment or label$'):
+            self.steps.smoke(self.row, 'image')
+        self.assertEqual(self.names(), ['shared'])
 
     def test_settings_refusal_stops_before_reading_the_dump(self):
         self.responses['effective'] = b'warning,panic,-1,none\n'
@@ -335,7 +350,7 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
     def test_resumed_restore_reapplies_schema_and_grants_without_pg_restore(self):
         self.responses['restored'] = b't\n'
         self.restore()
-        self.assertEqual(self.names(), ['effective', 'restored', 'schema', 'apply', 'check', 'grants'])
+        self.assertEqual(self.names(), ['effective', 'restored', 'schema', 'apply', 'shared', 'check', 'grants'])
 
     def test_schema_apply_failure_fails_the_restore_before_grants(self):
         self.failures['apply'] = CommandError('command failed', detail='psql: exit 3')
