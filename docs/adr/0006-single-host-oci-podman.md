@@ -117,6 +117,11 @@ credentials; published image layers and release metadata are public.
   Cloudflare Tunnel with Access, proposed as the one exception to DNS-only
   ([admin portal](../design/admin-portal.md)); the apex and `www` stay DNS-only.
   It waits for the owner's approval.
+- 2026-12-05: the owner approved the `admin.trachuan.vn` exception with its
+  three choices: the Cloudflare proxy, Universal SSL and the added CAA records;
+  one owner identity with Access MFA at each login and a 15-minute session; the
+  server-rendered interface and one connector on the host. The apex and `www`
+  stay DNS-only, and nothing changes on the zone until the portal launches.
 - 2026-11-28: owner approved client-side backup encryption, separate buckets,
   Vault custody with offline escrow, the forward-only cutover, at least 30 days
   of read-only retention and later deletion of each retired repository and
