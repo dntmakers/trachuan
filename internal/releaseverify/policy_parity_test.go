@@ -8,9 +8,9 @@ import (
 )
 
 func TestPolicy_ByteAndDepthBounds(t *testing.T) {
-	original, err := os.ReadFile("../../deploy/host/deploy-policy.json")
-	if err != nil {
-		t.Fatal(err)
+	original, readErr := os.ReadFile("../../deploy/host/deploy-policy.json")
+	if readErr != nil {
+		t.Fatal(readErr)
 	}
 	cases := [][]byte{
 		[]byte(strings.Replace(string(original), `"issuer": "`, "\"issuer\": \"\xff", 1)),
@@ -25,16 +25,16 @@ func TestPolicy_ByteAndDepthBounds(t *testing.T) {
 }
 
 func TestPolicy_SharedParity(t *testing.T) {
-	original, err := os.ReadFile("../../deploy/host/deploy-policy.json")
-	if err != nil {
-		t.Fatal(err)
+	original, readErr := os.ReadFile("../../deploy/host/deploy-policy.json")
+	if readErr != nil {
+		t.Fatal(readErr)
 	}
 	if _, err := parsePolicy(original); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile("../../deploy/testdata/policies/invalid.json")
-	if err != nil {
-		t.Fatal(err)
+	raw, readErr := os.ReadFile("../../deploy/testdata/policies/invalid.json")
+	if readErr != nil {
+		t.Fatal(readErr)
 	}
 	var cases []struct {
 		Name    string  `json:"name"`
