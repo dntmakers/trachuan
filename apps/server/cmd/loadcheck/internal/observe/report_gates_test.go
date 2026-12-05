@@ -325,6 +325,22 @@ func TestReport_ConnectionsFilePeak(t *testing.T) {
 	want(t, report(t, records, nil, extras{}), "PostgreSQL connections", "unavailable")
 }
 
+func TestConnectionsGate_TruncatedInWindowEvidenceUnavailable(t *testing.T) {
+	records := phaseRecords("A", t0, 1000, 100)
+	path := filepath.Join(t.TempDir(), "connections.txt")
+	data := "2025-12-31T23:00:00Z 3\n2026-01-01T00:00:00.4Z 17"
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	points, err := readConnections(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var extra extras
+	extra.connections = points
+	want(t, report(t, records, nil, extra), "PostgreSQL connections", "unavailable")
+}
+
 func TestCommand_ReportWithBaselineAndConnections(t *testing.T) {
 	dir := t.TempDir()
 	write := func(path, content string) string {

@@ -93,6 +93,30 @@ func TestProcesses_RejectInvalidStartTime(t *testing.T) {
 	}
 }
 
+func TestProcesses_RejectMalformedRows(t *testing.T) {
+	valid := "100 Mon Dec 30 12:00:00 2025 100 1.5 irrelevant"
+	invalid := []string{
+		"101 Bad Xxx 01 00:00:00 2026 100 1.5 irrelevant",
+		"x Mon Dec 30 12:00:00 2025 100 1.5 irrelevant",
+		"-1 Mon Dec 30 12:00:00 2025 100 1.5 irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 18446744073709551615 1.5 irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 100 NaN irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 100 +Inf irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 100 -1 irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 100 1000001 irrelevant",
+		"101 Mon Dec 30 12:00:00 2025 100 1.5",
+	}
+	for _, line := range invalid {
+		t.Run(line, func(t *testing.T) {
+			input := valid + "\n" + line + "\n"
+			_, _, err := parseProcesses(strings.NewReader(input), map[string]*regexp.Regexp{"other": regexp.MustCompile("^other$")}, 0)
+			if err == nil {
+				t.Fatalf("accepted malformed process row %q", line)
+			}
+		})
+	}
+}
+
 func TestProcesses_RecordsUnmatchedName(t *testing.T) {
 	groups, _, err := parseProcesses(strings.NewReader(""), map[string]*regexp.Regexp{"postgres": regexp.MustCompile(`postgres`)}, 0)
 	if err != nil {
@@ -100,6 +124,13 @@ func TestProcesses_RecordsUnmatchedName(t *testing.T) {
 	}
 	if _, ok := groups["postgres"]; !ok {
 		t.Fatal("missing zero-count process group")
+	}
+}
+
+func TestSample_RejectsRemovedPostgresOption(t *testing.T) {
+	err := sampleWithTicks(t.Context(), []string{"--pg", "postgres://unused", "--proc", "self=fixture", "--out", filepath.Join(t.TempDir(), "samples.jsonl")}, make(chan time.Time))
+	if err == nil || err.Error() != "invalid sample options" {
+		t.Fatalf("sample error = %v, want invalid sample options", err)
 	}
 }
 
