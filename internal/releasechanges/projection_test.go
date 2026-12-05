@@ -87,7 +87,7 @@ func TestKindsForVersion(t *testing.T) {
 
 func TestHasher_VersionThree(t *testing.T) {
 	var output bytes.Buffer
-	h, err := NewWriter(Header{Version: 3, Country: "vn", Release: "r"}, &output)
+	h, err := NewWriterForVersion(3, Header{Version: 3, Country: "vn", Release: "r"}, &output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +107,40 @@ func TestHasher_VersionThree(t *testing.T) {
 	}
 }
 
-func TestHasher_RefusesVersionOneAndProvisionValidity(t *testing.T) {
+func TestVersionedConstructors_ValidateVersion(t *testing.T) {
 	for _, version := range []int{0, 1, 4} {
+		header := Header{Version: version, Country: "vn", Release: "r"}
+		if _, err := NewHasherForVersion(version, header); err == nil {
+			t.Errorf("hasher accepted version %d", version)
+		}
+		if _, err := NewWriterForVersion(version, header, io.Discard); err == nil {
+			t.Errorf("writer accepted version %d", version)
+		}
+	}
+	header := Header{Version: 3, Country: "vn", Release: "r"}
+	if _, err := NewHasherForVersion(2, header); err == nil {
+		t.Error("hasher accepted mismatched version")
+	}
+	if _, err := NewWriterForVersion(2, header, io.Discard); err == nil {
+		t.Error("writer accepted mismatched version")
+	}
+	h, err := NewHasherForVersion(3, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "vn:key"
+	if err = h.Add(Row{Ordinal: 1, Kind: "provision_validity", Key: &key, Payload: `{}`}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := h.Sum(), "ec1b391d8e95c7ae8d366de484ad94b6645430414067b94b4fe28a87b2250b63"; got != want {
+		t.Fatalf("digest %s, want %s", got, want)
+	}
+}
+
+func TestHasher_RefusesVersionOneAndProvisionValidity(t *testing.T) {
+	for _, version := range []int{0, 1, 3, 4} {
 		if _, err := NewHasher(Header{Version: version, Country: "vn", Release: "r"}); err == nil {
-			t.Fatalf("accepted version %d", version)
+			t.Errorf("accepted version %d", version)
 		}
 		if _, err := NewWriter(Header{Version: version, Country: "vn", Release: "r"}, io.Discard); err == nil {
 			t.Fatalf("writer accepted version %d", version)

@@ -92,14 +92,25 @@ func optional(value *string) (string, error) {
 	return *value, field(*value)
 }
 
-func NewHasher(header Header) (*Hasher, error) { return newHasher(header, io.Discard, false) }
+func NewHasher(header Header) (*Hasher, error) { return NewHasherForVersion(Version, header) }
 
 func NewWriter(header Header, output io.Writer) (*Hasher, error) {
-	return newHasher(header, output, true)
+	return NewWriterForVersion(Version, header, output)
 }
 
-func newHasher(header Header, output io.Writer, writer bool) (*Hasher, error) {
-	versionKinds, versionErr := KindsForVersion(header.Version)
+func NewHasherForVersion(version int, header Header) (*Hasher, error) {
+	return newHasher(version, header, io.Discard, false)
+}
+
+func NewWriterForVersion(version int, header Header, output io.Writer) (*Hasher, error) {
+	return newHasher(version, header, output, true)
+}
+
+func newHasher(version int, header Header, output io.Writer, writer bool) (*Hasher, error) {
+	if header.Version != version {
+		return nil, fmt.Errorf("projection version %d does not match expected %d", header.Version, version)
+	}
+	versionKinds, versionErr := KindsForVersion(version)
 	if versionErr != nil {
 		return nil, versionErr
 	}
