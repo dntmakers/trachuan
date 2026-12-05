@@ -23,7 +23,7 @@ func TestParseDOCXAppendices_Registry(t *testing.T) {
 		{"duplicate file", a + strings.Replace(b, strings.Repeat("d", 64), strings.Repeat("a", 64), 1), false},
 		{"conflicting number", a + strings.Replace(b, "1/2025/X", "2/2025/X", 1), false},
 		{"conflicting body", a + strings.Replace(b, strings.Repeat("b", 64), strings.Repeat("e", 64), 1), false},
-		{"file bound to another document", a + strings.Replace(appendixRow("vn:vbpl:2", "second", strings.Repeat("a", 64)), "1/2025/X", "2/2025/X", 1), false},
+		{"file bound to another document", a + strings.Replace(appendixRow("vn:vbpl:2", "second", strings.Repeat("a", 64)), "1/2025/X", "2/2025/X", 1), true},
 		{"non-string title", strings.Replace(a, "'Synthetic appendix'", "123", 1), false},
 		{"unsorted", b + a, false},
 		{"bad date", strings.Replace(a, "2024-02-29", "2023-02-29", 1), false},

@@ -43,7 +43,7 @@ func ParseDOCXAppendices(data []byte) ([]DOCXAppendix, error) {
 		return nil, fmt.Errorf("DOCX registry exceeds 1000 entries")
 	}
 	entries := make([]DOCXAppendix, 0, len(rows))
-	files := make(map[string]bool)
+	files := make(map[[2]string]bool)
 	counts := make(map[string]int)
 	bindings := make(map[string][3]string)
 	keyPattern := regexp.MustCompile(`^vn:(vbpl|chinhphu):[0-9]+$`)
@@ -87,7 +87,8 @@ func ParseDOCXAppendices(data []byte) ([]DOCXAppendix, error) {
 		if prior, exists := bindings[e.Key]; exists && prior != binding {
 			return nil, fmt.Errorf("conflicting DOCX registry document binding")
 		}
-		if files[e.FileSHA256] {
+		file := [2]string{e.Key, e.FileSHA256}
+		if files[file] {
 			return nil, fmt.Errorf("repeated DOCX registry file binding")
 		}
 		counts[e.Key]++
@@ -95,7 +96,7 @@ func ParseDOCXAppendices(data []byte) ([]DOCXAppendix, error) {
 			return nil, fmt.Errorf("DOCX registry exceeds 20 entries per document")
 		}
 		bindings[e.Key] = binding
-		files[e.FileSHA256] = true
+		files[file] = true
 		entries = append(entries, e)
 	}
 	return entries, nil
