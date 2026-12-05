@@ -44,7 +44,7 @@ func TestCheck_WholePullRequest(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	run("init", "-q")
-	run("config", "user.email", "test@example.invalid")
+	run("config", "user.email", "fixture")
 	run("config", "user.name", "Test")
 	if err := os.Mkdir(filepath.Join(dir, "sources"), 0755); err != nil {
 		t.Fatal(err)

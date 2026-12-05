@@ -41,7 +41,8 @@ func Check(dir, base, head string) error {
 		if match == nil {
 			continue
 		}
-		before, err := fileAt(dir, base, string(path))
+		var before []byte
+		before, err = fileAt(dir, base, string(path))
 		if err != nil {
 			return err
 		}
