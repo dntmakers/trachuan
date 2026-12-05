@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"regexp"
@@ -59,35 +60,36 @@ func parseProcesses(reader io.Reader, expressions map[string]*regexp.Regexp, sel
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) < 9 {
-			continue
+			return nil, 0, errors.New("invalid process row")
 		}
-		pid, e1 := strconv.Atoi(fields[0])
-		rss, e2 := strconv.ParseUint(fields[6], 10, 64)
-		cpu, e3 := strconv.ParseFloat(fields[7], 64)
-		if e1 != nil || e2 != nil || e3 != nil {
-			continue
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid < 0 {
+			return nil, 0, errors.New("invalid process row")
+		}
+		start := strings.Join(fields[1:6], " ")
+		if _, err = time.Parse(time.ANSIC, start); err != nil {
+			return nil, 0, errors.New("invalid process row")
+		}
+		rss, err := strconv.ParseUint(fields[6], 10, 64)
+		if err != nil || rss > math.MaxUint64/1024 {
+			return nil, 0, errors.New("invalid process row")
+		}
+		cpu, err := strconv.ParseFloat(fields[7], 64)
+		if err != nil || math.IsNaN(cpu) || math.IsInf(cpu, 0) || cpu < 0 || cpu > 1_000_000 {
+			return nil, 0, errors.New("invalid process row")
+		}
+		name := strings.Join(fields[8:], " ")
+		if name == "" {
+			return nil, 0, errors.New("invalid process row")
 		}
 		total += cpu
-		start := strings.Join(fields[1:6], " ")
-		matched := pid == selfPID
-		for _, regex := range expressions {
-			if regex.MatchString(fields[8]) {
-				matched = true
-				break
-			}
-		}
-		if matched {
-			if _, err := time.Parse(time.ANSIC, start); err != nil {
-				return nil, 0, errors.New("invalid process start time")
-			}
-		}
 		item := process{PID: pid, Start: start, RSS: rss * 1024, LifetimeCPU: cpu}
 		if pid == selfPID {
 			result["loadcheck"] = append(result["loadcheck"], item)
 		}
-		for name, regex := range expressions {
-			if regex.MatchString(fields[8]) {
-				result[name] = append(result[name], item)
+		for group, regex := range expressions {
+			if regex.MatchString(name) {
+				result[group] = append(result[group], item)
 			}
 		}
 	}

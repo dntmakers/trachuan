@@ -122,21 +122,14 @@ web_pid=""
 edge_pid=""
 sampler_pid=""
 connections_pid=""
-connections_stop=""
 db_created=0
 connections_sampler() {
-  local count
-  while [[ ! -e "$connections_stop" ]]; do
-    count="$(podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh psql -XAt --no-password --host=127.0.0.1 --username=postgres --dbname=postgres --set=ON_ERROR_STOP=1 --command="SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'")" || return 1
-    [[ "$count" =~ ^[0-9]+$ ]] || return 1
-    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$count" || return 1
-    sleep 1 || return 1
-  done
+  exec python3 scripts/capacity-connections.py "$out_dir/connections.txt" "$out_dir/connections.log"
 }
 stop_connections_sampler() {
   local status=0
   if [[ -n "$connections_pid" ]]; then
-    : > "$connections_stop" || return 1
+    kill -TERM "$connections_pid" 2>/dev/null || true
     if wait "$connections_pid"; then :; else status=$?; fi
     connections_pid=""
   fi
@@ -146,10 +139,7 @@ cleanup() {
   local status=$?
   trap - EXIT
   if [[ -n "$connections_pid" ]]; then
-    if ! : > "$connections_stop"; then
-      kill -TERM "$connections_pid" 2>/dev/null || true
-      status=1
-    fi
+    kill -TERM "$connections_pid" 2>/dev/null || true
     wait "$connections_pid" 2>/dev/null || true
     connections_pid=""
   fi
@@ -259,8 +249,7 @@ require_available_port "$edge_port"
 edge_pid=$!
 wait_for "http://127.0.0.1:$edge_port/" "$edge_pid" "$edge_port" || { echo 'capacity: edge failed' >&2; exit 1; }
 "$tmp_dir/loadcheck" queries --corpus-db "$query_url" --suite apps/corpus/internal/evaluation/testdata/vn --out "$out_dir/queries.txt"
-connections_stop="$tmp_dir/connections.stop"
-connections_sampler >"$out_dir/connections.txt" 2>"$out_dir/connections.log" &
+connections_sampler >/dev/null 2>/dev/null &
 connections_pid=$!
 connections_ready=0
 for ((attempt = 0; attempt < 50; attempt++)); do

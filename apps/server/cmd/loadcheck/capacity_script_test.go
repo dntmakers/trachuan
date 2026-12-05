@@ -155,9 +155,11 @@ func TestCapacityScript_UsesManagedConnectionsEvidence(t *testing.T) {
 	for _, want := range []string{
 		"connections_pid=",
 		"connections_sampler",
+		"scripts/capacity-connections.py",
 		"connections.txt",
+		"connections_sampler >/dev/null 2>/dev/null &",
 		"--connections \"$out_dir/connections.txt\"",
-		": > \"$connections_stop\"",
+		"kill -TERM \"$connections_pid\"",
 		"wait \"$connections_pid\"",
 	} {
 		if !strings.Contains(script, want) {
