@@ -2,10 +2,9 @@ openapi: 3.1.0
 info:
   title: trachuan web API
   version: 1.0.0
-  description: Session API. Unsafe methods require a matching Origin or Referer and X-CSRF-Token. JSON
-    bodies are limited to 64 KiB.
+  description: Session API. Unsafe methods require a matching Origin or Referer and X-CSRF-Token. JSON bodies are limited to 64 KiB.
 security:
-- session: []
+  - session: []
 paths:
   /api/v1/public/sample:
     get:
@@ -78,10 +77,10 @@ paths:
                 $ref: '#/components/schemas/Error'
       security: []
       parameters:
-      - name: next
-        in: query
-        required: false
-        schema: *id001
+        - name: next
+          in: query
+          required: false
+          schema: *id001
   /api/v1/auth/google/callback:
     get:
       tags: [weblogin]
@@ -114,20 +113,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       security:
-      - login: []
+        - login: []
       parameters:
-      - name: state
-        in: query
-        required: false
-        schema: *id001
-      - name: code
-        in: query
-        required: false
-        schema: *id001
-      - name: error
-        in: query
-        required: false
-        schema: *id001
+        - name: state
+          in: query
+          required: false
+          schema: *id001
+        - name: code
+          in: query
+          required: false
+          schema: *id001
+        - name: error
+          in: query
+          required: false
+          schema: *id001
   /api/v1/auth/logout:
     post:
       tags: [websession]
@@ -163,33 +162,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/auth/password:
     post:
       tags: [password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -218,8 +217,8 @@ paths:
             application/json:
               schema:
                 oneOf:
-                - $ref: '#/components/schemas/LoginDestination'
-                - $ref: '#/components/schemas/FactorRequired'
+                  - $ref: '#/components/schemas/LoginDestination'
+                  - $ref: '#/components/schemas/FactorRequired'
         '400':
           description: Invalid JSON request.
           content:
@@ -270,22 +269,22 @@ paths:
     post:
       tags: [password]
       parameters:
-      - name: Origin
-        in: header
-        required: false
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -335,11 +334,11 @@ paths:
       tags: [account-password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -398,11 +397,11 @@ paths:
       tags: [account-password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -461,11 +460,11 @@ paths:
       tags: [account-password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -530,11 +529,11 @@ paths:
       tags: [account-password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -603,11 +602,11 @@ paths:
       tags: [account-password]
       security: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -667,19 +666,19 @@ paths:
     post:
       tags: [account-password]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       responses:
         '202':
           description: Add-password mail requested after recent primary proof.
@@ -715,19 +714,19 @@ paths:
     post:
       tags: [account-password]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -795,7 +794,7 @@ paths:
     get:
       tags: [factor]
       security:
-      - pending: []
+        - pending: []
       responses:
         '200':
           description: Pending CSRF token and validated destination; reads only.
@@ -818,18 +817,18 @@ paths:
     post:
       tags: [factor]
       security:
-      - pending: []
+        - pending: []
       parameters:
-      - name: Origin
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -897,19 +896,19 @@ paths:
     post:
       tags: [factor]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       responses:
         '200':
           description: New enrollment supersedes earlier enrollment; secret returned once.
@@ -949,19 +948,19 @@ paths:
     post:
       tags: [factor]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -1029,19 +1028,19 @@ paths:
     delete:
       tags: [factor]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -1103,19 +1102,19 @@ paths:
     post:
       tags: [factor]
       parameters:
-      - name: Origin
-        in: header
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        schema:
-          type: string
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
+        - name: Origin
+          in: header
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -1235,23 +1234,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/me/sessions:
     get:
       tags: [account]
@@ -1325,30 +1324,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 1
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/me/tokens:
     get:
       tags: [account]
@@ -1408,12 +1407,12 @@ paths:
             application/json:
               schema:
                 allOf:
-                - $ref: '#/components/schemas/Error'
-                - type: object
-                  properties:
-                    factor:
-                      type: boolean
-                      const: true
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      factor:
+                        type: boolean
+                        const: true
         '429':
           description: Request failed
           content:
@@ -1449,23 +1448,23 @@ paths:
             schema:
               $ref: '#/components/schemas/TokenInput'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/me/tokens/{id}:
     delete:
       tags: [account]
@@ -1507,30 +1506,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 1
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/me/grants:
     get:
       tags: [account]
@@ -1604,30 +1603,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 1
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/reports:
     post:
       tags: [reports]
@@ -1691,23 +1690,23 @@ paths:
             schema:
               $ref: '#/components/schemas/ReportInput'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/me/reports:
     get:
       tags: [reports]
@@ -1747,11 +1746,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: next
-        in: query
-        required: false
-        schema:
-          type: string
+        - name: next
+          in: query
+          required: false
+          schema:
+            type: string
   /api/v1/me/reports/{id}:
     delete:
       tags: [reports]
@@ -1793,37 +1792,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 1
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/changes:
     post:
       tags: [web]
       parameters:
-      - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
-      - {name: Origin, in: header, required: false, schema: {type: string}}
-      - {name: Referer, in: header, required: false, schema: {type: string}}
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+        - {name: Origin, in: header, required: false, schema: {type: string}}
+        - {name: Referer, in: header, required: false, schema: {type: string}}
       requestBody:
         required: true
         content:
@@ -1919,23 +1918,23 @@ paths:
             schema:
               $ref: '#/components/schemas/SearchInput'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/read:
     post:
       tags: [web]
@@ -1999,23 +1998,23 @@ paths:
             schema:
               $ref: '#/components/schemas/ReadInput'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        description: Used when Origin is absent.
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          description: Used when Origin is absent.
+          schema:
+            type: string
   /api/v1/documents/{key}:
     get:
       tags: [web]
@@ -2061,22 +2060,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: key
-        in: path
-        required: true
-        schema: *id001
-      - name: release
-        in: query
-        required: false
-        schema: *id001
-      - name: next
-        in: query
-        required: false
-        schema: *id001
+        - name: key
+          in: path
+          required: true
+          schema: *id001
+        - name: release
+          in: query
+          required: false
+          schema: *id001
+        - name: next
+          in: query
+          required: false
+          schema: *id001
   /api/v1/public/documents/{key}:
     get:
       tags:
-      - public-summaries
+        - public-summaries
       security: []
       responses:
         '200':
@@ -2115,17 +2114,17 @@ paths:
               schema:
                 type: integer
       parameters:
-      - name: key
-        in: path
-        required: true
-        schema:
-          type: string
-          minLength: 4
-          pattern: '^vn:'
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 4
+            pattern: '^vn:'
   /api/v1/public/documents:
     get:
       tags:
-      - public-summaries
+        - public-summaries
       security: []
       responses:
         '200':
@@ -2205,16 +2204,16 @@ paths:
       tags: [web]
       security: []
       parameters:
-      - name: node
-        in: query
-        schema:
-          type: string
-      - name: depth
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 3
+        - name: node
+          in: query
+          schema:
+            type: string
+        - name: depth
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3
       responses:
         '200':
           description: Success
@@ -2300,11 +2299,11 @@ paths:
       tags: [web]
       security: []
       parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
         '200':
           description: Success
@@ -2392,9 +2391,9 @@ paths:
   /api/v1/frameworks:
     get:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -2478,17 +2477,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: release
-        in: query
-        required: false
-        schema:
-          type: string
+        - name: release
+          in: query
+          required: false
+          schema:
+            type: string
   /api/v1/frameworks/versions/{handle}:
     get:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -2572,27 +2571,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: release
-        in: query
-        required: false
-        schema: &frameworkPath001
-          type: string
-      - name: handle
-        in: path
-        required: true
-        description: One URL-encoded segment, decoded once to a canonical version handle.
-        schema:
-          type: string
-      - name: next
-        in: query
-        required: false
-        schema: *frameworkPath001
+        - name: release
+          in: query
+          required: false
+          schema: &frameworkPath001
+            type: string
+        - name: handle
+          in: path
+          required: true
+          description: One URL-encoded segment, decoded once to a canonical version handle.
+          schema:
+            type: string
+        - name: next
+          in: query
+          required: false
+          schema: *frameworkPath001
   /api/v1/frameworks/controls/{handle}:
     get:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -2676,27 +2675,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: release
-        in: query
-        required: false
-        schema: &frameworkPath002
-          type: string
-      - name: handle
-        in: path
-        required: true
-        description: One URL-encoded segment, decoded once to a canonical control handle.
-        schema:
-          type: string
-      - name: next
-        in: query
-        required: false
-        schema: *frameworkPath002
+        - name: release
+          in: query
+          required: false
+          schema: &frameworkPath002
+            type: string
+        - name: handle
+          in: path
+          required: true
+          description: One URL-encoded segment, decoded once to a canonical control handle.
+          schema:
+            type: string
+        - name: next
+          in: query
+          required: false
+          schema: *frameworkPath002
   /api/v1/frameworks/search:
     post:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -2808,28 +2807,28 @@ paths:
             schema:
               $ref: '#/components/schemas/FrameworkSearchInput'
       parameters:
-      - name: X-CSRF-Token
-        in: header
-        required: true
-        schema:
-          type: string
-      - name: Origin
-        in: header
-        required: false
-        description: Required unless Referer supplies the same origin.
-        schema:
-          type: string
-      - name: Referer
-        in: header
-        required: false
-        schema:
-          type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Origin
+          in: header
+          required: false
+          description: Required unless Referer supplies the same origin.
+          schema:
+            type: string
+        - name: Referer
+          in: header
+          required: false
+          schema:
+            type: string
   /api/v1/frameworks/mappings:
     get:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -2912,66 +2911,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      description: Select handle alone, or from and to together (equal version handles
-        select within-version edges). Arrays use repeated query parameters. Unknown
-        parameters are rejected.
+      description: Select handle alone, or from and to together (equal version handles select within-version edges). Arrays use repeated query parameters. Unknown parameters are rejected.
       parameters:
-      - name: release
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: handle
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: from
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: to
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 2048
-      - name: relation
-        in: query
-        required: false
-        schema:
-          type: array
-          items:
+        - name: release
+          in: query
+          required: false
+          schema:
             type: string
-            enum:
-            - equivalent
-            - subset
-            - superset
-            - intersects
-            - related
-            - moved-to
-            - incorporated-into
-        style: form
-        explode: true
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 200
+        - name: handle
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+        - name: relation
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - equivalent
+                - subset
+                - superset
+                - intersects
+                - related
+                - moved-to
+                - incorporated-into
+          style: form
+          explode: true
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
   /api/v1/frameworks/gaps:
     get:
       tags:
-      - frameworks
+        - frameworks
       security:
-      - session: []
+        - session: []
       responses:
         '200':
           description: Success
@@ -3055,30 +3052,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: release
-        in: query
-        required: false
-        schema: &frameworkPath003
-          type: string
-      - name: versions
-        in: query
-        required: false
-        schema:
-          type: array
-          items:
+        - name: release
+          in: query
+          required: false
+          schema: &frameworkPath003
             type: string
-        style: form
-        explode: true
-      - name: kind
-        in: query
-        required: false
-        schema: *frameworkPath003
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 2048
+        - name: versions
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: kind
+          in: query
+          required: false
+          schema: *frameworkPath003
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
 components:
   securitySchemes:
     session:
@@ -3106,158 +3103,423 @@ components:
           minItems: 1
           uniqueItems: true
           items: {type: string, enum: [document_added, document_removed, document_validity, provision_text, document_key]}
-        document: &changeKey {type: string, pattern: '^vn:', minLength: 4, maxLength: 512}
+        document: {type: string, pattern: '^vn:', minLength: 4, maxLength: 512}
         limit: {type: integer, minimum: 1, maximum: 50}
         cursor: {type: string, minLength: 1, maxLength: 512}
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
     ChangesResult:
-      type: object
       additionalProperties: false
-      required: [country, release, state, items]
+      allOf:
+        - if:
+            properties:
+              state:
+                enum:
+                  - available
+            required:
+              - state
+          then:
+            required:
+              - counts
+              - previous_release
+        - if:
+            properties:
+              state:
+                enum:
+                  - baseline
+                  - unavailable
+            required:
+              - state
+          then:
+            not:
+              anyOf:
+                - required:
+                    - counts
+                - required:
+                    - next_cursor
+            properties:
+              items:
+                maxItems: 0
+        - if:
+            properties:
+              state:
+                enum:
+                  - unavailable
+            required:
+              - state
+          then:
+            not:
+              required:
+                - previous_release
       properties:
-        country: {type: string, enum: [vn]}
-        release: {type: string}
-        state: {type: string, enum: [available, baseline, unavailable]}
-        previous_release: {type: string, minLength: 1}
+        country:
+          enum:
+            - vn
+          type: string
         counts:
-          type: object
           additionalProperties: false
-          required: [document_added, document_removed, document_validity, provision_text, document_key]
           properties:
-            document_added: &changeCount {type: integer, minimum: 0}
-            document_removed: *changeCount
-            document_validity: *changeCount
-            provision_text: *changeCount
-            document_key: *changeCount
+            document_added:
+              minimum: 0
+              type: integer
+            document_key:
+              minimum: 0
+              type: integer
+            document_removed:
+              minimum: 0
+              type: integer
+            document_validity:
+              minimum: 0
+              type: integer
+            provision_text:
+              minimum: 0
+              type: integer
+          required:
+            - document_added
+            - document_key
+            - document_removed
+            - document_validity
+            - provision_text
+          type: object
         items:
-          type: array
           items:
-            oneOf:
-            - {$ref: '#/components/schemas/ChangeDocumentAdded'}
-            - {$ref: '#/components/schemas/ChangeDocumentRemoved'}
-            - {$ref: '#/components/schemas/ChangeDocumentValidity'}
-            - {$ref: '#/components/schemas/ChangeProvisionText'}
-            - {$ref: '#/components/schemas/ChangeDocumentKey'}
             discriminator:
-              propertyName: kind
               mapping:
                 document_added: '#/components/schemas/ChangeDocumentAdded'
+                document_key: '#/components/schemas/ChangeDocumentKey'
                 document_removed: '#/components/schemas/ChangeDocumentRemoved'
                 document_validity: '#/components/schemas/ChangeDocumentValidity'
                 provision_text: '#/components/schemas/ChangeProvisionText'
-                document_key: '#/components/schemas/ChangeDocumentKey'
-        next_cursor: {type: string}
-      allOf:
-      - if:
-          required: [state]
-          properties: {state: {enum: [available]}}
-        then:
-          required: [previous_release, counts]
-      - if:
-          required: [state]
-          properties: {state: {enum: [baseline, unavailable]}}
-        then:
-          properties: {items: {maxItems: 0}}
-          not:
-            anyOf:
-            - {required: [counts]}
-            - {required: [next_cursor]}
-      - if:
-          required: [state]
-          properties: {state: {enum: [unavailable]}}
-        then:
-          not: {required: [previous_release]}
+              propertyName: kind
+            oneOf:
+              - $ref: '#/components/schemas/ChangeDocumentAdded'
+              - $ref: '#/components/schemas/ChangeDocumentKey'
+              - $ref: '#/components/schemas/ChangeDocumentRemoved'
+              - $ref: '#/components/schemas/ChangeDocumentValidity'
+              - $ref: '#/components/schemas/ChangeProvisionText'
+          type: array
+        next_cursor:
+          type: string
+        previous_release:
+          minLength: 1
+          type: string
+        release:
+          type: string
+        state:
+          enum:
+            - available
+            - baseline
+            - unavailable
+          type: string
+      required:
+        - country
+        - items
+        - release
+        - state
+      type: object
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
     ChangeDocumentAdded:
-      type: object
       additionalProperties: false
-      required: [kind, key, cause]
       properties:
-        kind: {type: string, enum: [document_added]}
-        key: *changeKey
-        cause: &changeCause {type: string, minLength: 1, enum: [membership, coverage, source]}
-        handle: &changeHandle {type: string, minLength: 1, maxLength: 512}
+        cause:
+          enum:
+            - membership
+            - coverage
+            - source
+          minLength: 1
+          type: string
+        handle:
+          maxLength: 512
+          minLength: 1
+          type: string
+        key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        kind:
+          enum:
+            - document_added
+          type: string
+      required:
+        - cause
+        - key
+        - kind
+      type: object
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
     ChangeDocumentRemoved:
-      type: object
       additionalProperties: false
-      required: [kind, key, cause]
       properties:
-        kind: {type: string, enum: [document_removed]}
-        key: *changeKey
-        cause: *changeCause
-        replaced_by: *changeKey
+        cause:
+          enum:
+            - membership
+            - coverage
+            - source
+          minLength: 1
+          type: string
+        key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        kind:
+          enum:
+            - document_removed
+          type: string
+        replaced_by:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+      required:
+        - cause
+        - key
+        - kind
+      type: object
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
     ChangeDocumentKey:
-      type: object
       additionalProperties: false
-      required: [kind, key, before_key]
       properties:
-        kind: {type: string, enum: [document_key]}
-        key: *changeKey
-        before_key: *changeKey
-        handle: *changeHandle
+        before_key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        handle:
+          maxLength: 512
+          minLength: 1
+          type: string
+        key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        kind:
+          enum:
+            - document_key
+          type: string
+      required:
+        - before_key
+        - key
+        - kind
+      type: object
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
     ChangeDocumentValidity:
-      type: object
       additionalProperties: false
-      required: [kind, key]
       properties:
-        kind: {type: string, enum: [document_validity]}
-        key: *changeKey
-        handle: *changeHandle
-        source_change: &changeSource
-          type: object
+        eff_from:
           additionalProperties: false
           properties:
-            before_key: *changeKey
+            after:
+              format: date
+              type:
+                - string
+                - "null"
+            before:
+              format: date
+              type:
+                - string
+                - "null"
+          required:
+            - after
+            - before
+          type: object
+        eff_to:
+          additionalProperties: false
+          properties:
+            after:
+              format: date
+              type:
+                - string
+                - "null"
+            before:
+              format: date
+              type:
+                - string
+                - "null"
+          required:
+            - after
+            - before
+          type: object
+        handle:
+          maxLength: 512
+          minLength: 1
+          type: string
+        is_current:
+          additionalProperties: false
+          properties:
+            after:
+              type: boolean
+            before:
+              type: boolean
+          required:
+            - after
+            - before
+          type: object
+        key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        kind:
+          enum:
+            - document_validity
+          type: string
+        source_change:
+          additionalProperties: false
+          properties:
+            baseline:
+              additionalProperties: false
+              properties:
+                after:
+                  type: boolean
+                before:
+                  type: boolean
+              required:
+                - after
+                - before
+              type: object
+            before_key:
+              maxLength: 512
+              minLength: 4
+              pattern: '^vn:'
+              type: string
+            text_complete:
+              additionalProperties: false
+              properties:
+                after:
+                  type: boolean
+                before:
+                  type: boolean
+              required:
+                - after
+                - before
+              type: object
             text_source:
-              type: object
               additionalProperties: false
-              required: [before, after]
               properties:
-                before: &changeTextSource {type: string, minLength: 1, enum: [source_tree, html_transcription, pdf_text, ocr, none]}
-                after: *changeTextSource
-            text_complete: &changeBoolPair
+                after:
+                  enum:
+                    - source_tree
+                    - html_transcription
+                    - pdf_text
+                    - ocr
+                    - none
+                  minLength: 1
+                  type: string
+                before:
+                  enum:
+                    - source_tree
+                    - html_transcription
+                    - pdf_text
+                    - ocr
+                    - none
+                  minLength: 1
+                  type: string
+              required:
+                - after
+                - before
               type: object
-              additionalProperties: false
-              required: [before, after]
-              properties:
-                before: {type: boolean}
-                after: {type: boolean}
-            baseline: *changeBoolPair
+          type: object
         status_class:
-          type: object
           additionalProperties: false
-          required: [before, after]
           properties:
-            before: &changeStatus {type: string, minLength: 1, enum: [in_force, partial, expired, not_yet, suspended, unknown]}
-            after: *changeStatus
-        eff_from: &changeDatePair
+            after:
+              enum:
+                - in_force
+                - partial
+                - expired
+                - not_yet
+                - suspended
+                - unknown
+              minLength: 1
+              type: string
+            before:
+              enum:
+                - in_force
+                - partial
+                - expired
+                - not_yet
+                - suspended
+                - unknown
+              minLength: 1
+              type: string
+          required:
+            - after
+            - before
           type: object
+        validity_conflict:
           additionalProperties: false
-          required: [before, after]
           properties:
-            before: &changeDate {type: [string, 'null'], format: date}
-            after: *changeDate
-        eff_to: *changeDatePair
-        is_current: *changeBoolPair
-        validity_conflict: *changeBoolPair
-    ChangeProvisionText:
+            after:
+              type: boolean
+            before:
+              type: boolean
+          required:
+            - after
+            - before
+          type: object
+      required:
+        - key
+        - kind
       type: object
+    # Generated by make schema-gen from ChangesOutputSchema in apps/server/internal/mcpapi; edit that function, not this value.
+    ChangeProvisionText:
       additionalProperties: false
-      required: [kind, key, anchor, change, provenance, ambiguous]
-      properties:
-        kind: {type: string, enum: [provision_text]}
-        key: *changeKey
-        anchor: &changeAnchor {type: string, minLength: 1, maxLength: 512}
-        change: {type: string, minLength: 1, enum: [added, removed, changed]}
-        provenance: {type: boolean}
-        ambiguous: {type: boolean}
-        handle: *changeHandle
       if:
         anyOf:
-        - required: [change]
-          properties: {change: {enum: [removed]}}
-        - required: [ambiguous]
-          properties: {ambiguous: {enum: [true]}}
+          - properties:
+              change:
+                enum:
+                  - removed
+            required:
+              - change
+          - properties:
+              ambiguous:
+                enum:
+                  - true
+            required:
+              - ambiguous
+      properties:
+        ambiguous:
+          type: boolean
+        anchor:
+          maxLength: 512
+          minLength: 1
+          type: string
+        change:
+          enum:
+            - added
+            - removed
+            - changed
+          minLength: 1
+          type: string
+        handle:
+          maxLength: 512
+          minLength: 1
+          type: string
+        key:
+          maxLength: 512
+          minLength: 4
+          pattern: '^vn:'
+          type: string
+        kind:
+          enum:
+            - provision_text
+          type: string
+        provenance:
+          type: boolean
+      required:
+        - ambiguous
+        - anchor
+        - change
+        - key
+        - kind
+        - provenance
       then:
-        not: {required: [handle]}
+        not:
+          required:
+            - handle
+      type: object
     PublicSampleResult:
       type: object
       additionalProperties: false
@@ -3346,13 +3608,13 @@ components:
           type: string
     FactorInput:
       oneOf:
-      - $ref: '#/components/schemas/FactorCode'
-      - type: object
-        additionalProperties: false
-        required: [recovery_code]
-        properties:
-          recovery_code:
-            type: string
+        - $ref: '#/components/schemas/FactorCode'
+        - type: object
+          additionalProperties: false
+          required: [recovery_code]
+          properties:
+            recovery_code:
+              type: string
     TOTPSetup:
       type: object
       additionalProperties: false
@@ -3373,8 +3635,8 @@ components:
             type: string
     TOTPConfirmation:
       oneOf:
-      - $ref: '#/components/schemas/Empty'
-      - $ref: '#/components/schemas/RecoveryCodes'
+        - $ref: '#/components/schemas/Empty'
+        - $ref: '#/components/schemas/RecoveryCodes'
     Empty:
       type: object
       additionalProperties: false
@@ -3415,26 +3677,26 @@ components:
           description: Ignored.
     PasswordChange:
       oneOf:
-      - type: object
-        additionalProperties: false
-        required: [token, password]
-        properties:
-          token:
-            type: string
-          password:
-            type: string
-          code:
-            type: string
-      - type: object
-        additionalProperties: false
-        required: [current, password]
-        properties:
-          current:
-            type: string
-          password:
-            type: string
-          code:
-            type: string
+        - type: object
+          additionalProperties: false
+          required: [token, password]
+          properties:
+            token:
+              type: string
+            password:
+              type: string
+            code:
+              type: string
+        - type: object
+          additionalProperties: false
+          required: [current, password]
+          properties:
+            current:
+              type: string
+            password:
+              type: string
+            code:
+              type: string
     EmailLink:
       type: object
       additionalProperties: false
@@ -3481,70 +3743,70 @@ components:
               type: string
               format: date
       allOf:
-      - if:
-          properties:
-            kind:
-              const: wrong_text
-        then:
-          required: [handle]
-          properties:
-            suggestion:
-              type: object
-              additionalProperties: false
-      - if:
-          properties:
-            kind:
-              const: wrong_validity
-        then:
-          required: [handle]
-          properties:
-            suggestion:
-              type: object
-              additionalProperties: false
-              properties:
-                status_class:
-                  type: string
-                  enum: [in_force, partial, expired, not_yet, suspended, unknown]
-                eff_from:
-                  type: string
-                  format: date
-                eff_to:
-                  type: string
-                  format: date
-      - if:
-          properties:
-            kind:
-              const: broken_citation
-        then:
-          required: [handle]
-          properties:
-            suggestion:
-              type: object
-              additionalProperties: false
-              properties:
-                document_number:
-                  type: string
-                  minLength: 1
-                  maxLength: 128
-      - if:
-          properties:
-            kind:
-              const: missing_document
-        then:
-          required: [suggestion]
-          properties:
-            suggestion:
-              type: object
-              additionalProperties: false
-              required: [document_number]
-              properties:
-                document_number:
-                  type: string
-                  minLength: 1
-                  maxLength: 128
-                issue_date:
-                  type: string
-                  format: date
+        - if:
+            properties:
+              kind:
+                const: wrong_text
+          then:
+            required: [handle]
+            properties:
+              suggestion:
+                type: object
+                additionalProperties: false
+        - if:
+            properties:
+              kind:
+                const: wrong_validity
+          then:
+            required: [handle]
+            properties:
+              suggestion:
+                type: object
+                additionalProperties: false
+                properties:
+                  status_class:
+                    type: string
+                    enum: [in_force, partial, expired, not_yet, suspended, unknown]
+                  eff_from:
+                    type: string
+                    format: date
+                  eff_to:
+                    type: string
+                    format: date
+        - if:
+            properties:
+              kind:
+                const: broken_citation
+          then:
+            required: [handle]
+            properties:
+              suggestion:
+                type: object
+                additionalProperties: false
+                properties:
+                  document_number:
+                    type: string
+                    minLength: 1
+                    maxLength: 128
+        - if:
+            properties:
+              kind:
+                const: missing_document
+          then:
+            required: [suggestion]
+            properties:
+              suggestion:
+                type: object
+                additionalProperties: false
+                required: [document_number]
+                properties:
+                  document_number:
+                    type: string
+                    minLength: 1
+                    maxLength: 128
+                  issue_date:
+                    type: string
+                    format: date
     ReportKind:
       type: string
       enum: [wrong_text, wrong_validity, broken_citation, missing_document]
@@ -3629,34 +3891,34 @@ components:
             code:
               type: string
               enum:
-              - invalid_request
-              - invalid_handle
-              - cursor_expired
-              - unauthenticated
-              - reauth_required
-              - reauth_failed
-              - login_failed
-              - factor_failed
-              - link_invalid
-              - password_rejected
-              - csrf_rejected
-              - account_blocked
-              - not_found
-              - release_expired
-              - body_too_large
-              - unsupported_media_type
-              - token_limit
-              - rate_limited
-              - busy
-              - unavailable
-              - inference_failed
-              - internal
+                - invalid_request
+                - invalid_handle
+                - cursor_expired
+                - unauthenticated
+                - reauth_required
+                - reauth_failed
+                - login_failed
+                - factor_failed
+                - link_invalid
+                - password_rejected
+                - csrf_rejected
+                - account_blocked
+                - not_found
+                - release_expired
+                - body_too_large
+                - unsupported_media_type
+                - token_limit
+                - rate_limited
+                - busy
+                - unavailable
+                - inference_failed
+                - internal
             message: *id001
           required:
-          - code
-          - message
+            - code
+            - message
       required:
-      - error
+        - error
     Account:
       type: object
       properties:
@@ -3677,14 +3939,14 @@ components:
           type: boolean
         csrf_token: *id001
       required:
-      - id
-      - email
-      - created_at
-      - csrf_token
-      - password
-      - google
-      - totp
-      - totp_enrollment
+        - id
+        - email
+        - created_at
+        - csrf_token
+        - password
+        - google
+        - totp
+        - totp_enrollment
     Session:
       type: object
       properties:
@@ -3694,10 +3956,10 @@ components:
         current: &id007
           type: boolean
       required:
-      - id
-      - created_at
-      - last_seen_at
-      - current
+        - id
+        - created_at
+        - last_seen_at
+        - current
     Token:
       type: object
       properties:
@@ -3707,21 +3969,21 @@ components:
         expires_at: *id004
         last_used_at: &id005
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date-time
         revoked_at: &id006
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date-time
       required:
-      - id
-      - name
-      - created_at
-      - expires_at
-      - last_used_at
-      - revoked_at
+        - id
+        - name
+        - created_at
+        - expires_at
+        - last_used_at
+        - revoked_at
     Grant:
       type: object
       properties:
@@ -3733,11 +3995,11 @@ components:
         created_at: *id004
         last_used_at: *id004
       required:
-      - id
-      - client_name
-      - client_id_host
-      - created_at
-      - last_used_at
+        - id
+        - client_name
+        - client_id_host
+        - created_at
+        - last_used_at
     GrantList:
       type: array
       maxItems: 100
@@ -3754,13 +4016,13 @@ components:
         revoked_at: *id006
         token: *id001
       required:
-      - id
-      - name
-      - created_at
-      - expires_at
-      - last_used_at
-      - revoked_at
-      - token
+        - id
+        - name
+        - created_at
+        - expires_at
+        - last_used_at
+        - revoked_at
+        - token
     TokenInput:
       type: object
       properties:
@@ -3774,7 +4036,7 @@ components:
           maximum: 365
           description: Defaults to 90 days when omitted or null.
       required:
-      - name
+        - name
       additionalProperties: false
     SessionList:
       type: array
@@ -3792,7 +4054,7 @@ components:
         status_basis: *id001
         current: *id007
       required:
-      - current
+        - current
     Pointer:
       type: object
       properties:
@@ -3802,7 +4064,7 @@ components:
         number: *id001
         in_release: *id007
       required:
-      - in_release
+        - in_release
     Warning:
       type: object
       properties:
@@ -3818,11 +4080,11 @@ components:
         exact: *id007
         named: *id001
       required:
-      - in_release
-      - basis
-      - target
-      - citation
-      - exact
+        - in_release
+        - basis
+        - target
+        - citation
+        - exact
     ListedRelation:
       type: object
       properties:
@@ -3835,8 +4097,8 @@ components:
         evidence: *id001
         evidence_complete: *id007
       required:
-      - in_release
-      - evidence_complete
+        - in_release
+        - evidence_complete
     Document:
       type: object
       properties:
@@ -3874,9 +4136,9 @@ components:
           type: object
           additionalProperties: *id003
       required:
-      - status
-      - text_source
-      - text_complete
+        - status
+        - text_source
+        - text_complete
     Gap:
       type: object
       properties:
@@ -3908,11 +4170,11 @@ components:
         role: *id001
         complete: *id007
       required:
-      - start
-      - end
-      - text_start
-      - text_end
-      - complete
+        - start
+        - end
+        - text_start
+        - text_end
+        - complete
     Relation:
       type: object
       properties:
@@ -3931,9 +4193,9 @@ components:
         source_resolved: *id007
         target_resolved: *id007
       required:
-      - complete
-      - source_resolved
-      - target_resolved
+        - complete
+        - source_resolved
+        - target_resolved
     NodeRef:
       type: object
       properties:
@@ -4046,7 +4308,7 @@ components:
             $ref: '#/components/schemas/Relation'
         next: *id001
       required:
-      - complete
+        - complete
     SearchResult:
       type: object
       properties:
@@ -4076,7 +4338,7 @@ components:
           items:
             $ref: '#/components/schemas/Gap'
       required:
-      - abstain
+        - abstain
     SearchInput:
       type: object
       properties:
@@ -4089,8 +4351,8 @@ components:
         detail:
           type: string
           enum:
-          - compact
-          - full
+            - compact
+            - full
         limit:
           type: integer
           minimum: 1
@@ -4129,8 +4391,8 @@ components:
           description: At most 2048 UTF-8 bytes.
           maxLength: 2048
       required:
-      - country
-      - query
+        - country
+        - query
       additionalProperties: false
     ReadItem:
       type: object
@@ -4156,8 +4418,8 @@ components:
           items:
             $ref: '#/components/schemas/ReadItem'
       required:
-      - country
-      - items
+        - country
+        - items
       additionalProperties: false
     Unit:
       type: object
@@ -4222,16 +4484,16 @@ components:
         doc: *id001
         document:
           allOf:
-          - $ref: '#/components/schemas/Document'
-          - type: object
-            properties:
-              files:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SourceFile'
-              files_omitted:
-                type: integer
-                minimum: 1
+            - $ref: '#/components/schemas/Document'
+            - type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SourceFile'
+                files_omitted:
+                  type: integer
+                  minimum: 1
         units:
           type: array
           items:
@@ -4245,7 +4507,7 @@ components:
           items:
             $ref: '#/components/schemas/Gap'
       required:
-      - complete
+        - complete
     SourceFile:
       type: object
       properties:
@@ -4288,8 +4550,8 @@ components:
         item:
           $ref: '#/components/schemas/ItemResult'
       required:
-      - release
-      - item
+        - release
+        - item
       additionalProperties: false
     ReadResult:
       type: object
@@ -4302,7 +4564,7 @@ components:
           items:
             $ref: '#/components/schemas/ItemResult'
       required:
-      - release
+        - release
     PublicSummaryStatus:
       type: object
       additionalProperties: false
@@ -4310,12 +4572,12 @@ components:
         class:
           type: string
           enum:
-          - in_force
-          - partial
-          - expired
-          - not_yet
-          - suspended
-          - unknown
+            - in_force
+            - partial
+            - expired
+            - not_yet
+            - suspended
+            - unknown
         current:
           type: boolean
         basis:
@@ -4324,18 +4586,18 @@ components:
         status_basis:
           type: string
           enum:
-          - source_status
-          - derived_from_consolidated
-          - derived_from_text
-          - manual_correction
+            - source_status
+            - derived_from_consolidated
+            - derived_from_text
+            - manual_correction
         unresolved:
           type: boolean
       required:
-      - class
-      - current
-      - basis
-      - status_basis
-      - unresolved
+        - class
+        - current
+        - basis
+        - status_basis
+        - unresolved
     PublicSummaryDocument:
       type: object
       additionalProperties: false
@@ -4358,18 +4620,18 @@ components:
           maxLength: 200
         issued:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date
         effective_from:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date
         effective_to:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date
         status:
           $ref: '#/components/schemas/PublicSummaryStatus'
@@ -4378,9 +4640,9 @@ components:
           items:
             type: string
             enum:
-            - missing_effective_date
-            - consolidated_status_unordered
-            - consolidated_status_unresolved
+              - missing_effective_date
+              - consolidated_status_unordered
+              - consolidated_status_unresolved
           maxItems: 3
         has_text:
           type: boolean
@@ -4388,23 +4650,23 @@ components:
           type: boolean
         source_url:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           pattern: ^https://
       required:
-      - key
-      - number
-      - title
-      - type
-      - issuer
-      - issued
-      - effective_from
-      - effective_to
-      - status
-      - gap_kinds
-      - has_text
-      - text_complete
-      - source_url
+        - key
+        - number
+        - title
+        - type
+        - issuer
+        - issued
+        - effective_from
+        - effective_to
+        - status
+        - gap_kinds
+        - has_text
+        - text_complete
+        - source_url
     PublicSummaryRelation:
       type: object
       additionalProperties: false
@@ -4412,22 +4674,22 @@ components:
         kind:
           type: string
           enum:
-          - repeals
-          - implements
-          - legal_basis
-          - cites
-          - suspends
-          - consolidates
-          - guided_by
-          - amends_supplements
-          - replaces
-          - references
-          - unknown
+            - repeals
+            - implements
+            - legal_basis
+            - cites
+            - suspends
+            - consolidates
+            - guided_by
+            - amends_supplements
+            - replaces
+            - references
+            - unknown
         direction:
           type: string
           enum:
-          - incoming
-          - outgoing
+            - incoming
+            - outgoing
         key:
           type: string
           minLength: 4
@@ -4439,9 +4701,9 @@ components:
           type: string
           maxLength: 1000
       required:
-      - kind
-      - direction
-      - number
+        - kind
+        - direction
+        - number
     PublicSummaryNode:
       type: object
       additionalProperties: false
@@ -4452,8 +4714,8 @@ components:
           type: string
           maxLength: 600
       required:
-      - code
-      - name
+        - code
+        - name
     PublicSummaryOutline:
       type: object
       additionalProperties: false
@@ -4461,10 +4723,10 @@ components:
         kind:
           type: string
           enum:
-          - phan
-          - chuong
-          - muc
-          - dieu
+            - phan
+            - chuong
+            - muc
+            - dieu
         label:
           type: string
         anchor:
@@ -4473,9 +4735,9 @@ components:
           type: string
           maxLength: 300
       required:
-      - kind
-      - label
-      - anchor
+        - kind
+        - label
+        - anchor
     PublicSummary:
       type: object
       additionalProperties: false
@@ -4511,15 +4773,15 @@ components:
             $ref: '#/components/schemas/PublicSummaryOutline'
           maxItems: 2200
       required:
-      - release
-      - projection
-      - status_date
-      - index
-      - document
-      - relations
-      - relations_total
-      - nodes
-      - outline
+        - release
+        - projection
+        - status_date
+        - index
+        - document
+        - relations
+        - relations_total
+        - nodes
+        - outline
     PublicSummaryList:
       type: object
       additionalProperties: false
@@ -4546,14 +4808,14 @@ components:
               index:
                 type: boolean
             required:
-            - key
-            - index
+              - key
+              - index
           maxItems: 10000
       required:
-      - release
-      - projection
-      - total
-      - items
+        - release
+        - projection
+        - total
+        - items
     PublicSummaryError:
       type: object
       additionalProperties: false
@@ -4565,30 +4827,30 @@ components:
             code:
               type: string
               enum:
-              - invalid_request
-              - busy
-              - unavailable
-              - not_found
-              - too_large
+                - invalid_request
+                - busy
+                - unavailable
+                - not_found
+                - too_large
             message:
               type: string
           required:
-          - code
-          - message
+            - code
+            - message
       required:
-      - error
+        - error
     PublicStatus:
       allOf:
-      - $ref: '#/components/schemas/CorpusStatus'
-      - type: object
-        properties:
-          features:
-            type: object
-            additionalProperties: false
-            required: [public_summaries]
-            properties:
-              public_summaries: {type: boolean}
-        required: [features]
+        - $ref: '#/components/schemas/CorpusStatus'
+        - type: object
+          properties:
+            features:
+              type: object
+              additionalProperties: false
+              required: [public_summaries]
+              properties:
+                public_summaries: {type: boolean}
+          required: [features]
     CorpusStatus:
       type: object
       properties:
@@ -4609,10 +4871,10 @@ components:
           additionalProperties: *id003
         newest_source_date: *id008
       required:
-      - release
-      - documents
-      - provisions
-      - nodes
+        - release
+        - documents
+        - provisions
+        - nodes
     FrameworkLineage:
       type: object
       properties:
@@ -4635,20 +4897,20 @@ components:
         access:
           type: string
           enum:
-          - free
-          - licensed
+            - free
+            - licensed
         readable: &frameworkSchema001
           type: boolean
         lineage:
           $ref: '#/components/schemas/FrameworkLineage'
       additionalProperties: false
       required:
-      - code
-      - version
-      - name
-      - publisher
-      - access
-      - readable
+        - code
+        - version
+        - name
+        - publisher
+        - access
+        - readable
     FrameworkCounts:
       type: object
       properties:
@@ -4663,9 +4925,9 @@ components:
           minimum: 0
       additionalProperties: false
       required:
-      - controls
-      - edges_resolved
-      - edges_unresolved
+        - controls
+        - edges_resolved
+        - edges_unresolved
     FrameworkSourceStatus:
       type: object
       properties:
@@ -4676,9 +4938,9 @@ components:
         text_complete: *frameworkSchema001
       additionalProperties: false
       required:
-      - name
-      - text_source
-      - text_complete
+        - name
+        - text_source
+        - text_complete
     FrameworkVersionStatus:
       type: object
       properties:
@@ -4694,8 +4956,8 @@ components:
         access:
           type: string
           enum:
-          - free
-          - licensed
+            - free
+            - licensed
         readable: *frameworkSchema001
         lineage:
           $ref: '#/components/schemas/FrameworkLineage'
@@ -4705,11 +4967,11 @@ components:
             $ref: '#/components/schemas/FrameworkSourceStatus'
       additionalProperties: false
       required:
-      - controls
-      - edges_resolved
-      - edges_unresolved
-      - access
-      - readable
+        - controls
+        - edges_resolved
+        - edges_unresolved
+        - access
+        - readable
     FrameworkStatusResult:
       type: object
       properties:
@@ -4721,8 +4983,8 @@ components:
         retrieval_recipe_status:
           type: string
           enum:
-          - placeholder
-          - measured
+            - placeholder
+            - measured
         versions:
           type: object
           additionalProperties:
@@ -4731,10 +4993,10 @@ components:
           $ref: '#/components/schemas/FrameworkCounts'
       additionalProperties: false
       required:
-      - release
-      - access_set_version
-      - retrieval_recipe_status
-      - totals
+        - release
+        - access_set_version
+        - retrieval_recipe_status
+        - totals
     FrameworkGap:
       type: object
       properties:
@@ -4748,9 +5010,9 @@ components:
           type: string
       additionalProperties: false
       required:
-      - kind
-      - version
-      - detail
+        - kind
+        - version
+        - detail
     FrameworkGapsResult:
       type: object
       properties:
@@ -4760,8 +5022,8 @@ components:
         retrieval_recipe_status:
           type: string
           enum:
-          - placeholder
-          - measured
+            - placeholder
+            - measured
         gaps:
           type: array
           items:
@@ -4770,9 +5032,9 @@ components:
           type: string
       additionalProperties: false
       required:
-      - release
-      - access_set_version
-      - retrieval_recipe_status
+        - release
+        - access_set_version
+        - retrieval_recipe_status
     FrameworkMappingResolvedEnd:
       type: object
       properties:
@@ -4786,9 +5048,9 @@ components:
           type: string
       additionalProperties: false
       required:
-      - handle
-      - citation
-      - version
+        - handle
+        - citation
+        - version
     FrameworkMappingUnresolvedEnd:
       type: object
       properties:
@@ -4800,13 +5062,13 @@ components:
           type: string
       additionalProperties: false
       required:
-      - code
-      - citation
-      - version
+        - code
+        - citation
+        - version
     FrameworkMappingEnd:
       oneOf:
-      - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
-      - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
+        - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
+        - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
     FrameworkMappingLawEnd:
       type: object
       properties:
@@ -4820,36 +5082,36 @@ components:
           type: string
       additionalProperties: false
       required:
-      - country
-      - key
-      - anchor
-      - release
+        - country
+        - key
+        - anchor
+        - release
     FrameworkMappingEdge:
       type: object
       properties:
         kind:
           type: string
           enum:
-          - within_version
-          - cross_version
-          - control_law
+            - within_version
+            - cross_version
+            - control_law
         from:
           $ref: '#/components/schemas/FrameworkMappingEnd'
         to:
           oneOf:
-          - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
-          - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
-          - $ref: '#/components/schemas/FrameworkMappingLawEnd'
+            - $ref: '#/components/schemas/FrameworkMappingResolvedEnd'
+            - $ref: '#/components/schemas/FrameworkMappingUnresolvedEnd'
+            - $ref: '#/components/schemas/FrameworkMappingLawEnd'
         relation:
           type: string
           enum:
-          - equivalent
-          - subset
-          - superset
-          - intersects
-          - related
-          - moved-to
-          - incorporated-into
+            - equivalent
+            - subset
+            - superset
+            - intersects
+            - related
+            - moved-to
+            - incorporated-into
         source:
           type: string
         resolved: *frameworkSchema001
@@ -4859,16 +5121,16 @@ components:
         text_source: &frameworkTextSource
           type: string
           enum:
-          - ocr
-          - ocr_agent_corrected
+            - ocr
+            - ocr_agent_corrected
       additionalProperties: false
       required:
-      - kind
-      - from
-      - to
-      - relation
-      - source
-      - resolved
+        - kind
+        - from
+        - to
+        - relation
+        - source
+        - resolved
     FrameworkMappingsResult:
       type: object
       properties:
@@ -4883,8 +5145,8 @@ components:
           type: string
       additionalProperties: false
       required:
-      - release
-      - access_set_version
+        - release
+        - access_set_version
     FrameworkHit:
       type: object
       properties:
@@ -4916,11 +5178,11 @@ components:
         text_source: *frameworkTextSource
       additionalProperties: false
       required:
-      - handle
-      - citation
-      - kind
-      - mappings
-      - text_withheld
+        - handle
+        - citation
+        - kind
+        - mappings
+        - text_withheld
     FrameworkSearchResult:
       type: object
       properties:
@@ -4948,9 +5210,9 @@ components:
           type: string
       additionalProperties: false
       required:
-      - release
-      - access_set_version
-      - abstain
+        - release
+        - access_set_version
+        - abstain
     FrameworkReadHead:
       type: object
       properties:
@@ -4973,16 +5235,16 @@ components:
         access:
           type: string
           enum:
-          - free
-          - licensed
+            - free
+            - licensed
         text_withheld: *frameworkSchema001
       additionalProperties: false
       required:
-      - handle
-      - citation
-      - kind
-      - access
-      - text_withheld
+        - handle
+        - citation
+        - kind
+        - access
+        - text_withheld
     FrameworkOutline:
       type: object
       properties:
@@ -4994,20 +5256,20 @@ components:
           type: string
       additionalProperties: false
       required:
-      - citation
+        - citation
     FrameworkReadUnit:
       type: object
       properties:
         kind:
           type: string
           enum:
-          - head
-          - title_original
-          - body
-          - note
-          - table
-          - mapping
-          - outline
+            - head
+            - title_original
+            - body
+            - note
+            - table
+            - mapping
+            - outline
         head:
           $ref: '#/components/schemas/FrameworkReadHead'
         version:
@@ -5027,7 +5289,7 @@ components:
           minimum: 1
       additionalProperties: false
       required:
-      - kind
+        - kind
     FrameworkReadItemResult:
       type: object
       properties:
@@ -5043,19 +5305,19 @@ components:
         not_read:
           type: string
           enum:
-          - call_cap
+            - call_cap
         error:
           type: string
           enum:
-          - invalid_item
-          - invalid_handle
-          - not_found
-          - release_expired
-          - invalid_next
-          - unit_too_large
+            - invalid_item
+            - invalid_handle
+            - not_found
+            - release_expired
+            - invalid_next
+            - unit_too_large
       additionalProperties: false
       required:
-      - complete
+        - complete
     FrameworkReadResult:
       type: object
       properties:
@@ -5068,15 +5330,15 @@ components:
             $ref: '#/components/schemas/FrameworkReadItemResult'
       additionalProperties: false
       required:
-      - release
-      - access_set_version
+        - release
+        - access_set_version
     FrameworkSearchInput:
       type: object
       properties:
         corpus:
           type: string
           enum:
-          - frameworks
+            - frameworks
         release:
           type: string
         query:
@@ -5098,5 +5360,5 @@ components:
           maxLength: 2048
       additionalProperties: false
       required:
-      - corpus
-      - query
+        - corpus
+        - query
