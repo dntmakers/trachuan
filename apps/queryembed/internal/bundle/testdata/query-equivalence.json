@@ -1,0 +1,93 @@
+{
+  "full": {
+    "model": "AITeamVN/Vietnamese_Embedding_v2",
+    "revision": "18b44161e041",
+    "resolved_revision": "18b44161e041bf1d3a333ab5144b5b7b93f914d2",
+    "files": [
+      {
+        "path": "tokenizer_config.json",
+        "size": 11,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "path": "onnx/model_int8.onnx",
+        "size": 12,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "path": "model.safetensors",
+        "size": 13,
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "path": "sentencepiece.bpe.model",
+        "size": 14,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      {
+        "path": "tokenizer.json",
+        "size": 15,
+        "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    ]
+  },
+  "query": {
+    "model": "AITeamVN/Vietnamese_Embedding_v2",
+    "revision": "18b44161e041",
+    "resolved_revision": "18b44161e041bf1d3a333ab5144b5b7b93f914d2",
+    "files": [
+      {
+        "path": "tokenizer_config.json",
+        "size": 11,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "path": "onnx/model_int8.onnx",
+        "size": 12,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "path": "sentencepiece.bpe.model",
+        "size": 14,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      {
+        "path": "tokenizer.json",
+        "size": 15,
+        "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    ]
+  },
+  "tokenizer_paths": [
+    "tokenizer_config.json",
+    "sentencepiece.bpe.model",
+    "tokenizer.json"
+  ],
+  "versions": {
+    "Go": "1.27.3",
+    "Tokenizers": "1.27.0",
+    "ONNXRuntime": "1.31.1"
+  },
+  "recipe": {
+    "model": "AITeamVN/Vietnamese_Embedding_v2",
+    "revision": "18b44161e041",
+    "resolved_revision": "18b44161e041bf1d3a333ab5144b5b7b93f914d2",
+    "tokenizer_revision": "18b44161e041bf1d3a333ab5144b5b7b93f914d2",
+    "tokenizer_sha256": "adb12c73537172785fbcd5ba277f7b5f2524f5516fd26a6e2b956a4945d88a51",
+    "weights_sha256": "b28547ee50abe7ebab7fde724330d0ac9ad0552c3fc7dc5d2ed817c17f6d422a",
+    "dimensions": 1024,
+    "pooling": "cls",
+    "normalization": "l2-float32",
+    "input": "raw",
+    "runtime": "query",
+    "backend": "onnxruntime-cpu",
+    "precision": "int8",
+    "token_cap": 256,
+    "special_tokens": true,
+    "truncation": false,
+    "language": "go 1.27.3",
+    "tokenizer_library": "daulet/tokenizers 1.27.0",
+    "runtime_library": "onnxruntime 1.31.1"
+  },
+  "sha256": "540e7b6c5d8791586ec0a2ea3b15fd9ff5c748f63df9e17deeb329f119176408"
+}
