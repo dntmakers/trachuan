@@ -277,6 +277,10 @@ func proveCrash(t *testing.T, point string) {
 	t.Helper()
 	baseline := uninterrupted(t)
 	h := newHarness(t)
+	h.startWorker("")
+	h.command("start", "vn", h.rel, "--until", "expand")
+	h.waitState("paused")
+	h.stopWorker()
 	h.startWorker(point)
 	h.command("start", "vn", h.rel, "--until", "relate")
 	select {

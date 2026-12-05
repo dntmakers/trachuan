@@ -68,16 +68,12 @@ func (h *harness) assertCounts(want counts) {
 	if !reflect.DeepEqual(got, want) {
 		h.t.Fatalf("counts = %+v, want %+v", got, want)
 	}
-	for _, stage := range []string{"discover", "fetch", "extract", "relate"} {
-		count := 12
-		if stage == "discover" {
-			count = 2
-		}
+	for stage, count := range map[string]int{"discover": 1, "expand": 12, "fetch": 12, "extract": 12, "relate": 12} {
 		if got.items[stage+":done"] != count {
 			h.t.Errorf("%s done = %d, want %d", stage, got.items[stage+":done"], count)
 		}
 	}
-	if len(got.items) != 4 {
+	if len(got.items) != 5 {
 		h.t.Errorf("unexpected item states: %v", got.items)
 	}
 	if got.dirs != got.tables["artifact"] {
