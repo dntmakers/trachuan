@@ -6,9 +6,12 @@ Proposed recovery design for
 
 ## Select a recovery source
 
-Choose the bucket, path, stanza, cipher, backup label, target and timeline from
-the recovery inventory. A frozen or active repository can serve a target within
-its recorded coverage. Supply that repository's config and bucket-scoped
+Choose an explicit registered generation, backup label, target and timeline from
+the recovery inventory. `backup-recover.sh` uses the
+[runtime selector](backups-encryption-runtime.md#explicit-command-selection)
+under the backup lock; it never chooses a repository from the label or falls
+back to another generation. A frozen or active repository can serve a target
+within its recorded coverage. Supply that repository's config and bucket-scoped
 read-only credentials to both `restore` and the PostgreSQL `restore_command`.
 For `aes-256-cbc`, supply the exact Vault passphrase version or matching escrow
 copy. For the plaintext generation, set `repo1-cipher-type=none` and use only
@@ -44,8 +47,65 @@ reopening traffic. [PostgreSQL archiving settings][postgres-archive-settings] ·
 [PostgreSQL timelines][postgres-timelines] · [pgBackRest WAL collision
 checks][wal-source]
 
+## Enrollment and interruption recovery
+
+The bridge installs a persistent host-side `ExecStartPre` fence check for
+`trachuan-postgres.service` and every `trachuan-backup-<kind>.service`, with
+`kind` from the
+[result interface](backups-encryption-runtime.md#results-and-logs). Keep these
+administrator drop-ins under `/etc/systemd/user/`. They call `select_runtime`
+through `/srv/trachuan/host/backup_writer.py` before any container starts; no
+container mount or enrollment flag is needed to check the fence. A present,
+unreadable or invalid `/var/lib/trachuan-backup/enrollment-hold` refuses
+startup. The updater and installer honor the same fence before automatic
+recovery or configuration replacement. Neither removes it or its drop-ins during
+rollback.
+
+After the enabling floor check, the coordinator follows this order under the
+deploy and backup locks, with ingress held:
+
+1. Verify the synced bridge fence checks are effective in every generated unit.
+   Atomically write root-owned `enrollment-hold` (`0644`, exactly `1\n`) and
+   sync the file and directory. Stop backup timers, jobs and PostgreSQL; confirm
+   no backup, PostgreSQL or asynchronous archive process remains. A service stop
+   or disabled timer alone is not a durable fence.
+2. Install `--require-enrolled` startup/job commands, read-only `enrolled` and
+   `writer.json` mounts, and repository-free common configuration. Sync every
+   source unit, Quadlet, drop-in, configuration file and parent directory. Run
+   `daemon-reload` and inspect the effective generated units for all guards,
+   mounts and commands before any enrollment write. Quadlet regenerates units at
+   boot, so changing only a generated `.service` is insufficient. [Quadlet
+   generation][quadlet] · [Unit drop-ins][systemd-unit]
+3. Sync `enrolled`, then `backup_writer_version=1` in deploy state, then the
+   complete initial writer record. Each is an atomic write with directory sync.
+   Keep the startup fence throughout; a partial enrollment cannot start a
+   writer.
+4. Validate the complete record, floor, pins, spool and effective units. Only
+   then unlink `enrollment-hold` and sync its directory. Keep the permanent
+   fence checks, enrollment mounts and required guard. Start PostgreSQL through
+   that guard, prove decryptability and readiness, then restore timers and clear
+   only this operation's ingress hold. Interrupted enrollment resumes under the
+   fence; it never restores an implicit plaintext configuration.
+
+On a synthetic deployment, kill the coordinator and reboot after fence sync,
+writer shutdown, each source-unit/configuration replacement, daemon reload, each
+of the three enrollment writes, final validation and fence removal. Before fence
+removal, attempt boot, timer, manual and updater-recovery starts: no writer or
+backup may start, including with the bridge's old Quadlet and no enrollment
+mounts. Before the fence is established, assert no enrollment write occurred.
+After removal, require only the recorded writer set. Delete or corrupt each
+enrollment file, then both, reboot and repeat the starts; required guards must
+refuse startup without falling back to plaintext. Verify WAL stays queued.
+
 ## Restore proof
 
+- Replace a secret OCID while preserving its name and version, with equal and
+  different values; require replacement and consumer recreation in both cases.
+  Reject fetched OCID/version mismatches. Migrate legacy reconciled and pending
+  records without inferring identities. Kill reconciliation after pending sync,
+  secret replacement, consumer checks and the final state write. Prove pending
+  work retries under the hold, stale credentials never pass and committed
+  identities advance only after decryptability checks.
 - Rehearse whole-cluster PITR before making the cutover forward-only. Use the
   pinned image, a private host scratch directory and socket, and a target after
   the selected full. Keep production mounts and application ingress out of the
@@ -98,3 +158,6 @@ checks][wal-source]
   https://github.com/pgbackrest/pgbackrest/blob/release/2.60.1/src/command/archive/push/file.c
 [oci-object-iam]:
   https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/objectstoragepolicyreference.htm
+[quadlet]: https://docs.podman.io/en/v5.8.2/markdown/podman-systemd.unit.5.html
+[systemd-unit]:
+  https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html
