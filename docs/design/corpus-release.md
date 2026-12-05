@@ -62,9 +62,10 @@ It refuses unless the run's expected items are done or accepted gaps,
 `previous_diff`, every required `non_regression` gate has `gating:true` and
 status `pass` at the top level and in each populated product cohort, and
 `dump_sha256` equals the local dump. Previous identity:
-`previous_diff.previous:{country,rel,report_sha256}`. The uploader verifies the
-previous release's signed manifest with `oras` and `cosign`, fetches its report
-through the same S3 configuration, and applies the checks of
+`previous_diff.previous:{country,rel,report_sha256}`. The uploader fetches the
+previous signed manifest with `oras` and verifies it through the
+[installed Go verifier and its local Sigstore root](sigstore-trust.md#macbook-and-signing-runner),
+fetches its report through the same S3 configuration, and applies the checks of
 [MRR@8 tolerance](evaluation-mrr-tolerance.md#validators). Top-level comparisons
 must equal `old_product`; all cohorts must exist, including empty ones without
 comparisons. A prefix that already holds objects is never overwritten; a rebuilt
@@ -107,11 +108,16 @@ The signing workflow and the corpus manifest are in
 ## Host activation
 
 The [updater](pull-deployment.md#updater) checks
-`ghcr.io/dntmakers/trachuan-corpus-release:<cc>-production` on every run, under
-the same locks, so image and corpus changes never overlap. Until the host has
-accepted a corpus manifest, a missing or anonymously unreadable package (GHCR
-answers `denied`) or a missing production tag is status `current` with "no
-corpus release published"; after that it fails the run.
+`ghcr.io/dntmakers/trachuan-corpus-release:<cc>-production` on runs that reach
+this phase under the
+[trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit),
+using the same locks so image and corpus changes never overlap. New state,
+journal, report and probe contracts follow
+[contract rollout](release-floor.md#contract-rollout), including ordinary corpus
+settlement. Until the host has accepted a corpus manifest, a missing or
+anonymously unreadable package (GHCR answers `denied`) or a missing production
+tag is status `current` with "no corpus release published"; after that it fails
+the run.
 
 1. Verify with `cosign verify-blob --bundle`, the identity from policy and the
    transparency log proof, then apply the
@@ -124,11 +130,14 @@ corpus release published"; after that it fails the run.
    rollback within the seven-day window and is exempt. The proposed
    [signed recovery exception](corpus-release-recovery.md#host-transition) binds
    the actual source separately and preserves the evaluated predecessor.
-3. Check compatibility: `podman run --rm <server image> server release-check`
-   prints the schema versions and recipes the deployed server serves and the
-   running query embedder reports. A recipe difference is status `waiting`
-   ([recipe changes](corpus-release-changes.md#recipe-changes)), alarmed after
-   24 hours. Refuse below the free memory and disk thresholds in
+3. Check compatibility: the
+   [bounded helper](updater-processes.md#cgroup-boundary) runs the deployed
+   server's `release-check`, which prints its served schema versions and recipes
+   and the running query embedder's recipe. A recipe difference is status
+   `waiting` ([recipe changes](corpus-release-changes.md#recipe-changes)),
+   alarmed after 24 hours. A pinned image/corpus pair uses that coordinated path
+   and its [recovery journal](paired-activation-recovery.md), not an independent
+   corpus conclusion. Refuse below the free memory and disk thresholds in
    [host budgets](budgets-host.md#host-memory-estimates).
 4. `new`: download the dump through the instance principal with the OCI Python
    SDK into `/srv/trachuan/data/releases/<cc>-<rel>/`; require size and SHA-256

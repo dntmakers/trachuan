@@ -55,7 +55,9 @@ owned by another account, and cache entries writable by group or others.
 Serialize refreshes and atomically replace the root with checked output from
 Cosign. A failed refresh fails the fetch and preserves the last authenticated
 root. Offline commands read the checked managed root and fail if it is absent or
-lacks the keys needed for a bundle.
+lacks the keys needed for a bundle. [Sigstore trust](sigstore-trust.md) extends
+this verifier to uploader/re-sign checks with no implicit refresh, and owns the
+explicit trust-refresh command and host root rotation.
 [Cosign v3.1.4 root creation](https://github.com/sigstore/cosign/blob/v3.1.4/doc/cosign_trusted-root_create.md)
 [Cosign v3.1.4 TUF setup](https://github.com/sigstore/cosign/blob/v3.1.4/pkg/cosign/tuf.go#L69-L138)
 
@@ -186,6 +188,13 @@ No existing release database is a restore target. Restore and cleanup failures
 fail the command before it publishes a report or snapshot.
 
 ## Proof and rollout
+
+Shared policy/manifest fields and host probe extensions follow
+[contract rollout](release-floor.md#contract-rollout). Install and prove new
+MacBook CLI producers before upload/re-sign adapters require them; the bridge
+keeps existing caller contracts. Verifier caching follows the
+[trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit),
+with a fresh managed-root read for each Go verification invocation.
 
 The first Go verifier ships only when a shared fixture suite passes through the
 actual Go, host Python and signing runner Python manifest readers. Feed all

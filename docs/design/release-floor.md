@@ -9,8 +9,13 @@ the first floor-aware release reads an optional `release_floor` key in
 updaters still read their state before then, and once it is set no older updater
 can run again. The key is saved in the same atomic write that journals
 `activated`, as the maximum of its previous value and the floor in the activated
-bundle's policy; it never falls, and a lower or missing policy value leaves it
-unchanged. With a floor in force:
+bundle's policy and the [trust-cutover floor](sigstore-trust.md#host-root); it
+never falls, and lower or missing policy values leave it unchanged. An ordinary
+image operation that changes the committed verification-root hash contributes
+its signed target image sequence as the trust-cutover floor. Without a root
+change, that contribution is zero. A pair requires the same committed root,
+accepts a target sequence at or above the stored floor with policy floor at or
+below it, and keeps that stored floor. With a floor in force:
 
 - verification rejects a candidate whose sequence is below the floor its own
   bundle declares, before installation;
@@ -28,3 +33,45 @@ the floor must be at least the sequence of the first floor-aware release: that
 release ships with no floor and the next sets `release_floor` to its sequence. A
 feature that depends on the floor ships in a later release, after the floor is
 confirmed active ([accounts](accounts.md)).
+
+## Contract rollout
+
+Every new persisted field, record version or required probe follows this order,
+for ordinary image deploys, pairs, corpus settlement, bootstrap and recovery:
+
+1. Ship all readers and standalone probe producers in a bridge release. Keep
+   production writers on the previous exact key sets and versions, including
+   omission of new nullable keys. Keep new probe gates disabled and preserve the
+   previous probes for old recovery targets. Existing response shapes stay
+   unchanged unless the caller explicitly requests the new contract.
+2. Raise and confirm the stored floor to exclude every image that cannot read
+   the new data or provide the new probe, including failure-recovery targets,
+   not only authorized rollback targets. The floor-setting release still writes
+   the previous formats and uses previous probe gates until its own commit.
+3. Only a later enabling release may write new fields/versions or require the
+   new probe. Before its first such write or gate, it checks the confirmed
+   stored floor against the reviewed reader/producer baseline sequence. Every
+   still-eligible ordinary or paired recovery target must support that contract.
+
+Each feature's rollout names the affected readers, writers and producer
+baseline. The bridge includes dormant serializer and probe-consumer paths for
+the updater still running while it installs an enabling bundle. Select those
+paths only for the verified target contract after its stored-floor check;
+replacing installed Python modules cannot enable a writer in an already-running
+old process. Reader defaults are in-memory compatibility values, not permission
+to serialize new keys early. Writer gates cover `State.save`, journal creation,
+ordinary corpus settlement and bootstrap as well as the main activation commit.
+A missing floor leaves the new writers/gates disabled; it never permits
+optimistic use or recovery based on fields older readers refuse. Bootstrap after
+state loss uses the owner's last known floor and writes only formats permitted
+by that floor.
+
+The required proof interrupts the first bridge release before and after bundle
+installation and before activation commit. The new updater must read the old
+state, recover the old bundle with old-format state/journals and previous
+probes, and leave no new field that the old parser rejects. Also interrupt the
+floor-setting release before commit and prove the same recovery. After the
+confirmed floor and enabling release, exercise recovery to the oldest eligible
+target with every new field, record version and required probe present. Run this
+matrix for ordinary deploys and pair-aware code before the first pair is
+emitted.

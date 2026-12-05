@@ -101,7 +101,11 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [backup encryption](backups-encryption.md)                                             | Proposed pgBackRest cipher, passphrase custody, cutover and retention                                            |
 | [encrypted backup recovery](backups-encryption-recovery.md)                            | Recovery source, isolated WAL replay, restore proof and periodic checks                                          |
 | [pull deployment](pull-deployment.md)                                                  | Signed release from a tag, host updater, rollback, remote execution                                              |
-| [release floor](release-floor.md)                                                      | Image release floor: stored maximum, refusals, first floor-aware release                                         |
+| [pull deployment proofs](pull-deployment-proofs.md)                                    | Acceptance fixtures, host rejection checks and shared contract/trust proof gates                                 |
+| [query model distribution](query-model-distribution.md)                                | Signed model descriptors, private object upload, immutable host staging and rollback retention                   |
+| [Sigstore trust](sigstore-trust.md)                                                    | Authenticated local roots for host, uploader and signing workflows, rotation and revocation floors               |
+| [updater processes](updater-processes.md)                                              | PAM-free credential switching, cgroup confinement, secret swap limits and helper cleanup                         |
+| [release floor](release-floor.md)                                                      | Stored image/trust floors, refusals and shared reader-before-writer contract rollout                             |
 | [corpus release](corpus-release.md)                                                    | Upload, signed corpus manifest, host restore and activation                                                      |
 | [corpus activation](corpus-release-activation.md)                                      | What a dump may do on the host, activation steps, recovery and cleanup                                           |
 | [corpus signing](corpus-signing.md)                                                    | The signing workflow and the signed corpus manifest                                                              |
@@ -110,7 +114,9 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [signed release inputs](signed-release-inputs.md)                                      | MacBook input acquisition, offline verification and law restore                                                  |
 | [activation record](activation-record.md)                                              | What the host keeps about each activation; recovery and drops                                                    |
 | [repository move](repository-move.md)                                                  | Moving the repository to dntmakers: owner-neutral code, two accepted owners, the channel switch and cleanup      |
-| [corpus release changes](corpus-release-changes.md)                                    | The order in which schema versions and recipe changes ship                                                       |
+| [corpus release changes](corpus-release-changes.md)                                    | Schema release order, exact image/corpus pair references and coordinated activation                              |
+| [paired activation recovery](paired-activation-recovery.md)                            | Durable pair intent, atomic settlement, pointer reversal and authorized recipe rollback                          |
+| [serving-bundle readiness](serving-bundle-readiness.md)                                | Internal resolver identity probe, frameworks-off behavior and activation gates                                   |
 | [budgets](budgets.md)                                                                  | Request, pipeline, indexing, retrieval and Temporal limits                                                       |
 | [host budgets](budgets-host.md)                                                        | Hosting cost, host memory, alarms and disk                                                                       |
 | [host watch](host-watch.md)                                                            | Telegram alerts from the host timer: signals, messages, state and secrets                                        |

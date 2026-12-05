@@ -2,6 +2,8 @@
 
 Hosting cost, host memory, alarms and disk for the serving host. Request,
 pipeline, indexing, retrieval and Temporal limits are in [budgets](budgets.md).
+New report formats and required probe gates use
+[contract rollout](release-floor.md#contract-rollout).
 
 ## Updater stop budget
 
@@ -237,3 +239,50 @@ read limits. Registry tag output uses `TAG_LIST_LIMIT`, 7,721,024 bytes, in
 characters. Release SQL output and secret inspection keep 4 MiB, signature
 bundles 2 MiB, and a whole decompressed host bundle 64 MiB. The host-bundle
 policy file keeps the same 1 MiB limit during verification and installation.
+
+## Model distribution
+
+The [query model store](query-model-distribution.md) permits at most 64 files, 1
+GiB per file and 2 GiB total selected bytes per model; `bundle.json` is at most
+1 MiB and is additional metadata. Keep at most the models referenced by five
+active/retained image manifests plus one in-flight target: at most 12 GiB plus
+metadata, with no extra full staging copy of an already complete model. Enforce
+the 70% boot-filesystem rule on projected usage before downloading, keeping all
+rollback-protected models. Bucket storage is billed for every distinct retained
+model, at most 2 GiB each; use measured sizes in the monthly estimate.
+
+## Sigstore trust
+
+Each [trusted root snapshot](sigstore-trust.md) is at most 2 MiB. Policy keeps
+its 1 MiB bound; per-run copies count toward the updater's existing 1 GiB cap.
+Root history follows active/retained and open-journal bundles, with no other
+history.
+
+## Paired activation
+
+A [pair journal](paired-activation-recovery.md) adds at most 64 KiB inside the
+existing 16 MiB state limit and targets at most two kinds, law and frameworks.
+Stage and restore the two dumps sequentially; sum their advertised sizes for the
+disk preflight. Keep each kind's seven-day rollback databases protected. The
+existing free-memory and data-disk minima and per-filesystem 70% rule still
+apply. Measure combined law/frameworks restore, smoke and cache startup peak
+before permitting a host pair; the memory table above is not that proof.
+
+## Updater helper containers
+
+Every transient [updater helper](updater-processes.md) has `--memory=1g` and
+`--memory-swap=1g`; cgroup v2 must report `memory.swap.max=0`. This includes
+recipe description and law/frameworks smoke, not the persistent embedder or
+PostgreSQL. Helpers run one at a time, outside the updater's own 1 GiB host-side
+cap; accept at most one helper plus the existing serving/restore budgets.
+Reserved-label sweep output is at most 4,160 bytes and 64 unique full container
+IDs, each exactly 64 lowercase hex digits and a newline. Lookup, all removals
+and absence confirmation share the existing 10-second cleanup deadline, not a
+new deadline per container or command. Refuse unbounded or unconfirmed helpers.
+
+## Serving readiness
+
+The internal [serving-bundle probe](serving-bundle-readiness.md) returns at most
+16 KiB of JSON for the two resolver kinds. One response has a 2-second server
+deadline; the host uses the existing 120-second readiness retry window. It reads
+metadata and live recipe only, without model inference or an extra reader pool.
