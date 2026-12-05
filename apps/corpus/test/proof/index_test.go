@@ -172,6 +172,7 @@ func (h *harness) waitIndexState() {
 			h.t.Fatal(err)
 		}
 		if state == "evaluated" {
+			h.waitWorkflow()
 			return
 		}
 		if state == "failed" {
@@ -202,7 +203,7 @@ func (h *harness) reportBuildState(cause error) {
 	h.t.Fatalf("%v; build item state=%s key=%s generation=%d artifact=%t message=%s", cause, state, key, generation, artifact, message)
 }
 func TestProof_IndexStagesAfterIngest(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	h.indexSetup()
 	cmd := exec.CommandContext(h.ctx, os.Getenv("CORPUS_PROOF_BINARY"), "status", "vn", h.rel)
@@ -236,7 +237,7 @@ func TestProof_IndexStagesAfterIngest(t *testing.T) {
 	}
 }
 func TestProof_LostCorpusDatabaseRestored(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	h.indexSetup()
 	builderURL := ""

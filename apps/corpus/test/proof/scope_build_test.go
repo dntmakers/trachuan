@@ -137,7 +137,7 @@ func scopeEvalFixtures(h *harness) string {
 }
 
 func TestProof_ScopeRunBuildsAndEvaluates(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()

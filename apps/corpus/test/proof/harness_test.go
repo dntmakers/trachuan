@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/migrate"
+	"danny.vn/trachuan/apps/corpus/internal/run"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
 	"danny.vn/trachuan/apps/corpus/internal/testtemporal"
 	"danny.vn/trachuan/internal/testpg"
 	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5/pgxpool"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -165,15 +167,32 @@ func (h *harness) command(args ...string) {
 
 func (h *harness) startWorker(fault string) {
 	h.t.Helper()
+	log, err := os.CreateTemp(h.root, "worker-log-*")
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	cmd := exec.Command(os.Getenv("CORPUS_PROOF_BINARY"), "worker")
 	cmd.Dir, cmd.Env = h.root, h.env(fault)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
+		_ = log.Close()
 		h.t.Fatal(err)
 	}
 	h.worker = cmd
 	h.workerDone = make(chan error, 1)
-	go func() { h.workerDone <- cmd.Wait() }()
+	go func() {
+		waitErr := cmd.Wait()
+		if err := log.Close(); err != nil {
+			h.t.Errorf("close worker log: %v", err)
+		}
+		output, err := os.ReadFile(log.Name())
+		if err != nil {
+			h.t.Errorf("read worker log: %v", err)
+		} else if len(output) > 0 {
+			h.t.Logf("worker output:\n%s", output)
+		}
+		h.workerDone <- waitErr
+	}()
 }
 
 func (h *harness) stopWorker() {
@@ -198,6 +217,7 @@ func (h *harness) waitState(state string) {
 		var got, message string
 		err := h.db.QueryRow(h.ctx, "SELECT state, COALESCE(message, '') FROM run WHERE country='vn' AND rel=$1", h.rel).Scan(&got, &message)
 		if err == nil && got == state {
+			h.waitWorkflow()
 			h.command("status", "vn", h.rel)
 			return
 		}
@@ -209,6 +229,18 @@ func (h *harness) waitState(state string) {
 			h.t.Fatalf("timed out waiting for state %s: %v", state, h.ctx.Err())
 		case <-ticker.C:
 		}
+	}
+}
+
+func (h *harness) waitWorkflow() {
+	h.t.Helper()
+	temporal, err := client.DialContext(h.ctx, client.Options{HostPort: h.server.FrontendHostPort(), Namespace: h.namespace})
+	if err != nil {
+		h.t.Fatalf("connect to Temporal: %v", err)
+	}
+	defer temporal.Close()
+	if err = temporal.GetWorkflow(h.ctx, run.WorkflowID("vn", h.rel), "").Get(h.ctx, nil); err != nil {
+		h.t.Fatalf("wait for workflow completion: %v", err)
 	}
 }
 

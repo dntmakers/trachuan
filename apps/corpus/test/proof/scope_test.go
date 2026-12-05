@@ -151,7 +151,7 @@ func scopeServers(t *testing.T) (*httptest.Server, *httptest.Server) {
 }
 
 func TestProof_ScopeRunWithExpansionAndSecondary(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()
