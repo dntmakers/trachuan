@@ -152,14 +152,37 @@ and stays out of this design.
 
 ## Target identity
 
-The number token must normalize equal to the `target_number` of exactly one
-diagram or references row of the same relate item that carries a
-`target_vbpl_id`. That id is the target's identity; the rule never searches the
-run by number. Zero matches give gap `relation_text_unlinked_target` with the
-number (this counts how often the diagram misses an operative relation, the
-10/2023/TT-NHNN case); two or more matches give gap
-`relation_text_ambiguous_target`. The target may differ from the diagram row's
-kind: a diagram `amends_supplements` row may anchor a text `suspends` relation.
+The number token must normalize equal to `target_number` rows of the same relate
+item carrying exactly one distinct non-empty `target_vbpl_id`. Ignore rows
+without an id for this linked-target test. That id is the target's identity; the
+rule never searches the run by number. Zero distinct ids give
+`relation_text_unlinked_target`; two or more give
+`relation_text_ambiguous_target`, even when one id is outside the final corpus.
+Repeated diagram or references rows for one id, including different relation
+kinds, are one candidate. Do not deduplicate by number alone or discard a
+competing id because its kind differs from the parsed verb.
+
+One resolver returns the candidate id, its representative row or the gap. Both
+scoped-lead validation and final text-row emission use that result, so the two
+paths cannot count differently. Choose the matching row with the lowest frozen
+ordinal as representative; its `target_number` supplies display spelling, never
+extra identity evidence. Permuting input rows without changing ordinals cannot
+change the result. Preserve every imported diagram row and the existing text-row
+deduplication key. Type, year, central issuer, stated date and provision-anchor
+checks remain mandatory. A diagram `amends_supplements` row may still anchor a
+text `suspends` relation.
+
+This is `text_rules:"vn-targets/6"`, following implemented version 5; the
+earlier versions described above remain historical. Hash `document-number/3`
+into the new relate recipe as well. Keep frozen older runs on their original
+target cardinality and number rules. The next pair reruns relate, chunk, embed,
+build, eval and evidence before signing and paired activation; no relation kind,
+method or corpus schema changes. Acceptance covers duplicate rows of one id, two
+ids with the same number, empty ids, normalized spelling variants, scoped leads,
+different diagram kinds and stable representatives. Review every newly emitted
+row against the unchanged identity checks, and report the ambiguity and
+`unmatched_operative_claim` deltas as observations, not an expected reduction of
+25 findings.
 
 ## Artifact rows
 

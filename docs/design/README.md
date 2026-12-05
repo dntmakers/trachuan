@@ -140,6 +140,8 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [evaluation fixtures](evaluation-fixtures.md)                                          | Authored case fixtures, the identity map and identity validation                                                 |
 | [reviewed warning cases](evaluation-warning-cases.md)                                  | Warning assertions in search and read, fixture binding and release gate                                          |
 | [serialized recipe](retrieval-recipe-serialized.md)                                    | Serialized retrieval recipe, hash and checks                                                                     |
+| [next recipe delivery](next-recipe-delivery.md)                                        | Proposed number, table, inheritance, relation and calibration slices for the next paired activation              |
+| [recipe compatibility probe](recipe-compatibility-probe.md)                            | Proposed supported recipe sets, explicit response version, producers, consumers and floor gate                   |
 | [retrieval performance](retrieval-performance.md)                                      | Measured statement costs per search and topic page; one change per cost                                          |
 | [sparse postings](sparse-postings.md)                                                  | Exact in-memory sparse arm for the active release, with its load-time gate                                       |
 

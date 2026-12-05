@@ -1,4 +1,4 @@
-# Lexical recipe 1
+# Lexical recipes 1 and 2
 
 `internal/retrieval/lexical` owns document and query encoding in the root Go
 module. `build` calls the document encoder; search calls the query encoder.
@@ -49,6 +49,60 @@ complete statistics. Hash UTF-8 token-sorted JSON arrays of `[token,dimension]`
 for vocabulary and `[token,df]` for df, with no whitespace. Collision count is
 distinct terms minus occupied dimensions. Statistics change per corpus;
 `lexical_recipe` changes only when encoding changes.
+
+## Neutral table input
+
+Proposed recipe 2 omits neutral table paragraphs from the lexical arm. Recipe 1
+keeps the baseline above. Version 2 keeps its BM25 formula, tokenizer, hashing
+and numeric parameters, but sets `version:2` and
+`input:"non-table-neutral-content-space-prefix/1"`. The fixed field order is
+unchanged. [Chunk recipe 3](chunk.md#recipe-3-lexical-projection) owns the
+provenance and exact exclusions; build selects the text before calling the
+shared lexical encoder. Query encoding is unchanged.
+
+Only table text in neutral provisions outside accepted articles is omitted.
+Mixed chunks keep their non-table prose in source order, followed by the prefix.
+A chunk with no retained substantive content has empty input and an empty sparse
+vector, including no prefix terms. Every inserted chunk still counts in `N`,
+including such zero-token chunks, as in recipe 1; excluded text contributes
+neither `dl` nor `df`. Train and encode from exactly the same selected input.
+Recompute all statistics and sparse vectors; caches and sparse postings bind the
+new recipe and statistics hashes.
+
+Dense search and explicit reads preserve the table text. The accepted cost is
+that a table-only neutral passage cannot be found by lexical terms alone. A
+number-routed search has the same omission; direct document lookup and reading
+remain available. This targets repeated monitoring rows and appendix forms
+crowding the arm, rather than suppressing every appendix or a whole document.
+Accepted article text is preserved even when its HTML uses tables for layout.
+Unmarked or non-table forms are not guessed from their wording.
+
+One unit per table would need table identities, bounded multi-chunk aggregation
+and a citation rule across neutral provisions. Weighting would keep repeated
+rows as separate candidates and add an unmeasured parameter. Choose omission for
+the measured candidate, with this bounded loss made explicit. If it fails
+acceptance, keep lexical recipe 1 and record the failed measurement; do not ship
+a guessed weight or silently broaden the omission.
+
+Measure locally on the MacBook with the frozen development set, old product set,
+identity map, source artifacts and evaluation date. Compare lexical recipe 1's
+all-content baseline with recipe 2 over identical recipe-3 chunk artifacts; the
+baseline ignores the new exclusion metadata and is diagnostic only. Keep the
+number, relation and calibration changes equal on both sides of this table
+trial. Report exact and ANN hybrid and single-arm results, first-correct ranks
+and neutral-table occupancy in the lexical top 8 for
+`new-interbank-high-value-08-2024` and `dev-027`, table-only and mixed chunk
+counts, response size and every lost expected citation. These case ids identify
+the old product and development reproductions respectively.
+
+Accept only if both reproduced cases improve first-correct hybrid rank and lose
+neutral table hits in the lexical top 8, neither loses an expected citation
+within 20, and ADR 0010 item 4 passes on both full cohorts: all gates pass,
+recall@20 and MRR@8 do not fall, and matched expected citations within 20 rise
+on at least one cohort. An early-rank gain alone is insufficient. A missing
+reproduction or incomplete evaluation blocks adoption. The corpus-only MRR
+tolerance does not apply. [Delivery](next-recipe-delivery.md#local-measurement)
+names the command; no paid model run or new labels are required.
 
 ## Go contract and build
 

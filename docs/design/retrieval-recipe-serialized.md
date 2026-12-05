@@ -3,8 +3,8 @@
 This note owns the serialized form of the retrieval recipe and its checks; it
 was split from [retrieval recipe](retrieval-recipe.md).
 
-`retrieval_recipe` contains `version:2`, `version:3` or `version:4` (version 1
-had cap 3 and no tail), `dense_depth`, `lexical_depth`,
+`retrieval_recipe` contains versions 2 to 5 (version 1 had cap 3 and no tail),
+`dense_depth`, `lexical_depth`,
 `ann:{pool_min,pool_multiplier,ef_max,iterative_scan,plan_cache_mode, max_scan_tuples,scan_mem_multiplier,fallback}`,
 `rrf:{k,dense_weight, lexical_weight,routed_lexical_weight}`, `ties:"score-id"`,
 `routing:"vn-number/1"`, `group:"nearest-khoan"`, `reducer:"max"`,
@@ -30,6 +30,49 @@ recipes 2 and 3 keep their original query gate, including after a rollback. A
 server that accepts only recipes 2 and 3 refuses recipe 4. A signed release
 keeps its recipe and dump bytes. Keep version 2 support while any retained
 release uses it.
+
+## Recipe 5 and compatible readers
+
+Proposed recipe 5 keeps recipe 4's fields and values, except `version:5` and
+`routing:"vn-number/2"`, which pins `document-number/3` under
+[normalization](normalization.md). Recipes 2 to 4 retain `vn-number/1` and
+`document-number/2`; a bridge must dispatch their number matching explicitly. Do
+not reinterpret stored `number_norm` under a newer global function.
+
+[Evaluation](evaluation.md#cache-and-report-format) pairs report 5 and
+`agent-eval/6` with retrieval 4 or 5. Both recipes require `vn-restore/1`;
+recipe 5 additionally requires its exact `vn-number/2` policy. Reports 2 to 4
+still allow only their existing retrieval 2/3 pairings and scorers. Report 5
+with retrieval 2/3, retrieval 5 in an older report, unknown versions and wrong
+scorers remain invalid. Membership, rejection checks and fixture comparisons
+retain their current rules; adding recipe 5 cannot bypass them.
+
+Bridge updates must cover Go `evaluation/previous_pairing.go`, report emission
+and current-report validation, plus Python `deploy/github/corpus_comparison.py`
+and its callers. Test valid 5/6/4 and 5/6/5 triples (report/scorer/recipe),
+invalid cross-pairings, recipe-4 previous to recipe-5 current comparisons, a
+recipe-5 previous report, unchanged old-product membership and rejected changed
+membership. No scorer or report version bump is needed. Recipe changes still use
+strict non-regression, without the corpus-only MRR tolerance.
+
+Both documented abstention statuses are supported values for each otherwise
+exact supported retrieval policy. Validate the status enum before comparison;
+remove only threshold and calibration hash for policy matching. A builder picks
+the status before draft-policy hashing as [calibration](calibration.md) defines.
+Unknown statuses, extra fields and arbitrary combinations still fail closed. A
+status change changes the hash within a version; it is not grounds to ignore
+that field in signed compatibility checks.
+
+The bridge accepts old and new chunk, lexical and retrieval policies. The
+[capability probe](recipe-compatibility-probe.md) advertises supported sets only
+under an explicit response contract; old invocations keep their old shape. The
+bridge keeps old corpus writers until the ordinary floor-setting release is
+committed and confirmed. Only the later enabling release writes chunk 3, lexical
+2 and retrieval 5 in a new corpus, then activates the signed image/corpus pair.
+No corpus schema or dense recipe changes. The signed manifest, release row,
+`build.json`, calibration and evaluation must agree on the selected policies.
+Historical signed artifacts retain their exact bytes and validation contract.
+[Delivery](next-recipe-delivery.md) owns the complete rollout and checks.
 
 Any status or date eligibility change bumps `validity`, and any class
 eligibility change bumps `context_scope`, even if the response shape is

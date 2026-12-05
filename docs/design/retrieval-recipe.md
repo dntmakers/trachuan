@@ -122,7 +122,12 @@ year and `/`, then a nonempty sequence of Latin letters/digits beginning with a
 Latin letter, optionally hyphen-separated segments of Latin letters/digits.
 Allow whitespace around separators only. This accepts `50/2024/TT-NHNN` and
 `21/VBHN-NHNN`, but not bare `2024`, `50/2024`, partial words or SQL wildcards.
-Normalize exactly as [build](normalization.md). Bound token length and reference
+Normalize with the pinned release's number rule. Routing `vn-number/1` uses
+`document-number/2`; recipe 5's `vn-number/2` uses `document-number/3`,
+including collapsed inner Unicode whitespace under [build](normalization.md).
+Apply that selection to exact document lookup and number-based relation
+expansion too. Discovery and new builds use the new rule only after its writer
+gate. The reference grammar stays unchanged. Bound token length and reference
 count by budgets. Exceeding those limits returns `invalid_request`.
 
 Validated grammar selects routed lexical weight, even if the number is unknown
