@@ -93,6 +93,9 @@ func verifyFrozenSelectionV1WithDecision(ctx context.Context, dir, key, fetchHas
 		}
 	}
 	setTreeTranscriptionDefault(key, &materialized)
+	if selected.entry != nil {
+		materialized.name = selected.name
+	}
 	materialized.hash, materialized.entry, materialized.ocrState = selected.hash, selected.entry, selected.ocrState
 	materialized.verifiedCheck, materialized.ocrParagraphs, materialized.ocrParseErr, materialized.ocrParsed = selected.verifiedCheck, selected.ocrParagraphs, selected.ocrParseErr, selected.ocrParsed
 	return materialized, nodes, data, nil

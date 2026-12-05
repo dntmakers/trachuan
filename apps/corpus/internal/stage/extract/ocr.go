@@ -82,11 +82,11 @@ func selectOCRFilesMode(ctx context.Context, dir, id string, files []fetch.Docum
 		return selection{}, err
 	}
 	if result.Verdict == "rejected" {
-		return selection{source: "none", gap: "ocr_rejected", reason: "checker rejected OCR text", hash: hash, entry: &entry, consulted: true}, nil
+		return selection{source: "none", gap: "ocr_rejected", reason: "checker rejected OCR text", name: names[hash], hash: hash, entry: &entry, consulted: true}, nil
 	}
 	for _, item := range result.Items {
 		if !matched && slices.Contains([]string{"article_label", "document_number"}, item.Kind) {
-			return selection{source: "none", gap: "ocr_label_flagged", reason: "checker flagged an article label or document number", hash: hash, entry: &entry, consulted: true}, nil
+			return selection{source: "none", gap: "ocr_label_flagged", reason: "checker flagged an article label or document number", name: names[hash], hash: hash, entry: &entry, consulted: true}, nil
 		}
 	}
 	if result.Verdict != "clean" && result.Verdict != "flagged" {

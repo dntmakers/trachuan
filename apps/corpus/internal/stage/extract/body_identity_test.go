@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -162,6 +163,74 @@ func TestBodyInputs_VerifiedMembers(t *testing.T) {
 	}
 	if _, err = bodyInputsForSelection("vn:vbpl:1", selected, map[string]string{"tree.json": hash}, nil); err == nil {
 		t.Fatal("accepted unverified transcription")
+	}
+}
+
+func TestBodyInputs_CheckedOCRSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, result, gap string
+		heading           bool
+	}{
+		{"rejected", `{"same_document":false,"pages":1,"pdf_pages":1,"items":[],"verdict":"rejected"}`, "ocr_rejected", false},
+		{"label", `{"same_document":true,"pages":1,"pdf_pages":1,"items":[{"kind":"article_label","page":1,"ocr":"1","pdf":"2","note":"x"}],"verdict":"flagged"}`, "ocr_label_flagged", false},
+		{"heading_rejected", `{"same_document":false,"pages":1,"pdf_pages":1,"items":[],"verdict":"rejected"}`, "tree_headings_only", true},
+		{"heading_label", `{"same_document":true,"pages":1,"pdf_pages":1,"items":[{"kind":"article_label","page":1,"ocr":"1","pdf":"2","note":"x"}],"verdict":"flagged"}`, "tree_headings_only", true},
+		{"heading_unusable", `{"same_document":true,"pages":1,"pdf_pages":1,"items":[],"verdict":"clean"}`, "tree_headings_only", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, ocr, row, _, _ := processV1Fixture(t)
+			tree := `{"success":true,"data":[]}`
+			if tc.heading {
+				tree = bareTree
+			}
+			if err := os.WriteFile(filepath.Join(dir, "tree.json"), []byte(tree), 0600); err != nil {
+				t.Fatal(err)
+			}
+			row.CheckResult = []byte(tc.result)
+			resultHash := fmt.Sprintf("%x", sha256.Sum256(row.CheckResult))
+			row.ResultSha256 = &resultHash
+			if strings.Contains(tc.result, "article_label") {
+				row.Flagged.Int32 = 1
+			}
+			row.Gap = tc.gap
+			if tc.heading {
+				source := "source_tree"
+				row.TextSource = &source
+			}
+			frozen, err := selectionFromRowV1(row, *row.FetchSha256)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry := *frozen.entry
+			entry.Check.Result = row.CheckResult
+			src := fakeOCR{entries: map[string]ocrstore.Entry{*row.PdfSha256: entry}, data: []byte("OCR text\n")}
+			fresh, _, err := chooseWithOCR(context.Background(), dir, "vn:vbpl:1", src, []string{"engine"}, "checker")
+			if err != nil || fresh.gap != tc.gap {
+				t.Fatalf("fresh selection gap=%q err=%v", fresh.gap, err)
+			}
+			verified := map[string]string{"files/" + *row.PdfSha256: *row.PdfSha256, "tree.json": strings.Repeat("a", 64), "detail.json": strings.Repeat("a", 64)}
+			stage := New().WithOCR(ocr, []string{"engine"}, "checker")
+			restored, _, _, err := stage.verifyFrozenAuthority(context.Background(), dir, "vn:vbpl:1", *row.FetchSha256, observationInputHash(*row.FetchSha256, frozen), row, verified)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, selected := range map[string]selection{"fresh": fresh, "frozen": restored} {
+				inputs, err := bodyInputsForSelection("vn:vbpl:1", selected, verified, nil)
+				if err != nil {
+					t.Errorf("%s: %v", name, err)
+					continue
+				}
+				found := false
+				for _, member := range inputs.Members {
+					if member.Role == "pdf" && member.SourceName == "scan.pdf" && member.ContentSHA256 != nil && *member.ContentSHA256 == *row.PdfSha256 {
+						found = true
+					}
+				}
+				if !found || inputs.OCR == nil {
+					t.Errorf("%s: missing verified PDF or OCR identity: %+v", name, inputs)
+				}
+			}
+		})
 	}
 }
 
