@@ -74,6 +74,35 @@ func TestWarnings_ReviewedMatchesText(t *testing.T) {
 	}
 }
 
+func TestWarnings_ReviewedDocumentSourceOnHit(t *testing.T) {
+	db, engine, _ := fixture(t)
+	ctx := context.Background()
+	_, err := db.Exec(ctx, `INSERT INTO relation(id,source_document_id,target_document_id,source_provision_id,target_provision_id,source_key,target_key,source_number,target_number,kind,raw_code,raw_label,target_node_id,evidence,method,artifact_sha256,ordinal) VALUES
+	 (1,1,1,NULL,11,'vn:1','vn:1','n','n','repeals','','','p11','operative sentence','reviewed',repeat('a',64),1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := engine.Search(ctx, Request{Query: "ngân hàng khoản", Mode: "exact", Arms: "lexical", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	presented, err := engine.Present(ctx, response, DetailFull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hit := range presented.Hits {
+		if hit.Handle != "vn:1#p12" {
+			continue
+		}
+		want := []Warning{{Pointer: Pointer{Dir: "in", Kind: "repeals", Key: "vn:1", Number: "n", InRelease: true}, Basis: "text", Target: "vn:1#p11", Citation: "p11", Exact: true}}
+		if !reflect.DeepEqual(hit.Warnings, want) {
+			t.Fatalf("warnings = %+v, want %+v", hit.Warnings, want)
+		}
+		return
+	}
+	t.Fatal("hit vn:1#p12 missing")
+}
+
 func TestWarnings_ReviewedDocumentLevelMatchesDiagram(t *testing.T) {
 	db, engine, _ := fixture(t)
 	ctx := context.Background()
