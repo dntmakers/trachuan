@@ -11,11 +11,41 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 )
 
-func (t *openAITrial) count(ctx context.Context, body, payload []byte) (int64, error) {
+type trialCountPending struct {
+	done chan struct{}
+	n    int64
+	err  error
+}
+
+func (t *openAITrial) count(ctx context.Context, body, payload []byte) (n int64, resultErr error) {
 	key := openAICountKey(body)
+	t.countMu.Lock()
+	if pending := t.countPending[key]; pending != nil {
+		t.countMu.Unlock()
+		select {
+		case <-pending.done:
+			return pending.n, pending.err
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
 	if n := t.counts[key]; n > 0 {
+		t.countMu.Unlock()
 		return n, nil
 	}
+	if t.countPending == nil {
+		t.countPending = make(map[string]*trialCountPending)
+	}
+	pending := &trialCountPending{done: make(chan struct{})}
+	t.countPending[key] = pending
+	t.countMu.Unlock()
+	defer func() {
+		t.countMu.Lock()
+		pending.n, pending.err = n, resultErr
+		close(pending.done)
+		delete(t.countPending, key)
+		t.countMu.Unlock()
+	}()
 	if t.state.Phase != trialPreparing {
 		return 0, fmt.Errorf("reserved trial is missing a cached OpenAI count")
 	}
@@ -45,6 +75,8 @@ func (t *openAITrial) count(ctx context.Context, body, payload []byte) (int64, e
 	if result.Unknown {
 		return 0, fmt.Errorf("OpenAI trial count unavailable")
 	}
+	t.countMu.Lock()
+	defer t.countMu.Unlock()
 	t.counts[key] = result.InputTokens
 	if err = t.writeJSON("counts.json", t.counts); err != nil {
 		return 0, err

@@ -23,23 +23,59 @@ func RunOpenAIArticleTrial(ctx context.Context, o OpenAITrialOptions, client *Op
 
 func (t *openAITrial) planArticles(ctx context.Context, articles []Article, families FamilyArtifact, nodes []Node) error {
 	r := t.o.Recipe
-	bodies := map[[2]string][]byte{}
-	plan, err := buildArticlePlan(ctx, r, articles, families.Documents, nodes, func(ctx context.Context, req ArticleRequest) (int64, error) {
-		body, countBody, err := BuildOpenAIArticleRequest(r, req)
-		if errors.Is(err, ErrOpenAISchemaLimit) {
-			return r.InputBound + 1, nil
+	var groups [][]Article
+	seen := map[string]bool{}
+	for start := 0; start < len(articles); {
+		a := articles[start]
+		end := start + 1
+		for end < len(articles) && articles[end].DocumentKey == a.DocumentKey && articles[end].Chapter == a.Chapter && (r.Article.Step == 2 || a.Chapter != "" || end-start < 12) {
+			end++
 		}
-		if err != nil {
-			return 0, err
+		for _, article := range articles[start:end] {
+			key := article.DocumentKey + "/" + article.Anchor
+			if article.DocumentKey == "" || article.Anchor == "" || seen[key] {
+				return fmt.Errorf("empty or duplicate selected article")
+			}
+			seen[key] = true
 		}
-		n, err := t.count(ctx, body, countBody)
-		if err == nil && n <= r.InputBound {
-			bodies[[2]string{req.DocumentKey, req.Articles[0].Anchor}] = body
-		}
-		return n, err
+		groups = append(groups, articles[start:end])
+		start = end
+	}
+	if len(groups) == 0 {
+		return fmt.Errorf("article recipe and selected articles are required")
+	}
+	plans := make([]ArticlePlan, len(groups))
+	bodiesByGroup := make([]map[[2]string][]byte, len(groups))
+	err := parallelTrialCounts(ctx, len(groups), func(ctx context.Context, i int) error {
+		bodies := map[[2]string][]byte{}
+		plan, err := buildArticlePlan(ctx, r, groups[i], families.Documents, nodes, func(ctx context.Context, req ArticleRequest) (int64, error) {
+			body, countBody, err := BuildOpenAIArticleRequest(r, req)
+			if errors.Is(err, ErrOpenAISchemaLimit) {
+				return r.InputBound + 1, nil
+			}
+			if err != nil {
+				return 0, err
+			}
+			n, err := t.count(ctx, body, countBody)
+			if err == nil && n <= r.InputBound {
+				bodies[[2]string{req.DocumentKey, req.Articles[0].Anchor}] = body
+			}
+			return n, err
+		})
+		plans[i], bodiesByGroup[i] = plan, bodies
+		return err
 	})
 	if err != nil {
 		return err
+	}
+	var plan ArticlePlan
+	bodies := map[[2]string][]byte{}
+	for i, groupPlan := range plans {
+		plan.Requests = append(plan.Requests, groupPlan.Requests...)
+		plan.Skipped = append(plan.Skipped, groupPlan.Skipped...)
+		for key, body := range bodiesByGroup[i] {
+			bodies[key] = body
+		}
 	}
 	t.nodes = nodes
 	meta := &ArticleMetadata{LabelsHash: t.o.LabelsHash, Skipped: plan.Skipped}
