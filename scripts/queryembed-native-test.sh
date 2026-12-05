@@ -154,6 +154,49 @@ for platform in darwin-arm64 linux-arm64; do
     fi
   done
 done
+repo="$scratch/refetch/repo"
+mkdir -p "$repo/scripts" "$repo/apps/queryembed"
+cp "$source_repo/scripts/queryembed-native.sh" "$repo/scripts/"
+jq -n --arg sha256 "$sha256" '
+  {version: 1, assets: ["first", "second"] | map({
+    platform: "linux-arm64", url: ("https://invalid.example/" + . + ".tgz"),
+    sha256: $sha256, member: "library", install: (. + ".a")
+  })}' > "$repo/apps/queryembed/native.lock"
+cat > "$scratch/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf 'download\n' >> "$CURL_LOG"
+cp "$CURL_FIXTURE" "$6"
+EOF
+chmod +x "$scratch/bin/curl"
+export CURL_LOG="$scratch/curl.log" CURL_FIXTURE="$scratch/fixture.tgz"
+: > "$CURL_LOG"
+bash "$repo/scripts/queryembed-native.sh" linux-arm64
+if [[ $(wc -l < "$CURL_LOG" | tr -d ' ') != 2 ]]; then
+  echo 'FAIL cold cache did not download both archives' >&2
+  failures=$((failures + 1))
+fi
+cat > "$scratch/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+exit 99
+EOF
+chmod +x "$scratch/bin/curl"
+if ! bash "$repo/scripts/queryembed-native.sh" linux-arm64; then
+  echo 'FAIL warm cache attempted a download' >&2
+  failures=$((failures + 1))
+fi
+printf 'corrupt' > "$repo/work/native/cache/first.tgz"
+cat > "$scratch/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf 'download\n' >> "$CURL_LOG"
+cp "$CURL_FIXTURE" "$6"
+EOF
+chmod +x "$scratch/bin/curl"
+bash "$repo/scripts/queryembed-native.sh" linux-arm64
+if [[ $(wc -l < "$CURL_LOG" | tr -d ' ') != 3 ]] ||
+  ! cmp -s "$scratch/fixture.tgz" "$repo/work/native/cache/first.tgz"; then
+  echo 'FAIL corrupt cache was not refetched' >&2
+  failures=$((failures + 1))
+fi
 if [[ "$failures" != 0 ]]; then
   echo "$failures installer cases failed" >&2
   exit 1

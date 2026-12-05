@@ -52,11 +52,20 @@ jobs:
           bash deploy/host/render-units-test.sh
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: work/native/cache
+          key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/queryembed/native.lock') }}
+      - run: bash scripts/queryembed-native.sh linux-arm64
       - name: Build and inspect production images
         run: |
           for name in server web queryembed postgres; do
             image="$REGISTRY/trachuan-$name:sha-$COMMIT"
-            docker build --platform linux/arm64 --file "deploy/images/$name.Containerfile" \
+            context=()
+            if [[ $name == queryembed ]]; then
+              context=(--build-context native-cache=work/native/cache)
+            fi
+            docker build "${context[@]}" --platform linux/arm64 --file "deploy/images/$name.Containerfile" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$COMMIT" --tag "$image" .
             [[ $(docker inspect --format '{{.Architecture}}' "$image") == arm64 ]]

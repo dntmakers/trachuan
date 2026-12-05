@@ -365,6 +365,10 @@ jobs:
           restore-keys: |
             go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ runner.arch }}-queryembed-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: work/native/cache
+          key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/queryembed/native.lock') }}
       - run: echo "GOTOOLCHAIN=go$(awk '$1 == "go" { print $2; exit }' go.mod)" >> "$GITHUB_ENV"
       - run: bash scripts/queryembed-native.sh linux-arm64
       - run: go test -race -tags ort ./apps/queryembed/...
