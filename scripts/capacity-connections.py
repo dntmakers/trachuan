@@ -10,7 +10,7 @@ import time
 MAX_OUTPUT = 64
 COMMAND_TIMEOUT = 5
 FAILURE_CATEGORIES = frozenset({
-    'command', 'interrupted', 'invalid-output', 'output', 'output-limit', 'runner', 'timeout',
+    'command', 'invalid-output', 'output', 'output-limit', 'runner', 'timeout',
 })
 OPERATION = 'postgres-connection-sample'
 stopping = threading.Event()
@@ -75,9 +75,9 @@ def run_bounded(argv):
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
             while process.poll() is None or not closed:
-                if stopping.is_set():
+                if stopping.is_set() and process.poll() is None:
                     stop_group(process)
-                    return 143, b'', 'interrupted'
+                    return 0, b'', 'stopped'
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     stop_group(process)
@@ -124,9 +124,13 @@ try:
                 '--set=ON_ERROR_STOP=1',
                 "--command=SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'",
             ])
+            if category == 'stopped':
+                break
             if category:
                 record_failure(code, category)
                 sys.exit(code)
+            if stopping.is_set():
+                break
             digits = data[:-1] if data.endswith(bytes([10])) else b''
             if not digits or not digits.isdigit() or len(digits) > 10 or int(digits) > 2147483647:
                 record_failure(65, 'invalid-output')
