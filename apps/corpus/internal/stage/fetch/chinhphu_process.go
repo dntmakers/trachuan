@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func (s *Stage) processChinhphu(ctx context.Context, env stage.Env, run stage.Run, item stage.Item) (stage.Output, error) {
@@ -45,7 +46,7 @@ func (s *Stage) processChinhphu(ctx context.Context, env stage.Env, run stage.Ru
 		q = store.New(env.DB)
 	}
 	art, err := env.Artifacts.PublishContent(ctx, s.Name(), s.Recipe(run.Snapshot), func(dir string) error {
-		return s.writeChinhphuEvidence(ctx, dir, idstr, detail, body, &observations, &decision, q, now)
+		return s.writeChinhphuEvidence(ctx, dir, idstr, detail, body, &observations, &decision, q, now, retrieval.NormalizeNumberV2)
 	})
 	if err != nil {
 		var failure *chinhphu.Failure

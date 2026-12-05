@@ -207,7 +207,7 @@ func expectedMembership(ctx context.Context, q *store.Queries, r stage.Run, stor
 			if err != nil {
 				return nil, err
 			}
-			e.Skip = precedenceGap(entry.DocumentKey, candidates)
+			e.Skip = precedenceGap(entry.DocumentKey, candidates, retrieval.NormalizeNumberV2)
 			if e.Skip != nil && !active[strings.TrimPrefix(e.Skip.Detail, entry.DocumentKey+" -> ")] {
 				e.Skip = nil
 			}
@@ -224,18 +224,18 @@ type handOverCandidate struct {
 	record HandOverRecord
 }
 
-func precedenceGap(key string, candidates []handOverCandidate) *stage.Gap {
+func precedenceGap(key string, candidates []handOverCandidate, normalize func(string) string) *stage.Gap {
 	target := ""
 	var number, issuer, date string
 	for _, c := range candidates {
 		r := c.record
 		matches, unresolved := 0, false
 		for _, pair := range r.Comparisons {
-			if pair.ID == "" || pair.Number == nil || retrieval.NormalizeNumber(*pair.Number) == "" {
+			if pair.ID == "" || pair.Number == nil || normalize(*pair.Number) == "" {
 				unresolved = true
 				continue
 			}
-			candidateNumber, pairNumber := retrieval.NormalizeNumber(r.Number), retrieval.NormalizeNumber(*pair.Number)
+			candidateNumber, pairNumber := normalize(r.Number), normalize(*pair.Number)
 			switch pair.State {
 			case "match":
 				matches++
@@ -257,11 +257,11 @@ func precedenceGap(key string, candidates []handOverCandidate) *stage.Gap {
 		if r.State != "seed_primary" || r.ProbeState != "complete" || r.Number == "" || r.Issuer == "" || r.Date == "" || r.PrimaryID == "" || matches != 1 || unresolved {
 			return nil
 		}
-		if target != "" && (target != r.PrimaryID || number != retrieval.NormalizeNumber(r.Number) || issuer != source.NormalizeIssuer(r.Issuer) || date != dateValue(r.Date)) {
+		if target != "" && (target != r.PrimaryID || number != normalize(r.Number) || issuer != source.NormalizeIssuer(r.Issuer) || date != dateValue(r.Date)) {
 			return nil
 		}
 		target = r.PrimaryID
-		number, issuer, date = retrieval.NormalizeNumber(r.Number), source.NormalizeIssuer(r.Issuer), dateValue(r.Date)
+		number, issuer, date = normalize(r.Number), source.NormalizeIssuer(r.Issuer), dateValue(r.Date)
 	}
 	if target == "" {
 		return nil

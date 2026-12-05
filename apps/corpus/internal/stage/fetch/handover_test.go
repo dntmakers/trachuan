@@ -8,7 +8,27 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/stage/discover"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 )
+
+func TestHandOver_NumberVersionIdentityGuards(t *testing.T) {
+	for _, tc := range []struct {
+		normalize          func(string) string
+		issuer, date, want string
+	}{
+		{retrieval.NormalizeNumberV2, "Government", "2024-01-01", "different_number"},
+		{retrieval.NormalizeNumberV3, "Government", "2024-01-01", "match"},
+		{retrieval.NormalizeNumberV3, "Other", "2024-01-01", "ambiguous"},
+		{retrieval.NormalizeNumberV3, "Government", "2024-01-02", "different_date"},
+		{retrieval.NormalizeNumberV3, "Government", "", "ambiguous"},
+	} {
+		a := normalizedIdentity("12  AB/2024", "Government", "2024-01-01", tc.normalize)
+		b := normalizedIdentity("12 AB/2024", tc.issuer, tc.date, tc.normalize)
+		if got := compareHandOver(a, b); got != tc.want {
+			t.Errorf("issuer=%q date=%q: got %q want %q", tc.issuer, tc.date, got, tc.want)
+		}
+	}
+}
 
 func TestHandOver_SourceReplaced(t *testing.T) {
 	outcome := decideHandOver([]handOverPair{{key: "vn:vbpl:1", state: "match"}})

@@ -9,6 +9,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -17,6 +18,21 @@ func TestStage_PinPreflight(t *testing.T) {
 		Preflight(context.Context, stage.Env, pgx.Tx, stage.Run) (stage.Finalization, error)
 	}); !ok {
 		t.Fatal("discovery can list before validating pins")
+	}
+}
+
+func TestPinned_NumberVersionDoesNotMergeKeys(t *testing.T) {
+	pin := source.Pin{Key: "vn:vbpl:pin", Number: "12  AB/2099"}
+	for _, tc := range []struct {
+		normalize func(string) string
+		want      string
+	}{{retrieval.NormalizeNumberV2, ""}, {retrieval.NormalizeNumberV3, "pin_conflict"}} {
+		number := tc.normalize("12 AB/2099")
+		members := map[string]*seedMember{"vn:vbpl:other": {entry: membership.Entry{DocumentKey: "vn:vbpl:other", Source: "vbpl", Disposition: "active", NormalizedNumber: &number}}}
+		got := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members, tc.normalize)
+		if got.Code != tc.want || members["vn:vbpl:other"] == nil {
+			t.Fatalf("failure=%+v members=%+v", got, members)
+		}
 	}
 }
 
@@ -34,7 +50,7 @@ func TestPinned_SeedsAndConflicts(t *testing.T) {
 			if test.key != "" {
 				members[test.key] = &seedMember{entry: membership.Entry{DocumentKey: test.key, Source: test.source, Disposition: "active", NormalizedNumber: &number}}
 			}
-			got := addPinnedMembers(stage.Run{Country: "vn", Snapshot: stage.Snapshot{SourceListHash: "sources"}}, []source.Pin{pin}, members)
+			got := addPinnedMembers(stage.Run{Country: "vn", Snapshot: stage.Snapshot{SourceListHash: "sources"}}, []source.Pin{pin}, members, retrieval.NormalizeNumberV2)
 			if (got.Code == "pin_conflict") != test.conflict {
 				t.Fatalf("failure=%+v", got)
 			}
@@ -53,7 +69,7 @@ func TestPinned_ListedKeyKeepsFrozenNumber(t *testing.T) {
 	pin := source.Pin{Key: "vn:vbpl:p", Number: "71/2099/QH15"}
 	changed := "72/2099/QH15"
 	members := map[string]*seedMember{pin.Key: {entry: membership.Entry{DocumentKey: pin.Key, Source: "vbpl", SourceID: "p", Disposition: "active", RawNumber: &changed, NormalizedNumber: &changed}}}
-	failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members)
+	failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members, retrieval.NormalizeNumberV2)
 	m := members[pin.Key]
 	if failure.Code != "" || m.entry.RawNumber == nil || *m.entry.RawNumber != pin.Number || m.entry.NormalizedNumber == nil || *m.entry.NormalizedNumber != pin.Number {
 		t.Fatalf("pin=%+v failure=%+v", m.entry, failure)
@@ -64,7 +80,7 @@ func TestPinned_ConflictsWithAnyCurrentListingNumber(t *testing.T) {
 	pin := source.Pin{Key: "vn:vbpl:p", Number: "71/2099/QH15"}
 	otherNumber := "72/2099/QH15"
 	members := map[string]*seedMember{"vn:vbpl:other": {entry: membership.Entry{DocumentKey: "vn:vbpl:other", Source: "vbpl", Disposition: "active", NormalizedNumber: &otherNumber}, numbers: map[string]bool{pin.Number: true, otherNumber: true}}}
-	if failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members); failure.Code != "pin_conflict" {
+	if failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members, retrieval.NormalizeNumberV2); failure.Code != "pin_conflict" {
 		t.Fatalf("failure=%+v", failure)
 	}
 }
@@ -101,10 +117,10 @@ func TestPinned_ConflictsWithSuccessfulSecondaryProbe(t *testing.T) {
 				t.Fatal(err)
 			}
 			observation := secondaryObservation{key: "chinhphu:keyword:law", hash: art.SHA256, report: secondaryReport{Stable: true, QueryIdentity: "probe", Candidates: []secondaryCandidate{candidate}}}
-			if err = addSecondaryMembers(ctx, store.New(pinProbeDB{artifact: art}), env, stage.Run{Country: "vn"}, []secondaryObservation{observation}, members); err != nil {
+			if err = addSecondaryMembers(ctx, store.New(pinProbeDB{artifact: art}), env, stage.Run{Country: "vn"}, []secondaryObservation{observation}, members, retrieval.NormalizeNumberV2); err != nil {
 				t.Fatal(err)
 			}
-			failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members)
+			failure := addPinnedMembers(stage.Run{Country: "vn"}, []source.Pin{pin}, members, retrieval.NormalizeNumberV2)
 			if (failure.Code == "pin_conflict") != (state == "seed_primary") {
 				t.Fatalf("probe state=%s failure=%+v", state, failure)
 			}

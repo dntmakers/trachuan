@@ -59,7 +59,7 @@ func (*Stage) readVBPLHandOver(_ context.Context, env stage.Env, item store.List
 	if "vn:vbpl:"+payload.Data.ID != item.ItemKey {
 		return handOverIdentity{}, nil, fmt.Errorf("VBPL detail key mismatch for %s", item.ItemKey)
 	}
-	return normalizedIdentity(payload.Data.DocNum, payload.Data.AgencyName, payload.Data.IssueDate), refs, nil
+	return normalizedIdentity(payload.Data.DocNum, payload.Data.AgencyName, payload.Data.IssueDate, retrieval.NormalizeNumberV2), refs, nil
 }
 func (s *Stage) readSecondaryHandOver(_ context.Context, env stage.Env, item store.ListStageItemArtifactsRow) (handOverIdentity, []string, error) {
 	if s.chinhphu == nil {
@@ -104,9 +104,9 @@ func (s *Stage) readSecondaryHandOver(_ context.Context, env stage.Env, item sto
 		}
 		fields = append(fields, chinhphu.FieldOccurrence{Name: f.Name, Value: value, Cells: f.Cells, Ambiguous: f.Ambiguous})
 	}
-	return checkedSecondaryIdentity(doc, parsed.Occurrences, fields), refs, nil
+	return checkedSecondaryIdentity(doc, parsed.Occurrences, fields, retrieval.NormalizeNumberV2), refs, nil
 }
-func checkedSecondaryIdentity(doc secondaryDocument, parsed, metadata []chinhphu.FieldOccurrence) handOverIdentity {
+func checkedSecondaryIdentity(doc secondaryDocument, parsed, metadata []chinhphu.FieldOccurrence, normalize func(string) string) handOverIdentity {
 	check := func(name, value string, normalize func(string) string) string {
 		var a, b []chinhphu.FieldOccurrence
 		for _, field := range parsed {
@@ -133,5 +133,5 @@ func checkedSecondaryIdentity(doc secondaryDocument, parsed, metadata []chinhphu
 		}
 		return normalize(raw)
 	}
-	return handOverIdentity{number: check("Số ký hiệu", doc.Number, retrieval.NormalizeNumber), issuer: check("Cơ quan ban hành", doc.Issuer, source.NormalizeIssuer), date: check("Ngày ban hành", doc.IssueDate, normalizeDate)}
+	return handOverIdentity{number: check("Số ký hiệu", doc.Number, normalize), issuer: check("Cơ quan ban hành", doc.Issuer, source.NormalizeIssuer), date: check("Ngày ban hành", doc.IssueDate, normalizeDate)}
 }

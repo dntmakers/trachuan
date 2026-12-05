@@ -9,6 +9,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 // Named entries with different qualifiers can share the listing primary key.
@@ -40,7 +41,7 @@ func supplementNamed(ctx context.Context, q *store.Queries, env stage.Env, r sta
 		if report.QueryIdentity != identity || result.Evidence.QueryIdentity != identity || result.Evidence.Completeness != lookup.Complete {
 			return nil, fmt.Errorf("invalid named lookup evidence for %q", name)
 		}
-		eligible, unresolved := namedCandidates(result.Items, entry)
+		eligible, unresolved := namedCandidates(result.Items, entry, retrieval.NormalizeNumberV2)
 		if len(eligible) != 1 || len(unresolved) != 0 {
 			ambiguous[name] = map[string]bool{}
 			for _, candidate := range append(eligible, unresolved...) {

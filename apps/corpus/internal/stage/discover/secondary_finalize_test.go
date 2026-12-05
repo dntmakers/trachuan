@@ -6,6 +6,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/lookup"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func TestCeiling_RunWideOverflowFailsDiscover(t *testing.T) {
@@ -59,7 +60,7 @@ func TestSupport_ConflictingDetailsRetainPrior(t *testing.T) {
 		{key: "chinhphu:keyword:a", report: secondaryReport{Stable: true, Candidates: []secondaryCandidate{{ID: "1", State: "admit_secondary", Number: "142/2026/NĐ-CP", Issuer: "central", IssuerForm: "Chính phủ", Date: "2026-04-30"}}}},
 		{key: "chinhphu:keyword:b", report: secondaryReport{Stable: true, Candidates: []secondaryCandidate{{ID: "1", State: "admit_secondary", Number: "142/2026/NĐ-CP", Issuer: "central", IssuerForm: "Chính phủ", Date: "2026-05-01"}}}},
 	}
-	markSecondaryConflicts(obs)
+	markSecondaryConflicts(obs, retrieval.NormalizeNumberV2)
 	prior := membership.SupportTuple{RuleKind: "secondary_probe", RuleValue: "chinhphu:keyword:a|1"}
 	if got := secondaryPriorState(prior, secondaryObservationMap(obs)); got != "retained" {
 		t.Fatalf("state=%s", got)

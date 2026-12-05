@@ -75,7 +75,7 @@ func resolveScope(env stage.Env, r stage.Run, it stage.Item, art artifact.Result
 		if !report.Stable || result.Evidence.Completeness != lookup.Complete {
 			gaps = append(gaps, stage.Gap{Kind: "listing_unstable", Detail: raw})
 		} else {
-			eligible, unresolved := namedCandidates(result.Items, entry)
+			eligible, unresolved := namedCandidates(result.Items, entry, retrieval.NormalizeNumberV2)
 			if len(eligible) == 1 && len(unresolved) == 0 {
 				item := eligible[0]
 				ref := pageFor(result, item.PageRef, len(report.Passes))
@@ -106,9 +106,9 @@ func resolveScope(env stage.Env, r stage.Run, it stage.Item, art artifact.Result
 		return nil
 	}}, nil
 }
-func namedCandidates(items []lookup.Item, entry source.NamedNumber) (eligible, unresolved []lookup.Item) {
+func namedCandidates(items []lookup.Item, entry source.NamedNumber, normalize func(string) string) (eligible, unresolved []lookup.Item) {
 	for _, item := range items {
-		if strings.HasPrefix(item.SourceID, "vbpqta_") || item.RawNumber == nil || retrieval.NormalizeNumber(*item.RawNumber) != retrieval.NormalizeNumber(entry.Number) {
+		if strings.HasPrefix(item.SourceID, "vbpqta_") || item.RawNumber == nil || normalize(*item.RawNumber) != normalize(entry.Number) {
 			continue
 		}
 		if item.IssueDate == nil || len(*item.IssueDate) < 10 {

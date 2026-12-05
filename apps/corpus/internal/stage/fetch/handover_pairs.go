@@ -1,6 +1,9 @@
 package fetch
 
-import "danny.vn/trachuan/apps/corpus/internal/stage/discover"
+import (
+	"danny.vn/trachuan/apps/corpus/internal/stage/discover"
+	"danny.vn/trachuan/internal/retrieval"
+)
 
 func rawHandOverValue(s *string) string {
 	if s == nil {
@@ -9,10 +12,10 @@ func rawHandOverValue(s *string) string {
 	return *s
 }
 func recordIdentity(r discover.HandOverRecord) handOverIdentity {
-	return normalizedIdentity(r.Number, r.Issuer, r.Date)
+	return normalizedIdentity(r.Number, r.Issuer, r.Date, retrieval.NormalizeNumberV2)
 }
 func comparisonIdentity(c discover.HandOverComparison) handOverIdentity {
-	return normalizedIdentity(rawHandOverValue(c.Number), rawHandOverValue(c.Issuer), rawHandOverValue(c.Date))
+	return normalizedIdentity(rawHandOverValue(c.Number), rawHandOverValue(c.Issuer), rawHandOverValue(c.Date), retrieval.NormalizeNumberV2)
 }
 func commonIdentity(a, b handOverIdentity) handOverIdentity {
 	if a.number != b.number {

@@ -18,7 +18,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/sourcegate"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/vbpl"
-	"danny.vn/trachuan/internal/retrieval"
 )
 
 type secondaryComparison struct {
@@ -105,7 +104,7 @@ func dateValue(s string) string {
 	}
 	return ""
 }
-func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCandidate, id int, d secondaryDefinition, rules source.ChinhphuSources, report *secondaryReport) error {
+func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCandidate, id int, d secondaryDefinition, rules source.ChinhphuSources, report *secondaryReport, normalize func(string) string) error {
 	detail, raw, err := s.chinhphu.Detail(ctx, id)
 	if errors.Is(err, sourcegate.ErrSourcePaused) {
 		return stage.Retryable(fmt.Errorf("secondary detail: %w", err))
@@ -126,7 +125,7 @@ func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCan
 	c.DetailURL = detail.URL
 	c.Fields = detail.Occurrences
 	issuer, _ := fieldValue(detail.Occurrences, "Cơ quan ban hành", source.NormalizeIssuer)
-	number, numberOK := fieldValue(detail.Occurrences, "Số ký hiệu", retrieval.NormalizeNumber)
+	number, numberOK := fieldValue(detail.Occurrences, "Số ký hiệu", normalize)
 	date, dateOK := fieldValue(detail.Occurrences, "Ngày ban hành", dateValue)
 	c.IssuerForm = issuer
 	c.Number = number
@@ -141,7 +140,7 @@ func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCan
 	if c.Issuer != "central" {
 		report.Gaps = append(report.Gaps, stage.Gap{Kind: "invalid_source_data", Detail: c.ID + ": unknown issuer"})
 	}
-	if d.Kind == "named" && numberOK && (retrieval.NormalizeNumber(number) != retrieval.NormalizeNumber(d.Number) || (d.Date != "" && c.Date != "" && c.Date != d.Date)) {
+	if d.Kind == "named" && numberOK && (normalize(number) != normalize(d.Number) || (d.Date != "" && c.Date != "" && c.Date != d.Date)) {
 		c.State = "ineligible"
 		return nil
 	}
@@ -161,7 +160,7 @@ func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCan
 		return nil
 	}
 	if d.Kind == "named" {
-		if retrieval.NormalizeNumber(number) != retrieval.NormalizeNumber(d.Number) {
+		if normalize(number) != normalize(d.Number) {
 			c.State = "ineligible"
 			return nil
 		}
@@ -174,9 +173,9 @@ func (s *Stage) secondaryDetail(ctx context.Context, dir string, c *secondaryCan
 			return nil
 		}
 	}
-	return s.secondaryProbe(ctx, dir, c, report)
+	return s.secondaryProbe(ctx, dir, c, report, normalize)
 }
-func (s *Stage) secondaryProbe(ctx context.Context, dir string, c *secondaryCandidate, report *secondaryReport) error {
+func (s *Stage) secondaryProbe(ctx context.Context, dir string, c *secondaryCandidate, report *secondaryReport, normalize func(string) string) error {
 	var previous []string
 	var selected lookup.Result
 	union := map[string]lookup.Item{}
@@ -231,9 +230,9 @@ func (s *Stage) secondaryProbe(ctx context.Context, dir string, c *secondaryCand
 	matches, unknown := 0, 0
 	for _, item := range selected.Items {
 		state := "different_number"
-		if item.RawNumber == nil || retrieval.NormalizeNumber(*item.RawNumber) == "" {
+		if item.RawNumber == nil || normalize(*item.RawNumber) == "" {
 			state = "ambiguous"
-		} else if retrieval.NormalizeNumber(*item.RawNumber) == retrieval.NormalizeNumber(c.Number) {
+		} else if normalize(*item.RawNumber) == normalize(c.Number) {
 			state = compareSecondary(c, item)
 		}
 		c.Comparisons = append(c.Comparisons, secondaryComparison{ID: item.SourceID, State: state, Item: item})

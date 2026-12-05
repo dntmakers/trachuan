@@ -110,7 +110,7 @@ func (s *Stage) processSecondary(ctx context.Context, env stage.Env, r stage.Run
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	art, err := env.Artifacts.PublishContent(ctx, s.Name(), s.Recipe(r.Snapshot), func(dir string) error { return s.secondary(ctx, dir, r, d, rules) })
+	art, err := env.Artifacts.PublishContent(ctx, s.Name(), s.Recipe(r.Snapshot), func(dir string) error { return s.secondary(ctx, dir, r, d, rules, retrieval.NormalizeNumberV2) })
 	if err != nil {
 		return out, fmt.Errorf("publish secondary discovery: %w", err)
 	}
@@ -118,7 +118,7 @@ func (s *Stage) processSecondary(ctx context.Context, env stage.Env, r stage.Run
 	out.State = "done"
 	return out, nil
 }
-func (s *Stage) secondary(ctx context.Context, dir string, r stage.Run, d secondaryDefinition, rules source.ChinhphuSources) error {
+func (s *Stage) secondary(ctx context.Context, dir string, r stage.Run, d secondaryDefinition, rules source.ChinhphuSources, normalize func(string) string) error {
 	report := secondaryReport{Version: 1, Definition: d, QueryIdentity: secondaryIdentity(d), SourceListHash: r.Snapshot.SourceListHash, IssuerPolicyVersion: rules.IssuerPolicyVersion, Passes: []lookup.Result{}, Candidates: []secondaryCandidate{}, Gaps: []stage.Gap{}}
 	query := secondarySearchText(d)
 	union := map[string][]lookup.Item{}
@@ -147,9 +147,9 @@ func (s *Stage) secondary(ctx context.Context, dir string, r stage.Run, d second
 		for _, item := range result.Items {
 			if d.Kind == "named" {
 				state := "eligible_for_detail"
-				if item.RawNumber == nil || !knownListingNumber(*item.RawNumber) {
+				if item.RawNumber == nil || !knownListingNumber(*item.RawNumber, normalize) {
 					state = "uncertain"
-				} else if retrieval.NormalizeNumber(*item.RawNumber) != retrieval.NormalizeNumber(d.Number) {
+				} else if normalize(*item.RawNumber) != normalize(d.Number) {
 					state = "unequal_number"
 				}
 				report.FilterOutcomes = append(report.FilterOutcomes, secondaryFilterOutcome{Pass: pass, Item: item, State: state})
@@ -179,7 +179,7 @@ func (s *Stage) secondary(ctx context.Context, dir string, r stage.Run, d second
 	for id, rows := range union {
 		keep := d.Kind != "named"
 		for _, row := range rows {
-			if row.RawNumber == nil || !knownListingNumber(*row.RawNumber) || retrieval.NormalizeNumber(*row.RawNumber) == retrieval.NormalizeNumber(d.Number) {
+			if row.RawNumber == nil || !knownListingNumber(*row.RawNumber, normalize) || normalize(*row.RawNumber) == normalize(d.Number) {
 				keep = true
 			}
 		}
@@ -203,7 +203,7 @@ func (s *Stage) secondary(ctx context.Context, dir string, r stage.Run, d second
 				report.Gaps = append(report.Gaps, stage.Gap{Kind: "invalid_source_data", Detail: c.ID})
 				continue
 			}
-			if e = s.secondaryDetail(ctx, dir, c, id, d, rules, &report); e != nil {
+			if e = s.secondaryDetail(ctx, dir, c, id, d, rules, &report, normalize); e != nil {
 				return e
 			}
 		}
