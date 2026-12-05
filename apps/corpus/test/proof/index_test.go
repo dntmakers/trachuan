@@ -172,6 +172,7 @@ func (h *harness) waitIndexState() {
 			h.t.Fatal(err)
 		}
 		if state == "evaluated" {
+			h.waitWorkflow()
 			return
 		}
 		if state == "failed" {

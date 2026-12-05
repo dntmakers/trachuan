@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/migrate"
+	"danny.vn/trachuan/apps/corpus/internal/run"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
 	"danny.vn/trachuan/apps/corpus/internal/testtemporal"
 	"danny.vn/trachuan/internal/testpg"
 	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5/pgxpool"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -215,6 +217,7 @@ func (h *harness) waitState(state string) {
 		var got, message string
 		err := h.db.QueryRow(h.ctx, "SELECT state, COALESCE(message, '') FROM run WHERE country='vn' AND rel=$1", h.rel).Scan(&got, &message)
 		if err == nil && got == state {
+			h.waitWorkflow()
 			h.command("status", "vn", h.rel)
 			return
 		}
@@ -226,6 +229,18 @@ func (h *harness) waitState(state string) {
 			h.t.Fatalf("timed out waiting for state %s: %v", state, h.ctx.Err())
 		case <-ticker.C:
 		}
+	}
+}
+
+func (h *harness) waitWorkflow() {
+	h.t.Helper()
+	temporal, err := client.DialContext(h.ctx, client.Options{HostPort: h.server.FrontendHostPort(), Namespace: h.namespace})
+	if err != nil {
+		h.t.Fatalf("connect to Temporal: %v", err)
+	}
+	defer temporal.Close()
+	if err = temporal.GetWorkflow(h.ctx, run.WorkflowID("vn", h.rel), "").Get(h.ctx, nil); err != nil {
+		h.t.Fatalf("wait for workflow completion: %v", err)
 	}
 }
 

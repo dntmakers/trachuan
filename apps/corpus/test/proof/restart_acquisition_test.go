@@ -62,9 +62,6 @@ func TestProof_RestartReusesAcquisitionsWithRepeatingExpandGap(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.waitState("paused")
-		if err = temporal.GetWorkflow(ctx, run.WorkflowID("vn", h.rel), "").Get(ctx, nil); err != nil {
-			t.Fatal(err)
-		}
 		if generation > 1 && h.gateway.details.Load() != before+2 {
 			t.Fatalf("restart detail requests=%d, want 2", h.gateway.details.Load()-before)
 		}
