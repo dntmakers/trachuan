@@ -83,7 +83,10 @@ manufacture accepted timestamps. Follow the
 report to upload is `report.json` of the run's `eval` artifact. A `corpus eval`
 report cannot publish. The upload requires completed quality checks, passing
 required gating comparisons in every product cohort with cases, and no research
-override. All cohorts must be present; empty cohorts require no comparisons.
+override. All cohorts must be present; empty cohorts require no comparisons. An
+`evaluated` run can have `quality_pass:false`; unavailable revision comparisons
+fail quality and cannot pass upload or signing. A corrected report needs a new
+run and `rel`, not a relabelled baseline.
 
 Prepare a separate upload directory so the immutable build artifact stays
 unchanged. Copy its dump, original manifest and build record without
