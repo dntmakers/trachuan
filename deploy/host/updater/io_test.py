@@ -322,5 +322,46 @@ class ProcessControlTest(unittest.TestCase):
             self.assertEqual(raised.exception.detail, 'sleep: timeout')
 
 
+class LegacyCancellationTest(unittest.TestCase):
+    PREFIX = ['runuser', '-u', 'trachuan', '--', 'env', 'XDG_RUNTIME_DIR=/run/user/1001',
+              'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus']
+    REMOVE = ['podman', 'rm', '--force', '--time', '0', 'b' * 64]
+    LIST = ['podman', 'ps', '-a', '--no-trunc', '--filter', 'label=trachuan.updater', '--format', '{{.ID}}']
+    CADDY = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
+
+    def setUp(self):
+        from updater.deploy_io import stop
+        stop.request()
+        self.addCleanup(stop.clear)
+
+    def test_exact_bridge_prefix_cleanup_bypasses_stop(self):
+        for prefix in ([], self.PREFIX):
+            for inner in (self.REMOVE, self.LIST, self.LIST[:5] + ['label=trachuan.updater=' + 'a' * 32] + self.LIST[6:],
+                          self.CADDY):
+                with self.subTest(prefix=prefix, inner=inner), \
+                        mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
+                    with self.assertRaises(CommandError):
+                        command(prefix + inner, timeout=10, cancel=True)
+                    self.assertEqual(popen.call_args.args[0], prefix + inner)
+
+    def test_suffix_matched_or_wrapped_argv_cannot_bypass_stop(self):
+        wrapped = ['/usr/bin/setpriv', '--reuid', '1001', '--regid', '1001', '--init-groups', '--inh-caps=-all',
+                   '--ambient-caps=-all', '/usr/bin/env', '-i', 'HOME=/home/trachuan', 'USER=trachuan',
+                   'LOGNAME=trachuan', 'PATH=/usr/local/libexec/trachuan/bin:/usr/local/bin:/usr/bin:/bin',
+                   'XDG_RUNTIME_DIR=/run/user/1001', 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus']
+        cases = (['/tmp/fake'] + self.REMOVE, ['/usr/bin/env', '--'] + self.REMOVE,
+                 ['sh', '-c', 'exec "$@"', 'sh'] + self.REMOVE, ['/tmp/podman'] + self.REMOVE[1:],
+                 self.PREFIX + ['env'] + self.REMOVE, self.PREFIX[:-1] + self.REMOVE,
+                 self.PREFIX[:6] + ['DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1002/bus'] + self.REMOVE,
+                 ['runuser', '-u', 'root'] + self.PREFIX[3:] + self.REMOVE, self.PREFIX + self.REMOVE + ['extra'],
+                 wrapped + ['/usr/bin/podman'] + self.REMOVE[1:], wrapped + self.REMOVE, wrapped + self.CADDY,
+                 ['/tmp/fake'] + self.CADDY, [])
+        with mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
+            for args in cases:
+                with self.subTest(args=args), self.assertRaisesRegex(ValueError, 'invalid cancellation command'):
+                    command(args, timeout=10, cancel=True)
+            popen.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

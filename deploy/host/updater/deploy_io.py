@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from contextlib import ExitStack
 import fcntl
 import json
-import math
 import os
 import re
 from pathlib import Path
@@ -13,6 +12,7 @@ import selectors
 import time
 import tempfile
 
+from .deploy_user import bridge_command, check_cancel, Unavailable, UserCommand, wrap
 
 
 JSON_LIMIT = 1024 * 1024
@@ -280,20 +280,17 @@ def terminate(process):
 def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None, input_file=None, safe=None, cancel=False):
     if input is not None and input_file is not None:
         raise ValueError('conflicting command input')
-    cleanup_id = args[-1] if args else ''
-    cleanup_remove = (re.fullmatch(r'[0-9a-f]{64}', cleanup_id) and
-                      args[-6:-1] == ['podman', 'rm', '--force', '--time', '0'])
-    cleanup_query = (len(args) >= 8 and args[-8:-3] == ['podman', 'ps', '-a', '--no-trunc', '--filter'] and
-                     re.fullmatch(r'label=trachuan\.updater=[0-9a-f]{32}', args[-3]) and
-                     args[-2:] == ['--format', '{{.ID}}'])
-    container_cleanup = cleanup_remove or cleanup_query
-    caddy_cleanup = args[-4:] == ['systemctl', '--user', 'stop', 'trachuan-caddy.service'] and timeout == 10
-    container_timeout = type(timeout) in (int, float) and 0 < timeout <= 10 and math.isfinite(timeout)
-    if cancel and (not (caddy_cleanup or (container_cleanup and container_timeout))
-                   or input is not None or input_file is not None):
-        raise ValueError('invalid cancellation command')
+    typed = isinstance(args, UserCommand)
+    if cancel:
+        check_cancel(args if typed else bridge_command(args), timeout, input, input_file)
     check = (lambda: None) if cancel else check_stop
     check()
+    shown = list(args.argv) if typed else args
+    if typed:
+        try:
+            args = wrap(args)
+        except Unavailable as error:
+            raise CommandError('command unavailable', detail=str(error)) from error
     process = None
     finished = False
     try:
@@ -330,9 +327,9 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
                         found = re.fullmatch(re.escape(error_prefix.encode()) + rb'([A-Za-z][A-Za-z0-9_]{0,79})\n', errors)
                         code = found[1].decode() if found else 'SDKError'
                     finished = True
-                    raise CommandError('command failed', reason=failure_reason(args, errors),
+                    raise CommandError('command failed', reason=failure_reason(shown, errors),
                                        returncode=process.returncode, code=code,
-                                       detail=describe(args, errors, process.returncode),
+                                       detail=describe(shown, errors, process.returncode),
                                        safe=safe_line(safe, errors))
                 finished = True
             finally:
@@ -346,7 +343,7 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
                                 stream.close()
     except subprocess.TimeoutExpired as error:
         raise CommandError('command timed out', reason='timeout',
-                           detail=Path(args[0]).name + ': timeout') from error
+                           detail=Path(shown[0]).name + ': timeout') from error
     except (OSError, subprocess.SubprocessError) as error:
         raise CommandError('command failed') from error
     if len(output) > 16 * 1024 * 1024:
