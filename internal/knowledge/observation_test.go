@@ -16,24 +16,62 @@ func TestCheck_StaleRecordCarriesCompleteDependencyObservation(t *testing.T) {
 	if err != nil || len(first.Records) != 1 || first.Records[0].Reason != ReasonNumberNorm {
 		t.Fatalf("first report=%+v err=%v", first, err)
 	}
-	firstJSON, err := json.Marshal(first.Records[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(firstJSON), `"observation_sha256":"sha256:`) {
-		t.Fatalf("stale record has no observation digest: %s", firstJSON)
+	if first.Records[0].ObservationSHA256 == "" {
+		t.Fatal("stale record has no in-memory observation digest")
 	}
 	db.texts[11] = "later target text changed"
 	second, err := Check(context.Background(), db, File{Claims: []Claim{claim}})
 	if err != nil || len(second.Records) != 1 {
 		t.Fatalf("second report=%+v err=%v", second, err)
 	}
-	secondJSON, err := json.Marshal(second.Records[0])
+	if first.Records[0].ObservationSHA256 == second.Records[0].ObservationSHA256 {
+		t.Fatalf("observation did not include later dependency changes: %s", second.Records[0].ObservationSHA256)
+	}
+}
+
+func TestCheck_ObservationRemainsInMemoryButLegacyJSONBytesDoNotChange(t *testing.T) {
+	db := corpus()
+	claim := effectClaim(t, db)
+	claim.ActingDepends.NumberNorm = "older-number"
+	report, err := Check(context.Background(), db, File{Claims: []Claim{claim}})
+	if err != nil || len(report.Records) != 1 || report.Records[0].ObservationSHA256 == "" {
+		t.Fatalf("report=%+v err=%v", report, err)
+	}
+	encoded, err := json.Marshal(report.Records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(firstJSON) == string(secondJSON) {
-		t.Fatalf("observation did not include later dependency changes: %s", secondJSON)
+	want := `[{"id":"effect-mau","kind":"provision_effect","target_key":"vn:vbpl:1","outcome":"stale","reason":"number_norm"}]`
+	if string(encoded) != want {
+		t.Fatalf("legacy report bytes = %s, want %s", encoded, want)
+	}
+}
+
+func TestCheck_ObservationIgnoresInternalDocumentRenumbering(t *testing.T) {
+	db := corpus()
+	claim := effectClaim(t, db)
+	claim.ActingDepends.NumberNorm = "older-number"
+	before, err := Check(context.Background(), db, File{Claims: []Claim{claim}})
+	if err != nil || len(before.Records) != 1 {
+		t.Fatalf("before report=%+v err=%v", before, err)
+	}
+	acting := db.documents[actingKey]
+	acting.ID = 102
+	db.documents[actingKey] = acting
+	target := db.documents[targetKey]
+	target.ID = 101
+	db.documents[targetKey] = target
+	db.provisions = map[int64][]Provision{
+		101: {{ID: 110, NodeID: "t-chuong", Anchor: "chuong-1", Heading: "Chương một"}, {ID: 111, ParentID: id64(110), NodeID: "t-dieu", Anchor: "dieu-5", Heading: "Điều năm"}},
+		102: {{ID: 120, NodeID: "a-dieu", Anchor: "dieu-30", Heading: "Điều ba mươi"}, {ID: 121, ParentID: id64(120), NodeID: "a-khoan", Anchor: "dieu-30/khoan-2"}},
+	}
+	db.texts = map[int64]string{110: "", 111: "Văn bản đích.", 120: "Toàn văn điều.", 121: "Khoản 2. " + quote}
+	after, err := Check(context.Background(), db, File{Claims: []Claim{claim}})
+	if err != nil || len(after.Records) != 1 {
+		t.Fatalf("after report=%+v err=%v", after, err)
+	}
+	if before.Records[0].ObservationSHA256 != after.Records[0].ObservationSHA256 {
+		t.Fatalf("internal renumbering changed observation: %s != %s", before.Records[0].ObservationSHA256, after.Records[0].ObservationSHA256)
 	}
 }
 
@@ -70,21 +108,14 @@ func TestCheck_ObservationReadsPresentDependenciesAfterAbsence(t *testing.T) {
 	if err != nil || len(first.Records) != 1 || first.Records[0].Reason != ReasonDocumentAbsent {
 		t.Fatalf("first report=%+v err=%v", first, err)
 	}
-	firstJSON, err := json.Marshal(first.Records[0])
-	if err != nil {
-		t.Fatal(err)
-	}
+	firstDigest := first.Records[0].ObservationSHA256
 	db.texts[11] = "new target text"
 	second, err := Check(context.Background(), db, File{Claims: []Claim{claim}})
 	if err != nil || len(second.Records) != 1 || second.Records[0].Reason != ReasonDocumentAbsent {
 		t.Fatalf("second report=%+v err=%v", second, err)
 	}
-	secondJSON, err := json.Marshal(second.Records[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(firstJSON) == string(secondJSON) {
-		t.Fatalf("present dependency was not observed after absent document: %s", secondJSON)
+	if firstDigest == second.Records[0].ObservationSHA256 {
+		t.Fatalf("present dependency was not observed after absent document: %s", second.Records[0].ObservationSHA256)
 	}
 }
 

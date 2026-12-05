@@ -15,7 +15,6 @@ type observedValue[T any] struct {
 type observedDocument struct {
 	Key          string                `json:"key"`
 	Present      bool                  `json:"present"`
-	ID           observedValue[int64]  `json:"id"`
 	Number       observedValue[string] `json:"number"`
 	NumberNorm   observedValue[string] `json:"number_norm"`
 	TextSource   observedValue[string] `json:"text_source"`
@@ -53,7 +52,6 @@ func observeClaim(ctx context.Context, checks *checker, claim Claim) (string, er
 		document, exists := checks.documents[key]
 		if exists {
 			item.Present = true
-			item.ID = observedValue[int64]{Available: true, Value: document.ID}
 			item.Number = observedValue[string]{Available: true, Value: document.Number}
 			item.NumberNorm = observedValue[string]{Available: true, Value: document.NumberNorm}
 			item.TextSource = observedValue[string]{Available: true, Value: document.TextSource}

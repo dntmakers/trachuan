@@ -33,7 +33,7 @@ type Record struct {
 	TargetKey         string `json:"target_key"`
 	Outcome           string `json:"outcome"`
 	Reason            string `json:"reason,omitempty"`
-	ObservationSHA256 string `json:"observation_sha256,omitempty"`
+	ObservationSHA256 string `json:"-"`
 }
 
 type Row struct {
