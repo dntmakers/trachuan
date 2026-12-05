@@ -31,9 +31,9 @@ func captureRecords(t *testing.T, root string) []batchCaptureRecord {
 		if err != nil || info.Mode().Perm() != 0600 {
 			t.Fatalf("capture file mode: %v %v", info, err)
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
+		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		var record batchCaptureRecord
 		if err = json.Unmarshal(data, &record); err != nil {
