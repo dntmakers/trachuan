@@ -2,8 +2,11 @@ package evaluation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/abstention"
@@ -50,6 +53,58 @@ func calibrationThreshold(scores []calibrationScore) (float64, []CalibrationCand
 		shared = append(shared, abstention.Score{Value: score.value, Negative: score.negative, Empty: score.empty})
 	}
 	return abstention.Threshold(shared)
+}
+
+func (suite Suite) CalibrationStatus() string {
+	if len(suite.Development) > 0 {
+		return "old-product+development"
+	}
+	return "provisional-old-product"
+}
+
+func (suite Suite) ValidateCalibration(result Calibration, artifact []byte, draft, final retrieval.Recipe) error {
+	var decoded Calibration
+	if err := json.Unmarshal(artifact, &decoded); err != nil {
+		return fmt.Errorf("decode calibration: %w", err)
+	}
+	if !reflect.DeepEqual(decoded, result) {
+		return fmt.Errorf("calibration artifact does not match result")
+	}
+	status := suite.CalibrationStatus()
+	if result.Status != status || draft.Abstention.Status != status || final.Abstention.Status != status {
+		return fmt.Errorf("calibration status does not match suite")
+	}
+	if final.Abstention.Threshold == nil || *final.Abstention.Threshold != result.Threshold || final.Abstention.CalibrationSHA256 != fmt.Sprintf("%x", sha256.Sum256(artifact)) {
+		return fmt.Errorf("final calibration threshold or artifact hash does not match")
+	}
+	draft.Abstention.Threshold = nil
+	draft.Abstention.CalibrationSHA256 = ""
+	final.Abstention.Threshold = nil
+	final.Abstention.CalibrationSHA256 = ""
+	draftHash := draft.Hash()
+	if draftHash == "" || result.RecipeHash != draftHash || final.Hash() != draftHash {
+		return fmt.Errorf("calibration policy does not match draft and final recipes")
+	}
+	return nil
+}
+
+func (suite Suite) CalibrateConsistent(ctx context.Context, engine Engine) (Calibration, error) {
+	draft := engine.Release().RetrievalRecipe
+	result, err := Calibrate(ctx, engine, suite)
+	if err != nil {
+		return Calibration{}, err
+	}
+	artifact, err := json.Marshal(result)
+	if err != nil {
+		return Calibration{}, fmt.Errorf("encode calibration: %w", err)
+	}
+	final := draft
+	final.Abstention.Threshold = &result.Threshold
+	final.Abstention.CalibrationSHA256 = fmt.Sprintf("%x", sha256.Sum256(artifact))
+	if err = suite.ValidateCalibration(result, artifact, draft, final); err != nil {
+		return Calibration{}, err
+	}
+	return result, nil
 }
 
 func Calibrate(ctx context.Context, engine Engine, suite Suite) (Calibration, error) {
