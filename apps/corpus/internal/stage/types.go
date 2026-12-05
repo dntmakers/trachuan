@@ -2,6 +2,7 @@
 package stage
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,27 @@ type Snapshot struct {
 	PreviousReport                                   *PreviousReport    `json:",omitempty"`
 	LockedPredecessor                                *LockedPredecessor `json:"locked_predecessor,omitempty"`
 	ClassificationSetSHA256                          string             `json:"classification_set_sha256,omitempty"`
+	GapPolicy                                        *GapPolicy         `json:"gap_policy,omitempty"`
+}
+
+func (s *Snapshot) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if err := ValidateJSONKeySpellings(fields, "gap_policy"); err != nil {
+		return err
+	}
+	if value, ok := fields["gap_policy"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		return fmt.Errorf("gap policy is null")
+	}
+	type snapshotAlias Snapshot
+	var decoded snapshotAlias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*s = Snapshot(decoded)
+	return nil
 }
 
 const ExtractRecordLegacy = "legacy"
