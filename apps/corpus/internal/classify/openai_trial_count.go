@@ -29,9 +29,9 @@ func (t *openAITrial) count(ctx context.Context, body, payload []byte) (n int64,
 			return 0, ctx.Err()
 		}
 	}
-	if n := t.counts[key]; n > 0 {
+	if cached := t.counts[key]; cached > 0 {
 		t.countMu.Unlock()
-		return n, nil
+		return cached, nil
 	}
 	if t.countPending == nil {
 		t.countPending = make(map[string]*trialCountPending)
@@ -64,9 +64,9 @@ func (t *openAITrial) count(ctx context.Context, body, payload []byte) (n int64,
 	if callErr == nil && response.Status == 200 {
 		fields, decodeErr := batchapi.DecodeEvidenceObject(response.Body, "object", "input_tokens", "error")
 		var object string
-		n, ok := batchapi.TokenInteger(fields["input_tokens"], 1)
+		count, ok := batchapi.TokenInteger(fields["input_tokens"], 1)
 		if decodeErr == nil && ok && json.Unmarshal(fields["object"], &object) == nil && object == "response.input_tokens" && (len(fields["error"]) == 0 || string(fields["error"]) == "null") {
-			result.InputTokens, result.Unknown = n, false
+			result.InputTokens, result.Unknown = count, false
 		}
 	}
 	if err = t.writeJSON("count-"+id+".result.json", result); err != nil {

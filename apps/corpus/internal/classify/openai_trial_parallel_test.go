@@ -70,7 +70,9 @@ func TestParallelTrialCounts_BoundAndFailure(t *testing.T) {
 		case <-started:
 		case <-ctx.Done():
 			close(release)
-			<-done
+			if err := <-done; err != nil {
+				t.Errorf("worker returned: %v", err)
+			}
 			t.Fatal("workers did not start")
 		}
 	}
@@ -105,8 +107,11 @@ func TestOpenAITrialCount_ConcurrentCacheHit(t *testing.T) {
 	case <-w.entered:
 	case <-ctx.Done():
 		close(w.release)
-		<-done
-		<-done
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Errorf("count returned: %v", err)
+			}
+		}
 		t.Fatal("count did not start")
 	}
 	close(w.release)
@@ -158,7 +163,9 @@ func TestOpenAITrialArticles_ParallelGroupsKeepOrder(t *testing.T) {
 		case <-w.entered:
 		case <-ctx.Done():
 			close(w.release)
-			<-done
+			if err := <-done; err != nil {
+				t.Errorf("worker returned: %v", err)
+			}
 			t.Fatal("article groups did not count concurrently")
 		}
 	}
@@ -187,7 +194,9 @@ func TestOpenAITrialDocuments_CountFailureDrainsCalls(t *testing.T) {
 		case <-w.entered:
 		case <-ctx.Done():
 			close(w.release)
-			<-done
+			if err := <-done; err != nil {
+				t.Errorf("worker returned: %v", err)
+			}
 			t.Fatal("counts did not start")
 		}
 	}
@@ -217,7 +226,9 @@ func TestOpenAITrialDocuments_ParallelCounts(t *testing.T) {
 		case <-w.entered:
 		case <-ctx.Done():
 			close(w.release)
-			<-done
+			if err := <-done; err != nil {
+				t.Errorf("worker returned: %v", err)
+			}
 			t.Fatal("counts did not run concurrently")
 		}
 	}
