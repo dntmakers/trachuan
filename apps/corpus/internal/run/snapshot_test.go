@@ -7,6 +7,18 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
+func TestFreezeStartSnapshot_ValidatesFrozenGapPolicy(t *testing.T) {
+	policy := &stage.GapPolicy{RegistrySHA256: "invalid"}
+	for _, existing := range []bool{false, true} {
+		if _, err := freezeStartSnapshot(stage.Snapshot{GapPolicy: policy}, nil, existing, func(stage.Snapshot) map[string]string { return map[string]string{} }); err == nil {
+			t.Errorf("invalid frozen gap policy accepted for existing=%v", existing)
+		}
+	}
+	if _, err := freezeStartSnapshot(stage.Snapshot{}, nil, false, func(stage.Snapshot) map[string]string { return map[string]string{} }); err != nil {
+		t.Fatalf("historical absence rejected: %v", err)
+	}
+}
+
 func TestValidateRel(t *testing.T) {
 	for _, tc := range []struct {
 		rel   string
