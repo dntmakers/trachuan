@@ -55,6 +55,8 @@ collapsed is not a disagreement: the pipeline drops it and records how many it
 dropped.
 
 The checker never rewrites the stored text; its answer is evidence beside it.
+The proposed [law corrected-reading path](law-ocr-corrections.md) uses a
+separate candidate and a fresh full check, and requires an ADR 0014 approval.
 
 ## Verdicts
 

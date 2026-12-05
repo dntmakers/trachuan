@@ -58,7 +58,7 @@ A run started before the lock existed has no locked decision and keeps the build
 recipe frozen at its start. Planning refuses it with the existing recipe
 mismatch and changes nothing; the operator starts a new run. For such a run a
 changed report is still refused once it has an `eval` item. `eval` and
-`evidence` refuse a schema 9 build that has no locked decision. Within one run
+`evidence` refuse a projection-bearing build without that lock. Within one run
 whose recipes still match, a build plan with a new input hash replaces the
 out-of-date build item with the lock, only while the run is at the build stage.
 
@@ -86,11 +86,11 @@ Refuse a missing projection, unknown projection version, disagreement or a
 budget overrun. Check the item size with every eligible handle present.
 Validation covers normal runs and artifact reuse.
 
-For schema 9, the [signed manifest](corpus-signing.md#corpus-manifest) requires
-`changes_projection: {version, sha256}`. Signing takes `version` from the
-projection format and `sha256` from the digest it computed from `changes.jsonl`,
-as 64 lower-case hex digits. Earlier schemas omit this field. A re-sign keeps it
-under the existing immutable manifest rule.
+For every projection-bearing schema in the proposed
+[shared map](corpus-text-compatibility.md), the signed manifest requires
+`changes_projection: {version, sha256}` and evidence. Signing validates the
+schema/version pair and computes the digest from `changes.jsonl`. Old schemas
+without a projection omit it; re-signing preserves the original signed field.
 
 Before the [active database pointer swap](corpus-release-activation.md#steps),
 `release-check` reads the target's projection tables in one read-only snapshot
@@ -133,14 +133,14 @@ a hand-over and the changed pairs for `text_source`, `text_complete` and
 `baseline` from the provenance record when present. Omit `source_change` only
 when neither record applies.
 
-Provision validity is not served: no build path writes the corpus
-`provision_validity` table yet, so the kind would always count zero. Projection
-version 2 has no row kind, count, filter or `build.json` count for it; see
-[version 2](release-changes-encoding.md#version-2). The full evidence keeps the
-standalone document provenance, metadata and taxonomy records, provision
-validity records, and text hashes. `provision_text` reports a corpus text
-difference with its extraction and ambiguity flags, even when both flags are
-false.
+Projection version 2 does not serve provision validity: it has no row kind,
+count, filter or `build.json` count for it; see
+[version 2](release-changes-encoding.md#version-2). The proposed
+[reviewed writer and version 3](provision-validity-build.md) add dated claims
+and a served kind while retaining version-2 readers. Full evidence keeps
+standalone document provenance, metadata, taxonomy, provision validity and text
+hashes. `provision_text` reports a corpus text difference with extraction and
+ambiguity flags, even when both flags are false.
 
 Derive handles during serving from the same release, using the usual
 [read handles](mcp-results.md#handles) and their length bounds. Return a
@@ -174,9 +174,9 @@ The result always has `country`, `release`, `state`, and `items` (an array).
 
 Normal `release` pinning accepts only the active release. The state, counts and
 rows come from one release lease. A first schema-9 release can already serve a
-comparison when its schema-8 predecessor published evidence. A schema-9 database
-with a missing or invalid projection returns HTTP 503 `unavailable` on web and
-the corresponding MCP tool error. Follow the
+comparison when its schema-8 predecessor published evidence. A
+projection-bearing schema with a missing or invalid projection returns HTTP 503
+`unavailable` and the corresponding MCP tool error. Follow the
 [existing error envelope](web-api.md#errors-and-limits) on web and the ordinary
 MCP tool error mapping. Validate country, release, keys, kinds, limits and
 cursor shape before querying the projection. Reject unknown fields, malformed

@@ -208,6 +208,10 @@ is wrong or the corpus changed: a document that is not in final membership, a
 document missing for any other gap, a number mismatch, an anchor that the
 evidence document no longer has, and a quote that is absent from its provision.
 
+The proposed [multiple-source evidence](correction-evidence.md) extension lets
+one entry support different fields with different sources, applying the whole
+entry atomically and retaining one history record per value-bearing source.
+
 ## Review queue and evidence
 
 The build writes `validity-review.json` beside the build record: every
