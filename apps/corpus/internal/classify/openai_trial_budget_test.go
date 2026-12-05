@@ -37,13 +37,14 @@ func TestOpenAITrialBudget_UnpricedSiblingBlocksCreateButNotCollection(t *testin
 			if _, _, err := ResumeOpenAITrial(ctx, "documents", o, blocked.client()); err == nil {
 				t.Fatal("unpriced usage unexpectedly settled")
 			}
-			unpaid.calls = nil
-			if _, _, err := ResumeOpenAITrial(ctx, "documents", admit, unpaid.client()); err == nil || !strings.Contains(err.Error(), "unpriced") || len(unpaid.calls) != 0 {
-				t.Errorf("new Create not blocked: calls=%v err=%v", unpaid.calls, err)
+			unpaid.resetCalls()
+			if _, _, err := ResumeOpenAITrial(ctx, "documents", admit, unpaid.client()); err == nil || !strings.Contains(err.Error(), "unpriced") || len(unpaid.callLog()) != 0 {
+				t.Errorf("new Create not blocked: calls=%v err=%v", unpaid.callLog(), err)
 			}
-			paid.calls, paid.pause = nil, ""
-			if _, _, err := ResumeOpenAITrial(ctx, "documents", collect, paid.client()); err != nil || !reflect.DeepEqual(paid.calls, []string{"GET /v1/batches/batch-one", "GET /v1/files/file-result/content"}) {
-				t.Fatalf("paid collection blocked: calls=%v err=%v", paid.calls, err)
+			paid.resetCalls()
+			paid.pause = ""
+			if _, _, err := ResumeOpenAITrial(ctx, "documents", collect, paid.client()); err != nil || !reflect.DeepEqual(paid.callLog(), []string{"GET /v1/batches/batch-one", "GET /v1/files/file-result/content"}) {
+				t.Fatalf("paid collection blocked: calls=%v err=%v", paid.callLog(), err)
 			}
 			if _, _, err := ReadFamilyArtifactForScore(filepath.Join(collect.Out, "families.json"), o.Recipe.TaxonomyHash, nodes); err != nil {
 				t.Fatal(err)
@@ -103,17 +104,18 @@ func TestOpenAITrialBudget_CrashBetweenFilesBlocksUntilSettled(t *testing.T) {
 	}
 	trialAbsent(t, o.Out, "cost.json")
 
-	pending.calls = nil
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !strings.Contains(err.Error(), filepath.Base(o.Out)) || len(pending.calls) != 0 {
-		t.Fatalf("unsettled sibling did not block Create: calls=%v, err=%v", pending.calls, err)
+	pending.resetCalls()
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !strings.Contains(err.Error(), filepath.Base(o.Out)) || len(pending.callLog()) != 0 {
+		t.Fatalf("unsettled sibling did not block Create: calls=%v, err=%v", pending.callLog(), err)
 	}
-	wire.calls, wire.pause = nil, ""
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err != nil || !reflect.DeepEqual(wire.calls, []string{"GET /v1/files/file-error/content"}) {
-		t.Fatalf("blocked paid collection: calls=%v, err=%v", wire.calls, err)
+	wire.resetCalls()
+	wire.pause = ""
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err != nil || !reflect.DeepEqual(wire.callLog(), []string{"GET /v1/files/file-error/content"}) {
+		t.Fatalf("blocked paid collection: calls=%v, err=%v", wire.callLog(), err)
 	}
 	pending.pause = "POST /v1/batches"
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !reflect.DeepEqual(pending.calls, []string{"POST /v1/batches"}) {
-		t.Fatalf("explicit settled cost did not unblock Create: calls=%v, err=%v", pending.calls, err)
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !reflect.DeepEqual(pending.callLog(), []string{"POST /v1/batches"}) {
+		t.Fatalf("explicit settled cost did not unblock Create: calls=%v, err=%v", pending.callLog(), err)
 	}
 }
 
@@ -151,9 +153,9 @@ func TestOpenAITrialBudget_SettledSiblingRequiresExplicitCompleteCost(t *testing
 			if _, err := RunOpenAIDocumentTrial(t.Context(), candidate, pending.client(), docs, menu); err == nil || !strings.Contains(err.Error(), filepath.Base(o.Out)) {
 				t.Errorf("incomplete settlement did not block admission: %v", err)
 			}
-			for _, call := range pending.calls {
+			for _, call := range pending.callLog() {
 				if call == "POST /v1/batches" {
-					t.Errorf("unverified sibling cost did not block Create: %v", pending.calls)
+					t.Errorf("unverified sibling cost did not block Create: %v", pending.callLog())
 				}
 			}
 		})
@@ -187,9 +189,9 @@ func TestOpenAITrialBudget_TerminalReceiptBlocksEvenBeforePhaseWrite(t *testing.
 	if err := os.Remove(attempts[0]); err != nil {
 		t.Fatal(err)
 	}
-	pending.calls = nil
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !strings.Contains(err.Error(), filepath.Base(o.Out)) || len(pending.calls) != 0 {
-		t.Fatalf("persisted terminal receipt did not block Create: calls=%v err=%v", pending.calls, err)
+	pending.resetCalls()
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", candidate, pending.client()); err == nil || !strings.Contains(err.Error(), filepath.Base(o.Out)) || len(pending.callLog()) != 0 {
+		t.Fatalf("persisted terminal receipt did not block Create: calls=%v err=%v", pending.callLog(), err)
 	}
 }
 

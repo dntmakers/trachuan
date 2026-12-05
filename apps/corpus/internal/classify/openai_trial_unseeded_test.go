@@ -85,12 +85,12 @@ func TestUnseededPaidResumeWithoutSelectionHash(t *testing.T) {
 		t.Fatal("expected interrupted collection")
 	}
 	wire.pause = ""
-	wire.calls = nil
+	wire.resetCalls()
 	resumed := o
 	resumed.LabelsHash = ""
 	wrong := resumed
 	wrong.Selection = "unseeded:2/8"
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", wrong, wire.client()); err == nil || len(wire.calls) != 0 {
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", wrong, wire.client()); err == nil || len(wire.callLog()) != 0 {
 		t.Fatal("accepted different part")
 	}
 	if _, handled, err := ResumeOpenAITrial(t.Context(), "documents", resumed, wire.client()); err != nil || !handled {
@@ -124,13 +124,13 @@ func TestUnseededUndispatchedRequiresCurrentSelection(t *testing.T) {
 	stopTrialAfterUpload(t, o, docs, menu, wire)
 	noHash := o
 	noHash.LabelsHash = ""
-	wire.calls = nil
-	if _, handled, err := ResumeOpenAITrial(t.Context(), "documents", noHash, wire.client()); handled || err != nil || len(wire.calls) != 0 {
+	wire.resetCalls()
+	if _, handled, err := ResumeOpenAITrial(t.Context(), "documents", noHash, wire.client()); handled || err != nil || len(wire.callLog()) != 0 {
 		t.Fatalf("undispatched resume skipped release selection: handled=%v err=%v", handled, err)
 	}
 	changed := o
 	changed.LabelsHash = strings.Repeat("c", 64)
-	if _, handled, err := ResumeOpenAITrial(t.Context(), "documents", changed, wire.client()); !handled || err == nil || len(wire.calls) != 0 {
+	if _, handled, err := ResumeOpenAITrial(t.Context(), "documents", changed, wire.client()); !handled || err == nil || len(wire.callLog()) != 0 {
 		t.Fatalf("accepted changed selection: handled=%v err=%v", handled, err)
 	}
 }
