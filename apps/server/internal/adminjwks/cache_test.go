@@ -16,9 +16,9 @@ import (
 )
 
 func TestCache_RotationAndStaleness(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
+	key, keyErr := rsa.GenerateKey(rand.Reader, 2048)
+	if keyErr != nil {
+		t.Fatal(keyErr)
 	}
 	var mu sync.Mutex
 	body := jwksBody(t, "first", &key.PublicKey)
@@ -27,7 +27,9 @@ func TestCache_RotationAndStaleness(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		calls++
-		_, _ = w.Write([]byte(body))
+		if _, writeErr := w.Write([]byte(body)); writeErr != nil {
+			t.Error(writeErr)
+		}
 	}))
 	defer server.Close()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -86,10 +88,53 @@ func TestCache_RotationAndStaleness(t *testing.T) {
 	}
 }
 
-func TestCache_RejectsBadSets(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+func TestCache_InvalidRSAKeepsLastGoodSet(t *testing.T) {
+	key, keyErr := rsa.GenerateKey(rand.Reader, 2048)
+	if keyErr != nil {
+		t.Fatal(keyErr)
+	}
+	body := jwksBody(t, "good", &key.PublicKey)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, writeErr := w.Write([]byte(body)); writeErr != nil {
+			t.Error(writeErr)
+		}
+	}))
+	defer server.Close()
+	now := time.Now()
+	c := newCacheForTest(server.URL, server.Client(), func() time.Time { return now })
+	err := c.refresh(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		`{"keys":[{"kty":"RSA","kid":"bad","n":"AA","e":"AQAB"}]}`,
+		`{"keys":[{"kty":"RSA","kid":"bad","n":"AQ","e":"AQAB"}]}`,
+		jwksBody(t, "bad", &rsa.PublicKey{N: key.N, E: 2}),
+		jwksBody(t, "bad", &rsa.PublicKey{N: key.N, E: 1}),
+	} {
+		body = bad
+		now = now.Add(30 * time.Second)
+		if err = c.refresh(context.Background()); err == nil {
+			t.Fatal("invalid RSA key accepted")
+		}
+		if c.LastError() == nil {
+			t.Fatal("refresh failure not recorded")
+		}
+		if _, err = c.Key("good"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body = jwksBody(t, "good", &key.PublicKey)
+	now = now.Add(30 * time.Second)
+	if err = c.refresh(context.Background()); err != nil || c.LastError() != nil {
+		t.Fatalf("successful refresh did not clear error: %v", err)
+	}
+}
+
+func TestCache_RejectsBadSets(t *testing.T) {
+	key, keyErr := rsa.GenerateKey(rand.Reader, 2048)
+	if keyErr != nil {
+		t.Fatal(keyErr)
 	}
 	one := jwksBody(t, "same", &key.PublicKey)
 	var obj struct {
@@ -101,7 +146,11 @@ func TestCache_RejectsBadSets(t *testing.T) {
 	duplicate := `{"keys":[` + string(obj.Keys[0]) + `,` + string(obj.Keys[0]) + `]}`
 	for _, body := range []string{"{}", `{"keys":[]}`, "garbage", duplicate, strings.Repeat("x", 65537), one + " {}"} {
 		t.Run(body[:min(len(body), 16)], func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if _, writeErr := w.Write([]byte(body)); writeErr != nil {
+					t.Error(writeErr)
+				}
+			}))
 			defer server.Close()
 			c := newCacheForTest(server.URL, server.Client(), time.Now)
 			if err := c.refresh(context.Background()); err == nil {

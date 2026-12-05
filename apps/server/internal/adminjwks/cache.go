@@ -39,6 +39,7 @@ type Cache struct {
 	success   time.Time
 	attempted time.Time
 	fetching  bool
+	lastErr   error
 	ctx       context.Context
 }
 
@@ -59,7 +60,7 @@ func newCacheForTest(endpoint string, client *http.Client, now func() time.Time)
 }
 
 func (c *Cache) run() {
-	_ = c.refresh(c.ctx)
+	c.refreshBackground()
 	ticker := time.NewTicker(refreshInterval)
 	defer ticker.Stop()
 	for {
@@ -67,9 +68,27 @@ func (c *Cache) run() {
 		case <-c.ctx.Done():
 			return
 		case <-ticker.C:
-			_ = c.refresh(c.ctx)
+			c.refreshBackground()
 		}
 	}
+}
+
+func (c *Cache) refreshBackground() {
+	if err := c.refresh(c.ctx); err != nil {
+		return
+	}
+}
+
+func (c *Cache) fetchBackground() {
+	if err := c.fetch(c.ctx); err != nil {
+		return
+	}
+}
+
+func (c *Cache) LastError() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastErr
 }
 
 func (c *Cache) Usable() bool {
@@ -105,7 +124,7 @@ func (c *Cache) scheduleRefresh() {
 	c.fetching = true
 	c.attempted = c.now()
 	c.mu.Unlock()
-	go func() { _ = c.fetch(c.ctx) }()
+	go c.fetchBackground()
 }
 
 func (c *Cache) refreshUnknown(ctx context.Context) error { return c.refresh(ctx) }
@@ -122,28 +141,45 @@ func (c *Cache) refresh(ctx context.Context) error {
 	return c.fetch(ctx)
 }
 
-func (c *Cache) fetch(ctx context.Context) error {
-	defer func() { c.mu.Lock(); c.fetching = false; c.mu.Unlock() }()
+func (c *Cache) download(ctx context.Context) (data []byte, result error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
-		return fmt.Errorf("create key request: %w", err)
+		return nil, fmt.Errorf("create key request: %w", err)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fetch keys: %w", err)
+		return nil, fmt.Errorf("fetch keys: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			result = errors.Join(result, fmt.Errorf("close key response: %w", closeErr))
+		}
+	}()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("fetch keys: HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("fetch keys: HTTP %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	data, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return fmt.Errorf("read keys: %w", err)
+		return nil, fmt.Errorf("read keys: %w", err)
 	}
 	if len(data) > maxBody {
-		return errors.New("key response too large")
+		return nil, errors.New("key response too large")
+	}
+	return data, nil
+}
+
+func (c *Cache) fetch(ctx context.Context) (result error) {
+	defer func() {
+		c.mu.Lock()
+		c.lastErr = result
+		c.fetching = false
+		c.mu.Unlock()
+	}()
+	data, err := c.download(ctx)
+	if err != nil {
+		return err
 	}
 	var set jose.JSONWebKeySet
 	if err = json.Unmarshal(data, &set); err != nil {
@@ -157,7 +193,7 @@ func (c *Cache) fetch(ctx context.Context) error {
 		}
 		seen[jwk.KeyID] = true
 		key, ok := jwk.Key.(*rsa.PublicKey)
-		if !ok || !jwk.Valid() || (jwk.Algorithm != "" && jwk.Algorithm != "RS256") || (jwk.Use != "" && jwk.Use != "sig") {
+		if !ok || !jwk.Valid() || key.N.Sign() <= 0 || key.N.BitLen() < 2048 || key.E <= 1 || key.E%2 == 0 || (jwk.Algorithm != "" && jwk.Algorithm != "RS256") || (jwk.Use != "" && jwk.Use != "sig") {
 			return errors.New("invalid signing key")
 		}
 		keys[jwk.KeyID] = key

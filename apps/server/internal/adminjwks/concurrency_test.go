@@ -33,7 +33,11 @@ func TestCache_ConcurrentMissesCoalesce(t *testing.T) {
 	c := newCacheForTest(server.URL, server.Client(), time.Now)
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Go(func() { _, _ = c.Key("unknown") })
+		wg.Go(func() {
+			if _, err := c.Key("unknown"); err != ErrUnavailable {
+				t.Errorf("unexpected key error: %v", err)
+			}
+		})
 	}
 	wg.Wait()
 	<-started
