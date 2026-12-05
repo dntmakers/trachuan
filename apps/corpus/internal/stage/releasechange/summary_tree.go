@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"danny.vn/trachuan/internal/knowledge"
 )
 
 type SummaryDocument struct {
@@ -54,36 +56,21 @@ func (d SummaryDocument) line() documentLine {
 }
 
 type provisionTree struct {
-	byID     map[int64]*SummaryProvision
-	suffixed map[string]bool
-}
-
-func cutSuffix(component string) (string, bool) {
-	i := strings.LastIndexByte(component, '~')
-	if i < 0 || i == len(component)-1 {
-		return "", false
-	}
-	for _, c := range component[i+1:] {
-		if c < '0' || c > '9' {
-			return "", false
-		}
-	}
-	return component[:i], true
+	byID             map[int64]*SummaryProvision
+	ambiguousAnchors map[string]bool
 }
 
 func newProvisionTree(rows []SummaryProvision) *provisionTree {
-	t := &provisionTree{byID: make(map[int64]*SummaryProvision, len(rows)), suffixed: map[string]bool{}}
+	t := &provisionTree{byID: make(map[int64]*SummaryProvision, len(rows))}
 	for i := range rows {
 		p := &rows[i]
 		t.byID[p.ID] = p
-		prefix := ""
-		for component := range strings.SplitSeq(p.Anchor, "/") {
-			if base, ok := cutSuffix(component); ok {
-				t.suffixed[prefix+base] = true
-			}
-			prefix += component + "/"
-		}
 	}
+	anchors := make([]string, 0, len(rows))
+	for _, p := range rows {
+		anchors = append(anchors, p.Anchor)
+	}
+	t.ambiguousAnchors = knowledge.AmbiguousAnchors(anchors)
 	return t
 }
 
@@ -105,12 +92,8 @@ func (t *provisionTree) lineage(p *SummaryProvision) ([]*SummaryProvision, error
 
 func (t *provisionTree) ambiguous(chain []*SummaryProvision) bool {
 	for _, p := range chain {
-		prefix := ""
-		for component := range strings.SplitSeq(p.Anchor, "/") {
-			if _, suffixed := cutSuffix(component); suffixed || t.suffixed[prefix+component] {
-				return true
-			}
-			prefix += component + "/"
+		if t.ambiguousAnchors[p.Anchor] {
+			return true
 		}
 	}
 	return false
