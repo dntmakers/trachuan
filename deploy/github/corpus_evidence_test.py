@@ -203,6 +203,60 @@ class EvidenceGateTest(unittest.TestCase):
                 write_evidence(self.path, self.row, self.report, identity=data)
                 self.assert_both_refuse()
 
+    def test_relation_tail_shape_matches_its_sidecar(self):
+        identity_relation = relation(count=1)
+        changes_relation = relation(change='added', count=1)
+        predecessor = 'sha256:' + 'a' * 64
+        for identity, changes in (([dict(schema=1, bindings=self.base()), changes_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), identity_relation]),
+                                  ([dict(schema=1, bindings=self.base()), identity_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), relation(change='edited', count=1)]),
+                                  ([dict(schema=1, bindings=self.base()), identity_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), relation(change='added')]),
+                                  ([dict(schema=1, bindings=self.base()), identity_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), relation(change='added', count='1')]),
+                                  ([dict(schema=1, bindings=self.base()), identity_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), relation(change='added', count=0)]),
+                                  ([dict(schema=1, bindings=self.base()), identity_relation],
+                                   [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                                predecessor_identity_sha256=predecessor),
+                                        baseline=False), relation(change='added', count=True)])):
+            with self.subTest(identity=identity[-1], changes=changes[-1]):
+                write_evidence(self.path, self.row, self.report, identity=identity, changes=changes,
+                               predecessor_identity=predecessor)
+                self.assert_both_refuse()
+
+    def test_relation_records_reject_unknown_fields_in_both_sidecars(self):
+        predecessor = 'sha256:' + 'a' * 64
+        identity_relation = relation()
+        extra_identity_relation = {name: value for name, value in identity_relation.items() if name != 'count'}
+        extra_identity_relation.update(extra=True, count=1)
+        changes_relation = relation(change='added', count=1)
+        extra_changes_relation = {name: value for name, value in changes_relation.items()
+                                  if name not in ('change', 'count')}
+        extra_changes_relation.update(extra=True, change='added', count=1)
+        for name in (IDENTITY, CHANGES):
+            with self.subTest(name=name):
+                identity_record = extra_identity_relation if name == IDENTITY else identity_relation
+                changes_record = extra_changes_relation if name == CHANGES else changes_relation
+                identity = [dict(schema=1, bindings=self.base()), identity_record]
+                changes = [dict(schema=1, bindings=self.base() | dict(predecessor_rel='20990101_1',
+                                                                       predecessor_identity_sha256=predecessor),
+                                 baseline=False), changes_record]
+                write_evidence(self.path, self.row, self.report, identity=identity, changes=changes,
+                               predecessor_identity=predecessor)
+                self.assert_both_refuse()
+
     def test_changes_baseline_must_agree_with_its_predecessor(self):
         base = self.base()
         named = base | dict(predecessor_rel='20990101_1', predecessor_identity_sha256='sha256:' + 'a' * 64)
@@ -242,7 +296,8 @@ class GoSummaryContractTest(unittest.TestCase):
             with self.subTest(name=name):
                 lines = (testdata / name).read_bytes().splitlines()
                 seen = {json.loads(line)['type'] for line in lines[1:]}
-                digest_value, header, records = corpus_evidence.scan_lines(testdata / name, types, lambda record: record)
+                digest_value, header, records = corpus_evidence.scan_lines(
+                    testdata / name, types, lambda record: record, name == CHANGES)
                 self.assertEqual(digest_value, digest((testdata / name).read_bytes()))
                 self.assertEqual(records, len(lines) - 1)
                 self.assertEqual(seen, set(types))
@@ -265,7 +320,7 @@ class LineOrderTest(unittest.TestCase):
 
     def scan(self, data, types=corpus_evidence.IDENTITY_TYPES):
         self.path.write_bytes(data)
-        return corpus_evidence.scan_lines(self.path, types, lambda record: record)
+        return corpus_evidence.scan_lines(self.path, types, lambda record: record, types == corpus_evidence.CHANGE_TYPES)
 
     def refuses(self, data, types=corpus_evidence.IDENTITY_TYPES, message=''):
         with self.assertRaisesRegex(ValueError, message):
