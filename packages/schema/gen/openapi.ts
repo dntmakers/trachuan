@@ -4203,117 +4203,117 @@ export interface components {
         ChangesResult: {
             /** @enum {string} */
             country: "vn";
-            release: string;
-            /** @enum {string} */
-            state: "available" | "baseline" | "unavailable";
-            previous_release?: string;
             counts?: {
                 document_added: number;
+                document_key: number;
                 document_removed: number;
                 document_validity: number;
                 provision_text: number;
-                document_key: number;
             };
-            items: (components["schemas"]["ChangeDocumentAdded"] | components["schemas"]["ChangeDocumentRemoved"] | components["schemas"]["ChangeDocumentValidity"] | components["schemas"]["ChangeProvisionText"] | components["schemas"]["ChangeDocumentKey"])[];
+            items: (components["schemas"]["ChangeDocumentAdded"] | components["schemas"]["ChangeDocumentKey"] | components["schemas"]["ChangeDocumentRemoved"] | components["schemas"]["ChangeDocumentValidity"] | components["schemas"]["ChangeProvisionText"])[];
             next_cursor?: string;
+            previous_release?: string;
+            release: string;
+            /** @enum {string} */
+            state: "available" | "baseline" | "unavailable";
         } & (unknown & unknown & unknown);
         ChangeDocumentAdded: {
+            /** @enum {string} */
+            cause: "membership" | "coverage" | "source";
+            handle?: string;
+            key: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "document_added";
-            key: string;
-            /** @enum {string} */
-            cause: "membership" | "coverage" | "source";
-            handle?: string;
         };
         ChangeDocumentRemoved: {
+            /** @enum {string} */
+            cause: "membership" | "coverage" | "source";
+            key: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "document_removed";
-            key: string;
-            /** @enum {string} */
-            cause: "membership" | "coverage" | "source";
             replaced_by?: string;
         };
         ChangeDocumentKey: {
+            before_key: string;
+            handle?: string;
+            key: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "document_key";
-            key: string;
-            before_key: string;
-            handle?: string;
         };
         ChangeDocumentValidity: {
+            eff_from?: {
+                /** Format: date */
+                after: string | null;
+                /** Format: date */
+                before: string | null;
+            };
+            eff_to?: {
+                /** Format: date */
+                after: string | null;
+                /** Format: date */
+                before: string | null;
+            };
+            handle?: string;
+            is_current?: {
+                after: boolean;
+                before: boolean;
+            };
+            key: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "document_validity";
-            key: string;
-            handle?: string;
             source_change?: {
+                baseline?: {
+                    after: boolean;
+                    before: boolean;
+                };
                 before_key?: string;
+                text_complete?: {
+                    after: boolean;
+                    before: boolean;
+                };
                 text_source?: {
                     /** @enum {string} */
-                    before: "source_tree" | "html_transcription" | "pdf_text" | "ocr" | "none";
-                    /** @enum {string} */
                     after: "source_tree" | "html_transcription" | "pdf_text" | "ocr" | "none";
-                };
-                text_complete?: {
-                    before: boolean;
-                    after: boolean;
-                };
-                baseline?: {
-                    before: boolean;
-                    after: boolean;
+                    /** @enum {string} */
+                    before: "source_tree" | "html_transcription" | "pdf_text" | "ocr" | "none";
                 };
             };
             status_class?: {
                 /** @enum {string} */
-                before: "in_force" | "partial" | "expired" | "not_yet" | "suspended" | "unknown";
-                /** @enum {string} */
                 after: "in_force" | "partial" | "expired" | "not_yet" | "suspended" | "unknown";
-            };
-            eff_from?: {
-                /** Format: date */
-                before: string | null;
-                /** Format: date */
-                after: string | null;
-            };
-            eff_to?: {
-                /** Format: date */
-                before: string | null;
-                /** Format: date */
-                after: string | null;
-            };
-            is_current?: {
-                before: boolean;
-                after: boolean;
+                /** @enum {string} */
+                before: "in_force" | "partial" | "expired" | "not_yet" | "suspended" | "unknown";
             };
             validity_conflict?: {
-                before: boolean;
                 after: boolean;
+                before: boolean;
             };
         };
         ChangeProvisionText: {
+            ambiguous: boolean;
+            anchor: string;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            handle?: string;
+            key: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "provision_text";
-            key: string;
-            anchor: string;
-            /** @enum {string} */
-            change: "added" | "removed" | "changed";
             provenance: boolean;
-            ambiguous: boolean;
-            handle?: string;
         };
         PublicSampleResult: {
             release: string;

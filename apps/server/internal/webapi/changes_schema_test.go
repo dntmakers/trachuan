@@ -95,16 +95,40 @@ func TestChanges_OpenAPIPayloadSchemas(t *testing.T) {
 
 func assertSchemaJSONEqual(t *testing.T, name string, a, b any) {
 	t.Helper()
-	x, err := json.Marshal(a)
+	x, err := json.Marshal(canonicalRequired(a))
 	if err != nil {
 		t.Fatal(err)
 	}
-	y, err := json.Marshal(b)
+	y, err := json.Marshal(canonicalRequired(b))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(x) != string(y) {
 		t.Errorf("%s: %s != %s", name, x, y)
+	}
+}
+
+func canonicalRequired(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		result := make(map[string]any, len(v))
+		for key, child := range v {
+			result[key] = canonicalRequired(child)
+			if key == "required" {
+				if fields, ok := result[key].([]any); ok {
+					sort.Slice(fields, func(i, j int) bool { return fields[i].(string) < fields[j].(string) })
+				}
+			}
+		}
+		return result
+	case []any:
+		result := make([]any, len(v))
+		for i, child := range v {
+			result[i] = canonicalRequired(child)
+		}
+		return result
+	default:
+		return value
 	}
 }
 

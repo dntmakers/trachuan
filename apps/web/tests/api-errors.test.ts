@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { expect, it } from 'vitest'
 import { en } from '../i18n/en'
 import { vi } from '../i18n/vi'
 
 it('provides both messages for every OpenAPI error code', () => {
-  const schema = readFileSync('../../packages/schema/openapi.yaml', 'utf8')
-  const block = schema.split('    Error:\n')[1]!.split('    Account:\n')[0]!
-  const codes = [...block.matchAll(/^ {14}- ([a-z_]+)$/gm)].map(match => match[1]!)
+  const yaml = createRequire(import.meta.url)('yaml')
+  const schema = yaml.parse(readFileSync('../../packages/schema/openapi.yaml', 'utf8'))
+  const codes = schema.components.schemas.Error.properties.error.properties.code.enum as string[]
   expect(codes.length).toBeGreaterThan(0)
   for (const code of codes) {
     expect(en.errors[code as keyof typeof en.errors]).toBeTruthy()

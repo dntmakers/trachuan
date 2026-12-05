@@ -64,6 +64,17 @@ func TestChangesSchemas_StateAndHandleRules(t *testing.T) {
 		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"removed","provenance":false,"ambiguous":false,"handle":"vn:1#p1"}]}`, false},
 		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":true,"handle":"vn:1#p1"}]}`, false},
 		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":false,"handle":"vn:1#p1"}]}`, true},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":false}]}`, true},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"removed","provenance":false,"ambiguous":false}]}`, true},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":true}]}`, true},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","provenance":false,"ambiguous":false}]}`, false},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false}]}`, false},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":null}]}`, false},
+		{available + `[{"kind":"provision_text","key":"vn:1","anchor":"p1","change":"changed","provenance":false,"ambiguous":false,"extra":1}]}`, false},
+		{`{"country":"vn","release":"20991110","items":[]}`, false},
+		{`{"country":"vn","release":"20991110","state":null,"items":[]}`, false},
+		{base + `,"extra":1}`, false},
+		{base + `,"next_cursor":null}`, false},
 	}
 	for _, tc := range cases {
 		var v any
