@@ -87,11 +87,11 @@ func writeBatchCapture(root string, data []byte) error {
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return fmt.Errorf("OCR batch capture directory is not private")
 	}
-	if err := syncCaptureDir(root); err != nil {
+	if err = syncCaptureDir(root); err != nil {
 		return err
 	}
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
+	if _, err = rand.Read(id[:]); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".capture-")
