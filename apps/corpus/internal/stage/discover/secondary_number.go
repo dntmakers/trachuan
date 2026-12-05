@@ -32,9 +32,9 @@ func secondaryWireNumber(s string) string {
 	return out.String()
 }
 
-func knownListingNumber(s string) bool {
+func knownListingNumber(s string, normalize func(string) string) bool {
 	found, err := retrieval.ParseReferences(s)
-	return err == nil && len(found) == 1 && found[0] == retrieval.NormalizeNumber(s)
+	return err == nil && len(found) == 1 && normalize(found[0]) == normalize(s)
 }
 
 func secondarySearchText(d secondaryDefinition) string {

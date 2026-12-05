@@ -12,10 +12,9 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
-	"danny.vn/trachuan/internal/retrieval"
 )
 
-func addSecondaryMembers(ctx context.Context, q *store.Queries, env stage.Env, r stage.Run, obs []secondaryObservation, members map[string]*seedMember) error {
+func addSecondaryMembers(ctx context.Context, q *store.Queries, env stage.Env, r stage.Run, obs []secondaryObservation, members map[string]*seedMember, normalize func(string) string) error {
 	for _, o := range obs {
 		for _, c := range o.report.Candidates {
 			if c.State == "conflicting_detail" {
@@ -43,7 +42,7 @@ func addSecondaryMembers(ctx context.Context, q *store.Queries, env stage.Env, r
 					members[key] = m
 				}
 				number := c.Number
-				norm := retrieval.NormalizeNumber(number)
+				norm := normalize(number)
 				if src == "vbpl" && norm != "" {
 					if m.numbers == nil {
 						m.numbers = map[string]bool{}
@@ -151,13 +150,13 @@ func retainSecondary(prior []membership.Entry, obs map[string]secondaryObservati
 	}
 }
 
-func markSecondaryConflicts(obs []secondaryObservation) {
+func markSecondaryConflicts(obs []secondaryObservation, normalize func(string) string) {
 	type identity struct{ number, issuer, date string }
 	identities := map[string][]identity{}
 	conflicts := map[string]bool{}
 	for _, o := range obs {
 		for _, c := range o.report.Candidates {
-			x := identity{retrieval.NormalizeNumber(c.Number), source.NormalizeIssuer(c.IssuerForm), c.Date}
+			x := identity{normalize(c.Number), source.NormalizeIssuer(c.IssuerForm), c.Date}
 			for _, old := range identities[c.ID] {
 				if old.number != "" && x.number != "" && old.number != x.number || old.issuer != "" && x.issuer != "" && old.issuer != x.issuer || old.date != "" && x.date != "" && old.date != x.date {
 					conflicts[c.ID] = true

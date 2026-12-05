@@ -10,11 +10,32 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// NumberNormalizationVersion identifies the document number matching rules.
-const NumberNormalizationVersion = "document-number/2"
+const (
+	NumberNormalizationVersion  = "document-number/2"
+	NumberNormalizationVersion2 = "document-number/2"
+	NumberNormalizationVersion3 = "document-number/3"
+)
 
-// NormalizeNumber applies the corpus document-number normalization.
+func NumberNormalizer(version string) (func(string) string, bool) {
+	switch version {
+	case NumberNormalizationVersion2:
+		return NormalizeNumberV2, true
+	case NumberNormalizationVersion3:
+		return NormalizeNumberV3, true
+	default:
+		return nil, false
+	}
+}
+
 func NormalizeNumber(s string) string {
+	return NormalizeNumberV2(s)
+}
+
+func NormalizeNumberV3(s string) string {
+	return norm.NFC.String(strings.Join(strings.Fields(NormalizeNumberV2(s)), " "))
+}
+
+func NormalizeNumberV2(s string) string {
 	s = strings.ToUpper(norm.NFC.String(strings.TrimSpace(s)))
 	s = strings.NewReplacer("Đ", "D", "А", "A", "В", "B", "Е", "E", "К", "K", "М", "M", "Н", "H", "О", "O", "Р", "P", "С", "C", "Т", "T", "Х", "X").Replace(s)
 	var b strings.Builder
@@ -40,7 +61,6 @@ func NormalizeNumber(s string) string {
 
 var referencePattern = regexp.MustCompile(`[0-9]{1,4}[\s\p{Z}]*/[\s\p{Z}]*(?:[0-9]{4}[\s\p{Z}]*/[\s\p{Z}]*)?[\p{Latin}][\p{Latin}0-9]*(?:[\s\p{Z}]*-[\s\p{Z}]*[\p{Latin}0-9]+)*`)
 
-// ParseReferences extracts bounded document-number references.
 func ParseReferences(q string) ([]string, error) {
 	if !utf8.ValidString(q) {
 		return nil, errors.New("invalid UTF-8")

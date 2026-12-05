@@ -21,10 +21,10 @@ import (
 )
 
 func (s *Stage) writeChinhphu(ctx context.Context, dir, id string, detail chinhphu.Detail, html []byte, observations *[]stage.FetchObservation) error {
-	return s.writeChinhphuEvidence(ctx, dir, id, detail, html, observations, nil, nil, time.Now)
+	return s.writeChinhphuEvidence(ctx, dir, id, detail, html, observations, nil, nil, time.Now, retrieval.NormalizeNumberV2)
 }
 
-func (s *Stage) writeChinhphuEvidence(ctx context.Context, dir, id string, detail chinhphu.Detail, html []byte, observations *[]stage.FetchObservation, counts *readDecision, q hashStore, now func() time.Time) error {
+func (s *Stage) writeChinhphuEvidence(ctx context.Context, dir, id string, detail chinhphu.Detail, html []byte, observations *[]stage.FetchObservation, counts *readDecision, q hashStore, now func() time.Time, normalize func(string) string) error {
 	ctx = sourcegate.EnsureActivity(ctx)
 	meta := secondaryMetadata{Version: 1, SourceID: id, SourceURL: detail.URL, Occurrences: []secondaryOccurrence{}, Attachments: []secondaryAttachment{}}
 	for _, field := range detail.Occurrences {
@@ -50,10 +50,10 @@ func (s *Stage) writeChinhphuEvidence(ctx context.Context, dir, id string, detai
 		return a.Label < b.Label
 	})
 	meta.Attachments = dedupAttachments(meta.Attachments)
-	if conflictingFields(detail.Occurrences, "Số ký hiệu", retrieval.NormalizeNumber) || conflictingFields(detail.Occurrences, "Cơ quan ban hành", source.NormalizeIssuer) || conflictingFields(detail.Occurrences, "Ngày ban hành", normalizeDate) {
+	if conflictingFields(detail.Occurrences, "Số ký hiệu", normalize) || conflictingFields(detail.Occurrences, "Cơ quan ban hành", source.NormalizeIssuer) || conflictingFields(detail.Occurrences, "Ngày ban hành", normalizeDate) {
 		return stage.SourceData(fmt.Errorf("conflicting secondary identity"))
 	}
-	number, _ := secondaryField(detail.Occurrences, "Số ký hiệu", retrieval.NormalizeNumber)
+	number, _ := secondaryField(detail.Occurrences, "Số ký hiệu", normalize)
 	issuer, _ := secondaryField(detail.Occurrences, "Cơ quan ban hành", source.NormalizeIssuer)
 	date := rawDate(detail.Occurrences, "Ngày ban hành")
 	title, _ := secondaryField(detail.Occurrences, "Trích yếu", strings.TrimSpace)

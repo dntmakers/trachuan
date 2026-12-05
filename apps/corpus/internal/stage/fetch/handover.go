@@ -30,7 +30,7 @@ type handOverObservation struct {
 	complete bool
 }
 
-func (s *Stage) handOver(ctx context.Context, env stage.Env, q *store.Queries, run stage.Run, snapshot membership.PhaseSnapshot, rows []store.ListStageItemArtifactsRow) ([]membership.Entry, error) {
+func (s *Stage) handOver(ctx context.Context, env stage.Env, q *store.Queries, run stage.Run, snapshot membership.PhaseSnapshot, rows []store.ListStageItemArtifactsRow, normalize func(string) string) ([]membership.Entry, error) {
 	entries := append([]membership.Entry(nil), snapshot.Entries...)
 	hasSecondary := false
 	for _, entry := range entries {
@@ -58,7 +58,7 @@ func (s *Stage) handOver(ctx context.Context, env stage.Env, q *store.Queries, r
 		f := handOverFetched{}
 		if item.State == "done" {
 			var err error
-			f.identity, f.refs, err = s.readVBPLHandOver(ctx, env, item)
+			f.identity, f.refs, err = s.readVBPLHandOver(ctx, env, item, normalize)
 			if err != nil {
 				return nil, err
 			}
@@ -91,10 +91,10 @@ func (s *Stage) handOver(ctx context.Context, env stage.Env, q *store.Queries, r
 		}
 		ev := handOverEvidence{pairs: map[string][]handOverObservation{}}
 		for _, record := range records {
-			ev.addRecord(record, primary)
+			ev.addRecord(record, primary, normalize)
 		}
 		if item.State == "done" {
-			identity, refs, e := s.readSecondaryHandOver(ctx, env, item)
+			identity, refs, e := s.readSecondaryHandOver(ctx, env, item, normalize)
 			if e != nil {
 				return nil, e
 			}

@@ -8,6 +8,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,19 +31,19 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 	if failure := secondaryCeiling(secondary, s.candidateCeiling()); failure.Code != "" {
 		return failure, nil
 	}
-	markSecondaryConflicts(secondary)
+	markSecondaryConflicts(secondary, retrieval.NormalizeNumberV2)
 	secondaryByKey := secondaryObservationMap(secondary)
-	members, err := currentMembers(ctx, q, r)
+	members, err := currentMembers(ctx, q, r, retrieval.NormalizeNumberV2)
 	if err != nil {
 		return stage.Finalization{}, err
 	}
-	if err = addSecondaryMembers(ctx, q, env, r, secondary, members); err != nil {
+	if err = addSecondaryMembers(ctx, q, env, r, secondary, members, retrieval.NormalizeNumberV2); err != nil {
 		return stage.Finalization{}, err
 	}
-	if failure := addPinnedMembers(r, list.VBPL.Pinned, members); failure.Code != "" {
+	if failure := addPinnedMembers(r, list.VBPL.Pinned, members, retrieval.NormalizeNumberV2); failure.Code != "" {
 		return failure, nil
 	}
-	ambiguous, err := supplementNamed(ctx, q, env, r, list.VBPL.NamedNumbers, members)
+	ambiguous, err := supplementNamed(ctx, q, env, r, list.VBPL.NamedNumbers, members, retrieval.NormalizeNumberV2)
 	if err != nil {
 		return stage.Finalization{}, err
 	}
