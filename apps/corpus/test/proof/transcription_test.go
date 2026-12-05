@@ -64,7 +64,7 @@ func transcriptionServer(t *testing.T, base *httptest.Server) *httptest.Server {
 }
 
 func TestProof_TranscriptionDocumentIsSearchable(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	vb, cp := scopeServers(t)
 	h.gateway.server.Close()

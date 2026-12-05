@@ -23,11 +23,10 @@ import (
 )
 
 func TestProof_RestartReusesAcquisitionsWithRepeatingExpandGap(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	h := newHarness(t)
 	ctx := h.ctx
 	h.gateway.unavailableDiagram = "12"
-	// Inject short source retries without changing the worker's frozen recipes.
 	vb := vbpl.NewWithBase(h.gateway.server.URL, "proof", vbpl.WithTestHTTP(), vbpl.WithLimits(1000, 16), vbpl.WithFileHosts("127.0.0.1"), vbpl.WithBackoffs(), vbpl.WithGate(sourcegate.New(h.db)))
 	registry := workflow.NewRegistry(discover.New(vb), expand.New(vb), fetch.New(vb))
 	temporal, err := client.Dial(client.Options{HostPort: h.server.FrontendHostPort(), Namespace: h.namespace})
@@ -63,7 +62,6 @@ func TestProof_RestartReusesAcquisitionsWithRepeatingExpandGap(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.waitState("paused")
-		// Wait for completion after the final MarkRun transaction.
 		if err = temporal.GetWorkflow(ctx, run.WorkflowID("vn", h.rel), "").Get(ctx, nil); err != nil {
 			t.Fatal(err)
 		}

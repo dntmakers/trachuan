@@ -37,7 +37,7 @@ func joinedArtifact(t *testing.T, h *harness, name, file string) string {
 }
 
 func TestProof_JoinedProjection(t *testing.T) {
-	proofBudget(t, false)
+	proofBudget(t, true)
 	start := time.Now()
 	reserved := testpg.Release(t)
 	t.Run("pair", func(t *testing.T) {
