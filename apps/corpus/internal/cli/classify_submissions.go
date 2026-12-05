@@ -54,8 +54,8 @@ func runSubmissions(ctx context.Context, args []string, stdout, stderr io.Writer
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	for _, s := range rows {
-		if err = printSubmission(stdout, s); err != nil {
+	for _, view := range runner.SubmissionViews(rows) {
+		if err = printSubmissionView(stdout, view); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
@@ -63,14 +63,21 @@ func runSubmissions(ctx context.Context, args []string, stdout, stderr io.Writer
 	return 0
 }
 
-func printSubmission(out io.Writer, s classify.Submission) error {
+func printSubmissionView(out io.Writer, view classify.SubmissionView) error {
+	s := view.Submission
 	requests := 0
 	for _, item := range s.Items {
 		if !item.Local {
 			requests++
 		}
 	}
-	_, err := fmt.Fprintf(out, "id=%s release=%s/%s state=%s requests=%d created_at=%s window_end=%s reserved_micro_usd=%d reservation_is_estimate=%t cost_micro_usd=%d settled=%t\n", s.ID, s.Country, s.Release, s.State, requests, s.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), s.CreatedAt.Add(10*time.Minute).UTC().Format("2006-01-02T15:04:05Z"), s.ReserveMicroUSD, !s.Settled, s.CostMicroUSD, s.Settled)
+	marker := ""
+	if view.WorkshopLag {
+		marker = " workshop_lags_settlement=true"
+	} else if view.SettlementUnreadable {
+		marker = " settlement_unreadable=true"
+	}
+	_, err := fmt.Fprintf(out, "id=%s release=%s/%s state=%s requests=%d created_at=%s window_end=%s reserved_micro_usd=%d reservation_is_estimate=%t cost_micro_usd=%d settled=%t%s\n", s.ID, s.Country, s.Release, s.State, requests, s.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), s.CreatedAt.Add(10*time.Minute).UTC().Format("2006-01-02T15:04:05Z"), s.ReserveMicroUSD, !s.Settled, s.CostMicroUSD, s.Settled, marker)
 	if err != nil {
 		return fmt.Errorf("write submission summary: %w", err)
 	}
