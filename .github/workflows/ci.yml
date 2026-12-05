@@ -107,6 +107,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
@@ -131,6 +133,12 @@ jobs:
           skip-save-cache: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       - run: sudo apt-get update && sudo apt-get install -y shellcheck
       - run: make pre-push
+      - name: Check source change limits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./apps/corpus/cmd/source-change-check "$BASE_SHA" "$HEAD_SHA"
       - run: go install "github.com/sqlc-dev/sqlc/cmd/sqlc@v$(awk '$1 == "sqlc" { print $2; exit }' .tool-versions)"
       - run: make sqlc-check
       - run: go mod tidy -diff
