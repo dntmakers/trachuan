@@ -23,6 +23,7 @@ var (
 )
 
 type Registry struct {
+	Version          int                 `yaml:"version,omitempty"`
 	Frameworks       []Framework         `yaml:"frameworks"`
 	OCRProviderTerms map[string]OCRTerms `yaml:"ocr_provider_terms"`
 	OCRCaps          []OCRCap            `yaml:"ocr_caps"`
@@ -48,12 +49,13 @@ type Framework struct {
 	OCR              *OCR     `yaml:"ocr,omitempty"`
 }
 type File struct {
-	Path   string `yaml:"path"`
-	SHA256 string `yaml:"sha256"`
-	Size   int64  `yaml:"size"`
-	Role   string `yaml:"role"`
-	Format string `yaml:"format"`
-	Parser string `yaml:"parser"`
+	Path          string `yaml:"path"`
+	SHA256        string `yaml:"sha256"`
+	Size          int64  `yaml:"size"`
+	Role          string `yaml:"role"`
+	Format        string `yaml:"format"`
+	Parser        string `yaml:"parser"`
+	DirectMapping string `yaml:"direct_mapping,omitempty"`
 }
 
 func Parse(r io.Reader) (*Registry, error) { return ParseWithTable(r, nil) }
@@ -73,6 +75,9 @@ func parseRegistry(r io.Reader, table parse.Table, shapeOnly bool) (*Registry, e
 	}
 	node, err := SafeYAML(data)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateApprovalNodes(node); err != nil {
 		return nil, err
 	}
 	if err := validateOCRNodes(node); err != nil {
@@ -112,6 +117,9 @@ func (r *Registry) ValidateWithTable(table parse.Table) error {
 }
 
 func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
+	if r.Version < 0 || r.Version > 2 {
+		return fmt.Errorf("unsupported registry version %d", r.Version)
+	}
 	if shapeOnly {
 		for id := range r.OCRProviderTerms {
 			if !codePattern.MatchString(id) {
@@ -197,6 +205,12 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 				return fmt.Errorf("invalid role %q", file.Role)
 			}
 			if file.Role == "mapping workbook" {
+				if err := validateWorkbookOwner(f, table); err != nil {
+					return err
+				}
+				if file.Format != "xlsx" {
+					return fmt.Errorf("invalid mapping workbook format")
+				}
 				switch file.Parser {
 				case "nist-olir", "cis-iso27001", "cis-nistcsf", "cis-nist80053":
 				default:
@@ -219,6 +233,9 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 	}
 	if len(r.Frameworks) == 0 {
 		return fmt.Errorf("empty registry")
+	}
+	if _, err := r.directMappingSources(table); err != nil {
+		return err
 	}
 	return nil
 }
