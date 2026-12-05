@@ -46,11 +46,13 @@ func Check(dir, base, head string) error {
 		if err != nil {
 			return err
 		}
-		after, err := fileAt(dir, head, string(path))
+		var after []byte
+		after, err = fileAt(dir, head, string(path))
 		if err != nil {
 			return err
 		}
-		n, err := count(match[1], match[2], before, after)
+		var n int
+		n, err = count(match[1], match[2], before, after)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
