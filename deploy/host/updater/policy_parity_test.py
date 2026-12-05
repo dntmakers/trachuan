@@ -11,6 +11,9 @@ FIXTURES = ROOT / 'deploy/testdata/policies/invalid.json'
 
 
 class PolicyParityTest(unittest.TestCase):
+    def test_activation_record_version_default(self):
+        self.assertEqual(policy(POLICY).get('activation_record_version', 1), 1)
+
     def test_unpaired_surrogates_match_go(self):
         original = POLICY.read_text().replace('"issuer": "', '"issuer": "\\ud800', 1)
         with tempfile.TemporaryDirectory() as directory:

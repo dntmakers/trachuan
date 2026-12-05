@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+func TestPolicy_ActivationRecordVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field string
+		want  int
+	}{
+		{"default", "", 1},
+		{"explicit one", `, "activation_record_version": 1`, 1},
+		{"explicit two", `, "activation_record_version": 2`, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte(strings.Replace(string(embeddedPolicy), `"version": 1`, `"version": 1`+tc.field, 1))
+			got, err := parsePolicy(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.activationRecordVersion != tc.want {
+				t.Fatalf("got %d, want %d", got.activationRecordVersion, tc.want)
+			}
+		})
+	}
+}
+
 func TestPolicy_RejectsAmbiguousEncoding(t *testing.T) {
 	badUTF8 := []byte(strings.Replace(string(embeddedPolicy), `"workflow_path": "`, `"workflow_path": "`+string([]byte{0xff}), 1))
 	if _, err := parsePolicy(badUTF8); err == nil {

@@ -67,5 +67,14 @@
   {"name":"sigstore root null", "field":"sigstore_root", "value":null},
   {"name":"duplicate sigstore root hash", "old":"\"sigstore_trust_root\": \"cosign-v3.1.4\"", "new":"\"sigstore_trust_root\": \"cosign-v3.1.4\", \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"},
   {"name":"duplicate sigstore root", "old":"\"sigstore_trust_root\": \"cosign-v3.1.4\"", "new":"\"sigstore_trust_root\": \"cosign-v3.1.4\", \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}, \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"},
-  {"name":"trust root carries hash", "field":"sigstore_trust_root", "value":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+  {"name":"trust root carries hash", "field":"sigstore_trust_root", "value":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  {"name":"activation record version 1", "field":"activation_record_version", "value":1, "accept":true},
+  {"name":"activation record version 2", "field":"activation_record_version", "value":2, "accept":true},
+  {"name":"activation record boolean", "field":"activation_record_version", "value":true},
+  {"name":"activation record unknown", "field":"activation_record_version", "value":3},
+  {"name":"activation record zero", "field":"activation_record_version", "value":0},
+  {"name":"activation record null", "field":"activation_record_version", "value":null},
+  {"name":"activation record string", "field":"activation_record_version", "value":"2"},
+  {"name":"activation record float", "old":"\"version\": 1", "new":"\"version\": 1, \"activation_record_version\": 2.0"},
+  {"name":"duplicate activation record version", "old":"\"version\": 1", "new":"\"version\": 1, \"activation_record_version\": 1, \"activation_record_version\": 2"}
 ]

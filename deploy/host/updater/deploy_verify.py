@@ -75,9 +75,12 @@ def policy(path):
             'workflow_path', 'images', 'upstream', 'extensions', 'sigstore_trust_root',
             'vault_id', 'region', 'secrets', 'corpus_repository', 'corpus_identity',
             'release_namespace', 'release_bucket'}
-    if (not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks', 'sigstore_root'} != keys
+    if (not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks', 'sigstore_root', 'activation_record_version'} != keys
             or type(value['version']) is not int or value['version'] != 1):
         raise ValueError('invalid policy fields')
+    record_version = value.get('activation_record_version', 1)
+    if type(record_version) is not int or record_version not in (1, 2):
+        raise ValueError('invalid activation record version')
     for field in ('issuer', 'workflow_path'):
         if not isinstance(value[field], str) or not value[field]:
             raise ValueError('invalid ' + field)
