@@ -1,8 +1,16 @@
 from contextlib import contextmanager
+from contextvars import ContextVar
 import fcntl
 import os
 from pathlib import Path
 import signal
+
+
+LOCK_FDS = ContextVar('upload_lock_fds', default=())
+
+
+def lock_fds():
+    return LOCK_FDS.get()
 
 
 @contextmanager
@@ -25,7 +33,9 @@ def upload_lock():
             raise SystemExit(128 + number)
 
         signal.signal(signal.SIGTERM, terminate)
+        token = LOCK_FDS.set((descriptor,))
         try:
             yield
         finally:
+            LOCK_FDS.reset(token)
             signal.signal(signal.SIGTERM, previous)

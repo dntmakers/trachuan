@@ -59,6 +59,8 @@ def block_upload(filename):
             stream.write('ready')
         with open(os.environ['FAKE_RESUME']) as stream:
             stream.read(1)
+        if os.getenv('FAKE_EXIT_AFTER_RESUME'):
+            sys.exit(0)
 with open(os.environ['FAKE_LOG'], 'a') as stream:
     stream.write(json.dumps(dict(name=name, args=args, checksum=os.getenv('AWS_REQUEST_CHECKSUM_CALCULATION'),
                                 run=os.getenv('FAKE_RUN', ''),
@@ -710,6 +712,40 @@ class CorpusUploadTest(unittest.TestCase):
         other = self.checkout_script('another-repo')
         self.assertNotEqual(other.parent.parent, self.script.parent.parent)
         self.assert_uploads_share_lock(other)
+
+    def test_sigkill_keeps_lock_until_upload_child_exits(self):
+        ready, resume = self.path / 'ready', self.path / 'resume'
+        os.mkfifo(ready)
+        os.mkfifo(resume)
+        descriptor = os.open(ready, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, descriptor)
+        command = ['python3', str(self.repo_tool('corpus_upload.py')), *self.upload_command()[2:]]
+        env = self.env | {'FAKE_READY': str(ready), 'FAKE_RESUME': str(resume), 'FAKE_EXIT_AFTER_RESUME': '1'}
+        with selectors.DefaultSelector() as selector:
+            selector.register(descriptor, selectors.EVENT_READ)
+            with subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+                reached = False
+                try:
+                    reached = bool(selector.select(timeout=10))
+                    self.assertTrue(reached)
+                    os.read(descriptor, 5)
+                    process.kill()
+                    process.wait(timeout=10)
+                    result = subprocess.run(command, env=self.env | {'FAKE_RUN': 'second'}, capture_output=True, text=True, timeout=10)
+                    self.assertIn('Another corpus upload holds the local lock', result.stderr)
+                    self.assertFalse(any(call['run'] == 'second' for call in self.calls()))
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+                    if reached:
+                        with resume.open('w') as stream:
+                            stream.write('x')
+        lock = self.path / '.cache/trachuan/corpus-upload.lock'
+        waiter = ['python3', '-c', 'import fcntl,sys; f=open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX)', str(lock)]
+        subprocess.run(waiter, check=True, timeout=10)
+        result = subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_direct_law_sigterm_releases_lock_after_child_stops(self):
         ready, resume = self.path / 'ready', self.path / 'resume'
