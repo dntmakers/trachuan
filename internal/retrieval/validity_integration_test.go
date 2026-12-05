@@ -71,7 +71,7 @@ func TestHit_CarriesClassSourceAndDecisions(t *testing.T) {
 			for _, hit := range hits {
 				if hit.Identity.DocumentKey == "vn:1" {
 					found = true
-					if hit.Class != "secondary" || hit.Source != "chinhphu" || len(hit.Stamp.Decisions) != 2 || hit.Stamp.Decisions[0].Ordinal != 1 || hit.Stamp.Decisions[1].Ordinal != 2 || hit.Stamp.Unresolved != (date == nil) {
+					if hit.Class != "secondary" || hit.Source != "chinhphu" || len(hit.Stamp.Decisions) != 2 || hit.Stamp.Decisions[0].Ordinal != 1 || hit.Stamp.Decisions[1].Ordinal != 2 || hit.Stamp.Unresolved != (date == nil || hit.Stamp.StatusClass == "unknown") {
 						t.Fatalf("hit: %+v", hit)
 					}
 				}

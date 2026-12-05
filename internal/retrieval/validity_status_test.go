@@ -42,7 +42,13 @@ func TestStamp_ServedClassAtReferenceDate(t *testing.T) {
 					t.Fatalf("default: %+v", got)
 				}
 				got, _ = stamp(doc, Arms{Date: Date{2099, time.January, 1}, AsOf: &date})
-				if got.StatusClass != tc.want || got.Current != (inInterval && tc.from != nil) || got.Basis != "document_dates" || got.StatusBasis != "manual_correction" {
+				asOfClass := "unknown"
+				if tc.to != nil && date.String() >= tc.to.Format(time.DateOnly) {
+					asOfClass = "expired"
+				} else if tc.from != nil && date.String() < tc.from.Format(time.DateOnly) {
+					asOfClass = "not_yet"
+				}
+				if got.StatusClass != asOfClass || got.Current || got.Basis != "document_dates" || (asOfClass == "unknown" && got.StatusBasis != "") || (asOfClass != "unknown" && got.StatusBasis != "manual_correction") || got.Unresolved != (asOfClass == "unknown") {
 					t.Fatalf("as_of: %+v", got)
 				}
 			})
@@ -61,7 +67,13 @@ func TestStamp_OtherStoredClassesUnchanged(t *testing.T) {
 			}
 			asOf := date
 			got, _ = stamp(doc, Arms{Date: Date{2099, time.January, 1}, AsOf: &asOf})
-			if got.StatusClass != stored {
+			want := "unknown"
+			if asOf.String() >= "2026-07-01" {
+				want = "expired"
+			} else if asOf.String() < "2020-03-01" {
+				want = "not_yet"
+			}
+			if got.StatusClass != want || got.Current || got.StatusBasis != "" {
 				t.Fatalf("%q as of %s: %+v", stored, date.String(), got)
 			}
 		}
@@ -89,11 +101,45 @@ func TestStamp_ClassChangesOnlyOutsideDateInterval(t *testing.T) {
 	}
 }
 
+func TestStamp_ExplicitDateUsesFirstMatchingDetermination(t *testing.T) {
+	from := statusDay(2020, time.March, 1)
+	end := statusDay(2026, time.July, 1)
+	date := Date{2023, time.June, 15}
+	for _, stored := range []string{"in_force", "partial", "expired", "not_yet", "suspended", "unknown", ""} {
+		for _, basis := range []string{"source_status", "manual_correction", "derived_from_consolidated", ""} {
+			doc := Document{StatusClass: stored, StatusBasis: basis, IsCurrent: true, EffectiveFrom: from, EffectiveTo: end}
+			got, _ := stamp(doc, Arms{AsOf: &date})
+			if got.StatusClass != "unknown" || got.Current || got.StatusBasis != "" || got.Basis != "document_dates" {
+				t.Fatalf("stored=%q basis=%q: %+v", stored, basis, got)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name     string
+		from, to *time.Time
+		date     Date
+		class    string
+	}{
+		{"end boundary", from, end, Date{2026, time.July, 1}, "expired"},
+		{"start boundary", from, end, Date{2020, time.February, 29}, "not_yet"},
+		{"empty interval", end, end, Date{2026, time.July, 1}, "expired"},
+		{"missing start", nil, nil, Date{2024, time.January, 1}, "unknown"},
+		{"open interval", from, nil, Date{2024, time.January, 1}, "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := stamp(Document{StatusClass: "in_force", StatusBasis: "manual_correction", EffectiveFrom: tc.from, EffectiveTo: tc.to}, Arms{AsOf: &tc.date})
+			if got.StatusClass != tc.class || got.Current || (tc.class == "unknown" && got.StatusBasis != "") {
+				t.Fatalf("stamp: %+v", got)
+			}
+		})
+	}
+}
+
 func TestStamp_AsOfIsTheReferenceDate(t *testing.T) {
 	doc := Document{StatusClass: "in_force", IsCurrent: true, EffectiveFrom: statusDay(2020, time.March, 1), EffectiveTo: statusDay(2026, time.July, 1)}
 	inside := Date{2023, time.June, 15}
 	got, _ := stamp(doc, Arms{Date: Date{2026, time.November, 18}, AsOf: &inside})
-	if got.StatusClass != "in_force" || !got.Current {
+	if got.StatusClass != "unknown" || got.Current || !got.Unresolved || got.StatusBasis != "" {
 		t.Fatalf("today past the end, as_of inside: %+v", got)
 	}
 	ended := Date{2026, time.July, 1}

@@ -43,6 +43,18 @@ func TestOpenDraft_RejectsMissingDependencies(t *testing.T) {
 	}
 }
 
+func TestCollect_RejectedRequestKeepsAsOf(t *testing.T) {
+	date := Date{2025, 1, 2}
+	e := &Engine{queryRecipe: embedding.QueryRecipe1()}
+	got, err := e.Collect(context.Background(), Prepared{Request: Request{AsOf: &date}, Validation: Validation{Accepted: false, Reason: "invalid_query"}}, Depths{Dense: 1, Lexical: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AsOf == nil || *got.AsOf != date || got.Validation.Accepted || got.Validation.Reason != "invalid_query" {
+		t.Fatalf("collected rejected request: %+v", got)
+	}
+}
+
 func TestCollect_RejectsMissingVector(t *testing.T) {
 	e := &Engine{}
 	_, err := e.Collect(context.Background(), Prepared{Validation: Validation{Accepted: true}}, Depths{Dense: 1, Lexical: 1})
