@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/internal/corpuscompat"
 )
 
 type Kind string
@@ -179,14 +182,36 @@ func validateLaw(m map[string]any, country, rel string, p policy) error {
 	if !ok {
 		return invalid()
 	}
-	n, err := schema.Int64()
-	if err != nil || n < 4 || n > 9 {
+	n, err := strconv.Atoi(string(schema))
+	if err != nil {
+		return invalid()
+	}
+	compat, err := corpuscompat.LookupLaw(n)
+	if err != nil {
 		return invalid()
 	}
 	_, heading := m["heading_evidence"]
-	_, projection := m["changes_projection"]
-	if heading != (n >= 8) || projection != (n == 9) {
+	_, evidence := m["evidence"]
+	projection, present := m["changes_projection"]
+	if heading != (n >= 8) || present != (len(compat.ProjectionVersions) > 0) || (len(compat.ProjectionVersions) > 0 && !evidence) {
 		return invalid()
+	}
+	if present {
+		obj, valid := fields(projection, "version sha256", "")
+		if !valid || !hash(obj["sha256"]) {
+			return invalid()
+		}
+		projectionVersion, valid := obj["version"].(json.Number)
+		if !valid {
+			return invalid()
+		}
+		accepted := false
+		for _, version := range compat.ProjectionVersions {
+			accepted = accepted || projectionVersion == json.Number(strconv.Itoa(version))
+		}
+		if !accepted {
+			return invalid()
+		}
 	}
 	dump, ok := fields(m["dump"], "object sha256 size", "")
 	if !ok || dump["object"] != "vn/"+rel+"/corpus.dump" || !hash(dump["sha256"]) || !positive(dump["size"]) {
@@ -250,12 +275,6 @@ func validateOptional(m map[string]any) error {
 			if !hash(v) {
 				return invalid()
 			}
-		}
-	}
-	if v, ok := m["changes_projection"]; ok {
-		o, ok := fields(v, "version sha256", "")
-		if !ok || o["version"] != json.Number("2") || !hash(o["sha256"]) {
-			return invalid()
 		}
 	}
 	return nil

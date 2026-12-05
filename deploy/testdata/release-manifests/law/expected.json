@@ -95,6 +95,12 @@
     "rel": "20990102_1",
     "sha256": ""
   },
+  "missing-evidence-schema-9.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
   "missing-heading.json": {
     "accept": false,
     "country": "vn",
@@ -273,7 +279,7 @@
     "accept": true,
     "country": "vn",
     "rel": "20990102_1",
-    "sha256": "cbabc56f6c3061a3bdb2e570fc704cd6a289f122e0b113efc052d1427c63446f"
+    "sha256": "379c00bcc6fec5394f2502249faa52712a9e89167f64a9235ef9648d70cfc927"
   },
   "wrong-kind.json": {
     "accept": false,

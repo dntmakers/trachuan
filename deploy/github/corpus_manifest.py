@@ -262,6 +262,8 @@ def validate_manifest(obj):
     if type(obj['schema_version']) is not int or obj['schema_version'] not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError('unsupported schema version')
     if obj['schema_version'] == 9:
+        if 'evidence' not in obj:
+            raise ValueError('missing corpus evidence')
         projection = obj.get('changes_projection')
         if (not isinstance(projection, dict) or set(projection) != {'version', 'sha256'} or
                 type(projection['version']) is not int or projection['version'] != PROJECTION_VERSION):

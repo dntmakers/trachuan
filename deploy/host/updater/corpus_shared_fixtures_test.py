@@ -12,6 +12,12 @@ FIXTURES = DEPLOY / 'testdata/release-manifests/law'
 
 
 class CorpusSharedFixturesTest(unittest.TestCase):
+    def test_schema_9_requires_evidence(self):
+        data = (FIXTURES / 'missing-evidence-schema-9.json').read_bytes()
+        rules = policy(DEPLOY / 'host/deploy-policy.json')
+        with self.assertRaises(ValueError):
+            manifest(data, rules)
+
     def test_law_manifests(self):
         expected = json.loads((FIXTURES / 'expected.json').read_bytes())
         rules = policy(DEPLOY / 'host/deploy-policy.json')
