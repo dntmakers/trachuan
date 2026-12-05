@@ -71,6 +71,39 @@ class RunTest(unittest.TestCase):
                 self.assertIn(reason, (state/'backup.log').read_text())
                 self.assertNotIn('secret', (state/'backup.log').read_text())
 
+    def test_invalid_operation_output_finishes_with_safe_reason(self):
+        module = load()
+        huge = '9' * 5000
+        cases = [
+            ('verify', 'verify', f'stanza: trachuan\nstatus: ok\nmissing: {huge}, checksum invalid: 0, size invalid: 0, other: 0', None),
+            ('full', 'info', '{"secret":', None),
+            ('verify', 'verify', None, 'undecodable'),
+            ('restore-check', 'inspect', 'secret malformed image', None),
+        ]
+        for kind, operation, output, failure in cases:
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state/'backup.log').touch()
+                def execute(args, timeout):
+                    selected = next((v for v in args if v in {'backup', 'info', 'verify'}), None)
+                    if selected == operation:
+                        if failure:
+                            return module.process.command([sys.executable, '-c',
+                                'import sys; sys.stdout.buffer.write(bytes([255]))'], timeout=10)
+                        return output
+                    return info() if selected == 'info' else ''
+                def command(args, timeout, **kwargs):
+                    return output if operation == 'inspect' else ''
+                with patch.object(module.process.Executor, 'execute', side_effect=execute), \
+                     patch.object(module, 'command', side_effect=command), \
+                     patch.object(module.time, 'time', return_value=NOW):
+                    self.assertEqual(module.run(kind, state, log=state/'backup.log'), 1)
+                result = json.loads((state/(kind+'.json')).read_text())
+                self.assertIn(result['status'], ('failed', 'unknown'))
+                self.assertIsNotNone(result['finished_at'])
+                self.assertEqual(result['reason'], f'operation={operation} category=invalid_output')
+                self.assertNotIn('secret', (state/'backup.log').read_text())
+
     def test_timeout_exit_retains_exit_code(self):
         module = load()
         with tempfile.TemporaryDirectory() as directory:

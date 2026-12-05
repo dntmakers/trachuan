@@ -40,14 +40,18 @@ class OperationFailure(RuntimeError):
 
 def work(kind, deadline, executor=None):
     pgbackrest = ['podman', 'exec', 'trachuan-postgres', 'pgbackrest', '--stanza=trachuan']
-    def execute(args, operation):
+    def execute(args, operation, parse=lambda output: output):
         try:
             remaining = deadline-time.monotonic()
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(args, remaining)
             if args[:3] == ['podman', 'exec', 'trachuan-postgres']:
-                return executor.execute(args[3:], timeout=remaining)
-            return command(args, timeout=remaining, diagnostics=kind == 'restore-check')
+                output = executor.execute(args[3:], timeout=remaining)
+            else:
+                output = command(args, timeout=remaining, diagnostics=kind == 'restore-check')
+            return parse(output)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError) as error:
+            raise OperationFailure(operation, 'invalid_output') from error
         except CommandFailed as error:
             raise OperationFailure(operation, 'exit', error.exit_code) from error
         except subprocess.TimeoutExpired as error:
@@ -56,30 +60,27 @@ def work(kind, deadline, executor=None):
             raise OperationFailure(operation, 'interrupted') from error
         except OSError as error:
             raise OperationFailure(operation, 'os_error') from error
-    def repository():
-        return execute(pgbackrest + ['info', '--output=json'], 'info')
+    def repository(parse):
+        return execute(pgbackrest + ['info', '--output=json'], 'info', parse)
     if kind in {'full', 'diff'}:
         execute(pgbackrest + ['backup', '--type='+kind, '--no-expire-auto'], 'backup')
-        try:
-            rows = backups(repository(), time.time())
-        except Unknown as error:
-            raise OperationFailure('info', 'invalid_output') from error
+        rows = repository(lambda text: backups(text, time.time()))
         if max(rows, key=lambda row: row['timestamp']['stop'])['error']:
             return 'failed', OperationFailure('backup', 'reported_failure').reason()
         execute(pgbackrest + ['expire'], 'expire')
         return 'ok', 'backup and expiry completed'
     if kind == 'verify':
-        status, reason = verify_status(execute(pgbackrest + ['verify', '--output=text', '--verbose'], 'verify'))
+        status, reason = execute(pgbackrest + ['verify', '--output=text', '--verbose'], 'verify', verify_status)
         if status != 'ok':
             reason = OperationFailure('verify', 'invalid_output' if status == 'unknown' else 'reported_failure').reason()
         return status, reason
     if kind == 'health':
         try:
-            backup = backup_health(repository(), time.time())
+            backup = repository(lambda text: backup_health(text, time.time()))
             if backup[0] == 'unknown':
                 backup = ('unknown', OperationFailure('info', 'invalid_output').reason())
         except OperationFailure as error:
-            if error.category != 'exit':
+            if error.category not in {'exit', 'invalid_output'}:
                 raise
             backup = ('unknown', error.reason())
         except Unknown:
@@ -91,12 +92,14 @@ def work(kind, deadline, executor=None):
                  "'wal_bytes', (SELECT coalesce(sum(size),0)::bigint FROM pg_ls_waldir())) "
                  "FROM pg_stat_archiver")
         try:
-            output = execute(['podman', 'exec', 'trachuan-postgres', 'psql', '-XAt',
-                              '--no-password', '--host=127.0.0.1', '--username=postgres',
-                              '--dbname=postgres', '--set=ON_ERROR_STOP=1', '--command='+query], 'archiver')
-            archiver = archiver_health(output, time.time())
+            archiver = execute(['podman', 'exec', 'trachuan-postgres', 'psql', '-XAt',
+                                '--no-password', '--host=127.0.0.1', '--username=postgres',
+                                '--dbname=postgres', '--set=ON_ERROR_STOP=1', '--command='+query], 'archiver',
+                               lambda text: archiver_health(text, time.time()))
+            if archiver[0] == 'unknown':
+                archiver = ('unknown', OperationFailure('archiver', 'invalid_output').reason())
         except OperationFailure as error:
-            if error.category != 'exit':
+            if error.category not in {'exit', 'invalid_output'}:
                 raise
             archiver = ('unknown', error.reason())
         for status in ['failed', 'unknown']:
@@ -104,15 +107,15 @@ def work(kind, deadline, executor=None):
                 if result[0] == status:
                     return result
         return 'ok', 'backup and archiving healthy'
-    try:
-        label = newest_good(repository(), time.time())['label']
-    except Unknown as error:
-        raise OperationFailure('info', 'invalid_output') from error
-    image = execute(['podman', 'inspect', '--format', '{{.Image}}', 'trachuan-postgres'], 'inspect').strip()
-    if re.fullmatch(r'[0-9a-f]{64}', image):
-        image = 'sha256:' + image
-    if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
-        raise Unknown('invalid live image identity')
+    label = repository(lambda text: newest_good(text, time.time())['label'])
+    def image_identity(output):
+        image = output.strip()
+        if re.fullmatch(r'[0-9a-f]{64}', image):
+            image = 'sha256:' + image
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
+            raise ValueError('invalid image identity')
+        return image
+    image = execute(['podman', 'inspect', '--format', '{{.Image}}', 'trachuan-postgres'], 'inspect', image_identity)
     started = time.monotonic()
     execute(['bash', str(Path(__file__).with_name('restore-check.sh')), '--locked', label, image], 'restore')
     return 'ok', f'auth restore smoke passed in {int(time.monotonic()-started)} seconds'
