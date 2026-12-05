@@ -17,10 +17,30 @@ const (
 )
 
 const (
-	KindDecision = "review_decision"
-	KindEffect   = "provision_effect"
-	KindRelation = "relation"
+	KindDecision  = "review_decision"
+	KindEffect    = "provision_effect"
+	KindRelation  = "relation"
+	KindValidity  = "provision_validity"
+	RulesVersion2 = "knowledge/2"
 )
+
+type ValidityEvidence struct {
+	Key, Anchor, Quote string
+	Fields             []string
+	Dates              map[string]string
+	Depends            ProvisionDepends
+}
+
+type ValidityClaim struct {
+	ID                                   string
+	Position                             int
+	TargetKey, TargetAnchor, StatusClass string
+	EffFrom, EffTo                       *string
+	Evidence                             []ValidityEvidence
+	Contract                             int
+	TargetDepends                        ProvisionDepends
+	Reviewed                             Reviewed
+}
 
 type Reviewed struct {
 	Date, By, Method, Batch string
@@ -80,9 +100,12 @@ type File struct {
 	Decisions       []ReviewDecision
 	Claims          []Claim
 	ControlLawLinks []ControlLawLink
+	ValidityClaims  []ValidityClaim
 }
 
-func (f File) Len() int { return len(f.Decisions) + len(f.Claims) + len(f.ControlLawLinks) }
+func (f File) Len() int {
+	return len(f.Decisions) + len(f.Claims) + len(f.ControlLawLinks) + len(f.ValidityClaims)
+}
 
 type ValidationError struct{ Problems []string }
 
