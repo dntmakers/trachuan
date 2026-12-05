@@ -1,5 +1,6 @@
 import io
 import json
+from collections.abc import Mapping
 from pathlib import Path
 import tempfile
 import unittest
@@ -19,6 +20,20 @@ FIXTURE = Path(__file__).with_name('fixtures') / 'corpus-manifest.json'
 
 def manifest():
     return json.loads(FIXTURE.read_bytes())
+
+
+class CaseInsensitiveHeaders(Mapping):
+    def __init__(self, values):
+        self.values = {key.lower(): value for key, value in values.items()}
+
+    def __getitem__(self, key):
+        return self.values[key.lower()]
+
+    def __iter__(self):
+        return iter(self.values)
+
+    def __len__(self):
+        return len(self.values)
 
 
 def description(m):
@@ -120,7 +135,13 @@ class CorpusVerificationTest(unittest.TestCase):
 
     def test_instance_principal_download_uses_policy_location_and_no_retries(self):
         sdk = mock.Mock()
-        sdk.object_storage.ObjectStorageClient.return_value.get_object.return_value.data.raw = io.BytesIO(b'synthetic dump')
+        client = sdk.object_storage.ObjectStorageClient.return_value
+        client.head_object.return_value.headers = CaseInsensitiveHeaders(
+            {'Content-Length': '14', 'ETag': '"revision-1"'})
+        response = client.get_object.return_value
+        response.headers = CaseInsensitiveHeaders(
+            {'Content-Length': '14', 'Content-Range': 'bytes 0-13/14', 'ETag': '"revision-1"'})
+        response.data.raw = io.BytesIO(b'synthetic dump')
         with tempfile.TemporaryDirectory() as directory:
             d.fetch(sdk, 'ap-singapore-1', 'syntheticnamespace', 'synthetic-bucket', self.m['dump'], Path(directory)/'corpus.dump')
         sdk.auth.signers.InstancePrincipalsSecurityTokenSigner.assert_called_once_with(
