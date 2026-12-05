@@ -37,7 +37,7 @@ func pagingFixture(primary, other int) (Arms, Recipe) {
 func walkPage(t *testing.T, a Arms, r Recipe, req Request, c searchCursor) Response {
 	t.Helper()
 	if c.V == 0 {
-		c.V = 1
+		c.V = searchCursorVersion
 		c.Release = a.Release
 		c.Digest = requestDigest(req)
 		c.AsOf = a.Date
@@ -46,7 +46,9 @@ func walkPage(t *testing.T, a Arms, r Recipe, req Request, c searchCursor) Respo
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.filter(req, nil, nil)
+	if err = w.filter(req, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	out, err := w.page(a, r, req, c)
 	if err != nil {
 		t.Fatal(err)
@@ -182,11 +184,12 @@ func TestPaging_FilteredFirstExplicitFillsVacancies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Model a first-page shaping window with one hit in each group.
 	w.first.primary = w.first.primary[:1]
 	w.first.nonCurrent = w.first.nonCurrent[:1]
 	req := Request{Limit: 8, Arms: "dense", Documents: []string{a.Primary.Dense[0].Group.DocumentKey, a.NonCurrent.Dense[0].Group.DocumentKey}}
-	w.filter(req, nil, nil)
+	if err = w.filter(req, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	out, err := w.page(a, r, req, searchCursor{FirstLimit: 8})
 	if err != nil {
 		t.Fatal(err)

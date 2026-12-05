@@ -24,7 +24,7 @@ func (e *Engine) collectWithLexical(ctx context.Context, p Prepared, depths Dept
 
 func (e *Engine) collectWithCandidates(ctx context.Context, p Prepared, depths Depths, notYet bool, source *LexicalArms, cache CandidateCache) (Arms, error) {
 	if !p.Validation.Accepted {
-		return Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation, AsOf: p.Request.AsOf}, nil
+		return Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation, AsOf: p.Request.AsOf, NodeAncestors: e.taxonomyAncestors}, nil
 	}
 	if e.db == nil || p.Vector == nil || len(p.Vector.Values) != e.queryRecipe.Dimensions || p.Vector.RecipeHash != e.queryRecipe.Hash() || depths.Dense < 1 || depths.Dense > 200 || depths.Lexical < 1 || depths.Lexical > 100 {
 		return Arms{}, errors.New("invalid prepared request or depths")
@@ -51,7 +51,7 @@ func (e *Engine) collectWithCandidates(ctx context.Context, p Prepared, depths D
 	if err = setLocal(ctx, tx, "statement_timeout", strconv.FormatInt(e.deadline().Milliseconds(), 10)); err != nil {
 		return Arms{}, err
 	}
-	result := Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation, Depths: depths}
+	result := Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation, Depths: depths, NodeAncestors: e.taxonomyAncestors}
 	parsedDate, err := time.Parse(time.DateOnly, date)
 	if err != nil {
 		return Arms{}, errors.New("invalid evaluation date")
