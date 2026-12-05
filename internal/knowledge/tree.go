@@ -2,43 +2,27 @@ package knowledge
 
 import (
 	"slices"
-	"strings"
 )
 
 type tree struct {
-	byAnchor map[string]*Provision
-	byID     map[int64]*Provision
-	suffixed map[string]bool
+	byAnchor         map[string]*Provision
+	byID             map[int64]*Provision
+	ambiguousAnchors map[string]bool
 }
 
 func newTree(provisions []Provision) *tree {
-	t := &tree{byAnchor: make(map[string]*Provision, len(provisions)), byID: make(map[int64]*Provision, len(provisions)), suffixed: map[string]bool{}}
+	t := &tree{byAnchor: make(map[string]*Provision, len(provisions)), byID: make(map[int64]*Provision, len(provisions))}
 	for i := range provisions {
 		p := &provisions[i]
 		t.byAnchor[p.Anchor] = p
 		t.byID[p.ID] = p
-		prefix := ""
-		for _, component := range strings.Split(p.Anchor, "/") {
-			if base, ok := cutSuffix(component); ok {
-				t.suffixed[prefix+base] = true
-			}
-			prefix += component + "/"
-		}
 	}
+	anchors := make([]string, 0, len(provisions))
+	for _, p := range provisions {
+		anchors = append(anchors, p.Anchor)
+	}
+	t.ambiguousAnchors = AmbiguousAnchors(anchors)
 	return t
-}
-
-func cutSuffix(component string) (string, bool) {
-	i := strings.LastIndexByte(component, '~')
-	if i < 0 || i == len(component)-1 {
-		return "", false
-	}
-	for _, c := range component[i+1:] {
-		if c < '0' || c > '9' {
-			return "", false
-		}
-	}
-	return component[:i], true
 }
 
 func (t *tree) lineage(n *Provision) []*Provision {
@@ -66,12 +50,8 @@ func (t *tree) ancestors(n *Provision) []Ancestor {
 
 func (t *tree) ambiguous(n *Provision) bool {
 	for _, p := range t.lineage(n) {
-		prefix := ""
-		for _, component := range strings.Split(p.Anchor, "/") {
-			if _, suffixed := cutSuffix(component); suffixed || t.suffixed[prefix+component] {
-				return true
-			}
-			prefix += component + "/"
+		if t.ambiguousAnchors[p.Anchor] {
+			return true
 		}
 	}
 	return false

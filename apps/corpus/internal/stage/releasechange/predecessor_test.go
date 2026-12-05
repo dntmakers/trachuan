@@ -68,6 +68,8 @@ func TestResolvePredecessor_ArtifactBindings(t *testing.T) {
 		{"identity hash", 2, rel, report, 1, rel, "bad", false, false},
 		{"missing identity", 2, rel, report, 1, rel, report, true, false},
 		{"artifact hash", 2, rel, report, 1, rel, report, false, true},
+		{"malformed manifest", 2, rel, report, 1, rel, report, false, false},
+		{"identity file hash", 2, rel, report, 1, rel, report, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,6 +90,16 @@ func TestResolvePredecessor_ArtifactBindings(t *testing.T) {
 			})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.name == "malformed manifest" {
+				if err := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), "MANIFEST.sha256"), []byte("malformed\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "identity file hash" {
+				if err := os.WriteFile(filepath.Join(artifacts.Abs(art.Path), identityFile), []byte("changed\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			digest := art.SHA256
 			if tc.badArtifact {

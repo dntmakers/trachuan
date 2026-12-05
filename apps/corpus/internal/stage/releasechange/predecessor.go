@@ -8,10 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
@@ -132,34 +131,26 @@ func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts art
 	sum := sha256.Sum256(data)
 	out.FindingsSHA256 = hex.EncodeToString(sum[:])
 	out.Findings = &findings
-	manifest, err := os.ReadFile(filepath.Join(dir, "MANIFEST.sha256"))
-	if err != nil {
-		return Predecessor{}, refuse("read evidence manifest: %v", err)
-	}
-	for line := range strings.SplitSeq(string(manifest), "\n") {
-		if len(line) > 66 && line[64:66] == "  " && line[66:] == identityFile {
-			out.IdentitySHA256 = line[:64]
-			break
+	var header IdentityHeader
+	listed, digest, err := artifact.StreamVerifiedMember(dir, identityFile, expected, func(r io.Reader) error {
+		scanner := bufio.NewScanner(r)
+		scanner.Buffer(make([]byte, 0, 1<<12), lineLimit+1)
+		if !scanner.Scan() {
+			return refuse("identity.jsonl has no header")
 		}
+		if err := StrictDecode(scanner.Bytes(), &header); err != nil {
+			return refuse("identity.jsonl header: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Predecessor{}, refuse("identity file failed verification: %v", err)
 	}
-	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(out.IdentitySHA256) {
+	if !listed {
 		return Predecessor{}, refuse("predecessor %s evidence has no identity.jsonl", rel)
 	}
+	out.IdentitySHA256 = digest
 	out.IdentityPath = filepath.Join(dir, identityFile)
-	f, err := os.Open(out.IdentityPath)
-	if err != nil {
-		return Predecessor{}, refuse("open identity.jsonl: %v", err)
-	}
-	defer func() { _ = f.Close() }()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 1<<12), lineLimit+1)
-	if !scanner.Scan() {
-		return Predecessor{}, refuse("identity.jsonl has no header")
-	}
-	var header IdentityHeader
-	if err = StrictDecode(scanner.Bytes(), &header); err != nil {
-		return Predecessor{}, refuse("identity.jsonl header: %v", err)
-	}
 	if header.Schema != summarySchema {
 		return Predecessor{}, refuse("predecessor %s identity schema %d is not %d", rel, header.Schema, summarySchema)
 	}

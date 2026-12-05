@@ -2,10 +2,7 @@ package evidence
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
+	"math"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/internal/knowledge"
@@ -17,39 +14,20 @@ const (
 )
 
 func readKnowledge(buildDir, manifestSHA256 string) ([]byte, error) {
-	manifest, err := os.ReadFile(filepath.Join(buildDir, manifestFile))
-	if err != nil || bareSHA256(manifest) != manifestSHA256 {
+	listed, _, data, err := artifact.ReadVerifiedMember(buildDir, knowledgeFile, manifestSHA256, math.MaxInt64-1)
+	if errors.Is(err, artifact.ErrManifestHashMismatch) {
 		return nil, refuse("build artifact failed verification")
 	}
-	path := filepath.Join(buildDir, knowledgeFile)
-	if !manifestLists(string(manifest), knowledgeFile) {
-		_, err = os.Lstat(path)
-		if err == nil {
-			return nil, refuse("build artifact holds a knowledge file its manifest does not list")
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("inspect knowledge: %w", err)
-		}
-		return nil, nil
+	if errors.Is(err, artifact.ErrUnlistedMember) {
+		return nil, refuse("build artifact holds a knowledge file its manifest does not list")
 	}
-	sum, err := artifact.VerifyFiles(buildDir, knowledgeFile)
-	if err != nil || sum != manifestSHA256 {
+	if err != nil {
 		return nil, refuse("knowledge file failed verification")
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read knowledge: %w", err)
+	if !listed {
+		return nil, nil
 	}
 	return data, nil
-}
-
-func manifestLists(manifest, name string) bool {
-	for line := range strings.SplitSeq(manifest, "\n") {
-		if len(line) > 66 && line[64:66] == "  " && line[66:] == name {
-			return true
-		}
-	}
-	return false
 }
 
 func reviewDecisions(country string, data []byte) ([]ReviewDecision, error) {
