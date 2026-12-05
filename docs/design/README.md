@@ -18,6 +18,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [release change encoding](release-changes-encoding.md)                                 | Canonical lines and payload form behind the projection digest                                                    |
 | [retrieval](retrieval.md)                                                              | Query validation, ranking, validity, subject filter, release pinning, MCP tools, web API                         |
 | [taxonomy](taxonomy.md)                                                                | Subject tree import, classification layers, evaluation gate                                                      |
+| [taxonomy serving](taxonomy-serving.md)                                                | Parent-based membership, effective assignments, counts, reader parity and release checks                         |
 | [pipeline](pipeline.md)                                                                | Write path on Temporal, stages, batch submissions, release artifact                                              |
 | [sources](sources.md)                                                                  | Vietnam discovery, relation context, secondary source and loss approval                                          |
 | [relations from text](relations-text.md)                                               | Provision-level amend, repeal and suspend relations parsed from article text, fail closed                        |

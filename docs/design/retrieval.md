@@ -34,11 +34,11 @@ Filters reorder, never hide. `nodes[]`, `doc_types[]`, `issuers[]`,
 form one predicate: a hit is inside when it matches every kind the request
 names, and a list kind matches when any of its values does. A node matches when
 the hit provision has an effective node in that node's subtree
-([taxonomy](taxonomy.md#serving)); a node code that is not served is
-`invalid_request`. `doc_types` and `issuers` match the hit document's `type` and
-`issuer` after trimming and NFC normalization; `documents` match document keys.
-`corpus_status` lists the release's normalized document types and issuers with
-document counts over the classes search ranks by default (all but
+([taxonomy membership](taxonomy-serving.md#membership)); a node code that is not
+served is `invalid_request`. `doc_types` and `issuers` match the hit document's
+`type` and `issuer` after trimming and NFC normalization; `documents` match
+document keys. `corpus_status` lists the release's normalized document types and
+issuers with document counts over the classes search ranks by default (all but
 `relation_context`), so callers pick values that exist. It needs no date range:
 the bounds are dates a caller chooses, not codes from a release vocabulary.
 
@@ -82,6 +82,10 @@ edited query starts a fresh search. Both issue-date bounds participate in the
 digest: adding, removing or changing one requires a new first page. Later pages
 use the cursor's date and rebuild the sequences from it, and a cursor whose
 digest or release does not match is `invalid_request` or `release_expired`.
+Issue and require search cursor version 2 in both `Search` and `PagedHits`;
+version 1 is `invalid_request`. An offset from code-prefix membership cannot
+continue under [parent-based membership](taxonomy-serving.md#membership), even
+at the same release. Restart the search from its first page after that error.
 
 The [taxonomy recall gate](evaluation.md#metrics) stays unchanged. Issue dates
 add no evaluation cohort or release gate. Instead, contract tests for MCP and
@@ -90,6 +94,101 @@ web search use fixed fixtures to prove inside-first stable order, `in_filter`,
 later pages. Test each bound alone, equal bounds, malformed and reversed ranges,
 combinations with other filters and `as_of`, and rejection when changing either
 bound changes the cursor's request digest.
+
+## Timeline and warning order
+
+Timeline events and capped warnings use the following content-independent
+orders. Text compares in UTF-8 byte order (`COLLATE "C"` in SQL); ordinals
+compare as integers. Define a row's provenance lane as 0 when its
+comma-separated `method` set contains `reviewed`, otherwise 1 for an automatic
+row. Reviewed rows precede automatic rows only after the preceding keys tie;
+that preference makes reviewed evidence predictable at a warning cap and conveys
+no overriding legal effect.
+[ADR 0017](../adr/0017-findings-and-reviewed-knowledge.md#history) records this
+ordering choice.
+
+The shared final key is `(source_key, lane, ordinal)`. Automatic rows for one
+source come from that source's one selected relate artifact. Reviewed rows come
+from the one pinned knowledge file, whose ordinals follow its id-ordered entry
+positions ([knowledge storage](knowledge-entries.md#storage)). Evidence edits,
+file hashes, raw labels, numbers, resolved database ids and insertion order do
+not participate in this key. Inserting an unrelated knowledge entry may shift
+ordinals but preserves the relative order of the existing reviewed entries.
+
+Use every key in this order:
+
+- Timeline: event `date` ascending, null last; event rank `issued`,
+  `effective_from`, `effective_to`, `repeals`, `replaces`, `suspends`,
+  `amends_supplements`, `consolidates`; `source_key` ascending; provenance lane
+  ascending; `ordinal` ascending. Subject date events use the empty source key,
+  lane 0 and ordinal 0. Their three distinct ranks distinguish them.
+- Warnings within one hit or read unit: `kind` ascending in byte order;
+  `source_key` ascending; `COALESCE(target_key,'')` ascending; provenance lane
+  ascending; `ordinal` ascending. Preserve this same order before the limit of
+  10 and when scanning the selected rows. Batched SQL groups rows by the
+  receiving provision id before these per-unit keys.
+
+For totality, require `(source_key, lane, ordinal)` to be unique across relation
+rows in a release. The existing schema's hash-based unique tuple alone is not
+that guarantee. One read-only validation function called by both `Open` and
+`OpenDraft` rejects a duplicate as invalid release metadata before serving or
+calibration. It never deduplicates rows or falls back to a hash or database id.
+Different relation rows then differ on the final tuple even when all earlier
+keys tie, and a timeline's subject events have ranks distinct from relations.
+Keep one event per relation row, including rows with identical visible output.
+
+### Implementation and release
+
+Change `internal/retrieval/read_timeline.go` and `warning_sql.go`. Add
+`internal/retrieval/relation_order.go` for the shared lane expression and the
+single uniqueness validator, wired in `engine.go`. Keep artifact hashes for
+provenance and the existing row identity. Full-hit relation evidence and
+[related pointer order](mcp-results.md#related-pointers) keep their separate
+contracts; warning selection no longer borrows the full-hit relation order.
+
+Implement the [read token version](mcp-read.md#paging) in
+`internal/retrieval/read.go`, `token.go` and `present.go`, including the `next`
+item generated by full search. Use one shared version constant for every issuer
+and the decoder. Warning changes can alter serialized unit size and text-part
+boundaries, as well as timeline order. Search hit order does not depend on
+warning order.
+
+Write failing tests first in
+`internal/retrieval/read_timeline_integration_test.go`,
+`warnings_integration_test.go` and `reviewed_warnings_integration_test.go`. Use
+an automatic and reviewed relation with equal date/kind/source and equal
+ordinal; changing only the knowledge hash across both lexical extremes must
+leave their order unchanged. Also vary each preceding key, null dates and
+nullable target keys, method sets, same-lane ordinals and identical visible
+events. Cover more than 10 warnings, omitted counts, and multiple timeline pages
+in a mixed batch. Repeating and rebuilding with different relation ids must
+preserve the order and reach every event exactly once.
+
+Add `internal/retrieval/relation_order_integration_test.go` (new) to assert that
+`Open` and `OpenDraft` both reject duplicate final tuples from different hashes,
+while equal ordinals in different lanes or source documents pass. In
+`token_test.go` and `read_integration_test.go`, reject old tokens in every read
+mode, including a long provision whose split boundaries change when capped
+warnings change. Cover a full-search-generated continuation in `present_test.go`
+and same-release upgrade and rollback in
+`apps/server/internal/webapi/read_timeline_test.go`; accepted new chains must
+concatenate text without loss or duplication. Extend
+`apps/corpus/internal/stage/build/knowledge_integration_test.go` to change a
+knowledge quote or unrelated entry, preserve relative law-entry order and
+compare timeline and warning output against an automatic-row tie. A capped full
+hit may omit the visible warning's evidence; a relation read must recover the
+row with its own evidence-completeness flag.
+
+This is an image change in served ordering and which warnings fit the cap. It
+requires no new corpus column, rebuild or retrieval recipe version: unfiltered
+rank, eligibility and recipe-shaped relation evidence remain unchanged. Before
+deploying, validate the final-key invariant on the active and retained corpus,
+run exact/ANN product evaluation and the existing reviewed-warning gate on the
+same dump with fresh software-bound caches, and retain all current gates. The
+warning gate must still pass at the cap; a relation read cannot substitute for a
+missing search warning. A malformed release is refused, never repaired in place.
+[Corpus release](corpus-release.md#schema-and-recipe-changes) still owns changes
+to stored rows or recipe-shaped evidence.
 
 ## Release pinning
 

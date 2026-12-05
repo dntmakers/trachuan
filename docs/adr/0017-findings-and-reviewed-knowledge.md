@@ -142,3 +142,10 @@ knowledge.
 - 2026-11-28: reviewed links from a control to a legal provision, by public
   identity, with exact law quotes validated against a frozen signed law release
   ([framework links](../design/frameworks-links.md)).
+- 2026-12-05: reviewed rows precede automatic rows when preceding keys tie in
+  capped warning lists and timelines. Their final key uses source key,
+  provenance lane and ordinal, with a validated unique tuple, so an unrelated
+  knowledge-file edit cannot change the tie through its hash. This refines item
+  4's serving equivalence only for order and cap selection; warning meaning,
+  evidence, status and eligibility stay the same. Exact orders and release
+  checks live in [retrieval](../design/retrieval.md#timeline-and-warning-order).
