@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 )
@@ -223,20 +222,7 @@ type phaseFixture struct {
 func newPhaseFixture(t *testing.T, kind string, rels []string, flags ...string) *phaseFixture {
 	t.Helper()
 	ctx := t.Context()
-	planted := newPlantedAuth(t)
-	if err := migrate.Up(ctx, planted.authURL); err != nil {
-		t.Fatal(err)
-	}
-	database := pgx.Identifier{planted.admin.Database}.Sanitize()
-	owner := pgx.Identifier{planted.ownerRole}.Sanitize()
-	if _, err := planted.auth.Exec(ctx, "ALTER DATABASE "+database+" OWNER TO "+owner); err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range releaseTables {
-		if _, err := planted.auth.Exec(ctx, "ALTER TABLE public."+table+" OWNER TO "+owner); err != nil {
-			t.Fatal(err)
-		}
-	}
+	planted := newPlantedAuth(t, true)
 	admin, _, err := testpg.OpenAdministrator(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -419,6 +405,21 @@ CREATE VIEW public.%[1]s AS SELECT * FROM public.%[1]s_base WHERE public.planted
 		}
 		planted.plant(t, statement)
 	}
+}
+
+func TestPhaseFixture_AuthMigrationUsesOwner(t *testing.T) {
+	withLawReleases(t, 1, nil, func(t *testing.T, rels []string) {
+		fixture := newPhaseFixture(t, "law", rels)
+		var databaseOwner string
+		var wrongOwners int
+		err := fixture.planted.auth.QueryRow(t.Context(), `SELECT pg_catalog.pg_get_userbyid(d.datdba),
+ (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public' AND c.relkind IN ('r','p','S','v','m') AND c.relowner<>d.datdba)
+FROM pg_catalog.pg_database d WHERE d.datname=pg_catalog.current_database()`).Scan(&databaseOwner, &wrongOwners)
+		if err != nil || databaseOwner != fixture.planted.ownerRole || wrongOwners != 0 {
+			t.Fatalf("auth migration ownership: owner=%q wrong=%d error=%v", databaseOwner, wrongOwners, err)
+		}
+	})
 }
 
 func TestActivationRecord_PlantedObjectsNeverRunAsActivator(t *testing.T) {
