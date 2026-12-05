@@ -72,18 +72,39 @@ A compact hit has, in this order:
 | `snippet`   | Verbatim text under the snippet rule                                                                                                                   |
 | `complete`  | True only when `snippet` is the whole hit text and the recipe marked the hit complete                                                                  |
 | `in_filter` | Filter result, only when a [search filter](retrieval.md#filter-contract) was requested                                                                 |
-| `nodes`     | The hit provision's effective node codes ([taxonomy](taxonomy.md#serving)), deepest first                                                              |
-| `warnings`  | Provision-level warnings attached to this provision ([Warnings](#warnings)), in the recipe's relation order                                            |
+| `nodes`     | The hit provision's effective node codes ([taxonomy membership](taxonomy-serving.md#membership)), deepest first                                        |
+| `warnings`  | Provision-level warnings attached to this provision ([Warnings](#warnings)), in [warning order](retrieval.md#timeline-and-warning-order)               |
 | `gaps`      | The recipe's hit gaps                                                                                                                                  |
 | `locator`   | Where the hit text sits in the file it was read from (`block:` or `line:` range); absent when the text is the source's tree                            |
 
 A full hit has the same fields except `snippet`, then the recipe's `text`,
-`fragments`, `score` and complete `relations` with evidence; its `complete` is
-the recipe's `Complete`, and an incomplete full hit carries a `next`
+`fragments`, `score` and capped `relations` with evidence; its `complete` is the
+recipe's `Complete`, and an incomplete full hit carries a `next`
 [read item](mcp-read.md#paging). Rank order, the document cap and the
 `non_current` group follow the recipe in both modes on an unfiltered first page;
 filtered and later pages fill by the
 [filter and paging contract](retrieval.md#filter-contract).
+
+## Date requests
+
+Omit `as_of` for current law. An explicit `as_of` filters by document dates
+only, even when it is today's date; it does not reconstruct historical legal
+status. Date-eligible documents have an unknown historical class and
+`current:false`, with no snapshot `status_basis`. The response states this
+limitation once; [retrieval validity](retrieval-validity.md#explicit-as_of) owns
+the exact stamp and notice. A plain `read` has no `as_of` input and reports the
+default-date snapshot, so its status may differ from an explicit-date search and
+cannot confirm historical force.
+
+Implement this guidance in `apps/server/internal/mcpapi/guide.go`, the search
+`as_of` input description in `apps/server/internal/mcpapi/call.go`, and the
+search input's `as_of` description in `packages/schema/openapi.yaml`. These are
+documentation changes to existing fields. Regenerate the web client with
+`make schema-gen`. First extend `TestGuide_ContentRules` in
+`apps/server/internal/mcpapi/server_test.go` and assert the guidance in the
+actual MCP tool input schema and OpenAPI input. The transport tests in
+[retrieval validity](retrieval-validity.md#explicit-date-implementation-and-release)
+cover the resulting status and notice.
 
 ## Snippet rule
 
@@ -137,14 +158,20 @@ A hit or a read unit carries a warning when its provision is `target` or an
 ancestor of `target`, or, for an exact warning, a provision inside `target`; an
 inexact warning attaches to no other descendant of `target`, because the act
 named only part of it. Each hit or unit carries at most 10 warnings
-([budgets](budgets.md)), chosen from the warning rows alone in the recipe's
-relation order and never displaced by other relations; when more apply,
-`warnings_omitted` gives the count. A `relations` read of a provision returns,
-paged by `next`, every relation the hit rule attaches to it, inherited warnings
-included, so a `relations` read of the hit's or unit's own handle recovers every
-omitted warning. A warning never changes the stamp, `status` or eligibility,
-states no effective date and is not a legal conclusion; its evidence is in full
-hits' `relations` and in a `relations` read.
+([budgets](budgets.md)), chosen from the warning rows alone in
+[warning order](retrieval.md#timeline-and-warning-order) and never displaced by
+other relations; when more apply, `warnings_omitted` gives the count. A
+`relations` read of a provision returns, paged by `next`, every relation the hit
+rule attaches to it, inherited warnings included, so a `relations` read of the
+hit's or unit's own handle recovers every omitted warning. A warning never
+changes the stamp, `status` or eligibility, states no effective date and is not
+a legal conclusion. Its evidence appears in full-hit `relations` only when that
+row fits the separate relation cap; its evidence text may also be cut. Use a
+`relations` read and follow `next` for rows beyond the hit cap; inspect
+`evidence_complete` for the read's own text cap. Warning selection, full-hit
+relation evidence and related pointers with relation reads keep their separate
+[orders](retrieval.md#timeline-and-warning-order), so a visible warning does not
+guarantee its evidence row is in that hit.
 
 ## Related pointers
 
@@ -184,7 +211,7 @@ sends `in_force_only:false`, since by default `search` puts documents in force
 today first and returns few others in `non_current`
 ([retrieval validity](retrieval-validity.md#validity-and-evidence)), and that
 `abstain:true` is advisory, keeps its hits and judges only `hits`, not
-`non_current`.
+`non_current`. It also gives the [date-request guidance](#date-requests).
 
 `guide` tells callers that releases with restoration accept Vietnamese without
 diacritics. The English guidance is

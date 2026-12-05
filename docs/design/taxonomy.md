@@ -147,30 +147,9 @@ under the corpus rules.
 
 ## Serving
 
-A node is served when it is `active` and its subtree holds at least one
-effective assignment; any other code is unknown to every read path and filter.
-Assignments sit on the provision they name (seeds on articles). A provision's
-effective nodes are resolved per family along its ancestry: in each family, the
-nearest provision, itself first and then each ancestor, that holds any entry in
-that family decides, applying the [data](data.md) precedence at that provision;
-an `exclude` there removes the family. So a clause inherits its article's nodes
-unless the clause itself carries an entry in that family, and a manual entry or
-exclusion on a clause wins over a seed on its article. Effective nodes drive
-hits, filters and counts alike.
-
-Each node carries its sibling `ordinal`: active package siblings in package
-order, then custom siblings in file order, then retired siblings in code order;
-and the counts of distinct provisions with an effective node in its subtree and
-of their documents. The build computes both. It places a retired node under its
-recorded parent at the parent's level plus one and leaves out a retired node
-that would fall below level 4. Every mapping and custom node reaches a chủ đề
-through its parents in at most four steps; any other chain, including a cycle,
-fails `corpus taxonomy check` and the build. Each layer is gated by its own rows
-below: a release serving `inherited` assignments must pass the inheritance rows,
-and one serving `llm` assignments the LLM rows. A release whose assignments come
-only from seeds and overrides serves them without the classification floors;
-every release that serves nodes must pass the filter gate in
-[evaluation](evaluation.md).
+[Taxonomy serving](taxonomy-serving.md) owns parent-based subtree membership,
+effective assignments, counts, shared reader behavior, implementation checks and
+release requirements.
 
 ## Evaluation gate
 

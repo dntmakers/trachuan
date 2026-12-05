@@ -21,9 +21,10 @@ the known date interval containing the caller's civil date in Vietnam. The
 engine clock is injected; eval freezes that date. Missing start dates pass the
 date test with a gap. Unknown status is not current. A document with
 `validity_conflict` is not eligible in default mode and appears only in the
-non-current group, marked unresolved; with an explicit `as_of` the dated
-determination ignores the flag and the hit still carries it. Partial status is
-current at document level only, with targeted repeal relations as warnings.
+non-current group, marked unresolved. Explicit `as_of` eligibility ignores that
+flag; its [served determination](#explicit-as_of) reports uncertainty
+separately. Partial status is current at document level only, with targeted
+repeal relations as warnings.
 
 Set `Validity.Current` to that status/date eligibility result in this default
 mode, including eligible missing-start cases with their gap. With an explicit
@@ -31,31 +32,126 @@ historical date, use the dated determination below instead.
 
 ### Served status
 
-The stored `status_class` never changes at query time, but every response gives
-the class at the reference date: today in Asia/Ho_Chi_Minh, or `as_of`. A stored
-`in_force` or `partial` is served as `expired` from its `eff_to` (exclusive end)
-and as `not_yet` before its `eff_from`; any other class is served as stored.
-Search hits, `read`, document status, public summaries and taxonomy lists use
-one rule, and a taxonomy list's `is_current` equals `Validity.Current` for that
-date. Response caches either key on the Vietnam date (MCP search and taxonomy,
-the public summary) or expire within minutes: a topic page can show the previous
+The stored `status_class` never changes at query time. Without `as_of`, serve
+its class at today's date in Asia/Ho_Chi_Minh: a stored `in_force` or `partial`
+becomes `expired` from its `eff_to` (exclusive end) and `not_yet` before its
+`eff_from`; any other class is served as stored. Search hits, `read`, document
+status, public summaries and taxonomy lists share this default rule. A taxonomy
+list's `is_current` equals `Validity.Current` for that date. Explicit dates use
+[the rule below](#explicit-as_of).
+
+Response caches either key on the Vietnam date (MCP search and taxonomy, the
+public summary) or expire within minutes: a topic page can show the previous
 day's class for up to about 20 minutes after midnight (Nitro 540 s plus a
-browser max-age of 600 s). Eligibility, ranking and the validity policy version
-do not change.
+browser max-age of 600 s). Eligibility and ranking are independent of this
+presentation rule.
 
-Copy the document's `status_basis` into `Validity.StatusBasis` in both modes,
-including `derived_from_consolidated` when [build](normalization.md) derived its
-status. `Basis` continues to distinguish default status/date filtering from
-explicit historical date filtering; `StatusBasis` separately exposes the origin
-of the status. Return derivation gaps with the hit. Derived status is not
-independently adjudicated legal effect.
+Copy the document's `status_basis` into `Validity.StatusBasis`, including
+`derived_from_consolidated` when [build](normalization.md) derived its status,
+except when synthesizing an explicit-date `unknown`: clear `StatusBasis` and
+omit `status_basis` from the search document status. A snapshot's provenance
+cannot justify that unknown dated class. `Basis` distinguishes default
+status/date filtering from explicit date filtering. Return derivation gaps with
+the hit. Derived status is not independently adjudicated legal effect.
 
-With `as_of`, primary eligibility uses document dates only, independent of the
-latest source status. Missing start dates remain in primary results with a gap,
-but `Validity.Current` is false when the date test is indeterminate. A known
-start and no known end is an open interval, not a missing-end gap. Every such
-response says historical filtering uses document dates, not reconstructed
-provision history or past suspension status.
+### Explicit `as_of`
+
+Primary eligibility uses document dates only, independent of the latest source
+status. Missing start dates remain in primary results with a gap. A known start
+and no known end is an open interval, not a missing-end gap. Primary membership
+under `as_of` means date eligibility; it makes no claim of established legal
+force. [Caller guidance](mcp-results.md#date-requests) explains when to use this
+mode and why an ordinary `read` may show a different status.
+
+`current:true` at an explicit date requires both a known `in_force` or `partial`
+class applicable at that date and a known start with an interval containing the
+date. The stored class cannot supply that dated class:
+[normalization and consolidated derivation](normalization.md) produce one
+release snapshot, and [validity corrections](validity-status.md) replace its
+values. The `validity_decision` sequence records build-layer decisions, not a
+complete history of legal states. Neither issue dates, incoming relations nor
+the absence of a suspension relation proves past force. Requiring the latest
+stored class would wrongly exclude formerly effective documents and still assert
+past force for documents whose suspension history is unknown.
+
+For the current corpus contract, serve explicit dates with this first-matching
+rule, regardless of the stored class or `status_basis`:
+
+| Condition                | Served class | `current` |
+| ------------------------ | ------------ | --------- |
+| Known `eff_to <= as_of`  | `expired`    | `false`   |
+| Known `as_of < eff_from` | `not_yet`    | `false`   |
+| Otherwise                | `unknown`    | `false`   |
+
+The first two rows report the recorded date boundary under
+`basis:"document_dates"`; they do not reconstruct suspension or partial effect.
+The end check comes first, including an empty same-day interval. For the last
+row, set internal `Validity.Unresolved:true`; otherwise that internal flag
+reflects a stored `validity_conflict`. Keep the document-specific conflict gap
+in either mode, along with derivation and missing-start gaps. A false current
+flag with an unknown class means unconfirmed, not a finding that the document
+lacked force.
+
+Apply the rule to every explicit date, including today and a future date, so
+results do not acquire a different meaning as the wall clock passes that date.
+An expired snapshot whose dates contain `as_of` remains date eligible. Its
+search document status is exactly
+`{class:"unknown", current:false, basis:"document_dates"}`, with no
+`status_basis`. `Validity.Unresolved`, `Validity.AsOf` and `Validity.Decisions`
+stay engine-internal; search and batch-read document status add no corresponding
+wire fields. The existing public summary status is a separate projection and
+does not change. No explicit-date response can establish `current:true` from
+today's corpus fields alone.
+
+State this mode's uncertainty once in the response-level `gaps`, using the
+existing `historical_document_dates` kind with message
+`Historical filtering uses document dates, not provision history or past suspension status. Document dates alone cannot establish historical in-force status.`
+The gap has no document key or anchor and appears once on every explicit-date
+response, including empty results, abstentions and later pages. Do not add an
+identical historical-status gap to each hit; hit gaps describe document-specific
+defects. Preserve the query's abstention reason and message.
+
+### Explicit-date implementation and release
+
+Change `internal/retrieval/validity.go` for the shared determination and
+per-document gaps. In `shape.go` and `sibling_plan.go`, consolidate the existing
+historical notice into one response-shaping path for all supported recipes.
+`collect.go` preserves the requested `AsOf` on its unaccepted-query return.
+`present.go` keeps copying the served class, current flag and bases into search
+document entries. No wire field or enum is added, and no candidate SQL changes.
+The [caller guidance](mcp-results.md#date-requests) owns the MCP and OpenAPI
+description changes. `read`, public summaries and taxonomy have no `as_of` input
+and keep their default-date rule.
+
+Write failing tests first in `internal/retrieval/validity_test.go`,
+`validity_status_test.go` and `validity_integration_test.go`: every stored class
+with an interior `as_of`, both date boundaries, same-day empty intervals,
+missing start, open end, both dates missing, conflict and every status basis.
+Assert the internal determination, omitted snapshot basis on synthesized
+unknown, date-only primary membership and unchanged dense/lexical candidate
+lists in exact and ANN modes. Preserve default-mode current and midnight tests.
+Include an explicit date equal to and after the injected clock and a pinned-date
+continuation. Check one response-level notice, no repeated historical hit gaps,
+and preserved document-specific gaps across recipes, empty results and
+unaccepted queries.
+
+Add transport regressions in
+`apps/server/internal/mcpapi/search_validity_integration_test.go` (new) and
+`apps/server/internal/webapi/search_validity_integration_test.go` (new). Assert
+the document status, omitted `status_basis`, one response-level notice and no
+new internal validity fields in compact/full JSON, both MCP result copies and
+`/api/v1/search`. A plain document read in the same fixture still uses the
+default rule; it gains no new wire fields.
+
+This changes served status and uncertainty in an image. It changes no date
+eligibility, rank, evidence selection or serialized recipe policy, so it needs
+neither a `validity` bump nor a corpus rebuild. Before deploying, rerun product
+and period diagnostics against the same dump with fresh software-bound caches;
+require the existing gates and unchanged identities/ranks. Test explicit-date
+uncertainty directly; the period cohort alone does not cover it. Any later
+change to which documents enter a group instead follows the
+[recipe version rule](retrieval-recipe-serialized.md) and the evaluated
+[corpus release path](corpus-release.md#schema-and-recipe-changes).
 
 `in_force_only` defaults true. In that default mode the complement (expired and
 not-yet documents) still runs the same arms as a separate group with its own

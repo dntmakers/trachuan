@@ -59,7 +59,16 @@ when the remaining span has none, at the last code point at or before the part
 size that does not separate a combining mark from its base, or at the part size
 when no such code point exists, so every part is nonempty and the split field's
 parts concatenate to the original field. Parts carry `part` and `parts`.
-Boundaries depend only on the release and the item, never on the call.
+Boundaries are fixed within a compatible token version, release and item, never
+by the other items in the call.
+
+Issue and require read token version 2 in every read mode, including read
+pointers returned by full search. Reject version 1 as `invalid_next`; do not
+translate its unit or part offset. Warning selection contributes to serialized
+unit size, so a changed warning list can move a text-part boundary even outside
+timeline mode. After an incompatible image upgrade or rollback, restart the item
+from its original request. The older image already rejects version 2; the newer
+image rejects version 1. Release and item bindings still apply.
 
 The call cap in budgets counts the serialized size of returned units across
 items, including a document entry on the first page of its item, and the part
@@ -173,15 +182,12 @@ match. A resolved `target_provision_id` is exact except for an ancestor-only
 match. If the requested text anchor differs from the resolved ancestor, never
 label the relation as targeting that ancestor or the whole document.
 
-Sort `date` ascending with missing dates last. For a tie, use `issued`,
-`effective_from`, `effective_to`, then the five relation kinds in
-[pointer order](mcp-results.md#related-pointers). Within one relation kind,
-break remaining ties by `(source_key, artifact_sha256, ordinal)` in byte order
-for text and numeric order for the ordinal. Do not expose this storage tuple.
-Return only the event fields above: no relation evidence, validity decision,
-lead, provision text or source file. `complete:true` with no units is valid when
-no event is recorded. [Paging](#paging) applies without truncating the event
-list; a `next` for this mode cannot be reused for another mode or release.
+Use the [timeline order](retrieval.md#timeline-and-warning-order) with its
+validated content-independent final key. Keep that key internal. Return only the
+event fields above: no relation evidence, validity decision, lead, provision
+text or source file. `complete:true` with no units is valid when no event is
+recorded. [Paging](#paging) applies without truncating the event list; a `next`
+for this mode cannot be reused for another mode or release.
 
 Test both date bounds on the subject, equal and absent dates, unresolved actors,
 reverse and unqualified edges, and a continuation that crosses an activation.
