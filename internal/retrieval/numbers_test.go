@@ -19,6 +19,7 @@ func TestNormalizeNumberV3_Whitespace(t *testing.T) {
 		{"12\t AB\t-  2024", "12 AB-2024"},
 		{"  001\t NĐ - CР ", "001 ND-CP"},
 		{"12AB/2024", "12AB/2024"},
+		{"12/2024/А́", "12/2024/Á"},
 	} {
 		got := NormalizeNumberV3(tc.input)
 		if got != tc.want {
@@ -27,6 +28,12 @@ func TestNormalizeNumberV3_Whitespace(t *testing.T) {
 		if again := NormalizeNumberV3(got); again != got {
 			t.Errorf("normalization is not idempotent: %q -> %q", got, again)
 		}
+	}
+}
+
+func TestNormalizeNumberV2_ConfusableCombiningBytes(t *testing.T) {
+	if got := NormalizeNumberV2("12/2024/А́"); got != "12/2024/Á" {
+		t.Fatalf("legacy bytes changed: %q", got)
 	}
 }
 

@@ -32,7 +32,7 @@ func NormalizeNumber(s string) string {
 }
 
 func NormalizeNumberV3(s string) string {
-	return strings.Join(strings.Fields(NormalizeNumberV2(s)), " ")
+	return norm.NFC.String(strings.Join(strings.Fields(NormalizeNumberV2(s)), " "))
 }
 
 func NormalizeNumberV2(s string) string {
@@ -61,7 +61,6 @@ func NormalizeNumberV2(s string) string {
 
 var referencePattern = regexp.MustCompile(`[0-9]{1,4}[\s\p{Z}]*/[\s\p{Z}]*(?:[0-9]{4}[\s\p{Z}]*/[\s\p{Z}]*)?[\p{Latin}][\p{Latin}0-9]*(?:[\s\p{Z}]*-[\s\p{Z}]*[\p{Latin}0-9]+)*`)
 
-// ParseReferences extracts bounded document-number references.
 func ParseReferences(q string) ([]string, error) {
 	if !utf8.ValidString(q) {
 		return nil, errors.New("invalid UTF-8")

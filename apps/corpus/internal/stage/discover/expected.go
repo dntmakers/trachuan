@@ -23,7 +23,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Expected identifies a document and an optional reason to skip fetching it.
 type Expected struct {
 	Key, VBPLID string
 	Skip        *stage.Gap
@@ -34,7 +33,6 @@ type discoveryRun struct {
 	identities map[string]string
 }
 
-// ExpectedSet returns current and previously discovered documents in key order.
 func ExpectedSet(ctx context.Context, db *pgxpool.Pool, r stage.Run, stores ...artifact.Store) ([]Expected, error) {
 	q := store.New(db)
 	list, err := source.Parse(r.Snapshot.SourceList)
@@ -95,7 +93,6 @@ func ExpectedSet(ctx context.Context, db *pgxpool.Pool, r stage.Run, stores ...a
 		}
 		byRun[listing.RunID][listing.QueryKey][listing.ItemKey] = true
 	}
-	// Retain every current listing, including unions from incomplete queries.
 	documents := make(map[string]map[string]bool)
 	for _, keys := range byRun[r.ID] {
 		for key := range keys {
@@ -171,8 +168,6 @@ func discoveryIdentities(r stage.Run) (map[string]string, error) {
 	return identities, nil
 }
 
-// englishRendition reports VBPL English translations (ids starting with
-// vbpqta_). They are not legal text in Vietnamese, so they are never expected.
 func englishRendition(key string) bool {
 	return strings.Contains(key, ":vbpl:vbpqta_")
 }

@@ -14,7 +14,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/source"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
-	"danny.vn/trachuan/internal/retrieval"
 )
 
 func verifiedHandOverFiles(env stage.Env, item store.ListStageItemArtifactsRow, names ...string) (string, []string, error) {
@@ -45,7 +44,7 @@ func readHandOverJSON(dir, name string, target any) error {
 	}
 	return nil
 }
-func (*Stage) readVBPLHandOver(_ context.Context, env stage.Env, item store.ListStageItemArtifactsRow) (handOverIdentity, []string, error) {
+func (*Stage) readVBPLHandOver(_ context.Context, env stage.Env, item store.ListStageItemArtifactsRow, normalize func(string) string) (handOverIdentity, []string, error) {
 	dir, refs, err := verifiedHandOverFiles(env, item, "detail.json")
 	if err != nil {
 		return handOverIdentity{}, nil, err
@@ -59,9 +58,9 @@ func (*Stage) readVBPLHandOver(_ context.Context, env stage.Env, item store.List
 	if "vn:vbpl:"+payload.Data.ID != item.ItemKey {
 		return handOverIdentity{}, nil, fmt.Errorf("VBPL detail key mismatch for %s", item.ItemKey)
 	}
-	return normalizedIdentity(payload.Data.DocNum, payload.Data.AgencyName, payload.Data.IssueDate, retrieval.NormalizeNumberV2), refs, nil
+	return normalizedIdentity(payload.Data.DocNum, payload.Data.AgencyName, payload.Data.IssueDate, normalize), refs, nil
 }
-func (s *Stage) readSecondaryHandOver(_ context.Context, env stage.Env, item store.ListStageItemArtifactsRow) (handOverIdentity, []string, error) {
+func (s *Stage) readSecondaryHandOver(_ context.Context, env stage.Env, item store.ListStageItemArtifactsRow, normalize func(string) string) (handOverIdentity, []string, error) {
 	if s.chinhphu == nil {
 		return handOverIdentity{}, nil, fmt.Errorf("chinhphu client required for %s", item.ItemKey)
 	}
@@ -104,7 +103,7 @@ func (s *Stage) readSecondaryHandOver(_ context.Context, env stage.Env, item sto
 		}
 		fields = append(fields, chinhphu.FieldOccurrence{Name: f.Name, Value: value, Cells: f.Cells, Ambiguous: f.Ambiguous})
 	}
-	return checkedSecondaryIdentity(doc, parsed.Occurrences, fields, retrieval.NormalizeNumberV2), refs, nil
+	return checkedSecondaryIdentity(doc, parsed.Occurrences, fields, normalize), refs, nil
 }
 func checkedSecondaryIdentity(doc secondaryDocument, parsed, metadata []chinhphu.FieldOccurrence, normalize func(string) string) handOverIdentity {
 	check := func(name, value string, normalize func(string) string) string {

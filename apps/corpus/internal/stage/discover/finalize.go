@@ -43,7 +43,7 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 	if failure := addPinnedMembers(r, list.VBPL.Pinned, members, retrieval.NormalizeNumberV2); failure.Code != "" {
 		return failure, nil
 	}
-	ambiguous, err := supplementNamed(ctx, q, env, r, list.VBPL.NamedNumbers, members)
+	ambiguous, err := supplementNamed(ctx, q, env, r, list.VBPL.NamedNumbers, members, retrieval.NormalizeNumberV2)
 	if err != nil {
 		return stage.Finalization{}, err
 	}

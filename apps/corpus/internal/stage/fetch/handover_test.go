@@ -30,6 +30,21 @@ func TestHandOver_NumberVersionIdentityGuards(t *testing.T) {
 	}
 }
 
+func TestHandOver_RecordNumberVersion(t *testing.T) {
+	number, issuer, date := "12 AB/2024", "Government", "2024-01-01"
+	r := handOverRecord{complete: true, record: discover.HandOverRecord{Number: "12  AB/2024", Issuer: issuer, Date: date, ProbeState: "complete", Comparisons: []discover.HandOverComparison{{ID: "1", State: "match", Number: &number, Issuer: &issuer, Date: &date}}}}
+	legacy := handOverEvidence{pairs: map[string][]handOverObservation{}}
+	legacy.addRecord(r, nil, retrieval.NormalizeNumberV2)
+	if got := decideHandOver(legacy.pairOutcomes(nil)); got.kind != "" {
+		t.Fatalf("version 2 comparison: %+v", got)
+	}
+	e := handOverEvidence{pairs: map[string][]handOverObservation{}}
+	e.addRecord(r, nil, retrieval.NormalizeNumberV3)
+	if got := decideHandOver(e.pairOutcomes(nil)); got.kind != "source_replaced" {
+		t.Fatalf("version 3 comparison: %+v", got)
+	}
+}
+
 func TestHandOver_SourceReplaced(t *testing.T) {
 	outcome := decideHandOver([]handOverPair{{key: "vn:vbpl:1", state: "match"}})
 	if outcome.kind != "source_replaced" || !reflect.DeepEqual(outcome.keys, []string{"vn:vbpl:1"}) {
@@ -67,7 +82,7 @@ func TestHandOver_DiscoveryFetchConflictIsAmbiguous(t *testing.T) {
 func TestHandOver_ConflictsSurviveMissingIntermediateEvidence(t *testing.T) {
 	e := handOverEvidence{pairs: map[string][]handOverObservation{}}
 	for _, issuer := range []string{"A", "", "B"} {
-		e.addRecord(handOverRecord{complete: true, record: discover.HandOverRecord{Number: "42", Issuer: issuer, Date: "2026-01-01"}}, nil)
+		e.addRecord(handOverRecord{complete: true, record: discover.HandOverRecord{Number: "42", Issuer: issuer, Date: "2026-01-01"}}, nil, retrieval.NormalizeNumberV2)
 	}
 	if !e.conflict {
 		t.Fatal("conflicting issuers were hidden by missing evidence")
@@ -94,7 +109,7 @@ func TestHandOver_EvidenceOnlyIncludesComparedPairs(t *testing.T) {
 func TestHandOver_UnownedUnresolvedProbePreventsReplacement(t *testing.T) {
 	number, issuer, date := "42", "A", "2026-01-01"
 	e := handOverEvidence{pairs: map[string][]handOverObservation{}}
-	e.addRecord(handOverRecord{complete: true, record: discover.HandOverRecord{Number: number, Issuer: issuer, Date: date, ProbeState: "complete", Comparisons: []discover.HandOverComparison{{ID: "1", State: "match", Number: &number, Issuer: &issuer, Date: &date}, {ID: "2", State: "ambiguous", Number: &number}}}}, map[string]handOverFetched{"vn:vbpl:1": {}})
+	e.addRecord(handOverRecord{complete: true, record: discover.HandOverRecord{Number: number, Issuer: issuer, Date: date, ProbeState: "complete", Comparisons: []discover.HandOverComparison{{ID: "1", State: "match", Number: &number, Issuer: &issuer, Date: &date}, {ID: "2", State: "ambiguous", Number: &number}}}}, map[string]handOverFetched{"vn:vbpl:1": {}}, retrieval.NormalizeNumberV2)
 	if got := decideHandOver(e.pairOutcomes(map[string]handOverFetched{"vn:vbpl:1": {}})); got.kind != "source_identity_ambiguous" {
 		t.Fatalf("outcome=%+v", got)
 	}
