@@ -25,6 +25,96 @@ def load():
 
 
 class RunTest(unittest.TestCase):
+    def test_operation_failure_records_safe_details(self):
+        module = load()
+        for kind, operation in [('full', 'backup'), ('full', 'expire'), ('full', 'info'),
+                                ('verify', 'verify'), ('restore-check', 'restore')]:
+            with self.subTest(kind=kind, operation=operation), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state/'backup.log').touch()
+                def execute(args, timeout):
+                    selected = next((item for item in args if item in {'backup', 'expire', 'info', 'verify'}), None)
+                    if selected == operation:
+                        raise module.CommandFailed('planted secret', exit_code=23)
+                    return info() if selected == 'info' else ''
+                def command(args, timeout, **kwargs):
+                    if 'inspect' in args:
+                        return 'sha256:'+'1'*64
+                    raise module.CommandFailed('planted secret', exit_code=23)
+                with patch.object(module.process.Executor, 'execute', side_effect=execute), \
+                     patch.object(module, 'command', side_effect=command), \
+                     patch.object(module.time, 'time', return_value=NOW):
+                    self.assertEqual(module.run(kind, state, log=state/'backup.log'), 1)
+                result = json.loads((state/(kind+'.json')).read_text())
+                self.assertEqual(result['reason'], f'operation={operation} category=exit exit_code=23')
+                self.assertNotIn('planted secret', (state/'backup.log').read_text())
+                self.assertIn(result['reason'], (state/'backup.log').read_text())
+
+    def test_successful_commands_with_bad_output_report_operation_and_category(self):
+        module = load()
+        cases = [('full', info(error=True), 'backup', 'reported_failure'),
+                 ('full', 'invalid secret output', 'info', 'invalid_output'),
+                 ('verify', 'invalid secret output', 'verify', 'invalid_output'),
+                 ('verify', 'stanza: trachuan\nstatus: error', 'verify', 'reported_failure'),
+                 ('restore-check', 'invalid secret output', 'info', 'invalid_output')]
+        for kind, output, operation, category in cases:
+            with self.subTest(kind=kind, operation=operation, category=category), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state/'backup.log').touch()
+                def execute(args, timeout):
+                    return output if 'info' in args or 'verify' in args else ''
+                with patch.object(module.process.Executor, 'execute', side_effect=execute), \
+                     patch.object(module.time, 'time', return_value=NOW):
+                    self.assertEqual(module.run(kind, state, log=state/'backup.log'), 1)
+                reason = json.loads((state/(kind+'.json')).read_text())['reason']
+                self.assertEqual(reason, f'operation={operation} category={category}')
+                self.assertIn(reason, (state/'backup.log').read_text())
+                self.assertNotIn('secret', (state/'backup.log').read_text())
+
+    def test_invalid_operation_output_finishes_with_safe_reason(self):
+        module = load()
+        huge = '9' * 5000
+        cases = [
+            ('verify', 'verify', f'stanza: trachuan\nstatus: ok\nmissing: {huge}, checksum invalid: 0, size invalid: 0, other: 0', None),
+            ('full', 'info', '{"secret":', None),
+            ('verify', 'verify', None, 'undecodable'),
+            ('restore-check', 'inspect', 'secret malformed image', None),
+        ]
+        for kind, operation, output, failure in cases:
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state/'backup.log').touch()
+                def execute(args, timeout):
+                    selected = next((v for v in args if v in {'backup', 'info', 'verify'}), None)
+                    if selected == operation:
+                        if failure:
+                            return module.process.command([sys.executable, '-c',
+                                'import sys; sys.stdout.buffer.write(bytes([255]))'], timeout=10)
+                        return output
+                    return info() if selected == 'info' else ''
+                def command(args, timeout, **kwargs):
+                    return output if operation == 'inspect' else ''
+                with patch.object(module.process.Executor, 'execute', side_effect=execute), \
+                     patch.object(module, 'command', side_effect=command), \
+                     patch.object(module.time, 'time', return_value=NOW):
+                    self.assertEqual(module.run(kind, state, log=state/'backup.log'), 1)
+                result = json.loads((state/(kind+'.json')).read_text())
+                self.assertIn(result['status'], ('failed', 'unknown'))
+                self.assertIsNotNone(result['finished_at'])
+                self.assertEqual(result['reason'], f'operation={operation} category=invalid_output')
+                self.assertNotIn('secret', (state/'backup.log').read_text())
+
+    def test_timeout_exit_retains_exit_code(self):
+        module = load()
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            error = subprocess.TimeoutExpired('secret argument', 1, stderr='secret stderr')
+            error.exit_code = 124
+            with patch.object(module.process.Executor, 'execute', side_effect=error):
+                self.assertEqual(module.run('verify', state, log=state/'backup.log'), 1)
+            self.assertEqual(json.loads((state/'verify.json').read_text())['reason'],
+                             'operation=verify category=timeout exit_code=124')
+
     def test_unwritable_or_missing_log_preserves_success_and_exit_code(self):
         module = load()
         import backup_result
@@ -101,7 +191,7 @@ class RunTest(unittest.TestCase):
     def test_no_command_starts_after_deadline(self):
         module = load()
         with patch.object(module.time, 'monotonic', return_value=500), patch.object(module, 'command') as command:
-            with self.assertRaises(subprocess.TimeoutExpired):
+            with self.assertRaises(module.OperationFailure):
                 module.work('verify', deadline=499)
             command.assert_not_called()
 

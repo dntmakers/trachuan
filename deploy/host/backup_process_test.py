@@ -89,6 +89,17 @@ class ContainerProcessTest(unittest.TestCase):
             self.assertEqual(calls[0], ['cancel', token])
             self.assertEqual([call[0] for call in calls], ['cancel', 'prepare', 'run', 'cancel'])
 
+    def test_command_failure_exposes_only_exit_code(self):
+        module = load()
+        with patch.object(module.subprocess, 'Popen') as popen:
+            child = popen.return_value.__enter__.return_value
+            child.communicate.return_value = ('', 'planted secret stderr')
+            child.returncode = 23
+            with self.assertRaises(module.CommandFailed) as raised:
+                module.command(['planted secret argument'], timeout=1, diagnostics=True)
+        self.assertEqual(raised.exception.exit_code, 23)
+        self.assertNotIn('planted secret', str(raised.exception))
+
     def test_remote_cleanup_precedes_host_client_termination(self):
         module = load()
         events = []
@@ -117,7 +128,7 @@ class ContainerProcessTest(unittest.TestCase):
             with patch.object(module.Executor, 'execute', execute), patch.object(backup, 'command', side_effect=command), patch.object(backup.time, 'time', return_value=NOW):
                 self.assertEqual(backup.run('restore-check', Path(work), log=Path(work)/'backup.log'), 1)
             result = json.loads((Path(work)/'restore-check.json').read_text())
-            self.assertEqual(result['reason'], 'command failed')
+            self.assertEqual(result['reason'], 'operation=restore category=exit exit_code=unavailable')
             self.assertNotIn('FATAL: synthetic recovery diagnostic', (Path(work)/'backup.log').read_text())
 
     def test_timeout_output_is_withheld_from_result_and_log(self):

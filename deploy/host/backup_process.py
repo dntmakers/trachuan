@@ -9,7 +9,9 @@ import uuid
 
 
 class CommandFailed(RuntimeError):
-    pass
+    def __init__(self, *args, exit_code=None):
+        super().__init__()
+        self.exit_code = exit_code if type(exit_code) is int and 1 <= exit_code <= 255 else None
 
 
 class CancellationUnconfirmed(RuntimeError):
@@ -56,9 +58,11 @@ def command(args, timeout, diagnostics=False, on_cancel=None, deadline=None):
                     raise CommandFailed('interrupted: '+detail) from failure
             raise
         if child.returncode in {124, 137}:
-            raise subprocess.TimeoutExpired(args, timeout)
+            failure = subprocess.TimeoutExpired(args, timeout)
+            failure.exit_code = child.returncode
+            raise failure
         if child.returncode:
-            raise CommandFailed(' '.join((error or '').split())[-4096:] if diagnostics else '')
+            raise CommandFailed(exit_code=child.returncode)
         return output
 
 
