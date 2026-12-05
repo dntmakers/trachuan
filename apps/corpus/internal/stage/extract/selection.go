@@ -29,7 +29,47 @@ type treeTranscriptionObservation struct {
 	MainAccepted                                                     bool
 }
 
+type bodyTrace struct {
+	metadata       []string
+	metadataFields map[string]any
+	tree           bool
+	transcriptions []fetch.DocumentFile
+	textRead       []fetch.DocumentFile
+	pdfs           []fetch.DocumentFile
+	unsupported    []fetch.DocumentFile
+}
+
+func (t *bodyTrace) merge(other bodyTrace) {
+	t.metadata = appendUnique(t.metadata, other.metadata)
+	if len(other.metadataFields) > 0 && t.metadataFields == nil {
+		t.metadataFields = make(map[string]any)
+	}
+	for key, value := range other.metadataFields {
+		t.metadataFields[key] = value
+	}
+	t.tree = t.tree || other.tree
+	t.transcriptions = appendUnique(t.transcriptions, other.transcriptions)
+	t.textRead = appendUnique(t.textRead, other.textRead)
+	t.pdfs = appendUnique(t.pdfs, other.pdfs)
+	t.unsupported = appendUnique(t.unsupported, other.unsupported)
+}
+
+func appendUnique[T comparable](dst, src []T) []T {
+	seen := make(map[T]bool, len(dst)+len(src))
+	for _, item := range dst {
+		seen[item] = true
+	}
+	for _, item := range src {
+		if !seen[item] {
+			seen[item] = true
+			dst = append(dst, item)
+		}
+	}
+	return dst
+}
+
 type selection struct {
+	bodyTrace               bodyTrace
 	treeTranscription       treeTranscriptionObservation
 	ocrState                string
 	source, gap, name, hash string
@@ -54,7 +94,9 @@ func InputHash(fetchHash, source string, details ...string) string {
 
 func selectionHash(hash, source string) string { return InputHash(hash, source) }
 
-func selectFiles(dir, id string, files []fetch.DocumentFile, ocr ocrSource) (selection, error) {
+func selectFiles(dir, id string, files []fetch.DocumentFile, ocr ocrSource) (out selection, outErr error) {
+	var trace bodyTrace
+	defer func() { out.bodyTrace = trace }()
 	for _, f := range files {
 		if f.Name != id+"_content.html" {
 			continue
@@ -65,6 +107,7 @@ func selectFiles(dir, id string, files []fetch.DocumentFile, ocr ocrSource) (sel
 		if _, err := hex.DecodeString(f.SHA256); err != nil {
 			return selection{}, fmt.Errorf("invalid transcription hash: %w", err)
 		}
+		trace.transcriptions = append(trace.transcriptions, f)
 		info, err := os.Lstat(filepath.Join(dir, "files", f.SHA256))
 		if err != nil {
 			return selection{}, fmt.Errorf("stat transcription: %w", err)
@@ -79,6 +122,7 @@ func selectFiles(dir, id string, files []fetch.DocumentFile, ocr ocrSource) (sel
 		if err != nil {
 			return selection{}, fmt.Errorf("read transcription: %w", err)
 		}
+		trace.textRead = append(trace.textRead, f)
 		paragraphs, err := textparse.ParagraphsFromHTML(data)
 		var limit *textparse.LimitError
 		if err != nil && !errors.As(err, &limit) {
@@ -99,10 +143,15 @@ func selectFiles(dir, id string, files []fetch.DocumentFile, ocr ocrSource) (sel
 		ext := strings.ToLower(filepath.Ext(f.Name))
 		switch ext {
 		case ".pdf":
+			trace.pdfs = append(trace.pdfs, fetch.DocumentFile{Name: f.Name, SHA256: f.SHA256})
 			pdfs[f.SHA256] = true
 		case ".doc", ".rar", ".zip", ".7z", ".tar", ".gz":
+			trace.unsupported = append(trace.unsupported, fetch.DocumentFile{Name: f.Name})
 			unsupported = true
 		}
+	}
+	if len(pdfs) > 0 {
+		trace.unsupported = nil
 	}
 	for hash := range pdfs {
 		if ocr.available(hash) {
@@ -143,19 +192,24 @@ func setTreeTranscriptionDefault(key string, selected *selection) {
 	}
 }
 
-func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engines []string, checker string, unchecked bool, waivers ...*Waiver) (selection, []vbpl.Node, error) {
+func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engines []string, checker string, unchecked bool, waivers ...*Waiver) (out selection, outNodes []vbpl.Node, outErr error) {
+	var trace bodyTrace
+	defer func() { out.bodyTrace.merge(trace) }()
 	parts := strings.SplitN(key, ":", 3)
 	if len(parts) != 3 {
 		return selection{}, nil, fmt.Errorf("invalid document key")
 	}
 	if parts[1] == "vbpl" {
 		mismatch, err := frozenMismatch(dir, key)
+		trace.merge(mismatch.bodyTrace)
+		mismatch.bodyTrace = bodyTrace{}
 		if err != nil {
 			return selection{}, nil, err
 		}
 		if mismatch.gap != "" {
 			return mismatch, nil, nil
 		}
+		trace.tree = true
 		b, err := os.ReadFile(filepath.Join(dir, "tree.json"))
 		if err != nil {
 			return selection{}, nil, fmt.Errorf("read tree: %w", err)
@@ -183,6 +237,8 @@ func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engi
 					return selection{}, nil, fmt.Errorf("decode file list: %w", readErr)
 				}
 				transcription, selectErr := selectFiles(dir, parts[2], files, absentOCR{})
+				trace.merge(transcription.bodyTrace)
+				transcription.bodyTrace = bodyTrace{}
 				if selectErr != nil {
 					return selection{}, nil, selectErr
 				}
@@ -194,6 +250,8 @@ func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engi
 			}
 			if headingCount > 0 && headingOnly(rows) {
 				selected, selectErr := selectOCRFilesMode(ctx, dir, parts[2], doc.Files, ocr, engines, checker, unchecked, waivers...)
+				trace.merge(selected.bodyTrace)
+				selected.bodyTrace = bodyTrace{}
 				if selectErr != nil {
 					return selection{}, nil, selectErr
 				}
@@ -223,6 +281,8 @@ func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engi
 				return selection{source: "source_tree", gap: "tree_headings_only", hash: selected.hash, entry: selected.entry, ocrState: state, consulted: selected.consulted || selected.source == "none", ocrReachable: selected.consulted, ocrHeadingOnly: true, pdfNames: selected.pdfNames}, nodes, nil
 			}
 			transcription, selectErr := selectFiles(dir, parts[2], doc.Files, absentOCR{})
+			trace.merge(transcription.bodyTrace)
+			transcription.bodyTrace = bodyTrace{}
 			if selectErr != nil {
 				return selection{}, nil, selectErr
 			}
