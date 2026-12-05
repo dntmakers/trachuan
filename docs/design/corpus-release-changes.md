@@ -164,13 +164,16 @@ Keep one coordinator for normal activation, recovery and authorized rollback;
    Also smoke unchanged active kinds. This is the existing evaluation-profile
    search/read check, without candidate caches or sparse postings. A mismatch
    never advances a pointer.
-5. Persist `swapping`. In one transaction, lock every existing kind's pointer
-   row in fixed law-then-frameworks order and compare all expected pointer and
-   summary fields, including unchanged kinds. Write the targeted pointers,
-   summary fields, retirements and `activated` journal rows, checking their
-   returned shapes. A first frameworks activation compares null. Update each
-   host activation record after the transaction, but do not call
-   `Corpus.conclude` or settle either kind yet.
+5. Apply the
+   [confirmed-retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks)
+   to each targeted kind, with its frozen plan persisted before `swapping`. In
+   one transaction, lock every existing kind's pointer row in fixed
+   law-then-frameworks order and compare all expected pointer and summary
+   fields, including unchanged kinds. Write the targeted pointers,
+   summary/heading fields and checked `activated` journal rows, removing the
+   targets' retired rows. A first frameworks activation compares null. The
+   protocol's separate `finish_retirements` and host-record updates complete
+   before probing; do not call `Corpus.conclude` or settle either kind yet.
 6. Persist `journal.step: probing` and require the internal
    [serving-bundle readiness probe](serving-bundle-readiness.md) to match each
    expected resolver identity and the live query hash. Check running image and
@@ -179,11 +182,11 @@ Keep one coordinator for normal activation, recovery and authorized rollback;
    Clear the hold, start Caddy and require the host-local HTTPS edge probe. On
    failure, restore the hold and stop Caddy.
 7. One atomic `State.commit_pair` write marks the image and all target corpus
-   sequences active, retires their predecessors, fails lower pending sequences,
-   saves their serving association and committed verification root, and marks
-   the image journal `activated` with pair outcome `committed`. The stored floor
-   stays unchanged. Complete host-record cleanup and write the image and each
-   targeted kind's result file. Later phases and pruning obey the
+   sequences active, records their predecessors as retained, fails lower pending
+   sequences, saves their serving association and committed verification root,
+   and marks the image journal `activated` with pair outcome `committed`. The
+   stored floor stays unchanged. Complete host-record cleanup and write the
+   image and each targeted kind's result file. Later phases and pruning obey the
    [trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit).
 
 Caddy restart is the single traffic gate. Requests accepted before the stop may
@@ -215,9 +218,11 @@ for every active kind and the same atomic association/trust bookkeeping.
 
 Versioned publication, state/journal writers and probe requirements use
 [release contract selection](release-contracts.md), including ordinary image and
-corpus operations. The bridge keeps exact previous output and gates. Legacy
-`release-check` invocations keep their response shape; only the explicitly
-requested describe mode returns `auth_schema_version` during the bridge.
+corpus operations. The bridge keeps exact previous output and gates, including
+[ordinary v1 retirement behavior](corpus-release-activation.md#steps), and emits
+no pairs. Legacy `release-check` invocations keep their response shape; only the
+explicitly requested describe mode returns `auth_schema_version` during the
+bridge.
 
 1. Finish all registered readers, standalone producers and dormant paths, then
    pass the central interruption proof. Deploy that bridge and confirm a

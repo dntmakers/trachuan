@@ -70,25 +70,26 @@ fires on them, are the server's. The updater works from that assumption.
 **Sessions.** It reads and writes the release tables (`corpus_release`,
 `frameworks_release`, `release_journal`, `retired_release`) as `auth_owner`, so
 a planted trigger, view or policy runs with rights the server already has. The
-pointer swap of step 4, with its retirement and journal rows, is one transaction
-there. These sessions send SQL on stdin, bound their output, and fix in the
-startup options `search_path`, statement, lock and idle-transaction timeouts,
-`default_transaction_read_only`, `standard_conforming_strings` and
-`client_encoding`, so a planted function or a database default can delay a step
-but not hold the updater's locks. In `auth`, `activator` only holds the
-`activation` advisory lock, with `idle_session_timeout` off in its startup
-options; its catalog reads, the ending of other backends and its drops run from
-database `postgres`, which the server does not own. No `activator` statement in
-`auth` names an object outside `pg_catalog`, and `search_path` is `pg_catalog`
-from startup: that is the control. A lock that another role holds, or a refused
-connection to `auth`, makes the phase wait and raises an
-[alert](activation-record.md#alerts); a lock still held by a leftover
-`activator` session only makes it wait. A refused or lost `activator` session to
-`postgres` or `auth` also waits; a failed session to the target database or a
-failed `pg_restore` aborts, because a signed dump can limit connections to its
-own database and would otherwise stall the phase forever. A failed step records
-only the program and its exit code as the cause in `release.json`, the same form
-as [frameworks](frameworks-release-restore.md#smoke), never its stderr, which a
+pointer and journal writes of step 4 are one transaction there; retirement
+ordering follows the [versioned protocol](#steps). These sessions send SQL on
+stdin, bound their output, and fix in the startup options `search_path`,
+statement, lock and idle-transaction timeouts, `default_transaction_read_only`,
+`standard_conforming_strings` and `client_encoding`, so a planted function or a
+database default can delay a step but not hold the updater's locks. In `auth`,
+`activator` only holds the `activation` advisory lock, with
+`idle_session_timeout` off in its startup options; its catalog reads, the ending
+of other backends and its drops run from database `postgres`, which the server
+does not own. No `activator` statement in `auth` names an object outside
+`pg_catalog`, and `search_path` is `pg_catalog` from startup: that is the
+control. A lock that another role holds, or a refused connection to `auth`,
+makes the phase wait and raises an [alert](activation-record.md#alerts); a lock
+still held by a leftover `activator` session only makes it wait. A refused or
+lost `activator` session to `postgres` or `auth` also waits; a failed session to
+the target database or a failed `pg_restore` aborts, because a signed dump can
+limit connections to its own database and would otherwise stall the phase
+forever. A failed step records only the program and its exit code as the cause
+in `release.json`, the same form as
+[frameworks](frameworks-release-restore.md#smoke), never its stderr, which a
 signed dump controls. Its table, sequence and schema rights are revoked as well,
 so an honest missed path fails at once, but `auth_owner` can grant them back and
 nothing relies on the revoke.
@@ -98,11 +99,12 @@ nothing relies on the revoke.
 `release_journal` is a published copy. Of the tables, only the current pointer
 and protection still count, and neither chooses what is activated: that is the
 newest manifest the host verified and accepted. A journal row that matches the
-operation exactly only lets a repeated finish skip its writes. A table that
-disagrees or cannot be read makes the phase wait without spending the manifest,
-as does a busy advisory lock. A server that locks the updater out of `auth` (its
-own password, `ALTER DATABASE auth` limits or defaults) stops deploys and raises
-the alarm; the owner [repairs it](../runbooks/auth-access.md).
+operation exactly only lets a repeated finish skip pointer writes, never the
+separate v2 retirement finish. A table that disagrees or cannot be read makes
+the phase wait without spending the manifest, as does a busy advisory lock. A
+server that locks the updater out of `auth` (its own password,
+`ALTER DATABASE auth` limits or defaults) stops deploys and raises the alarm;
+the owner [repairs it](../runbooks/auth-access.md).
 
 **Rollout.** The new updater passes `--no-auth-tables` on every provisioner
 call, and the installed script then revokes the rights; without the flag the
@@ -130,6 +132,14 @@ would block rollback.
   this sequence and deletes the grant branch, which ends rollback across it.
 
 ## Steps
+
+The version-1 bridge keeps its existing pointer, retirement and `activated`
+journal writes in one transaction and emits the exact v1 record shape. Once
+`activation_record_v2` is selected, all retirement ordering follows the
+[confirmed-retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks).
+Its readers and dormant writers ship before the confirmed floor and later writer
+enablement, as [contract rollout](release-floor.md#contract-rollout) requires.
+The steps below describe that v2 path where retirement differs.
 
 The host activator lives under `deploy/host/updater/` and works through
 `podman exec` into `trachuan-postgres`. Privileged preparation runs as
@@ -182,11 +192,14 @@ role existed.
    profile: no candidate cache or postings and the 60-second deadline, since the
    smoke checks correctness, not serving latency. The restore and prewarm
    sessions set every PostgreSQL timeout to zero.
-4. In one transaction: require the country's pointer row, compare-and-swap
-   `corpus_release.active_db` from the operation's expected value, require
-   exactly one updated row, insert the old database into `retired_release` with
-   its dump SHA-256 and `retain_until` seven days ahead, delete the target from
-   `retired_release` in `retained` mode, and append `activated`.
+4. Apply the
+   [confirmed-retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks)
+   around the pointer transaction. In that transaction, require the country's
+   pointer row, compare-and-swap `corpus_release.active_db` from the operation's
+   expected value, require exactly one updated row, write the derived summary
+   and heading fields, delete the target's retired row in `retained` mode, and
+   append the checked `activated` row. Retirement publication is the protocol's
+   separate `finish_retirements`, outside the pointer/journal guard.
 5. The server resolves the release once per request, so traffic moves without a
    restart; the postings for the new release load on first use under the
    server's existing gate ([sparse postings](sparse-postings.md)). The public
@@ -198,11 +211,13 @@ role existed.
    labels only.
 
 `release_journal` and `retired_release` (with `dump_sha256`) are auth
-migrations. The old active database gets its dump digest from its active corpus
-manifest, or NULL when restored by hand; such a row stays protected for seven
-days and cannot be reactivated by the pipeline, so rollback within that window
-is the owner's manual compare-and-swap of `corpus_release.active_db`. A database
-is protected in the tables when it is `active_db`, the target of an open
-activation journal, or in `retired_release` with `retain_until` in the future.
-Recovery, the daily prune and every drop follow the
+migrations. Under version 1, the old active database gets its dump digest from
+its active corpus manifest, or NULL when restored by hand; such a row stays
+protected for seven days and cannot be reactivated by the pipeline, so rollback
+within that window is the owner's manual compare-and-swap of
+`corpus_release.active_db`. Version 2 uses only the protocol's frozen identities
+and keeps a deliberately unbound source protected without reuse or expiry. A
+database is protected in the tables when it is `active_db`, the target of an
+open activation journal, or in `retired_release` with `retain_until` in the
+future. Recovery, the daily prune and every drop follow the
 [activation record](activation-record.md).
