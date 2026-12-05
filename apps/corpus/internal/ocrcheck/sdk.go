@@ -91,19 +91,47 @@ func batchRequest(r Request) anthropic.MessageBatchNewParamsRequest {
 }
 
 func (s *SDKClient) CreateBatch(ctx context.Context, requests []Request) (Batch, error) {
+	if err := validateCaptureContext(ctx, ""); err != nil {
+		return Batch{}, err
+	}
 	params := make([]batchapi.Request, len(requests))
 	for i, r := range requests {
 		params[i] = batchapi.Request{CustomID: r.CustomID, Params: messageParams(r)}
 	}
-	b, err := (batchapi.SDK{Client: s.client}).Create(ctx, params)
-	if err != nil {
-		return Batch{}, sanitizeSDKError(err)
+	raw, status, callErr := (batchapi.SDK{Client: s.client}).CreateRaw(ctx, params)
+	if status != 0 || raw != nil {
+		ids := make([]string, len(requests))
+		for i := range requests {
+			ids[i] = requests[i].CustomID
+		}
+		if err := saveBatchCapture(ctx, batchCaptureRecord{Operation: "create", CustomIDs: ids, Status: status, Body: raw}); err != nil {
+			return Batch{}, err
+		}
 	}
-	return fromBatch(b), nil
+	return decodeCapturedBatch(raw, status, callErr, false, "")
 }
 
 func (s *SDKClient) GetBatch(ctx context.Context, id string) (Batch, error) {
-	b, err := (batchapi.SDK{Client: s.client}).Get(ctx, id)
+	if err := validateCaptureContext(ctx, id); err != nil {
+		return Batch{}, err
+	}
+	raw, status, callErr := (batchapi.SDK{Client: s.client}).GetRaw(ctx, id)
+	if status != 0 || raw != nil {
+		if err := saveBatchCapture(ctx, batchCaptureRecord{Operation: "get", Status: status, Body: raw}); err != nil {
+			return Batch{}, err
+		}
+	}
+	return decodeCapturedBatch(raw, status, callErr, true, id)
+}
+
+func decodeCapturedBatch(raw []byte, status int, callErr error, requireStatus bool, expected string) (Batch, error) {
+	if callErr != nil {
+		return Batch{}, sanitizeSDKError(batchapi.GuardProviderError(callErr))
+	}
+	if status < 200 || status >= 300 {
+		return Batch{}, fmt.Errorf("provider batch response was not successful")
+	}
+	b, err := batchapi.DecodeBatch(raw, requireStatus, expected)
 	if err != nil {
 		return Batch{}, sanitizeSDKError(err)
 	}

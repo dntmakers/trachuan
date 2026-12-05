@@ -22,6 +22,8 @@ type Database struct {
 // NewDatabase constructs the transactional check repository.
 func NewDatabase(pool *pgxpool.Pool, root string) *Database { return &Database{pool: pool, root: root} }
 
+func (d *Database) captureRoot() string { return d.root }
+
 // Open returns attempts that must be resolved before new submissions.
 func (d *Database) Open(ctx context.Context, checker string) ([]Attempt, error) {
 	rows, err := store.New(d.pool).ListOpenOCRCheckAttempts(ctx, checker)

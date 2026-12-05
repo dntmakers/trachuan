@@ -156,12 +156,13 @@ func TestSDK_BatchShapesAndEveryResultType(t *testing.T) {
 			return sdkResponse(200, "application/json", `{"data":[{"id":"batch_test","processing_status":"ended","created_at":"2099-01-01T00:00:00Z"}],"has_more":false}`), nil
 		}
 	})
-	ctx := context.Background()
+	root := t.TempDir()
+	ctx := withBatchCapture(context.Background(), root, "synthetic", "")
 	batch, err := client.CreateBatch(ctx, []Request{{Model: "claude-sonnet-5-5", Effort: "medium", CustomID: "x-1"}})
 	if err != nil || batch.ID != "batch_test" {
 		t.Fatal(err)
 	}
-	got, err := client.GetBatch(ctx, batch.ID)
+	got, err := client.GetBatch(withBatchCapture(ctx, root, "synthetic", batch.ID), batch.ID)
 	if err != nil || !got.Ended {
 		t.Fatal(err)
 	}

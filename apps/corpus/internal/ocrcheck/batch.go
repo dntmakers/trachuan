@@ -36,8 +36,16 @@ func (r *Runner) submit(ctx context.Context, group []prepared, o Options, s *Sum
 		requests[i] = p.request
 		requests[i].CustomID = customID(attempts[i])
 	}
+	ctx, err = r.batchCaptureContext(ctx, attempts[0].SubmissionID, "")
+	if err != nil {
+		return err
+	}
 	batch, err := r.Client.CreateBatch(ctx, requests)
 	if err != nil {
+		var captureErr *captureWriteError
+		if errors.As(err, &captureErr) {
+			return captureErr
+		}
 		var apiErr *APIError
 		if errors.As(safeError(err), &apiErr) && apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != 408 && apiErr.RequestID != "" {
 			for i, a := range attempts {
@@ -124,7 +132,11 @@ func (r *Runner) resume(ctx context.Context, docs []Document, o Options, s *Summ
 		batches[a.BatchID] = append(batches[a.BatchID], a)
 	}
 	for id, group := range batches {
-		batch, getErr := r.Client.GetBatch(ctx, id)
+		captureCtx, captureErr := r.batchCaptureContext(ctx, group[0].SubmissionID, id)
+		if captureErr != nil {
+			return true, captureErr
+		}
+		batch, getErr := r.Client.GetBatch(captureCtx, id)
 		if getErr != nil {
 			return true, safeError(getErr)
 		}
