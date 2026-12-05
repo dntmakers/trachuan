@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Exercise the installer with verified local archives and no network access.
 set -Eeuo pipefail
 
 source_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -99,6 +98,10 @@ for platform in darwin-arm64 linux-arm64; do
       echo "FAIL $platform/$scenario: expected rejection before writes (status $status): $output" >&2
       failures=$((failures + 1))
     fi
+    if [[ -n "$(find "$cache" -name '.download.*' -print)" ]]; then
+      echo "FAIL $platform/$scenario: download files left in cache" >&2
+      failures=$((failures + 1))
+    fi
   done
 done
 for platform in darwin-arm64 linux-arm64; do
@@ -143,6 +146,10 @@ for platform in darwin-arm64 linux-arm64; do
       failures=$((failures + 1))
     elif [[ "$scenario" == glob && ( -s "$UNZIP_LOG" || "$output" != *glob* ) ]]; then
       echo "FAIL $platform/zip-$scenario: glob member not rejected before extraction: $output" >&2
+      failures=$((failures + 1))
+    fi
+    if [[ -n "$(find "$repo/work/native/cache" -name '.download.*' -print)" ]]; then
+      echo "FAIL $platform/zip-$scenario: download files left in cache" >&2
       failures=$((failures + 1))
     fi
   done
