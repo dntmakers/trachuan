@@ -275,6 +275,30 @@ class RevisionTest(unittest.TestCase):
                     previous['fixture_hashes']['Development'] = digest(before)
                 self.refused(candidate, previous, before, after, message=message)
 
+    def test_unavailable_predecessor_cannot_be_forged_as_passing(self):
+        for defect in ('duplicate', 'missing', 'mapping', 'no_positive'):
+            for status in ('pass', 'no_previous'):
+                with self.subTest(defect=defect, status=status):
+                    previous, candidate, before, after = revision_pair()
+                    base_revision_records(candidate)
+                    for metric in previous['cohorts']['development']['metrics']:
+                        if metric['name'] in ('recall', 'mrr'):
+                            metric['value'] = None
+                    if defect == 'duplicate':
+                        previous['cases'].append(copy.deepcopy(next(c for c in previous['cases'] if c['cohort'] == 'development')))
+                    elif defect == 'missing':
+                        previous['cases'] = [c for c in previous['cases'] if c['case_id'] != 'p1']
+                    elif defect == 'mapping':
+                        next(c for c in previous['cases'] if c['cohort'] == 'development')['mapping_issues'] = [dict(citation_index=0, kind='missing', field='document_key', detail='absent')]
+                    else:
+                        for case in previous['cases']:
+                            case['expected'] = 0
+                    for record in candidate['cohorts']['development']['non_regression']:
+                        if record['name'] in ('recall', 'mrr'):
+                            record['status'] = status
+                    self.refused(candidate, previous, before, after,
+                                 message='duplicate report record' if defect == 'duplicate' and status == 'pass' else '')
+
     def test_cohort_move_under_an_unchanged_fixture_is_refused(self):
         fixture = encode(CURRENT_CASES)
         previous = build_report(3, PREVIOUS_REL, fixture, CURRENT_RANKS, cohorts=dict(m='development'))

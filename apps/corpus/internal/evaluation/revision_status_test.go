@@ -152,10 +152,31 @@ func TestRevision_MissingValueStatus(t *testing.T) {
 		{"whole-cohort value missing", func(_ *testing.T, _, r *Report) { clearDevelopmentMetrics(r) }, "unavailable", false},
 		{"candidate record has mapping issues", func(t *testing.T, _, r *Report) { withIssues(t, r) }, "unavailable", false},
 		{"previous record has mapping issues", func(t *testing.T, p, _ *Report) { withIssues(t, p) }, "unavailable", false},
-		{"no stated previous value", func(t *testing.T, p, _ *Report) {
+		{"no stated previous value with mapping issues", func(t *testing.T, p, _ *Report) {
 			clearDevelopmentMetrics(p)
 			withIssues(t, p)
-		}, "no_previous", true},
+		}, "unavailable", false},
+		{"no stated previous value with valid cases", func(_ *testing.T, p, _ *Report) {
+			clearDevelopmentMetrics(p)
+		}, "pass", true},
+		{"no stated previous value with duplicate", func(t *testing.T, p, _ *Report) {
+			clearDevelopmentMetrics(p)
+			p.Cases = append(p.Cases, *developmentCaseRecord(t, p, "a", "exact", 8))
+		}, "unavailable", false},
+		{"no stated previous value with missing cases", func(_ *testing.T, p, _ *Report) {
+			clearDevelopmentMetrics(p)
+			withoutDevelopmentRecord(p, "a", "exact", 8)
+		}, "unavailable", false},
+		{"no stated previous value with no positives", func(t *testing.T, p, _ *Report) {
+			clearDevelopmentMetrics(p)
+			for _, id := range []string{"a", "b"} {
+				for _, mode := range []retrieval.Mode{"exact", "ann"} {
+					for _, limit := range []int{8, 20} {
+						developmentCaseRecord(t, p, id, mode, limit).Expected = 0
+					}
+				}
+			}
+		}, "unavailable", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, r := revisionPair(t, previous, current)
@@ -164,8 +185,18 @@ func TestRevision_MissingValueStatus(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, n := range gatedDevelopmentRecords(t, r) {
-				if n.Status != tc.status {
-					t.Fatalf("%s %s@%d: status %s want %s", n.Mode, n.Name, n.Limit, n.Status, tc.status)
+				want := tc.status
+				if tc.name == "no stated previous value with missing cases" && (n.Mode != "exact" || n.Name != "mrr") {
+					want = "pass"
+				}
+				if n.Status != want {
+					t.Fatalf("%s %s@%d: status %s want %s", n.Mode, n.Name, n.Limit, n.Status, want)
+				}
+				if n.Status == "unavailable" && (!n.Gating || n.Revision == nil) {
+					t.Fatalf("%s %s@%d: invalid unavailable diagnostics: %+v", n.Mode, n.Name, n.Limit, n)
+				}
+				if n.Status == "unavailable" && n.Name == "mrr" && (n.MRRComparison == nil || n.Tolerance != 0 || n.WithinTolerance || (n.PreviousValue == nil && (n.Previous != nil || n.HighWater != nil))) {
+					t.Fatalf("%s MRR retained tolerance or watermark: %+v", n.Mode, n)
 				}
 			}
 			if r.QualityPass != tc.quality {
