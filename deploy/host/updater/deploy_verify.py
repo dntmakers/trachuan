@@ -10,6 +10,7 @@ from .deploy_vault import names
 from .deploy_floor import release_floor
 from .deploy_bundle import bundle
 from .deploy_io import canonical, command, CommandError, decode, JSON_LIMIT, read_json_bytes
+from .deploy_policy import decode_policy, identity
 
 
 COSIGN = '/usr/local/libexec/trachuan/bin/cosign'
@@ -28,12 +29,7 @@ def positive(value, field):
 
 
 def anchored(expression, field):
-    if not isinstance(expression, str) or not expression.startswith('^') or not expression.endswith('$'):
-        raise ValueError(field + ' must be anchored')
-    try:
-        re.compile(expression)
-    except re.error as error:
-        raise ValueError('invalid ' + field) from error
+    identity(expression, field)
 
 
 def keyed(value, repositories, field):
@@ -72,14 +68,18 @@ def frameworks_policy(value):
 
 
 def policy(path):
-    value = decode(read_json_bytes(path, 'policy'), 'policy')
+    value = decode_policy(read_json_bytes(path, 'policy'))
     keys = {'version', 'repositories', 'release_repository', 'rollback_repository',
             'release_identity', 'build_identity', 'rollback_identity', 'issuer',
             'workflow_path', 'images', 'upstream', 'extensions', 'sigstore_trust_root',
             'vault_id', 'region', 'secrets', 'corpus_repository', 'corpus_identity',
             'release_namespace', 'release_bucket'}
-    if not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks'} != keys or value['version'] != 1:
+    if (not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks'} != keys
+            or type(value['version']) is not int or value['version'] != 1):
         raise ValueError('invalid policy fields')
+    for field in ('issuer', 'workflow_path'):
+        if not isinstance(value[field], str) or not value[field]:
+            raise ValueError('invalid ' + field)
     release_floor(value)
     match(r'ocid1\.vault\.[A-Za-z0-9_.-]+', value['vault_id'], 'vault id')
     match(r'[a-z]+-[a-z]+-[0-9]+', value['region'], 'region')

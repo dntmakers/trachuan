@@ -7,6 +7,7 @@ import (
 	"io"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -26,7 +27,7 @@ type policy struct {
 func parsePolicy(data []byte) (policy, error) {
 	var result policy
 	bad := errors.New("invalid deploy policy")
-	if len(data) == 0 || len(data) > 1024*1024 || !utf8.Valid(data) {
+	if len(data) == 0 || len(data) > 1024*1024 || !utf8.Valid(data) || !validPolicySurrogates(data) {
 		return result, bad
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -130,6 +131,48 @@ func parsePolicy(data []byte) (policy, error) {
 	return result, nil
 }
 
+func validPolicySurrogates(data []byte) bool {
+	inString := false
+	for i := 0; i < len(data); i++ {
+		if data[i] == '"' {
+			inString = !inString
+			continue
+		}
+		if !inString || data[i] != '\\' {
+			continue
+		}
+		i++
+		if i >= len(data) {
+			return false
+		}
+		if data[i] != 'u' {
+			continue
+		}
+		if i+4 >= len(data) {
+			return false
+		}
+		value, err := strconv.ParseUint(string(data[i+1:i+5]), 16, 16)
+		if err != nil {
+			return false
+		}
+		i += 4
+		if value >= 0xdc00 && value <= 0xdfff {
+			return false
+		}
+		if value >= 0xd800 && value <= 0xdbff {
+			if i+6 >= len(data) || data[i+1] != '\\' || data[i+2] != 'u' {
+				return false
+			}
+			low, lowErr := strconv.ParseUint(string(data[i+3:i+7]), 16, 16)
+			if lowErr != nil || low < 0xdc00 || low > 0xdfff {
+				return false
+			}
+			i += 6
+		}
+	}
+	return true
+}
+
 func keyedIdentities(value any, repos []string) (map[string]string, bool) {
 	m, ok := value.(map[string]any)
 	if !ok || len(m) != len(repos) {
@@ -138,10 +181,7 @@ func keyedIdentities(value any, repos []string) (map[string]string, bool) {
 	out := map[string]string{}
 	for _, repo := range repos {
 		s, ok := m[repo].(string)
-		if !ok || !strings.HasPrefix(s, "^") || !strings.HasSuffix(s, "$") {
-			return nil, false
-		}
-		if _, err := regexp.Compile(s); err != nil {
+		if !ok || !matches(s, `\^(?:[A-Za-z0-9:/@_-]|\\[.-]|\[0-9\]\+)+\$`) {
 			return nil, false
 		}
 		out[repo] = s
