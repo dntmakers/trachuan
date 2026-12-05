@@ -13,8 +13,8 @@ It derives payload fields from
 validation and database-dependent handle eligibility in their current owners. A
 schema cannot prove that a handle exists in the selected release.
 
-Add the offline command `apps/server/cmd/schema-gen`. Its location permits the
-Go internal-package import of `mcpapi`; it opens no database, configuration or
+Add the offline command `apps/server/cmd/schema-gen`, backed by the conversion
+library `apps/server/internal/schemagen`. It opens no database, configuration or
 network connection. The command reads `packages/schema/openapi.yaml`, calls
 `ChangesOutputSchema`, and replaces exactly these component values:
 
@@ -102,9 +102,11 @@ component survives and a failed TypeScript generation publishes neither file.
    `actions/setup-go` with `go-version-file: go.mod` to the `schema` job using
    the pinned action revision already used by the Go jobs. Add
    `internal/retrieval/*`, `internal/releasechanges/*`,
-   `apps/server/cmd/schema-gen/*`, `go.mod` and `go.sum` to its preflight paths.
-   Keep existing triggers. Verify each new path selects the schema job.
+   `apps/server/cmd/schema-gen/*`, `apps/server/internal/schemagen/*`, `go.mod`
+   and `go.sum` to its preflight paths. Keep existing triggers. Verify each new
+   path selects the schema job.
 2. S backend slice, generation: own `apps/server/cmd/schema-gen/`,
+   `apps/server/internal/schemagen/`,
    `apps/server/internal/mcpapi/changes_schema.go`, schema tests,
    `packages/schema/`, `Makefile` and schema contributor documentation. Land
    after, or together with, the CI prerequisites; include the dead-anchor
