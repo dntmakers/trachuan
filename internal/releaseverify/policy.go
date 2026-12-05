@@ -163,8 +163,8 @@ func validPolicySurrogates(data []byte) bool {
 			if i+6 >= len(data) || data[i+1] != '\\' || data[i+2] != 'u' {
 				return false
 			}
-			low, err := strconv.ParseUint(string(data[i+3:i+7]), 16, 16)
-			if err != nil || low < 0xdc00 || low > 0xdfff {
+			low, lowErr := strconv.ParseUint(string(data[i+3:i+7]), 16, 16)
+			if lowErr != nil || low < 0xdc00 || low > 0xdfff {
 				return false
 			}
 			i += 6

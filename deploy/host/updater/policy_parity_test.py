@@ -47,6 +47,13 @@ class PolicyParityTest(unittest.TestCase):
                         if 'pattern' in case:
                             repo = value['repositories'][0]
                             value['release_identity'][repo] = case['pattern']
+                        elif 'path' in case:
+                            target = value
+                            parts = [value['repositories'][0] if part == '$repo' else part
+                                     for part in case['path']]
+                            for part in parts[:-1]:
+                                target = target[part]
+                            target[parts[-1]] = case['value']
                         elif case.get('missing'):
                             del value[case['field']]
                         else:

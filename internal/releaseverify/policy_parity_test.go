@@ -37,14 +37,15 @@ func TestPolicy_SharedParity(t *testing.T) {
 		t.Fatal(readErr)
 	}
 	var cases []struct {
-		Name    string  `json:"name"`
-		Old     string  `json:"old"`
-		New     string  `json:"new"`
-		Field   string  `json:"field"`
-		Value   any     `json:"value"`
-		Missing bool    `json:"missing"`
-		Pattern *string `json:"pattern"`
-		Accept  bool    `json:"accept"`
+		Name    string   `json:"name"`
+		Old     string   `json:"old"`
+		New     string   `json:"new"`
+		Field   string   `json:"field"`
+		Value   any      `json:"value"`
+		Missing bool     `json:"missing"`
+		Pattern *string  `json:"pattern"`
+		Path    []string `json:"path"`
+		Accept  bool     `json:"accept"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
@@ -65,6 +66,20 @@ func TestPolicy_SharedParity(t *testing.T) {
 				if tc.Pattern != nil {
 					repo := value["repositories"].([]any)[0].(string)
 					value["release_identity"].(map[string]any)[repo] = *tc.Pattern
+				} else if len(tc.Path) > 0 {
+					target := value
+					repo := value["repositories"].([]any)[0].(string)
+					for _, part := range tc.Path[:len(tc.Path)-1] {
+						if part == "$repo" {
+							part = repo
+						}
+						target = target[part].(map[string]any)
+					}
+					last := tc.Path[len(tc.Path)-1]
+					if last == "$repo" {
+						last = repo
+					}
+					target[last] = tc.Value
 				} else if tc.Missing {
 					delete(value, tc.Field)
 				} else {
