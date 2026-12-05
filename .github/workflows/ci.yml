@@ -53,7 +53,7 @@ jobs:
             tofu=false
             while IFS= read -r -d '' path; do
               case "$path" in
-                packages/schema/*|apps/server/internal/accountapi/*|apps/server/internal/webapi/*|apps/server/internal/weblogin/*|apps/server/internal/websession/*|apps/server/internal/apierror/*|apps/server/internal/contracttest/*|apps/server/internal/mcpapi/*|.github/workflows/ci.yml|.tool-versions|Makefile) schema=true ;;
+                packages/schema/*|apps/server/internal/accountapi/*|apps/server/internal/webapi/*|apps/server/internal/weblogin/*|apps/server/internal/websession/*|apps/server/internal/apierror/*|apps/server/internal/contracttest/*|apps/server/internal/mcpapi/*|internal/retrieval/*|internal/releasechanges/*|apps/server/cmd/schema-gen/*|apps/server/internal/schemagen/*|go.mod|go.sum|.github/workflows/ci.yml|.tool-versions|Makefile) schema=true ;;
               esac
               case "$path" in
                 apps/docembed/*|.github/workflows/*) docembed=true ;;
@@ -90,6 +90,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .tool-versions
