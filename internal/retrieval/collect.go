@@ -24,7 +24,7 @@ func (e *Engine) collectWithLexical(ctx context.Context, p Prepared, depths Dept
 
 func (e *Engine) collectWithCandidates(ctx context.Context, p Prepared, depths Depths, notYet bool, source *LexicalArms, cache CandidateCache) (Arms, error) {
 	if !p.Validation.Accepted {
-		return Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation}, nil
+		return Arms{Release: e.release.Rel, RecipeHash: e.release.RetrievalRecipe.Hash(), QueryRecipeHash: e.queryRecipe.Hash(), Validation: p.Validation, AsOf: p.Request.AsOf}, nil
 	}
 	if e.db == nil || p.Vector == nil || len(p.Vector.Values) != e.queryRecipe.Dimensions || p.Vector.RecipeHash != e.queryRecipe.Hash() || depths.Dense < 1 || depths.Dense > 200 || depths.Lexical < 1 || depths.Lexical > 100 {
 		return Arms{}, errors.New("invalid prepared request or depths")

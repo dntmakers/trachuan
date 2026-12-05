@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// Shape constructs a bounded evidence response from cached candidates.
 func Shape(arms Arms, recipe Recipe, limit int, mode ArmMode) (Response, error) {
 	return shapeWithPolicy(arms, recipe, limit, mode, recipe.DocumentCap, recipe.NonCurrentTail)
 }
@@ -30,6 +29,9 @@ type responsePlan struct {
 func (p responsePlan) shape(arms Arms, recipe Recipe) (Response, error) {
 	out := p.response
 	out.Hits, out.NonCurrent = []Hit{}, []Hit{}
+	if arms.AsOf != nil {
+		out.Gaps = append(out.Gaps, Gap{Kind: "historical_document_dates", Message: "Historical filtering uses document dates, not provision history or past suspension status. Document dates alone cannot establish historical in-force status."})
+	}
 	out.Nodes = map[string]NodeRef{}
 	for i, groups := range [][]Group{p.primary, p.nonCurrent} {
 		for _, g := range groups {
@@ -126,9 +128,6 @@ func planWithCap(arms Arms, recipe Recipe, limit int, mode ArmMode, cap int, art
 		return responsePlan{}, err
 	}
 	out.response.Diagnostics.EligibleCount = len(ranking.Groups)
-	if arms.AsOf != nil {
-		out.response.Gaps = append(out.response.Gaps, Gap{Kind: "historical_document_dates", Message: "Historical filtering uses document dates, not provision history or past suspension status."})
-	}
 	out.primary = ranking.Groups
 	if ranking.FirstBestCosine == nil {
 		out.response.Abstain = true

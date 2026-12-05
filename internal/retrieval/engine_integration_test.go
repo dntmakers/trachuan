@@ -508,7 +508,7 @@ func TestOpenDraft_SearchRefusedUntilCalibrated(t *testing.T) {
 	}
 }
 
-func TestSearch_UnknownStatusHistoricalDateIsPrimary(t *testing.T) {
+func TestSearch_UnknownStatusHistoricalDateIsUnconfirmedPrimary(t *testing.T) {
 	db, e, _ := fixture(t)
 	_, err := db.Exec(context.Background(), `UPDATE document SET status_class='unknown',is_current=false,eff_from='2020-01-01' WHERE id=3`)
 	if err != nil {
@@ -520,8 +520,8 @@ func TestSearch_UnknownStatusHistoricalDateIsPrimary(t *testing.T) {
 	}
 	for _, hit := range got.Hits {
 		if hit.Identity.DocumentKey == "vn:3" {
-			if !hit.Stamp.Current {
-				t.Fatal("historical hit is not current")
+			if hit.Stamp.Current || hit.Stamp.StatusClass != "unknown" || !hit.Stamp.Unresolved || hit.Stamp.StatusBasis != "" {
+				t.Fatalf("historical hit status: %+v", hit.Stamp)
 			}
 			return
 		}

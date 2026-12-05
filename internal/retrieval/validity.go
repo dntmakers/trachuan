@@ -38,13 +38,24 @@ func stamp(doc Document, arms Arms) (Validity, []Gap) {
 	eligible := (from == nil || from.String() <= value) && (to == nil || value < to.String())
 	basis := "source_status"
 	current := eligible && !doc.ValidityConflict && doc.IsCurrent && (doc.StatusClass == "in_force" || doc.StatusClass == "partial")
+	statusClass := servedStatusClass(doc.StatusClass, from, to, d)
+	statusBasis := doc.StatusBasis
+	unresolved := doc.ValidityConflict
 	if arms.AsOf != nil {
 		basis = "document_dates"
-		current = eligible && from != nil
+		current = false
+		if to != nil && to.String() <= value {
+			statusClass = "expired"
+		} else if from != nil && value < from.String() {
+			statusClass = "not_yet"
+		} else {
+			statusClass = "unknown"
+			statusBasis = ""
+			unresolved = true
+		}
 	}
-	unresolved := arms.AsOf == nil && doc.ValidityConflict
 	var gaps []Gap
-	if unresolved {
+	if doc.ValidityConflict {
 		gaps = append(gaps, Gap{Kind: "validity_conflict", Message: "Document validity is unresolved."})
 	}
 	for _, kind := range doc.DerivationGaps {
@@ -53,5 +64,5 @@ func stamp(doc Document, arms Arms) (Validity, []Gap) {
 	if from == nil {
 		gaps = append(gaps, Gap{Kind: "missing_effective_date", Message: "Effective start date is missing."})
 	}
-	return Validity{Decisions: doc.Decisions, Unresolved: unresolved, StatusClass: servedStatusClass(doc.StatusClass, from, to, d), StatusBasis: doc.StatusBasis, Current: current, AsOf: arms.AsOf, EffectiveFrom: from, EffectiveTo: to, Basis: basis}, gaps
+	return Validity{Decisions: doc.Decisions, Unresolved: unresolved, StatusClass: statusClass, StatusBasis: statusBasis, Current: current, AsOf: arms.AsOf, EffectiveFrom: from, EffectiveTo: to, Basis: basis}, gaps
 }

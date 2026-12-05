@@ -259,7 +259,7 @@ func TestValidity_DefaultCurrentAndExplicitAsOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Hits[0].Stamp.Current || got.Hits[0].Stamp.Basis != "document_dates" || len(got.Gaps) == 0 {
+	if got.Hits[0].Stamp.Current || got.Hits[0].Stamp.StatusClass != "unknown" || got.Hits[0].Stamp.StatusBasis != "" || got.Hits[0].Stamp.Basis != "document_dates" || len(got.Gaps) != 1 {
 		t.Fatalf("result %+v", got)
 	}
 	a.AsOf = nil
@@ -408,7 +408,7 @@ func TestValidity_UnknownStatusNeverCurrent(t *testing.T) {
 	}
 }
 
-func TestValidity_UnknownStatusHistoricalDateIsCurrent(t *testing.T) {
+func TestValidity_UnknownStatusHistoricalDateIsUnconfirmed(t *testing.T) {
 	a, r := shapeFixture("text")
 	c := &a.Primary.Dense[0]
 	c.Document.StatusClass = "unknown"
@@ -419,7 +419,7 @@ func TestValidity_UnknownStatusHistoricalDateIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Hits) != 1 || !got.Hits[0].Stamp.Current || got.Hits[0].Stamp.Basis != "document_dates" {
+	if len(got.Hits) != 1 || got.Hits[0].Stamp.Current || got.Hits[0].Stamp.StatusClass != "unknown" || !got.Hits[0].Stamp.Unresolved || got.Hits[0].Stamp.Basis != "document_dates" {
 		t.Fatalf("historical primary hits: %+v", got.Hits)
 	}
 }

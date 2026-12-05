@@ -5,7 +5,6 @@ import (
 	"math"
 )
 
-// siblingPlan freezes both partitions at the requested limit before reserving slots.
 func siblingPlan(arms Arms, recipe Recipe, limit int, mode ArmMode, cap, tail int, article ...*ArticleCapOverride) (responsePlan, error) {
 	if limit == 0 {
 		limit = 8
@@ -40,9 +39,6 @@ func siblingPlan(arms Arms, recipe Recipe, limit int, mode ArmMode, cap, tail in
 		count = min(len(other.Groups), limit-primaryCount)
 	}
 	out := Response{Release: arms.Release, Hits: []Hit{}, NonCurrent: []Hit{}, Gaps: []Gap{}, Diagnostics: Diagnostics{DenseCount: len(arms.Primary.Dense), LexicalCount: len(arms.Primary.Lexical), RawANNCount: len(arms.Primary.RawANN), Fallback: arms.Primary.Fallback, QueryRecipeHash: arms.QueryRecipeHash, TimingsMS: map[string]int64{}, EligibleCount: primaryCount}}
-	if arms.AsOf != nil {
-		out.Gaps = append(out.Gaps, Gap{Kind: "historical_document_dates", Message: "Historical filtering uses document dates, not provision history or past suspension status."})
-	}
 	if primary.FirstBestCosine == nil {
 		out.Abstain = true
 		out.Reason = "no_primary_hits"
