@@ -278,7 +278,7 @@ func readRunEvidence(ctx context.Context, q store.Querier, artifacts artifact.St
 		return File{}, "", "", refuse("%s/%s has no done evidence item", row.Country, row.Rel)
 	}
 	dir := artifacts.Abs(path)
-	file, findings, err := readArtifactFindings(dir, sum)
+	file, findings, err := readDisplayFindings(dir, sum)
 	return file, findings, dir, err
 }
 
