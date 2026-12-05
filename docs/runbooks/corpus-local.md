@@ -166,6 +166,19 @@ Stop the corpus worker. Choose a completed checkpoint directory under
 `$CORPUS_CHECKPOINT_DIR/<cc>-<rel>/<generation>-<stage>/`, identified by its
 `checkpoint.json`. Temporal persistence is not included in the checkpoint.
 
+For a rebuilt workshop that will start a successor release, choose a checkpoint
+whose `workshop.dump` contains the predecessor run and its completed evidence
+item, and whose shared `artifacts/` tree contains that evidence artifact.
+Restore the checkpoint before creating the successor run. After restoring, use
+`corpus status <cc> <predecessor rel>` to confirm the run is `evaluated` or
+`released` and its evidence stage is done. Run
+`corpus release-row <cc> <predecessor rel> --out <new-file>` to verify the
+restored evidence artifact and its bindings; remove the output file afterwards.
+Only start the successor after both checks pass. Never fabricate a predecessor
+run row. If no checkpoint contains the run and verified evidence, stop the
+release and handle this as a missing-backup blocker: recover the workshop from
+an authoritative backup or escalate for a separately reviewed recovery plan.
+
 Set `CHECKPOINT` to the selected checkpoint directory. Create a fresh `workshop`
 database using the local PostgreSQL administration connection, then restore the
 selected dump into it:
