@@ -166,18 +166,14 @@ Stop the corpus worker. Choose a completed checkpoint directory under
 `$CORPUS_CHECKPOINT_DIR/<cc>-<rel>/<generation>-<stage>/`, identified by its
 `checkpoint.json`. Temporal persistence is not included in the checkpoint.
 
-For a rebuilt workshop that will start a successor release, choose a checkpoint
-whose `workshop.dump` contains the predecessor run and its completed evidence
-item, and whose shared `artifacts/` tree contains that evidence artifact.
-Restore the checkpoint before creating the successor run. After restoring, use
-`corpus status <cc> <predecessor rel>` to confirm the run is `evaluated` or
-`released` and its evidence stage is done. Run
-`corpus release-row <cc> <predecessor rel> --out <new-file>` to verify the
-restored evidence artifact and its bindings; remove the output file afterwards.
-Only start the successor after both checks pass. Never fabricate a predecessor
-run row. If no checkpoint contains the run and verified evidence, stop the
-release and handle this as a missing-backup blocker: recover the workshop from
-an authoritative backup or escalate for a separately reviewed recovery plan.
+For a rebuilt workshop that needs a successor release, choose a completed
+checkpoint whose `workshop.dump` contains the evaluated or released predecessor
+run and its done evidence item, and whose shared `artifacts/` tree contains that
+evidence artifact. Do not recover or resume the completed predecessor. Never
+fabricate a predecessor run row. If no checkpoint contains the run and verified
+evidence, stop the release and treat this as a missing-backup blocker: recover
+from an authoritative backup or escalate for a separately reviewed recovery
+plan.
 
 Set `CHECKPOINT` to the selected checkpoint directory. Create a fresh `workshop`
 database using the local PostgreSQL administration connection, then restore the
@@ -198,7 +194,23 @@ mkdir -p "$CORPUS_ARTIFACTS"
 cp -R "$CORPUS_CHECKPOINT_DIR/artifacts/." "$CORPUS_ARTIFACTS/"
 ```
 
-Start the worker, recover the restored run, and resume it:
+For a completed predecessor restored to support a successor, start the worker
+and create the successor with the
+[release procedure](release-restore.md#release-a-corpus), adding `--until build`
+to its initial `corpus start` command. The build planner runs the same
+predecessor resolver used by the evidence stage against the restored run and
+evidence artifact. Wait until the successor's build stage is done, then check
+`corpus status <cc> <successor rel>` and require
+`Run.Snapshot.locked_predecessor.release` and
+`Run.Snapshot.locked_predecessor.report_sha256` to match the expected
+predecessor release and frozen report. Their presence confirms the resolver
+verified the evidence artifact and bindings. Continue that same successor with
+the release procedure's `corpus start` command without `--until` only after the
+check passes. If resolution fails or the lock is absent or mismatched, stop and
+investigate.
+
+For an interrupted, unfinished run that must be resumed, start the worker,
+recover the restored run, and resume it:
 
 ```sh
 corpus recover <cc> <rel> [--terminate]
