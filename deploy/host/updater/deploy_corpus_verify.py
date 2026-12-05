@@ -55,6 +55,8 @@ def manifest(data, rules):
         raise ValueError('heading evidence does not match schema version')
     if (obj['schema_version'] == 9) != ('changes_projection' in obj):
         raise ValueError('changes projection does not match schema version')
+    if obj['schema_version'] == 9 and 'evidence' not in obj:
+        raise ValueError('missing corpus evidence')
     if 'changes_projection' in obj:
         value = obj['changes_projection']
         if (not isinstance(value, dict) or set(value) != {'version', 'sha256'}
