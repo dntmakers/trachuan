@@ -103,10 +103,10 @@ func TestConnectionsSampler_TermDuringQueryStopsCleanly(t *testing.T) {
 	ready := time.NewTicker(10 * time.Millisecond)
 	defer ready.Stop()
 	for {
-		if _, readErr := os.Stat(pidPath); readErr == nil {
+		if _, statErr := os.Stat(pidPath); statErr == nil {
 			break
-		} else if !errors.Is(readErr, os.ErrNotExist) {
-			t.Fatal(readErr)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatal(statErr)
 		}
 		select {
 		case <-guard.Done():
