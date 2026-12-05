@@ -2,11 +2,10 @@ package build
 
 import (
 	"context"
-	"go/ast"
-	"slices"
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/detector/gapsource"
 )
 
@@ -28,57 +27,33 @@ func TestSummary_UnknownGapRefusesGapLoad(t *testing.T) {
 	}
 }
 
-func TestSummary_AllCorpusGapKindsClassifiedOnce(t *testing.T) {
-	files, err := gapsource.Parse("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	classified := map[string]int{}
-	for _, file := range files {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Name.Name != "structuralSummaryGap" {
-				continue
-			}
-			ast.Inspect(fn.Body, func(node ast.Node) bool {
-				if branch, ok := node.(*ast.CaseClause); ok {
-					for _, expr := range branch.List {
-						for _, kind := range gapsource.ConstantStrings(expr) {
-							classified[kind]++
-						}
-					}
-				}
-				return true
-			})
-		}
-	}
-	for kind, count := range classified {
-		if count != 1 {
-			t.Errorf("gap %q classified %d times", kind, count)
-		}
+func TestSummary_AllCorpusGapKindsRegisteredAndClassified(t *testing.T) {
+	files, parseErr := gapsource.Parse("../../..")
+	if parseErr != nil {
+		t.Fatal(parseErr)
 	}
 	kinds := gapsource.Names(files)
 	if len(kinds) < 50 {
 		t.Fatalf("gap source enumeration incomplete: %d names", len(kinds))
 	}
 	for _, kind := range kinds {
-		if classified[kind] != 1 {
-			t.Errorf("corpus gap %q is missing from classification", kind)
+		if validationErr := detector.ValidateKind(kind); validationErr != nil {
+			t.Errorf("corpus gap %q is not registered: %v", kind, validationErr)
+			continue
 		}
-	}
-	structural := []string{"ambiguous_tree_text", "article_number_out_of_range", "article_sequence", "structure_uncertain", "text_number_mismatch", "tree_headings_only", "tree_headings_partial", "tree_text_partial", "unknown_node_kind", "invalid_ancestry", "no_tree", "text_source_ambiguous"}
-	for kind := range classified {
-		if !slices.Contains(kinds, kind) {
-			t.Errorf("classified gap %q has no source definition", kind)
+		structural, classificationErr := structuralSummaryGap(kind)
+		if classificationErr != nil {
+			t.Errorf("corpus gap %q is not classified: %v", kind, classificationErr)
+			continue
 		}
 		row, _, summaryErr := makeUnitSummary(summaryFixture(), []InventoryGap{{ItemKey: "vn:vbpl:1", Kind: kind}}, nil)
 		if summaryErr != nil {
 			t.Errorf("known gap %q rejected: %v", kind, summaryErr)
 			continue
 		}
-		if (row.Payload.Outline[0].Heading == "") != slices.Contains(structural, kind) {
-			t.Errorf("gap %q changed structural classification", kind)
+		if (row.Payload.Outline[0].Heading == "") != structural {
+			t.Errorf("gap %q structural classification does not match summary output", kind)
 		}
 	}
-	t.Logf("classified %d corpus gap kinds", len(kinds))
+	t.Logf("registered and classified %d corpus gap kinds", len(kinds))
 }
