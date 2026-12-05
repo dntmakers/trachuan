@@ -289,6 +289,12 @@ func TestCheck_CaseTable(t *testing.T) {
 				t.Fatalf("report = %+v", report)
 			}
 			want := Record{ID: claim.ID, Kind: claim.Kind, TargetKey: targetKey, Outcome: tc.outcome, Reason: tc.reason}
+			if tc.outcome == OutcomeStale {
+				if report.Records[0].ObservationSHA256 == "" {
+					t.Fatal("stale record has no observation digest")
+				}
+				want.ObservationSHA256 = report.Records[0].ObservationSHA256
+			}
 			if report.Records[0] != want {
 				t.Fatalf("record = %+v, want %+v", report.Records[0], want)
 			}

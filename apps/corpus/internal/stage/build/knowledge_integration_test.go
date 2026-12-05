@@ -127,6 +127,14 @@ func TestLoad_KnowledgeAppliesEntries(t *testing.T) {
 		{ID: "effect-stale", Kind: knowledge.KindEffect, TargetKey: "vn:vbpl:1", Outcome: knowledge.OutcomeStale, Reason: knowledge.ReasonText},
 		{ID: "relation-applied", Kind: knowledge.KindRelation, TargetKey: "vn:vbpl:1", Outcome: knowledge.OutcomeApplied},
 	}
+	for index := range want {
+		if want[index].Outcome == knowledge.OutcomeStale {
+			if counts.knowledge.Records[index].ObservationSHA256 == "" {
+				t.Fatalf("stale record %s has no dependency observation", want[index].ID)
+			}
+			want[index].ObservationSHA256 = counts.knowledge.Records[index].ObservationSHA256
+		}
+	}
 	if !reflect.DeepEqual(counts.knowledge.Records, want) {
 		t.Fatalf("records = %+v", counts.knowledge.Records)
 	}
