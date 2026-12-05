@@ -62,6 +62,10 @@ the artifact store. `corpus start` freezes that choice as the
 [selected report](../design/release-evidence.md#selected-report) decision; a
 different previous release needs a new run and `rel`.
 
+If the workshop was rebuilt before this release, complete the
+[predecessor checkpoint recovery](corpus-local.md#restore-from-a-checkpoint)
+before creating the successor run.
+
 Every `corpus start` that creates a run also takes `--classification-set SHA256`
 or `--no-classification-set`. Update both the worker and the `corpus` binary
 that runs `corpus start` before the first run created with these flags. To keep
