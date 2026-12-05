@@ -33,8 +33,8 @@ func TestTokens_Consume(t *testing.T) {
 				t.Fatal("mismatched binding accepted")
 			}
 		}
-		if err := s.Consume(token, b); err != nil {
-			t.Fatal(err)
+		if consumeErr := s.Consume(token, b); consumeErr != nil {
+			t.Fatal(consumeErr)
 		}
 		if !errors.Is(s.Consume(token, b), ErrInvalidToken) {
 			t.Fatal("replay accepted")
@@ -95,12 +95,12 @@ func TestTokens_Cap(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 511 {
-		if _, err := s.Issue(b, now.Add(time.Hour)); err != nil {
-			t.Fatal(err)
+		if _, issueErr := s.Issue(b, now.Add(time.Hour)); issueErr != nil {
+			t.Fatal(issueErr)
 		}
 	}
-	if _, err := s.Issue(b, now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if _, issueErr := s.Issue(b, now.Add(time.Hour)); issueErr != nil {
+		t.Fatal(issueErr)
 	}
 	if !errors.Is(s.Consume(first, b), ErrInvalidToken) {
 		t.Fatal("oldest token retained")
@@ -110,8 +110,8 @@ func TestTokens_Cap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Consume(fresh, b); err != nil {
-		t.Fatal(err)
+	if consumeErr := s.Consume(fresh, b); consumeErr != nil {
+		t.Fatal(consumeErr)
 	}
 }
 
@@ -125,16 +125,16 @@ func TestTokens_EvictExpiredBeforeLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 511 {
-		if _, err := s.Issue(b, now.Add(time.Minute)); err != nil {
-			t.Fatal(err)
+		if _, issueErr := s.Issue(b, now.Add(time.Minute)); issueErr != nil {
+			t.Fatal(issueErr)
 		}
 	}
 	current = now.Add(time.Minute)
-	if _, err := s.Issue(b, now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if _, issueErr := s.Issue(b, now.Add(time.Hour)); issueErr != nil {
+		t.Fatal(issueErr)
 	}
-	if err := s.Consume(live, b); err != nil {
-		t.Fatalf("live token evicted: %v", err)
+	if consumeErr := s.Consume(live, b); consumeErr != nil {
+		t.Fatalf("live token evicted: %v", consumeErr)
 	}
 }
 
@@ -146,14 +146,14 @@ func TestTokens_RandomFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Issue(b, now.Add(time.Minute)); err == nil {
+	if _, issueErr := s.Issue(b, now.Add(time.Minute)); issueErr == nil {
 		t.Fatal("duplicate accepted")
 	}
-	if _, err := s.Issue(b, now.Add(time.Minute)); !errors.Is(err, io.EOF) {
-		t.Fatalf("random error: %v", err)
+	if _, issueErr := s.Issue(b, now.Add(time.Minute)); !errors.Is(issueErr, io.EOF) {
+		t.Fatalf("random error: %v", issueErr)
 	}
-	if err := s.Consume(token, b); err != nil {
-		t.Fatal(err)
+	if consumeErr := s.Consume(token, b); consumeErr != nil {
+		t.Fatal(consumeErr)
 	}
 }
 
@@ -168,7 +168,7 @@ func TestTokens_BindingUsesExactBytes(t *testing.T) {
 	if !errors.Is(s.Consume(token, Binding{Subject: string([]byte{0xfe})}), ErrInvalidToken) {
 		t.Fatal("different bytes accepted")
 	}
-	if err := s.Consume(token, b); err != nil {
-		t.Fatal(err)
+	if consumeErr := s.Consume(token, b); consumeErr != nil {
+		t.Fatal(consumeErr)
 	}
 }
