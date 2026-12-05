@@ -11,7 +11,6 @@ import (
 )
 
 func requestSize(r Request) int {
-	// Reserve the longest int64 row id and the 128-bit submission prefix.
 	r.CustomID = strings.Repeat("a", 32) + "-9223372036854775807"
 	b, err := json.Marshal(batchRequest(r))
 	if err != nil {
@@ -36,8 +35,16 @@ func (r *Runner) submit(ctx context.Context, group []prepared, o Options, s *Sum
 		requests[i] = p.request
 		requests[i].CustomID = customID(attempts[i])
 	}
+	ctx, err = r.batchCaptureContext(ctx, attempts[0].SubmissionID, "")
+	if err != nil {
+		return err
+	}
 	batch, err := r.Client.CreateBatch(ctx, requests)
 	if err != nil {
+		var captureErr *captureWriteError
+		if errors.As(err, &captureErr) {
+			return captureErr
+		}
 		var apiErr *APIError
 		if errors.As(safeError(err), &apiErr) && apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != 408 && apiErr.RequestID != "" {
 			for i, a := range attempts {
@@ -52,7 +59,6 @@ func (r *Runner) submit(ctx context.Context, group []prepared, o Options, s *Sum
 			}
 			return apiErr
 		}
-		// The provider may have accepted a request whose response was lost.
 		if markErr := r.Repository.UncertainWithError(ctx, attempts, errorUsage(err)); markErr != nil {
 			return fmt.Errorf("record uncertain OCR batch: %w", markErr)
 		}
@@ -124,7 +130,11 @@ func (r *Runner) resume(ctx context.Context, docs []Document, o Options, s *Summ
 		batches[a.BatchID] = append(batches[a.BatchID], a)
 	}
 	for id, group := range batches {
-		batch, getErr := r.Client.GetBatch(ctx, id)
+		captureCtx, captureErr := r.batchCaptureContext(ctx, group[0].SubmissionID, id)
+		if captureErr != nil {
+			return true, captureErr
+		}
+		batch, getErr := r.Client.GetBatch(captureCtx, id)
 		if getErr != nil {
 			return true, safeError(getErr)
 		}
@@ -147,7 +157,6 @@ func (r *Runner) resume(ctx context.Context, docs []Document, o Options, s *Summ
 			}
 			matched[v.CustomID] = v
 		}
-		// Validate coverage first. A truncated download must not release any attempt.
 		for _, a := range group {
 			if _, ok := matched[customID(a)]; !ok {
 				return true, fmt.Errorf("OCR batch results omit an open attempt")

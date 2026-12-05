@@ -13,16 +13,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Database persists check state in the workshop database.
 type Database struct {
 	pool *pgxpool.Pool
 	root string
 }
 
-// NewDatabase constructs the transactional check repository.
 func NewDatabase(pool *pgxpool.Pool, root string) *Database { return &Database{pool: pool, root: root} }
 
-// Open returns attempts that must be resolved before new submissions.
+func (d *Database) captureRoot() string { return d.root }
+
 func (d *Database) Open(ctx context.Context, checker string) ([]Attempt, error) {
 	rows, err := store.New(d.pool).ListOpenOCRCheckAttempts(ctx, checker)
 	if err != nil {
@@ -45,7 +44,6 @@ func (d *Database) Open(ctx context.Context, checker string) ([]Attempt, error) 
 	return result, nil
 }
 
-// Spent sums recorded charges from both successful and failed attempts.
 func (d *Database) Spent(ctx context.Context, checker string) (int64, error) {
 	rows, err := store.New(d.pool).SumOCRCheckUsage(ctx, checker)
 	if err != nil {
@@ -62,7 +60,6 @@ func (d *Database) Spent(ctx context.Context, checker string) (int64, error) {
 		}
 		total += u.charge()
 	}
-	// The existing aggregate excludes submitted attempts; include their holds.
 	open, err := d.Open(ctx, checker)
 	if err != nil {
 		return 0, err
@@ -75,7 +72,6 @@ func (d *Database) Spent(ctx context.Context, checker string) (int64, error) {
 	return total, nil
 }
 
-// Completed reports whether immutable evidence already exists.
 func (d *Database) Completed(ctx context.Context, id int64, checker string) (bool, error) {
 	_, err := store.New(d.pool).GetOCRCheck(ctx, store.GetOCRCheckParams{OcrTextID: id, CheckerID: checker})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -87,7 +83,6 @@ func (d *Database) Completed(ctx context.Context, id int64, checker string) (boo
 	return true, nil
 }
 
-// RetryState counts billed failures and identifies a latest unbilled failure.
 func (d *Database) RetryState(ctx context.Context, id int64, checker string) (int, bool, error) {
 	rows, err := store.New(d.pool).ListOCRCheckAttemptHistory(ctx, store.ListOCRCheckAttemptHistoryParams{OcrTextID: id, CheckerID: checker})
 	if err != nil {
@@ -113,7 +108,6 @@ func (d *Database) RetryState(ctx context.Context, id int64, checker string) (in
 	return count, latestUnbilled, nil
 }
 
-// Begin records every batch item atomically before the provider is called.
 func (d *Database) Begin(ctx context.Context, intents []Intent, checker, mode, submission string, now time.Time) ([]Attempt, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
@@ -144,7 +138,6 @@ func (d *Database) Begin(ctx context.Context, intents []Intent, checker, mode, s
 	return attempts, nil
 }
 
-// Submitted attaches a known provider identity to a whole submission.
 func (d *Database) Submitted(ctx context.Context, submission, batch string) error {
 	var id *string
 	if batch != "" {
@@ -154,13 +147,11 @@ func (d *Database) Submitted(ctx context.Context, submission, batch string) erro
 	return changed(n, err)
 }
 
-// Uncertain blocks resubmission after an ambiguous provider response.
 func (d *Database) Uncertain(ctx context.Context, submission string) error {
 	n, err := store.New(d.pool).MarkOCRCheckAttemptsUncertain(ctx, store.MarkOCRCheckAttemptsUncertainParams{SubmissionID: &submission, Reason: "api_error"})
 	return changed(n, err)
 }
 
-// UncertainWithError records safe error metadata atomically for a failed batch submission.
 func (d *Database) UncertainWithError(ctx context.Context, attempts []Attempt, metadata Usage) error {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
@@ -186,15 +177,12 @@ func (d *Database) UncertainWithError(ctx context.Context, attempts []Attempt, m
 	return nil
 }
 
-// Abandon records the operator decision without changing the usage reservation.
 func (d *Database) Abandon(ctx context.Context, submission string) error {
 	n, err := store.New(d.pool).AbandonOCRCheckAttempts(ctx, submission)
 	return changed(n, err)
 }
 
-// Finish commits evidence and its billed attempt together, or neither.
 func (d *Database) Finish(ctx context.Context, a Attempt, entry store.OcrText, u Usage, result *ocrstore.CheckResult, reason string) error {
-	// A canceled provider request still needs its usage and terminal state saved.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	tx, err := d.pool.Begin(ctx)

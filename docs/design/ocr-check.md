@@ -155,6 +155,14 @@ operator's choice.
   the last checkpoint loses the check rows and the spend written since, so that
   work is paid again when it is repeated, each invocation still bounded by its
   `--max-usd`.
+
+  Create and Get responses follow the persist-first evidence rule in
+  [classification results](classification-results.md#evidence-rule): the OCR
+  repository keeps each raw body, HTTP status and request identity durably
+  before decoding or changing attempt state, including malformed and partial
+  bodies. A capture write failure stops the operation without advancing attempt
+  state.
+
 - Spend: each attempt records the usage the API reported; the command adds the
   cost at the listed price and stops before a request or batch that could pass
   `--max-usd`, counting the largest possible output. An `uncertain` or

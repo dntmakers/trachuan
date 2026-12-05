@@ -72,6 +72,12 @@ func captureRawBody(raw *[]byte, status *int) option.Middleware {
 	}
 }
 
+func DecodeBatch(raw []byte, requireStatus bool, expected string) (anthropic.MessageBatch, error) {
+	return decodeBatchForSDK(raw, requireStatus, expected)
+}
+
+func GuardProviderError(err error) error { return guardProviderError(err) }
+
 func decodeBatchForSDK(raw []byte, requireStatus bool, expected string) (anthropic.MessageBatch, error) {
 	var batch anthropic.MessageBatch
 	fields, err := DecodeEvidenceObject(raw, "id", "created_at", "processing_status", "request_counts", "type", "error")
