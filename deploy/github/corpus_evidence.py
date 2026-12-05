@@ -15,6 +15,11 @@ SEVERITIES = ('blocking', 'review', 'info')
 IDENTITY_TYPES = ('document', 'provision', 'relation')
 CHANGE_TYPES = ('document', 'document_key', 'document_legal', 'document_metadata', 'document_provenance',
                 'provision', 'provision_classification', 'provision_validity', 'relation')
+IDENTITY_RELATION_FIELDS = {'type', 'kind', 'method', 'source', 'target', 'count'}
+CHANGE_RELATION_FIELDS = IDENTITY_RELATION_FIELDS | {'change'}
+RELATION_END_FIELDS = {'key', 'number', 'in_release', 'anchor', 'exact', 'named', 'node'}
+RELATION_END_REQUIRED = {'key', 'number', 'in_release', 'anchor'}
+RELATION_INT64_MAX = 2**63 - 1
 FINDINGS_KEYS = {'schema', 'bindings', 'detectors', 'findings', 'new', 'gone', 'carried', 'unmatched'}
 DETECTOR_KEYS = {'complete', 'severity', 'observed', 'not_observable', 'excluded'}
 
@@ -86,29 +91,48 @@ def compact(record):
     return text.replace('\u2028', '\\u2028').replace('\u2029', '\\u2029').encode()
 
 
-def relation_key(record, body):
-    tail = ['change', 'count'] if 'change' in record else ['count']
-    if list(record)[-len(tail):] != tail or type(record['count']) is not int or record['count'] < 1:
-        raise ValueError('relation record must end with its change and a positive count')
-    if 'change' in record and record['change'] not in ('added', 'removed'):
-        raise ValueError('invalid relation change')
+def relation_end(value):
+    if not isinstance(value, dict) or set(value) - RELATION_END_FIELDS or not RELATION_END_REQUIRED <= set(value):
+        raise ValueError('invalid relation end fields')
+    if (value['key'] is not None and not isinstance(value['key'], str) or
+            not isinstance(value['number'], str) or type(value['in_release']) is not bool or
+            value['anchor'] is not None and not isinstance(value['anchor'], str) or
+            'exact' in value and type(value['exact']) is not bool or
+            any(name in value and not isinstance(value[name], str) for name in ('named', 'node'))):
+        raise ValueError('invalid relation end')
+
+
+def relation_key(record, body, relation_change_required):
+    has_change = 'change' in record
+    tail = ['change', 'count'] if relation_change_required else ['count']
+    fields = CHANGE_RELATION_FIELDS if relation_change_required else IDENTITY_RELATION_FIELDS
+    if set(record) != fields or has_change != relation_change_required:
+        raise ValueError('invalid relation record fields')
+    relation_end(record['source'])
+    relation_end(record['target'])
+    if (list(record)[-len(tail):] != tail or type(record['count']) is not int or
+            record['count'] < 1 or record['count'] > RELATION_INT64_MAX):
+        raise ValueError('relation record must end with its change and a positive int64 count')
+    if (not isinstance(record['kind'], str) or not isinstance(record['method'], str) or
+            relation_change_required and record['change'] not in ('added', 'removed')):
+        raise ValueError('invalid relation record')
     key = compact({name: value for name, value in record.items() if name not in tail})[:-1]
-    if not body.startswith(key) or not all(isinstance(record.get(name), str) for name in ('kind', 'method')):
+    if not body.startswith(key):
         raise ValueError('invalid relation record')
     return key
 
 
-def order_key(record, body):
+def order_key(record, body, relation_change_required):
     kind = record['type']
     if kind == 'relation':
-        return relation_key(record, body)
+        return relation_key(record, body, relation_change_required)
     fields = ('key', 'anchor') if kind.startswith('provision') else ('key',)
     if any(not isinstance(record.get(name), str) for name in fields):
         raise ValueError('invalid ' + kind + ' record')
     return tuple(record[name] for name in fields)
 
 
-def scan_lines(path, types, check_header):
+def scan_lines(path, types, check_header, relation_change_required):
     digest, header, records, last = hashlib.sha256(), None, 0, ('', None)
     with path.open('rb') as stream:
         while line := stream.readline(LINE_LIMIT + 2):
@@ -126,7 +150,7 @@ def scan_lines(path, types, check_header):
                 continue
             if not isinstance(record, dict) or record.get('type') not in types:
                 raise ValueError(path.name + ' holds an unknown record type')
-            key = (record['type'], order_key(record, body))
+            key = (record['type'], order_key(record, body, relation_change_required))
             if key[0] < last[0] or (key[0] == last[0] and key[1] <= last[1]):
                 raise ValueError(path.name + ' records are out of order')
             last, records = key, records + 1
@@ -231,8 +255,9 @@ def validate_sidecars(row, report, report_bytes, directory, dump_hash, build_has
     data = (directory / FINDINGS).read_bytes()
     digests = {FINDINGS: hashlib.sha256(data).hexdigest()}
     predecessor_findings, counts, changed = check_findings(decoded(data), base, previous_rel)
-    digests[IDENTITY], _, _ = scan_lines(directory / IDENTITY, IDENTITY_TYPES, identity_header(base))
-    digests[CHANGES], predecessor_identity, records = scan_lines(directory / CHANGES, CHANGE_TYPES, changes_header(base, previous_rel))
+    digests[IDENTITY], _, _ = scan_lines(directory / IDENTITY, IDENTITY_TYPES, identity_header(base), False)
+    digests[CHANGES], predecessor_identity, records = scan_lines(
+        directory / CHANGES, CHANGE_TYPES, changes_header(base, previous_rel), True)
     if predecessor_identity == 'none' and records:
         raise ValueError('baseline changes list records')
     for name, digest in digests.items():

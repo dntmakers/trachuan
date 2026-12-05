@@ -1,0 +1,47 @@
+[
+  {
+    "name": "unknown relation field",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1,"key":"vn:vbpl:1"},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1,"key":"vn:vbpl:1"}
+  },
+  {
+    "name": "non-object source",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":[],"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":[],"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1}
+  },
+  {
+    "name": "unknown endpoint field",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null,"extra":true},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null,"extra":true},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1}
+  },
+  {
+    "name": "count exceeds int64",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":9223372036854775808},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":9223372036854775808}
+  },
+  {
+    "name": "fractional count",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1.0},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1.0}
+  },
+  {
+    "name": "boolean count",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":true},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":true}
+  },
+  {
+    "name": "null non-nullable endpoint field",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null,"named":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null,"named":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1}
+  },
+  {
+    "name": "missing required source",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1}
+  },
+  {
+    "name": "identity change forbidden and changes change required",
+    "identity": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"change":"added","count":1},
+    "changes": {"type":"relation","kind":"cites","method":"vbpl_diagram","source":{"key":"vn:vbpl:1","number":"1/2099/TT","in_release":true,"anchor":null},"target":{"key":"vn:vbpl:2","number":"2/2099/TT","in_release":true,"anchor":null},"count":1}
+  }
+]

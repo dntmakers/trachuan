@@ -9,12 +9,12 @@ type relationChange struct {
 	Source relationEnd `json:"source"`
 	Target relationEnd `json:"target"`
 	Change string      `json:"change"`
-	Count  int         `json:"count"`
+	Count  int64       `json:"count"`
 }
 
 type relationCount struct {
 	identity relationIdentity
-	count    int
+	count    int64
 }
 
 func remapEnd(end *relationEnd, remap map[string]string) {
@@ -82,7 +82,7 @@ func writeRelationChanges(in changeInputs, h handOvers, emit func(any) error) er
 	slices.Sort(keys)
 	for _, key := range keys {
 		var entry *relationCount
-		diff := 0
+		diff := int64(0)
 		if a := after[key]; a != nil {
 			entry, diff = a, a.count
 		}

@@ -102,7 +102,7 @@ type relationIdentity struct {
 
 type relationLine struct {
 	relationIdentity
-	Count int `json:"count"`
+	Count int64 `json:"count"`
 }
 
 type summaryRecord struct {
@@ -128,7 +128,7 @@ type summaryRecord struct {
 	Method           string        `json:"method"`
 	Source           relationEnd   `json:"source"`
 	Target           relationEnd   `json:"target"`
-	Count            int           `json:"count"`
+	Count            int64         `json:"count"`
 }
 
 func (r summaryRecord) relation() relationIdentity {
@@ -245,6 +245,11 @@ func (r *lineReader) next() (*summaryRecord, error) {
 	}
 	if record.Type != recordDocument && record.Type != recordProvision && record.Type != recordRelation {
 		return nil, refuse("%s holds an unknown record type %q", r.name, record.Type)
+	}
+	if record.Type == recordRelation {
+		if err := validateIdentityRelation(r.scanner.Bytes()); err != nil {
+			return nil, refuse("decode %s relation line: %v", r.name, err)
+		}
 	}
 	if record.Type < r.last {
 		return nil, refuse("%s record %s follows %s", r.name, record.Type, r.last)

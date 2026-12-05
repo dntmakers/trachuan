@@ -147,16 +147,17 @@ func projectValidatedLimit(baseline bool, source func(func(projectionRecord) err
 			if rank == 0 {
 				return fmt.Errorf("unknown record kind %q", kind)
 			}
-			if err := validateObjectSchema(record, changeSchema(kind)); err != nil {
+			if kind == "relation" {
+				if err := validateRelationSchema(record, true); err != nil {
+					return err
+				}
+			} else if err := validateObjectSchema(record, changeSchema(kind)); err != nil {
 				return err
 			}
 			if kind == "document" && projectionString(record, "change") == "added" {
 				if _, ok := record["replaced_by"]; ok {
 					return fmt.Errorf("added document has replacement")
 				}
-			}
-			if kind == "relation" && projectionString(record, "change") != "added" && projectionString(record, "change") != "removed" {
-				return fmt.Errorf("invalid relation change")
 			}
 			if err := validateProjectionRecord(record, kind); err != nil {
 				return err
