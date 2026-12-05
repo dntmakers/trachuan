@@ -6,13 +6,19 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"strings"
 	"testing"
 )
 
 type member struct{ name, text string }
 
-func makeZIP(t *testing.T, members []member) []byte {
+type rawMember struct {
+	header zip.FileHeader
+	data   []byte
+}
+
+func makeZIP(t *testing.T, members []member, raw ...rawMember) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	w := zip.NewWriter(&b)
@@ -23,6 +29,16 @@ func makeZIP(t *testing.T, members []member) []byte {
 		}
 		_, err = f.Write([]byte(m.text))
 		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range raw {
+		header := m.header
+		f, err := w.CreateRaw(&header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.Write(m.data); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -129,6 +145,31 @@ func TestPackageRejectsCorruptionAndEncryption(t *testing.T) {
 	binary.LittleEndian.PutUint16(encrypted[central+8:], flags|1)
 	if _, err = admit(context.Background(), encrypted); err == nil {
 		t.Fatal("accepted encrypted member")
+	}
+}
+
+func TestPackageChecksum(t *testing.T) {
+	m := validMembers()
+	doc := []byte(m[2].text)
+	tests := []struct {
+		name  string
+		crc   uint32
+		valid bool
+	}{
+		{"matching", crc32.ChecksumIEEE(doc), true},
+		{"zero without data descriptor", 0, false},
+		{"mismatched", crc32.ChecksumIEEE(doc) ^ 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := makeZIP(t, m[:2], rawMember{
+				header: zip.FileHeader{Name: m[2].name, Method: zip.Store, CRC32: tt.crc, CompressedSize64: uint64(len(doc)), UncompressedSize64: uint64(len(doc))},
+				data:   doc,
+			})
+			if _, err := admit(context.Background(), b); (err == nil) != tt.valid {
+				t.Fatalf("valid=%v, err=%v", tt.valid, err)
+			}
+		})
 	}
 }
 

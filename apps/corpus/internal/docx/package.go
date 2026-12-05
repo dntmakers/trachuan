@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"path"
 	"strings"
@@ -13,7 +14,10 @@ import (
 
 const (
 	maxMembers           = 4096
+	maxFileBytes         = 50_000_000
 	maxPackageBytes      = 50_000_000
+	maxXMLTokens         = 1_000_000
+	maxXMLDepth          = 64
 	packageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships"
 	contentTypesNS       = "http://schemas.openxmlformats.org/package/2006/content-types"
 	officeRelationship   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
@@ -22,9 +26,10 @@ const (
 )
 
 type packageReader struct {
-	ctx   context.Context
-	files map[string]*zip.File
-	total int64
+	ctx    context.Context
+	files  map[string]*zip.File
+	total  int64
+	tokens int
 }
 
 type relationship struct {
@@ -54,7 +59,14 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	z, err := zip.NewReader(r, size)
+	if size < 0 || size > maxFileBytes {
+		return nil, fmt.Errorf("package size exceeds limit")
+	}
+	archive, err := openDirectory(ctx, r, size)
+	if err != nil {
+		return nil, err
+	}
+	z, err := zip.NewReader(archive, archive.Size())
 	if err != nil {
 		return nil, fmt.Errorf("open package: %w", err)
 	}
@@ -80,7 +92,7 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 		return nil, err
 	}
 	var types contentTypes
-	if err = decodeXML(typesBytes, &types); err != nil {
+	if err = p.decodeXML(typesBytes, &types); err != nil {
 		return nil, fmt.Errorf("content types: %w", err)
 	}
 	relBytes, err := p.read("_rels/.rels", true)
@@ -88,7 +100,7 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 		return nil, err
 	}
 	var rels relationships
-	if err = decodeXML(relBytes, &rels); err != nil {
+	if err = p.decodeXML(relBytes, &rels); err != nil {
 		return nil, fmt.Errorf("package relationships: %w", err)
 	}
 	main := ""
@@ -111,19 +123,12 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	decoder := xml.NewDecoder(bytes.NewReader(body))
-	for {
-		var token xml.Token
-		token, err = decoder.Token()
-		if err != nil {
-			return nil, fmt.Errorf("main document: %w", err)
-		}
-		if start, ok := token.(xml.StartElement); ok {
-			if start.Name.Space != wordNamespace || start.Name.Local != "document" {
-				return nil, fmt.Errorf("unsupported main document")
-			}
-			break
-		}
+	var root struct{ XMLName xml.Name }
+	if err = p.decodeXML(body, &root); err != nil {
+		return nil, fmt.Errorf("main document: %w", err)
+	}
+	if root.XMLName.Space != wordNamespace || root.XMLName.Local != "document" {
+		return nil, fmt.Errorf("unsupported main document")
 	}
 	relPath := path.Join(path.Dir(main), "_rels", path.Base(main)+".rels")
 	partRels, err := p.read(relPath, false)
@@ -132,7 +137,7 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 	}
 	if partRels != nil {
 		var parsed relationships
-		if err = decodeXML(partRels, &parsed); err != nil {
+		if err = p.decodeXML(partRels, &parsed); err != nil {
 			return nil, fmt.Errorf("document relationships: %w", err)
 		}
 	}
@@ -177,29 +182,13 @@ func (p *packageReader) read(name string, required bool) (data []byte, err error
 		}
 		_, _ = out.Write(buf[:n])
 		if err == io.EOF {
+			if crc32.ChecksumIEEE(out.Bytes()) != f.CRC32 {
+				return nil, fmt.Errorf("checksum mismatch in %q", name)
+			}
 			return out.Bytes(), nil
 		}
 		if err != nil {
 			return nil, fmt.Errorf("read %q: %w", name, err)
-		}
-	}
-}
-
-func decodeXML(data []byte, out any) error {
-	d := xml.NewDecoder(bytes.NewReader(data))
-	if err := d.Decode(out); err != nil {
-		return err
-	}
-	for {
-		token, err := d.Token()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if text, ok := token.(xml.CharData); !ok || strings.TrimSpace(string(text)) != "" {
-			return fmt.Errorf("trailing XML content")
 		}
 	}
 }
