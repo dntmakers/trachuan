@@ -28,6 +28,7 @@ class CorpusLLMGateUploadTest(unittest.TestCase):
             report['retrieval_recipe'] = policy
             save_fixture(directory, row, report)
             with patch.dict(os.environ, {'OCI_S3_ENDPOINT': 'https://invalid.example'}), \
+                    patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                     patch('corpus_warning.git', return_value=fixture), \
                     patch('corpus_upload.subprocess.run') as client, \
                     self.assertRaisesRegex(ValueError, 'report must have completed quality checks'):

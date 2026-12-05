@@ -60,10 +60,10 @@ def served_release():
     return status['release']
 
 
-def require_settled(report, directory, repository):
+def require_settled(report, directory, repository, verifier=None):
     country = report['previous_diff']['previous']['country']
     require_status_country(country)
-    current = production(repository, country, directory / 'production')
+    current = production(repository, country, directory / 'production', verifier=verifier)
     require_compared_with(report, current)
     if served_release() != current['rel']:
         raise ValueError('served release differs from the production manifest')
@@ -96,8 +96,8 @@ def require_signable(manifest, report, run, directory, repository, resign=False)
     return current
 
 
-def signed_release(repository, country, rel, temporary):
-    signed = existing_release(repository, country, rel, temporary)
+def signed_release(repository, country, rel, temporary, verifier=None):
+    signed = existing_release(repository, country, rel, temporary, verifier=verifier)
     if signed is None:
         raise ValueError(f'no signed manifest for {country}-{rel}')
     return signed
@@ -107,8 +107,8 @@ def shown(manifest, field):
     return canonical(manifest[field]).decode() if field in manifest else 'absent'
 
 
-def resign_differences(country, rel, directory, temporary, repository):
-    signed = signed_release(repository, country, rel, temporary)
+def resign_differences(country, rel, directory, temporary, repository, verifier=None):
+    signed = signed_release(repository, country, rel, temporary, verifier=verifier)
     local_hash = hashlib.sha256((directory / 'report.json').read_bytes()).hexdigest()
     if local_hash != signed['report']['sha256']:
         return signed, [('report_sha256', signed['report']['sha256'], local_hash)]
@@ -128,12 +128,14 @@ def main():
     args = parser.parse_args()
     identity(args.country, args.rel)
     repository = workflow(args.repository)
+    from local_verifier import local_verifier
+    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''))
     with tempfile.TemporaryDirectory() as temporary:
         if args.directory is None:
-            signed, differences = signed_release(repository, args.country, args.rel, Path(temporary)), []
+            signed, differences = signed_release(repository, args.country, args.rel, Path(temporary), verifier=verifier), []
         else:
             signed, differences = resign_differences(args.country, args.rel, args.directory, Path(temporary),
-                                                     repository)
+                                                     repository, verifier=verifier)
     for field, old, new in differences:
         print(f'{field}: signed {old} rebuilt {new}')
     if args.directory is not None and not differences:

@@ -192,7 +192,10 @@ class CorpusUploadTest(unittest.TestCase):
                 report, country, root=repository, **kwargs))
             authorization.start()
             self.addCleanup(authorization.stop)
-        self.env = dict(PATH=str(self.bin) + os.pathsep + os.environ['PATH'], HOME=str(self.path),
+        corpus = self.bin / 'corpus'
+        corpus.write_text('#!/bin/sh\n[ -z "$FAKE_BAD_SIGNATURE" ] || exit 1\nexec /bin/cat "$6"\n')
+        corpus.chmod(0o755)
+        self.env = dict(CORPUS_BIN=str(corpus.resolve()), PATH=str(self.bin) + os.pathsep + os.environ['PATH'], HOME=str(self.path),
                         OCI_S3_ENDPOINT='https://synthetic.compat.objectstorage.ap-singapore-1.oraclecloud.com',
                         FAKE_LOG=str(self.log), FAKE_BUILD=str(self.build), FAKE_REMOTE=str(self.remote),
                         PYTHONDONTWRITEBYTECODE='1')

@@ -103,6 +103,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
 
     def test_upload_rejects_old_fixture_before_network(self):
         with patch.dict(os.environ, {'OCI_S3_ENDPOINT': 'https://invalid.example'}), \
+                patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                 patch('corpus_upload.require_settled') as settled, \
                 self.assertRaisesRegex(ValueError, 'warning fixture differs'):
             corpus_upload.upload('vn', self.report['rel'], self.directory, self.report_path, 'dannyota/trachuan')
