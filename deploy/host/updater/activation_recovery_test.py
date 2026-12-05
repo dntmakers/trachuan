@@ -362,6 +362,29 @@ class SharedCatalog(RecoveryChecks):
         self.assertEqual(seen, [(self.name, oid, 0)])
         self.finished()
 
+    def test_recovery_from_swapping_checks_a_clean_target_before_publication(self):
+        oid = self.db.add(self.name)
+        self.open_operation('swapping', oid)
+        seen = []
+        self.db.check_shared = lambda row: seen.append((row['database_name'], row['oid'], len(self.db.swaps)))
+        self.assertTrue(self.run_phase())
+        self.assertEqual(seen, [(self.name, oid, 0)])
+        self.finished(oid)
+
+    def test_recovery_from_swapping_refuses_shared_comments_and_labels(self):
+        for value in ('shared comment', 'shared security label'):
+            with self.subTest(value=value):
+                self.setUp()
+                oid = self.db.add(self.name)
+                self.open_operation('swapping', oid)
+                self.db.failures['shared'] = SharedValue(value)
+                self.assertFalse(self.run_phase())
+                self.assertEqual(self.result()['status'], 'failed')
+                self.assertIn(self.digest, self.state.failed(self.kind.key))
+                self.assertIn(self.name, self.db.dropped)
+                self.assertEqual(self.db.swaps, [])
+                self.assertEqual(self.db.pointer_value, self.active_name)
+
 
 class CrashPoints(RecoveryChecks):
     def finishing_crash(self, point=None, settle=False, clear=False):

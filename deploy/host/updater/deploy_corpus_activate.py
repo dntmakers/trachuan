@@ -163,7 +163,6 @@ class Activation:
             self.record.raise_alert('pointer_changed')
             raise Held(POINTER_CHANGED)
         self.attempt(manifest, self.db.verify_target)
-        self.attempt(manifest, self.db.check_shared)
         self.record.step('swapping')
         self.finish(manifest)
 
@@ -184,6 +183,7 @@ class Activation:
             if interrupted(error):
                 raise
             raise Waiting(self.kind.label + ' swap not ready') from error
+        self.attempt(manifest, self.db.check_shared)
         self.tables.swap(statement, row)
         self.record.activate()
 
