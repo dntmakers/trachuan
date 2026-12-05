@@ -143,7 +143,7 @@ func canonicalName(name string) bool {
 	return name != "" && name != "." && !strings.HasPrefix(name, "/") && !strings.ContainsAny(name, "\\%?#\x00") && path.Clean(name) == name && name != ".." && !strings.HasPrefix(name, "../") && !strings.HasSuffix(name, "/")
 }
 
-func (p *packageReader) read(name string, required bool) ([]byte, error) {
+func (p *packageReader) read(name string, required bool) (data []byte, err error) {
 	f, ok := p.files[name]
 	if !ok {
 		if required {
@@ -151,14 +151,18 @@ func (p *packageReader) read(name string, required bool) ([]byte, error) {
 		}
 		return nil, nil
 	}
-	if err := p.ctx.Err(); err != nil {
+	if err = p.ctx.Err(); err != nil {
 		return nil, err
 	}
 	r, err := f.Open()
 	if err != nil {
 		return nil, fmt.Errorf("open %q: %w", name, err)
 	}
-	defer r.Close()
+	defer func() {
+		if cerr := r.Close(); cerr != nil && err == nil {
+			data, err = nil, fmt.Errorf("close %q: %w", name, cerr)
+		}
+	}()
 	var out bytes.Buffer
 	buf := make([]byte, 32*1024)
 	for {
