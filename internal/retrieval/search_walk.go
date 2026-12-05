@@ -1,9 +1,12 @@
 package retrieval
 
+import "fmt"
+
 type searchWalk struct {
 	first               responsePlan
 	primary, nonCurrent []Group
 	nodes               map[int64][]string
+	ancestors           map[string][]string
 	inside              map[Identity]bool
 	outside             *int
 }
@@ -13,7 +16,7 @@ func buildSearchWalk(arms Arms, recipe Recipe, firstLimit int, mode ArmMode) (se
 	if err != nil {
 		return searchWalk{}, err
 	}
-	w := searchWalk{first: first, nodes: arms.EffectiveNodes}
+	w := searchWalk{first: first, nodes: arms.EffectiveNodes, ancestors: arms.NodeAncestors}
 	if !arms.Validation.Accepted {
 		return w, nil
 	}
@@ -49,19 +52,31 @@ func prefixGroups(first, rest []Group) []Group {
 	return out
 }
 
-func (w *searchWalk) filter(req Request, nodes map[int64][]string, docs map[string]DocumentEntry) {
+func (w *searchWalk) filter(req Request, nodes map[int64][]string, ancestors map[string][]string, docs map[string]DocumentEntry) error {
 	if nodes != nil {
 		w.nodes = nodes
 	}
+	if ancestors != nil {
+		w.ancestors = ancestors
+	}
+	for _, groups := range [][]Group{w.primary, w.nonCurrent} {
+		for _, g := range groups {
+			for _, code := range w.nodes[groupNodeID(g)] {
+				if _, ok := w.ancestors[code]; !ok {
+					return fmt.Errorf("effective taxonomy node %q has no ancestry", code)
+				}
+			}
+		}
+	}
 	if !hasFilters(req) {
-		return
+		return nil
 	}
 	w.inside = map[Identity]bool{}
 	outside := 0
 	for _, groups := range []*[]Group{&w.primary, &w.nonCurrent} {
 		in, out := []Group{}, []Group{}
 		for _, g := range *groups {
-			match := matchesFilter(req, g.Identity, w.nodes[groupNodeID(g)], docs[g.Identity.DocumentKey])
+			match := matchesFilter(req, g.Identity, w.nodes[groupNodeID(g)], w.ancestors, docs[g.Identity.DocumentKey])
 			w.inside[g.Identity] = match
 			if match {
 				in = append(in, g)
@@ -73,6 +88,7 @@ func (w *searchWalk) filter(req Request, nodes map[int64][]string, docs map[stri
 		*groups = append(in, out...)
 	}
 	w.outside = &outside
+	return nil
 }
 
 func (w searchWalk) page(arms Arms, recipe Recipe, req Request, c searchCursor) (Response, error) {

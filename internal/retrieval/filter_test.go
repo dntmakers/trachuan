@@ -17,7 +17,7 @@ func TestFilter_IssuedBounds(t *testing.T) {
 		{nil, false}, {&Date{Year: 2023, Month: 12, Day: 31}, false},
 		{from, true}, {to, true}, {&Date{Year: 2025, Month: 1, Day: 1}, false},
 	} {
-		if got := matchesFilter(Request{IssuedFrom: from, IssuedTo: to}, Identity{}, nil, DocumentEntry{Issued: tc.doc}); got != tc.want {
+		if got := matchesFilter(Request{IssuedFrom: from, IssuedTo: to}, Identity{}, nil, nil, DocumentEntry{Issued: tc.doc}); got != tc.want {
 			t.Fatalf("date %v: got %t", tc.doc, got)
 		}
 	}
@@ -33,18 +33,47 @@ func TestFilter_KindsAndValues(t *testing.T) {
 	}
 	id := Identity{DocumentKey: "vn:1"}
 	doc := DocumentEntry{Type: " Cafe\u0301 ", Issuer: " Cơ quan "}
-	if !matchesFilter(req, id, []string{"1.1.c1"}, doc) {
+	if !matchesFilter(req, id, []string{"1.1.c1"}, map[string][]string{"1.1.c1": {"1", "1.1", "1.1.c1"}}, doc) {
 		t.Fatal("matching hit outside")
 	}
 	for _, change := range []func(*Request){func(r *Request) { r.Nodes = []string{"1.2"} }, func(r *Request) { r.DocTypes = []string{"law"} }, func(r *Request) { r.Issuers = []string{"issuer"} }, func(r *Request) { r.Documents = []string{"vn:3"} }} {
 		other := req
 		change(&other)
-		if matchesFilter(other, id, []string{"1.1.c1"}, doc) {
+		if matchesFilter(other, id, []string{"1.1.c1"}, map[string][]string{"1.1.c1": {"1", "1.1", "1.1.c1"}}, doc) {
 			t.Fatal("kinds are not ANDed")
 		}
 	}
-	if matchesFilter(req, id, []string{"1.10.c1"}, doc) {
+	if matchesFilter(req, id, []string{"1.10.c1"}, map[string][]string{"1.10.c1": {"1.10", "1.10.c1"}}, doc) {
 		t.Fatal("node prefix lacked boundary")
+	}
+}
+
+func TestFilter_MovedCodeUsesParentGraph(t *testing.T) {
+	req, err := normalizeFilters(Request{Nodes: []string{"1.1", "2.3"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ancestors := map[string][]string{"1.1.c1": {"2", "2.3", "1.1.c1"}}
+	if matchesFilter(Request{Nodes: []string{"1.1"}}, Identity{}, []string{"1.1.c1"}, ancestors, DocumentEntry{}) {
+		t.Fatal("moved code matched its former prefix family")
+	}
+	if !matchesFilter(Request{Nodes: []string{"2.3"}}, Identity{}, []string{"1.1.c1"}, ancestors, DocumentEntry{}) {
+		t.Fatal("moved code missed its current parent")
+	}
+	if len(req.Nodes) != 2 {
+		t.Fatal(req.Nodes)
+	}
+}
+
+func TestFilter_MissingInternalAncestryIsEngineError(t *testing.T) {
+	arms, recipe := pagingFixture(1, 0)
+	arms.EffectiveNodes = map[int64][]string{1: {"1.1.c1"}}
+	walk, err := buildSearchWalk(arms, recipe, 5, "dense")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = walk.filter(Request{}, nil, nil, nil); err == nil || errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("missing ancestry was not an engine error: %v", err)
 	}
 }
 
@@ -92,7 +121,7 @@ func TestFilter_PermutationOfUnfiltered(t *testing.T) {
 		var ids []Identity
 		for _, inside := range []bool{true, false} {
 			for _, g := range gs {
-				if matchesFilter(req, g.Identity, nil, DocumentEntry{}) == inside {
+				if matchesFilter(req, g.Identity, nil, nil, DocumentEntry{}) == inside {
 					ids = append(ids, g.Identity)
 				}
 			}
@@ -111,7 +140,7 @@ func TestFilter_PermutationOfUnfiltered(t *testing.T) {
 		}
 		for i, hs := range [][]Hit{out.Hits, out.NonCurrent} {
 			for _, h := range hs {
-				if h.InFilter == nil || *h.InFilter != matchesFilter(req, h.Identity, nil, DocumentEntry{}) {
+				if h.InFilter == nil || *h.InFilter != matchesFilter(req, h.Identity, nil, nil, DocumentEntry{}) {
 					t.Fatal("in_filter")
 				}
 				got[i] = append(got[i], h.Identity)

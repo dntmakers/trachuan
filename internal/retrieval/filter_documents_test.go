@@ -35,7 +35,7 @@ func TestFilterDocuments_NormalizesFacets(t *testing.T) {
 	}
 	for key, inside := range map[string]bool{"vn:1": true, "vn:2": false} {
 		req := Request{DocTypes: []string{"Café"}, Issuers: []string{"Cơ quan"}}
-		if got := matchesFilter(req, Identity{DocumentKey: key}, nil, docs[key]); got != inside {
+		if got := matchesFilter(req, Identity{DocumentKey: key}, nil, nil, docs[key]); got != inside {
 			t.Fatalf("%s: in_filter=%t", key, got)
 		}
 	}
