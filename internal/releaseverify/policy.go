@@ -39,7 +39,7 @@ func parsePolicy(data []byte) (policy, error) {
 	if _, err = d.Token(); err != io.EOF {
 		return result, bad
 	}
-	m, ok := fields(v, "version repositories release_repository rollback_repository release_identity build_identity rollback_identity issuer workflow_path images upstream extensions sigstore_trust_root vault_id region secrets corpus_repository corpus_identity release_namespace release_bucket", "release_floor frameworks")
+	m, ok := fields(v, "version repositories release_repository rollback_repository release_identity build_identity rollback_identity issuer workflow_path images upstream extensions sigstore_trust_root vault_id region secrets corpus_repository corpus_identity release_namespace release_bucket", "release_floor frameworks sigstore_root")
 	if !ok || m["version"] != json.Number("1") {
 		return result, bad
 	}
@@ -48,6 +48,12 @@ func parsePolicy(data []byte) (policy, error) {
 	}
 	if !matches(m["vault_id"], `ocid1\.vault\.[A-Za-z0-9_.-]+`) || !matches(m["region"], `[a-z]+-[a-z]+-[0-9]+`) || m["sigstore_trust_root"] != "cosign-v3.1.4" {
 		return result, bad
+	}
+	if value, exists := m["sigstore_root"]; exists {
+		root, valid := fields(value, "sha256", "")
+		if !valid || !matches(root["sha256"], `[0-9a-f]{64}`) {
+			return result, bad
+		}
 	}
 	if !stringSet(m["secrets"], []string{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret"}) {
 		return result, bad

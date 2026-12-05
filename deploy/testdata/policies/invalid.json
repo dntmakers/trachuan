@@ -51,5 +51,21 @@
   {"name":"empty identity", "pattern":"^$"},
   {"name":"ambiguous dollar", "pattern":"^x$$"},
   {"name":"escaped hyphen", "pattern":"^a\\-b$", "accept":true},
-  {"name":"version pattern", "pattern":"^v[0-9]+\\.[0-9]+$", "accept":true}
+  {"name":"version pattern", "pattern":"^v[0-9]+\\.[0-9]+$", "accept":true},
+  {"name":"sigstore root descriptor", "field":"sigstore_root", "value":{"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}, "accept":true},
+  {"name":"sigstore root uppercase hash", "field":"sigstore_root", "value":{"sha256":"0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef"}},
+  {"name":"sigstore root short hash", "field":"sigstore_root", "value":{"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde"}},
+  {"name":"sigstore root long hash", "field":"sigstore_root", "value":{"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"}},
+  {"name":"sigstore root hash newline", "field":"sigstore_root", "value":{"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"}},
+  {"name":"sigstore root prefixed hash", "field":"sigstore_root", "value":{"sha256":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
+  {"name":"sigstore root nonstring hash", "field":"sigstore_root", "value":{"sha256":1}},
+  {"name":"sigstore root null hash", "field":"sigstore_root", "value":{"sha256":null}},
+  {"name":"sigstore root missing hash", "field":"sigstore_root", "value":{}},
+  {"name":"sigstore root unknown descriptor key", "field":"sigstore_root", "value":{"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "path":"/etc/trachuan/sigstore/roots/x.json"}},
+  {"name":"sigstore root string", "field":"sigstore_root", "value":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  {"name":"sigstore root list", "field":"sigstore_root", "value":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]},
+  {"name":"sigstore root null", "field":"sigstore_root", "value":null},
+  {"name":"duplicate sigstore root hash", "old":"\"sigstore_trust_root\": \"cosign-v3.1.4\"", "new":"\"sigstore_trust_root\": \"cosign-v3.1.4\", \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"},
+  {"name":"duplicate sigstore root", "old":"\"sigstore_trust_root\": \"cosign-v3.1.4\"", "new":"\"sigstore_trust_root\": \"cosign-v3.1.4\", \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}, \"sigstore_root\": {\"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"},
+  {"name":"trust root carries hash", "field":"sigstore_trust_root", "value":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
 ]

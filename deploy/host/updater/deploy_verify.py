@@ -75,7 +75,7 @@ def policy(path):
             'workflow_path', 'images', 'upstream', 'extensions', 'sigstore_trust_root',
             'vault_id', 'region', 'secrets', 'corpus_repository', 'corpus_identity',
             'release_namespace', 'release_bucket'}
-    if (not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks'} != keys
+    if (not isinstance(value, dict) or set(value) - {'release_floor', 'frameworks', 'sigstore_root'} != keys
             or type(value['version']) is not int or value['version'] != 1):
         raise ValueError('invalid policy fields')
     for field in ('issuer', 'workflow_path'):
@@ -90,6 +90,11 @@ def policy(path):
         raise ValueError('invalid policy secret names')
     if value['sigstore_trust_root'] != 'cosign-v3.1.4':
         raise ValueError('unsupported trust root')
+    if 'sigstore_root' in value:
+        root = value['sigstore_root']
+        if not isinstance(root, dict) or set(root) != {'sha256'}:
+            raise ValueError('invalid sigstore root descriptor')
+        match(r'[0-9a-f]{64}', root['sha256'], 'sigstore root hash')
     listed = repositories(value['repositories'])
     for key in IDENTITIES:
         for _, expression in keyed(value[key], listed, key):
