@@ -1,12 +1,13 @@
 # Client-side backup encryption
 
-Proposed change to [ADR 0006](../adr/0006-single-host-oci-podman.md). Encrypt
+Approved change to [ADR 0006](../adr/0006-single-host-oci-podman.md). Encrypt
 pgBackRest backups and archived WAL on the PostgreSQL host so a leaked read
 credential for the encrypted bucket alone exposes neither account nor licensed
 framework rows. Keep Oracle-managed bucket encryption. The
 [framework access note](frameworks-access.md#licensed-material-and-where-it-may-be)
 owns where licensed material may exist. See
-[recovery and proof](backups-encryption-recovery.md).
+[recovery and proof](backups-encryption-recovery.md) and the
+[runtime interface](backups-encryption-runtime.md).
 
 ## Repository and cipher
 
@@ -55,38 +56,29 @@ account. Label both copies by repository. Keep values out of shell arguments,
 history, terminal output, the clipboard, logs, images, Git, GitHub and OpenTofu
 state. [OpenSSL rand][openssl-rand]
 
-Store the first passphrase as `backup_repo_cipher_001` in the existing Singapore
-vault and protect it with its existing software-protected key. Use a new Vault
-secret per generation, pin its OCID and version, and disable automatic rotation.
-The host instance principal reads only secrets the active configuration needs.
-The S3 identities get bucket permissions only. The owner approves IAM changes
-for a replacement bucket or secret. [OCI Vault version retrieval][oci-secrets]
+Store each passphrase in the existing Singapore vault and protect it with its
+existing software-protected key. Disable automatic rotation. The
+[runtime secret contract](backups-encryption-runtime.md#secret-delivery) names
+the generation secrets, pinned references, reader/writer mounts, validation and
+failure behavior. The host instance principal reads only secrets the active
+configuration needs. The S3 identities get bucket permissions only. The owner
+approves IAM changes for a replacement bucket or secret. [OCI Vault version
+retrieval][oci-secrets]
 
-Reuse [host secret delivery](deployment.md#secrets) and fetch only the pinned
-version. Pipe it into the `trachuan` user's Podman file store. The PostgreSQL,
-backup setup and authorized restore commands mount it as UID 999, mode 0400. The
-wrapper checks the 64-character hex value and writes the cipher option and S3
-keys to `/run/pgbackrest/conf.d/secret.conf` on private tmpfs, owner 999 and
-mode 0600. Only the path enters the environment. The Podman file store persists
-the key on the host and PostgreSQL can write key material to swap. Keep the
-running configuration on missing or invalid fetch and raise `secrets_failed`.
-Fail startup on an encrypted configuration without a valid key. Recreate the
-container and prove decryptability before accepting changes. [Podman secret
-creation][podman-secret] · [Podman mounts][podman-run]
+Reuse [host secret delivery](deployment.md#secrets) and pipe values into the
+`trachuan` user's Podman file store. That store persists the key on the host,
+and PostgreSQL can write key material to swap. Recreate the container and prove
+decryptability before accepting changes. [Podman secret creation][podman-secret]
+· [Podman mounts][podman-run]
 
 ## Cutover and retention
 
 Use the backup lock to serialize signed deployment, backup, restore and corpus
-activation. Keep one durable writer record with a compatible image floor and at
-most one approved transition. Sync each atomic update and its parent directory
-to disk before starting the next writer. The allowed writer set is current
-generation A alone, exactly A+B during overlap, then B alone. Bind each
-generation to its bucket, path, stanza, cipher and exact key version. The
-startup guard and updater check the record before installing or starting a
-writer, including during reboot, rollback and recovery. Missing, invalid or
-inaccessible state after enrollment holds ingress and keeps WAL queued until the
-operator recovers the record. Keep an owner copy for bootstrap. Preserve the
-forward-only state across rotations and reject retired generations as writers.
+activation. The
+[durable writer contract](backups-encryption-runtime.md#durable-writer-record)
+owns enrollment, record fields, allowed transitions, image floors, sync rules
+and fail-closed enforcement across startup, rollback and recovery. The cutover
+moves from current generation A alone, through approved A+B overlap, to B alone.
 
 1. Provision the new bucket, credentials, Vault secret and escrow copy. Use the
    pinned image and a one-repository config to initialize it with
@@ -198,14 +190,48 @@ restore duration, WAL lag and disk use on A1, and update
 [Size estimate](backups.md#size) · [OCI storage pricing][oci-price] · [OCI Vault
 allowance][oci-free]
 
-1. Agree the ADR change and independently review host and IAM changes. Ship a
-   signed preparatory bundle with pgBackRest 2.60.1, forward-only enforcement
-   and pinned secret reconciliation while the previous repository is the sole
-   writer. Verify the deployed binary and pre-stage secrets before the mounts
-   ship. Use green CI on each exact release commit. [PGDG package index][pgdg]
-2. Initialize the new repository, deploy and prove dual archiving, persist the
-   forward-only mark and activate the new-only bundle. Verify the jobs, then
-   freeze and retire the previous writer as above.
+Use the three-stage [contract rollout](release-floor.md#contract-rollout). Let
+`R` be the Images sequence of the reviewed bridge, substituted with the actual
+sequence before release; it is not a guessed constant. Every release needs
+independent review and green CI on its exact commit.
+
+1. **Bridge:** ship pgBackRest 2.60.1 and all readers: `select_runtime`,
+   startup, backup jobs, restore-check/recovery, updater state/journal and
+   rollback paths, pinned-secret policy parsers, the
+   [legacy/version-2 secret-state reader](backups-encryption-runtime.md#reconciled-secret-state),
+   backup result/log readers, metrics and watch. Install the unconditional
+   [host-side startup fence check](backups-encryption-recovery.md#enrollment-and-interruption-recovery)
+   in the bridge. Include dormant renderers and serializers in the
+   already-running updater. Keep the old exact policy, state, secret-state,
+   journal and result shapes, mounts and sole plaintext writer. Do not create
+   enrollment or writer records, reconcile generation secrets or emit new
+   nullable result fields. Verify binary and image inventory. [PGDG package
+   index][pgdg]
+2. **Floor:** raise and confirm stored `release_floor` to at least `R`,
+   excluding every incompatible ordinary, paired and failure-recovery target.
+   Keep the old writers, formats and gates through this release's activation
+   commit. Rehearse interruption before/after bridge installation and before
+   both releases' commits; recovery must still leave only old-format state.
+3. **Enable:** a later signed policy adds exactly
+   `backup_runtime={"version":1,"min_release_floor":R}`. Before its first new
+   state/secret/result write or gate, the running updater checks the confirmed
+   stored floor, including bootstrap and settlement paths. Follow the linked
+   enrollment order: establish the durable fence and install required guards and
+   mounts before enrollment writes. Then fetch pinned generation secrets and
+   enable identity-bound secret state and new backup results. Check the oldest
+   eligible recovery target with the new records, secret state and results,
+   including the running bridge updater installing this bundle. Advance the
+   separate writer record before any new writer starts; the later activation
+   commit cannot substitute for that guard.
+
+The coordinator, outside implementation briefs, generates and escrows keys,
+records nonsecret OCIDs/versions, reviews and applies bucket/IAM changes,
+pre-stages secrets and runs the synthetic rehearsals before production. It then
+initializes the approved candidate and conducts the locked overlap and cutover
+above. No implementation completion claims custody, infrastructure apply,
+production switching, credential revocation or repository deletion. The
+[implementation slices](backups.md#encryption-implementation-slices) separate
+runtime work from shared host wiring.
 
 **Owner approval (2026-11-28), scheduled after the first frameworks release.**
 ADR 0006 is amended to accept client-side encryption, separate buckets and

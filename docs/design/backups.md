@@ -5,8 +5,11 @@ pgBackRest to the private backup bucket over the
 [Object Storage](deployment.md#object-storage) S3 endpoint, continuous WAL,
 weekly full, daily differential, weekly verify, 30-day retention, a monthly auth
 restore check, health results and a production restore procedure. See the
-[client-side encryption proposal](backups-encryption.md) for the repository
-migration and recovery changes.
+[approved client-side encryption design](backups-encryption.md) for the
+repository migration and recovery changes, and its
+[runtime interface](backups-encryption-runtime.md) for the enabled
+configuration. The plaintext configuration below remains the pre-cutover
+baseline.
 
 ## Version and image
 
@@ -230,3 +233,64 @@ add more, more again in a week with a release activation before its full. Expect
 in [host budgets](budgets-host.md) after the first month (0.0255 USD per
 GB-month above the free amount). Moving corpus databases to a separate
 unarchived cluster is the alternative if growth demands it.
+
+## Encryption implementation slices
+
+The [runtime contract](backups-encryption-runtime.md) and
+[three-stage rollout](backups-encryption.md#monitoring-cost-and-release-order)
+are prerequisites. Unqualified files below are in `deploy/host/`; updater files
+are in `deploy/host/updater/`. The coordinator owns prose. Use synthetic data
+and local storage.
+
+1. **Backup runtime readers, first:** own updater `deploy_state.py` for
+   `backup_writer_version`, `deploy_policy.py` and
+   `internal/releaseverify/policy.go` for `backup_runtime`, with
+   `updater/state_test.py` and `internal/releaseverify/policy_test.go`. Accept
+   the new fields without emitting them. Land this reader-only stage before the
+   floor and writer stages; coordinate parity checks with the policy-parity
+   slice.
+2. **Backup runtime:** own `deploy/host/backup.py`, `backup_process.py`,
+   `backup_result.py`, `backup_status.py`, `backup-job.sh`, `pgbackrest.conf`,
+   `pgbackrest-entrypoint.sh`, `restore-check.sh`, `restore-auth.sh`, new
+   `backup_writer.py`, new `backup-recover.sh`, and
+   `deploy/images/postgres.Containerfile`. First add safe diagnostics,
+   generation rendering/selection and the verified 2.60.1 image; then the shared
+   guard, recovery/spool isolation and synthetic crash, A/B/C rotation and PITR
+   proofs. Own `backup_run_test.py`, `backup_process_test.py`,
+   `backup_result_test.py`, `backup_status_test.py`, `backup_deadline_test.py`,
+   `backup_job_test.py`, `backup_secrets_test.py`, `backup_lock_test.py`,
+   `backup_network_test.py`, `restore_check_test.py`, new
+   `backup_writer_test.py` and `backup_rotation_test.py`. Update
+   `deploy/images/check-image.py` and `deploy/images/check_image_test.py` only
+   if inventory changes. The coordinator updates `docs/runbooks/backups.md`.
+3. **Host security wiring:** own `deploy/host/install.sh`, `bootstrap.sh`,
+   `provision-activator.sh`, `repair-postgres-auth.sh`,
+   `check-postgres-auth.sh`, `postgres-admin.sh`, `auth-psql.sh`, the
+   postgres/server/migrate Quadlets, updater `deploy_run.py`,
+   `deploy_activate.py`, `deploy_vault.py`, `deploy_secrets.py`,
+   `deploy_secrets_state.py`, and new `deploy_role_state.py`. Own
+   `deploy/host/deploy-policy.json`,
+   `internal/releaseverify/deploy-policy.json`,
+   `deploy/oci/{storage,iam,variables}.tf` and new IAM tests. Own
+   `bundle_test.py`, `postgres_auth_test.py`, `backup_install_test.py`,
+   `render-units-test.sh`, updater `vault_test.py`, `secrets_test.py`,
+   `secrets_run_test.py`, `activation_test.py`, `run_test.py`, `install_test.py`
+   and new role-cutover tests. Keep policy copies byte-identical. Preparatory
+   wiring can proceed alongside runtime work; final cutover integration consumes
+   its shared guard after database/auth dependencies and policy-parser parity
+   land. No infrastructure apply.
+
+Database activation owns the metrics/watch readers of the
+[fixed backup result interface](backups-encryption-runtime.md#results-and-logs).
+Its compatible readers must land in the bridge before result writers enable;
+backup runtime owns the producer, and host wiring owns policy payloads.
+
+Run Python discovery for `deploy/host`, `deploy/images` and `deploy/oci` with
+`python3 -m unittest discover -s <directory> -p '*_test.py'`, plus
+`bash deploy/host/render-units-test.sh` and image inventory checks. Run
+`tofu fmt -check -recursive`, initialized `tofu validate -no-color`, policy
+parity checks and `make pre-push` before push. Include real local PostgreSQL
+PITR, read-only denial, stale-spool, missing marker/record, rollback and
+bridge/floor/enable interruption proofs. Require independent design, code and
+adversarial review. Production custody, OCI permission proofs, cutover and timed
+A1 recovery remain coordinator rollout gates.

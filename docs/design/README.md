@@ -101,6 +101,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [backups](backups.md)                                                                  | pgBackRest image, configuration, schedules, restore proof and results                                            |
 | [backup encryption](backups-encryption.md)                                             | Proposed pgBackRest cipher, passphrase custody, cutover and retention                                            |
 | [encrypted backup recovery](backups-encryption-recovery.md)                            | Recovery source, isolated WAL replay, restore proof and periodic checks                                          |
+| [backup encryption runtime](backups-encryption-runtime.md)                             | Generation config, pinned secret mounts, durable writer guard and result fields                                  |
 | [pull deployment](pull-deployment.md)                                                  | Signed release from a tag, host updater, rollback, remote execution                                              |
 | [pull deployment proofs](pull-deployment-proofs.md)                                    | Acceptance fixtures, host rejection checks and shared contract/trust proof gates                                 |
 | [query model distribution](query-model-distribution.md)                                | Signed model descriptors, private object upload, immutable host staging and rollback retention                   |
