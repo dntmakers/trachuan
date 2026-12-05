@@ -129,6 +129,24 @@ class VerificationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.release((FIXTURES / 'manifest.json').read_bytes() + b'\n', self.policy)
 
+    def test_shared_image_manifest_cases(self):
+        path = Path(__file__).parents[2] / 'testdata/image-manifests/cases.json'
+        self.policy['frameworks'] = json.loads(POLICY.read_bytes())['frameworks']
+        for case in json.loads(path.read_text()):
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    v.parse_release(case['data'].encode(), self.policy)
+                    if json.loads(case['data'])['version'] == 2:
+                        with self.assertRaisesRegex(ValueError, 'image manifest version 2 requires model and pair routing'):
+                            v.release(case['data'].encode(), self.policy)
+                else:
+                    with self.assertRaises(ValueError):
+                        v.parse_release(case['data'].encode(), self.policy)
+        pair = next(case for case in json.loads(path.read_text()) if case['name'] == 'v2 pair')
+        del self.policy['frameworks']
+        with self.assertRaises(ValueError):
+            v.parse_release(pair['data'].encode(), self.policy)
+
     def test_signature_rejection_propagates_for_unprotected_identity_and_wrong_sha(self):
         for reason in ('unprotected release workflow', 'dispatch certificate identity', 'wrong certificate SHA'):
             def reject(args, **kwargs):

@@ -1,4 +1,5 @@
 import argparse
+from datetime import date
 import hashlib
 import json
 import os
@@ -31,14 +32,49 @@ def caddy_from_env(text):
     return values[0]
 
 
+def validate_v2(obj):
+    model = obj['query_model']
+    if not isinstance(model, dict) or set(model) != {'bundle_sha256', 'bundle_size', 'query_hash'}:
+        raise ValueError('invalid query model')
+    for field in ('bundle_sha256', 'query_hash'):
+        require_match(r'[0-9a-f]{64}', model[field], field)
+    positive(model['bundle_size'], 'bundle size')
+    pair = obj['corpus_release']
+    if pair is None:
+        return
+    if not isinstance(pair, dict) or set(pair) not in ({'law'}, {'law', 'frameworks'}):
+        raise ValueError('invalid corpus pair')
+    for kind, entry in pair.items():
+        keys = {'rel', 'manifest_sha256', 'artifact_digest'} | ({'country'} if kind == 'law' else set())
+        if not isinstance(entry, dict) or set(entry) != keys:
+            raise ValueError('invalid corpus descriptor')
+        if kind == 'law' and entry['country'] != 'vn':
+            raise ValueError('invalid country')
+        rel = entry['rel']
+        if kind == 'frameworks':
+            from frameworks_release import release_id
+            release_id(rel)
+        else:
+            require_match(r'[0-9]{8}(?:_[1-9][0-9]*)?', rel, 'release name')
+            date(int(rel[:4]), int(rel[4:6]), int(rel[6:8]))
+        require_match(r'[0-9a-f]{64}', entry['manifest_sha256'], 'manifest hash')
+        require_match(r'sha256:[0-9a-f]{64}', entry['artifact_digest'], 'artifact digest')
+
+
 def validate_release(obj):
     keys = {'kind', 'version', 'repository', 'commit', 'ref', 'release', 'sequence',
             'target', 'images', 'upstream', 'host_bundle', 'corpus_release', 'rollback_target'}
-    if not isinstance(obj, dict) or set(obj) != keys:
+    if not isinstance(obj, dict) or type(obj.get('version')) is not int or obj['version'] not in (1, 2):
+        raise ValueError('invalid release version')
+    if set(obj) != keys | ({'query_model'} if obj['version'] == 2 else set()):
         raise ValueError('invalid release fields')
+    if obj['version'] == 2:
+        validate_v2(obj)
+    elif obj['corpus_release'] is not None:
+        raise ValueError('invalid corpus release')
     repository = require_listed(obj['repository'])
-    for key, value in {'kind': 'trachuan.image-release', 'version': 1, 'target': 'production',
-                       'corpus_release': None, 'rollback_target': None}.items():
+    for key, value in {'kind': 'trachuan.image-release', 'target': 'production',
+                       'rollback_target': None}.items():
         if type(obj[key]) is not type(value) or obj[key] != value:
             raise ValueError(f'invalid {key}')
     require_match(r'[0-9a-f]{40}', obj['commit'], 'commit')

@@ -72,6 +72,16 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.m.read_release(data + b'\n')
 
+    def test_shared_image_manifest_cases(self):
+        path = Path(__file__).parents[1] / 'testdata/image-manifests/cases.json'
+        for case in json.loads(path.read_text()):
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    self.m.read_release(case['data'].encode())
+                else:
+                    with self.assertRaises(ValueError):
+                        self.m.read_release(case['data'].encode())
+
     def test_rollback_canonical_document_and_constraints(self):
         current = json.loads(self.m.release(**self.args))
         target = copy.deepcopy(current)

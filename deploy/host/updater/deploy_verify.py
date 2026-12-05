@@ -1,4 +1,5 @@
 import base64
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -113,17 +114,52 @@ def policy(path):
     return value
 
 
-def release(data, rules):
+def validate_v2(obj, rules):
+    model = obj['query_model']
+    if not isinstance(model, dict) or set(model) != {'bundle_sha256', 'bundle_size', 'query_hash'}:
+        raise ValueError('invalid query model')
+    for field in ('bundle_sha256', 'query_hash'):
+        match(r'[0-9a-f]{64}', model[field], field)
+    positive(model['bundle_size'], 'bundle size')
+    pair = obj['corpus_release']
+    if pair is None:
+        return
+    if not isinstance(pair, dict) or set(pair) not in ({'law'}, {'law', 'frameworks'}):
+        raise ValueError('invalid corpus pair')
+    if 'frameworks' in pair and 'frameworks' not in rules:
+        raise ValueError('frameworks policy required')
+    for kind, entry in pair.items():
+        keys = {'rel', 'manifest_sha256', 'artifact_digest'} | ({'country'} if kind == 'law' else set())
+        if not isinstance(entry, dict) or set(entry) != keys:
+            raise ValueError('invalid corpus descriptor')
+        if kind == 'law' and entry['country'] != 'vn':
+            raise ValueError('invalid country')
+        rel = entry['rel']
+        if kind == 'frameworks':
+            from .deploy_frameworks_verify import release_name
+            release_name(rel)
+        else:
+            match(r'[0-9]{8}(?:_[1-9][0-9]*)?', rel, 'release name')
+            date(int(rel[:4]), int(rel[4:6]), int(rel[6:8]))
+        match(r'[0-9a-f]{64}', entry['manifest_sha256'], 'manifest hash')
+        match(r'sha256:[0-9a-f]{64}', entry['artifact_digest'], 'artifact digest')
+
+
+def parse_release(data, rules):
     obj = decode(data, 'release manifest')
     keys = {'kind', 'version', 'repository', 'commit', 'ref', 'release', 'sequence',
             'target', 'images', 'upstream', 'host_bundle', 'corpus_release', 'rollback_target'}
-    if not isinstance(obj, dict) or set(obj) != keys:
+    if not isinstance(obj, dict) or type(obj.get('version')) is not int or obj['version'] not in (1, 2):
+        raise ValueError('invalid release version')
+    if set(obj) != keys | ({'query_model'} if obj['version'] == 2 else set()):
         raise ValueError('invalid release fields')
-    if obj['corpus_release'] is not None:
+    if obj['version'] == 2:
+        validate_v2(obj, rules)
+    elif obj['corpus_release'] is not None:
         raise ValueError('paired corpus and image activation is not implemented')
     repository = accepted(obj['repository'], rules, 'repository')
-    for key, value in {'kind': 'trachuan.image-release', 'version': 1, 'target': 'production',
-                       'corpus_release': None, 'rollback_target': None}.items():
+    for key, value in {'kind': 'trachuan.image-release', 'target': 'production',
+                       'rollback_target': None}.items():
         if type(obj[key]) is not type(value) or obj[key] != value:
             raise ValueError('invalid ' + key)
     match(r'[0-9a-f]{40}', obj['commit'], 'commit')
@@ -143,6 +179,13 @@ def release(data, rules):
     positive(metadata['size'], 'bundle size')
     if canonical(obj) != data:
         raise ValueError('manifest is not canonical JSON')
+    return obj
+
+
+def release(data, rules):
+    obj = parse_release(data, rules)
+    if obj['version'] == 2:
+        raise ValueError('image manifest version 2 requires model and pair routing')
     return obj
 
 
