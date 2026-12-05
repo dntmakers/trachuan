@@ -60,6 +60,11 @@ supply recipes, heading/summary metadata and database names. Tables never choose
 a target or command. The query model comes from the retained image manifest, not
 from a mutable model pointer.
 
+[Inverse retirement evidence](paired-activation-retirement.md) owns
+`operation.inverse` and `inverse.retired_at`. Reversal follows the same
+[confirmed-retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks);
+it never reuses the forward clock.
+
 For a pair, `journal.step` is `preparing`, `prepared`, `switching`, `swapping`,
 `probing`, `committing`, `reverting`, `restoring`, `complete` or `stopped`.
 Outcome is null, `committed` or `reverted`; `complete` requires a non-null
@@ -125,16 +130,20 @@ the advisory lock and repeat all baseline and pointer checks. No stronger role
 connects to a restored corpus than
 [corpus activation](corpus-release-activation.md#trust-in-the-dump) permits.
 
-| Durable state on entry                                | Observed pointers                      | Recovery                                                                                |
-| ----------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
-| `preparing` or `prepared`, however the run ended      | every expected baseline                | Revalidate, then resume preparation or wait without switching services.                 |
-| `switching` through `committing`, state commit absent | all baseline                           | Finish baseline pointer metadata idempotently, then restore/probe old images and model. |
-| Same open phases                                      | all target                             | Reverse the pointer transaction, then restore old images/model.                         |
-| Any open state                                        | mixed baseline/target pointers         | Stop and alarm; never infer a partially completed transaction.                          |
-| Any open state                                        | an unexpected pointer, OID or metadata | Stop and alarm without pointer writes or drops.                                         |
-| `reverting` or `restoring`                            | all baseline                           | Repeat the inverse finish and image restore safely.                                     |
-| Atomic commit present with `committed`                | all target                             | Verify full target bundle and resume ingress; do not reverse a committed pair.          |
-| Terminal `reverted`                                   | all baseline                           | Verify full baseline bundle and resume ingress.                                         |
+| Durable state on entry                                | Observed pointers                      | Recovery                                                                                                                               |
+| ----------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `stopped`                                             | any                                    | Keep the hold and report the recorded cause; no pointer writes or drops.                                                               |
+| Any persisted inverse confirmation                    | any target pointer                     | Stop and alarm; target pointers contradict confirmed reversal.                                                                         |
+| `preparing` or `prepared`, however the run ended      | every expected baseline                | Revalidate, then resume preparation or wait without switching services.                                                                |
+| `switching` through `committing`, state commit absent | all baseline                           | Finish baseline pointer metadata idempotently, then restore/probe old images and model.                                                |
+| Same open phases                                      | all target                             | Reverse the pointer transaction, then restore old images/model.                                                                        |
+| Any open state                                        | mixed baseline/target pointers         | Stop and alarm; never infer a partially completed transaction.                                                                         |
+| Any open state                                        | an unexpected pointer, OID or metadata | Stop and alarm without pointer writes or drops.                                                                                        |
+| `reverting`                                           | all target                             | If every inverse confirmation is null, rerun the inverse from frozen inverse plans, then finish and restore; otherwise stop and alarm. |
+| `reverting` or `restoring`                            | all baseline                           | Repeat the inverse finish and image restore safely.                                                                                    |
+| Atomic commit present with `committed`                | all target                             | Verify full target bundle and resume ingress; do not reverse a committed pair.                                                         |
+| Terminal `reverted`                                   | all baseline                           | Verify full baseline bundle and resume ingress.                                                                                        |
+| Any other combination                                 | any                                    | Stop and alarm with the hold; no pointer writes or drops.                                                                              |
 
 For a first frameworks activation, null is its baseline pointer. Only compare
 and remove the exact pointer introduced by this operation; never remove an
@@ -142,26 +151,26 @@ unrelated row. If no target pointer was written, leave null unchanged. Mixed
 observations are fail-closed even if a server forged them: auth tables cannot
 prove which host file or service write succeeded.
 
-The inverse finish is `PairActivator.revert_pointers`, one idempotent auth
-transaction under the same advisory lock. Lock pointer rows in law-then-
-frameworks order; require every observed pointer and summary field to equal the
-verified target or the exact baseline being restored, consistently for all
-members. Restore all baseline pointers and derived summary/heading fields;
-delete their retired rows; retire each failed target with its recorded dump
-digest for seven days; append `reverted` rows whose returned shapes match the
-operation. Repeating the transaction preserves the first retirement timestamps
-and values. A wholly baseline state is safe for idempotent finish without
-trusting a table journal to authorize it.
+`PairActivator.revert_pointers` is one idempotent auth transaction under the
+same advisory lock, locking pointer rows in law-then-frameworks order. Require
+every pointer and summary field to match the verified targets or exact baseline,
+consistently for all members. Atomically restore baseline pointers and derived
+summary/heading fields, remove their retired rows and append checked `reverted`
+rows. The transaction starts no retirement clock.
 
-Update the host records with the same baseline entries and target retirement,
-then persist `restoring`. Restore previous images, host bundle and model using
-the ordinary auth-schema and release-floor gate; run loopback and edge probes
-before marking the journal `rolled_back` with outcome `reverted`. Restore the
-snapshot serving association and baseline committed root and preserve failed
-target image/corpus sequence bindings in that same atomic state write. A
-reversal never decrements a sequence or reopens an authorization. A failed or
-interrupted inverse transaction, record write or probe keeps the hold and is
-retried from durable intent. Only a verified terminal bundle can clear the hold.
+Finish inverse retirements using the
+[durable inverse evidence](paired-activation-retirement.md#confirmation-and-finish)
+before updating host records.
+
+Update host records with baseline active bindings and failed-target retirements
+at inverse times; keep operation/inverse evidence until terminal commit. Persist
+`restoring`, restore previous images/bundle/model under ordinary auth-schema and
+release-floor gates, then run loopback and edge probes. One atomic state write
+marks `rolled_back` with outcome `reverted`, restores the snapshot association
+and baseline root, and preserves failed image/corpus sequence bindings. Reversal
+never decrements sequences or reopens authorization. Failed or interrupted
+inverse transactions, finishes, record writes or probes keep the hold and retry
+from durable intent. Only a verified terminal bundle can clear it.
 
 ## Authorized rollback after commit
 
@@ -251,9 +260,10 @@ and stop/hold tests. The implementation must:
   retained targets, model change and unchanged-model recipe change;
 - inject failure and SIGTERM/SIGKILL before and after every journal, pointer,
   host-record, service, edge-probe and atomic state write;
-- prove a swap or reversal is one transaction, exact summary/heading
-  restoration, repeat reversal without timestamp drift and no ingress with mixed
-  bundles;
+- prove atomic pointer/journal swaps and reversals, exact summary/heading
+  restoration and no mixed-bundle ingress; pause over seven days before either
+  commit and crash around confirmation/metadata writes without starting clocks
+  early, reusing the forward clock or drifting stored times;
 - handle PostgreSQL restart and lock reacquisition, lost per-kind records,
   unknown pointers/OIDs, forged journal rows, unexpected schema and prune races;
 - prove forward/rollback sequence bindings survive recovery, both result paths
@@ -264,7 +274,10 @@ and stop/hold tests. The implementation must:
   recover with registry access blocked; reject missing/altered retained bytes;
 - kill preparation and cleanly return a wait at the same phase, requiring the
   same revalidation/resume decision; kill every post-`switching` phase and
-  require reversal using the pinned precommit root.
+  require reversal using the pinned precommit root;
+- kill after `reverting` intent but before inverse SQL, then retry with null
+  confirmations; any persisted inverse confirmation plus a target pointer stops,
+  as do target pointers at `restoring` and every unlisted combination.
 
 Results use existing deploy/release status values and alarms, with `pair_id`,
 step and affected manifest hashes. Write the image result and one result per
@@ -275,7 +288,9 @@ alarm channel is introduced.
 
 The release order and floor gate are in
 [corpus release changes](corpus-release-changes.md#implementation-and-release-order).
-Add a runbook procedure for coordinated re-signing and rollback before enabling
-it. Prove the interruption matrix with synthetic local PostgreSQL first and a
-2099 host release next. No tests or host operations run as part of drafting this
-note.
+Both kinds' v2 readers learn `operation.inverse` before the pair baseline.
+Ordinary operations omit it; only selected `pair_v1` writers add it after the
+confirmed floor. The v1 bridge emits neither inverse fields nor pairs. Add the
+coordinated re-signing/rollback runbook before enablement. Prove interruptions
+first with synthetic local PostgreSQL, then a 2099 host release. Drafting runs
+no tests or host operations.

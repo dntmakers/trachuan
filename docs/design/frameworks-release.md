@@ -177,11 +177,12 @@ these differences:
 - **Logs, restore and smoke.** The steps between creating the database and the
   pointer swap, and what a dump may do, are in
   [frameworks restore](frameworks-release-restore.md).
-- **Pointer.** Step 4 swaps `frameworks_release.active_db` from the operation's
-  expected value, or inserts the row when there is none (bootstrap), and writes
-  the old database to `retired_release` with kind `frameworks`. The law phase
-  never writes `frameworks_release`; the frameworks phase never writes
-  `corpus_release`.
+- **Pointer.** Step 4 swaps `frameworks_release.active_db` from the expected
+  value, or inserts its first row. Each phase writes only its kind's pointer.
+  [Ordinary activation](corpus-release-activation.md#steps) owns v1 bridge
+  behavior;
+  [the v2 retirement protocol](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks)
+  owns confirmed finish with kind `frameworks`.
 - **Result.** `/srv/trachuan/state/deploy/release-frameworks.json` (removed,
   with the frameworks prune marker, by an updater whose policy has no block) and
   the log `/var/log/trachuan/release-frameworks.log`; the release-floor wait is
