@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 )
@@ -132,6 +131,16 @@ func assertProvisioned(t *testing.T, auth *pgx.Conn, config *pgx.ConnConfig, rol
 	_ = conn.Close(context.Background())
 }
 
+func assertFixtureAuthOwner(t *testing.T, conn *pgx.Conn, owner string) {
+	t.Helper()
+	var wrong int
+	if err := conn.QueryRow(t.Context(), `SELECT count(*) FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='public' AND c.relkind IN ('r','p','S') AND c.relowner <> $1::regrole`, owner).Scan(&wrong); err != nil || wrong != 0 {
+		t.Fatalf("auth relations not owned by fixture owner: count=%d error=%v", wrong, err)
+	}
+}
+
 func TestProvisionActivator_PinnedSearchPathIgnoresPlantedFunctions(t *testing.T) {
 	ctx := t.Context()
 	psql := journalPsql(t)
@@ -147,32 +156,10 @@ func TestProvisionActivator_PinnedSearchPathIgnoresPlantedFunctions(t *testing.T
 	if _, err = admin.Exec(ctx, "CREATE ROLE "+owner+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '"+ownerPassword+"'"); err != nil {
 		t.Fatal("create owner role")
 	}
-	authURL := testpg.NewDatabase(t)
-	if err = migrate.Up(ctx, authURL); err != nil {
-		t.Fatal(err)
-	}
-	auth, err := pgx.Connect(ctx, authURL)
-	if err != nil {
-		t.Fatal("connect fixture auth")
-	}
-	t.Cleanup(func() { _ = auth.Close(context.Background()) })
-	config := auth.Config()
+	fixtureAuth := newOwnedAuth(t, owner, ownerPassword, true)
+	auth, config, ownerConn := fixtureAuth.auth, fixtureAuth.admin, fixtureAuth.ownerConn
 	database := config.Database
-	if _, err = auth.Exec(ctx, "ALTER DATABASE "+database+" OWNER TO "+owner); err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range []string{"corpus_release", "release_journal", "retired_release", "frameworks_release"} {
-		if _, err = auth.Exec(ctx, "ALTER TABLE public."+table+" OWNER TO "+owner); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ownerConfig := config.Copy()
-	ownerConfig.User, ownerConfig.Password = owner, ownerPassword
-	ownerConn, err := pgx.ConnectConfig(ctx, ownerConfig)
-	if err != nil {
-		t.Fatal("connect as the owner role")
-	}
-	defer func() { _ = ownerConn.Close(context.Background()) }()
+	assertFixtureAuthOwner(t, auth, owner)
 	if _, err = ownerConn.Exec(ctx, plantedCatalogFunctions+"ALTER DATABASE "+database+" SET search_path = planted, pg_catalog;ALTER DATABASE "+database+" SET password_encryption = 'md5';"); err != nil {
 		t.Fatalf("plant as the owner role: %v", err)
 	}
@@ -261,26 +248,11 @@ func TestProvisionActivator_FlagRevokesAndItsAbsenceGrantsBack(t *testing.T) {
 	if _, err = admin.Exec(ctx, "CREATE ROLE "+owner+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '"+ownerPassword+"'"); err != nil {
 		t.Fatal("create owner role")
 	}
-	authURL := testpg.NewDatabase(t)
-	if err = migrate.Up(ctx, authURL); err != nil {
-		t.Fatal(err)
-	}
-	auth, err := pgx.Connect(ctx, authURL)
-	if err != nil {
-		t.Fatal("connect fixture auth")
-	}
-	t.Cleanup(func() { _ = auth.Close(context.Background()) })
-	config := auth.Config()
+	fixtureAuth := newOwnedAuth(t, owner, ownerPassword, true)
+	auth, config := fixtureAuth.auth, fixtureAuth.admin
 	database := config.Database
-	if _, err = auth.Exec(ctx, "ALTER DATABASE "+database+" OWNER TO "+owner); err != nil {
-		t.Fatal(err)
-	}
 	tables := []string{"corpus_release", "frameworks_release", "release_journal", "retired_release"}
-	for _, table := range tables {
-		if _, err = auth.Exec(ctx, "ALTER TABLE public."+table+" OWNER TO "+owner); err != nil {
-			t.Fatal(err)
-		}
-	}
+	assertFixtureAuthOwner(t, auth, owner)
 	work := t.TempDir()
 	secret, ownerSecret := filepath.Join(work, "password"), filepath.Join(work, "owner-password")
 	for path, value := range map[string]string{secret: password, ownerSecret: ownerPassword} {

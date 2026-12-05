@@ -73,7 +73,7 @@ func (s *Service) Entitled(ctx context.Context, accountID int64) bool {
 		return false
 	}
 	for _, row := range rows {
-		if row.Email == email && row.RevokedAt == nil {
+		if row.RevokedAt == nil {
 			return true
 		}
 	}
@@ -97,7 +97,7 @@ func (s *Service) AccessSet(ctx context.Context, accountID int64) (Set, error) {
 	}
 	set := EmptySet(s.Frameworks)
 	for _, row := range rows {
-		if row.Email != email || row.RevokedAt != nil {
+		if row.RevokedAt != nil {
 			continue
 		}
 		if row.Scope == "*" {

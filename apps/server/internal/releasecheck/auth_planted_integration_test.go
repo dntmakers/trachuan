@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 )
@@ -40,7 +42,6 @@ type plantedEntry struct{ who, outcome string }
 type plantedAuth struct {
 	auth, ownerConn *pgx.Conn
 	admin, owner    *pgx.ConnConfig
-	authURL         string
 	ownerRole       string
 	victim          string
 	provisioned     string
@@ -75,7 +76,45 @@ func plantedRole(t *testing.T, admin *pgx.Conn, prefix, attributes string) (stri
 	return role, password
 }
 
-func newPlantedAuth(t *testing.T) *plantedAuth {
+type ownedAuth struct {
+	auth, ownerConn *pgx.Conn
+	admin, owner    *pgx.ConnConfig
+}
+
+func newOwnedAuth(t *testing.T, role, password string, withMigrations bool) ownedAuth {
+	t.Helper()
+	ctx := t.Context()
+	authURL := testpg.NewDatabase(t)
+	auth, err := pgx.Connect(ctx, authURL)
+	if err != nil {
+		t.Fatal("connect fixture auth")
+	}
+	t.Cleanup(func() { _ = auth.Close(context.Background()) })
+	adminConfig := auth.Config()
+	if _, err = auth.Exec(ctx, "ALTER DATABASE "+pgx.Identifier{adminConfig.Database}.Sanitize()+" OWNER TO "+pgx.Identifier{role}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	ownerConfig := adminConfig.Copy()
+	ownerConfig.User, ownerConfig.Password = role, password
+	if withMigrations {
+		parsed, parseErr := url.Parse(authURL)
+		if parseErr != nil {
+			t.Fatal("parse fixture auth URL")
+		}
+		parsed.User = url.UserPassword(role, password)
+		if migrationErr := migrate.Up(ctx, parsed.String()); migrationErr != nil {
+			t.Fatalf("migrate fixture auth as owner: %v", migrationErr)
+		}
+	}
+	ownerConn, err := pgx.ConnectConfig(ctx, ownerConfig)
+	if err != nil {
+		t.Fatal("connect fixture owner")
+	}
+	t.Cleanup(func() { _ = ownerConn.Close(context.Background()) })
+	return ownedAuth{auth: auth, ownerConn: ownerConn, admin: adminConfig, owner: ownerConfig}
+}
+
+func newPlantedAuth(t *testing.T, withMigrations bool) *plantedAuth {
 	t.Helper()
 	ctx := t.Context()
 	_, _, psql := frameworksClients(t)
@@ -87,24 +126,8 @@ func newPlantedAuth(t *testing.T) *plantedAuth {
 	owner, password := plantedRole(t, admin, "test_auth_owner_", "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
 	victim, _ := plantedRole(t, admin, "test_auth_victim_", "NOLOGIN NOSUPERUSER")
 	provisioned, _ := plantedRole(t, admin, "test_provisioned_", "NOLOGIN")
-	authURL := testpg.NewDatabase(t)
-	auth, err := pgx.Connect(ctx, authURL)
-	if err != nil {
-		t.Fatal("connect planted auth")
-	}
-	t.Cleanup(func() { _ = auth.Close(context.Background()) })
-	adminConfig := auth.Config()
-	if _, err = auth.Exec(ctx, "ALTER DATABASE "+pgx.Identifier{adminConfig.Database}.Sanitize()+" OWNER TO "+pgx.Identifier{owner}.Sanitize()); err != nil {
-		t.Fatal(err)
-	}
-	ownerConfig := adminConfig.Copy()
-	ownerConfig.User, ownerConfig.Password = owner, password
-	ownerConn, err := pgx.ConnectConfig(ctx, ownerConfig)
-	if err != nil {
-		t.Fatal("connect planted owner")
-	}
-	t.Cleanup(func() { _ = ownerConn.Close(context.Background()) })
-	fixture := &plantedAuth{auth: auth, ownerConn: ownerConn, admin: adminConfig, owner: ownerConfig, authURL: authURL,
+	fixtureAuth := newOwnedAuth(t, owner, password, withMigrations)
+	fixture := &plantedAuth{auth: fixtureAuth.auth, ownerConn: fixtureAuth.ownerConn, admin: fixtureAuth.admin, owner: fixtureAuth.owner,
 		ownerRole: owner, victim: victim, provisioned: provisioned, psql: psql}
 	fixture.plant(t, strings.ReplaceAll(plantedAttempt, "VICTIM_ROLE", pgx.Identifier{victim}.Sanitize()))
 	return fixture
@@ -187,7 +210,7 @@ print(json.dumps(host.auth_arguments(getattr(sql,sys.argv[2]))))
 }
 
 func TestAuthRead_PlantedRelationsRunAsTheOwnerRole(t *testing.T) {
-	fixture := newPlantedAuth(t)
+	fixture := newPlantedAuth(t, false)
 	fixture.plant(t, `
 CREATE VIEW public.goose_db_version AS SELECT public.planted_attempt() AS version_id;
 CREATE VIEW public.corpus_release AS
@@ -287,7 +310,7 @@ func (r provisionerRun) run(t *testing.T, overStdin bool, flags ...string) strin
 }
 
 func TestProvisioner_StaysOutOfAuthAsSuperuserAndIgnoresItsDefaults(t *testing.T) {
-	fixture := newPlantedAuth(t)
+	fixture := newPlantedAuth(t, false)
 	ctx := t.Context()
 	role, database := fixture.provisioned, pgx.Identifier{fixture.admin.Database}.Sanitize()
 	fixture.plant(t, `
