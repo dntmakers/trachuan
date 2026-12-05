@@ -17,6 +17,15 @@ class CITest(unittest.TestCase):
     def wait(self, fetch):
         return self.ci.wait('a' * 40, fetch, lambda: self.now, self.sleep, timeout=30)
 
+    def test_source_change_check_uses_pr_history(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml').read_text()
+        static = workflow.split('  static:\n', 1)[1].split('  deploy:\n', 1)[0]
+        self.assertIn('fetch-depth: 0', static)
+        self.assertIn("if: github.event_name == 'pull_request'", static)
+        self.assertIn('github.event.pull_request.base.sha', static)
+        self.assertIn('github.event.pull_request.head.sha', static)
+        self.assertIn('go run ./apps/corpus/cmd/source-change-check "$BASE_SHA" "$HEAD_SHA"', static)
+
     def test_waits_for_exact_main_push_commit(self):
         responses = iter([[self.run | {'head_sha': 'b' * 40},
                            self.run | {'head_branch': 'other'}, self.run | {'event': 'pull_request'}],

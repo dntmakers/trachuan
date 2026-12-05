@@ -10,9 +10,10 @@ and what the validator reports.
 one holding only comments, means no entries. Unknown fields, anchors, aliases,
 merge keys and further documents are refused. Entries are in `id` order. The
 file is at most 8 MiB and 20,000 entries. A pull request changes at most 500
-entries, except a `rebind`. For law effects, relations and decisions, the pull
-request carries the output of `corpus knowledge check <cc> <rel>` against the
-production release. For `control_law_link`, use the
+entries, including changes made by a `rebind`. For law effects, relations and
+decisions, the pull request carries the output of
+`corpus knowledge check <cc> <rel>` against the production release. For
+`control_law_link`, use the
 [framework link review check](frameworks-links-review.md#check).
 
 With at least one entry, the build input hash gains the schema-mapped rules id
