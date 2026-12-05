@@ -90,12 +90,22 @@ under the corpus rules.
 2. Consolidation inheritance. Article numbers alone do not prove that two
    articles correspond ([corpus schema](corpus-schema.md)), so an unseeded
    article of a consolidated document inherits only from a corresponding
-   article: a seeded article with the same `dieu-<n>` anchor in a document it
-   `consolidates` whose non-empty `heading` equals its own after Unicode NFC,
-   case folding and whitespace collapse. It receives that article's seeds as
-   method `inherited` at `confidence = 0.9`. Several corresponding sources give
-   the union. Any other case (no such article, an empty or different heading)
-   inherits nothing, goes to the LLM layer and is counted. No LLM is involved.
+   article: a seeded article with the same top-level `dieu-<n>` anchor, where
+   `<n>` is ASCII digits only, in a document it directly `consolidates`. Its
+   non-empty `heading` must equal its own after Unicode NFC, case folding and
+   whitespace collapse. It receives that article's seeds as method `inherited`
+   at `confidence = 0.9`. Several corresponding sources give the union. Any
+   other case (no such article, an empty or different heading) inherits nothing,
+   goes to the LLM layer and is counted. Inheritance makes no model call. Keep
+   this rule after the 32 candidate articles reported on `vn/20261115_3`. Do not
+   strip article labels or punctuation from headings, use heading or number
+   alone, match body similarity, follow transitive edges, accept inserted
+   article letters or infer renumbering to increase coverage. The independent
+   inheritance gate below is the false-positive guard before any candidate is
+   served; 32 candidates cannot satisfy its 100-article reference requirement.
+   Report candidates separately from written assignments. Keeping the matcher
+   does not change its rule; implementing reference admission changes the build
+   recipe as specified below.
 3. LLM in batches over public legal text, after `chunk` and `embed`, for primary
    articles with no seed, inherited or manual row, excluding fragments.
    [Publish](classification-publish.md) owns the build input and matching:
@@ -235,6 +245,22 @@ until the set exists the slice is unavailable: when the slice is unavailable or
 any inheritance row fails, build writes no `inherited` assignment and records
 why in the taxonomy stats. This disables only inherited rows. `corpus eval`
 reports the same rows.
+
+This independent admission gate is required implementation work. The current
+build's agreement with seeds on consolidated articles is only a diagnostic, not
+an independent reference. Load `taxonomy-inheritance.json` from the frozen
+evaluation inputs, freeze its byte SHA-256 or empty absence in the build input,
+and recheck it before admission. The new build recipe records
+`inheritance_admission:"frozen-reference/1"`. Match predictions to that
+reference's document, anchor, text hash and active codes, using the validation
+and floors below. Never create truth from the candidate's seeds. Missing
+reference, fewer than 100 distinct reference articles, unavailable rows or a
+failed floor means zero inherited rows, even if seed agreement passes. Changed
+pinned bytes fail the build. New gate records carry `reference_sha256` (empty
+for absence), and eval repeats the same admission result and digest. Bridge
+readers accept old records without the key; only enabled writers emit it. Keep
+legacy seed-gated artifacts under their frozen contract, never as evidence that
+a new reference gate passed.
 
 The seeded labeled set is
 `apps/corpus/internal/evaluation/testdata/<cc>/taxonomy-labels.json`: for each

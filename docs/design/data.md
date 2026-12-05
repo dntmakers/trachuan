@@ -60,12 +60,15 @@ Rules:
 ### Official number normalization (proposed extension)
 
 Keep the raw official number. The shared matching form uses NFC, trim,
-uppercase, Cyrillic look-alike folding, `Đ` to `D`, then removes whitespace
-around `/` and `-`. Fold only `А→A`, `В→B`, `С→C`, `Е→E`, `Н→H`, `К→K`, `М→M`,
-`О→O`, `Р→P`, `Т→T`, `Х→X`; lowercase forms follow uppercasing. Thus `NĐ-CР` and
-`NĐ-CP` compare equally. Retain leading zeroes, years and other characters;
-never infer a missing year or use substring equality. Reason: known cache
-confusables need repair without collapsing distinct numbers.
+uppercase, Cyrillic look-alike folding, `Đ` to `D`, then collapses every run of
+Unicode whitespace to one ASCII space and removes that space around `/` and `-`.
+`document-number/3` owns this matching form. Thus `12  AB / 2024` and
+`12 AB/2024` compare equally, while `12AB/2024` stays distinct. Fold only `А→A`,
+`В→B`, `С→C`, `Е→E`, `Н→H`, `К→K`, `М→M`, `О→O`, `Р→P`, `Т→T`, `Х→X`; lowercase
+forms follow uppercasing. Thus `NĐ-CР` and `NĐ-CP` compare equally. Retain
+leading zeroes, years and other characters; never infer a missing year or use
+substring equality. Reason: known cache confusables need repair without
+collapsing distinct numbers.
 
 Use one versioned function for discovery comparisons, source precedence and
 corpus `number_norm`; serving document-number lookup must use the same version.

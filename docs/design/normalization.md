@@ -10,11 +10,12 @@ offset-free `YYYY-MM-DDTHH:MM:SS` at any valid time of day, or RFC3339
 timestamps with an explicit offset. Date-only and offset-free values retain
 their civil date; timestamps with an offset convert to Asia/Ho_Chi_Minh before
 taking the date. Reject invalid calendar dates, year zero, invalid times and
-other formats. `normalizer_version` is `corpus-normalizer/3`; a date or number
-normalization change bumps it in the build recipe. Empty becomes null; invalid
-values become null plus `invalid_date` naming the field. Raw strings remain
-stored. If the parsed end precedes the start, clear both effective dates,
-preserve raw values and add `invalid_validity_interval`.
+other formats. The date `normalizer_version` is `corpus-normalizer/3`; a date
+normalization change bumps it in the build and chunk recipes. Number matching
+has its own version below. Empty becomes null; invalid values become null plus
+`invalid_date` naming the field. Raw strings remain stored. If the parsed end
+precedes the start, clear both effective dates, preserve raw values and add
+`invalid_validity_interval`.
 
 Build stores `document.doc_type` and the issuer name after Unicode NFC, trimming
 and collapsing every run of white space to one space; both columns stay
@@ -83,6 +84,20 @@ evidence. Derivation does not establish provision equivalence or alter
 historical date filtering.
 
 Number normalization follows
-[data](data.md#official-number-normalization-proposed-extension). Source URLs
-are copied only when present and verified as HTTP(S); otherwise use null plus a
-provenance gap. Do not make up a URL from an opaque source id.
+[data](data.md#official-number-normalization-proposed-extension). The next build
+uses `number_normalization_version:"document-number/3"`, collapsing inner
+Unicode whitespace as displayed numbers already do. Chunk recipe 3 records
+`number_normalizer:"document-number/3"`; the date normalizer stays unchanged.
+Discovery, source identity comparisons and relate hash the number version in
+their dependent recipes too. A frozen run keeps its previous function and
+artifacts; changing a version constant cannot change a resumed run's rules.
+
+The bridge retains `document-number/2` for old runs and retrieval recipes 2
+to 4. New matching can join formerly different strings, so equal numbers still
+produce a candidate set: issue-date and issuer checks, ambiguity checks and raw
+numbers remain mandatory. Never merge document keys on number equality. Rebuild
+`number_norm` under the new recipe; do not update a signed corpus in place.
+[Delivery](next-recipe-delivery.md) owns the reader gate and pair order.
+
+Source URLs are copied only when present and verified as HTTP(S); otherwise use
+null plus a provenance gap. Do not make up a URL from an opaque source id.

@@ -243,8 +243,10 @@ eligible for caching. No questions in logs or report copies. Cache key includes
 dump, fixtures, map, query vectors, all recipes, date, tie rules and software
 versions; mismatches invalidate reuse.
 
-`report.json` fields: `version:5` with retrieval recipe 4 and scorer
-`agent-eval/6`, `status`, `quality_pass`, `release_eligible`, `country`, `rel`,
+`report.json` fields: `version:5` with retrieval recipe 4 or 5 and scorer
+`agent-eval/6` under
+[pairing rules](retrieval-recipe-serialized.md#recipe-5-and-compatible-readers),
+`status`, `quality_pass`, `release_eligible`, `country`, `rel`,
 `build_artifact_sha256`, `dump_sha256`, `fixture_hashes`, `identity_map_sha256`,
 `recipes`, `evaluation_date`, `request_as_of`, `database_instance_kind`,
 `software`, `calibration`,

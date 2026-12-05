@@ -38,3 +38,42 @@ report labels it `provisional-old-product`; afterwards the label is
 `old-product+development`. Fitting on the scored cohorts biases their abstention
 result; it establishes neither independent validation nor a model improvement.
 Later calibration changes the retrieval recipe and requires a new build.
+
+## Label consistency and rollout
+
+The served `abstention.status` must name the cohorts actually used. Select the
+label from the frozen suite before opening the draft engine and hashing its
+pre-calibration policy. Calibration must return the same label. Finalization
+copies that result with the threshold and calibration hash into the singleton
+release row and `build.json`; record verification checks all three. A retry
+adopts the same published artifact, never rewrites its label. The policy is
+`old-product+development/balanced/1` when development cases exist and
+`provisional-old-product/balanced/1` otherwise.
+
+The current build leaves the constructor's provisional status in the release
+while `calibration.json` can name both cohorts. Preserve those historical signed
+bytes and their original recipe hashes. The new writer is strict about status
+agreement; retained legacy builds remain verifiable by their frozen contract.
+This corrects provenance and does not change the fitting objective or cohorts. A
+label-only comparison must keep threshold, scores, rankings and matched
+citations identical; table-policy recalibration is measured separately.
+
+Follow [contract rollout](release-floor.md#contract-rollout):
+
+1. Ship a bridge image whose shared retrieval validator, draft reader,
+   `server release-check`, resolver and host compatibility checks accept exactly
+   both documented labels for each otherwise supported policy. Keep production
+   builds writing the previous provisional label. Do not ignore arbitrary status
+   values when comparing policies.
+2. In a separate ordinary image release, raise and confirm the stored floor to
+   that reader baseline or later. The floor-setting release keeps old writers;
+   prove recovery to the oldest eligible image with both labels.
+3. A later enabling worker and signing path may write the calibrated status only
+   after verifying that confirmed floor. Enable the strict writer for new runs
+   with the next recipe pair. If floor evidence is absent, refuse enabling the
+   writer; never substitute a misleading provisional status.
+
+The [delivery note](next-recipe-delivery.md) names the combined reader baseline,
+implementation paths and checks. Reader support changes no recipe by itself;
+writing the truthful status changes the retrieval policy hash within its
+supported version. Do not allocate a new version solely for the label.

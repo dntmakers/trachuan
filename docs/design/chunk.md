@@ -1,4 +1,4 @@
-# Chunk recipe 2
+# Chunk recipes 2 and 3
 
 Proposal for implementation and independent review. This is the baseline from
 the [study](../research/retrieval-hybrid-2026-11.md), adapted to the extracted
@@ -176,6 +176,65 @@ on 2026-11-14 every workshop row of this type used the listed spelling. The
 document stays a member: it is loaded, readable with its full text, related and
 listed, and only search skips it. Build sets its `content_state` to `no_chunks`;
 the corpus schema does not change.
+
+## Recipe 3 lexical projection
+
+Proposed for the next pair. Recipe 3 keeps recipe 2's rendering, ownership,
+spans, omissions and dense input. Its hash uses `vn-article/3`, `version:3` and
+the existing fixed fields followed by `number_normalizer:"document-number/3"`
+and `lexical_input:"neutral-tables-omitted/1"`. The date normalizer stays
+`corpus-normalizer/3`. [Lexical](lexical.md#neutral-table-input) owns the
+candidate policy and acceptance rule.
+
+For an `html_transcription`, read the same verified extract's `text.json`. Match
+its provision records to `provisions.json` by node id; reconstruct each neutral
+`other` provision from its recorded paragraph ordinal interval and require exact
+text equality. Mark only paragraph text whose `Table` is true and whose
+provision has no article ancestor. Map those source rune intervals through the
+existing chunk spans into chunk content. Accepted articles and all their
+descendants keep every paragraph, even inside an HTML layout table. Do not use
+`table_text`, document numbers, headings or text similarity as a substitute for
+paragraph provenance. Non-table prose in an appendix remains lexical input.
+Source-tree, OCR and PDF text has no exclusion under this rule.
+
+Recipe 3 writes `chunks.json` version 2. Every chunk gains required
+`lexical_exclusions`, an array of `{start,end}` half-open rune offsets in
+`content`, sorted, disjoint, nonempty and within bounds; an empty array means
+keep all content. Merge touching exclusions. Validate every interval against the
+mapped source table paragraphs, including normalized whitespace and containment
+aliases; inserted joining whitespace may be excluded too. Missing or
+inconsistent required transcription records, ancestry or mappings fail the chunk
+item. A new artifact cannot silently reuse legacy inclusion. The version 1
+decoder retains recipe 2's all-content behavior for frozen runs only.
+
+Build removes only those intervals for lexical encoding and keeps a space
+between retained runs. It excludes the context prefix too when no substantive
+content remains. `content`, dense input, source spans and read results stay
+unchanged. Exclusions are lexical projection metadata, never coverage omissions
+or `no_chunks`. No corpus column is added: the built sparse vectors and lexical
+statistics embody the policy. Rebuild statistics across the whole corpus. Replan
+chunk and dependent embed artifacts. Before the version 2 writer is enabled,
+`apps/corpus/internal/stage/embed/embed.go` and the shared chunk decoder accept
+versions 1 and 2, with the matching document/manifest checks and version-2
+exclusion validation. Unknown versions or malformed metadata fail admission.
+
+Dense `InputText` and `InputSHA256(context_prefix, content)` stay unchanged;
+lexical exclusions never enter either function. The embed stage recipe stays
+`dense/1`. Per-row cache reuse still requires the verified old embed artifact,
+that recipe, identical input hash and token count. Publish a new embed artifact
+bound to the new chunk manifest, copying only verified vector rows. Keep the old
+manifest and chunk binding unchanged. Tests prove v1/v2 reader admission,
+identical input hashes and vector bytes for metadata-only changes, changed
+prefix/content cache misses, malformed exclusions rejected before cache lookup,
+and the new artifact's correct chunk hash. The table slice owns these checks.
+
+Required fixtures cover a neutral table, mixed table/prose, an appendix form,
+two adjacent tables, nested HTML tables, an article inside a layout table,
+contained child spans, duplicate text at different offsets and malformed
+exclusions. Assert identical dense inputs, citations and readable text between
+recipes 2 and 3, exact source-to-content exclusions, and no prefix-only lexical
+hit for table-only content. Keep legacy artifacts byte-identical. No extract
+parser or public corpus schema change is needed.
 
 ## Context prefix
 
