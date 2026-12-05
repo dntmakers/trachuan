@@ -1,46 +1,239 @@
 # Corpus release changes
 
-Part of [corpus release](corpus-release.md).
+Part of [corpus release](corpus-release.md). The paired path below is a proposed
+extension; current image manifests still require `corpus_release: null`.
 
 ## Schema version changes
 
 `server release-check` refuses a release whose `schema_version` the serving
-image cannot read. A projection version change inside one schema version follows
-the same order ([version 2](release-changes-encoding.md#version-2)). A version
-change ships in this order:
-
-1. Tag and deploy the first image whose server reads the new version; it keeps
-   serving the active release. Confirm it live and healthy.
-2. Tag the next image with `release_floor` in its policy set to the sequence of
-   the image from step 1 ([release floor](release-floor.md)) and confirm
-   `deploy_release_floor` reports it, so no rollback can reach an image that
-   cannot read the new version.
-3. Upload and sign the corpus release of the new version; the host activates it
-   as usual. The retained previous-version release, still readable, stays the
-   corpus rollback for seven days.
+image cannot read. A projection change inside one schema version has the same
+contract boundary ([version 2](release-changes-encoding.md#version-2)). Apply
+[contract rollout](release-floor.md#contract-rollout): the server image is the
+reader and corpus signing is the writer. The reader-capable image keeps serving
+the current corpus while its floor is established. Sign the new schema or
+projection only after its writer gate; the retained previous-version release
+must remain readable and stays a corpus rollback for seven days.
 
 ## Recipe changes
 
-The pair activation path is not yet implemented; recipe mismatches wait and
-image manifests with a non-null `corpus_release` are refused.
+An image and the releases whose recipes it needs activate as one serving bundle.
+Caddy stays stopped between switching runtime and committing the pointers. The
+updater's root-owned journal drives both normal failure and interruption
+[recovery](paired-activation-recovery.md); the ordinary corpus phase never
+settles a member of an open pair on its own.
 
-A release whose recipes differ from the running server waits until the
-[image manifest](pull-deployment.md#image-manifest) for the matching code names
-it in `corpus_release`. The updater activates the pair in one locked run:
+The query embedder is shared by law and frameworks. Therefore a law-only dense
+pair is refused if the active frameworks release cannot use the target query
+recipe. A pair can include both kinds and swaps their pointers in one auth
+transaction. An unaffected active kind must still pass compatibility and smoke
+checks with the target runtime. Disabling a product flag does not waive this
+check or change its stored pointer.
 
-1. Verify both manifests and the images. Run activation steps 0 to 2 for the
-   corpus while the old pair serves.
-2. Stop Caddy; activate the images up to started containers, without the
-   readiness gate.
-3. Run step 3 with the new server image, then step 4, then require loopback
-   `/readyz`, start Caddy and run the edge probe; a failed probe stops Caddy.
-4. On failure after step 4, one transaction reverses it: compare-and-swap the
-   pointer back, delete the old release's `retired_release` row, insert the new
-   one with its digest and `retain_until` seven days ahead, and journal
-   `reverted`. Then restore the previous images under the
-   [failure rule](pull-deployment.md#failure-and-recovery) and start Caddy once
-   the previous pair passes loopback readiness, then run the edge probe; a
-   failed probe stops Caddy and records the failure. An interrupted pair run is
-   recovered by the same rule: its image journal is treated as failed, and a
-   corpus operation that reached `activated` for that pair is reversed first,
-   restoring `active` in the [activation record](activation-record.md).
+### Signed inputs
+
+Image manifest version 2 uses `corpus_release: null` for an ordinary code
+deploy, or an object with required `law` and optional `frameworks` entries:
+
+```json
+"corpus_release": {
+  "law": {
+    "country": "vn",
+    "rel": "20261205_1",
+    "manifest_sha256": "<64 lowercase hex>",
+    "artifact_digest": "sha256:<64 lowercase hex>"
+  },
+  "frameworks": {
+    "rel": "20261205_1",
+    "manifest_sha256": "<64 lowercase hex>",
+    "artifact_digest": "sha256:<64 lowercase hex>"
+  }
+}
+```
+
+Unknown keys or kinds fail. A frameworks entry requires the installed frameworks
+policy. Every identity and hash must match the verified corpus manifest. The OCI
+artifact digest pins the exact manifest and signature bundle; a tag or a re-sign
+of the same `rel` cannot substitute for it. Fetch through
+`Registry.fetch_digest` from the installed policy's kind-specific repository,
+with the registry's existing type, layer, size and digest checks. A manifest may
+choose neither a repository nor a bucket.
+
+A paired release starts from a reviewed `deploy/release-pair.json` in the tagged
+commit, with exactly this object shape. `deploy/github/manifest.py.release`
+includes it in the image manifest; absence means null. The release job verifies
+the referenced signatures and hashes with installed repository policy before
+signing, but needs no bucket credential. Corpus signing still enforces all
+quality gates and publishes its production tag; a recipe mismatch waits until
+the image pair arrives. A re-sign changes the reference and requires a new image
+release tag. A failed pair likewise needs new image and affected corpus
+sequences; no failed authorization is reused.
+
+`deploy/github/manifest.py.validate_release` and
+`deploy/host/updater/deploy_verify.py.release` implement the same closed
+versioned shape. Version 1 still forbids pairs. Version 2 also requires
+[the query model descriptor](query-model-distribution.md#signed-reference).
+
+### Preflight
+
+`deploy/host/updater/deploy_pair.py.PairActivator.preflight` runs after secrets
+are reconciled, before an activation journal or service change. Keep the deploy
+and backup locks throughout the pair. Then:
+
+1. Verify the image, attestations, host bundle and exact pinned corpus
+   artifacts; prepare the target model. Apply each kind's existing sequence/hash
+   rule. New target corpus manifests must be pending and newest for their kind.
+   Refuse a failed, retained or superseded authorization as a fresh forward
+   target.
+2. Require a signed active image and signed active corpus for each existing
+   kind. Reconcile their host records and compare database OIDs, owners and dump
+   digests with the catalog, and pointer metadata with those manifests. Refuse a
+   manual or unidentifiable baseline; do not guess rollback evidence from auth
+   tables. Wait without spending targets when locks or baseline reads fail.
+3. Choose `new` or `retained` for each target using the activation record rules;
+   require its predecessor or seven-day retention as appropriate. A frameworks
+   first activation follows its existing bootstrap rules. A missing baseline for
+   a first frameworks activation means its previous pointer is null.
+4. Obtain the target query recipe from queryembed's lightweight description. Add
+   `server release-check --query-recipe-stdin` in
+   `apps/server/internal/app/release_check.go`: this describe-only mode reads
+   one bounded, strictly decoded embedding recipe and supplies it to the
+   existing `releasecheck.Describe` or `DescribeFrameworks` logic. It forbids
+   `--database` and all smoke/projection flags and makes no embedder call.
+   Compare its output with each target and each unchanged active release. Actual
+   smoke always uses the running embedder, with no override.
+5. Extend the describe report with `auth_schema_version`, the highest embedded
+   auth migration version in the target server image. Require it to equal the
+   host's journaled schema baseline. Require `target.sequence >= stored_floor`
+   and `target.policy_floor <= stored_floor`, treating a missing policy floor as
+   zero; the pair preserves `stored_floor`. The target's proposed Sigstore root
+   must equal the committed root, so a pair cannot trigger a trust-cutover
+   floor. A retained target may carry an older policy floor. Pairs cannot carry
+   auth migrations, rotate trust or raise the floor: ship those separately. The
+   PostgreSQL major, extension versions and data layout must already support
+   both bundles. A new PostgreSQL digest may restart the same cluster; an
+   extension or major upgrade precedes the pair. Check free memory and disk for
+   all staged dumps/models and restores against [host budgets](budgets-host.md).
+6. Require every baseline image, model and baseline/target corpus artifact to be
+   retained locally, and protect both bundles and both kinds' databases from
+   prune. Recheck the expected active hashes and pointers after taking the
+   activation advisory lock. A different recipe with no pair is refused before
+   stopping services.
+
+Compatibility or resource waits leave traffic on the old bundle. Input
+verification failures change no serving state. A newer verified corpus sequence
+for a targeted kind invalidates the pinned pair before it starts; publish a new
+pair rather than activating an older pending release.
+
+### Activation
+
+Keep one coordinator for normal activation, recovery and authorized rollback;
+`PairActivator.activate` uses the existing restore and image helpers:
+
+1. Persist the [pair journal](paired-activation-recovery.md#durable-record),
+   including the baseline serving association and verification-root hash, then
+   begin each corpus operation and run restore and release-row validation while
+   the old bundle serves. Refactor `Activation.resume` into `prepare` (through
+   `validated`), `check` (prewarm and target-image smoke) and `finish` (pointer
+   transaction and host record); the ordinary path calls all three in order. No
+   target corpus sequence becomes active during preparation. Persist
+   `journal.step: prepared` when preparation finishes. `journal.step` is the
+   pair's only phase field; image helpers must not overwrite it with substeps.
+2. Persist `journal.step: switching`, write the ingress hold and confirm Caddy
+   stopped. Stop web, server, migrate and queryembed before installing or
+   rendering the target host bundle, so its installer cannot reload a running
+   incompatible service. `Activator.apply` gains explicit service-start and
+   ingress stages that the pair coordinator calls without its ordinary
+   readiness/commit path.
+3. Install and configure the target bundle, exact model and images. If
+   PostgreSQL restarts, close the old advisory-lock session first, restart it,
+   then provision and reacquire the same lock. Recheck auth schema, both
+   baseline and target database OIDs/owners and every expected pointer before
+   proceeding. Global deploy and backup locks remain held across the restart.
+   Start queryembed, require its actual query hash, run the no-op auth migration
+   check, and start server and web behind the hold.
+4. Prewarm and smoke each target with the target server image and live embedder,
+   including law projection/heading checks and frameworks' invariant checks.
+   Also smoke unchanged active kinds. This is the existing evaluation-profile
+   search/read check, without candidate caches or sparse postings. A mismatch
+   never advances a pointer.
+5. Persist `swapping`. In one transaction, lock every existing kind's pointer
+   row in fixed law-then-frameworks order and compare all expected pointer and
+   summary fields, including unchanged kinds. Write the targeted pointers,
+   summary fields, retirements and `activated` journal rows, checking their
+   returned shapes. A first frameworks activation compares null. Update each
+   host activation record after the transaction, but do not call
+   `Corpus.conclude` or settle either kind yet.
+6. Persist `journal.step: probing` and require the internal
+   [serving-bundle readiness probe](serving-bundle-readiness.md) to match each
+   expected resolver identity and the live query hash. Check running image and
+   model mounts separately. A disabled frameworks resolver reports disabled; its
+   existing corpus still needs compatibility and smoke, not a serving lease.
+   Clear the hold, start Caddy and require the host-local HTTPS edge probe. On
+   failure, restore the hold and stop Caddy.
+7. One atomic `State.commit_pair` write marks the image and all target corpus
+   sequences active, retires their predecessors, fails lower pending sequences,
+   saves their serving association and committed verification root, and marks
+   the image journal `activated` with pair outcome `committed`. The stored floor
+   stays unchanged. Complete host-record cleanup and write the image and each
+   targeted kind's result file. Later phases and pruning obey the
+   [trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit).
+
+Caddy restart is the single traffic gate. Requests accepted before the stop may
+finish on the old bundle; stopping old server and web drains or terminates those
+processes before the pointer transaction. No mixed bundle serves after restart.
+The pair incurs a maintenance window for model startup, smoke and cache warmup;
+there is no extra always-on process or second full embedder.
+
+## Implementation and release order
+
+The coordinator owns orchestration in `deploy_pair.py`; SQL stays in
+`deploy_corpus_sql.py`, `deploy_frameworks_sql.py` and a shared
+`deploy_pair_sql.py`. Add `Tables.swap_pair` to issue one transaction through
+`Host.release_sql`. Reuse kind-specific pointer/summary/heading/retirement
+builders and existing catalog, owner, dump, TOC and projection checks. Do not
+create another restore engine or grant a stronger database role. The same
+transaction works with the reviewed role contract in
+[database roles](database-roles.md); use the role map actually deployed.
+
+Change `Updater.locked`, `Updater.verified`, `Updater.apply_rollback`,
+`Activator.recover`, `State.validate`, `State.commit_pair`, corpus operation
+stages and record reconciliation as specified in the recovery note. Protect pair
+artifacts in `Store.prune`, corpus artifact pruning and model pruning.
+`images.yml`, `rollback.yml`, image manifest generation and tests gain the
+versioned pair input. Add the server probe and resolver identity tests in
+[serving-bundle readiness](serving-bundle-readiness.md#implementation-and-tests).
+Existing null-pair deploys keep their current path, with compatibility checks
+for every active kind and the same atomic association/trust bookkeeping.
+
+Versioned manifest emission, journal/state writers and probe requirements below
+follow [contract rollout](release-floor.md#contract-rollout), including ordinary
+image operations. The reader/producer bridge keeps previous key sets and gates;
+legacy `release-check` invocations keep their response shape. Only the
+explicitly requested new describe mode returns `auth_schema_version` during that
+bridge.
+
+1. Complete that rollout for pair inputs, journal/root/association fields,
+   rollback version 2 and serving-bundle readiness before enabling their
+   production writers or gates.
+2. After the writer gate, establish a healthy version 2 image baseline, then
+   raise and confirm the floor to a pair-aware version 2 baseline. Seed baseline
+   corpus records from verified signed artifacts only after their writer gate;
+   every eligible recovery target must read them and provide the required
+   probes.
+3. Prove forward activation, failure and interrupted recovery locally with both
+   kinds. Then prove a synthetic 2099 pair on the host behind the ingress hold,
+   following the host proof procedure added to the release runbook.
+4. Evaluate and sign the real target corpus or corpora, publish the model,
+   commit the exact pair reference and descriptor, pass exact-commit CI and tag
+   the image release. Confirm image/model/pointer identities and results
+   off-host.
+
+[Recovery and rollback](paired-activation-recovery.md) owns the failure table,
+authorizations and proof matrix. No implemented support or host proof is claimed
+here. PostgreSQL's
+[transaction rules](https://www.postgresql.org/docs/18/tutorial-transactions.html),
+[row locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS)
+and
+[compare-and-swap updates](https://www.postgresql.org/docs/18/sql-update.html)
+provide the pointer transaction, not a transaction across files and services;
+the root-owned write-ahead journal closes that boundary.

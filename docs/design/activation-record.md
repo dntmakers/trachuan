@@ -11,7 +11,13 @@ from a table row.
 One file per kind, `/var/lib/trachuan-deploy/<kind>-activation.json`, beside
 `state.json` and root-only like it, written atomically as canonical JSON. It is
 a separate file because older updaters refuse unknown keys in `state.json`,
-which stays the authority for each manifest's status.
+which stays the authority for each manifest's status. An open
+[paired activation](paired-activation-recovery.md#durable-record) additionally
+records both kinds in the image journal; the pair coordinator owns their record
+recovery and settlement until the pair is terminal. New record versions, fields
+and seeding writers follow
+[contract rollout](release-floor.md#contract-rollout); a bridge may read the new
+shape but must not create it before its writer gate.
 
 ```json
 {

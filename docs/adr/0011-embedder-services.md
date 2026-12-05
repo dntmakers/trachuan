@@ -44,13 +44,15 @@ other service.
 
 ## Consequences
 
-The host image holds one Go binary, the ONNX Runtime shared library and the
-model, with no Python dependency set. cgo appears only in the query service's
-tokenizer and ONNX packages, behind a build tag, so other binaries and default
-tests stay pure Go. Native libraries are pinned by version and SHA-256, like
-model files. HTTP adds serialization and one local hop; the host gates measure
-it. The separate process isolates model memory and admission. Query memory is
-the INT8 model, about 0.8 GB resident on the A1 host.
+The host image holds one Go binary and the ONNX Runtime shared library, with no
+Python dependency set. It reads the model from an immutable local mount;
+[signed model distribution](../design/query-model-distribution.md) owns its
+provisioning and rollback. cgo appears only in the query service's tokenizer and
+ONNX packages, behind a build tag, so other binaries and default tests stay pure
+Go. Native libraries are pinned by version and SHA-256, like model files. HTTP
+adds serialization and one local hop; the host gates measure it. The separate
+process isolates model memory and admission. Query memory is the INT8 model,
+about 0.8 GB resident on the A1 host.
 
 Two languages implement the contract, so each side has its own contract tests,
 and the opt-in real-model smoke checks both against one bundle. Both tokenize
@@ -109,3 +111,6 @@ Retain prior artifacts for rollback.
   matches vn/20261110_4 (Python INT8) on all 181 query vectors; every case
   difference traces to corpus changes
   ([research](../research/query-int8-2026-11.md)).
+- 2026-12-05: clarified that the image reads a local model mount. Proposed
+  [signed distribution](../design/query-model-distribution.md) replaces manual
+  host provisioning while keeping queryembed free of runtime downloads.

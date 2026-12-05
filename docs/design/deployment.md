@@ -64,7 +64,10 @@ A release tag deploys without SSH: GitHub signs a release manifest with
 and a root timer on the host verifies it and the image attestations before it
 changes anything. No inbound deploy listener is opened. Repository settings, the
 manifest, host policy, activation, rollback and proofs are in
-[pull deployment](pull-deployment.md).
+[pull deployment](pull-deployment.md). New formats and required probes follow
+[contract rollout](release-floor.md#contract-rollout); verifier lifetime follows
+the
+[trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit).
 
 ## Secrets
 
@@ -113,15 +116,17 @@ crashed process's environment in the journal
 ([`COREDUMP_ENVIRON`](https://www.freedesktop.org/software/systemd/man/252/systemd-coredump.html)).
 Every unit still sets `LimitCORE=0` as a second layer. The server, migrate,
 caddy, web, updater, metrics and [watch](host-watch.md) units set
-`MemorySwapMax=0`. The auth restore check container runs with `--memory-swap`
-equal to its `--memory`: the `podman run` command runs in its service's cgroup,
-but the container gets its own scope under the user manager. PostgreSQL keeps
-its swap as an accepted risk, because blocking swap would turn host memory
-pressure into an OOM kill of the database. What can reach swap there is the
-pgBackRest S3 key pair and the database role passwords that pgBackRest, the
-health check, the updater and owner sessions read there, besides data and role
-verifiers already on disk. The query embedder keeps its swap until its peak is
-measured.
+`MemorySwapMax=0`. [Updater processes](updater-processes.md) closes the PAM
+cgroup escape for host-side Podman commands and sets independent no-swap caps on
+transient helper containers. The auth restore check container runs with
+`--memory-swap` equal to its `--memory`: the `podman run` command runs in its
+service's cgroup, but the container gets its own scope under the user manager.
+PostgreSQL keeps its swap as an accepted risk, because blocking swap would turn
+host memory pressure into an OOM kill of the database. What can reach swap there
+is the pgBackRest S3 key pair and the database role passwords that pgBackRest,
+the health check, the updater and owner sessions read there, besides data and
+role verifiers already on disk. The query embedder keeps its swap until its peak
+is measured.
 
 Dynamic group `trachuan-host` (this instance only) gets `read secret-bundles`
 where
@@ -176,9 +181,10 @@ with the pinned clients before the first release.
 
 ## Serving bundle and release activation
 
-A serving bundle is the server image, embedder image and recipe, and the active
-corpus release. Upload, signing, verification, restore, activation, resume,
-prune and recipe changes are in [corpus release](corpus-release.md).
+A serving bundle is the server image, embedder image and recipe, immutable
+[query model files](query-model-distribution.md), and the active corpus
+releases. Upload, signing, verification, restore, activation, resume, prune and
+recipe changes are in [corpus release](corpus-release.md).
 
 The server serves only the active release; a retained database is a rollback
 target that the server never opens. `lexical_recipe` identifies the algorithm
@@ -187,11 +193,11 @@ target that the server never opens. `lexical_recipe` identifies the algorithm
 to each release, changes with every corpus refresh, and is loaded for the
 release being searched.
 
-A recipe change stops traffic at Caddy while the new server and embedder and the
-matching release are activated together
+A recipe change stops traffic at Caddy while the new server, embedder, model and
+every affected corpus kind activate together
 ([recipe changes](corpus-release-changes.md#recipe-changes)). Rolling a bundle
-back re-signs the previous corpus release and uses a signed
-[rollback](pull-deployment.md#rollback-workflow) of the images.
+back re-signs the previous corpus releases and uses a signed
+[rollback bound to those exact hashes](paired-activation-recovery.md#authorized-rollback-after-commit).
 
 ## Backups
 

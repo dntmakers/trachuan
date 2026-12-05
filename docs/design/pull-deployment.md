@@ -88,10 +88,13 @@ Permissions per job are the minimum: `id-token: write`, `packages: write`,
 dispatch builds. A re-run keeps the number; if it yields different bytes, the
 host rejects it as sequence reuse and a new patch tag is needed. `upstream`
 comes from `deploy/host/images.env` at the commit; upstream images are pinned by
-digest only, since they carry no build attestation from this repository.
-`corpus_release`, when set, names a corpus release and its manifest hash for a
-[recipe change](corpus-release-changes.md#recipe-changes). `rollback_target` is
-always null from this workflow.
+digest only, since they carry no build attestation from this repository. The
+version 2 extension adds a required
+[query model descriptor](query-model-distribution.md#signed-reference) and uses
+`corpus_release` to pin the exact signed law and, when needed, frameworks
+artifacts for a [recipe change](corpus-release-changes.md#recipe-changes).
+Version 1 still requires null. `rollback_target` is always null from this
+workflow.
 
 ### Rollback workflow
 
@@ -100,8 +103,11 @@ inputs `current` and `target` (manifest SHA-256). It fetches both published
 manifests, requires `target` to have a lower sequence and
 `rollback_target: null`, and signs
 `{"kind":"trachuan.rollback","version":1,"current":...,"target":...,"sequence":<run_number>}`
-the same way, published as `ghcr.io/dntmakers/trachuan-rollback:<sequence>`. It
-refuses before signing as [repository move](repository-move.md) decision 5 says.
+the same way, published as `ghcr.io/dntmakers/trachuan-rollback:<sequence>`.
+Version 1 authorizes images only; recipe rollback needs the
+[version 2 corpus bindings](paired-activation-recovery.md#authorized-rollback-after-commit).
+It refuses before signing as [repository move](repository-move.md) decision 5
+says.
 
 ## Host policy and state
 
@@ -109,10 +115,11 @@ refuses before signing as [repository move](repository-move.md) decision 5 says.
 `repositories` (one or two `owner/name`), the workflow identities as anchored
 regular expressions and the image names keyed by repository, OIDC issuer
 `https://token.actions.githubusercontent.com`, artifact repositories, upstream
-repositories, the extension allowlist, and the Sigstore trust root pinned by the
-cosign release. Values come from this policy only, never from a manifest. Mode
-(`verify` or `activate`) lives in `/etc/trachuan/deploy-mode`, root 0644,
-written only by bootstrap and the owner, never by a bundle.
+repositories, the extension allowlist, the pinned Cosign version and the
+[authenticated Sigstore root snapshot](sigstore-trust.md#host-root). Values come
+from this policy only, never from a manifest. Mode (`verify` or `activate`)
+lives in `/etc/trachuan/deploy-mode`, root 0644, written only by bootstrap and
+the owner, never by a bundle.
 
 State in `/var/lib/trachuan-deploy/`, root 0700: active image and corpus
 manifest hashes, every accepted sequence with its manifest hash (image, rollback
@@ -120,7 +127,10 @@ and corpus), consumed rollback authorizations, failed manifest hashes, retained
 manifests and bundles (the last five), installed bundle hash, Vault secret
 versions, the journal and `<kind>-activation.json`. Application containers and
 the `trachuan` user cannot write policy or state. Lost state is not reset: the
-updater stops with `deploy_failed` until [bootstrap](#bootstrap).
+updater stops with `deploy_failed` until [bootstrap](#bootstrap). All new
+fields, record versions and required probes follow
+[contract rollout](release-floor.md#contract-rollout), for ordinary deployment,
+corpus settlement, bootstrap and recovery as well as pairs.
 
 ## Updater
 
@@ -129,9 +139,15 @@ minutes. One run holds `/run/trachuan-deploy.lock` throughout. Before its first
 change to the host it takes the backup lock
 (`/srv/trachuan/state/backup/backup.lock`) without waiting and holds it to the
 end; when a backup holds it, the run ends without changes and the next run
-retries. A run has three phases, each skipped when nothing changed: secrets
-([deployment](deployment.md#secrets)), images, then
-[corpus](corpus-release.md#host-activation).
+retries. Phases are secrets ([deployment](deployment.md#secrets)), images,
+[law corpus](corpus-release.md#host-activation), then frameworks when
+configured, each skipped when nothing changed. Continuation after an image
+commit follows the
+[trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit).
+The [process boundary](updater-processes.md) owns credential switching, child
+cgroups and secret swap limits; startup removes interrupted helper containers
+before mutations. A paired candidate follows the
+[coordinated path](corpus-release-changes.md#activation) instead of step 6.
 
 1. Fetch: resolve `ghcr.io/dntmakers/trachuan-release:production` and the
    rollback repository's newest tag; download into a fresh staging directory.
@@ -142,11 +158,12 @@ retries. A run has three phases, each skipped when nothing changed: secrets
    run. Results name the failing command and exit code, plus the error tail for
    `oras` and `cosign` unless it mentions credentials.
 2. Verify the manifest: `cosign verify-blob --bundle` with
-   `--certificate-oidc-issuer` and `--certificate-identity-regexp` from policy;
-   the transparency log proof is required and no skip flag is ever passed. Check
-   `kind`, `version` and `target`; require `repository` in `repositories` and
-   pass it, with its identity, to `--certificate-github-workflow-repository`;
-   bind the manifest's `ref` and `commit` to the certificate with
+   `--certificate-oidc-issuer` and `--certificate-identity-regexp` from policy,
+   and `--trusted-root` from committed trust; the transparency log proof is
+   required and no skip flag is ever passed. Check `kind`, `version` and
+   `target`; require `repository` in `repositories` and pass it, with its
+   identity, to `--certificate-github-workflow-repository`; bind the manifest's
+   `ref` and `commit` to the certificate with
    `--certificate-github-workflow-ref` and `--certificate-github-workflow-sha`.
 3. Apply the [acceptance rule](#acceptance).
 4. Verify images: pull each by digest, retried once on a timeout; verify its
@@ -162,9 +179,9 @@ retries. A run has three phases, each skipped when nothing changed: secrets
    `server.env` and `web.env` contain no `REPLACE` placeholder. The bundle's
    `images.env` is ignored; the manifest is the only source of image references.
 6. Activate (mode `activate` only):
-   - Journal `started` with the target hash, the previous active hash, the auth
-     schema version (`max(version_id)` in `goose_db_version`) and whether
-     PostgreSQL restarts.
+   - Journal `started` with target/previous hashes, baseline serving association
+     and verification root, auth schema version (`max(version_id)` in
+     `goose_db_version`) and whether PostgreSQL restarts.
    - When the bundle hash differs from the installed one: unpack into
      `/srv/trachuan/bundles/<sha256>/` and run its `install.sh` as root.
    - Write `/srv/trachuan/host/images.env` from the manifest; install the
@@ -178,11 +195,12 @@ retries. A run has three phases, each skipped when nothing changed: secrets
      database ([rules](corpus-release-activation.md#trust-in-the-dump)). Start
      queryembed, then migrate, a oneshot unit, and require success; start server
      and web.
-   - Require loopback `http://127.0.0.1:8080/readyz`; start Caddy; require
-     `https://trachuan.vn/` to answer 200 through Caddy on the host
-     (`curl --resolve trachuan.vn:443:127.0.0.1`), since public `/readyz` is not
-     routed.
-   - Journal `activated`; store the new active hash.
+   - Apply the readiness contract permitted by the rollout gate, including
+     [bundle readiness](serving-bundle-readiness.md) once enabled; start Caddy
+     and require `https://trachuan.vn/` to answer 200 on the host
+     (`curl --resolve trachuan.vn:443:127.0.0.1`).
+   - Atomically commit `activated`, active image, serving association,
+     verification root and release floor.
 
 Configuration that differs per host and is not secret lives in Git, in
 `server.env` and `web.env`; the Google client identifier is public and moves
@@ -200,7 +218,9 @@ accepted sequence of its kind, and the sequence-to-hash binding is recorded as
 pending before any change; the binding survives failure and rollback, and the
 state moves to active, retained or failed. When a manifest of a kind becomes
 active, every pending manifest of that kind with a lower sequence becomes
-failed, so a delayed older release never runs.
+failed, so a delayed older release never runs. A
+[paired activation](corpus-release-changes.md#recipe-changes) settles the image
+and every targeted corpus kind in one atomic host-state write.
 
 ### Failure and recovery
 
@@ -226,8 +246,10 @@ hash, its `target` is retained, it was accepted under the
 version equals the current one. It is consumed before activation begins, so it
 never applies twice.
 
-Image activation that needs a model the host does not have fails at queryembed
-readiness. Model provisioning stays a manual owner step.
+[Model distribution](query-model-distribution.md) stages and verifies the
+manifest's model before service changes. An open pair follows
+[paired recovery](paired-activation-recovery.md) before this ordinary image
+failure rule; no corpus phase can finish it independently.
 
 ### Release floor
 
@@ -268,14 +290,5 @@ Instance Run Command plugin is disabled because no job uses it.
 
 ## Proofs
 
-Unit tests with recorded fixtures cover each rejection: a dispatch build from
-`main`, an unprotected or non-release ref, a wrong commit, a wrong or missing
-image digest, an unlisted image, an older sequence, sequence reuse, a replayed
-or consumed rollback, a bundle hash mismatch, and lost state; and the no-op for
-a seen manifest. On the host in mode `verify`, the owner's proof script takes an
-image reference attested by an Images dispatch from `main` and requires its
-rejection at the attestation identity check, verifies the proof fixture's server
-attestation against the same fixture's web digest and requires a subject
-mismatch, and rejects a replayed rollback and an older sequence against isolated
-state copies; each rejection records its stage in `deploy.log` without a host or
-deployment state change.
+The acceptance fixtures, host checks and shared contract/trust gates are in
+[pull deployment proofs](pull-deployment-proofs.md).
