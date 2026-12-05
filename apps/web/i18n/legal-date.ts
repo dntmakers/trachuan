@@ -1,1 +1,1 @@
-export const legalUpdated = '2026-11-14'
+export const legalUpdated = '2026-12-05'
