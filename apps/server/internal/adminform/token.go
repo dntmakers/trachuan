@@ -17,6 +17,13 @@ func (e tokenError) Error() string { return string(e) }
 
 const ErrInvalidToken tokenError = "invalid form token"
 
+type Stage string
+
+const (
+	StageForm    Stage = "form"
+	StageConfirm Stage = "confirm"
+)
+
 type Binding struct {
 	Issuer   string
 	Audience string
@@ -24,6 +31,7 @@ type Binding struct {
 	Email    string
 	Route    string
 	TargetID int64
+	Stage    Stage
 }
 
 type entry struct {
@@ -45,7 +53,7 @@ func New(clock func() time.Time, random io.Reader) *Tokens {
 
 func bindingHash(b Binding) [sha256.Size]byte {
 	var data []byte
-	for _, field := range []string{b.Issuer, b.Audience, b.Subject, b.Email, b.Route} {
+	for _, field := range []string{b.Issuer, b.Audience, b.Subject, b.Email, b.Route, string(b.Stage)} {
 		data = binary.BigEndian.AppendUint64(data, uint64(len(field)))
 		data = append(data, field...)
 	}
@@ -53,17 +61,14 @@ func bindingHash(b Binding) [sha256.Size]byte {
 	return sha256.Sum256(data)
 }
 
-func (s *Tokens) Issue(b Binding, assertionExpiry time.Time) (string, error) {
+func (s *Tokens) Issue(b Binding) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.clock()
-	if !now.Before(assertionExpiry) {
+	if b.Stage != StageForm && b.Stage != StageConfirm {
 		return "", ErrInvalidToken
 	}
+	now := s.clock()
 	expires := now.Add(5 * time.Minute)
-	if assertionExpiry.Before(expires) {
-		expires = assertionExpiry
-	}
 	var raw [32]byte
 	if _, err := io.ReadFull(s.random, raw[:]); err != nil {
 		return "", fmt.Errorf("generate form token: %w", err)
