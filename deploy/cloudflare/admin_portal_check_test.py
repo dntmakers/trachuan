@@ -38,15 +38,27 @@ class AdminPortalCheckTest(unittest.TestCase):
         with self.assertRaises(OSError):
             MODULE.resolve("trachuan.vn", "CAA", request)
 
-    def test_resolve_accepts_valid_doh_nodata(self):
+    def test_resolve_accepts_real_nodata_response_with_authority_soa(self):
         payload = {
             "Status": 0,
             "TC": False,
-            "Question": [{"name": "trachuan.vn", "type": 257}],
-            "Answer": [],
+            "RD": True,
+            "RA": True,
+            "AD": True,
+            "CD": False,
+            "Question": [{"name": "example.com", "type": 257}],
+            "Authority": [{
+                "name": "example.com",
+                "type": 6,
+                "TTL": 1800,
+                "data": "elliott.ns.cloudflare.com. dns.cloudflare.com. 2421050422 10000 2400 604800 1800",
+            }],
         }
         request = lambda _: MODULE.HTTPResponse(200, {}, json.dumps(payload).encode())
-        self.assertEqual(MODULE.resolve("trachuan.vn", "CAA", request), [])
+        self.assertEqual(MODULE.resolve("example.com", "CAA", request), [])
+        payload["Authority"][0]["TTL"] = "1800"
+        with self.assertRaises(OSError):
+            MODULE.resolve("example.com", "CAA", request)
 
     def test_resolve_accepts_only_well_formed_caa_answers(self):
         payload = {
@@ -94,7 +106,7 @@ class AdminPortalCheckTest(unittest.TestCase):
         self.requests = {
             "https://admin.trachuan.vn/": MODULE.HTTPResponse(
                 302,
-                {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/app"},
+                {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F"},
                 b"",
             ),
             "http://admin.trachuan.vn/": MODULE.HTTPResponse(301, {"location": "https://admin.trachuan.vn/"}, b""),
@@ -106,6 +118,7 @@ class AdminPortalCheckTest(unittest.TestCase):
             "www.trachuan.vn",
             "admin.trachuan.vn",
             "192.0.2.10",
+            "team.cloudflareaccess.com",
             resolver=lambda name, record_type: self.records[(name, record_type)],
             http_getter=lambda url: self.requests[url],
             proxy_ranges=["104.16.0.0/13"],
@@ -138,6 +151,7 @@ class AdminPortalCheckTest(unittest.TestCase):
 
         results = MODULE.run_checks(
             "trachuan.vn", "www.trachuan.vn", "admin.trachuan.vn", "192.0.2.10",
+            "team.cloudflareaccess.com",
             resolver=lambda name, record_type: self.records[(name, record_type)],
             http_getter=http_get,
             proxy_ranges=["104.16.0.0/13"],
@@ -162,10 +176,11 @@ class AdminPortalCheckTest(unittest.TestCase):
 
     def test_access_redirect_requires_an_exact_trusted_target(self):
         for location in (
-            "https://attacker.example/cdn-cgi/access/login/app",
-            "https://team.cloudflareaccess.com/cdn-cgi/access/login/app/extra",
-            "https://team.cloudflareaccess.com/cdn-cgi/access/login/app?next=https://attacker.example",
-            "http://team.cloudflareaccess.com/cdn-cgi/access/login/app",
+            "https://attacker.example/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F",
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn/extra?kid=aud-123&redirect_url=%2F",
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F&evil=1",
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=https%3A%2F%2Fattacker.example%2F",
+            "http://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F",
         ):
             with self.subTest(location=location):
                 self.requests["https://admin.trachuan.vn/"] = MODULE.HTTPResponse(
@@ -179,7 +194,7 @@ class AdminPortalCheckTest(unittest.TestCase):
             with self.subTest(status=status):
                 self.requests["https://admin.trachuan.vn/"] = MODULE.HTTPResponse(
                     status,
-                    {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/app"},
+                    {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F"},
                     b"",
                 )
                 results = {result.name: result for result in self.run_checks()}
@@ -208,7 +223,7 @@ class AdminPortalCheckTest(unittest.TestCase):
     def test_redirect_responses_must_have_empty_bodies(self):
         self.requests["https://admin.trachuan.vn/"] = MODULE.HTTPResponse(
             302,
-            {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/app"},
+            {"location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/admin.trachuan.vn?kid=aud-123&redirect_url=%2F"},
             b"portal content",
         )
         self.requests["http://admin.trachuan.vn/"] = MODULE.HTTPResponse(
@@ -256,7 +271,7 @@ class AdminPortalCheckTest(unittest.TestCase):
         self.assertFalse(results["plain HTTP serves no portal content"].passed)
 
     def test_command_returns_nonzero_when_a_check_fails(self):
-        with patch.object(sys, "argv", ["admin_portal_check.py", "--apex", "trachuan.vn", "--www", "www.trachuan.vn", "--admin", "admin.trachuan.vn", "--host-address", "192.0.2.10"]), \
+        with patch.object(sys, "argv", ["admin_portal_check.py", "--apex", "trachuan.vn", "--www", "www.trachuan.vn", "--admin", "admin.trachuan.vn", "--host-address", "192.0.2.10", "--access-team", "team.cloudflareaccess.com"]), \
              patch.object(MODULE, "run_checks", return_value=[MODULE.CheckResult("failed check", False)]), \
              redirect_stdout(io.StringIO()):
             self.assertEqual(MODULE.main(), 1)
@@ -269,9 +284,10 @@ class AdminPortalCheckTest(unittest.TestCase):
             raise RuntimeError(sentinel)
         results = MODULE.run_checks(
             "trachuan.vn", "www.trachuan.vn", "admin.trachuan.vn", "192.0.2.10",
+            "team.cloudflareaccess.com",
             resolver=resolver, http_getter=http_get, proxy_ranges=[],
         )
-        with patch.object(sys, "argv", ["admin_portal_check.py", "--apex", "trachuan.vn", "--www", "www.trachuan.vn", "--admin", "admin.trachuan.vn", "--host-address", "192.0.2.10"]), \
+        with patch.object(sys, "argv", ["admin_portal_check.py", "--apex", "trachuan.vn", "--www", "www.trachuan.vn", "--admin", "admin.trachuan.vn", "--host-address", "192.0.2.10", "--access-team", "team.cloudflareaccess.com"]), \
              patch.object(MODULE, "run_checks", return_value=results):
             output = io.StringIO()
             with redirect_stdout(output):

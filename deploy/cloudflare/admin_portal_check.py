@@ -10,13 +10,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-
 @dataclass(frozen=True)
 class HTTPResponse:
     status: int
     headers: dict
     body: bytes
-
 
 @dataclass(frozen=True)
 class CheckResult:
@@ -24,30 +22,69 @@ class CheckResult:
     passed: bool
     detail: str = ""
 
-
 def _validated_response(response):
-    if type(response) is not HTTPResponse:
-        raise ValueError("invalid HTTP response shape")
-    if type(response.status) is not int or not 100 <= response.status <= 599:
-        raise ValueError("invalid HTTP status")
-    if type(response.headers) is not dict or any(
-        type(key) is not str or type(value) is not str
-        for key, value in response.headers.items()
+    if (
+        type(response) is not HTTPResponse
+        or type(response.status) is not int
+        or not 100 <= response.status <= 599
+        or type(response.headers) is not dict
+        or type(response.body) is not bytes
     ):
+        raise ValueError("invalid HTTP response shape")
+    if any(type(key) is not str or type(value) is not str for key, value in response.headers.items()):
         raise ValueError("invalid HTTP headers")
-    if type(response.body) is not bytes:
-        raise ValueError("invalid HTTP body")
     return response
 
-
 def _dns_name(value):
-    return value.rstrip(".").lower()
+    return (value[:-1] if value.endswith(".") else value).lower()
 
+def _valid_dns_name(value):
+    if not isinstance(value, str):
+        return False
+    if value == ".":
+        return True
+    normalized = _dns_name(value)
+    labels = normalized.split(".")
+    return len(normalized) <= 253 and bool(labels) and all(
+        re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+        for label in labels
+    )
+
+def _validate_dns_section(records, query_name, section):
+    if not isinstance(records, list):
+        raise OSError("invalid DNS record section")
+    for record in records:
+        if not isinstance(record, dict) or record.keys() != {"name", "type", "TTL", "data"}:
+            raise OSError("invalid DNS record shape")
+        if (
+            not _valid_dns_name(record["name"])
+            or type(record["type"]) is not int
+            or type(record["TTL"]) is not int
+            or record["TTL"] < 0
+            or not isinstance(record["data"], str)
+        ):
+            raise OSError("invalid DNS record shape")
+        owner = _dns_name(record["name"])
+        if section == "Answer":
+            if record["type"] != 257 or owner != _dns_name(query_name):
+                raise OSError("unexpected DNS answer record")
+            continue
+        suffix = _dns_name(query_name)
+        if record["type"] != 6 or not (suffix == owner or suffix.endswith("." + owner)):
+            raise OSError("unexpected DNS authority record")
+        soa = record["data"].split()
+        if (
+            len(soa) != 7
+            or not _valid_dns_name(soa[0])
+            or not _valid_dns_name(soa[1])
+            or any(not re.fullmatch(r"\d+", part) or int(part) > 4294967295 for part in soa[2:])
+        ):
+            raise OSError("invalid DNS SOA authority data")
+    return records
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None
-
 
 def http_get(url):
     request = urllib.request.Request(
@@ -61,7 +98,6 @@ def http_get(url):
         response = error
     with response:
         return HTTPResponse(response.status, dict(response.headers.items()), response.read())
-
 
 def resolve(name, record_type, request=http_get):
     if record_type in {"A", "AAAA"}:
@@ -117,52 +153,34 @@ def resolve(name, record_type, request=http_get):
     if not isinstance(payload, dict):
         raise OSError("invalid DNS-over-HTTPS response")
     required = {"Status", "TC", "Question"}
-    allowed = required | {"Answer", "RD", "RA", "AD", "CD", "Comment", "edns_client_subnet"}
+    allowed = required | {"Answer", "Authority", "RD", "RA", "AD", "CD", "Comment", "edns_client_subnet"}
     if not required <= payload.keys() or not payload.keys() <= allowed:
         raise OSError("invalid DNS-over-HTTPS response shape")
     if type(payload["Status"]) is not int or payload["Status"] != 0:
         raise OSError("DNS lookup returned an unexpected status")
     if type(payload["TC"]) is not bool or payload["TC"]:
         raise OSError("DNS response is truncated or has an invalid TC flag")
-    for key in ("RD", "RA", "AD", "CD"):
-        if key in payload and type(payload[key]) is not bool:
-            raise OSError("invalid DNS-over-HTTPS response flags")
+    if any(key in payload and type(payload[key]) is not bool for key in ("RD", "RA", "AD", "CD")):
+        raise OSError("invalid DNS-over-HTTPS response flags")
     if "Comment" in payload and not isinstance(payload["Comment"], str):
         raise OSError("invalid DNS-over-HTTPS response comment")
     if "edns_client_subnet" in payload and not isinstance(payload["edns_client_subnet"], str):
         raise OSError("invalid DNS-over-HTTPS client subnet")
     question = payload["Question"]
-    if (
-        not isinstance(question, list)
-        or len(question) != 1
-        or not isinstance(question[0], dict)
-        or question[0].keys() != {"name", "type"}
-        or not isinstance(question[0]["name"], str)
-        or type(question[0]["type"]) is not int
-        or _dns_name(question[0]["name"]) != _dns_name(name)
-        or question[0]["type"] != 257
+    if not (
+        isinstance(question, list)
+        and len(question) == 1
+        and isinstance(question[0], dict)
+        and question[0].keys() == {"name", "type"}
+        and isinstance(question[0]["name"], str)
+        and type(question[0]["type"]) is int
+        and _dns_name(question[0]["name"]) == _dns_name(name)
+        and question[0]["type"] == 257
     ):
         raise OSError("DNS question does not match the request")
-    answers = payload.get("Answer", [])
-    if not isinstance(answers, list):
-        raise OSError("invalid DNS answer section")
-    result = []
-    for answer in answers:
-        if (
-            not isinstance(answer, dict)
-            or answer.keys() != {"name", "type", "TTL", "data"}
-            or not isinstance(answer["name"], str)
-            or type(answer["type"]) is not int
-            or answer["type"] != 257
-            or type(answer["TTL"]) is not int
-            or answer["TTL"] < 0
-            or not isinstance(answer["data"], str)
-            or _dns_name(answer["name"]) != _dns_name(name)
-        ):
-            raise OSError("invalid DNS CAA answer")
-        result.append(answer["data"])
-    return result
-
+    _validate_dns_section(payload.get("Authority", []), name, "Authority")
+    answers = _validate_dns_section(payload.get("Answer", []), name, "Answer")
+    return [answer["data"] for answer in answers]
 
 def _cloudflare_ranges(request):
     ranges = []
@@ -182,7 +200,6 @@ def _cloudflare_ranges(request):
         ranges.extend(parsed)
     return ranges
 
-
 def _address_records(name, resolver):
     addresses = set()
     for record_type, version in (("A", 4), ("AAAA", 6)):
@@ -198,7 +215,6 @@ def _address_records(name, resolver):
             addresses.add(address)
     return addresses
 
-
 def _effective_caa(hostname, apex, resolver):
     host_labels = hostname.rstrip(".").lower().split(".")
     apex_labels = apex.rstrip(".").lower().split(".")
@@ -210,7 +226,6 @@ def _effective_caa(hostname, apex, resolver):
         if records:
             return records
     return []
-
 
 def _allows_letsencrypt(records):
     issue_records = []
@@ -230,39 +245,39 @@ def _allows_letsencrypt(records):
             issue_records.append(value.strip().lower().rstrip("."))
     return not issue_records or "letsencrypt.org" in issue_records
 
-
-def _access_redirect(response, admin):
+def _access_redirect(response, admin, access_team):
     if response.status != 302 or response.body != b"":
         return False
     location = response.headers.get("Location", response.headers.get("location", ""))
-    if not isinstance(location, str):
+    if not isinstance(location, str) or len(location) > 2048:
         return False
     try:
         parsed = urllib.parse.urlparse(location)
         if (
-            not re.fullmatch(r"/cdn-cgi/access/login/[A-Za-z0-9_-]+", parsed.path)
+            parsed.scheme.lower() != "https"
+            or parsed.netloc.lower() != access_team.lower()
+            or parsed.path != f"/cdn-cgi/access/login/{admin.lower()}"
             or parsed.params
-            or parsed.query
             or parsed.fragment
         ):
             return False
-        if not parsed.scheme and not parsed.netloc:
-            return location == parsed.path
-        if parsed.scheme.lower() != "https" or not parsed.netloc or "@" in parsed.netloc:
+        query = urllib.parse.parse_qsl(
+            parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2
+        )
+        if len(query) != 2 or {key for key, _ in query} != {"kid", "redirect_url"}:
             return False
-        host = (parsed.hostname or "").lower()
-        if parsed.netloc.lower() != host:
+        values = dict(query)
+        if not re.fullmatch(r"[A-Za-z0-9._~-]{1,256}", values["kid"]):
             return False
-        return host == admin.lower() or re.fullmatch(r"[a-z0-9-]+\.cloudflareaccess\.com", host) is not None
+        return values["redirect_url"] in {"/", f"https://{admin.lower()}/"}
     except ValueError:
         return False
-
 
 def _https_redirect_to_admin(response, admin):
     if response.status not in {301, 308} or response.body != b"":
         return False
     location = response.headers.get("Location", response.headers.get("location", ""))
-    if not isinstance(location, str):
+    if not isinstance(location, str) or len(location) > 2048:
         return False
     try:
         parsed = urllib.parse.urlparse(location)
@@ -280,8 +295,7 @@ def _https_redirect_to_admin(response, admin):
     except ValueError:
         return False
 
-
-def run_checks(apex, www, admin, host_address, resolver=None, http_getter=None, proxy_ranges=None):
+def run_checks(apex, www, admin, host_address, access_team, resolver=None, http_getter=None, proxy_ranges=None):
     request = http_get if http_getter is None else http_getter
     dns = (lambda name, record_type: resolve(name, record_type, request)) if resolver is None else resolver
     results = []
@@ -326,7 +340,7 @@ def run_checks(apex, www, admin, host_address, resolver=None, http_getter=None, 
         certificate_valid,
         "" if certificate_valid else "HTTPS response failed validation",
     ))
-    access_redirect = response is not None and _access_redirect(response, admin)
+    access_redirect = response is not None and _access_redirect(response, admin, access_team)
     results.append(CheckResult(
         "anonymous request redirects to Access",
         access_redirect,
@@ -350,7 +364,6 @@ def run_checks(apex, www, admin, host_address, resolver=None, http_getter=None, 
     ))
     return results
 
-
 def _hostname(value):
     value = value.rstrip(".")
     if len(value) > 253 or not all(
@@ -360,6 +373,11 @@ def _hostname(value):
         raise argparse.ArgumentTypeError("expected a DNS hostname")
     return value
 
+def _access_team(value):
+    value = _hostname(value).lower()
+    if not re.fullmatch(r"[a-z0-9-]+\.cloudflareaccess\.com", value):
+        raise argparse.ArgumentTypeError("expected a Cloudflare Access team hostname")
+    return value
 
 def main():
     parser = argparse.ArgumentParser(description="Check the admin portal route before opening it")
@@ -367,14 +385,16 @@ def main():
     parser.add_argument("--www", required=True, type=_hostname)
     parser.add_argument("--admin", required=True, type=_hostname)
     parser.add_argument("--host-address", required=True, type=ipaddress.ip_address)
+    parser.add_argument("--access-team", required=True, type=_access_team)
     args = parser.parse_args()
-    results = run_checks(args.apex, args.www, args.admin, str(args.host_address))
+    results = run_checks(
+        args.apex, args.www, args.admin, str(args.host_address), args.access_team
+    )
     for result in results:
         status = "PASS" if result.passed else "FAIL"
         suffix = f": {result.detail}" if result.detail else ""
         print(f"{status}: {result.name}{suffix}")
     return 0 if all(result.passed for result in results) else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
