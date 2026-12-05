@@ -95,7 +95,7 @@ func newBatchFixture(t *testing.T, decision stage.PreviousReport) *batchFixture 
 		return f.build, nil
 	}
 	f.recipes = map[string]string{"fetch": strings.Repeat("3", 64), "build": strings.Repeat("4", 64), "eval": strings.Repeat("5", 64), stage.EvidenceStage: f.stage.Recipe(stage.Snapshot{})}
-	snapshot := stage.Snapshot{SourceList: json.RawMessage(`{}`), Stages: []string{"fetch", "build", "eval", stage.EvidenceStage}, Recipes: f.recipes, PreviousReport: &decision}
+	snapshot := stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`), Stages: []string{"fetch", "build", "eval", stage.EvidenceStage}, Recipes: f.recipes, PreviousReport: &decision}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func (f *batchFixture) commitEval(previousSHA256, marker string) string {
 func (f *batchFixture) addPredecessor(frozen string) {
 	f.t.Helper()
 	var id int64
-	if err := f.db.QueryRow(f.ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES ('vn',$1,'evaluated',1,'{"PreviousReport":{"sha256":"none"}}') RETURNING id`, previousRel).Scan(&id); err != nil {
+	if err := f.db.QueryRow(f.ctx, `INSERT INTO run(country,rel,state,generation,snapshot) VALUES ('vn',$1,'evaluated',1,'{"SourceList":{"vbpl":{"selection_version":1}},"PreviousReport":{"sha256":"none"}}') RETURNING id`, previousRel).Scan(&id); err != nil {
 		f.t.Fatal(err)
 	}
 	data, err := predecessorFile(frozen).encode()

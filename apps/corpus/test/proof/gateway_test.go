@@ -17,6 +17,7 @@ import (
 type gateway struct {
 	server             *httptest.Server
 	details            atomic.Int64
+	trees              atomic.Int64
 	attachments        atomic.Int64
 	unavailableDiagram string
 	blockAfterFirst    chan struct{}
@@ -40,6 +41,14 @@ func newGateway(t *testing.T) *gateway {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"total": 12, "items": items}})
 		case strings.HasPrefix(path, "/doc/provision/tree/"):
+			count := g.trees.Add(1)
+			if count > 1 && g.blockAfterFirst != nil {
+				select {
+				case <-g.blockAfterFirst:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			_, _ = w.Write(tree)
 		case strings.HasPrefix(path, "/doc/minio/buckets/vbpl/folders/") && strings.HasSuffix(path, "/files"):
 			id := strings.TrimSuffix(strings.TrimPrefix(path, "/doc/minio/buckets/vbpl/folders/"), "/files")
@@ -54,14 +63,7 @@ func newGateway(t *testing.T) *gateway {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"documentNamesByType": map[string]any{"10": []map[string]string{{"id": "1", "name": "Document 1"}}}}})
 		case strings.HasPrefix(path, "/doc/"):
-			count := g.details.Add(1)
-			if count > 1 && g.blockAfterFirst != nil {
-				select {
-				case <-g.blockAfterFirst:
-				case <-r.Context().Done():
-					return
-				}
-			}
+			g.details.Add(1)
 			id := strings.TrimPrefix(path, "/doc/")
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"id": id, "docNum": id + "/2026", "title": "Document " + id, "hasContent": true}})
 		default:

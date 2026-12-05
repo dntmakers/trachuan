@@ -123,7 +123,7 @@ func newHarness(t *testing.T) *harness {
 	if err := os.MkdirAll(filepath.Join(h.root, "sources"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	sources := "country: vn\nvbpl:\n  sweep_agencies: ['62']\n  keyword_agencies: ['62']\n  keywords: ['test']\ncentral_issuers:\n  NHNN: NGÂN HÀNG NHÀ NƯỚC VIỆT NAM\nrelation_codes:\n  '10':\n    kind: amends_supplements\n    label: amends\nstatus_codes: {}\n"
+	sources := "country: vn\nvbpl:\n  selection_version: 1\n  sweep_agencies: ['62']\n  keyword_agencies: ['62']\n  keywords: ['test']\ncentral_issuers:\n  NHNN: NGÂN HÀNG NHÀ NƯỚC VIỆT NAM\nrelation_codes:\n  '10':\n    kind: amends_supplements\n    label: amends\nstatus_codes: {}\n"
 	if err := os.WriteFile(filepath.Join(h.root, "sources", "vn.yaml"), []byte(sources), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -277,6 +277,10 @@ func proveCrash(t *testing.T, point string) {
 	t.Helper()
 	baseline := uninterrupted(t)
 	h := newHarness(t)
+	h.startWorker("")
+	h.command("start", "vn", h.rel, "--until", "expand")
+	h.waitState("paused")
+	h.stopWorker()
 	h.startWorker(point)
 	h.command("start", "vn", h.rel, "--until", "relate")
 	select {

@@ -46,6 +46,9 @@ func previousReportFile(t *testing.T, mutate func(map[string]any)) (string, stri
 
 func decideInput(t *testing.T, choice ReportChoice, existing bool, snapshot *stage.Snapshot) decisionInput {
 	t.Helper()
+	if len(snapshot.SourceList) == 0 {
+		snapshot.SourceList = json.RawMessage(`{"vbpl":{"selection_version":1}}`)
+	}
 	return decisionInput{Choice: choice, Existing: existing, Country: "vn", Rel: "20990102_1", Snapshot: snapshot, Artifacts: artifact.Store{Root: t.TempDir()}, HasEvalItem: func(context.Context) (bool, error) { return false, nil }}
 }
 
@@ -59,6 +62,25 @@ func TestDecide_NewRunRequiresExactlyOneChoice(t *testing.T) {
 			}
 			if snapshot.PreviousReport != nil {
 				t.Fatal("refused start froze a decision")
+			}
+		})
+	}
+}
+
+func TestDecide_RefusesDecisionForSelectionVersionZero(t *testing.T) {
+	path, _ := previousReportFile(t, nil)
+	for name, choice := range map[string]ReportChoice{"report": {Path: path}, "none": {None: true}} {
+		t.Run(name, func(t *testing.T) {
+			snapshot := stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":0}}`)}
+			in := decideInput(t, choice, false, &snapshot)
+			if _, err := decide(context.Background(), in); err == nil || !strings.Contains(err.Error(), "selection version 0") {
+				t.Fatalf("err = %v", err)
+			}
+			if snapshot.PreviousReport != nil {
+				t.Fatalf("refused start froze a decision: %+v", snapshot.PreviousReport)
+			}
+			if entries, err := os.ReadDir(in.Artifacts.Root); err != nil || len(entries) != 0 {
+				t.Fatalf("refused start wrote artifacts: %v, %v", entries, err)
 			}
 		})
 	}
@@ -269,6 +291,7 @@ func TestDecide_FlagAboveCutoffRefusedOnceEvalItemExists(t *testing.T) {
 
 func TestDecide_OlderRunResumesWithoutFlag(t *testing.T) {
 	snapshot := run57Snapshot()
+	snapshot.SourceList = json.RawMessage(`{"vbpl":{"selection_version":0}}`)
 	in := decideInput(t, ReportChoice{}, true, &snapshot)
 	in.Rel = "20261118_1"
 	if note, err := decide(context.Background(), in); err != nil || note != "" || snapshot.PreviousReport != nil {

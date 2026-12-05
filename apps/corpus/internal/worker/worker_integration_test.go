@@ -81,7 +81,7 @@ func TestWorker_RunsRegisteredStageEndToEnd(t *testing.T) {
 			t.Error(runErr)
 		}
 	}()
-	if err := run.Start(ctx, run.Deps{NoClassificationSet: true, TaskQueue: rel, DB: db, Temporal: server.Client(), Stages: registry.Names(), RecipesFor: registry.Recipes, SourceList: []byte(`{}`), PreviousReport: run.ReportChoice{None: true}}, "vn", rel, "", ""); err != nil {
+	if err := run.Start(ctx, run.Deps{NoClassificationSet: true, TaskQueue: rel, DB: db, Temporal: server.Client(), Stages: registry.Names(), RecipesFor: registry.Recipes, SourceList: []byte(`{"vbpl":{"selection_version":1}}`), PreviousReport: run.ReportChoice{None: true}}, "vn", rel, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	ticker := time.NewTicker(100 * time.Millisecond)

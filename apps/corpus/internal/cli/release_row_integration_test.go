@@ -77,7 +77,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	var runID, artifactID, evalID, evidenceID int64
-	if err = workshop.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES ('vn',$1,'evaluated','{"PreviousReport":{"sha256":"none"}}') RETURNING id`, rel).Scan(&runID); err != nil {
+	if err = workshop.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES ('vn',$1,'evaluated','{"SourceList":{"vbpl":{"selection_version":1}},"PreviousReport":{"sha256":"none"}}') RETURNING id`, rel).Scan(&runID); err != nil {
 		t.Fatal(err)
 	}
 	if err = workshop.QueryRow(ctx, `INSERT INTO artifact(stage,item_key,input_hash,recipe_hash,path,sha256) VALUES ('build',$1,$2,$2,'synthetic',$2) RETURNING id`, key, hash).Scan(&artifactID); err != nil {
@@ -153,7 +153,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	if _, err = readReleaseRow(ctx, "vn", rel, builderURL, workshopURL, artifacts); err == nil || !strings.Contains(err.Error(), "previous report decision") {
 		t.Fatalf("run without a decision above the cutoff: %v", err)
 	}
-	if _, err = workshop.Exec(ctx, `UPDATE run SET snapshot='{"PreviousReport":{"sha256":"none"}}' WHERE id=$1`, runID); err != nil {
+	if _, err = workshop.Exec(ctx, `UPDATE run SET snapshot='{"SourceList":{"vbpl":{"selection_version":1}},"PreviousReport":{"sha256":"none"}}' WHERE id=$1`, runID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = corpus.Exec(ctx, `UPDATE release SET build_input_hash=$1`, strings.Repeat("b", 64)); err != nil {

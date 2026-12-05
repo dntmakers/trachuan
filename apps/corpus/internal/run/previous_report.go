@@ -11,6 +11,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
+	"danny.vn/trachuan/apps/corpus/internal/source"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
@@ -54,6 +55,13 @@ func decide(ctx context.Context, in decisionInput) (string, error) {
 	}
 	if older {
 		return "", errors.New("run predates the previous report decision; start it without --previous-report or --no-previous-report")
+	}
+	list, err := source.Parse(in.Snapshot.SourceList)
+	if err != nil {
+		return "", fmt.Errorf("parse frozen source list: %w", err)
+	}
+	if list.VBPL.SelectionVersion == 0 {
+		return "", errors.New("selection version 0 does not support previous report decisions")
 	}
 	chosen, err := loadChoice(in.Choice, in.Country, in.Rel)
 	if err != nil {
