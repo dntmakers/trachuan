@@ -196,9 +196,10 @@ never changes the gate's pins.
 ## Later releases
 
 Reuse exact triples from a set with the same taxonomy. New or changed articles
-remain gaps. Before the next paid round, add a selector to `trial-openai` that
-excludes recorded triples and reuses document results for exact request matches.
-Do not rerun the backfill to fill gaps.
+remain gaps. The proposed [trial reuse](classification-trial-reuse.md) and
+[filtered selection](classification-trial-selection.md) define the next paid
+round: exclude recorded triples, replay exact requests and pack their union with
+the new outcomes. Do not rerun the backfill to fill gaps.
 
 ## Rollout
 

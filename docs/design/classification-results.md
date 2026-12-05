@@ -4,7 +4,12 @@ This note owns where paid model calls may run, which providers and models may
 classify, and the workshop classifier's paid attempts, admission and replay. The
 OpenAI trial command is an exception: its settled directories stay outside the
 workshop store and are the paid record for
-[publication](classification-publish.md). [Taxonomy](taxonomy.md) owns the
+[publication](classification-publish.md). Proposed
+[trial reuse](classification-trial-reuse.md) adds exact-request deduplication
+across those archives, budgets new spend per round and keeps expired unknown
+requests locked by key. Its
+[tree identity prerequisite](classification-taxonomy-identity.md) separates
+overrides from classification compatibility. [Taxonomy](taxonomy.md) owns
 classification layers, request shapes and evaluation floors;
 [batch submissions](batch-submissions.md) owns the submission lifecycle and
 recovery, which this note tightens for classification.

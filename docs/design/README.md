@@ -12,6 +12,12 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [workshop data](workshop-data.md)                                                      | Workshop tables, scope contracts, relation support and expand observations                                       |
 | [findings and reviewed knowledge](knowledge-loop.md)                                   | Detectors, findings, the reviewed-knowledge contract, intake                                                     |
 | [text detector inputs](detector-inputs.md)                                             | Frozen OCR item locations and tree volume, coverage and cutover                                                  |
+| [gap acceptance migration](gap-finding-migration.md)                                   | Proposed named migration, conversion of accepted gaps, frozen observations and publication gates                 |
+| [changes schema generation](changes-schema-generation.md)                              | Proposed generation of OpenAPI changes components from the shared Go schema                                      |
+| [framework source approval](frameworks-source-approval.md)                             | Proposed per-file direct mapping approval, registry versions and recipe cutover                                  |
+| [classification taxonomy identity](classification-taxonomy-identity.md)                | Proposed tree/override identity split, legacy proof and classification compatibility                             |
+| [classification trial reuse](classification-trial-reuse.md)                            | Proposed archive verification, exact request replay, paid-result retention and admission                         |
+| [classification trial selection](classification-trial-selection.md)                    | Proposed unrecorded article selection, frozen resume identity and combined publication                           |
 | [knowledge entries](knowledge-entries.md)                                              | File format of reviewed knowledge, provision dependencies, validator outcomes                                    |
 | [release evidence](release-evidence.md)                                                | `findings.json`, `identity.jsonl` and `changes.jsonl`: shapes, bindings and the release gate                     |
 | [release changes](release-changes-serving.md)                                          | Proposed corpus comparison projection, signed-in serving and rollout                                             |

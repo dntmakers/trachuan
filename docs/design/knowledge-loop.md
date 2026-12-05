@@ -24,7 +24,9 @@ observation is complete when that stage completed the item. Any stage may commit
 a registered kind, since later stages carry upstream gaps forward and shared
 paths write one kind at several stages, so the registry lists no stages for gap
 kinds and validation checks the kind alone. A gap kind moves to findings only by
-a named migration that turns its accepted gaps into review decisions.
+a named migration that turns its accepted gaps into review decisions. The
+proposed [gap acceptance migration](gap-finding-migration.md) defines the first
+kind, conversion command and gate cutover.
 
 Cross-signal detectors do not run inside the stages. They run once, in the
 `evidence` stage after `eval`, over frozen inputs only. The same inputs give the

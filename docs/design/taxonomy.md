@@ -37,7 +37,9 @@ holds at most one active code and any number of retired ones. A đề mục mark
 removed that holds no active code is recorded once as retired; the nodes inside
 it are neither coded nor flattened, so codes they held retire.
 `taxonomy_version` is the hash of the mapping file, the custom file and the
-overrides file.
+overrides file. The proposed
+[classification identity split](classification-taxonomy-identity.md) retains
+that build identity and gives paid-result reuse a separate tree hash.
 
 ## Inputs
 
