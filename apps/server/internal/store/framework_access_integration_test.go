@@ -21,12 +21,12 @@ func TestFrameworkAccess_SnapshotFiltersEntitlements(t *testing.T) {
 		{Email: a.Email, Scope: "fw-beta", By: "operator"},
 		{Email: "other@example.test", Scope: "fw-other", By: "operator"},
 	} {
-		if _, err := q.AllowFrameworkEntitlement(ctx, grant); err != nil {
-			t.Fatal(err)
+		if _, operationErr := q.AllowFrameworkEntitlement(ctx, grant); operationErr != nil {
+			t.Fatal(operationErr)
 		}
 	}
-	if err := q.RevokeFrameworkEntitlement(ctx, store.FrameworkRevocation{Email: a.Email, Scope: "fw-beta", By: "operator"}); err != nil {
-		t.Fatal(err)
+	if operationErr := q.RevokeFrameworkEntitlement(ctx, store.FrameworkRevocation{Email: a.Email, Scope: "fw-beta", By: "operator"}); operationErr != nil {
+		t.Fatal(operationErr)
 	}
 	snapshot, err := q.FrameworkAccessSnapshot(ctx, a.ID)
 	if err != nil || len(snapshot.Entitlements) != 2 || snapshot.Entitlements[0].Scope != "fw-alpha" || snapshot.Entitlements[1].Scope != "fw-zeta" || snapshot.Entitlements[0].Email != "" || snapshot.Entitlements[1].Email != "" {

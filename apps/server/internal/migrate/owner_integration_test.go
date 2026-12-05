@@ -34,11 +34,11 @@ func TestMigrate_RequiresDatabaseOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := conn.Exec(ctx, "DROP OWNED BY "+ident); err != nil {
-			t.Errorf("remove role grants: %v", err)
+		if _, operationErr := conn.Exec(ctx, "DROP OWNED BY "+ident); operationErr != nil {
+			t.Errorf("remove role grants: %v", operationErr)
 		}
-		if _, err := conn.Exec(ctx, "DROP ROLE "+ident); err != nil {
-			t.Errorf("drop role: %v", err)
+		if _, operationErr := conn.Exec(ctx, "DROP ROLE "+ident); operationErr != nil {
+			t.Errorf("drop role: %v", operationErr)
 		}
 	})
 	if _, err = conn.Exec(ctx, "GRANT USAGE, CREATE ON SCHEMA public TO "+ident+"; GRANT ALL ON ALL TABLES IN SCHEMA public TO "+ident+"; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO "+ident); err != nil {

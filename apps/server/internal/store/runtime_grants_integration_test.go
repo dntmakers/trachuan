@@ -45,8 +45,8 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = admin.Close(ctx) })
 	var adminName string
-	if err := admin.QueryRow(ctx, `SELECT current_user`).Scan(&adminName); err != nil {
-		t.Fatal(err)
+	if operationErr := admin.QueryRow(ctx, `SELECT current_user`).Scan(&adminName); operationErr != nil {
+		t.Fatal(operationErr)
 	}
 	var owner *pgx.Conn
 	created := false
@@ -64,19 +64,19 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 			"DROP ROLE IF EXISTS " + runtimeIdent,
 			"DROP ROLE IF EXISTS " + ownerIdent,
 		} {
-			if _, err := admin.Exec(ctx, stmt); err != nil {
-				t.Errorf("cleanup test roles: %v", err)
+			if _, operationErr := admin.Exec(ctx, stmt); operationErr != nil {
+				t.Errorf("cleanup test roles: %v", operationErr)
 			}
 		}
 	})
-	if _, err := admin.Exec(ctx, "CREATE ROLE "+ownerIdent+" LOGIN PASSWORD 'synthetic-2099-password'; CREATE ROLE "+runtimeIdent+" NOLOGIN; ALTER DATABASE "+pgx.Identifier{database}.Sanitize()+" OWNER TO "+ownerIdent); err != nil {
-		t.Fatal(err)
+	if _, operationErr := admin.Exec(ctx, "CREATE ROLE "+ownerIdent+" LOGIN PASSWORD 'synthetic-2099-password'; CREATE ROLE "+runtimeIdent+" NOLOGIN; ALTER DATABASE "+pgx.Identifier{database}.Sanitize()+" OWNER TO "+ownerIdent); operationErr != nil {
+		t.Fatal(operationErr)
 	}
 	created = true
 	parsed.User = url.UserPassword(ownerName, "synthetic-2099-password")
 	ownerDSN := parsed.String()
-	if err := migrate.Up(ctx, ownerDSN); err != nil {
-		t.Fatalf("migrate as database owner: %v", err)
+	if operationErr := migrate.Up(ctx, ownerDSN); operationErr != nil {
+		t.Fatalf("migrate as database owner: %v", operationErr)
 	}
 	owner, err = pgx.Connect(ctx, ownerDSN)
 	if err != nil {
@@ -123,77 +123,77 @@ func TestRuntimeGrants_ProtectedHistoryAndSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(ctx, "GRANT UPDATE (scope) ON framework_entitlement TO "+ident+"; GRANT TEMPORARY ON DATABASE "+pgx.Identifier{database}.Sanitize()+" TO "+ident+"; GRANT CREATE ON SCHEMA public TO "+ident); err != nil {
-		t.Fatalf("seed stale grants: %v", err)
+	if _, operationErr := conn.Exec(ctx, "GRANT UPDATE (scope) ON framework_entitlement TO "+ident+"; GRANT TEMPORARY ON DATABASE "+pgx.Identifier{database}.Sanitize()+" TO "+ident+"; GRANT CREATE ON SCHEMA public TO "+ident); operationErr != nil {
+		t.Fatalf("seed stale grants: %v", operationErr)
 	}
 	sql := strings.ReplaceAll(string(manifest), "auth_runtime", ident)
 	sql = strings.ReplaceAll(sql, "auth_owner", pgx.Identifier{owner}.Sanitize())
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted a database other than auth")
 	}
-	if _, err := conn.Exec(ctx, `ROLLBACK`); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, `ROLLBACK`); operationErr != nil {
+		t.Fatal(operationErr)
 	}
 	sql = strings.Replace(sql, "'auth'", "'"+database+"'", 1)
-	if _, err := conn.Exec(ctx, `CREATE SCHEMA runtime_other; GRANT CREATE ON SCHEMA runtime_other TO PUBLIC`); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, `CREATE SCHEMA runtime_other; GRANT CREATE ON SCHEMA runtime_other TO PUBLIC`); operationErr != nil {
+		t.Fatal(operationErr)
 	}
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted runtime CREATE on another schema")
 	}
-	if _, err := conn.Exec(ctx, `ROLLBACK; DROP SCHEMA runtime_other`); err != nil {
-		t.Fatalf("remove extra schema: %v", err)
+	if _, operationErr := conn.Exec(ctx, `ROLLBACK; DROP SCHEMA runtime_other`); operationErr != nil {
+		t.Fatalf("remove extra schema: %v", operationErr)
 	}
-	if _, err := conn.Exec(ctx, `CREATE SCHEMA runtime_other; GRANT USAGE ON SCHEMA runtime_other TO PUBLIC; CREATE FUNCTION runtime_other.unsafe() RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'`); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, `CREATE SCHEMA runtime_other; GRANT USAGE ON SCHEMA runtime_other TO PUBLIC; CREATE FUNCTION runtime_other.unsafe() RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'`); operationErr != nil {
+		t.Fatal(operationErr)
 	}
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted an executable definer routine in another schema")
 	}
-	if _, err := conn.Exec(ctx, `ROLLBACK; DROP SCHEMA runtime_other CASCADE`); err != nil {
-		t.Fatalf("remove extra definer routine: %v", err)
+	if _, operationErr := conn.Exec(ctx, `ROLLBACK; DROP SCHEMA runtime_other CASCADE`); operationErr != nil {
+		t.Fatalf("remove extra definer routine: %v", operationErr)
 	}
-	if _, err := conn.Exec(ctx, "CREATE TABLE runtime_owned(id integer); ALTER TABLE runtime_owned OWNER TO "+ident); err != nil {
-		t.Fatalf("seed runtime ownership: %v", err)
+	if _, operationErr := conn.Exec(ctx, "CREATE TABLE runtime_owned(id integer); ALTER TABLE runtime_owned OWNER TO "+ident); operationErr != nil {
+		t.Fatalf("seed runtime ownership: %v", operationErr)
 	}
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted a runtime-owned table")
 	}
-	if _, err := conn.Exec(ctx, `ROLLBACK; DROP TABLE runtime_owned`); err != nil {
-		t.Fatalf("remove runtime-owned table: %v", err)
+	if _, operationErr := conn.Exec(ctx, `ROLLBACK; DROP TABLE runtime_owned`); operationErr != nil {
+		t.Fatalf("remove runtime-owned table: %v", operationErr)
 	}
-	if _, err := conn.Exec(ctx, "ALTER ROLE "+ident+" CREATEDB"); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, "ALTER ROLE "+ident+" CREATEDB"); operationErr != nil {
+		t.Fatal(operationErr)
 	}
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted runtime CREATEDB")
 	}
-	if _, err := conn.Exec(ctx, "ROLLBACK; ALTER ROLE "+ident+" NOCREATEDB"); err != nil {
-		t.Fatalf("remove runtime CREATEDB: %v", err)
+	if _, operationErr := conn.Exec(ctx, "ROLLBACK; ALTER ROLE "+ident+" NOCREATEDB"); operationErr != nil {
+		t.Fatalf("remove runtime CREATEDB: %v", operationErr)
 	}
-	if _, err := conn.Exec(ctx, "GRANT SET ON PARAMETER log_statement TO "+ident); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, "GRANT SET ON PARAMETER log_statement TO "+ident); operationErr != nil {
+		t.Fatal(operationErr)
 	}
-	if _, err := conn.Exec(ctx, sql); err == nil {
+	if _, operationErr := conn.Exec(ctx, sql); operationErr == nil {
 		t.Fatal("manifest accepted a runtime parameter grant")
 	}
-	if _, err := conn.Exec(ctx, "ROLLBACK; REVOKE SET ON PARAMETER log_statement FROM "+ident); err != nil {
-		t.Fatalf("remove runtime parameter grant: %v", err)
+	if _, operationErr := conn.Exec(ctx, "ROLLBACK; REVOKE SET ON PARAMETER log_statement FROM "+ident); operationErr != nil {
+		t.Fatalf("remove runtime parameter grant: %v", operationErr)
 	}
 	for i := 0; i < 2; i++ {
 		if _, err = conn.Exec(ctx, sql); err != nil {
 			t.Fatalf("apply grant manifest pass %d: %v", i+1, err)
 		}
 	}
-	if _, err := conn.Exec(ctx, `CREATE TABLE runtime_new(id integer); CREATE FUNCTION runtime_new() RETURNS integer LANGUAGE sql AS 'SELECT 1'`); err != nil {
-		t.Fatalf("create future objects: %v", err)
+	if _, operationErr := conn.Exec(ctx, `CREATE TABLE runtime_new(id integer); CREATE FUNCTION runtime_new() RETURNS integer LANGUAGE sql AS 'SELECT 1'`); operationErr != nil {
+		t.Fatalf("create future objects: %v", operationErr)
 	}
 	var futureTable, futureFunction bool
-	if err := conn.QueryRow(ctx, `SELECT has_table_privilege($1,'public.runtime_new','SELECT'), has_function_privilege($1,'public.runtime_new()','EXECUTE')`, role).Scan(&futureTable, &futureFunction); err != nil || futureTable || futureFunction {
-		t.Fatalf("future objects exposed to runtime: table=%t function=%t error=%v", futureTable, futureFunction, err)
+	if operationErr := conn.QueryRow(ctx, `SELECT has_table_privilege($1,'public.runtime_new','SELECT'), has_function_privilege($1,'public.runtime_new()','EXECUTE')`, role).Scan(&futureTable, &futureFunction); operationErr != nil || futureTable || futureFunction {
+		t.Fatalf("future objects exposed to runtime: table=%t function=%t error=%v", futureTable, futureFunction, operationErr)
 	}
-	if _, err := conn.Exec(ctx, `DROP FUNCTION runtime_new(); DROP TABLE runtime_new`); err != nil {
-		t.Fatal(err)
+	if _, operationErr := conn.Exec(ctx, `DROP FUNCTION runtime_new(); DROP TABLE runtime_new`); operationErr != nil {
+		t.Fatal(operationErr)
 	}
 	account, err := q.CreateAccount(ctx, store.CreateAccountParams{GoogleSub: "grants-subject", Email: "owner@example.test"})
 	if err != nil {
@@ -212,23 +212,23 @@ func TestRuntimeGrants_ProtectedHistoryAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ownsObject bool
-	if err := conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user))`).Scan(&ownsObject); err != nil || ownsObject {
-		t.Fatalf("runtime owns an application relation: %t, %v", ownsObject, err)
+	if operationErr := conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user))`).Scan(&ownsObject); operationErr != nil || ownsObject {
+		t.Fatalf("runtime owns an application relation: %t, %v", ownsObject, operationErr)
 	}
 	var triggerRoutines, definerRoutines int
-	if err := conn.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE p.prosecdef) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('require_account_credential','reject_framework_entitlement_event_change')`).Scan(&triggerRoutines, &definerRoutines); err != nil || triggerRoutines != 2 || definerRoutines != 0 {
-		t.Fatalf("trigger routine rights: count=%d definer=%d error=%v", triggerRoutines, definerRoutines, err)
+	if operationErr := conn.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE p.prosecdef) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('require_account_credential','reject_framework_entitlement_event_change')`).Scan(&triggerRoutines, &definerRoutines); operationErr != nil || triggerRoutines != 2 || definerRoutines != 0 {
+		t.Fatalf("trigger routine rights: count=%d definer=%d error=%v", triggerRoutines, definerRoutines, operationErr)
 	}
 	snapshot, err := q.FrameworkAccessSnapshot(ctx, account.ID)
 	if err != nil || len(snapshot.Entitlements) != 1 || snapshot.Entitlements[0].Scope != "fw-alpha" {
 		t.Fatalf("snapshot with runtime grants: %+v, %v", snapshot, err)
 	}
-	if release, err := q.GetActiveRelease(ctx, "vn"); err != nil || release.ActiveDb != "corpus_vn_20990101" {
-		t.Fatalf("read corpus release as runtime: %+v, %v", release, err)
+	if release, operationErr := q.GetActiveRelease(ctx, "vn"); operationErr != nil || release.ActiveDb != "corpus_vn_20990101" {
+		t.Fatalf("read corpus release as runtime: %+v, %v", release, operationErr)
 	}
 	var frameworks string
-	if err := conn.QueryRow(ctx, `SELECT active_db FROM frameworks_release WHERE country='vn'`).Scan(&frameworks); err != nil || frameworks != "frameworks_20990101" {
-		t.Fatalf("read frameworks release as runtime: %q, %v", frameworks, err)
+	if operationErr := conn.QueryRow(ctx, `SELECT active_db FROM frameworks_release WHERE country='vn'`).Scan(&frameworks); operationErr != nil || frameworks != "frameworks_20990101" {
+		t.Fatalf("read frameworks release as runtime: %q, %v", frameworks, operationErr)
 	}
 	created, err := q.CreateAccount(ctx, store.CreateAccountParams{GoogleSub: "runtime-subject", Email: "runtime@example.test"})
 	if err != nil {
@@ -309,11 +309,48 @@ func TestRuntimeGrants_ProtectedHistoryAndSnapshot(t *testing.T) {
 		"AllocateMailID", "InsertSealedMail", "ClaimMailCandidate", "LockClaimedMail", "ResealMail", "PurgeMail",
 		"LockAccountForReport", "LockReports", "CountAccountReports", "OldestAccountReport", "CountRetainedReports", "FindOpenReport", "InsertReport", "ListOwnReports", "WithdrawOwnReport", "DeleteExpiredReports", "DeleteExpiredSnapshots",
 	}
+	portalQueries := []string{
+		"ApplyPortalFrameworkRevocation", "GetPortalFrameworkAnchor", "GetPortalFrameworkLiveEntry",
+		"InsertPortalFrameworkAllowance", "ReadPortalFrameworkEntitlements", "ReadPortalFrameworkEvents", "ReadPortalFrameworkOtherScopes",
+	}
+	for _, name := range portalQueries {
+		t.Run("runtime_denies_"+name, func(t *testing.T) {
+			tx, beginErr := conn.Begin(ctx)
+			if beginErr != nil {
+				t.Fatal(beginErr)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			method := reflect.ValueOf(store.New(tx)).MethodByName(name)
+			if !method.IsValid() {
+				t.Fatalf("missing portal query %s", name)
+			}
+			args := make([]reflect.Value, method.Type().NumIn())
+			args[0] = reflect.ValueOf(ctx)
+			for i := 1; i < len(args); i++ {
+				args[i] = reflect.Zero(method.Type().In(i))
+			}
+			results := method.Call(args)
+			last := results[len(results)-1]
+			if last.IsNil() {
+				t.Fatal("runtime executed a portal query")
+			}
+			var pgErr *pgconn.PgError
+			if callErr, ok := last.Interface().(error); !ok || !errors.As(callErr, &pgErr) || pgErr.Code != "42501" {
+				t.Fatalf("portal query error = %v, want insufficient privilege", last.Interface())
+			}
+		})
+	}
 	classified := make(map[string]bool, len(servingQueries))
 	for _, name := range servingQueries {
 		classified[name] = true
 	}
 	for _, name := range []string{"ApplyFrameworkRevocation", "ApplyRestoreFence", "BatchSnapshot", "CreateExportBatch", "DecideReports", "InsertFrameworkAllowance", "ListFrameworkEntitlements", "ListLiveFrameworkEntitlementsByEmail", "MarkAccountBlocked", "MarkAccountUnblocked", "TriageGroups", "TriageReports"} {
+		classified[name] = true
+	}
+	for _, name := range portalQueries {
+		if classified[name] {
+			t.Errorf("portal query %s belongs to another class", name)
+		}
 		classified[name] = true
 	}
 	querier := reflect.TypeOf((*store.Querier)(nil)).Elem()
@@ -404,8 +441,8 @@ func testRuntimeRegistration(t *testing.T, conn *pgx.Conn, role string) {
 		t.Fatal("parse runtime test pool configuration")
 	}
 	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
-		_, err := c.Exec(ctx, "SET ROLE "+role)
-		return err
+		_, operationErr := c.Exec(ctx, "SET ROLE "+role)
+		return operationErr
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -417,12 +454,12 @@ func testRuntimeRegistration(t *testing.T, conn *pgx.Conn, role string) {
 		t.Fatal(err)
 	}
 	service := accountflow.Service{DB: pool, Ring: ring}
-	if err := service.RequestMail(ctx, "registration", "registration@example.test"); err != nil {
-		t.Fatalf("request registration as runtime: %v", err)
+	if operationErr := service.RequestMail(ctx, "registration", "registration@example.test"); operationErr != nil {
+		t.Fatalf("request registration as runtime: %v", operationErr)
 	}
 	var token string
-	if err := pool.QueryRow(ctx, `SELECT token_hash FROM email_link WHERE email='registration@example.test'`).Scan(&token); err != nil {
-		t.Fatalf("read registration link as runtime: %v", err)
+	if operationErr := pool.QueryRow(ctx, `SELECT token_hash FROM email_link WHERE email='registration@example.test'`).Scan(&token); operationErr != nil {
+		t.Fatalf("read registration link as runtime: %v", operationErr)
 	}
 	session, err := service.CompleteRegistration(ctx, accountflow.Completion{
 		TokenHash: token, Hash: "synthetic hash",
@@ -441,36 +478,36 @@ func testRuntimeRegistration(t *testing.T, conn *pgx.Conn, role string) {
 	if err != nil {
 		t.Fatalf("insert report as runtime: %v", err)
 	}
-	if count, err := queries.WithdrawOwnReport(ctx, store.WithdrawOwnReportParams{ID: report.ID, AccountID: session.AccountID}); err != nil || count != 1 {
-		t.Fatalf("withdraw report as runtime: count=%d error=%v", count, err)
+	if count, operationErr := queries.WithdrawOwnReport(ctx, store.WithdrawOwnReportParams{ID: report.ID, AccountID: session.AccountID}); operationErr != nil || count != 1 {
+		t.Fatalf("withdraw report as runtime: count=%d error=%v", count, operationErr)
 	}
-	if count, err := queries.DeleteExpiredReports(ctx, store.DeleteExpiredReportsParams{Before: time.Now().Add(time.Minute), BatchLimit: 10}); err != nil || count != 1 {
-		t.Fatalf("purge report as runtime: count=%d error=%v", count, err)
+	if count, operationErr := queries.DeleteExpiredReports(ctx, store.DeleteExpiredReportsParams{Before: time.Now().Add(time.Minute), BatchLimit: 10}); operationErr != nil || count != 1 {
+		t.Fatalf("purge report as runtime: count=%d error=%v", count, operationErr)
 	}
-	if count, err := queries.DeleteExpiredSnapshots(ctx, store.DeleteExpiredSnapshotsParams{Before: time.Now().Add(time.Minute), BatchLimit: 10}); err != nil || count != 1 {
-		t.Fatalf("purge report export as runtime: count=%d error=%v", count, err)
+	if count, operationErr := queries.DeleteExpiredSnapshots(ctx, store.DeleteExpiredSnapshotsParams{Before: time.Now().Add(time.Minute), BatchLimit: 10}); operationErr != nil || count != 1 {
+		t.Fatalf("purge report export as runtime: count=%d error=%v", count, operationErr)
 	}
-	if _, err := queries.CreateClient(ctx, store.CreateClientParams{ClientID: "runtime-client", Kind: "dcr", Name: "Runtime", RedirectUris: []string{"http://localhost/cb"}}); err != nil {
-		t.Fatalf("create OAuth client as runtime: %v", err)
+	if _, operationErr := queries.CreateClient(ctx, store.CreateClientParams{ClientID: "runtime-client", Kind: "dcr", Name: "Runtime", RedirectUris: []string{"http://localhost/cb"}}); operationErr != nil {
+		t.Fatalf("create OAuth client as runtime: %v", operationErr)
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := oauth.Admit(ctx, tx, oauth.Client{ID: "runtime-client", Kind: "dcr", Name: "Changed", RedirectURIs: []string{"http://localhost/cb"}}); err != nil {
-		t.Fatalf("update OAuth client as runtime: %v", err)
+	if _, operationErr := oauth.Admit(ctx, tx, oauth.Client{ID: "runtime-client", Kind: "dcr", Name: "Changed", RedirectURIs: []string{"http://localhost/cb"}}); operationErr != nil {
+		t.Fatalf("update OAuth client as runtime: %v", operationErr)
 	}
-	if _, err := oauth.InUse(ctx, tx, "runtime-client"); err != nil {
-		t.Fatalf("read OAuth client as runtime: %v", err)
+	if _, operationErr := oauth.InUse(ctx, tx, "runtime-client"); operationErr != nil {
+		t.Fatalf("read OAuth client as runtime: %v", operationErr)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit OAuth client update: %v", err)
+	if operationErr := tx.Commit(ctx); operationErr != nil {
+		t.Fatalf("commit OAuth client update: %v", operationErr)
 	}
 	grant := store.UpsertGrantParams{AccountID: session.AccountID, ClientID: "runtime-client", Scope: "mcp:read", Resource: "https://example.test/mcp"}
 	for i := 0; i < 2; i++ {
-		if _, err := queries.UpsertGrant(ctx, grant); err != nil {
-			t.Fatalf("upsert OAuth grant as runtime: %v", err)
+		if _, operationErr := queries.UpsertGrant(ctx, grant); operationErr != nil {
+			t.Fatalf("upsert OAuth grant as runtime: %v", operationErr)
 		}
 	}
 	claim, err := queries.ClaimDueMail(ctx, time.Now().Add(time.Second))
@@ -529,8 +566,8 @@ func testRuntimeFactors(t *testing.T, service *accountflow.Service, pool *pgxpoo
 	if err != nil || next != "/after" {
 		t.Fatalf("complete pending factor as runtime: %v", err)
 	}
-	if err := store.New(pool).ReauthPassword(ctx, verified, session.ID); err != nil {
-		t.Fatalf("reauthenticate password as runtime: %v", err)
+	if operationErr := store.New(pool).ReauthPassword(ctx, verified, session.ID); operationErr != nil {
+		t.Fatalf("reauthenticate password as runtime: %v", operationErr)
 	}
 	acting = accountflow.Acting{AccountID: session.AccountID, SessionID: session.ID, AuthEpoch: session.AuthEpoch}
 	session, codes, err = service.ReplaceRecoveryCodes(ctx, accountflow.FactorChange{
