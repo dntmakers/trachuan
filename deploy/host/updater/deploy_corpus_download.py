@@ -1,34 +1,20 @@
 import contextlib
-import hashlib
+import importlib.util
 import io
 import json
 import logging
-import os
 from pathlib import Path
 import re
 import sys
 
 
-def stream(source, target, metadata):
-    target = Path(target)
-    pending = target.with_suffix('.partial')
-    digest, size = hashlib.sha256(), 0
-    try:
-        with pending.open('xb') as output:
-            os.chmod(pending, 0o600)
-            while chunk := source.read(min(1024 * 1024, metadata['size'] + 1 - size)):
-                size += len(chunk)
-                if size > metadata['size']:
-                    raise ValueError('dump size overflow')
-                digest.update(chunk)
-                output.write(chunk)
-            if size != metadata['size'] or digest.hexdigest() != metadata['sha256']:
-                raise ValueError('dump size or hash mismatch')
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(pending, target)
-    finally:
-        pending.unlink(missing_ok=True)
+transfer_spec = importlib.util.spec_from_file_location(
+    'deploy_object_transfer', Path(__file__).with_name('deploy_object_transfer.py'))
+deploy_object_transfer = importlib.util.module_from_spec(transfer_spec)
+transfer_spec.loader.exec_module(deploy_object_transfer)
+
+
+stream = deploy_object_transfer.stream
 
 
 def fetch(sdk, region, namespace, bucket, metadata, target):
@@ -38,16 +24,14 @@ def fetch(sdk, region, namespace, bucket, metadata, target):
     client = sdk.object_storage.ObjectStorageClient(
         config={'region': region}, signer=signer, timeout=(10, 60),
         retry_strategy=sdk.retry.NoneRetryStrategy())
-    response = client.get_object(namespace, bucket, metadata['object'],
-                                 retry_strategy=sdk.retry.NoneRetryStrategy())
-    with contextlib.closing(response.data.raw) as source:
-        stream(source, target, metadata)
+    deploy_object_transfer.fetch(client, namespace, bucket, metadata['object'], metadata, target,
+                                 sdk.retry.NoneRetryStrategy())
 
 
 def main():
     logging.disable(logging.CRITICAL)
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             import oci
             region, namespace, bucket, target = sys.argv[1:]
             metadata = json.load(sys.stdin)
