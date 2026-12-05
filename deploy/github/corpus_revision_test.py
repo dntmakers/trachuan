@@ -110,15 +110,26 @@ class RevisionTest(unittest.TestCase):
         previous, candidate, before, after = revision_pair(cases, cases[::-1], ranks, ranks)
         prior, value = (1 + 1 / 2 + 1 / 6) / 3, (1 / 6 + 1 / 2 + 1) / 3
         self.assertNotEqual(prior, value)
-        revision = dict(cases=3, revised=[])
-        set_records(candidate, 'development', 'recall', previous_value=1., numerator=3, denominator=3,
-                    previous_numerator=3, previous_denominator=3, revision=revision | dict(value=1.))
-        set_records(candidate, 'development', 'mrr', value=value, previous_value=prior, previous=prior,
-                    high_water=prior, within_tolerance=True, revision=revision | dict(value=value))
-        self.validate(candidate, previous, before, after)
-        set_records(candidate, 'development', 'mrr', previous_value=value, previous=value, high_water=value,
-                    within_tolerance=False)
-        self.refused(candidate, previous, before, after)
+        self.refused(candidate, previous, before, after, message='reorders comparable cases')
+
+    def test_survivors_keep_fixture_order(self):
+        from corpus_revision import compare_fixtures
+        previous = [fixture_case(case_id) for case_id in 'abc']
+        cohorts = dict.fromkeys('abc', 'development')
+        cases = (
+            [previous[0], fixture_case('x'), previous[1], previous[2]],
+            [previous[0], fixture_case('b', question='changed'), previous[2]],
+            [previous[0], fixture_case('b', 1, 'historical'), previous[2]],
+        )
+        for current in cases:
+            with self.subTest(current=current):
+                compare_fixtures(previous, current, cohorts)
+
+    def test_period_comparable_reordering_is_refused(self):
+        from corpus_revision import compare_fixtures
+        previous = [fixture_case('a'), fixture_case('b', 1, 'historical')]
+        with self.assertRaisesRegex(ValueError, 'reorders comparable cases'):
+            compare_fixtures(previous, previous[::-1], dict(a='development', b='development_period'))
 
     def test_recall_compares_integer_counts(self):
         previous_cases = [fixture_case('a', 2), fixture_case('b'), fixture_case('x')]

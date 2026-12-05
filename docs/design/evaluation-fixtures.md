@@ -99,6 +99,11 @@ the same cohort in both reports, `development` or
 ([ADR 0010](../adr/0010-retrieval-evaluation-for-agents.md), item 3), and an ID
 rename is a removal: a revision that removes a case is refused.
 
+A revision is refused if it changes the relative order of comparable cases
+across both development cohorts. Added and revised cases may appear anywhere
+while the remaining comparable cases keep their order. This preserves fixture
+order when summing MRR and carrying the watermark.
+
 - The previous value and the candidate value are both recomputed from the case
   records over the comparable cases, in fixture order, with the metric's own
   definition. Recall@20 compares integer matched counts over the same

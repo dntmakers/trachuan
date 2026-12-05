@@ -129,6 +129,8 @@ func compareFixtures(previous, current []Case, cohorts map[string]string) (devel
 	}
 	out := developmentRevision{comparable: []string{}, previousOrder: []string{}, revised: []RevisedCase{}}
 	comparable := map[string]bool{}
+	allComparable := map[string]bool{}
+	var currentOrder []string
 	for _, c := range current {
 		cohort := developmentCohort(c)
 		old, existed := before[c.ID]
@@ -148,6 +150,8 @@ func compareFixtures(previous, current []Case, cohorts map[string]string) (devel
 			}
 		}
 		if reason == "" {
+			allComparable[c.ID] = true
+			currentOrder = append(currentOrder, c.ID)
 			if cohort == "development" {
 				comparable[c.ID] = true
 				out.comparable = append(out.comparable, c.ID)
@@ -158,10 +162,20 @@ func compareFixtures(previous, current []Case, cohorts map[string]string) (devel
 			out.revised = append(out.revised, RevisedCase{c.ID, reason})
 		}
 	}
+	index := 0
 	for _, c := range previous {
+		if allComparable[c.ID] {
+			if index >= len(currentOrder) || currentOrder[index] != c.ID {
+				return developmentRevision{}, fmt.Errorf("development fixture revision reorders comparable cases")
+			}
+			index++
+		}
 		if comparable[c.ID] {
 			out.previousOrder = append(out.previousOrder, c.ID)
 		}
+	}
+	if index != len(currentOrder) {
+		return developmentRevision{}, fmt.Errorf("development fixture revision reorders comparable cases")
 	}
 	sort.Slice(out.revised, func(i, j int) bool { return out.revised[i].CaseID < out.revised[j].CaseID })
 	return out, nil
