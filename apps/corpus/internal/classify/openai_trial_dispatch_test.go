@@ -17,8 +17,8 @@ func stopTrialAfterUpload(t *testing.T, o OpenAITrialOptions, docs []Document, m
 	wire.afterUpload = cancel
 	defer func() { wire.afterUpload = nil }()
 	summary, err := RunOpenAIDocumentTrial(ctx, o, wire.client(), docs, menu)
-	if !errors.Is(err, context.Canceled) || len(wire.calls) == 0 || wire.calls[len(wire.calls)-1] != "POST /v1/files" {
-		t.Fatalf("did not stop after upload: calls=%v err=%v", wire.calls, err)
+	if !errors.Is(err, context.Canceled) || len(wire.callLog()) == 0 || wire.callLog()[len(wire.callLog())-1] != "POST /v1/files" {
+		t.Fatalf("did not stop after upload: calls=%v err=%v", wire.callLog(), err)
 	}
 	return summary
 }
@@ -45,14 +45,14 @@ func TestOpenAITrialResume_EnforcesCapBeforeCreate(t *testing.T) {
 		t.Fatalf("fixture reserve = %d", summary.ReserveMicroUSD)
 	}
 	o.CapMicroUSD = 1_000_000
-	wire.calls = nil
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || !strings.Contains(err.Error(), "exceeds --cap-usd") || len(wire.calls) != 0 {
-		t.Fatalf("underfunded resume: calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || !strings.Contains(err.Error(), "exceeds --cap-usd") || len(wire.callLog()) != 0 {
+		t.Fatalf("underfunded resume: calls=%v err=%v", wire.callLog(), err)
 	}
 	o.CapMicroUSD = 12_000_000
 	wire.pause = "POST /v1/batches"
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || len(wire.calls) != 1 || wire.calls[0] != "POST /v1/batches" {
-		t.Fatalf("exactly funded trial did not dispatch once: calls=%v err=%v", wire.calls, err)
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || len(wire.callLog()) != 1 || wire.callLog()[0] != "POST /v1/batches" {
+		t.Fatalf("exactly funded trial did not dispatch once: calls=%v err=%v", wire.callLog(), err)
 	}
 }
 
@@ -61,7 +61,8 @@ func TestOpenAITrialUpload_RejectsReceiptCopiedFromSibling(t *testing.T) {
 	stopTrialAfterUpload(t, o, docs, menu, wire)
 	copied := trialRead(t, o.Out, "upload.capture")
 	o.Out = filepath.Join(filepath.Dir(o.Out), "second")
-	wire.calls, wire.out = nil, o.Out
+	wire.resetCalls()
+	wire.out = o.Out
 	stopTrialAfterUpload(t, o, docs, menu, wire)
 	s := loadTrialFixtureState(t, o.Out)
 	s.Phase, s.FileID = "uploading", ""
@@ -71,9 +72,9 @@ func TestOpenAITrialUpload_RejectsReceiptCopiedFromSibling(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(o.Out, "upload.capture"), copied, 0600); err != nil {
 		t.Fatal(err)
 	}
-	wire.calls = nil
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || !strings.Contains(err.Error(), "upload receipt") || len(wire.calls) != 0 {
-		t.Fatalf("used foreign upload receipt: calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err == nil || !strings.Contains(err.Error(), "upload receipt") || len(wire.callLog()) != 0 {
+		t.Fatalf("used foreign upload receipt: calls=%v err=%v", wire.callLog(), err)
 	}
 }
 
@@ -96,9 +97,10 @@ func TestOpenAITrialDownload_RecoversCompleteCaptureBeforeStateWrite(t *testing.
 			t.Fatal(err)
 		}
 	}
-	wire.calls, wire.pause = nil, "GET /v1/files/file-result/content"
-	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err != nil || len(wire.calls) != 0 {
-		t.Fatalf("did not adopt retained result: calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	wire.pause = "GET /v1/files/file-result/content"
+	if _, _, err := ResumeOpenAITrial(t.Context(), "documents", o, wire.client()); err != nil || len(wire.callLog()) != 0 {
+		t.Fatalf("did not adopt retained result: calls=%v err=%v", wire.callLog(), err)
 	}
 	f, _, err := ReadFamilyArtifactForScore(filepath.Join(o.Out, "families.json"), o.Recipe.TaxonomyHash, nodes)
 	if err != nil || f.Documents[docs[0].Key].Outcome != "ok" {

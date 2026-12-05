@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -19,6 +20,7 @@ type trialWire struct {
 	count                                               int64
 	oddCreate                                           bool
 	t                                                   *testing.T
+	callsMu                                             sync.Mutex
 	calls                                               []string
 	out, submission, pause, status, result, errorResult string
 	usage                                               string
@@ -26,7 +28,9 @@ type trialWire struct {
 
 func (w *trialWire) RoundTrip(req *http.Request) (*http.Response, error) {
 	call := req.Method + " " + req.URL.Path
+	w.callsMu.Lock()
 	w.calls = append(w.calls, call)
+	w.callsMu.Unlock()
 	if w.pause == call {
 		return nil, errors.New("interrupted")
 	}
@@ -110,6 +114,18 @@ func (w *trialWire) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, ContentLength: int64(len(raw)), Body: io.NopCloser(strings.NewReader(raw)), Header: http.Header{}}, nil
 }
 
+func (w *trialWire) callLog() []string {
+	w.callsMu.Lock()
+	defer w.callsMu.Unlock()
+	return append([]string(nil), w.calls...)
+}
+
+func (w *trialWire) resetCalls() {
+	w.callsMu.Lock()
+	defer w.callsMu.Unlock()
+	w.calls = nil
+}
+
 func (w *trialWire) batch(fields string) string {
 	return fmt.Sprintf(`{"id":"batch-one","object":"batch","endpoint":"/v1/responses","input_file_id":"file-in","metadata":{"submission_id":%q},%s}`, w.submission, fields)
 }
@@ -148,8 +164,8 @@ func TestOpenAITrialDocuments_DryRunAndResume(t *testing.T) {
 	o, docs, menu, nodes, wire := trialFixture(t)
 	o.DryRun = true
 	summary, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu)
-	if err != nil || summary.Requests != 1 || summary.CountedInputTokens != 100 || summary.ReserveMicroUSD != 20605 || len(wire.calls) != 1 {
-		t.Fatalf("dry-run summary=%+v calls=%v err=%v", summary, wire.calls, err)
+	if err != nil || summary.Requests != 1 || summary.CountedInputTokens != 100 || summary.ReserveMicroUSD != 20605 || len(wire.callLog()) != 1 {
+		t.Fatalf("dry-run summary=%+v calls=%v err=%v", summary, wire.callLog(), err)
 	}
 	trialAbsent(t, o.Out, "families.json")
 	o.DryRun = false
@@ -179,8 +195,8 @@ func TestOpenAITrialDocuments_DryRunAndResume(t *testing.T) {
 		}
 	}
 	want := []string{"POST /v1/responses/input_tokens", "POST /v1/files", "POST /v1/batches", "GET /v1/batches/batch-one", "GET /v1/batches/batch-one", "GET /v1/files/file-result/content", "GET /v1/files/file-result/content"}
-	if _, err = RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || !reflect.DeepEqual(wire.calls, want) {
-		t.Fatalf("resume calls=%v err=%v", wire.calls, err)
+	if _, err = RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || !reflect.DeepEqual(wire.callLog(), want) {
+		t.Fatalf("resume calls=%v err=%v", wire.callLog(), err)
 	}
 }
 
@@ -190,9 +206,10 @@ func TestOpenAITrialDocuments_RefusesSecondCreate(t *testing.T) {
 	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil {
 		t.Fatal("expected interrupted create")
 	}
-	wire.calls, wire.pause = nil, ""
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || !strings.Contains(err.Error(), "metadata.submission_id") || len(wire.calls) != 0 {
-		t.Fatalf("dispatch recovery calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	wire.pause = ""
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || !strings.Contains(err.Error(), "metadata.submission_id") || len(wire.callLog()) != 0 {
+		t.Fatalf("dispatch recovery calls=%v err=%v", wire.callLog(), err)
 	}
 }
 
@@ -204,9 +221,10 @@ func TestOpenAITrialDocuments_ReservesAgainstSibling(t *testing.T) {
 	}
 	o.Out = filepath.Join(filepath.Dir(o.Out), "second-documents")
 	o.CapMicroUSD = 40000
-	wire.out, wire.calls, wire.pause = o.Out, nil, ""
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || !reflect.DeepEqual(wire.calls, []string{"POST /v1/responses/input_tokens"}) {
-		t.Fatalf("cap refusal calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	wire.out, wire.pause = o.Out, ""
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || !reflect.DeepEqual(wire.callLog(), []string{"POST /v1/responses/input_tokens"}) {
+		t.Fatalf("cap refusal calls=%v err=%v", wire.callLog(), err)
 	}
 }
 

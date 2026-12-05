@@ -18,9 +18,9 @@ func TestOpenAITrialCount_RecoversJournalBeforeRecount(t *testing.T) {
 	if err := os.Remove(filepath.Join(o.Out, "counts.json")); err != nil {
 		t.Fatal(err)
 	}
-	wire.calls = nil
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || len(wire.calls) != 0 {
-		t.Fatalf("count recovery calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || len(wire.callLog()) != 0 {
+		t.Fatalf("count recovery calls=%v err=%v", wire.callLog(), err)
 	}
 	trialRead(t, o.Out, "counts.json")
 }
@@ -69,13 +69,14 @@ func TestOpenAITrialDocuments_RecoversDurableReceiptBeforePhase(t *testing.T) {
 			if err := writeTrialJSON(path, s); err != nil {
 				t.Fatal(err)
 			}
-			wire.calls, wire.pause = nil, ""
+			wire.resetCalls()
+			wire.pause = ""
 			if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil {
 				t.Fatal(err)
 			}
-			for _, call := range wire.calls {
+			for _, call := range wire.callLog() {
 				if call == "POST /v1/files" || (scenario.clear == "create" && call == "POST /v1/batches") {
-					t.Fatalf("duplicate remote step: %v", wire.calls)
+					t.Fatalf("duplicate remote step: %v", wire.callLog())
 				}
 			}
 			if _, err := os.Stat(filepath.Join(o.Out, "families.json")); errors.Is(err, os.ErrNotExist) {

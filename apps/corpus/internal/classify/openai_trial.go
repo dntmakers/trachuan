@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"danny.vn/trachuan/apps/corpus/internal/openaibatch"
 )
@@ -47,18 +48,25 @@ type OpenAITrialClient struct {
 }
 
 func NewOpenAITrialClient(key, project string, transport http.RoundTripper) *OpenAITrialClient {
+	if transport == nil {
+		protocols := new(http.Protocols)
+		protocols.SetHTTP1(true)
+		transport = &http.Transport{DisableCompression: true, Protocols: protocols, MaxIdleConnsPerHost: 8}
+	}
 	return &OpenAITrialClient{openaibatch.NewClient(key, project, transport), []byte(key)}
 }
 
 type openAITrial struct {
-	o      OpenAITrialOptions
-	client *OpenAITrialClient
-	state  openAITrialState
-	counts map[string]int64
-	input  []byte
-	parts  []openAITrialItem
-	result Submission
-	nodes  []Node
+	o            OpenAITrialOptions
+	client       *OpenAITrialClient
+	state        openAITrialState
+	counts       map[string]int64
+	input        []byte
+	parts        []openAITrialItem
+	result       Submission
+	nodes        []Node
+	countMu      sync.Mutex
+	countPending map[string]*trialCountPending
 }
 
 type openAITrialItem struct {
@@ -77,15 +85,21 @@ func RunOpenAIDocumentTrial(ctx context.Context, o OpenAITrialOptions, client *O
 			return err
 		}
 		t.result.Families = menu
+		bodies := make([][]byte, len(docs))
+		counts := make([]int64, len(docs))
+		if err := parallelTrialCounts(ctx, len(docs), func(ctx context.Context, i int) error {
+			body, countBody, err := BuildOpenAIDocumentRequest(o.Recipe, docs[i], menu)
+			if err != nil {
+				return err
+			}
+			counts[i], err = t.count(ctx, body, countBody)
+			bodies[i] = body
+			return err
+		}); err != nil {
+			return err
+		}
 		for i, doc := range docs {
-			body, countBody, err := BuildOpenAIDocumentRequest(o.Recipe, doc, menu)
-			if err != nil {
-				return err
-			}
-			n, err := t.count(ctx, body, countBody)
-			if err != nil {
-				return err
-			}
+			body, n := bodies[i], counts[i]
 			item := Item{Key: doc.Key, RequestHash: openAICountKey(body), InputTokens: n, Local: n > o.Recipe.InputBound}
 			if i == 0 {
 				item.Selection = &selection
@@ -98,6 +112,41 @@ func RunOpenAIDocumentTrial(ctx context.Context, o OpenAITrialOptions, client *O
 		}
 		return nil
 	})
+}
+
+const openAITrialCountConcurrency = 8
+
+func parallelTrialCounts(ctx context.Context, total int, work func(context.Context, int) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var once sync.Once
+	var firstErr error
+	for range min(total, openAITrialCountConcurrency) {
+		wg.Go(func() {
+			for i := range jobs {
+				if err := work(ctx, i); err != nil {
+					once.Do(func() { firstErr = err; cancel() })
+					return
+				}
+			}
+		})
+	}
+feed:
+	for i := range total {
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
 }
 
 func runOpenAITrial(ctx context.Context, stage string, o OpenAITrialOptions, client *OpenAITrialClient, plan func(*openAITrial) error) (OpenAITrialSummary, error) {

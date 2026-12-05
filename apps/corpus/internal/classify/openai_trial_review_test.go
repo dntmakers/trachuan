@@ -55,9 +55,10 @@ func TestOpenAITrialUpload_DoesNotRetryUncertainDispatch(t *testing.T) {
 	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil {
 		t.Fatal("expected interrupted upload")
 	}
-	wire.calls, wire.pause = nil, ""
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || len(wire.calls) != 0 {
-		t.Fatalf("repeated upload/create after dispatch: %v, %v", wire.calls, err)
+	wire.resetCalls()
+	wire.pause = ""
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || len(wire.callLog()) != 0 {
+		t.Fatalf("repeated upload/create after dispatch: %v, %v", wire.callLog(), err)
 	}
 }
 
@@ -68,7 +69,8 @@ func TestOpenAITrialResume_UsesSavedPlanDespiteUnavailableInputsAndLowCap(t *tes
 		t.Fatal("expected interrupted retrieve")
 	}
 	o.CapMicroUSD = 1
-	wire.calls, wire.pause = nil, ""
+	wire.resetCalls()
+	wire.pause = ""
 	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), nil, nil); err != nil {
 		t.Fatalf("could not collect paid result: %v", err)
 	}
@@ -87,7 +89,8 @@ func TestOpenAITrialDownload_RejectsUnboundResultFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(o.Out, "output.jsonl"), []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	wire.calls, wire.pause = nil, ""
+	wire.resetCalls()
+	wire.pause = ""
 	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || !strings.Contains(err.Error(), "unbound") {
 		t.Fatalf("existing unbound result was used: %v", err)
 	}
@@ -98,8 +101,8 @@ func TestOpenAITrialCredential_RejectsProjectAndEscapedResult(t *testing.T) {
 	t.Run("project", func(t *testing.T) {
 		o, docs, menu, _, wire := trialFixture(t)
 		client := NewOpenAITrialClient("fixture-credential", "project_fixture-credential", wire)
-		if _, err := RunOpenAIDocumentTrial(t.Context(), o, client, docs, menu); err == nil || len(wire.calls) != 0 || strings.Contains(err.Error(), "fixture-credential") {
-			t.Fatalf("accepted or leaked key: calls=%v err=%v", wire.calls, err)
+		if _, err := RunOpenAIDocumentTrial(t.Context(), o, client, docs, menu); err == nil || len(wire.callLog()) != 0 || strings.Contains(err.Error(), "fixture-credential") {
+			t.Fatalf("accepted or leaked key: calls=%v err=%v", wire.callLog(), err)
 		}
 		trialAbsent(t, o.Out, "state.json")
 	})
@@ -123,9 +126,10 @@ func TestOpenAITrialDownload_RejectsChangedTerminalReceipt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(o.Out, "terminal.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	wire.calls, wire.pause = nil, ""
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || len(wire.calls) != 0 {
-		t.Fatalf("used changed terminal evidence: %v, %v", wire.calls, err)
+	wire.resetCalls()
+	wire.pause = ""
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err == nil || len(wire.callLog()) != 0 {
+		t.Fatalf("used changed terminal evidence: %v, %v", wire.callLog(), err)
 	}
 }
 
@@ -144,9 +148,9 @@ func TestOpenAITrialCount_CarriesForwardLegacyDryRun(t *testing.T) {
 	if err := writeTrialJSON(path, state); err != nil {
 		t.Fatal(err)
 	}
-	wire.calls = nil
-	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || len(wire.calls) != 0 {
-		t.Fatalf("legacy cache was not reused: calls=%v err=%v", wire.calls, err)
+	wire.resetCalls()
+	if _, err := RunOpenAIDocumentTrial(t.Context(), o, wire.client(), docs, menu); err != nil || len(wire.callLog()) != 0 {
+		t.Fatalf("legacy cache was not reused: calls=%v err=%v", wire.callLog(), err)
 	}
 	if found, err := readTrialJSON(path, &state); err != nil || !found || state.Version != 2 || state.Effort != o.Recipe.Effort {
 		t.Fatalf("legacy state was not upgraded: %+v, %v", state, err)
