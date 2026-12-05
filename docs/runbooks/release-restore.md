@@ -20,6 +20,39 @@ with `brew install flock` if absent
 AWS CLI version. The workflow installs and requires AWS CLI 2.40.0 and prints
 its version.
 
+### Install Cosign v3.1.4 for Apple silicon
+
+Install the official `darwin-arm64` binary outside the checkout. Verify it with
+the committed pin in `deploy/sigstore/cosign-checksums.json` before installing:
+
+```sh
+COSIGN_VERSION=v3.1.4
+COSIGN_DIR="$HOME/.local/opt/cosign/$COSIGN_VERSION"
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  unset HTTPS_PROXY https_proxy HTTP_PROXY http_proxy
+  curl -fsSL --retry 3 -o "$work/cosign" \
+    "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-darwin-arm64"
+  printf '%s  %s\n' \
+    '9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4' \
+    "$work/cosign" | shasum -a 256 --check --strict
+  mkdir -p "$COSIGN_DIR"
+  install -m 0755 "$work/cosign" "$COSIGN_DIR/cosign"
+)
+export PATH="$COSIGN_DIR:$PATH"
+export CORPUS_COSIGN="$COSIGN_DIR/cosign"
+command -v cosign
+cosign version
+```
+
+The uploader uses `CORPUS_COSIGN`. The repository commits an ORAS v1.3.6
+checksum only for the `linux_arm64` archive, not a Darwin ARM64 binary, so that
+pin cannot verify the MacBook's ORAS executable. The MacBook copy belongs at
+`$HOME/.local/opt/oras/v1.3.6/oras` and is passed as `CORPUS_ORAS` after its
+Darwin checksum is pinned.
+
 A release compares with the production release from the moment its run is
 created. Before the first `corpus start` with `--previous-report`, restart the
 corpus worker on code that has the flag, so no older worker picks up the run.
