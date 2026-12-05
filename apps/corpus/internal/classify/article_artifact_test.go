@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -65,6 +66,50 @@ func TestArticleArtifact_BindsInputsAndRejectsTampering(t *testing.T) {
 	if _, err = ReadArticleArtifact(path, r.TaxonomyHash, "wrong"); err == nil {
 		t.Fatal("accepted different families")
 	}
+}
+
+func TestClassificationArtifacts_Version2BindTreeIdentity(t *testing.T) {
+	document, err := NewRecipe("claude-haiku-5-5", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	treeHash := strings.Repeat("c", 64)
+	document.Version = 2
+	document.TaxonomyHash = treeHash
+	families := FamilyArtifactV2{Version: 2, RecipeHash: document.Hash(), TaxonomyTreeSHA256: treeHash, Recipe: document, Documents: map[string]Outcome{"vn:vbpl:1": {Outcome: "ok", Codes: []string{"1.1"}}}}
+	familyPath := writeClassificationJSON(t, "families.json", families)
+	if _, _, err = ReadFamilyArtifactV2(familyPath, treeHash, articleNodes()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = ReadFamilyArtifactV2(familyPath, strings.Repeat("d", 64), articleNodes()); err == nil {
+		t.Fatal("accepted different tree identity")
+	}
+	article, err := NewArticleRecipe(document, strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifactValue := ArticleArtifactV2{Version: 2, Recipe: article, RecipeHash: article.Hash(), TaxonomyTreeSHA256: treeHash, FamiliesHash: article.Article.FamiliesHash, Articles: []ArticleRecord{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-1", Outcome: ArticleOutcome{Outcome: "ok", Codes: []CodeConfidence{{"1.1", 0.9}}}}}}
+	articlePath := writeClassificationJSON(t, "articles.json", artifactValue)
+	if _, err = ReadArticleArtifactV2(articlePath, treeHash, artifactValue.FamiliesHash); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeClassificationJSON(t *testing.T, name string, value any) string {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, name)
+	if err = writeOnce(path, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err = writeOnce(filepath.Join(dir, "MANIFEST.sha256"), []byte(digest(raw)+"  "+name+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestFamilyArtifact_LegacyPromptReadableButNotRunnable(t *testing.T) {
