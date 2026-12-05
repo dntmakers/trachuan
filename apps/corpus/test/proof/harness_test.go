@@ -165,15 +165,32 @@ func (h *harness) command(args ...string) {
 
 func (h *harness) startWorker(fault string) {
 	h.t.Helper()
+	log, err := os.CreateTemp(h.root, "worker-log-*")
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	cmd := exec.Command(os.Getenv("CORPUS_PROOF_BINARY"), "worker")
 	cmd.Dir, cmd.Env = h.root, h.env(fault)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
+		_ = log.Close()
 		h.t.Fatal(err)
 	}
 	h.worker = cmd
 	h.workerDone = make(chan error, 1)
-	go func() { h.workerDone <- cmd.Wait() }()
+	go func() {
+		waitErr := cmd.Wait()
+		if err := log.Close(); err != nil {
+			h.t.Errorf("close worker log: %v", err)
+		}
+		output, err := os.ReadFile(log.Name())
+		if err != nil {
+			h.t.Errorf("read worker log: %v", err)
+		} else if len(output) > 0 {
+			h.t.Logf("worker output:\n%s", output)
+		}
+		h.workerDone <- waitErr
+	}()
 }
 
 func (h *harness) stopWorker() {
