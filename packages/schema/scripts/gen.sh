@@ -16,10 +16,10 @@ fi
 go run ./apps/server/cmd/schema-gen --file "$tmp/openapi.yaml"
 packages/schema/node_modules/.bin/openapi-typescript "$tmp/openapi.yaml" -o "$tmp/openapi.ts"
 if [ "$mode" = "--check" ]; then
-  cmp -s packages/schema/openapi.yaml "$tmp/openapi.yaml" && cmp -s packages/schema/gen/openapi.ts "$tmp/openapi.ts" || {
+  if ! cmp -s packages/schema/openapi.yaml "$tmp/openapi.yaml" || ! cmp -s packages/schema/gen/openapi.ts "$tmp/openapi.ts"; then
     printf 'generated schema drifts; run make schema-gen\n' >&2
     exit 1
-  }
+  fi
 else
   cp "$tmp/openapi.yaml" packages/schema/openapi.yaml
   cp "$tmp/openapi.ts" packages/schema/gen/openapi.ts
