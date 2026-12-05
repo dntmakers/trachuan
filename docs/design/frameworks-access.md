@@ -28,19 +28,87 @@ verified and equals `email`; it may exist before the account does. An account
 the operator creates with `server admin account create` counts as verified by
 the operator, who also grants entitlements.
 
-`server admin frameworks allow|revoke` writes grants and revocations. Each
-change commits with its `framework_entitlement_event` row, which records who,
-when and what. Event rows hold no document text. A trigger rejects updates,
-deletes and truncation of events. Before cutover, the serving role owns the
-tables and can disable the trigger. The proposed
-[database role contract](database-roles.md#auth-grants) gives serving read
-access to entitlement scopes and protects grants and audit history from that
-role. A compromised server can still disclose the content it serves.
+`server admin frameworks allow|revoke` and the approved
+[admin portal](admin-portal.md) write grants and revocations. Each change
+commits with its `framework_entitlement_event` row, which records who, when and
+what. Event rows hold no document text. A trigger rejects updates, deletes and
+truncation of events. Before role cutover, the serving role owns the tables and
+can disable the trigger. The
+[database role contract](database-roles.md#auth-grants) keeps CLI ownership with
+`auth_owner`, runtime scope reads with `auth_runtime`, and portal writes on a
+separate `auth_admin_portal` pool. No portal query reads or writes `note`. With
+portal enabled in `serve`, a compromised process can change grants and append
+false events through that pool, but cannot rewrite existing history after
+cutover. It can still disclose served content.
 
 After an auth database restore ([backups](backups.md#production-restore)), every
 live entitlement is revoked with reason `restore` before traffic resumes,
 because the backup may predate a revocation. The operator allows again from the
 event history.
+
+## Portal store
+
+Add `apps/server/sql/framework_entitlement_portal.sql` and store wrappers in
+`apps/server/internal/store/framework_entitlement_portal.go`; regenerate sqlc
+output, never edit generated files. The existing CLI queries
+`InsertFrameworkAllowance`, `ApplyFrameworkRevocation`,
+`ListFrameworkEntitlements` and their wrappers remain unchanged, including CLI
+`-notes`. The portal uses only its own small pool and the query projections
+below. Share `accountemail.Parse`, `ParseFrameworkScope`, canonical validation
+and conflict errors; never select the full generated entitlement model.
+
+Portal live-row shape: `id`, `email`, `scope`, `granted_at`, `granted_by`.
+Revocation returns only the ID; anchor lookup returns email/scope even when the
+row is revoked. Event shape: `id`, `entitlement_id`, `occurred_at`, `actor`,
+`action`, `email`, `scope`, `reason`. Every SELECT and RETURNING enumerates its
+columns, excluding `note`. New rows and events omit `note`, using the existing
+empty default. No schema change, backfill, account join, framework-release
+lookup or authorization cache is needed. A code may be allowed before its first
+release.
+
+| Query and wrapper                                                     | Contract                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InsertPortalFrameworkAllowance` / `AllowPortalFrameworkEntitlement`  | Inputs canonical email, valid scope and verified actor. One data-modifying CTE inserts `(email, scope, granted_by)` and an `allow` event with row ID, grant time and actor, with no reason. Return the portal row. Map only `framework_entitlement_live_idx` uniqueness to duplicate allow. |
+| `ApplyPortalFrameworkRevocation` / `RevokePortalFrameworkEntitlement` | Inputs token-bound expected immutable ID and verified actor. UPDATE matches that ID and `revoked_at IS NULL`, sets revocation time/actor and reason `operator`, then inserts its event in the same statement. No match means stale conflict, with no event.                                 |
+| `GetPortalFrameworkLiveEntry`                                         | Resolve a live positive ID for revoke confirmation; missing/revoked means conflict. Anchor lookup is a separate query below.                                                                                                                                                                |
+| `ReadPortalFrameworkEntitlements`                                     | Live rows ordered by `(email, scope)`, strict tuple greater than anchor pair when present, LIMIT 51. Resolve anchor by ID even after revocation. The existing partial unique index makes the pair unique among live rows.                                                                   |
+| `ReadPortalFrameworkOtherScopes`                                      | Inputs canonical row email and excluded ID; return only other live scopes in scope order, LIMIT 51. Show at most 50 and an explicit overflow warning, without querying account state.                                                                                                       |
+| `ReadPortalFrameworkEvents`                                           | Optional validated `action`, `reason`, `scope`, `entry` filters combined with AND; `id < before` when present, `id DESC`, LIMIT 51. `entry` means `entitlement_id`. No email filter.                                                                                                        |
+| `PortalLatestFrameworkEntitlementEvent`                               | Return only action and reason from highest event ID, at most one row, to distinguish an empty live list after restore; no text or account lookup.                                                                                                                                           |
+| `PortalReady`                                                         | Enumerate every granted portal row/event projection column from both tables with `WHERE false`; return zero rows. Schema, type or privilege errors fail admin readiness; never query `goose_db_version`.                                                                                    |
+| `PortalLastFrameworkEntitlementPageAnchor`                            | Among live rows ordered `(email DESC, scope DESC)`, return only the ID at OFFSET 50 LIMIT 1, the anchor before the final 50. No row means use the first page. Used only when a validated later page is empty.                                                                               |
+
+The delivered store baseline uses the names above; its owner completes the new
+helpers and bounded overlap within the same ownership before acceptance.
+`GetPortalFrameworkAnchor` resolves email/scope by immutable ID even when
+revoked; missing is invalid. Use it for list paging and to validate `after` at
+revoke GET. Bind that anchor in the form payload and reject changes before POST
+mutation. `HasLivePortalFrameworkScope` checks canonical `(email, *)` before
+rendering all-scope confirmation; final insert uniqueness still resolves races.
+No new helper reads notes or account state. Regenerate `querier.go` with SQL.
+
+The unique live-pair index arbitrates concurrent allows. Atomic mutation/event
+statements roll back together on event failure. A revoke cannot act on a later
+re-allow under a new ID, even if email and scope match. Use parameterized SQL,
+context deadlines and bounded pages. Load revoke target and overlap scopes in
+one read-only repeatable-read transaction; they are advisory UI state, and POST
+still checks the expected ID in SQL. Read empty-list state and latest event in
+one such snapshot too. A database error yields unavailable, never an empty
+success. If a validated later page has no live rows, resolve its final-page
+anchor in that snapshot and 303 there, preserving only a valid notice; omit
+`after` when 50 or fewer rows remain. An empty first page renders the true empty
+state. Each follow-up rechecks current state, with no unbounded redirect loop
+inside one request.
+
+Test the real `auth_admin_portal` role, with notes populated by the CLI owner:
+portal projections omit notes and direct note reads/writes, account reads, event
+rewrites, DDL and sequence calls fail. Test CLI notes unchanged, atomic events
+and rollback, duplicate races, stale revoke after re-allow, concurrent restore
+fencing, revoked anchors, equal re-allowed pairs, first/next paging, every
+filter and overlap. Prove zero-row readiness without Goose privileges and empty
+later-page recovery after revoking its final row. Existing event primary key and
+`framework_entitlement_event_entitlement_idx` support descending history and
+entry reads; filters remain bounded by LIMIT and the database deadline.
 
 ## Decision
 

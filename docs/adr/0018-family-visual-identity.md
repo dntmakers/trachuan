@@ -37,8 +37,11 @@ in the chrome face.
 
 - White ground; an ink tinted to the product's own hue; one flat brand fill used
   for at most one panel per page, primary actions and active states.
-- Plus Jakarta Sans as the one chrome typeface; heavy, tight headings on home
-  and page heroes.
+- Plus Jakarta Sans as the public product's one chrome typeface; heavy, tight
+  headings on home and page heroes. The operator-only
+  [admin portal](../design/admin-portal-ui.md) uses system sans/monospace stacks
+  with no font route, keeping one static stylesheet while sharing colour and
+  spacing values.
 - Large rounded panels on home and page heroes; pill buttons and chips
   everywhere.
 - Real objects instead of decoration: the stored sample result and its real
@@ -121,3 +124,8 @@ The rules live in [web visual system](../design/web-visual.md) and
 - 2026-11-17: the screenshots of 12 to 14 px Vietnamese on the dense screens
   were accepted in both themes, and Be Vietnam Pro was removed from the website,
   the static error pages and the OAuth consent page.
+- 2026-12-05: under the owner's approval of the portal on this date, the
+  coordinator decided that the operator-only
+  [admin portal](../design/admin-portal-ui.md) is exempt from the self-hosted
+  font rule and uses system stacks with no font route, keeping one stylesheet.
+  Shared colour and spacing values still apply.

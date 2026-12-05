@@ -83,7 +83,10 @@ it. The fetcher derives `server_auth_database_url` and
 `server_corpus_database_url` from the passwords as the
 [host runbook](../runbooks/host.md#create-secrets) does.
 
-The [updater](pull-deployment.md#updater) reconciles secrets at most hourly and
+The portal adds `cloudflared_tunnel_token`, `server_admin_owner_email` and
+`auth_admin_portal_db_password`, with its derived URL and grants owned by
+[database roles](database-roles.md#auth-grants). The
+[updater](pull-deployment.md#updater) reconciles secrets at most hourly and
 before every activation, under its locks. Through the host's
 [instance principal](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/callingservicesfrominstances.htm)
 and the installed OCI Python SDK it reads the current
@@ -101,11 +104,19 @@ only by Podman's default file driver under the `trachuan` account
 ([podman secret create](https://docs.podman.io/en/v5.8.2/markdown/podman-secret-create.1.html));
 never in other files, logs, command arguments, images or OpenTofu state. A
 missing or unreadable Vault secret keeps the current Podman secret and records
-`secrets_failed`, alarmed like `deploy_failed`. Invalid secret records that
-still list pending work, including a retired secret, hold ingress and block
-recovery and activation until resolved. Changing a database role password is an
-owner runbook step (`ALTER ROLE`, then the Vault version); the updater alters
-only the `activator` role it provisions.
+`secrets_failed` for its own alarm. One consumer classifier gates every
+`secure_ingress`: only secrets consumed by currently rendered public units may
+hold public ingress or block public recovery. Unconsumed portal credentials and
+connector tokens hold only their private partition, including corrupt/pending
+state. `Secrets.run` returns `proceed=true` while public requirements remain
+usable, including forced image, signed rollback, corpus and frameworks checks. A
+missing connector token is excluded from blocking candidate secret checks.
+Private-only failure leaves `deploy/result.json` non-failed and cannot block a
+repair/removal release. The [secret contract](admin-portal-secrets.md) owns the
+state machine. Database password changes remain owner operations except the
+idempotently provisioned activator/portal roles; portal provisioning installs
+and proves live HBA before LOGIN, delivering its password over stdin without a
+new postgres secret mount.
 
 The host has a swap file, so a process holding a secret in memory could write it
 to disk. `install.sh` sets `kernel.core_pattern=|/bin/false`, so the host writes
@@ -273,10 +284,11 @@ already points at the host: the first production phase serves only the owner,
 with images pulled by digest over SSH and secrets entered as Podman secrets.
 Pull deployment, Vault secrets and corpus release activation replace both, and
 then the deploy SSH key is removed
-([remote execution](pull-deployment.md#remote-execution)). Reuse the measurement
-instance only after inventory and OpenTofu import; do not destroy it to recreate
-capacity. If AWS data exists, stop writes for a final backup, verify the copied
-objects and restore in OCI, then cut over. Keep old data and decryption keys
-until OCI restore proof and the retention period finish. Do not run two auth
-writers or roll back to a stale auth database after accepting new writes;
-reconcile those writes and apply the existing auth restore epoch rule first.
+([remote execution](pull-deployment-bootstrap.md#remote-execution)). Reuse the
+measurement instance only after inventory and OpenTofu import; do not destroy it
+to recreate capacity. If AWS data exists, stop writes for a final backup, verify
+the copied objects and restore in OCI, then cut over. Keep old data and
+decryption keys until OCI restore proof and the retention period finish. Do not
+run two auth writers or roll back to a stale auth database after accepting new
+writes; reconcile those writes and apply the existing auth restore epoch rule
+first.

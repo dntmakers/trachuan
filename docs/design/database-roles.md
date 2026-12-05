@@ -1,22 +1,22 @@
 # Database roles
 
-Proposed. Give law and frameworks separate restore owners. Move `serve` to a
-DML-only auth login. Preserve entitlement history and release pointers when the
-server container is compromised. Keep the signature, catalog and access checks
-in [law activation](corpus-release-activation.md),
-[frameworks restore](frameworks-release-restore.md) and
-[frameworks access](frameworks-access.md).
+Proposed. Separate restore owners by corpus kind; give `serve` a DML-only login
+and the [portal](admin-portal.md) a narrow pool. Protect existing history and
+release pointers from server compromise. Keep the checks for
+[law](corpus-release-activation.md), [frameworks](frameworks-release-restore.md)
+and [access](frameworks-access.md).
 
 ## Role and secret contract
 
-| PostgreSQL role        | Scope                                                                                                                                     | OCI Vault and Podman secret                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `activator`            | Own law release databases and their restored objects                                                                                      | `activator_db_password`                                         |
-| `frameworks_activator` | Own frameworks release databases and their restored objects                                                                               | `frameworks_activator_db_password`                              |
-| `auth_owner`           | Own `auth`, its application schema, tables, routines and Goose version table. Run migrations, host operations and administrative commands | `auth_db_password`, derived `auth_owner_database_url` for Go    |
-| `auth_runtime`         | Run `serve` queries in `auth` with the explicit grants below                                                                              | `auth_runtime_db_password`, derived `auth_runtime_database_url` |
-| `corpus_reader`        | Connect to published releases and read granted data for `serve` and smoke tests                                                           | `corpus_reader_password`, derived `server_corpus_database_url`  |
-| `postgres`             | Provision roles and prepare empty release databases                                                                                       | `postgres_password`                                             |
+| PostgreSQL role        | Scope                                                                                                                                     | OCI Vault and Podman secret                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `activator`            | Own law release databases and their restored objects                                                                                      | `activator_db_password`                                                   |
+| `frameworks_activator` | Own frameworks release databases and their restored objects                                                                               | `frameworks_activator_db_password`                                        |
+| `auth_owner`           | Own `auth`, its application schema, tables, routines and Goose version table. Run migrations, host operations and administrative commands | `auth_db_password`, derived `auth_owner_database_url` for Go              |
+| `auth_runtime`         | Run public `serve` queries in `auth` with the explicit grants below                                                                       | `auth_runtime_db_password`, derived `auth_runtime_database_url`           |
+| `auth_admin_portal`    | Run portal-only queries in `auth`; owns no object                                                                                         | `auth_admin_portal_db_password`, derived `auth_admin_portal_database_url` |
+| `corpus_reader`        | Connect to published releases and read granted data for `serve` and smoke tests                                                           | `corpus_reader_password`, derived `server_corpus_database_url`            |
+| `postgres`             | Provision roles and prepare empty release databases                                                                                       | `postgres_password`                                                       |
 
 Each non-superuser login has `NOCREATEDB`, `NOCREATEROLE`, `NOREPLICATION` and
 `NOBYPASSRLS`, with zero explicit role memberships or parameter grants. Check
@@ -28,11 +28,11 @@ database or change ownership. Object ownership controls alteration and deletion.
 [GRANT][grant].
 
 Revoke `PUBLIC` database privileges including `TEMP` in `auth`, `postgres` and
-releases. Grant the restore roles `CONNECT` on `postgres`. Grant `auth_runtime`
-`CONNECT` on `auth` and `USAGE` on `public`. Revoke public schema creation and
-execution of application routines, including default `EXECUTE` for new
-`auth_owner` routines. [Privileges][privileges], [default
-privileges][default-privileges].
+releases. Restore roles get `CONNECT` on `postgres`; `auth_runtime` and
+`auth_admin_portal` get `CONNECT` on `auth` and `USAGE` on `public`. Revoke
+public schema creation and application routine execution, including default
+`EXECUTE` for new `auth_owner` routines. [Privileges][privileges],
+[defaults][default-privileges].
 
 Use first-match `pg_hba.conf` rules on the Unix socket and TCP loopback. Allow
 auth roles only in `auth`, each restore role in `postgres` and its kind's
@@ -41,7 +41,7 @@ reject each named login before any wider rule. Use the same policy for bootstrap
 and repair. Replace HBA atomically, reload and prove the routes. [Host
 authentication][hba].
 
-Add both Vault names to `deploy/oci/iam.tf`, `deploy-policy.json` and
+Add the new Vault names to `deploy/oci/iam.tf`, `deploy-policy.json` and
 `deploy_vault.py`. Reconcile each password and percent-encoded URL from the same
 Vault version under the deploy lock. Use short-lived Podman clients with only
 their required secrets. Give archive input only to restore clients. Keep
@@ -74,9 +74,23 @@ existing owner. Inspect ownership, objects, settings and ACLs against the schema
 from the pinned migrations before accepting a host. Unexpected catalog state
 requires incident review before running owner SQL over application data.
 
-The server Quadlet injects `auth_runtime_database_url` as
-`SERVER_AUTH_DATABASE_URL`. The migration Quadlet and isolated `server admin`
-invocations inject `auth_owner_database_url` under the same variable name.
+Portal privileges are column grants only; never grant at table level and then
+revoke `note`, because the table grant would still apply. [GRANT][grant].
+
+| Portal object                 | `auth_admin_portal` privileges                                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework_entitlement`       | SELECT every column except `note`; INSERT only `email`, `scope`, `granted_by`; UPDATE only `revoked_at`, `revoked_by`, `revoke_reason`                                                                   |
+| `framework_entitlement_event` | SELECT every column except `note`; INSERT only `entitlement_id`, `occurred_at`, `actor`, `action`, `email`, `scope`, `reason`; no UPDATE, DELETE or TRUNCATE                                             |
+| Supporting routine            | EXECUTE only on immutable invoker-rights `account_email(text)`, required by both existing email CHECK constraints                                                                                        |
+| Everything else               | None, including account tables, pointers, sequences, `goose_db_version`, DDL, trigger changes and owner routines; readiness uses zero-row portal projections, identity IDs need no direct sequence grant |
+
+`auth_owner` retains both tables and the immutable-event trigger.
+[Portal provisioning](admin-portal-host.md#portal-role-provisioning) ships as
+signed host SQL in release step 2, before credential injection. The server
+injects `auth_runtime_database_url` as `SERVER_AUTH_DATABASE_URL` and
+`auth_admin_portal_database_url` as `SERVER_ADMIN_AUTH_DATABASE_URL` for a
+separate pool of at most four. Migrate and isolated `server admin` use
+`auth_owner_database_url` as `SERVER_AUTH_DATABASE_URL`.
 `apps/server/internal/migrate` verifies the expected owner before applying Goose
 migrations in production. Each future migration that adds a serving query adds
 its grant in the same transaction. Apply the initial grants with idempotent,
@@ -86,8 +100,8 @@ existing version check on rollback. Bootstrap runs the same grant check before
 ingress opens. Retire the previously shared `server_auth_database_url` after the
 credential fence.
 
-Keep pointer writes, entitlement administration and `admin restore-fence` on
-`auth_owner`, including `auth-psql.sh`. The
+Keep pointer writes, CLI entitlement administration and `admin restore-fence` on
+`auth_owner`, including `auth-psql.sh`; only portal writes use its role. The
 [monthly restore check](backups.md#auth-restore-check) keeps its `auth_owner`
 peer mapping and checks the contract for the backup date. For
 [production PITR](backups.md#production-restore), hold ingress and release
@@ -184,16 +198,16 @@ replacements before loading any dump. [Large objects][large-objects].
 
 ## Attacker traces
 
-- **Compromised server container.** The process can read its runtime URL, corpus
-  reader URL and serving keys. Keep owner secrets and the Podman socket out of
-  the container. Keep the host's [metadata block](deployment.md#secrets).
-  PostgreSQL authenticates runtime only to `auth`. The login has zero grants on
-  events and cannot grant itself access, disable their trigger, change the
-  entitlement inputs, or replace pointers, routines or tables. Cascades from
-  accounts do not reach entitlements or their events. The process can still
-  misuse auth DML, impersonate callers and read or disclose content available to
-  the serving process. Keep role separation as a history and release integrity
-  control and handle container compromise as an incident.
+- **Compromised server container.** It holds runtime, corpus reader and, with
+  portal enabled, portal credentials and serving keys. Keep owner secrets and
+  Podman socket out; preserve the [metadata block](deployment.md#secrets).
+  Runtime enters only `auth`, cannot write grants/events or replace pointers,
+  routines or tables. Portal credentials can change grants and append false
+  events, but cannot read notes, rewrite existing events or disable the trigger.
+  Account cascades do not reach grants/events. The process can misuse auth DML,
+  impersonate callers and disclose served content. Role separation protects
+  existing history and release integrity, not audit truth after compromise.
+  Treat compromise as an incident.
 - **Hostile signed dump, either kind.** The restore login can disrupt databases
   it owns. PostgreSQL denies creation, rename, switching to another owner and
   changing the other kind's database defaults. HBA denies cross-kind and auth
@@ -246,30 +260,12 @@ paths before publishing the first signed frameworks dump.
 
 ## Proofs and approval
 
-- In PostgreSQL 18, test both restore roles against the other kind's active and
-  retained targets. Verify denied connection, create, rename, drop and owner
-  changes. In each direction, set the attacking login's own defaults in the
-  other kind's database and verify the retained check passes. Change a permitted
-  login's setting or a database default and verify refusal.
-- Restore a synthetic archive made by the real law publisher
-  (`apps/corpus/internal/stage/build/dump.go`). Show `DATABASE` in a list made
-  with `--create`, then prove the restore with `--create` off executes only the
-  allowlist. Detect a synthetic shared comment after restore and on retained
-  adoption. Check cleanup, OID, log settings and prune. Prove large object
-  creation fails for runtime, reader and both restore roles.
-- Exercise serving, migrations, entitlement administration and the restore fence
-  with their real roles. Run the scope query with exactly the three column
-  grants. Verify audit and pointer writes and DDL are denied to runtime. Verify
-  password-bearing pgx and libpq clients succeed with SCRAM and refuse
-  cleartext, MD5 and unauthenticated endpoints before sending a credential. Use
-  synthetic passwords.
-- Rehearse pre-split PITR, new-name activation and a missing verified artifact.
-  Crash at each cutover step, including before Vault promotion and after SQL
-  rotation. Check wrong `CURRENT`, both eligible rollbacks, the prior floor
-  commit, single-process serving and revoked credentials on reopening.
-- **Owner approval (2026-11-28).** Approved in principle, with the one-time
-  catalog-only `postgres` session in existing `auth`; the maintenance window is
-  set after rehearsal, together with the backup encryption cutover.
+The [proof matrix](database-roles-proofs.md) owns role, restore and cutover
+acceptance, including portal privilege tests.
+
+**Owner approval (2026-11-28).** Approved in principle, with the one-time
+catalog-only `postgres` session in existing `auth`; the maintenance window is
+set after rehearsal, together with the backup encryption cutover.
 
 [role-attributes]: https://www.postgresql.org/docs/18/role-attributes.html
 [predefined]: https://www.postgresql.org/docs/18/predefined-roles.html

@@ -9,6 +9,7 @@ Exact operating, verification and recovery procedures for the running system.
 - [Restore and select a corpus release](release-restore.md)
 - [Prepare a signed law release input](release-inputs.md)
 - [Release a frameworks corpus](frameworks-release.md)
+- [Launch and hold the admin portal](admin-portal.md)
 - [Repair access to auth](auth-access.md)
 - [Restore and prewarm a corpus database by hand](corpus-restore-manual.md)
 - [Release journal check](release-journal-check.md)

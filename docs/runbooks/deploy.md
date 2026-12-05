@@ -80,7 +80,7 @@ sudo /usr/local/libexec/trachuan/trachuan-deploy status
 
 Confirm the result, then remove the deploy SSH key from `opc` and `trachuan` and
 disable the Run Command plugin
-([remote execution](../design/pull-deployment.md#remote-execution)).
+([remote execution](../design/pull-deployment-bootstrap.md#remote-execution)).
 
 ## When the updater stops
 
