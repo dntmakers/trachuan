@@ -242,7 +242,7 @@ func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item 
 	}
 	inputs, err := s.resolveInputs(ctx, env, run, false)
 	if err != nil {
-		return stage.Resolution{}, errors.New(err.Error())
+		return stage.Resolution{}, err
 	}
 	if inputs.inputHash() != art.InputHash {
 		return stage.Resolution{}, errors.New("evidence artifact does not match the run's frozen inputs")
