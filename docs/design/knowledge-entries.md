@@ -9,9 +9,9 @@ and what the validator reports.
 `sources/<cc>-knowledge.yaml` must exist and is one YAML list; an empty file, or
 one holding only comments, means no entries. Unknown fields, anchors, aliases,
 merge keys and further documents are refused. Entries are in `id` order. The
-file is at most 8 MiB and 20,000 entries. A pull request changes at most 500
-entries, including changes made by a `rebind`. For law effects, relations and
-decisions, the pull request carries the output of
+file follows the [knowledge input limits](budgets.md#release-proof-inputs). A
+pull request changes at most 500 entries, including changes made by a `rebind`.
+For law effects, relations and decisions, the pull request carries the output of
 `corpus knowledge check <cc> <rel>` against the production release. For
 `control_law_link`, use the
 [framework link review check](frameworks-links-review.md#check).
@@ -21,14 +21,20 @@ and SHA-256 of the file bytes, read once per build. The
 [compatibility map](corpus-text-compatibility.md#one-schema-map) retains
 `knowledge/1` for old schemas and assigns `knowledge/2` to schema 10 onward; old
 artifact verification never substitutes today's global rules id. The build
-copies `knowledge.yaml` and `knowledge-report.json`, an array of
-`{id, kind, target_key, outcome, reason}` with one outcome per effect, relation
-or dated validity claim. `outcome` is `applied`, `redundant` or `stale`; only
-stale has `reason`. `File.Len()` includes dated claims, so a dated-only file is
-not empty. With no entries the input hash and artifact remain unchanged.
-Evidence reads the copied file, treating historical absence as empty. The
-original knowledge introduction changed no stage recipe; the schema-10 writer
-has its own new build recipe.
+copies `knowledge.yaml` and `knowledge-report.json`. Historical recipes write an
+array of `{id, kind, target_key, outcome, reason}` with one outcome per effect,
+relation or dated validity claim. `outcome` is `applied`, `redundant` or
+`stale`; only stale has `reason`. `File.Len()` includes dated claims, so a
+dated-only file is not empty. Historical empty inputs add no knowledge hash or
+artifact members. Evidence reads the copied bytes, never the Git tree.
+
+Opted-in gap migration uses the
+[versioned report and absence contract](gap-observation-contract.md#build-report-and-delivery)
+instead of that array, with canonical stale entries and complete observations.
+Its frozen profile still applies when no knowledge members exist. This profile
+currently admits effects and relations only; extend it before enabling another
+law kind. The original knowledge introduction changed no stage recipe; both the
+schema-10 writer and the observation contract have their own recipe changes.
 
 Hashes in entries are `sha256:` and 64 lower-case hexadecimal characters
 ([conventions](release-evidence.md#conventions)). Lengths count Unicode code
@@ -157,9 +163,10 @@ only a row, no baseline and its `number_norm`.
 | a matching row of an effect has another kind                                                                | error                      |
 | otherwise                                                                                                   | applied                    |
 
-A stale entry is not applied and writes gap `knowledge_stale`, a registered kind
-accepted by kind, at stage `build` with the target document key as item and
-`<id>:<reason>` as detail, so an acceptance does not outlive its cause. A
+A stale entry is not applied and writes gap `knowledge_stale` at stage `build`
+with the target document key as item and `<id>:<reason>` as detail. Historical
+and observe runs accept that kind through the legacy command; enforce runs use
+exact decisions under the [named migration](gap-finding-migration.md). A
 `review_decision` gets structural checks only; it is applied in `evidence`.
 
 ## Storage

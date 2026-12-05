@@ -28,6 +28,9 @@ runs on the MacBook after the run is `evaluated` and uploads to bucket
   later only, the source of the manifest's `heading_evidence`.
 - The three [evidence files](release-evidence.md#upload), for a run with a
   decision.
+- `knowledge-report.json` when the verified build profile requires it, under the
+  [authenticated observation transport](gap-observation-contract.md#build-report-and-delivery).
+  Do not upload `knowledge.yaml`, raw snapshots or the local eval gap inventory.
 
 `corpus release-row <cc> <rel> --out <file>` reads the release database,
 workshop and the run's `eval` artifact read-only, without Temporal.
@@ -38,11 +41,14 @@ artifact hash, the two report hashes of the
 [selected report](release-evidence.md#selected-report), the three
 [evidence file](release-evidence.md#upload) hashes and `complete`. Complete
 requires an evaluated or released run, every item done or a gap with a gap row,
-every gap accepted, a done build whose input and recipe hashes match the release
-row, and, for a run with a [decision](release-evidence.md#selected-report), a
-done `evidence` item; release-row refuses such a run without one, so the five
-fields are present together or not at all. The workshop reads share one
-repeatable-read snapshot.
+the [gap acceptance policy](gap-finding-migration.md#named-migration-and-gate),
+a done build whose input and recipe hashes match the release row, and, for a run
+with a [decision](release-evidence.md#selected-report), a done `evidence` item.
+The five decision fields appear together or not at all. The workshop reads share
+one repeatable-read snapshot. Opted-in runs also use the
+[frozen export and consumer validation](gap-observation-contract.md#frozen-inventory-findings-and-export),
+including its required three-field run group; exporting hashes alone is
+insufficient.
 
 Report recipes are hashes. `recipe_hash_inputs` holds the exact JSON strings
 hashed for `query`, `document`, `chunk`, `lexical` and `retrieval`: the
@@ -57,10 +63,10 @@ It uses AWS CLI v2 against the
 path-style addressing and `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`,
 since recent AWS CLI versions add checksum headers by default
 ([AWS SDK data integrity](https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html)).
-It refuses unless the run's expected items are done or accepted gaps,
-`report.json` has `quality_pass: true`, no research override and a
-`previous_diff`, every required `non_regression` gate has `gating:true` and
-status `pass` at the top level and in each populated product cohort, and
+It refuses unless the expected items are done or gaps permitted by the shared
+publication policy, `report.json` has `quality_pass: true`, no research override
+and a `previous_diff`, every required `non_regression` gate has `gating:true`
+and status `pass` at the top level and in each populated product cohort, and
 `dump_sha256` equals the local dump. Previous identity:
 `previous_diff.previous:{country,rel,report_sha256}`. The uploader fetches the
 previous signed manifest with `oras` and verifies it through the

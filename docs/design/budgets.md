@@ -235,6 +235,28 @@ The proposed
 allows up to 128 MiB of canonical serialized rows per release. Measure the
 physical table and indexes separately against the host disk budget.
 
+## Release proof inputs
+
+Limits for [frozen gap observations](gap-observation-contract.md) and corpus
+signing.
+
+| Input or resource                                                                               | Ceiling                                                                       |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Dump                                                                                            | 16 GiB                                                                        |
+| Findings, build record, release row, evaluation report, knowledge report and eval gap inventory | 16 MiB each                                                                   |
+| Knowledge YAML; law report records plus normalized decisions                                    | 8 MiB and 20,000 knowledge entries; at most 20,000 law records plus decisions |
+| Build manifest                                                                                  | 1 MiB                                                                         |
+| Identity and changes JSON Lines                                                                 | 1 GiB each; 1 MiB per line                                                    |
+| Observation JSON nesting                                                                        | 64                                                                            |
+| Signing runner disk reserve                                                                     | Total selected objects below current free disk minus 2 GiB                    |
+
+These release limits override the generic build JSON ceiling. Bound actual reads
+at limit plus one before decoding and producer output before publication; check
+object totals and free disk at upload and signing. Overflow fails, never
+truncates or substitutes an empty observation. One bounded knowledge report is
+the added uploaded payload; the eval gap inventory stays local. Measure RSS
+before rollout.
+
 ## Retrieval
 
 | Recipe parameter                                                                          | Value                                                                                                      |

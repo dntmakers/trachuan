@@ -39,11 +39,16 @@ never reports zero findings.
 - **Recipe**, frozen when the run first includes the stage: the registry
   (detector versions and semantics numbers), detector configuration and the
   serialization rules of the files it writes. A changed recipe needs a new run,
-  as for every stage.
+  as for every stage. Opted-in migration uses the
+  [frozen effective profile](gap-observation-contract.md#authority-and-frozen-profile).
 - **Input hash**: the build artifact, the
-  [selected evaluation report](release-evidence.md#selected-report) with that
-  report's gap snapshot, the reviewed knowledge bytes of the build input, and
-  the predecessor's evidence ([Findings](#findings)).
+  [selected evaluation report](release-evidence.md#selected-report), the gap
+  snapshot hash, reviewed knowledge bytes of the build input and predecessor
+  evidence ([Findings](#findings)). Legacy recipes retain the sorted snapshot
+  hash of non-evidence gap rows from the workshop inventory read by evidence.
+  Opted-in migration replaces that snapshot source with the verified selected
+  eval artifact's gap inventory and additionally binds its
+  [policy and observation report](gap-observation-contract.md#frozen-inventory-findings-and-export).
 - It commits under the run's fence like every stage, and the run becomes
   `evaluated` only when it is done. A run created before the previous-report
   rule has no `evidence` stage
@@ -84,10 +89,10 @@ findings new and gone against the previous release.
 A subject is typed: `document` (key), `provision` (key, anchor), `relation`
 (source, target, kind), `claim` (key, anchor, sentence ordinal), `check_item`
 (key, item kind, page, ordinal), `report` (origin, origin id), `absent_document`
-(normalized number). A finding's **key** is the hash of detector id, subject
-type, subject fields and the detector's discriminator, so two defects from one
-detector on one document are two findings. Its **fingerprint** hashes the inputs
-that fired it.
+(normalized number), `stage_item` (stage, item key). A finding's **key** is the
+hash of detector id, subject type, subject fields and the detector's
+discriminator, so two defects from one detector on one document are two
+findings. Its **fingerprint** hashes the inputs that fired it.
 
 A finding has no stored state. `findings.json` of a release is a pure function
 of the evidence item's frozen inputs:
@@ -109,7 +114,11 @@ of the evidence item's frozen inputs:
 - **Coverage.** For every key in the previous release that did not fire now, the
   evidence says `gone` when the subject was observed completely, or `carried`
   when it was not (document absent, served from a baseline, a gap on an input).
-  A carried finding keeps its previous fingerprint and occurrence. A `gone` key
+  A carried finding keeps its previous fingerprint, semantics and occurrence;
+  its severity comes from the current specification before decisions and gates.
+  The
+  [migrated knowledge detector](gap-observation-contract.md#consumer-verification-and-trust)
+  instead requires a complete scan and produces no carried finding. A `gone` key
   is a record only: it is not a finding, and nothing accepts or inherits from
   it.
 - **Status.** `accepted` when a review decision in this run's build input names
@@ -130,8 +139,10 @@ never reads the current Git tree or other runs.
 Entries of the new kinds live in `sources/<cc>-knowledge.yaml`;
 [knowledge entries](knowledge-entries.md) owns the format. Build freezes the
 file's bytes in its input and copies them into the build artifact, so `evidence`
-reads them there and never from the Git tree. With no entries the build's input
-hash and artifact stay as they are today.
+reads them there and never from the Git tree. Historical runs with no entries
+add no knowledge hash or members. The observation profile still applies to an
+opted-in empty input under its
+[absence rule](gap-observation-contract.md#build-report-and-delivery).
 
 A reviewed entry of a new kind carries `id` (unique in its file), `kind`,
 `target`, `claim`, `evidence`, `depends` and `reviewed` (date, reviewer, and
@@ -171,8 +182,10 @@ Existing inputs keep their files, rules and hashes
 ([validity status](validity-status.md), [OCR check](ocr-check.md),
 [evaluation fixtures](evaluation-fixtures.md),
 [pinned documents](pinned-documents.md), [taxonomy](taxonomy.md)). Reviewed
-knowledge enters the build input hash, not a recipe, except inputs that act
-before build (OCR waivers, as today). Text is never rewritten by knowledge.
+knowledge content enters the build input hash, not a recipe, except inputs that
+act before build (OCR waivers, as today). The observation profile's changed
+recipe binds its encoding, not mutable knowledge content. Text is never
+rewritten by knowledge.
 
 ### Provision effects
 
