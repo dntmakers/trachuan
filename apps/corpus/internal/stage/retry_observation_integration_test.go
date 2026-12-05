@@ -32,7 +32,7 @@ func TestRetry_DetachesObservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	snapshot, err := json.Marshal(stage.Snapshot{SourceList: json.RawMessage(`{}`), Stages: []string{"fetch"}, Recipes: map[string]string{"fetch": "recipe"}, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}})
+	snapshot, err := json.Marshal(stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`), Stages: []string{"fetch"}, Recipes: map[string]string{"fetch": "recipe"}, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestRetry_DetachesObservations(t *testing.T) {
 	if _, err = pool.Exec(ctx, `INSERT INTO run_fetch_observation(run_id,item_key,generation,attempt,resource_key,artifact_sha256,source,path,content_sha256,size,acquisition) VALUES ($1,'item',1,3,'["detail",null,null]','sha','vbpl','detail.json','sha',1,'network')`, id); err != nil {
 		t.Fatal(err)
 	}
-	deps := run.Deps{DB: pool, Temporal: retryTemporal{}, Stages: []string{"fetch"}, SourceList: json.RawMessage(`{}`), RecipesFor: func(stage.Snapshot) map[string]string { return map[string]string{"fetch": "recipe"} }}
+	deps := run.Deps{DB: pool, Temporal: retryTemporal{}, Stages: []string{"fetch"}, SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`), RecipesFor: func(stage.Snapshot) map[string]string { return map[string]string{"fetch": "recipe"} }}
 	if err = run.Start(ctx, deps, "vn", "20990109", "", ""); err != nil {
 		t.Fatal(err)
 	}

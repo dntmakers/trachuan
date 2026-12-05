@@ -53,7 +53,7 @@ func prepareProjectionPredecessor(t *testing.T, f *loadFixture) {
 		t.Fatal(err)
 	}
 	var id, artifactID int64
-	if err = f.workshop.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'evaluated','{"PreviousReport":{"sha256":"none"}}') RETURNING id`, rel).Scan(&id); err != nil {
+	if err = f.workshop.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'evaluated','{"SourceList":{"vbpl":{"selection_version":1}},"PreviousReport":{"sha256":"none"}}') RETURNING id`, rel).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.workshop.QueryRow(ctx, `INSERT INTO artifact(stage,item_key,input_hash,recipe_hash,path,sha256) VALUES('evidence',$1,$2,$3,$4,$5) RETURNING id`, "vn/"+rel, strings.Repeat("b", 64), strings.Repeat("c", 64), art.Path, art.SHA256).Scan(&artifactID); err != nil {

@@ -236,8 +236,8 @@ func TestCloseStage_ReportsEvaluatedFromSnapshot(t *testing.T) {
 	}{
 		{"older run at eval", "20261118_1", `{"Recipes":{"eval":"recipe"}}`, "eval", true},
 		{"older run at fetch", "20261118_1", `{"Recipes":{"fetch":"recipe"}}`, "fetch", false},
-		{"decided run at eval", "20990109", `{"Recipes":{"eval":"recipe"},"PreviousReport":{"sha256":"none"}}`, "eval", false},
-		{"decided run at evidence", "20990109", `{"Recipes":{"evidence":"recipe"},"PreviousReport":{"sha256":"none"}}`, EvidenceStage, true},
+		{"decided run at eval", "20990109", `{"SourceList":{"vbpl":{"selection_version":1}},"Recipes":{"eval":"recipe"},"PreviousReport":{"sha256":"none"}}`, "eval", false},
+		{"decided run at evidence", "20990109", `{"SourceList":{"vbpl":{"selection_version":1}},"Recipes":{"evidence":"recipe"},"PreviousReport":{"sha256":"none"}}`, EvidenceStage, true},
 		{"missing decision above cutoff at eval", "20990109", `{"Recipes":{"eval":"recipe"}}`, "eval", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

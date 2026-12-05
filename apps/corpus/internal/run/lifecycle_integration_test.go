@@ -52,7 +52,7 @@ func lifecycleDeps(t *testing.T) Deps {
 		t.Fatal(err)
 	}
 	t.Cleanup(w.Stop)
-	return Deps{NoClassificationSet: true, TaskQueue: rel, DB: db, Temporal: server.Client(), Stages: []string{"discover", "fetch"}, RecipesFor: func(stage.Snapshot) map[string]string { return map[string]string{"discover": "one", "fetch": "two"} }, SourceList: json.RawMessage(`{}`)}
+	return Deps{NoClassificationSet: true, TaskQueue: rel, DB: db, Temporal: server.Client(), Stages: []string{"discover", "fetch"}, RecipesFor: func(stage.Snapshot) map[string]string { return map[string]string{"discover": "one", "fetch": "two"} }, SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`)}
 }
 
 func insertLifecycleRun(t *testing.T, d Deps, state string, updated time.Time, snapshot stage.Snapshot, next *string) {
@@ -68,7 +68,7 @@ func insertLifecycleRun(t *testing.T, d Deps, state string, updated time.Time, s
 }
 
 func testSnapshot() stage.Snapshot {
-	return stage.Snapshot{SourceList: json.RawMessage(`{}`), Stages: []string{"discover", "fetch"}, Recipes: map[string]string{"discover": "one", "fetch": "two"}, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}
+	return stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`), Stages: []string{"discover", "fetch"}, Recipes: map[string]string{"discover": "one", "fetch": "two"}, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}
 }
 func startOpen(t *testing.T, d Deps) {
 	t.Helper()
@@ -214,7 +214,7 @@ func TestRecover_TerminatesOnlyWhenRequested(t *testing.T) {
 func TestStart_RecipesUseFrozenSourceList(t *testing.T) {
 	t.Parallel()
 	d := lifecycleDeps(t)
-	d.SourceList = json.RawMessage(`{"source":"original"}`)
+	d.SourceList = json.RawMessage(`{"vbpl":{"selection_version":1},"source":"original"}`)
 	d.RecipesFor = func(s stage.Snapshot) map[string]string {
 		var source struct {
 			Source string `json:"source"`
@@ -243,7 +243,7 @@ func TestStart_RecipesUseFrozenSourceList(t *testing.T) {
 	if err := d.Temporal.TerminateWorkflow(context.Background(), WorkflowID("vn", d.TaskQueue), "", "test resume"); err != nil {
 		t.Fatal(err)
 	}
-	d.SourceList = json.RawMessage(`{"source":"changed"}`)
+	d.SourceList = json.RawMessage(`{"vbpl":{"selection_version":1},"source":"changed"}`)
 	if err := Start(context.Background(), d, "vn", d.TaskQueue, "", ""); err != nil {
 		t.Fatal(err)
 	}
