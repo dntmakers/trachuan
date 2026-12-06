@@ -68,7 +68,7 @@ func TestHeadingCorrections_RecordedRun(t *testing.T) {
 	}
 	corrections := filepath.Join(t.TempDir(), "corrections.yaml")
 	for _, quote := range []string{"Quyết định này có hiệu lực thi hành", "Quyết định này có hiệu lực  thi hành"} {
-		data = fmt.Appendf(nil, "- key: vn:vbpl:2145\n  evidence: {key: 'vn:vbpl:5664', anchor: dieu-2/khoan-1, quote: '%s'}\n", quote)
+		data = fmt.Appendf(nil, "- key: vn:vbpl:2145\n  hold: true\n  evidence: {key: 'vn:vbpl:5664', anchor: dieu-2/khoan-1, quote: '%s'}\n", quote)
 		if err = os.WriteFile(corrections, data, 0600); err != nil {
 			t.Fatal(err)
 		}
