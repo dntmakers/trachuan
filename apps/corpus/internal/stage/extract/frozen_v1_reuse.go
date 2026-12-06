@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Stage) VerifyReuse(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) error {
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents {
+		return s.verifyComponentReuse(ctx, env, run, item, art)
+	}
 	if err := validateExtractContract(run.Snapshot.ExtractRecordContract); err != nil {
 		return err
 	}

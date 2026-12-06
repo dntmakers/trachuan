@@ -29,6 +29,7 @@ func TestParseDOCXAppendices_Registry(t *testing.T) {
 		{"bad date", strings.Replace(a, "2024-02-29", "2023-02-29", 1), false},
 		{"bad hash", strings.Replace(a, strings.Repeat("a", 64), strings.Repeat("A", 64), 1), false},
 		{"bad slug", strings.Replace(a, `"first"`, `"First"`, 1), false},
+		{"reserved body id", strings.Replace(a, `"first"`, `"body"`, 1), false},
 		{"unknown", a + "  other: value\n", false},
 		{"duplicate field", a + "  title: duplicate\n", false},
 		{"null", "null", false},

@@ -53,7 +53,11 @@ func (s *Stage) WithWaivers(w Waivers) *Stage { s.waivers = w; return s }
 func (*Stage) Name() string { return "extract" }
 
 func (s *Stage) Recipe(snapshot stage.Snapshot) string {
-	if validateExtractContract(snapshot.ExtractRecordContract) != nil {
+	if snapshot.ExtractRecordContract == stage.ExtractRecordComponents {
+		if stage.ValidateComponentDeclaration(snapshot.DOCXAppendices) != nil || snapshot.DOCXAppendices.BodyRecipeSHA256 != s.BodyRecipeHash() {
+			return ""
+		}
+	} else if validateExtractContract(snapshot.ExtractRecordContract) != nil || snapshot.DOCXAppendices != nil {
 		return ""
 	}
 	parts := append([]string{"html-transcription/1", "textparse/8", "heading-only/1", "ocr-store/2", s.checker}, s.engines...)
@@ -63,6 +67,9 @@ func (s *Stage) Recipe(snapshot stage.Snapshot) string {
 	}
 	if snapshot.ExtractRecordContract == stage.ExtractRecordV1 {
 		parts = append(parts, stage.ExtractRecordV1)
+	} else if snapshot.ExtractRecordContract == stage.ExtractRecordComponents {
+		d := snapshot.DOCXAppendices
+		parts = append(parts, stage.ExtractRecordComponents, d.RegistrySHA256, d.BodyRecipeSHA256, d.ParserRecipeSHA256)
 	}
 	return stage.RecipeHash("extract", "tree/1", parts...)
 }

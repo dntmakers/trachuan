@@ -70,7 +70,7 @@ func ParseDOCXAppendices(data []byte) ([]DOCXAppendix, error) {
 			fields[key.Value] = value.Value
 		}
 		e := DOCXAppendix{Key: fields["key"], Number: fields["number"], ID: fields["id"], FileSHA256: fields["file_sha256"], Title: fields["title"], Reviewed: fields["reviewed"], BodyRecipeSHA256: fields["body_recipe_sha256"], BodyExtractSHA256: fields["body_extract_sha256"]}
-		if !keyPattern.MatchString(e.Key) || strings.TrimSpace(e.Number) == "" || strings.TrimSpace(e.Number) != e.Number || strings.TrimSpace(e.Title) == "" || !idPattern.MatchString(e.ID) || !hashPattern.MatchString(e.FileSHA256) || !hashPattern.MatchString(e.BodyRecipeSHA256) || !hashPattern.MatchString(e.BodyExtractSHA256) {
+		if !keyPattern.MatchString(e.Key) || strings.TrimSpace(e.Number) == "" || strings.TrimSpace(e.Number) != e.Number || strings.TrimSpace(e.Title) == "" || (!idPattern.MatchString(e.ID) || e.ID == "body") || !hashPattern.MatchString(e.FileSHA256) || !hashPattern.MatchString(e.BodyRecipeSHA256) || !hashPattern.MatchString(e.BodyExtractSHA256) {
 			return nil, fmt.Errorf("invalid DOCX registry values")
 		}
 		date, err := time.Parse("2006-01-02", e.Reviewed)

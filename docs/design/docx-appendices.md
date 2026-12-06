@@ -15,9 +15,10 @@ body source or guess that every attachment is an appendix. Add reviewed input
 appendix id. Each row has exactly `key`, `number`, `id`, `file_sha256`, `title`,
 `reviewed`, `body_recipe_sha256` and `body_extract_sha256`. Hashes are bare 64
 lowercase hexadecimal digits; `id` is a lowercase ASCII slug unique within its
-document. `reviewed` is a civil date. Copy the title from the attachment. Review
-confirms that the file belongs to this document and is absent from the body and
-its existing tail scopes. DOCX-only documents remain outside this reader.
+document and must not be `body`, the reserved body component name. `reviewed` is
+a civil date. Copy the title from the attachment. Review confirms that the file
+belongs to this document and is absent from the body and its existing tail
+scopes. DOCX-only documents remain outside this reader.
 
 [Text components](text-components.md#frozen-body-identity) defines the body-only
 recipe and extract hashes. Freeze the registry with the stage recipe; compare
@@ -29,15 +30,18 @@ fetch manifest, never the display filename. Identical file hashes count once.
 Only malformed registry input fails planning globally: bad fields or values,
 duplicate document/id identities, repeated file hashes for one document or
 conflicting bindings. Plan validates the union of frozen registry keys and fetch
-inputs. A registered key without a fetch input gets a diagnostic item bound to
-membership and explicit absence; processing commits its per-document gap without
-attempting the ordinary fetch lookup. Well-formed entries with an
-absent/withdrawn key, changed number, changed body recipe or bytes, or a
-missing/mismatched attachment produce per-document
-`appendix_registration_stale`. Processing preserves any usable body and
-publishes no appendix for that registration. Register this detector as blocking;
-accepting ordinary gaps cannot waive stale registration. Review and
-update/remove the registration, then start a new run.
+inputs. A registered key without a fetch input uses the
+[absent-input digest and diagnostic admission](text-component-admission.md#input-identity-and-absent-fetches);
+processing commits its per-document gap without attempting the ordinary fetch
+lookup. Well-formed entries with an absent/withdrawn key, empty body, changed
+number, changed body recipe or bytes, or a missing/mismatched attachment produce
+per-document `appendix_registration_stale`. An appendix can be `served` only
+beside at least one body node with a non-`none` body source; test this before
+file availability or readability, even when the registered body hashes match.
+Processing preserves any usable body and publishes no appendix for that
+registration. Register this detector as blocking; accepting ordinary gaps cannot
+waive stale registration. Review and update/remove the registration, then start
+a new run.
 
 A file missing solely under a recorded source-unavailable or missing-attachment
 gap is `appendix_unavailable`; an unsupported or unreadable matching file is
@@ -80,9 +84,11 @@ exactly these bytes:
   assembled cell again.
 - Row text joins cell strings, including empty cells, with the three ASCII bytes
   `0x20 0x7c 0x20` (JSON string `" | "`), without outer padding or a final LF.
-  Preserve the cell strings separately in `text.json` so a source `|` is
-  distinguishable from a separator. Skip a wholly empty row but advance its
-  physical row counter.
+  Preserve the cell strings in
+  [`text.json` row metadata](text-components.md#components-and-storage) as
+  `components.provisions[<node_id>].cells` so a source `|` is distinguishable
+  from a separator. Skip a wholly empty row but advance its physical row
+  counter.
 - The root text is the registered title, normalized by the paragraph rule. Its
   label is exactly `Phụ lục <id>`. Paragraph labels are `Đoạn <block>`; row
   labels are `Bảng <table>, hàng <row>`. Counters are unpadded decimal integers.
@@ -110,8 +116,22 @@ anchors `appendix-<id>/doan-<block>` and
 `appendix-<id>/bang-<table>/hang-<row>`. All are kind `other` and parented to
 that root. Block ordinals count direct body `p` and `tbl` elements, including
 empty paragraphs; table ordinals count body tables; row ordinals count every row
-of its table. Node ids hash the file hash, anchor and serialized text in the
-existing `tx:` namespace. Existing body node ids and anchors are unchanged.
+of its table. Existing body node ids and anchors are unchanged.
+
+For each appendix node, let `J` be the canonical JSON bytes of exactly
+`{"anchor": anchor, "file_sha256": file_sha256, "text": text}` under the
+[projection byte convention](release-changes-encoding.md#lines): keys in the
+shown order, UTF-8, no whitespace outside strings, BOM or final LF. The file
+hash is its bare 64 lowercase hexadecimal string, not decoded digest bytes;
+anchor and text are the exact values defined above, without further
+normalization. The node id is `"tx:" + lowercase_hex(SHA256(J))`, using all 32
+digest bytes as 64 hex digits, with no truncation. The DOCX producer and
+`stage/fetch` admission tests must share
+`apps/corpus/internal/docx/testdata/appendix-node-identity.json`, containing
+input values, expected canonical bytes as hex and the expected node id for root,
+paragraph and row cases. Include non-ASCII text, quotes, backslashes and
+embedded LF; never derive the fixture's expected id with the implementation
+under test.
 
 The root locator is exactly `file:<sha256>`. Paragraph locators are
 `file:<sha256>:block:<block>`; row locators are
@@ -122,13 +142,14 @@ The DOCX reader adds `table_text` under existing component completeness rules.
 node source map and schema-11 storage. A failed appendix must not poison body
 admission. Preserve the existing detector observations for the body.
 
-Build loads per-provision `text_source` and locators from verified `text.json`
-into `provision`; ordinary body nodes retain their actual source. Hydration
-attaches the source to returned provisions, leads, fragments and continued
-parts. Do not add source fields to chunk nodes or spans. Update OpenAPI result
-source vocabularies, including `changeTextSource`, to admit `mixed`; a unit's
-actual DOCX source is `docx`. A corrected OCR body with a served DOCX appendix
-is `mixed`, with correction provenance inside `components.body`.
+Build loads per-provision `component`, `text_source` and locators from verified
+`text.json` into `provision`; ordinary body nodes retain their actual source.
+Hydration attaches the source to returned provisions, leads, fragments and
+continued parts. Do not add source fields to chunk nodes or spans. Update
+OpenAPI result source vocabularies, including `changeTextSource`, to admit
+`mixed`; a unit's actual DOCX source is `docx`. A corrected OCR body with a
+served DOCX appendix is `mixed`, with correction provenance inside
+`components.body`.
 
 `readOutlineContext` includes top-level `appendix-*` roots even when articles
 exist, retaining their root locator and neutral label. Public summaries retain
@@ -149,10 +170,10 @@ other aliases follow later. Preserve total/omitted counts and existing caps.
   component contract and per-provision source loading. Keep `stage/chunk` nodes,
   spans, serialization and recipe unchanged.
 - Extend `internal/corpusdb/schema.sql` and schema readers for schema 11,
-  `document.components`, `mixed` and required `provision.text_source`. Extend
-  retrieval hydration, read SQL and units, `readOutlineContext` in
-  `read_units.go`, `source_files.go:readSourceFiles`, OpenAPI and generated
-  clients.
+  `document.components`, `mixed`, required `provision.component` and
+  `provision.text_source`. Extend retrieval hydration, read SQL and units,
+  `readOutlineContext` in `read_units.go`, `source_files.go:readSourceFiles`,
+  OpenAPI and generated clients.
 - Update the body consumers named in
   [text components](text-components.md#consumers-and-dependency-contracts):
   `stage/relate/{text,read}.go`, `stage/build/validity_load.go`,

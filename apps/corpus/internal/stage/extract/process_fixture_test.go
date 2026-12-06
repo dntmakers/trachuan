@@ -86,7 +86,9 @@ func serveProcessFixture(conn net.Conn, fetch artifact.Result, row *store.GetRun
 					{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
 					{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
 				}})
-				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte(fetch.SHA256)}})
+				if fetch.SHA256 != "" {
+					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte(fetch.SHA256)}})
+				}
 				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 			case strings.HasPrefix(message.String, "-- name: GetRunOCRSelection :one"):
 				if row == nil {
