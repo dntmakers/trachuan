@@ -166,9 +166,15 @@ explicit source-resume command. Neither is an acceptable coverage gap.
 - Local retention: after a release activates, local storage keeps the newest
   checkpoint, every discover and expand artifact, fetch artifacts that are a
   fetch baseline or pinned, and every artifact of the active release's run and
-  its predecessor; anything else may be deleted from the artifact store and its
-  checkpoint copy together, because a missing artifact is a cache miss that
-  recomputes, or re-downloads for fetch.
+  its predecessor. Also keep each fetch artifact whose hash occurs as
+  `evidence.artifact_hash` of a `pinned` tuple in any stored frozen seeds,
+  expanded or final snapshot in the workshop or newest checkpoint, regardless of
+  member disposition or whether the pin is still configured. Only `pinned`
+  tuples reference fetch artifacts; other support artifacts are discover or
+  expand artifacts, already retained above. Keep each referenced artifact's
+  complete directory, including its manifest and payloads. Anything outside this
+  set may be deleted from the artifact store and checkpoint copy together as a
+  recomputable cache entry. Attribution never changes an evidence reference.
 
 ## Stages
 

@@ -196,3 +196,49 @@ func TestPredecessor_ReselectedAfterSeedsCleared(t *testing.T) {
 		t.Fatalf("scope=%+v err=%v", scope, err)
 	}
 }
+
+func TestRemoval_UnacceptedPersistsIntoThirdRun(t *testing.T) {
+	f, second := removalFixture(t, false, false)
+	if err := membership.PublishPhase(f.ctx, store.New(f.db), second.ID, membership.Final, f.read(second).Entries); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'fetch','vn:vbpl:1','gap',0)`, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO gap(run_id,stage,item_key,kind,detail) VALUES ($1,'fetch','vn:vbpl:1','withdrawn','')`, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	third := f.run("20990103", 1)
+	f.item(third, "vbpl:central", false)
+	mustFinalize(t, f, third)
+	if got := f.read(third); len(got.Entries) != 1 || got.Entries[0].Disposition != "withdrawn" || f.state(third, "1", "agency", "62") != "removed" {
+		t.Fatalf("entries=%+v", got.Entries)
+	}
+}
+
+func TestRemoval_ReadmissionStartsNewLoss(t *testing.T) {
+	f := newSeedFixture(t)
+	old := f.run("20990101", 1)
+	removed := seedEntry("1", seedTuple("agency", "62"))
+	removed.Disposition = "scope_removed"
+	f.finalPrevious(old, removed)
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'fetch','vn:vbpl:1','gap',0)`, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO gap(run_id,stage,item_key,kind,detail,accepted_at) VALUES ($1,'fetch','vn:vbpl:1','scope_removed','',now())`, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	second := f.run("20990102", 1)
+	f.item(second, "vbpl:central", true, "1")
+	f.listing(second, "1", source.SelectionRule{Kind: "agency", Value: "62"})
+	mustFinalize(t, f, second)
+	if err := membership.PublishPhase(f.ctx, store.New(f.db), second.ID, membership.Final, f.read(second).Entries); err != nil {
+		t.Fatal(err)
+	}
+	third := f.run("20990103", 1)
+	f.item(third, "vbpl:central", true, "1")
+	mustFinalize(t, f, third)
+	if got := f.read(third); len(got.Entries) != 1 || got.Entries[0].Disposition != "scope_removed" || f.state(third, "1", "agency", "62") != "removed" {
+		t.Fatalf("entries=%+v", got.Entries)
+	}
+}

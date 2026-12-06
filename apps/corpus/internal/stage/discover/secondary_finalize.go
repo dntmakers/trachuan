@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/source"
@@ -36,8 +35,8 @@ func secondaryCeiling(observations []secondaryObservation, limit int) stage.Fina
 	return stage.Finalization{Code: "secondary_candidate_ceiling", Reason: fmt.Sprintf("secondary candidates %d exceed ceiling %d", len(ids), limit), EvidenceRefs: refs}
 }
 func secondaryPriorState(s membership.SupportTuple, observations map[string]secondaryObservation) string {
-	key, id, ok := strings.Cut(s.RuleValue, "|")
-	if !ok {
+	key, id, err := membership.ParseSupportValue(s)
+	if err != nil {
 		return "removed"
 	}
 	o, ok := observations[key]
@@ -116,13 +115,4 @@ func readSecondaryObservations(ctx context.Context, q *store.Queries, env stage.
 		}
 	}
 	return observations, nil
-}
-
-func priorEvidenceItem(s membership.SupportTuple) string {
-	if s.RuleKind == "secondary_probe" {
-		if key, _, ok := strings.Cut(s.RuleValue, "|"); ok {
-			return key
-		}
-	}
-	return "vbpl:central"
 }

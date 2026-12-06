@@ -297,7 +297,7 @@ func TestFinalize_RejectsChangedSupportStateAfterFreeze(t *testing.T) {
 func TestFinalize_IgnoresNonDirectPriorSupport(t *testing.T) {
 	f := newSeedFixture(t)
 	p := f.run("20990101", 1)
-	f.finalPrevious(p, seedEntry("1", seedTuple("relation", "seed|code")), seedEntry("2", seedTuple("term", "law"), seedTuple("relation", "seed|code")), seedEntry("3", seedTuple("secondary_probe", "doc")))
+	f.finalPrevious(p, seedEntry("1", seedTuple("relation", "seed|code")), seedEntry("2", seedTuple("term", "law"), seedTuple("relation", "seed|code")))
 	r := f.run("20990102", 1)
 	f.item(r, "vbpl:central", false)
 	mustFinalize(t, f, r)
@@ -482,5 +482,65 @@ func TestFinalize_DisappearedRuleDoesNotAccumulate(t *testing.T) {
 		if err != nil || len(s.Entries) != 1 || len(s.Entries[0].Supports) != 1 || len(records) != 1 || records[0].State != "removed" {
 			t.Fatalf("%s entries=%#v records=%#v err=%v", rel, s.Entries, records, err)
 		}
+	}
+}
+
+func TestFinalize_FrozenRejectsExtraWrongStageDirectEvidence(t *testing.T) {
+	f := newSeedFixture(t)
+	r := f.run("20990103", 1)
+	f.item(r, "vbpl:central", true, "1")
+	f.listing(r, "1", source.SelectionRule{Kind: "agency", Value: "62"})
+	mustFinalize(t, f, r)
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'expand','vn:vbpl:1','done',0)`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,query_identity,page,response_sha256,artifact_hash,evidence_path,support_state) SELECT run_id,document_key,'expand','vn:vbpl:1',rule_kind,rule_value,query_identity,page,response_sha256,artifact_hash,evidence_path,support_state FROM run_membership_evidence WHERE run_id=$1 AND rule_kind='agency'`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.finalize(r); err == nil {
+		t.Fatal("accepted extra wrong-stage direct evidence")
+	}
+}
+
+func TestFinalize_RejectsMalformedPriorSecondarySupport(t *testing.T) {
+	f := newSeedFixture(t)
+	p := f.run("20990101", 1)
+	f.finalPrevious(p, seedEntry("1", seedTuple("secondary_probe", "doc")))
+	r := f.run("20990102", 1)
+	f.item(r, "vbpl:central", false)
+	if err := f.finalize(r); err == nil {
+		t.Fatal("accepted malformed secondary support")
+	}
+	if _, err := membership.ReadPhase(f.ctx, store.New(f.db), r.ID, membership.Seeds); err == nil {
+		t.Fatal("published seeds")
+	}
+}
+
+func TestFinalize_DirectKindsCarryWithOriginalEvidence(t *testing.T) {
+	for _, tc := range []struct{ kind, value string }{{"agency", "62"}, {"term", "law"}, {"named", "71/2025/QH15"}, {"pinned", "vn:vbpl:1"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			f := newSeedFixture(t)
+			p := f.run("20990101", 1)
+			tuple := seedTuple(tc.kind, tc.value)
+			f.finalPrevious(p, seedEntry("1", tuple))
+			r := f.run("20990102", 1)
+			f.item(r, "vbpl:central", true, "1")
+			mustFinalize(t, f, r)
+			records, err := membership.ReadEvidence(f.ctx, store.New(f.db), r.ID)
+			if err != nil || len(records) != 1 || records[0].State != "removed" || records[0].Stage != "discover" || records[0].ItemKey != "vbpl:central" || !reflect.DeepEqual(records[0].Support, tuple) {
+				t.Fatalf("records=%+v err=%v", records, err)
+			}
+		})
+	}
+}
+
+func TestFinalize_RejectsUnknownPriorSupport(t *testing.T) {
+	f := newSeedFixture(t)
+	p := f.run("20990101", 1)
+	f.finalPrevious(p, seedEntry("1", seedTuple("unknown", "x")))
+	r := f.run("20990102", 1)
+	f.item(r, "vbpl:central", false)
+	if err := f.finalize(r); err == nil {
+		t.Fatal("accepted unknown support kind")
 	}
 }

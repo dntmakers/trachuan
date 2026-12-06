@@ -39,6 +39,7 @@ func TestPredecessor_ExpandAndFetchUseRecord(t *testing.T) {
 	}
 	newer := f.run("20990102")
 	f.phase(newer, membership.Final, testContext("3", "1"))
+	f.central(r)
 	f.item(r, "vn:vbpl:1", "gap", nil)
 	if err = f.close(r); err != nil {
 		t.Fatal(err)
@@ -70,6 +71,7 @@ func TestRemoval_RelationAcceptanceAndReadmission(t *testing.T) {
 			}
 			r := f.run("20990102")
 			f.phase(r, membership.Seeds, testSeed("1"))
+			f.central(r)
 			if tc.current {
 				obs := Observation{Version: 1, SeedKey: "vn:vbpl:1", Targets: []Target{{TargetKey: "vn:vbpl:2", RawCode: "A", Response: "detail.json", ResponseSHA256: "response"}}}
 				f.item(r, "vn:vbpl:1", "done", &obs)

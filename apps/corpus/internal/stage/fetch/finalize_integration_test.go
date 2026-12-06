@@ -41,6 +41,7 @@ func newCloseFixture(t *testing.T, version int, staged bool) *closeFixture {
 		t.Fatal(err)
 	}
 	r := stage.Run{Country: "vn", Rel: "20990103", Snapshot: stage.Snapshot{SourceList: data}}
+	r.Snapshot.Recipes = map[string]string{"fetch": New(nil).Recipe(r.Snapshot)}
 	if staged {
 		r.Snapshot.Stages = []string{"discover", "expand", "fetch"}
 	}

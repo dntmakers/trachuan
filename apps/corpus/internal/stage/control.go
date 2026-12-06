@@ -173,7 +173,7 @@ func CloseStage(ctx context.Context, env Env, st Stage, in StageInput, following
 			break
 		}
 	}
-	alreadyClosed := hasFinalizer && row.NextStage != nil && *row.NextStage == following && *row.NextStage != in.Stage
+	alreadyClosed := row.NextStage != nil && *row.NextStage == following && *row.NextStage != in.Stage
 	if hasFinalizer && priorReason == "" && !alreadyClosed {
 		if row.NextStage == nil || *row.NextStage != in.Stage || st.Name() != in.Stage {
 			return result, fmt.Errorf("stage %s is not current", in.Stage)
@@ -250,11 +250,14 @@ func CloseStage(ctx context.Context, env Env, st Stage, in StageInput, following
 		result.Failed, result.Evaluated = true, false
 		return result, nil
 	}
+	var snapshot Snapshot
+	if err = json.Unmarshal(row.Snapshot, &snapshot); err != nil {
+		return result, fmt.Errorf("decode run snapshot: %w", err)
+	}
+	if err = checkRecipe(snapshot, in.Stage, st.Recipe(snapshot)); err != nil {
+		return result, err
+	}
 	if hasFinalizer {
-		var snapshot Snapshot
-		if err = json.Unmarshal(row.Snapshot, &snapshot); err != nil {
-			return result, fmt.Errorf("decode run snapshot: %w", err)
-		}
 		run := Run{ID: row.ID, Country: row.Country, Rel: row.Rel, Generation: int(row.Generation), Snapshot: snapshot}
 		final, finalizeErr := finalizer.Finalize(ctx, env, tx, run)
 		if finalizeErr != nil {

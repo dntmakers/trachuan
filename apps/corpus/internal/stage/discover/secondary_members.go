@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/source"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
@@ -104,19 +103,18 @@ func retainSecondary(prior []membership.Entry, obs map[string]secondaryObservati
 				continue
 			}
 			state := secondaryPriorState(s, obs)
-			key, _, _ := strings.Cut(s.RuleValue, "|")
 
 			if entry.Disposition != "active" {
 				state = "removed"
 			}
 			retained = retained || state == "retained"
-			old = append(old, membership.EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: key, Support: s, State: state})
+			old = append(old, membership.EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", Support: s, State: state})
 		}
 		if entry.Disposition == "active" && !current && !retained {
 			configured, allAbsent, previousAbsent := false, true, true
 			for _, record := range old {
-				key, id, ok := strings.Cut(record.Support.RuleValue, "|")
-				if !ok {
+				key, id, parseErr := membership.ParseSupportValue(record.Support)
+				if parseErr != nil {
 					continue
 				}
 				o, ok := obs[key]

@@ -275,8 +275,11 @@ func currentHandOverCandidates(ctx context.Context, q *store.Queries, artifacts 
 		if support.RuleKind != "secondary_probe" {
 			continue
 		}
-		key, docid, ok := strings.Cut(support.RuleValue, "|")
-		if !ok || docid != entry.SourceID || seen[key] {
+		key, docid, parseErr := membership.ParseSupportValue(support)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse hand-over support: %w", parseErr)
+		}
+		if docid != entry.SourceID || seen[key] {
 			continue
 		}
 		seen[key] = true

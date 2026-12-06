@@ -72,9 +72,9 @@ func (*Stage) Recipe(snapshot stage.Snapshot) string {
 	list, err := source.Parse(snapshot.SourceList)
 	if err == nil && list.VBPL.SelectionVersion == 1 {
 		if len(list.Chinhphu.Keywords) > 0 || len(list.Chinhphu.NamedNumbers) > 0 {
-			return stage.RecipeHash("discover", "secondary-discover/2", "issuer-classifier/1", "issuer-normalization/1", retrieval.NumberNormalizationVersion, snapshot.SourceListHash)
+			return stage.RecipeHash("discover", "secondary-discover/3", "issuer-classifier/1", "issuer-normalization/1", retrieval.NumberNormalizationVersion, snapshot.SourceListHash)
 		}
-		return stage.RecipeHash("discover", "vbpl-discover/selection-3", snapshot.SourceListHash)
+		return stage.RecipeHash("discover", "vbpl-discover/selection-4", snapshot.SourceListHash)
 	}
 	return stage.RecipeHash("discover", "vbpl-discover/1")
 }

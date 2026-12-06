@@ -115,10 +115,10 @@ func TestMembership_RecordEvidence(t *testing.T) {
 	if err := UpsertDocument(ctx, q, id, entry); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'discover','q','done',0)`, id); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'discover','vbpl:central','done',0)`, id); err != nil {
 		t.Fatal(err)
 	}
-	record := EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "q", State: "current", Support: SupportTuple{RuleKind: "agency", RuleValue: "1", Evidence: EvidenceRef{ResponseSHA256: "response", ArtifactHash: "artifact", Path: "response.json"}}}
+	record := EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", State: "current", Support: SupportTuple{RuleKind: "agency", RuleValue: "1", Evidence: EvidenceRef{ResponseSHA256: "response", ArtifactHash: "artifact", Path: "response.json"}}}
 	if err := RecordEvidence(ctx, q, id, record); err != nil {
 		t.Fatal(err)
 	}
@@ -142,5 +142,63 @@ func TestMembership_RecordEvidence(t *testing.T) {
 	}
 	if len(entries) != 1 || len(entries[0].Supports) != 1 || entries[0].Supports[0] != record.Support {
 		t.Fatalf("entries = %#v", entries)
+	}
+}
+
+func TestMembership_RejectsNoncanonicalEvidence(t *testing.T) {
+	ctx, tx, id := fixture(t)
+	q := store.New(tx)
+	entry := Entry{DocumentKey: "vn:vbpl:1", Source: "vbpl", SourceID: "1", Class: "primary", Disposition: "active"}
+	if err := UpsertDocument(ctx, q, id, entry); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'discover','vbpl:central','done',0),($1,'discover','vbpl:named:rule','done',0)`, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range []EvidenceRecord{
+		{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", State: "current", Support: SupportTuple{RuleKind: "named", RuleValue: "rule"}},
+		{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:named:rule", State: "retained", Support: SupportTuple{RuleKind: "named", RuleValue: "rule"}},
+	} {
+		original := rec
+		if err := RecordEvidence(ctx, q, id, rec); err == nil {
+			t.Errorf("accepted noncanonical record: %+v", rec)
+		}
+		if rec != original {
+			t.Errorf("record changed: %+v", rec)
+		}
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM run_membership_evidence WHERE run_id=$1`, id).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("count=%d err=%v", count, err)
+	}
+}
+
+func TestMembership_MissingOwnerRollsBackPhase(t *testing.T) {
+	for _, state := range []string{"current", "retained", "removed"} {
+		t.Run(state, func(t *testing.T) {
+			ctx, tx, id := fixture(t)
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := store.New(sp)
+			entry := Entry{DocumentKey: "vn:vbpl:1", Source: "vbpl", SourceID: "1", Class: "primary", Disposition: "active"}
+			if err := PublishPhase(ctx, q, id, Seeds, []Entry{entry}); err != nil {
+				t.Fatal(err)
+			}
+			if err := UpsertDocument(ctx, q, id, entry); err != nil {
+				t.Fatal(err)
+			}
+			record := EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", State: state, Support: SupportTuple{RuleKind: "agency", RuleValue: "62"}}
+			if err := RecordEvidence(ctx, q, id, record); err == nil {
+				t.Fatal("accepted missing item")
+			}
+			if err := sp.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ReadPhase(ctx, store.New(tx), id, Seeds); err == nil {
+				t.Fatal("published phase after missing item")
+			}
+		})
 	}
 }

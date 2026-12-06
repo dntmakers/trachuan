@@ -180,10 +180,12 @@ records `secondary_probe` under the
 `rule_value` to `<chinhphu item key>|<docid>`, using the candidate's decimal
 chinhphu docid, for example `chinhphu:named:367/QĐ-TTg@2026-02-28|218029`. Use
 this value for both the secondary key and a VBPL seed proven by that probe.
-Produce the tuple at `discover` / the compound item key. Each configured query
-supplies independent support: supersession applies per query and docid, so fresh
-support from one query never supersedes another query's tuple. Retention applies
-per tuple under [membership](membership.md), without lineage metadata.
+Produce current tuples at `discover` / the compound item key; carried tuples
+follow [membership's attribution rule](membership.md#supersession), even when
+that query is absent. Each configured query supplies independent support:
+supersession applies per query and docid, so fresh support from one query never
+supersedes another query's tuple. Retention applies per tuple under
+[membership](membership.md), without lineage metadata.
 
 The tuple evidence's `query_identity` is the hash of the frozen item definition:
 source, item key, kind, keyword or number, date qualifier and cap. It identifies
@@ -191,9 +193,9 @@ configured support, so changing a date qualifier removes the old entry's support
 even when the wire search is unchanged. The wire query identity stays inside the
 item output for search completeness and absence comparisons.
 
-The evidence reference points to a candidate record in that item's hashed
-output. It binds the following, with artifact-relative paths and response
-hashes:
+The evidence reference points to a candidate record in the producing compound
+item's hashed output. It binds the following, with artifact-relative paths and
+response hashes:
 
 - Search item definition, wire query identity, passes, pages containing the
   docid, completeness and stable outcome, including named-entry filtering

@@ -65,25 +65,21 @@ func reconcile(seeds, prior []membership.Entry, observations map[string]seedObse
 			if s.RuleKind != "relation" {
 				continue
 			}
-			seed, _, ok := strings.Cut(s.RuleValue, "|")
-			if !ok {
-				continue
-			}
-			state, owner, item := "removed", "discover", "vbpl:central"
+			seed, _, _ := membership.ParseSupportValue(s)
+			state := "removed"
 			if active[seed] {
 				hasActiveSupport = true
-				owner, item = "expand", seed
 				if wasActive && !observations[seed].complete {
 					state = "retained"
 				}
 			}
-			records = append(records, membership.EvidenceRecord{DocumentKey: old.DocumentKey, Stage: owner, ItemKey: item, Support: s, State: state})
+			records = append(records, membership.EvidenceRecord{DocumentKey: old.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", Support: s, State: state})
 		}
 		m := members[old.DocumentKey]
 		if m == nil && old.Class != "relation_context" && !retainedRemoval {
 			retain := false
 			for _, rec := range records {
-				retain = retain || rec.State == "retained"
+				retain = retain || rec.State == "retained" || membership.ValidateEvidence(rec) != nil
 			}
 			if !retain {
 				continue

@@ -112,3 +112,31 @@ func TestCloseStage_CancellingSkipsFinalizer(t *testing.T) {
 		})
 	}
 }
+
+func TestFinalize_RecipeMismatchNeverCallsFinalizer(t *testing.T) {
+	for _, snapshot := range []string{`{"Recipes":{}}`, `{"Recipes":{"fetch":"old"}}`} {
+		t.Run(snapshot, func(t *testing.T) {
+			env, in, base := controlSetup(t)
+			batchExec(t, env.DB, `INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'fetch','done','done',0),($1,'discover','vbpl:central','done',0)`, in.RunID)
+			batchExec(t, env.DB, `INSERT INTO run_document(run_id,document_key,country,source,source_id,class,disposition) VALUES ($1,'vn:vbpl:1','vn','vbpl','1','primary','active')`, in.RunID)
+			batchExec(t, env.DB, `INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) VALUES ($1,'vn:vbpl:1','discover','vbpl:central','term','law','response','artifact','path','retained')`, in.RunID)
+			batchExec(t, env.DB, `INSERT INTO run_scope(run_id,seeds_snapshot,seeds_hash) VALUES ($1,'frozen','hash')`, in.RunID)
+			batchExec(t, env.DB, `UPDATE run SET snapshot=$2::jsonb WHERE id=$1`, in.RunID, snapshot)
+			const membershipState = `SELECT jsonb_build_array(to_jsonb(d),to_jsonb(e),to_jsonb(s))::text FROM run_document d JOIN run_membership_evidence e USING (run_id,document_key) JOIN run_scope s ON s.run_id=d.run_id WHERE d.run_id=$1`
+			var before string
+			if err := env.DB.QueryRow(context.Background(), membershipState, in.RunID).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
+			st := &testFinalizer{controlStage: base}
+			_, err := CloseStage(context.Background(), env, st, in, "extract")
+			var next, disposition, supportState, frozen, hash string
+			var message *string
+			queryErr := env.DB.QueryRow(context.Background(), `SELECT next_stage,message,(SELECT disposition FROM run_document WHERE run_id=$1 AND document_key='vn:vbpl:1'),(SELECT support_state FROM run_membership_evidence WHERE run_id=$1),(SELECT convert_from(seeds_snapshot,'UTF8') FROM run_scope WHERE run_id=$1),(SELECT seeds_hash FROM run_scope WHERE run_id=$1) FROM run WHERE id=$1`, in.RunID).Scan(&next, &message, &disposition, &supportState, &frozen, &hash)
+			var after string
+			stateErr := env.DB.QueryRow(context.Background(), membershipState, in.RunID).Scan(&after)
+			if err == nil || queryErr != nil || stateErr != nil || before != after || st.calls != 0 || next != "fetch" || message != nil || disposition != "active" || supportState != "retained" || frozen != "frozen" || hash != "hash" {
+				t.Fatalf("calls=%d next=%s message=%v disposition=%s support=%s frozen=%s hash=%s err=%v query=%v state=%v changed=%t", st.calls, next, message, disposition, supportState, frozen, hash, err, queryErr, stateErr, before != after)
+			}
+		})
+	}
+}

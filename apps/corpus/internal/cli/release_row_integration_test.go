@@ -94,7 +94,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func(want bool) {
+	read := func(want bool, wantUnaccepted int64) {
 		t.Helper()
 		data, readErr := readReleaseRow(ctx, "vn", rel, builderURL, workshopURL, artifacts)
 		if readErr != nil {
@@ -105,6 +105,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 			Extensions map[string]string `json:"extensions"`
 			Run        struct {
 				Complete             bool   `json:"complete"`
+				UnacceptedGaps       int64  `json:"unaccepted_gaps"`
 				EvalReportSHA256     string `json:"eval_report_sha256"`
 				PreviousReportSHA256 string `json:"previous_report_sha256"`
 				FindingsSHA256       string `json:"findings_sha256"`
@@ -112,7 +113,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 				ChangesSHA256        string `json:"changes_sha256"`
 			} `json:"run"`
 		}
-		if readErr = json.Unmarshal(data, &row); readErr != nil || row.Rel != rel || row.Run.Complete != want || len(row.Extensions) != 2 || row.Extensions["vector"] == "" || row.Extensions["ltree"] == "" {
+		if readErr = json.Unmarshal(data, &row); readErr != nil || row.Rel != rel || row.Run.Complete != want || row.Run.UnacceptedGaps != wantUnaccepted || len(row.Extensions) != 2 || row.Extensions["vector"] == "" || row.Extensions["ltree"] == "" {
 			t.Fatalf("release=%s err=%v", data, readErr)
 		}
 		if row.Run.EvalReportSHA256 != sha256Hex(reportBody) || row.Run.PreviousReportSHA256 != "none" {
@@ -122,25 +123,32 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 			t.Fatalf("evidence hashes in %s", data)
 		}
 	}
-	read(false)
-	if _, err = workshop.Exec(ctx, `INSERT INTO gap(run_id,stage,item_key,kind,detail) VALUES ($1,'fetch','gap','missing_attachment','synthetic')`, runID); err != nil {
-		t.Fatal(err)
+	read(false, 0)
+	for _, statement := range []string{
+		`INSERT INTO run_item(run_id,stage,item_key,state,batch) VALUES ($1,'discover','vbpl:central','done',0)`,
+		`INSERT INTO run_document(run_id,document_key,country,source,source_id,class,disposition) VALUES ($1,'vn:vbpl:1','vn','vbpl','1','primary','scope_removed')`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) VALUES ($1,'vn:vbpl:1','discover','vbpl:central','term','law','response','artifact','path','removed')`,
+		`INSERT INTO gap(run_id,stage,item_key,kind,detail) VALUES ($1,'fetch','gap','scope_removed','vn:vbpl:1')`,
+	} {
+		if _, err = workshop.Exec(ctx, statement, runID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	read(false)
+	read(false, 1)
 	if _, err = workshop.Exec(ctx, `UPDATE gap SET accepted_at=now() WHERE run_id=$1`, runID); err != nil {
 		t.Fatal(err)
 	}
-	read(true)
+	read(true, 0)
 	for _, state := range []string{"pending", "failed"} {
 		if _, err = workshop.Exec(ctx, `UPDATE run_item SET state=$2 WHERE run_id=$1 AND stage='fetch'`, runID, state); err != nil {
 			t.Fatal(err)
 		}
-		read(false)
+		read(false, 0)
 	}
 	if _, err = workshop.Exec(ctx, `UPDATE run_item SET state='done' WHERE run_id=$1 AND stage='fetch'`, runID); err != nil {
 		t.Fatal(err)
 	}
-	read(true)
+	read(true, 0)
 	if _, err = workshop.Exec(ctx, `DELETE FROM run_item WHERE run_id=$1 AND stage='evidence'`, runID); err != nil {
 		t.Fatal(err)
 	}

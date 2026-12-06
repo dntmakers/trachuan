@@ -105,7 +105,11 @@ or cancelled run returns cancellation without invoking the finalizer. A recorded
 blocking run failure returns its committed failure without invoking it again.
 Subject to the [source pause](#source-pause) barrier, a stage that already
 advanced returns its committed result. Otherwise verify stage identity and
-require no pending or failed items before invoking the finalizer.
+require no pending or failed items before invoking the finalizer. Before
+finalizing or advancing any unclosed stage, including an empty stage or one
+without a finalizer, compare its compiled recipe with its frozen recipe; a
+missing or different recipe refuses close without changing membership or the
+stage cursor.
 
 Expand has no close input hash. Repeating its finalizer must reproduce the
 frozen expanded snapshot bytes, membership evidence and seed observations

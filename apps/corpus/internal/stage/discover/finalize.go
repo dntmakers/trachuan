@@ -72,6 +72,16 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 	if err != nil {
 		return stage.Finalization{}, err
 	}
+	for _, entry := range prior {
+		for _, support := range entry.Supports {
+			if support.RuleKind == "relation" {
+				continue
+			}
+			if err = membership.ValidateEvidence(membership.EvidenceRecord{Support: support, State: "removed"}); err != nil {
+				return stage.Finalization{}, fmt.Errorf("validate prior discovery evidence: %w", err)
+			}
+		}
+	}
 	previous, err := earlierCatalog(ctx, q, env, history)
 	if err != nil {
 		return stage.Finalization{}, err
@@ -114,7 +124,7 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 				state = "retained"
 			}
 			retained = retained || state == "retained"
-			old = append(old, membership.EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: priorEvidenceItem(s), Support: s, State: state})
+			old = append(old, membership.EvidenceRecord{DocumentKey: entry.DocumentKey, Stage: "discover", ItemKey: "vbpl:central", Support: s, State: state})
 		}
 		if entry.Disposition == "active" && !hasCurrent && !retained {
 			switch {
@@ -142,6 +152,14 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 	for _, m := range members {
 		m.entry.Supports = membership.MergeSupports(nil, m.entry.Supports)
 		entries = append(entries, m.entry)
+	}
+	for _, m := range members {
+		for i, record := range m.records {
+			m.records[i], err = membership.AttributeEvidence(record)
+			if err != nil {
+				return stage.Finalization{}, fmt.Errorf("attribute discovery evidence: %w", err)
+			}
+		}
 	}
 	frozen, err := verifyFrozenEvidence(ctx, q, r.ID, members)
 	if err != nil {

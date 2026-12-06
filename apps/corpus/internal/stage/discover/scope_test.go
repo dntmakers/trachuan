@@ -21,6 +21,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func TestDiscover_CentralListingStablePasses(t *testing.T) {
@@ -269,9 +270,13 @@ func TestPlan_SecondaryQueriesAreDistinctAndSorted(t *testing.T) {
 func TestRecipe_SecondaryConfigurationBumpsRecipe(t *testing.T) {
 	base := stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":1}}`)}
 	secondary := stage.Snapshot{SourceList: json.RawMessage(`{"vbpl":{"selection_version":1},"chinhphu":{"issuer_policy_version":1,"central_issuer_forms":["Chính phủ"],"keywords":["law"]}}`)}
-	legacyRecipe := stage.RecipeHash("discover", "vbpl-discover/selection-2", secondary.SourceListHash)
-	if New(nil).Recipe(secondary) == legacyRecipe || New(nil).Recipe(base) != stage.RecipeHash("discover", "vbpl-discover/selection-3", base.SourceListHash) {
-		t.Fatal("recipe does not bind secondary implementation")
+	oldSecondary := stage.RecipeHash("discover", "secondary-discover/2", "issuer-classifier/1", "issuer-normalization/1", retrieval.NumberNormalizationVersion, secondary.SourceListHash)
+	newSecondary := stage.RecipeHash("discover", "secondary-discover/3", "issuer-classifier/1", "issuer-normalization/1", retrieval.NumberNormalizationVersion, secondary.SourceListHash)
+	if got := New(nil).Recipe(secondary); got != newSecondary || got == oldSecondary {
+		t.Fatalf("secondary recipe=%s want=%s old=%s", got, newSecondary, oldSecondary)
+	}
+	if New(nil).Recipe(base) != stage.RecipeHash("discover", "vbpl-discover/selection-4", base.SourceListHash) {
+		t.Fatal("unexpected primary discovery recipe")
 	}
 	for _, snapshot := range []stage.Snapshot{base, secondary} {
 		snapshot.SourceListHash = "first"

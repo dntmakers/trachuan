@@ -254,3 +254,30 @@ func TestCloseStage_ReportsEvaluatedFromSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseStage_RejectsMissingOrMismatchedRecipeForEmptyStage(t *testing.T) {
+	for _, snapshot := range []string{`{"Recipes":{}}`, `{"Recipes":{"fetch":"old"}}`} {
+		t.Run(snapshot, func(t *testing.T) {
+			env, in, s := controlSetup(t)
+			batchExec(t, env.DB, `UPDATE run SET snapshot=$2::jsonb WHERE id=$1`, in.RunID, snapshot)
+			_, err := CloseStage(context.Background(), env, s, in, "extract")
+			var next string
+			queryErr := env.DB.QueryRow(context.Background(), `SELECT next_stage FROM run WHERE id=$1`, in.RunID).Scan(&next)
+			if err == nil || queryErr != nil || next != "fetch" {
+				t.Fatalf("next=%s err=%v query=%v", next, err, queryErr)
+			}
+		})
+	}
+}
+
+func TestCloseStage_ClosedEmptyStageReplaysWithoutRecipeCheck(t *testing.T) {
+	env, in, s := controlSetup(t)
+	if _, err := CloseStage(context.Background(), env, s, in, "extract"); err != nil {
+		t.Fatal(err)
+	}
+	batchExec(t, env.DB, `UPDATE run SET snapshot='{"Recipes":{}}' WHERE id=$1`, in.RunID)
+	result, err := CloseStage(context.Background(), env, s, in, "extract")
+	if err != nil || result.NextStage != "extract" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
