@@ -19,6 +19,19 @@ type ReviewedKey struct {
 }
 
 func ReadReviewedKeys(reg *registry.Registry, catalogs map[string]*parse.Result, data []byte) ([]ReviewedKey, error) {
+	var profiles []registry.DirectMappingSource
+	if reg.Version != 0 && reg.Version != 1 {
+		var profileErr error
+		profiles, profileErr = reg.DirectMappingSources()
+		if profileErr != nil {
+			return nil, profileErr
+		}
+	}
+	dispositions := map[string]string{}
+	for _, profile := range profiles {
+		key := profile.OwnerCode + "\x00" + profile.OwnerVersion + "\x00" + profile.Name
+		dispositions[key] = profile.Disposition
+	}
 	var out []ReviewedKey
 	seen := map[ReviewedKey]bool{}
 	for _, line := range bytes.Split(data, []byte("\n")) {
@@ -45,6 +58,16 @@ func ReadReviewedKeys(reg *registry.Registry, catalogs map[string]*parse.Result,
 		case "nist-oscal", "nist-csf-withdrawals", "nist-csf-references", "nist-olir", "cis-v8.1-mappings":
 		default:
 			return nil, fmt.Errorf("invalid reviewed source")
+		}
+		if reg.Version == 2 && key.Source != "cis-v8.1-mappings" {
+			profileKey := key.From.Code + "\x00" + key.From.Version + "\x00" + key.Source
+			switch dispositions[profileKey] {
+			case "approved":
+				return nil, ErrReviewedKeyForDirectSource
+			case "reviewed":
+			default:
+				return nil, fmt.Errorf("invalid reviewed source owner")
+			}
 		}
 		if !reviewedOwner(reg, catalogs, key) {
 			return nil, fmt.Errorf("invalid reviewed source owner")

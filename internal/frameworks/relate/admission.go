@@ -17,10 +17,12 @@ type SourceReader interface {
 }
 
 type DirectSource struct {
-	Version VersionKey
-	File    registry.File
-	Catalog *parse.Result
-	Data    []byte
+	Version     VersionKey
+	File        registry.File
+	Names       []string
+	Disposition string
+	Catalog     *parse.Result
+	Data        []byte
 }
 type LawLink struct {
 	From Key
@@ -45,6 +47,17 @@ func Admit(reg *registry.Registry, catalogs map[string]*parse.Result, reader Sou
 	sources, err := readDirectSources(reg, reader)
 	if err != nil {
 		return nil, err
+	}
+	type sourceOwner struct {
+		source  string
+		version VersionKey
+	}
+	approved := map[sourceOwner]bool{}
+	for _, source := range sources {
+		for _, name := range source.Names {
+			owner := source.Version
+			approved[sourceOwner{name, owner}] = true
+		}
 	}
 	verifiedCatalogs := make(map[string]*parse.Result, len(catalogs))
 	for key, catalog := range catalogs {
@@ -74,11 +87,6 @@ func Admit(reg *registry.Registry, catalogs map[string]*parse.Result, reader Sou
 		result.Keys = append(result.Keys, AdmittedKey{k, basis})
 		return nil
 	}
-	type sourceOwner struct {
-		source  string
-		version VersionKey
-	}
-	approved := map[sourceOwner]bool{}
 	directPayloads := map[ReviewedKey]bool{}
 	evidencePayloads := map[ReviewedKey]string{}
 	for _, source := range sources {
@@ -98,13 +106,6 @@ func Admit(reg *registry.Registry, catalogs map[string]*parse.Result, reader Sou
 			return nil, fmt.Errorf("unknown direct source")
 		}
 
-		owner := VersionKey{v.Code, v.Version}
-		if name == "nist-csf" {
-			approved[sourceOwner{"nist-csf-withdrawals", owner}] = true
-			approved[sourceOwner{"nist-csf-references", owner}] = true
-		} else {
-			approved[sourceOwner{name, owner}] = true
-		}
 		var evidence []string
 		if name == "nist-olir" {
 			if v.Code != "nist80053" || v.Version != "r5" {
@@ -257,12 +258,14 @@ func sourceVersion(reg *registry.Registry, source DirectSource) (registry.Framew
 	return registry.Framework{}, fmt.Errorf("unregistered source file")
 }
 
-func sourceApproved(version registry.Framework) bool { return version.Access == "free" }
+func legacyVersionAccessAllowsDirect(version registry.Framework) bool {
+	return version.Access == "free"
+}
 
 func registeredDirectSources(reg *registry.Registry) ([]DirectSource, error) {
 	var sources []DirectSource
 	for _, version := range reg.Frameworks {
-		if sourceApproved(version) && (version.Parser == "nist-csf-2-xlsx" || version.Parser == "nist-oscal-800-53") {
+		if legacyVersionAccessAllowsDirect(version) && (version.Parser == "nist-csf-2-xlsx" || version.Parser == "nist-oscal-800-53") {
 			selected, err := version.SelectedSource()
 			if err != nil || (version.Parser == "nist-csf-2-xlsx" && selected.Format != "xlsx") || (version.Parser == "nist-oscal-800-53" && selected.Format != "oscal-json") {
 				return nil, fmt.Errorf("missing registered catalog")

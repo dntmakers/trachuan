@@ -501,3 +501,264 @@ func TestOLIRParserRejectsStayPrivate(t *testing.T) {
 		t.Fatalf("parser rejects leaked: %v %v", got, err)
 	}
 }
+
+func TestLegacyLicensedCatalogSelectionStillFails(t *testing.T) {
+	reg := &registry.Registry{Frameworks: []registry.Framework{{
+		Code:    "alpha",
+		Version: "1",
+		Access:  "licensed",
+		Parser:  "nist-csf-2-xlsx",
+		Files: []registry.File{
+			{Path: "first.xlsx", Role: "catalog", Format: "xlsx"},
+			{Path: "second.xlsx", Role: "catalog", Format: "xlsx"},
+		},
+	}}}
+	if _, err := readDirectSources(reg, nil); err == nil {
+		t.Fatal("ambiguous licensed legacy catalogs accepted")
+	}
+}
+
+func TestLegacyLicensedEditionWithoutDirectCatalogRemainsEmpty(t *testing.T) {
+	reg := &registry.Registry{Frameworks: []registry.Framework{{
+		Code:    "alpha",
+		Version: "1",
+		Access:  "licensed",
+		Parser:  "nist-oscal-800-53",
+		Files:   []registry.File{{Path: "metadata.json", Role: "documentation", Format: "json"}},
+	}}}
+	sources, err := readDirectSources(reg, nil)
+	if err != nil || len(sources) != 0 {
+		t.Fatalf("licensed edition without a direct catalog changed behavior: sources=%v err=%v", sources, err)
+	}
+}
+
+func TestV2MixedCatalogAndWorkbookDispositionAdmission(t *testing.T) {
+	catalogData := []byte(`{"catalog":{"groups":[{"id":"AC","controls":[{"id":"AC-1","links":[{"rel":"related","href":"#AC-2"}]},{"id":"AC-2"},{"id":"AC-3"}]}]}}`)
+	workbookData := admissionWorkbook(t, "Mapping", [][]string{{"Focal Document Element", "Reference Document Element"}, {"AC-3", "A.5.3"}})
+	catalogFile := fixtureFile(registry.File{Path: "catalog.json", Role: "catalog", Format: "oscal-json"}, catalogData)
+	workbookFile := fixtureFile(registry.File{Path: "mapping.xlsx", Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir"}, workbookData)
+	count := 4
+	catalogs := map[string]*parse.Result{
+		"nist80053:r5":  {Nodes: []parse.Node{{Citation: "AC-1"}, {Citation: "AC-2"}, {Citation: "AC-3"}}},
+		"iso27001:2022": {Nodes: []parse.Node{{Citation: "A.5.2"}, {Citation: "A.5.3"}}},
+	}
+	cases := []struct {
+		name                      string
+		catalogDisposition        string
+		workbookDisposition       string
+		approvedPath              string
+		reviewedRow               string
+		wantDirectSource          string
+		wantDirectFrom            string
+		wantDirectTo              string
+		wantDirectTargetCode      string
+		wantDirectTargetVersion   string
+		wantReviewedSource        string
+		wantReviewedFrom          string
+		wantReviewedTo            string
+		wantReviewedTargetCode    string
+		wantReviewedTargetVersion string
+	}{
+		{
+			name:                      "approved catalog, reviewed workbook",
+			catalogDisposition:        "approved",
+			workbookDisposition:       "reviewed",
+			approvedPath:              catalogFile.Path,
+			reviewedRow:               `{"from":{"code":"nist80053","version":"r5","citation":"AC-3"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"related","source":"nist-olir"}`,
+			wantDirectSource:          "nist-oscal",
+			wantDirectFrom:            "AC-1",
+			wantDirectTo:              "AC-2",
+			wantDirectTargetCode:      "nist80053",
+			wantDirectTargetVersion:   "r5",
+			wantReviewedSource:        "nist-olir",
+			wantReviewedFrom:          "AC-3",
+			wantReviewedTo:            "A.5.2",
+			wantReviewedTargetCode:    "iso27001",
+			wantReviewedTargetVersion: "2022",
+		},
+		{
+			name:                      "reviewed catalog, approved workbook",
+			catalogDisposition:        "reviewed",
+			workbookDisposition:       "approved",
+			approvedPath:              workbookFile.Path,
+			reviewedRow:               `{"from":{"code":"nist80053","version":"r5","citation":"AC-1"},"to":{"code":"nist80053","version":"r5","citation":"AC-2"},"relation":"related","source":"nist-oscal"}`,
+			wantDirectSource:          "nist-olir",
+			wantDirectFrom:            "AC-3",
+			wantDirectTo:              "A.5.3",
+			wantDirectTargetCode:      "iso27001",
+			wantDirectTargetVersion:   "2022",
+			wantReviewedSource:        "nist-oscal",
+			wantReviewedFrom:          "AC-1",
+			wantReviewedTo:            "AC-2",
+			wantReviewedTargetCode:    "nist80053",
+			wantReviewedTargetVersion: "r5",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := catalogFile
+			catalog.DirectMapping = tc.catalogDisposition
+			workbook := workbookFile
+			workbook.DirectMapping = tc.workbookDisposition
+			owner := registry.Framework{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", ExpectedControls: &count, Files: []registry.File{catalog, workbook}}
+			reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{owner, {Code: "iso27001", Version: "2022"}}}
+			allowed := map[string][]byte{catalogFile.Path: catalogData, workbookFile.Path: workbookData}
+			reader := &allowedPathSourceReader{allowed: map[string][]byte{tc.approvedPath: allowed[tc.approvedPath]}}
+			got, err := Admit(reg, catalogs, reader, []byte(tc.reviewedRow), nil)
+			if err != nil {
+				t.Fatalf("admission failed: %v", err)
+			}
+			if len(reader.paths) != 1 || reader.paths[0] != tc.approvedPath {
+				t.Fatalf("read paths=%v, want only %s", reader.paths, tc.approvedPath)
+			}
+			if len(got.Keys) != 2 {
+				t.Fatalf("keys=%v, want exactly two", got.Keys)
+			}
+			gotBases := map[string]string{}
+			for _, admitted := range got.Keys {
+				key := admitted.Key
+				target := key.Control
+				if target == nil {
+					t.Fatalf("unexpected non-control key: %+v", key)
+				}
+				id := fmt.Sprintf("%s|%s|%s|%s|%s|%s", key.From.Code, key.From.Version, key.From.Citation, target.Code, target.Version, target.Citation)
+				gotBases[id+"|"+key.Source] = admitted.Basis
+			}
+			wantBases := map[string]string{
+				fmt.Sprintf("nist80053|r5|%s|%s|%s|%s|%s", tc.wantDirectFrom, tc.wantDirectTargetCode, tc.wantDirectTargetVersion, tc.wantDirectTo, tc.wantDirectSource):           "direct",
+				fmt.Sprintf("nist80053|r5|%s|%s|%s|%s|%s", tc.wantReviewedFrom, tc.wantReviewedTargetCode, tc.wantReviewedTargetVersion, tc.wantReviewedTo, tc.wantReviewedSource): "reviewed_key",
+			}
+			if len(gotBases) != len(wantBases) {
+				t.Fatalf("admitted bases=%v, want %v", gotBases, wantBases)
+			}
+			for key, basis := range wantBases {
+				if gotBases[key] != basis {
+					t.Fatalf("admitted bases=%v, want %v", gotBases, wantBases)
+				}
+			}
+		})
+	}
+}
+
+type allowedPathSourceReader struct {
+	allowed map[string][]byte
+	paths   []string
+}
+
+func (reader *allowedPathSourceReader) ReadSource(_ registry.Framework, file registry.File) ([]byte, error) {
+	data, ok := reader.allowed[file.Path]
+	if !ok {
+		return nil, fmt.Errorf("unexpected source read: %s", file.Path)
+	}
+	reader.paths = append(reader.paths, file.Path)
+	return data, nil
+}
+
+func TestDirectMappingReviewedDispositionDoesNotReadSource(t *testing.T) {
+	data := admissionWorkbook(t, "Mapping", [][]string{{"Focal Document Element", "Reference Document Element"}, {"AC-1", "A.5.2"}})
+	file := fixtureFile(registry.File{Path: "fixture", Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir", DirectMapping: "reviewed"}, data)
+	catalog := registry.File{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "oscal-json", DirectMapping: "reviewed"}
+	reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Files: []registry.File{catalog, file}}, {Code: "iso27001", Version: "2022"}}}
+	reader := &countingSourceReader{data: data}
+	sources, err := readDirectSources(reg, reader)
+	if err != nil || len(sources) != 0 || reader.calls != 0 {
+		t.Fatalf("reviewed source was read: source_count=%d calls=%d err=%v", len(sources), reader.calls, err)
+	}
+}
+
+type countingSourceReader struct {
+	data  []byte
+	calls int
+}
+
+func (reader *countingSourceReader) ReadSource(registry.Framework, registry.File) ([]byte, error) {
+	reader.calls++
+	return reader.data, nil
+}
+
+func TestApprovedSourceFailureDoesNotFallBackToReviewedKeys(t *testing.T) {
+	data := admissionWorkbook(t, "Mapping", [][]string{{"Focal Document Element", "Reference Document Element"}, {"AC-1", "A.5.2"}})
+	file := fixtureFile(registry.File{Path: "fixture", Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir", DirectMapping: "approved"}, data)
+	catalog := registry.File{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "oscal-json", DirectMapping: "reviewed"}
+	reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Files: []registry.File{catalog, file}}, {Code: "iso27001", Version: "2022"}}}
+	row := []byte(`{"from":{"code":"nist80053","version":"r5","citation":"AC-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"related","source":"nist-olir"}`)
+	reader := &failingSourceReader{}
+	_, err := Admit(reg, map[string]*parse.Result{"nist80053:r5": {Nodes: []parse.Node{{Citation: "AC-1"}}}, "iso27001:2022": {Nodes: []parse.Node{{Citation: "A.5.2"}}}}, reader, row, nil)
+	if err == nil || !strings.Contains(err.Error(), "read registered source") || reader.calls != 1 {
+		t.Fatalf("approved read failure used reviewed fallback: calls=%d err=%v", reader.calls, err)
+	}
+}
+
+type failingSourceReader struct {
+	calls int
+}
+
+func (reader *failingSourceReader) ReadSource(registry.Framework, registry.File) ([]byte, error) {
+	reader.calls++
+	return nil, fmt.Errorf("synthetic source failure")
+}
+
+func TestUnrelatedV2FileCannotEnableReviewedSource(t *testing.T) {
+	catalog := registry.File{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "oscal-json", DirectMapping: "reviewed"}
+	unrelated := registry.File{Path: "notes.txt", SHA256: strings.Repeat("b", 64), Size: 1, Role: "metadata", Format: "text"}
+	owner := registry.Framework{Code: "nist80053", Version: "r5", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Files: []registry.File{catalog, unrelated}}
+	reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{owner, {Code: "iso27001", Version: "2022"}}}
+	catalogs := map[string]*parse.Result{"nist80053:r5": {Nodes: []parse.Node{{Citation: "AC-1"}}}, "iso27001:2022": {Nodes: []parse.Node{{Citation: "A.5.2"}}}}
+	row := []byte(`{"from":{"code":"nist80053","version":"r5","citation":"AC-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"related","source":"nist-olir"}`)
+	if _, err := ReadReviewedKeys(reg, catalogs, row); err == nil {
+		t.Fatal("unrelated file enabled an absent source tuple")
+	}
+}
+
+func TestReviewedKeysRequireExactV2Disposition(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		disposition string
+		wantError   error
+	}{
+		{name: "reviewed tuple", disposition: "reviewed"},
+		{name: "approved tuple", disposition: "approved", wantError: ErrReviewedKeyForDirectSource},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := registry.File{Path: "fixture", Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir", DirectMapping: tc.disposition}
+			catalog := registry.File{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "oscal-json", DirectMapping: "reviewed"}
+			owner := registry.Framework{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Files: []registry.File{catalog, file}}
+			reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{owner, {Code: "iso27001", Version: "2022"}}}
+			catalogs := map[string]*parse.Result{"nist80053:r5": {Nodes: []parse.Node{{Citation: "AC-1"}}}, "iso27001:2022": {Nodes: []parse.Node{{Citation: "A.5.2"}}}}
+			row := []byte(`{"from":{"code":"nist80053","version":"r5","citation":"AC-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"related","source":"nist-olir"}`)
+			_, err := ReadReviewedKeys(reg, catalogs, row)
+			if tc.wantError != nil {
+				if err != tc.wantError {
+					t.Fatalf("expected %v, got %v", tc.wantError, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("reviewed tuple rejected: %v", err)
+			}
+		})
+	}
+}
+
+func TestCSFDispositionControlsBothReviewedProfiles(t *testing.T) {
+	for _, disposition := range []string{"reviewed", "approved"} {
+		t.Run(disposition, func(t *testing.T) {
+			file := registry.File{Path: "csf.xlsx", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "xlsx", DirectMapping: disposition}
+			owner := registry.Framework{Code: "nistcsf", Version: "2.0", Access: "free", Parser: "nist-csf-2-xlsx", Files: []registry.File{file}}
+			reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{owner, {Code: "other", Version: "1"}}}
+			catalogs := map[string]*parse.Result{"nistcsf:2.0": {Nodes: []parse.Node{{Citation: "AA", Kind: "category"}, {Citation: "CC", Kind: "category"}}}, "other:1": {Nodes: []parse.Node{{Citation: "B"}}}}
+			rows := []byte("{\"from\":{\"code\":\"nistcsf\",\"version\":\"2.0\",\"citation\":\"AA\"},\"to\":{\"code\":\"other\",\"version\":\"1\",\"citation\":\"B\"},\"relation\":\"related\",\"source\":\"nist-csf-references\"}\n" +
+				"{\"from\":{\"code\":\"nistcsf\",\"version\":\"2.0\",\"citation\":\"AA\"},\"to\":{\"code\":\"nistcsf\",\"version\":\"2.0\",\"citation\":\"CC\"},\"relation\":\"moved-to\",\"source\":\"nist-csf-withdrawals\"}")
+			keys, err := ReadReviewedKeys(reg, catalogs, rows)
+			if disposition == "approved" {
+				if err != ErrReviewedKeyForDirectSource {
+					t.Fatalf("approved CSF profiles were not both refused: keys=%v err=%v", keys, err)
+				}
+				return
+			}
+			if err != nil || len(keys) != 2 {
+				t.Fatalf("reviewed CSF profiles did not both admit: keys=%v err=%v", keys, err)
+			}
+		})
+	}
+}
