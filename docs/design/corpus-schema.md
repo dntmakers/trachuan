@@ -16,7 +16,9 @@ adds `document_summary` per
 [release change projection](release-changes-serving.md). Proposed schemas and
 knowledge/projection compatibility live in
 [corpus text compatibility](corpus-text-compatibility.md); this schema-9
-contract remains unchanged by those future templates.
+contract remains unchanged by those future templates. Restore, versions and
+rollback across schema versions are in
+[corpus schema migration](corpus-schema-migration.md).
 
 ## Conventions and identity
 
@@ -296,8 +298,3 @@ document; `payload jsonb`, an object of at most 65,536 octets holding `number`,
 appears only where rules 1 to 4 pass; whether a release serves headings is
 decided at activation, never stored in the row. The status columns carry the
 document's checks, and every column is `NOT NULL` except the two dates.
-
-## Migration and dependencies
-
-Restore, versions and rollback across schema versions:
-[corpus schema migration](corpus-schema-migration.md).
