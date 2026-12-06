@@ -88,7 +88,7 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	if request.selection == nil || !detectorHash(request.selection.InputHash) {
 		return nil, fmt.Errorf("verified selection required")
 	}
-	text, err := componentTextFields([]byte(members.text), request.selection.Source)
+	text, err := componentTextFields(members.text, request.selection.Source)
 	if err != nil {
 		return nil, fmt.Errorf("component text: %w", err)
 	}
@@ -136,18 +136,18 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	if err != nil {
 		return nil, fmt.Errorf("invalid body gap kinds: %w", err)
 	}
-	bodyFields, err := detectorObjectMode([]byte(members.body), true)
+	bodyFields, err := detectorObjectMode(members.body, true)
 	if err != nil || !detectorHash(request.selection.BodyInputsSHA256) || fmt.Sprintf("%x", sha256.Sum256(bodyFields["inputs"])) != request.selection.BodyInputsSHA256 {
 		return nil, fmt.Errorf("body inputs differ from frozen selection")
 	}
-	body, err := decodeComponentBody([]byte(members.body), request.key, bodyRecipe, bodyDigest)
+	body, err := decodeComponentBody(members.body, request.key, bodyRecipe, bodyDigest)
 	if err != nil {
 		return nil, err
 	}
 	if bodyRecipe != metaRecipe || body.TextSource != metaSource || body.TextSource != textSource || body.TextComplete != metaComplete {
 		return nil, fmt.Errorf("body metadata mismatch")
 	}
-	if err = validateSelectedBodyMember([]byte(members.body), *request.selection); err != nil {
+	if err = validateSelectedBodyMember(members.body, *request.selection); err != nil {
 		return nil, err
 	}
 	observed, err = DecodeDetectorInputsV1(text["detector_inputs"], body.TextSource)
@@ -161,11 +161,11 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 }
 
 func checkBodyMemberConsistency(m componentMembers, metadata json.RawMessage, body componentBody, gapKinds []string) error {
-	fields, err := bodyObject([]byte(m.body), "version", "key", "recipe_sha256", "inputs", "text_source", "text_complete", "provisions", "locators", "gaps", "detector_inputs")
+	fields, err := bodyObject(m.body, "version", "key", "recipe_sha256", "inputs", "text_source", "text_complete", "provisions", "locators", "gaps", "detector_inputs")
 	if err != nil {
 		return err
 	}
-	for _, pair := range [][2]string{{string(fields["provisions"]), m.provisions}, {string(fields["gaps"]), m.report}} {
+	for _, pair := range [][2]string{{string(fields["provisions"]), string(m.provisions)}, {string(fields["gaps"]), string(m.report)}} {
 		a, errA := releasechanges.CanonicalPayload([]byte(`{"v":` + pair[0] + `}`))
 		b, errB := releasechanges.CanonicalPayload([]byte(`{"v":` + pair[1] + `}`))
 		if errA != nil || errB != nil || a != b {

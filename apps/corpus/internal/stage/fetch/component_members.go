@@ -11,7 +11,7 @@ import (
 )
 
 type componentMembers struct {
-	text, body, provisions, report string
+	text, body, provisions, report []byte
 }
 
 func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
@@ -19,7 +19,7 @@ func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
 	for _, member := range []struct {
 		name string
 		root json.Delim
-		dst  *string
+		dst  *[]byte
 	}{
 		{"text.json", '{', &result.text},
 		{"body.json", '{', &result.body},
@@ -33,7 +33,7 @@ func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
 		if err = validateComponentJSON(data, member.root); err != nil {
 			return componentMembers{}, fmt.Errorf("decode %s: %w", member.name, err)
 		}
-		*member.dst = string(data)
+		*member.dst = data
 	}
 	return result, nil
 }
