@@ -12,7 +12,6 @@ import (
 
 type taxonomySeed struct{ ItemID, Number, Code string }
 
-// TaxonomyInput holds the pinned taxonomy files and resolved seed identities.
 type TaxonomyInput struct {
 	mapping                                taxonomy.Mapping
 	custom                                 []taxonomy.CustomNode
@@ -20,9 +19,9 @@ type TaxonomyInput struct {
 	seeds                                  []taxonomySeed
 	version, dir, packagePath, packageHash string
 	files                                  [3][]byte
+	inheritance                            inheritanceReference
 }
 
-// ReadTaxonomy reads and validates taxonomy inputs and resolves package articles.
 func ReadTaxonomy(dir, packagePath string) (TaxonomyInput, error) {
 	input := TaxonomyInput{dir: dir, packagePath: packagePath}
 	mapping, err := os.ReadFile(filepath.Join(dir, "mapping.yaml"))
@@ -89,6 +88,9 @@ func ReadTaxonomy(dir, packagePath string) (TaxonomyInput, error) {
 func (input TaxonomyInput) Version() string { return input.version }
 
 func (input TaxonomyInput) pinned() error {
+	if err := input.inheritance.pinned(); err != nil {
+		return err
+	}
 	if input.dir == "" {
 		return nil
 	}
