@@ -11,8 +11,10 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from updater.deploy_host import Host
 from updater.deploy_io import canonical, command, CommandError, Lock
 from updater.deploy_result import Result
+from updater.deploy_run import contract_hold
 from updater.deploy_state import State
 from updater.deploy_store import Paths, Store
 from updater.deploy_verify import envelopes, flags, match, policy, provenance, release, SubjectMismatch, Verifier
@@ -81,7 +83,11 @@ def run(paths, dispatch_image, runner=command):
     rules = policy(paths.policy)
     with Lock(paths.lock), Lock(paths.backup_lock, create=False):
         before = snapshot(paths)
-        state = State(paths.state / 'state.json')
+        try:
+            state = State(paths.state / 'state.json')
+        except ValueError as error:
+            contract_hold(error, lambda: Host(paths, runner))
+            raise
         candidate = Store(paths, rules, runner).load(state.data['active'])
         logger = Result(paths.result, paths.log)
         verifier = Verifier(rules, runner, user_prefix=[])

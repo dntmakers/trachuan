@@ -2,6 +2,7 @@ import hashlib
 from pathlib import PurePosixPath
 import tarfile
 
+from .deploy_contract import DESCRIPTOR, LIMIT as DESCRIPTOR_LIMIT
 from .deploy_floor import bundle_floor, check_floor
 from .deploy_io import JSON_LIMIT
 
@@ -43,6 +44,8 @@ def contents(path):
             name = '/'.join(parts[2:])
             if name == 'deploy-policy.json' and member.size > JSON_LIMIT:
                 raise ValueError('policy too large')
+            if name == DESCRIPTOR and member.size > DESCRIPTOR_LIMIT:
+                raise ValueError('contract descriptor too large')
             files[name] = archive.extractfile(member).read()
     if not {'install.sh', 'server.env', 'web.env', 'deploy-policy.json',
             'quadlet/trachuan-postgres.container'} <= files.keys():

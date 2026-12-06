@@ -50,12 +50,31 @@ units the host already runs.
    `/srv/trachuan/host/images.env` from the manifest's `images` and `upstream`
    (`SERVER_IMAGE=...`, one line per name), and deploy as in
    [Deploy a new digest](host.md#deploy-a-new-digest).
-4. `sudo /usr/local/libexec/trachuan/trachuan-deploy bootstrap <manifest-sha256>`.
-   Once a release floor is in force, add `--release-floor <floor>` with the last
-   value from `result.json` or the `deploy_release_floor` metric: after state
-   loss the installed policy may not carry it. It verifies the release and every
-   image, confirms the host runs exactly that release, writes mode `verify` and
-   enables the timer.
+4. Bootstrap. Without `/var/lib/trachuan-deploy/state.json` it needs
+   `--contracts` with the effective contract receipt history. On a new host, or
+   when no contract was ever enabled and
+   `/var/lib/trachuan-deploy/contracts.json` does not exist, pass the explicit
+   empty input:
+
+   ```sh
+   printf '%s\n' '{"version":1,"baselines":{},"enable":[]}' | sudo tee /root/contracts.json >/dev/null
+   sudo /usr/local/libexec/trachuan/trachuan-deploy bootstrap <manifest-sha256> --contracts /root/contracts.json
+   ```
+
+   After state loss on a host that enabled contracts, pass the latest effective
+   receipt archived off-host instead
+   ([contract selection](../design/release-contracts.md#bootstrap-and-publication));
+   an input that does not cover `contracts.json` or surviving state is refused.
+   With an intact `state.json`, omit `--contracts`; bootstrap keeps the recorded
+   contracts. The exception is a `contracts.json` that is missing or lacks a
+   contract baseline recorded in `state.json` or its open journal: bootstrap
+   then holds ingress and refuses until `--contracts` names independently
+   confirmed history, the latest effective receipt archived off-host, never a
+   receipt rebuilt from the damaged host. Once a release floor is in force, add
+   `--release-floor <floor>` with the last value from `result.json` or the
+   `deploy_release_floor` metric: after state loss the installed policy may not
+   carry it. It verifies the release and every image, confirms the host runs
+   exactly that release, writes mode `verify` and enables the timer.
 
 ## Host proofs
 

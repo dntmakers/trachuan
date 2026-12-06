@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 
+from .deploy_contract import ContractError, covers, snapshot
 from .deploy_io import atomic, canonical, decode, read_json_bytes
 from .deploy_floor import check_floor, release_floor
 
@@ -45,10 +46,11 @@ class State:
 
     def validate(self):
         data = self.data
-        if set(data) - {'release_floor', FRAMEWORKS} != {'version', 'active', 'accepted', 'retained', 'failed', 'consumed',
+        if set(data) - {'release_floor', FRAMEWORKS, 'contracts'} != {'version', 'active', 'accepted', 'retained', 'failed', 'consumed',
                          'schemas', 'installed_bundle', 'journal'} or data['version'] != 1:
             raise ValueError('state fields')
         release_floor(data)
+        committed = snapshot(data, 'state contracts')
         if not digest(data['active']) or set(data['accepted']) != {'image', 'rollback', 'corpus'}:
             raise ValueError('state active')
         for records in data['accepted'].values():
@@ -70,8 +72,12 @@ class State:
             raise ValueError('state active binding')
         journal = data['journal']
         if journal is not None:
-            if set(journal) != {'target', 'previous', 'baseline', 'restart_postgres', 'status', 'step', 'authorization'}:
+            if set(journal) - {'contracts'} != {'target', 'previous', 'baseline', 'restart_postgres', 'status', 'step',
+                                                 'authorization'}:
                 raise ValueError('journal fields')
+            opened = snapshot(journal, 'journal contracts')
+            if not covers(opened, committed) or (journal['step'] == 'preparing' and opened is None):
+                raise ContractError('journal contracts')
             if not digest(journal['target']) or not digest(journal['previous']):
                 raise ValueError('journal hashes')
             if type(journal['baseline']) is not int or journal['baseline'] < 0:
@@ -83,7 +89,7 @@ class State:
                 raise ValueError('journal authorization')
 
     @classmethod
-    def bootstrap(cls, path, active, sequence, schema, bundle, release_floor=0):
+    def bootstrap(cls, path, active, sequence, schema, bundle, release_floor=0, contracts=None):
         data = dict(version=1, active=active,
                     accepted={'image': {str(sequence): {'hash': active, 'status': 'active'}},
                               'rollback': {}, 'corpus': {}},
@@ -91,6 +97,8 @@ class State:
                     installed_bundle=bundle, journal=None)
         if release_floor:
             data['release_floor'] = release_floor
+        if contracts:
+            data['contracts'] = contracts
         state = cls(path, data)
         state.save()
         return state
@@ -219,6 +227,8 @@ class State:
         floor = max(self.data.get('release_floor', 0), release_floor)
         if floor:
             self.data['release_floor'] = floor
+        if 'contracts' in (self.data['journal'] or {}):
+            self.data['contracts'] = self.data['journal']['contracts']
         self.save()
 
     def check_rollback(self, hash_value, auth, schema):

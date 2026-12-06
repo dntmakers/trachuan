@@ -188,7 +188,11 @@ authorizes dormant code, not invented model descriptors, roots, associations or
 OIDs. The owning feature defines its explicit legacy-input case; otherwise a
 required missing value refuses activation/recovery. Unknown or inconsistent
 persisted fields always stop with the hold, never trigger a status-only probe or
-state reconstruction.
+state reconstruction. Every updater command that takes the deploy locks,
+including the proof, ends a persisted receipt read failure with ingress held
+through one shared handler; the lock-free `status` command never changes the
+host and on such a failure prints no status JSON, reports the contract failure
+on stderr and exits non-zero, leaving the hold to the next locked run.
 
 This preserves the recovery promise made by the first floor: its bridge can read
 every new field and produce every required probe, even though it initially wrote

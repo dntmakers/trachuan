@@ -9,7 +9,9 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from updater.deploy_run import Updater
+from updater.deploy_contract import contract_failure
+from updater.deploy_host import Host
+from updater.deploy_run import contract_hold, Updater
 from updater.deploy_store import Paths
 from updater.deploy_io import Busy, Lock, stop
 from updater.deploy_result import Result
@@ -37,6 +39,7 @@ def main():
     bootstrap = subcommands.add_parser('bootstrap')
     bootstrap.add_argument('manifest_sha256')
     bootstrap.add_argument('--release-floor', type=int)
+    bootstrap.add_argument('--contracts')
     args = parser.parse_args()
     paths = Paths()
     try:
@@ -48,19 +51,23 @@ def main():
             print(json.dumps(app.status(), sort_keys=True))
             return 0
         if args.command == 'bootstrap':
-            return app.bootstrap(args.manifest_sha256, release_floor=args.release_floor)
+            return app.bootstrap(args.manifest_sha256, release_floor=args.release_floor, contracts=args.contracts)
         return app.run()
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError) as failure:
+        if args.command == 'status' and contract_failure(failure):
+            print('deploy: contract receipt invalid; the next locked deploy run holds ingress', file=sys.stderr)
+            return 1
         if args.command != 'status':
             try:
                 with Lock(paths.lock), Lock(paths.backup_lock, create=False):
                     result = Result(paths.result, paths.log)
+                    suffix = ''
                     try:
                         result.state = State(paths.state / 'state.json')
-                    except ValueError:
-                        pass
+                    except ValueError as error:
+                        suffix = contract_hold(error, lambda: Host(paths))
                     result.write('failed', 'configuration',
-                        'configuration or state invalid; bootstrap may be required')
+                        'configuration or state invalid; bootstrap may be required' + suffix)
             except (OSError, ValueError, Busy):
                 pass
         print('deploy: configuration or state invalid; bootstrap may be required', file=sys.stderr)

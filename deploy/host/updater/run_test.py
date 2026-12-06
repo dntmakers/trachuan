@@ -5,6 +5,8 @@ import json
 import os
 import stat
 from pathlib import Path
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -12,7 +14,7 @@ from updater import deploy_run as r
 from updater import deploy_registry
 from updater import deploy_state
 from updater import activation_test as fixture
-from updater.activation_test import Crash
+from updater.activation_test import RECEIPT, Crash
 from updater.deploy_io import canonical
 from updater.deploy_io import CommandError
 from updater.deploy_state import State
@@ -213,8 +215,15 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.paths.host.joinpath('images.env').write_bytes(pins(self.old.manifest))
         for name in ('server.env', 'web.env'):
             self.paths.host.joinpath(name).write_bytes(self.old.files[name])
-        self.assertEqual(self.app.bootstrap(self.old.hash), 0)
+        self.calls.clear()
+        self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+        self.assertIn('contract history unknown', json.loads(self.paths.result.read_bytes())['message'])
+        self.assertFalse(self.state.path.exists())
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.app.bootstrap(self.old.hash, contracts=self.empty_contracts()), 0)
         self.assertEqual(State(self.state.path).data['active'], self.old.hash)
+        self.assertNotIn('contracts', json.loads(self.state.path.read_bytes()))
+        self.assertFalse((self.paths.state / 'contracts.json').exists())
         self.assertEqual(self.paths.mode.read_text(), 'verify\n')
         self.assertEqual(self.paths.mode.stat().st_mode & 0o777, 0o644)
 
@@ -284,6 +293,145 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.registry.latest_rollback.return_value = str(sequence)
         self.registry.fetch.side_effect = lambda repository, tag, path, kind: directory if kind == 'rollback' else self.new.directory
         return hashlib.sha256(data).hexdigest()
+
+    def replayed(self, flow, legacy):
+        app = r.Updater(self.paths, self.runner, user_prefix=[])
+        app.phases, app.registry = ('secrets', 'images'), self.registry
+        if legacy:
+            app.contracts = mock.Mock(**{'select.return_value': None})
+        writes, atomic = [], deploy_state.atomic
+        def record(path, data):
+            writes.append(bytes(data))
+            atomic(path, data)
+        self.calls.clear()
+        with mock.patch.object(deploy_state, 'atomic', side_effect=record):
+            codes = flow(app)
+        result = json.loads(self.paths.result.read_bytes())
+        for key in ('started_at', 'finished_at', 'last_success_at'):
+            result.pop(key)
+        root = Path(self.work.name)
+        files = sorted(str(path.relative_to(root)) for path in root.rglob('*'))
+        return codes, writes, list(self.calls), result, files
+
+    def test_bridge_without_descriptor_or_receipt_keeps_exact_old_bytes_and_probes(self):
+        def crashed(app):
+            self.crash_step = 'migrate'
+            with self.assertRaises(Crash):
+                app.run()
+            return [app.run()]
+        def rollback():
+            previous = self.candidate(13, b'previous')
+            self.store.retain(previous)
+            state = State.bootstrap(self.state.path, previous.hash, 13, 7, self.old.manifest['host_bundle']['sha256'])
+            state.accept('image', self.old.hash, 14)
+            state.activate(self.old.hash, 7)
+            self.rollback_artifact(self.old.hash, previous.hash)
+        for name, prepare, flow in (('activate', lambda: None, lambda app: [app.run()]),
+                                    ('recover', lambda: None, crashed),
+                                    ('rollback', rollback, lambda app: [app.run()])):
+            with self.subTest(flow=name):
+                self.setUp()
+                self.paths.mode.write_text('activate\n')
+                prepare()
+                root, saved = Path(self.work.name), Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, saved)
+                shutil.copytree(root, saved / 'tree', symlinks=True)
+                bridge = self.replayed(flow, legacy=False)
+                for child in root.iterdir():
+                    shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
+                shutil.copytree(saved / 'tree', root, symlinks=True, dirs_exist_ok=True)
+                self.assertEqual(bridge, self.replayed(flow, legacy=True))
+                self.assertTrue(bridge[1])
+                for raw in bridge[1]:
+                    value = json.loads(raw)
+                    self.assertNotIn('contracts', value)
+                    self.assertNotIn('contracts', value['journal'] or {})
+                self.assertNotIn('var/lib/trachuan-deploy/contracts.json', bridge[4])
+
+    def test_receipt_file_ahead_of_state_holds_ingress_before_recovery_or_fetch(self):
+        receipt = self.paths.state / 'contracts.json'
+        receipt.write_bytes(canonical(RECEIPT) + b'\n')
+        receipt.chmod(0o600)
+        before = self.state.path.read_bytes()
+        self.assertEqual(self.app.run(), 1)
+        self.assertIn('contract receipt disagrees', json.loads(self.paths.result.read_bytes())['message'])
+        self.assertTrue(self.paths.hold.exists())
+        self.registry.fetch.assert_not_called()
+        self.assertEqual(self.state.path.read_bytes(), before)
+        self.assertEqual(receipt.read_bytes(), canonical(RECEIPT) + b'\n')
+
+    def test_malformed_persisted_receipts_hold_ingress_but_lost_state_does_not(self):
+        journal = dict(target=self.new.hash, previous=self.old.hash, baseline=7, restart_postgres=False,
+                       status='activated', step='complete', authorization=None)
+        cases = [('null state receipt', dict(contracts=None), None),
+                 ('empty state receipt', dict(contracts=dict(version=1, baselines={}, enable=[])), None),
+                 ('null journal receipt', dict(journal=dict(journal, contracts=None)), None),
+                 ('journal misses state receipt', dict(contracts=RECEIPT, journal=journal), None),
+                 ('unsafe receipt file', {}, 0o644)]
+        stop = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
+        for name, change, mode in cases:
+            with self.subTest(case=name):
+                self.setUp()
+                data = dict(json.loads(self.state.path.read_bytes()), **change)
+                self.state.path.write_bytes(canonical(data) + b'\n')
+                if mode is not None:
+                    receipt = self.paths.state / 'contracts.json'
+                    receipt.write_bytes(canonical(RECEIPT) + b'\n')
+                    receipt.chmod(mode)
+                before = self.state.path.read_bytes()
+                self.calls.clear()
+                self.assertEqual(self.app.run(), 1)
+                self.assertTrue(self.paths.hold.exists())
+                self.assertIn(stop, [args for args, _ in self.calls])
+                self.assertIn('caddy stopped', json.loads(self.paths.result.read_bytes())['message'])
+                self.registry.fetch.assert_not_called()
+                self.assertEqual(self.state.path.read_bytes(), before)
+                self.paths.hold.unlink()
+                self.calls.clear()
+                self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+                self.assertTrue(self.paths.hold.exists())
+                self.assertIn(stop, [args for args, _ in self.calls])
+                self.paths.hold.unlink()
+                with mock.patch('updater.deploy_run.FRAMEWORKS.discard', side_effect=OSError('synthetic')):
+                    self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+                self.assertEqual(self.paths.hold.exists(), mode is None)
+                self.assertEqual(self.state.path.read_bytes(), before)
+        for name, damage in (('missing', lambda: self.state.path.unlink()),
+                             ('corrupt', lambda: self.state.path.write_bytes(b'{invalid'))):
+            with self.subTest(lost=name):
+                self.setUp()
+                damage()
+                self.calls.clear()
+                self.assertEqual(self.app.run(), 1)
+                self.assertFalse(self.paths.hold.exists())
+                self.assertNotIn(stop, [args for args, _ in self.calls])
+
+    def test_bridge_refuses_enabling_descriptor_or_new_input_before_contract_output(self):
+        self.paths.mode.write_text('activate\n')
+        self.state.data['release_floor'] = 14
+        self.state.save()
+        refused = [(self.advertised(16, b'enabling', {'release-contracts.json': canonical(RECEIPT)}),
+                    'unsupported contract serving_state_v1'),
+                   (self.advertised(17, b'root', {'deploy-policy.json': canonical(dict(
+                       self.rules, sigstore_root={'sha256': 'c' * 64}))}), 'sigstore_root_v1 is not selected')]
+        for target, message in refused:
+            with self.subTest(message=message):
+                self.registry.fetch.return_value = target.directory
+                self.calls.clear()
+                self.assertEqual(self.app.run(), 1)
+                self.assertIn(message, json.loads(self.paths.result.read_bytes())['message'])
+                self.assertIsNone(State(self.state.path).data['journal'])
+                self.assertFalse((self.paths.state / 'contracts.json').exists())
+                self.assertFalse(any('install.sh' in ' '.join(args) for args, _ in self.calls))
+        advertised = self.advertised(18, b'advertised', {'release-contracts.json': canonical(dict(
+            version=1, baselines=RECEIPT['baselines'], enable=[]))})
+        self.registry.fetch.return_value = advertised.directory
+        self.assertEqual(self.app.run(), 0)
+        data = State(self.state.path).data
+        self.assertEqual(data['active'], advertised.hash)
+        self.assertNotIn('contracts', data)
+        self.assertNotIn('contracts', data['journal'])
+        self.assertFalse((self.paths.state / 'contracts.json').exists())
 
     def test_bad_rollback_manifest_records_failure(self):
         self.rollback_artifact(self.new.hash, self.old.hash)
@@ -412,7 +560,8 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         for name in ('server.env', 'web.env'):
             self.paths.host.joinpath(name).write_bytes(self.old.files[name])
         self.live_override['server'] = 'ghcr.io/dannyota/trachuan-server@sha256:' + '0' * 64
-        self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+        self.assertEqual(self.app.bootstrap(self.old.hash, contracts=self.empty_contracts()), 1)
+        self.assertNotIn('contract', json.loads(self.paths.result.read_bytes())['message'])
         self.assertFalse(self.state.path.exists())
 
     def test_authorization_for_current_active_manifest_runs_before_new_production_release(self):

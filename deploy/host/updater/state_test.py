@@ -47,6 +47,43 @@ class StateTest(unittest.TestCase):
         self.assertFalse(self.path.with_name('secrets-state.json').exists())
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
+    def test_contract_receipts_are_optional_strict_and_committed_from_the_journal(self):
+        before = self.path.read_bytes()
+        s.State(self.path).save()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertNotIn('contracts', json.loads(before))
+        base = {'reader_floor': 13, 'producer_floor': 14}
+        receipt = dict(version=1, baselines={'serving_state_v1': base}, enable=['serving_state_v1'])
+        larger = dict(version=1, baselines={'activation_record_v2': base, 'serving_state_v1': base},
+                      enable=['activation_record_v2', 'serving_state_v1'])
+        journal = dict(target='c' * 64, previous='a' * 64, baseline=7, restart_postgres=False, status='started',
+                       step='install', authorization=None)
+        def data(**change):
+            return dict(copy.deepcopy(self.state.data), **change)
+        for change in (dict(contracts=receipt), dict(journal=dict(journal, contracts=receipt)),
+                       dict(contracts=receipt, journal=dict(journal, contracts=larger)),
+                       dict(journal=dict(journal, step='preparing', contracts=receipt))):
+            with self.subTest(valid=change):
+                s.State(self.path, data(**change))
+        for change in (dict(contracts=None), dict(contracts=dict(receipt, enable=[])),
+                       dict(contracts=dict(version=1, baselines={}, enable=[])), dict(contracts=dict(receipt, extra=1)),
+                       dict(contracts=dict(receipt, baselines={'serving_state_v1': dict(base, reader_floor=0)})),
+                       dict(journal=dict(journal, contracts=None)), dict(contracts=receipt, journal=journal),
+                       dict(contracts=larger, journal=dict(journal, contracts=receipt)),
+                       dict(contracts=receipt, journal=dict(journal, contracts=dict(
+                           receipt, baselines={'serving_state_v1': dict(base, producer_floor=15)}))),
+                       dict(journal=dict(journal, step='preparing'))):
+            with self.subTest(invalid=change), self.assertRaisesRegex(ValueError, 'bootstrap'):
+                s.State(self.path, data(**change))
+        state = s.State(self.path, data(journal=dict(journal, contracts=receipt)))
+        state.data['accepted']['image']['15'] = {'hash': 'c' * 64, 'status': 'pending'}
+        state.data['journal'].update(status='activated', step='complete')
+        state.activate('c' * 64, 7)
+        self.assertEqual(s.State(self.path).data['contracts'], receipt)
+        self.assertNotIn('contracts', s.State.bootstrap(self.path, 'a' * 64, 14, 7, 'b' * 64, contracts=None).data)
+        self.assertEqual(s.State.bootstrap(self.path, 'a' * 64, 14, 7, 'b' * 64, contracts=receipt).data['contracts'],
+                         receipt)
+
     def test_missing_or_corrupt_state_never_resets_floor(self):
         self.path.unlink()
         with self.assertRaisesRegex(ValueError, 'bootstrap'):

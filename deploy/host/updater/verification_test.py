@@ -24,12 +24,13 @@ for key in ('release_identity', 'build_identity', 'rollback_identity', 'corpus_i
     FIXTURE_POLICY[key]['dannyota/trachuan'] = json.loads(json.dumps(value).replace('dntmakers', 'dannyota'))
 
 
-def archive(server=b'GOOGLE_CLIENT_ID=public\n', web=b'NITRO_HOST=127.0.0.1\n', policy=None):
+def archive(server=b'GOOGLE_CLIENT_ID=public\n', web=b'NITRO_HOST=127.0.0.1\n', policy=None, extra=None):
     output = io.BytesIO()
+    files = {'server.env': server, 'web.env': web, 'install.sh': b'#!/bin/bash\n',
+             'quadlet/trachuan-postgres.container': b'Image=@POSTGRES_IMAGE@\n',
+             'deploy-policy.json': canonical(policy if policy is not None else FIXTURE_POLICY), **(extra or {})}
     with tarfile.open(fileobj=output, mode='w:gz') as tar:
-        for name, data in [('server.env', server), ('web.env', web), ('install.sh', b'#!/bin/bash\n'),
-                           ('quadlet/trachuan-postgres.container', b'Image=@POSTGRES_IMAGE@\n'),
-                           ('deploy-policy.json', canonical(policy if policy is not None else FIXTURE_POLICY))]:
+        for name, data in files.items():
             entry = tarfile.TarInfo('deploy/host/' + name)
             entry.size = len(data)
             entry.mode = 0o755 if name.endswith('.sh') else 0o644
@@ -93,6 +94,19 @@ class VerificationTest(unittest.TestCase):
         manifest['host_bundle'] = {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)}
         with self.assertRaisesRegex(ValueError, 'policy too large'):
             v.bundle(path, manifest)
+
+    def test_bundle_bounds_contract_descriptor_before_reading_it(self):
+        path = self.path / 'bundle.tar.gz'
+        for size, refused in ((16 * 1024, False), (16 * 1024 + 1, True)):
+            with self.subTest(size=size):
+                data = archive(extra={'release-contracts.json': b' ' * size})
+                path.write_bytes(data)
+                manifest = dict(self.manifest, host_bundle={'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)})
+                if refused:
+                    with self.assertRaisesRegex(ValueError, 'contract descriptor too large'):
+                        v.bundle(path, manifest)
+                else:
+                    self.assertEqual(len(v.bundle(path, manifest)['release-contracts.json']), size)
 
     def test_policy_requires_exact_secret_names_and_valid_vault_region(self):
         for change in ({'secrets': self.policy['secrets'][:-1]},
