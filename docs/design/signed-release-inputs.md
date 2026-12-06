@@ -137,7 +137,13 @@ absolute paths and refuse symlinks in input or output paths, including the
 non-regular files. Open relative to the checked directory and keep the opened
 files or checked bytes through use. Fetch stages private files beside a new
 output directory, syncs them and publishes the directory atomically without
-replacement. Remove partial output after a failure. Frameworks paths follow the
+replacement. Remove partial output after a failure. When the parent sync after
+publication fails and the published directory cannot be withdrawn, fetch
+invalidates it by removing `manifest.json`, removes its other entries and the
+directory when it can, and exits 3: published, neither durable nor withdrawn.
+The operator discards `--out` when the message says cleanup is incomplete. The
+final removal is by name after an identity check, so a same-user process racing
+it can lose only an empty replacement directory. Frameworks paths follow the
 [build's work path rules](frameworks-build.md#runs-resume-and-failure).
 
 The manifest must match the explicitly selected country and release for law, or

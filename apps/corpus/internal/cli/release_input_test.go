@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,5 +123,27 @@ func TestReleaseInput_DispatchAndUsage(t *testing.T) {
 		if runReleaseInputWith(context.Background(), args, &errout, call) != 2 {
 			t.Fatalf("accepted invalid args %q", args)
 		}
+	}
+}
+
+func TestReleaseInput_FetchUnsettledOutputExitsThree(t *testing.T) {
+	for _, cleaned := range []bool{true, false} {
+		call := func(context.Context, releasefetch.Request) error {
+			return fmt.Errorf("fetch: %w", &releasefetch.OutputUnsettledError{Cleaned: cleaned})
+		}
+		var errout bytes.Buffer
+		code := runReleaseInputWith(context.Background(), []string{"fetch", "vn", "20990101", "--out", "/tmp/out"}, &errout, call)
+		if code != 3 || !strings.Contains(errout.String(), "published but not durable or withdrawn") {
+			t.Fatalf("cleaned %v: code = %d, stderr = %q", cleaned, code, errout.String())
+		}
+		hint := strings.Contains(errout.String(), "do not use the --out directory")
+		if hint == cleaned {
+			t.Fatalf("cleaned %v: wrong hint in %q", cleaned, errout.String())
+		}
+	}
+	var errout bytes.Buffer
+	plain := func(context.Context, releasefetch.Request) error { return errors.New("plain failure") }
+	if code := runReleaseInputWith(context.Background(), []string{"fetch", "vn", "20990101", "--out", "/tmp/out"}, &errout, plain); code != 1 {
+		t.Fatalf("plain failure code = %d", code)
 	}
 }
