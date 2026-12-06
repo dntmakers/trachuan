@@ -16,6 +16,7 @@ import (
 )
 
 var ErrExpired = errors.New("release expired")
+var errNoActiveRelease = errors.New("no active release")
 
 type Store interface {
 	GetActiveRelease(context.Context, string) (string, error)
@@ -36,7 +37,9 @@ type Resolver struct {
 	OnTestRecipeRefused func()
 	QueryTimeout        time.Duration
 
-	OnActivate func(release string, generation uint64)
+	OnActivate     func(release string, generation uint64)
+	afterOpen      func()
+	validationWait func()
 
 	mu          sync.Mutex
 	generation  uint64
@@ -56,6 +59,9 @@ func (r *Resolver) Resolve(ctx context.Context, country, rel string) (*Lease, er
 	}
 	name, currentRelease, generation, err := r.resolveName(ctx, country, rel)
 	if err != nil {
+		if errors.Is(err, errNoActiveRelease) {
+			return nil, ErrExpired
+		}
 		return nil, err
 	}
 	if r.Frameworks != nil {
@@ -69,8 +75,14 @@ func (r *Resolver) Resolve(ctx context.Context, country, rel string) (*Lease, er
 			return nil, ctx.Err()
 		case opened = <-result:
 		}
-		current, currentRelease, generation, err := r.resolveName(ctx, country, rel)
+		if r.afterOpen != nil {
+			r.afterOpen()
+		}
+		current, _, generation, err := r.resolveName(ctx, country, rel)
 		if err != nil {
+			if errors.Is(err, errNoActiveRelease) {
+				return nil, ErrExpired
+			}
 			return nil, err
 		}
 		if current != name {
@@ -81,18 +93,23 @@ func (r *Resolver) Resolve(ctx context.Context, country, rel string) (*Lease, er
 			return nil, opened.Err
 		}
 		entry := opened.Val.(*cacheEntry)
-		r.mu.Lock()
-		if r.closed {
+		for {
+			r.mu.Lock()
+			_, lease, grantErr := r.selectionLocked(country, name, generation, nil, true, entry)
 			r.mu.Unlock()
-			return nil, ErrExpired
+			pending, ok := grantErr.(validationPending)
+			if !ok {
+				return lease, grantErr
+			}
+			if r.validationWait != nil {
+				r.validationWait()
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-pending.done:
+			}
 		}
-		if entry.retired || r.entries[name] != entry {
-			r.mu.Unlock()
-			continue
-		}
-		lease := r.leaseLocked(entry, currentRelease, generation)
-		r.mu.Unlock()
-		return lease, nil
 	}
 }
 

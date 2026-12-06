@@ -60,9 +60,9 @@ func (r *Resolver) refreshFrameworks(ctx context.Context) <-chan singleflight.Re
 func (r *Resolver) readyFrameworks(name, rel string, generation uint64) (*Lease, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	entry := r.entries[name]
-	if r.closed || r.active["vn"] != name || entry == nil || entry.opening || entry.retired || entry.openErr != nil || entry.frameworks == nil {
+	_, lease, err := r.selectionLocked("vn", name, generation, nil, true, nil)
+	if err != nil {
 		return nil, serve.ErrUnavailable
 	}
-	return r.leaseLocked(entry, rel, generation), nil
+	return lease, nil
 }

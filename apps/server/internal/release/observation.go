@@ -72,7 +72,7 @@ func (r *Resolver) resolveName(ctx context.Context, country, rel string) (string
 		}
 	}
 	var notify func(string, uint64)
-	if r.OnActivate != nil && (!observed || previous != active) {
+	if !observed || previous != active {
 		r.generation++
 		notify = r.OnActivate
 	}
@@ -82,6 +82,9 @@ func (r *Resolver) resolveName(ctx context.Context, country, rel string) (string
 	release := strings.TrimPrefix(active, r.prefix(country))
 	if notify != nil {
 		notify(release, generation)
+	}
+	if active == "" {
+		return "", "", generation, errNoActiveRelease
 	}
 	if !allowed {
 		return "", "", 0, ErrExpired
