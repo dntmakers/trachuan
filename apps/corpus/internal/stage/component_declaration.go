@@ -74,7 +74,7 @@ func validateComponentSnapshotJSON(data []byte) error {
 		return fmt.Errorf("invalid snapshot UTF-8")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := consumeComponentValue(decoder); err != nil {
+	if err := consumeComponentValue(decoder, 1); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -83,7 +83,7 @@ func validateComponentSnapshotJSON(data []byte) error {
 	return nil
 }
 
-func consumeComponentValue(decoder *json.Decoder) error {
+func consumeComponentValue(decoder *json.Decoder, depth int) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -94,6 +94,9 @@ func consumeComponentValue(decoder *json.Decoder) error {
 	}
 	if delim != '{' && delim != '[' {
 		return fmt.Errorf("invalid snapshot JSON")
+	}
+	if depth > 64 {
+		return fmt.Errorf("snapshot JSON nesting limit")
 	}
 	seen := make(map[string]bool)
 	for decoder.More() {
@@ -108,7 +111,7 @@ func consumeComponentValue(decoder *json.Decoder) error {
 			}
 			seen[name] = true
 		}
-		if err = consumeComponentValue(decoder); err != nil {
+		if err = consumeComponentValue(decoder, depth+1); err != nil {
 			return err
 		}
 	}

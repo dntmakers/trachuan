@@ -41,8 +41,8 @@ type componentAdmissionResult struct {
 }
 
 type verifiedComponentSelection struct {
-	Source, InputHash, FileName, FileSHA256, Gap string
-	Detector                                     DetectorInputsV1
+	Source, InputHash, FileName, FileSHA256, Gap, BodyInputsSHA256 string
+	Detector                                                       DetectorInputsV1
 }
 
 func admitComponent(request componentAdmissionRequest) (*componentAdmissionResult, error) {
@@ -129,9 +129,16 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	}
 	var bodyDigest, metaRecipe, metaSource string
 	var complete, metaComplete bool
-	var gapKinds []string
-	if bodyRequired(text, "text_complete", &complete) != nil || bodyRequired(bodyMeta, "text_complete", &metaComplete) != nil || bodyRequired(bodyMeta, "text_source", &metaSource) != nil || bodyRequired(bodyMeta, "recipe_sha256", &metaRecipe) != nil || bodyRequired(bodyMeta, "extract_sha256", &bodyDigest) != nil || bodyRequired(bodyMeta, "gap_kinds", &gapKinds) != nil || gapKinds == nil {
+	if bodyRequired(text, "text_complete", &complete) != nil || bodyRequired(bodyMeta, "text_complete", &metaComplete) != nil || bodyRequired(bodyMeta, "text_source", &metaSource) != nil || bodyRequired(bodyMeta, "recipe_sha256", &metaRecipe) != nil || bodyRequired(bodyMeta, "extract_sha256", &bodyDigest) != nil {
 		return nil, fmt.Errorf("invalid body metadata")
+	}
+	gapKinds, err := componentStringArray(bodyMeta["gap_kinds"], false, true)
+	if err != nil {
+		return nil, fmt.Errorf("invalid body gap kinds: %w", err)
+	}
+	bodyFields, err := detectorObjectMode([]byte(members.body), true)
+	if err != nil || !detectorHash(request.selection.BodyInputsSHA256) || fmt.Sprintf("%x", sha256.Sum256(bodyFields["inputs"])) != request.selection.BodyInputsSHA256 {
+		return nil, fmt.Errorf("body inputs differ from frozen selection")
 	}
 	body, err := decodeComponentBody([]byte(members.body), request.key, bodyRecipe, bodyDigest)
 	if err != nil {

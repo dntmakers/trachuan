@@ -47,6 +47,15 @@ func TestAdmitBodyOnly_RejectsInconsistentVerifiedMembers(t *testing.T) {
 		{"gap kinds mismatch", func(m map[string]string, _ *componentAdmissionRequest) {
 			m["text.json"] = strings.Replace(m["text.json"], `"gap_kinds":[]`, `"gap_kinds":["table_text"]`, 1)
 		}, false},
+		{"null gap kind", func(m map[string]string, _ *componentAdmissionRequest) {
+			m["text.json"] = strings.Replace(m["text.json"], `"gap_kinds":[]`, `"gap_kinds":[null]`, 1)
+		}, false},
+		{"empty gap kind", func(m map[string]string, _ *componentAdmissionRequest) {
+			m["text.json"] = strings.Replace(m["text.json"], `"gap_kinds":[]`, `"gap_kinds":[""]`, 1)
+		}, false},
+		{"duplicate gap kinds", func(m map[string]string, _ *componentAdmissionRequest) {
+			m["text.json"] = strings.Replace(m["text.json"], `"gap_kinds":[]`, `"gap_kinds":["x","x"]`, 1)
+		}, false},
 		{"extra node", func(m map[string]string, _ *componentAdmissionRequest) {
 			m["text.json"] = strings.Replace(m["text.json"], `"n1":{"component"`, `"extra":{"component":"body","text_source":"source_tree","locator":null},"n1":{"component"`, 1)
 		}, false},
@@ -70,7 +79,7 @@ func TestAdmitBodyOnly_RejectsInconsistentVerifiedMembers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			request := componentAdmissionRequest{key: "vn:vbpl:1", snapshot: snapshot, itemRecipe: hash, document: &Document{Key: "vn:vbpl:1"}, fetchHash: hash, inputHash: stage.RecipeHash("extract-components-input", "1", hash, registryHash), selection: &verifiedComponentSelection{Source: "source_tree", Detector: verified, InputHash: hash}}
+			request := componentAdmissionRequest{key: "vn:vbpl:1", snapshot: snapshot, itemRecipe: hash, document: &Document{Key: "vn:vbpl:1"}, fetchHash: hash, inputHash: stage.RecipeHash("extract-components-input", "1", hash, registryHash), selection: &verifiedComponentSelection{Source: "source_tree", Detector: verified, InputHash: hash, BodyInputsSHA256: componentTestBodyInputsHash(t, body)}}
 			tc.mutate(members, &request)
 			request.dir, request.manifestHash = componentMemberFixture(t, members)
 			got, err := admitComponent(request)

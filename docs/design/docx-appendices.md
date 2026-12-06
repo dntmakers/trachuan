@@ -43,12 +43,19 @@ registration. Register this detector as blocking; accepting ordinary gaps cannot
 waive stale registration. Review and update/remove the registration, then start
 a new run.
 
-A file missing solely under a recorded source-unavailable or missing-attachment
-gap is `appendix_unavailable`; an unsupported or unreadable matching file is
-`appendix_unreadable`. Both preserve the body and require ordinary release gap
-acceptance. A fetch artifact integrity or transport failure keeps its existing
-failure/retry semantics; it is not registry drift. Never substitute another
-file, publish a partial appendix or abort unrelated document planning for drift.
+`appendix_unavailable` requires trusted fetch evidence binding the failed
+attachment to the registered document key and exact file digest. VBPL records
+only names for failed attachments; Chinhphu records names and URLs. Neither
+failure record identifies the bytes, even when only one attachment is missing.
+If a verified fetch inventory lacks the registered digest and has no such
+binding, record `appendix_registration_stale`. If the inventory lists the digest
+but its local bytes are missing or corrupt, fail artifact verification. An
+unsupported or unreadable file whose bytes match the digest is
+`appendix_unreadable`. Both `unavailable` and `unreadable` preserve the body and
+require ordinary release gap acceptance. A fetch artifact integrity or transport
+failure keeps its existing failure/retry semantics; it is not registry drift.
+Never substitute another file, publish a partial appendix or abort unrelated
+document planning for drift.
 
 ## Bounded WordprocessingML reader
 
@@ -109,6 +116,33 @@ file available; it never silently disappears.
 
 ## Identity, components and reading
 
+`parser_recipe_sha256` for this profile is the bare lowercase SHA-256 of the
+ASCII bytes `docx-appendix-parser`, one NUL byte, and the ASCII digit `1`. The
+digest is `8942f5cf7e0851060270a151f5c9f2544a2f181e640b3e4a1de65e506f6434c2`.
+The package that implements `ReadAppendix` owns this pin. Both writer and reader
+require the frozen pin to match the implemented profile before use. Changes to
+accepted content, bounds, normalization or emitted units require a new profile
+version whenever they change which artifact the parser accepts or produces.
+
+`provision.ordinal` orders siblings. Preserve all body ordinals. Start each
+served appendix root one above the largest top-level ordinal already emitted
+(zero before the first top-level node). Only served roots advance that maximum.
+For each appendix, number its emitted children consecutively from 1 in parser
+order. Empty physical blocks and rows still advance the counters used in anchors
+and locators. Every body and appendix ordinal must be in `1..2147483647` at
+publication, reuse and adoption. Check the next root ordinal only when emitting
+a served root. A body ending at the maximum remains valid on its own.
+
+After the exact body prefix, `provisions.json` contains one contiguous group per
+served registration in registration id order. Each group is its root followed
+immediately by its children in parser order. Failed registrations contribute no
+rows. For a served registration, `stage/fetch` runs the pinned `ReadAppendix` on
+the attachment bytes verified against the committed fetch manifest and
+registration digest. It compares each group to that independent unit sequence,
+including node id, parent, ordinal, anchor, locator and cells. This preserves
+the physical order and gaps in source counters even when empty blocks or rows
+emit no units.
+
 Append registrations in id order after the body. Each served appendix has one
 root of kind `other`, anchor `appendix-<id>`, no parent, heading and text equal
 to its registered normalized title. Its nonempty paragraph and row children have
@@ -136,7 +170,15 @@ under test.
 The root locator is exactly `file:<sha256>`. Paragraph locators are
 `file:<sha256>:block:<block>`; row locators are
 `file:<sha256>:table:<table>:row:<row>`. These are file positions, never pages.
-The DOCX reader adds `table_text` under existing component completeness rules.
+For each served appendix, count Unicode code points in the normalized source
+paragraphs. Let `P` count standalone paragraph text and `T` count paragraph text
+inside cells. Use the parser's cell strings, excluding the LF bytes the parser
+inserted between paragraphs. Count literal source pipes and normalized spaces.
+Exclude the registry title, labels, anchors and row separators from both counts.
+Emit one attributed `table_text` gap and set the appendix's `text_complete` to
+false exactly when `10 * T > P + T`. Use 64-bit counts. Exactly one tenth and
+zero total characters produce no table gap. Writer and admission derive the
+counts from the verified parser units.
 [Text components](text-components.md#components-and-storage) owns the exact
 `components.body`, appendix states, aggregate `mixed`/completeness calculation,
 node source map and schema-11 storage. A failed appendix must not poison body

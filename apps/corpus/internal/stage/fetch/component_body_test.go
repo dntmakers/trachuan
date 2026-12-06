@@ -9,6 +9,23 @@ import (
 	"danny.vn/trachuan/internal/releasechanges"
 )
 
+func TestReadComponentBody_NestingLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		arrays  int
+		limited bool
+	}{{"at limit", 63, false}, {"one over", 64, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := `{"x":` + strings.Repeat("[", tc.arrays) + `0` + strings.Repeat("]", tc.arrays) + `}`
+			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+			_, err := decodeComponentBody([]byte(data), "vn:vbpl:1", strings.Repeat("a", 64), digest)
+			if err == nil || strings.Contains(err.Error(), "nesting limit") != tc.limited {
+				t.Fatalf("limited=%v err=%v", tc.limited, err)
+			}
+		})
+	}
+}
+
 func TestReadComponentBody_ClosedCanonicalRecord(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	body := `{"detector_inputs":{"ocr_check":{"state":"not_selected"},"tree_transcription":{"state":"no_pair"},"version":1},"gaps":[],"inputs":{"candidates":[],"members":[],"mismatch":null,"ocr":null,"waiver":null},"key":"vn:vbpl:1","locators":{},"provisions":[],"recipe_sha256":"` + hash + `","text_complete":false,"text_source":"none","version":1}`
@@ -44,11 +61,15 @@ func TestReadComponentBody_NestedShapes(t *testing.T) {
 		valid      bool
 	}{
 		{"valid", base, true},
+		{"maximum top-level ordinal", strings.Replace(base, `"ordinal":1`, `"ordinal":2147483647`, 1), true},
 		{"unknown provision field", strings.Replace(base, `"ordinal":1`, `"other":1,"ordinal":1`, 1), false},
 		{"null provision field", strings.Replace(base, `"label":"Điều 1"`, `"label":null`, 1), false},
 		{"duplicate node", strings.Replace(base, `[`+node+`]`, `[`+node+`,`+node+`]`, 1), false},
+		{"nested zero ordinal", strings.Replace(base, `[`+node+`]`, `[`+node+`,{"heading":"","kind":"other","label":"child","node_id":"n2","ordinal":0,"parent_node_id":"n1","path":"child","text":"child"}]`, 1), false},
+		{"nested oversized ordinal", strings.Replace(base, `[`+node+`]`, `[`+node+`,{"heading":"","kind":"other","label":"child","node_id":"n2","ordinal":2147483648,"parent_node_id":"n1","path":"child","text":"child"}]`, 1), false},
 		{"orphan locator", strings.Replace(base, `"n1":"loc"`, `"other":"loc"`, 1), false},
 		{"gap missing field", strings.Replace(base, `"Cause":"",`, ``, 1), false},
+		{"empty gap kind", strings.Replace(base, `"Kind":"table_text"`, `"Kind":""`, 1), false},
 		{"null gap string", strings.Replace(base, `"Detail":""`, `"Detail":null`, 1), false},
 		{"appendix failure in body", strings.Replace(base, `"Kind":"table_text"`, `"Kind":"appendix_unavailable"`, 1), false},
 		{"tree without digest", strings.Replace(base, `"content_sha256":"`+hash+`"`, `"content_sha256":null`, 1), false},

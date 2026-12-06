@@ -109,7 +109,7 @@ func verifyPresentAppendices(request componentAdmissionRequest, entries []source
 			return fmt.Errorf("failed appendix has units")
 		}
 		complete = complete && appendixComplete
-		gapCount := 0
+		gapCount, tableGaps := 0, 0
 		for reportIndex < len(report) {
 			gapFields, gapErr := detectorObjectMode(report[reportIndex], true)
 			if gapErr != nil {
@@ -131,6 +131,9 @@ func verifyPresentAppendices(request componentAdmissionRequest, entries []source
 				return fmt.Errorf("invalid appendix kind")
 			}
 			if state == "served" {
+				if kind == "table_text" {
+					tableGaps++
+				}
 				if kind == "appendix_registration_stale" || kind == "appendix_unavailable" || kind == "appendix_unreadable" {
 					return fmt.Errorf("failure gap on served appendix")
 				}
@@ -145,6 +148,9 @@ func verifyPresentAppendices(request componentAdmissionRequest, entries []source
 		}
 		if state != "served" && gapCount != 1 {
 			return fmt.Errorf("failed appendix report mismatch")
+		}
+		if state == "served" && ((appendixComplete && tableGaps != 0) || (!appendixComplete && tableGaps != 1)) {
+			return fmt.Errorf("appendix table gap mismatch")
 		}
 	}
 	wantSource := body.TextSource
@@ -174,7 +180,7 @@ func verifyAppendixGap(data []byte, id, kind string) error {
 		}
 	}
 	parts := strings.SplitN(gap.Detail, ":", 3)
-	if gap.Kind != kind || len(parts) != 3 || parts[0] != "appendix" || parts[1] != id {
+	if kind == "" || gap.Kind != kind || len(parts) != 3 || parts[0] != "appendix" || parts[1] != id {
 		return fmt.Errorf("invalid appendix report")
 	}
 	return gap.Validate()

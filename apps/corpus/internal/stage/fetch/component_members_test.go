@@ -34,6 +34,30 @@ func TestReadComponentMembers_VerifiesAllBytes(t *testing.T) {
 	}
 }
 
+func TestComponentJSON_NestingLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		arrays int
+		valid  bool
+	}{
+		{"at limit", 63, true},
+		{"one over", 64, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := `{"x":` + strings.Repeat("[", tc.arrays) + `0` + strings.Repeat("]", tc.arrays) + `}`
+			if err := validateComponentJSON([]byte(value), '{'); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, err)
+			}
+			members := map[string]string{"text.json": value, "body.json": `{}`, "provisions.json": `[]`, "report.json": `[]`}
+			dir, hash := componentMemberFixture(t, members)
+			_, err := readComponentMembers(dir, hash)
+			if (err == nil) != tc.valid {
+				t.Fatalf("member valid=%v err=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestReadComponentMembers_RejectsInvalidJSON(t *testing.T) {
 	for _, tc := range []struct{ name, file, data string }{
 		{"null body", "body.json", `null`},
@@ -56,6 +80,15 @@ func TestReadComponentMembers_RejectsInvalidJSON(t *testing.T) {
 			}
 		})
 	}
+}
+
+func componentTestBodyInputsHash(t *testing.T, body string) string {
+	t.Helper()
+	fields, err := detectorObjectMode([]byte(body), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(fields["inputs"]))
 }
 
 func componentMemberFixture(t *testing.T, members map[string]string) (string, string) {

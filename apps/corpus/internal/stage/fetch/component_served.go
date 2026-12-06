@@ -51,16 +51,9 @@ func verifyServedAppendix(registration source.DOCXAppendix, proof verifiedAppend
 			return fmt.Errorf("appendix node metadata mismatch")
 		}
 		if unit.Cells != nil {
-			var cells []string
-			var rawCells []json.RawMessage
-			if bodyRequired(meta, "cells", &cells) != nil || bodyRequired(meta, "cells", &rawCells) != nil || len(cells) == 0 || !reflect.DeepEqual(cells, unit.Cells) || strings.Join(cells, " | ") != p.Text {
+			cells, cellsErr := componentStringArray(meta["cells"], true, false)
+			if cellsErr != nil || len(cells) == 0 || !reflect.DeepEqual(cells, unit.Cells) || strings.Join(cells, " | ") != p.Text {
 				return fmt.Errorf("appendix cells mismatch")
-			}
-			for _, cell := range rawCells {
-				var value string
-				if string(cell) == "null" || json.Unmarshal(cell, &value) != nil {
-					return fmt.Errorf("invalid appendix cell")
-				}
 			}
 		}
 		prefix := "appendix-" + registration.ID

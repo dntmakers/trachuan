@@ -33,8 +33,9 @@ contract from artifact fields.
 
 The caller supplies exactly one trusted fetch-input state for the expected key:
 
-- `present`: the verified fetch document and its verified artifact digest from
-  the run's committed fetch inputs. The document key must match.
+- `present`: the verified fetch document, its bundle location and the expected
+  manifest digest from the run's committed fetch inputs. Verify the key and use
+  that digest to open attachment members. A local path alone proves no identity.
 - `absent`: the caller has verified that this key has no committed fetch input
   in the same run's authoritative planning inventory and has at least one
   registration in the frozen registry. A missing local directory, lookup error
@@ -118,6 +119,19 @@ never own emitted nodes. Count each appendix's mapped nodes against
 [DOCX identity and locators](docx-appendices.md#identity-components-and-reading),
 and refuse nodes for unserved or undeclared appendices.
 
+For every registration, derive its expected state under the
+[selection and drift rules](docx-appendices.md#selection-and-drift) before
+comparing the declaration in `text.json`. A name-only failure cannot establish
+`unavailable`. Once identity and body checks pass, read matching attachment
+bytes from the committed fetch bundle and run the pinned parser. Only a content
+rejection on verified bytes permits `unreadable`. Integrity, I/O and
+cancellation failures propagate. For served units compare every provision field,
+locator and cell in parser order, require each registration's group to remain
+contiguous, and enforce the positive int32 ordinal bounds on body and appendix
+nodes at every admission. Recompute the appendix table fraction from those
+units. Require incomplete and exactly one attributed `table_text` gap above the
+threshold; otherwise require complete and zero such gaps.
+
 Require the [row cell field](text-components.md#components-and-storage) on every
 served appendix row; join its exact strings with `" | "` and compare the bytes
 to that provision's text. Reject missing, null, empty or mistyped cell arrays,
@@ -147,6 +161,16 @@ and any failure gap attributed to a `served` registration. Served registrations
 may have only their attributed ordinary component gaps, such as `table_text`.
 Use this same complete report check before publication, reuse and adoption, so a
 stale registration cannot omit its blocking gap.
+
+## Evidence after admission
+
+`stage/evidence` consumes an already admitted extract through the
+[dump-bound detector input contract](detector-inputs.md). Verify the committed
+extract manifest against `document.extract_sha256`, verify its `text.json` and
+`body.json` members, and match their body metadata to `document.components` in
+the release database. Read the waiver from those verified bytes. Evidence never
+reopens the fetch bundle, OCR store or review file. This consumer check cannot
+authorize publication, reuse or adoption of an extract.
 
 ## Proof
 

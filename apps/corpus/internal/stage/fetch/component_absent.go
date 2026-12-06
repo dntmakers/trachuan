@@ -49,9 +49,12 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 	}
 	var recipe, digest, bodySource string
 	var bodyComplete bool
-	var gapKinds []string
-	if bodyRequired(bodyMeta, "recipe_sha256", &recipe) != nil || recipe != bodyRecipe || bodyRequired(bodyMeta, "extract_sha256", &digest) != nil || bodyRequired(bodyMeta, "text_source", &bodySource) != nil || bodySource != "none" || bodyRequired(bodyMeta, "text_complete", &bodyComplete) != nil || bodyComplete || bodyRequired(bodyMeta, "gap_kinds", &gapKinds) != nil || gapKinds == nil || len(gapKinds) != 0 {
+	if bodyRequired(bodyMeta, "recipe_sha256", &recipe) != nil || recipe != bodyRecipe || bodyRequired(bodyMeta, "extract_sha256", &digest) != nil || bodyRequired(bodyMeta, "text_source", &bodySource) != nil || bodySource != "none" || bodyRequired(bodyMeta, "text_complete", &bodyComplete) != nil || bodyComplete {
 		return nil, fmt.Errorf("invalid absent body metadata")
+	}
+	gapKinds, err := componentStringArray(bodyMeta["gap_kinds"], false, true)
+	if err != nil || len(gapKinds) != 0 {
+		return nil, fmt.Errorf("invalid absent body gap kinds")
 	}
 	body, err := decodeComponentBody([]byte(members.body), request.key, bodyRecipe, digest)
 	if err != nil {

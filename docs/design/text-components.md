@@ -188,12 +188,12 @@ document; use body values only where admitting or interpreting body provisions.
   completeness and actual provision source, never body completeness.
 - `stage/evidence/cross_release.go` loads body source/completeness from the
   schema-aware component projection. `cross_waived.go:detectWaived` uses that
-  OCR source and body gap kinds, and reads its waiver through the verified
-  component reader. The current non-OCR shortcut marks a `mixed` document
-  observed without firing; `findings.go:compute` would mark its previous finding
-  gone. Body admission prevents that false closure. Keep the existing
-  committed-extract hash in the fingerprint; a changed artifact can still reopen
-  the occurrence.
+  OCR source and body gap kinds, and reads its waiver from the
+  [dump-bound extract members](text-component-admission.md#evidence-after-admission).
+  The current non-OCR shortcut marks a `mixed` document observed without firing;
+  `findings.go:compute` would mark its previous finding gone. Body admission
+  prevents that false closure. Keep the existing committed-extract hash in the
+  fingerprint; a changed artifact can still reopen the occurrence.
 - `stage/build/{summary.go,summary_load.go,heading_scan_omissions.go,summary_gaps.go}`
   gate existing body headings using body source and body structural gaps.
   Classify all three new appendix gap kinds without an unclassified-gap error,

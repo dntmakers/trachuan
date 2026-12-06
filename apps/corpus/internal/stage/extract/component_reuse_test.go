@@ -57,11 +57,11 @@ func TestComponentReuse_PresentFrozenObservation(t *testing.T) {
 	snapshot.Recipes = map[string]string{"extract": recipe}
 	run.Snapshot = snapshot
 	item := stage.Item{Key: row.ItemKey, InputHash: stage.RecipeHash("extract-components-input", "1", bodyInput, registryHash)}
-	bodyInputs, err := bodyInputsForSelection(item.Key, selected, fetchMembers, nil)
+	inputs, err := bodyInputsForSelection(item.Key, selected, fetchMembers, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := bodyExtract{Version: 1, Key: item.Key, RecipeSHA256: s.BodyRecipeHash(), Inputs: bodyInputs, TextSource: "none", Provisions: []provision{}, Locators: map[string]string{}, Gaps: []stage.Gap{}, DetectorInputs: detector}
+	body := bodyExtract{Version: 1, Key: item.Key, RecipeSHA256: s.BodyRecipeHash(), Inputs: inputs, TextSource: "none", Provisions: []provision{}, Locators: map[string]string{}, Gaps: []stage.Gap{}, DetectorInputs: detector}
 	bodyBytes, bodyDigest, err := body.encode()
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +93,68 @@ func TestComponentReuse_PresentFrozenObservation(t *testing.T) {
 	}
 	if err = s.VerifyReuse(ctx, env, run, item, art); err != nil {
 		t.Fatalf("valid present reuse: %v", err)
+	}
+	if len(body.Inputs.Candidates) == 0 {
+		t.Fatal("fixture lacks consulted candidate")
+	}
+	foundTree := false
+	for _, member := range body.Inputs.Members {
+		if member.Role == "tree" {
+			foundTree = true
+		}
+	}
+	if !foundTree {
+		t.Fatal("fixture lacks consulted tree")
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*bodyInputs)
+	}{
+		{"omitted candidate", func(v *bodyInputs) { v.Candidates = []bodyInputMember{} }},
+		{"omitted tree", func(v *bodyInputs) {
+			kept := make([]bodyInputMember, 0, len(v.Members))
+			for _, member := range v.Members {
+				if member.Role != "tree" {
+					kept = append(kept, member)
+				}
+			}
+			v.Members = kept
+		}},
+		{"forged metadata", func(v *bodyInputs) {
+			v.Members = append([]bodyInputMember{{Role: "metadata", SourceName: "detail.json", Fields: map[string]any{"Number": "old"}}}, v.Members...)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forgedRecord := body
+			forgedRecord.Inputs.Members = append([]bodyInputMember{}, body.Inputs.Members...)
+			forgedRecord.Inputs.Candidates = append([]bodyInputMember{}, body.Inputs.Candidates...)
+			tc.mutate(&forgedRecord.Inputs)
+			forgedBody, forgedDigest, encodeErr := forgedRecord.encode()
+			if encodeErr != nil {
+				t.Fatal(encodeErr)
+			}
+			text["components"].(map[string]any)["body"].(map[string]any)["extract_sha256"] = forgedDigest
+			forgedText, encodeErr := json.Marshal(text)
+			if encodeErr != nil {
+				t.Fatal(encodeErr)
+			}
+			other := artifact.Store{Root: t.TempDir()}
+			forgedArt, publishErr := other.Publish(ctx, "extract", item.InputHash, recipe, func(dir string) error {
+				for name, data := range map[string][]byte{"body.json": forgedBody, "text.json": forgedText, "provisions.json": []byte("[]"), "report.json": []byte("[]")} {
+					if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {
+						return writeErr
+					}
+				}
+				return nil
+			})
+			if publishErr != nil {
+				t.Fatal(publishErr)
+			}
+			forgedEnv := stage.Env{DB: processFixtureDBWithRow(t, fetched, &row), Artifacts: other}
+			if reuseErr := s.VerifyReuse(ctx, forgedEnv, run, item, forgedArt); reuseErr == nil {
+				t.Fatal("accepted forged body inputs")
+			}
+		})
 	}
 	row.CheckerID = new(string)
 	*row.CheckerID = "different"
@@ -142,6 +204,14 @@ func TestComponentReuse_AbsentInventory(t *testing.T) {
 	run := stage.Run{ID: 1, Snapshot: snapshot}
 	if err = s.VerifyReuse(ctx, env, run, item, art); err != nil {
 		t.Fatalf("valid absent reuse: %v", err)
+	}
+	unbound := art
+	unbound.Path = filepath.Join(artifacts.Root, "unbound")
+	if err = os.CopyFS(unbound.Path, os.DirFS(artifacts.Abs(art.Path))); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.VerifyReuse(ctx, env, run, item, unbound); err == nil {
+		t.Fatal("accepted artifact outside recipe-bound path")
 	}
 	present := stage.Env{DB: processFixtureDB(t, artifact.Result{SHA256: hash}), Artifacts: artifacts}
 	if err = s.VerifyReuse(ctx, present, run, item, art); err == nil {

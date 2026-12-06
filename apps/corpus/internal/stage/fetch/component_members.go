@@ -48,7 +48,7 @@ func validateComponentJSON(data []byte, root json.Delim) error {
 	if err != nil || token != root {
 		return fmt.Errorf("invalid root")
 	}
-	if err = componentJSONContainer(decoder, root); err != nil {
+	if err = componentJSONContainer(decoder, root, 1); err != nil {
 		return err
 	}
 	if _, err = decoder.Token(); err != io.EOF {
@@ -57,7 +57,7 @@ func validateComponentJSON(data []byte, root json.Delim) error {
 	return nil
 }
 
-func componentJSONContainer(decoder *json.Decoder, root json.Delim) error {
+func componentJSONContainer(decoder *json.Decoder, root json.Delim, depth int) error {
 	seen := make(map[string]struct{})
 	for decoder.More() {
 		if root == '{' {
@@ -82,7 +82,10 @@ func componentJSONContainer(decoder *json.Decoder, root json.Delim) error {
 			if delim != '{' && delim != '[' {
 				return fmt.Errorf("invalid JSON delimiter")
 			}
-			if err = componentJSONContainer(decoder, delim); err != nil {
+			if depth >= 64 {
+				return fmt.Errorf("component JSON nesting limit")
+			}
+			if err = componentJSONContainer(decoder, delim, depth+1); err != nil {
 				return err
 			}
 		}

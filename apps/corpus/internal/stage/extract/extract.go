@@ -65,9 +65,10 @@ func (s *Stage) Recipe(snapshot stage.Snapshot) string {
 	if s.waivers.hash != "" {
 		parts = append(parts, s.waivers.hash)
 	}
-	if snapshot.ExtractRecordContract == stage.ExtractRecordV1 {
+	switch snapshot.ExtractRecordContract {
+	case stage.ExtractRecordV1:
 		parts = append(parts, stage.ExtractRecordV1)
-	} else if snapshot.ExtractRecordContract == stage.ExtractRecordComponents {
+	case stage.ExtractRecordComponents:
 		d := snapshot.DOCXAppendices
 		parts = append(parts, stage.ExtractRecordComponents, d.RegistrySHA256, d.BodyRecipeSHA256, d.ParserRecipeSHA256)
 	}

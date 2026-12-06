@@ -37,6 +37,9 @@ func decodeComponentBody(data []byte, key, recipe, digest string) (componentBody
 	if !detectorHash(digest) || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
 		return result, fmt.Errorf("body hash mismatch")
 	}
+	if err := validateComponentJSON(data, '{'); err != nil {
+		return result, fmt.Errorf("invalid body JSON: %w", err)
+	}
 	canonical, err := releasechanges.CanonicalPayload(data)
 	if err != nil || canonical != string(data) {
 		return result, fmt.Errorf("invalid canonical body")
@@ -103,7 +106,7 @@ func decodeBodyContent(fields map[string]json.RawMessage, result *componentBody)
 				return err
 			}
 		}
-		if p.NodeID == "" || seen[p.NodeID] {
+		if p.NodeID == "" || seen[p.NodeID] || p.Ordinal < 1 || int64(p.Ordinal) > 2147483647 {
 			return fmt.Errorf("invalid body node identity")
 		}
 		seen[p.NodeID] = true
@@ -140,6 +143,9 @@ func decodeBodyContent(fields map[string]json.RawMessage, result *componentBody)
 			if err = bodyRequired(gap, "HTTPStatus", &g.HTTPStatus); err != nil {
 				return err
 			}
+		}
+		if g.Kind == "" {
+			return fmt.Errorf("empty body gap kind")
 		}
 		switch g.Kind {
 		case "appendix_registration_stale", "appendix_unavailable", "appendix_unreadable":

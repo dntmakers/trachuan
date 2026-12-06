@@ -56,6 +56,10 @@ func TestComponentAdmission_RejectsSwappedIdentities(t *testing.T) {
 		mutate func(*componentAdmissionRequest, map[string]string)
 	}{
 		{"missing selection", func(r *componentAdmissionRequest, _ map[string]string) { r.selection = nil }},
+		{"missing trusted inputs", func(r *componentAdmissionRequest, _ map[string]string) { r.selection.BodyInputsSHA256 = "" }},
+		{"wrong trusted inputs", func(r *componentAdmissionRequest, _ map[string]string) {
+			r.selection.BodyInputsSHA256 = strings.Repeat("f", 64)
+		}},
 		{"wrong selected source", func(r *componentAdmissionRequest, _ map[string]string) { r.selection.Source = "none" }},
 		{"wrong selected filename", func(r *componentAdmissionRequest, _ map[string]string) { r.selection.FileName = "other.pdf" }},
 		{"wrong selected digest", func(r *componentAdmissionRequest, _ map[string]string) {
@@ -237,5 +241,5 @@ func componentLineageFixture(t *testing.T, source, state, verdict, gap string) c
 	if state == "checked" {
 		fetchFiles = append(fetchFiles, DocumentFile{Name: "scan.pdf", SHA256: pdf})
 	}
-	return componentAdmissionRequest{dir: dir, manifestHash: manifest, key: "vn:vbpl:1", snapshot: snapshot, itemRecipe: hash, document: &Document{Key: "vn:vbpl:1", Files: fetchFiles}, fetchHash: hash, inputHash: stage.RecipeHash("extract-components-input", "1", bodyInput, registryHash), selection: &verifiedComponentSelection{Source: source, Detector: trusted, InputHash: bodyInput, FileName: fileName, FileSHA256: fileDigest, Gap: gap}}
+	return componentAdmissionRequest{dir: dir, manifestHash: manifest, key: "vn:vbpl:1", snapshot: snapshot, itemRecipe: hash, document: &Document{Key: "vn:vbpl:1", Files: fetchFiles}, fetchHash: hash, inputHash: stage.RecipeHash("extract-components-input", "1", bodyInput, registryHash), selection: &verifiedComponentSelection{Source: source, Detector: trusted, InputHash: bodyInput, FileName: fileName, FileSHA256: fileDigest, Gap: gap, BodyInputsSHA256: componentTestBodyInputsHash(t, canonical)}}
 }

@@ -17,6 +17,9 @@ func TestComponentAdmission_ServedAppendix(t *testing.T) {
 		valid  bool
 	}{
 		{"served", func(*componentAdmissionRequest, map[string]string) {}, true},
+		{"table gap on complete appendix", func(_ *componentAdmissionRequest, m map[string]string) {
+			m["report.json"] = `[{"Kind":"table_text","Detail":"appendix:sample:","Source":"","Origin":"","Cause":"","Endpoint":"","HTTPStatus":null,"EvidenceRef":""}]`
+		}, false},
 		{"missing parser proof", func(r *componentAdmissionRequest, _ map[string]string) { r.appendixEvidence = nil }, false},
 		{"swapped proof", func(r *componentAdmissionRequest, _ map[string]string) { r.appendixEvidence[0].ID = "other" }, false},
 		{"altered parser text", func(r *componentAdmissionRequest, _ map[string]string) {
@@ -42,6 +45,96 @@ func TestComponentAdmission_ServedAppendix(t *testing.T) {
 				t.Fatalf("valid=%v got=%v err=%v", tc.valid, got, err)
 			}
 		})
+	}
+}
+
+func TestComponentAdmission_RegistrationGroupsCannotInterleave(t *testing.T) {
+	r, members := servedComponentFixture(t)
+	var snapshot map[string]any
+	if err := json.Unmarshal([]byte(r.snapshot), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	decl := snapshot["docx_appendices"].(map[string]any)
+	registry := decl["registry_yaml"].(string)
+	otherHash := strings.Repeat("b", 64)
+	second := strings.Replace(registry, "  id: sample\n", "  id: zeta\n", 1)
+	second = strings.Replace(second, "  file_sha256: '"+strings.Repeat("a", 64)+"'", "  file_sha256: '"+otherHash+"'", 1)
+	registry += second
+	registryHash := fmt.Sprintf("%x", sha256.Sum256([]byte(registry)))
+	decl["registry_yaml"], decl["registry_sha256"] = registry, registryHash
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.snapshot = string(data)
+	r.inputHash = stage.RecipeHash("extract-components-input", "1", r.selection.InputHash, registryHash)
+	r.document.Files = append(r.document.Files, DocumentFile{Name: "zeta.docx", SHA256: otherHash})
+	proof := r.appendixEvidence[0]
+	proof.ID, proof.FileSHA256 = "zeta", otherHash
+	proof.Units = append([]verifiedAppendixUnit(nil), proof.Units...)
+	var rootID string
+	for i := range proof.Units {
+		unit := &proof.Units[i]
+		unit.Provision.Path = strings.Replace(unit.Provision.Path, "appendix-sample", "appendix-zeta", 1)
+		unit.Locator = strings.Replace(unit.Locator, strings.Repeat("a", 64), otherHash, 1)
+		if i == 0 {
+			unit.Provision.Label = "Phụ lục zeta"
+			unit.Provision.Ordinal = 2
+		} else {
+			unit.Provision.ParentNodeID = &rootID
+		}
+		_, unit.Provision.NodeID, err = appendixIdentity(unit.Provision.Path, otherHash, unit.Provision.Text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			rootID = unit.Provision.NodeID
+		}
+	}
+	r.appendixEvidence = append(r.appendixEvidence, proof)
+	var text map[string]any
+	if err = json.Unmarshal([]byte(members["text.json"]), &text); err != nil {
+		t.Fatal(err)
+	}
+	components := text["components"].(map[string]any)
+	metas := components["appendices"].([]any)
+	components["appendices"] = append(metas, map[string]any{"id": "zeta", "file_sha256": otherHash, "parser_recipe_sha256": proof.ParserRecipe, "state": "served", "text_complete": true, "unit_count": len(proof.Units)})
+	nodes := components["provisions"].(map[string]any)
+	var rows []componentBodyProvision
+	if err = json.Unmarshal([]byte(members["provisions.json"]), &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, unit := range proof.Units {
+		rows = append(rows, unit.Provision)
+		meta := map[string]any{"component": "zeta", "text_source": "docx", "locator": unit.Locator}
+		if unit.Cells != nil {
+			meta["cells"] = unit.Cells
+		}
+		nodes[unit.Provision.NodeID] = meta
+	}
+	data, err = json.Marshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members["text.json"] = string(data)
+	data, err = json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members["provisions.json"] = string(data)
+	r.dir, r.manifestHash = componentMemberFixture(t, members)
+	if got, admitErr := admitComponent(r); admitErr != nil || got == nil {
+		t.Fatalf("ordered groups: %v", admitErr)
+	}
+	rows[2], rows[4] = rows[4], rows[2]
+	data, err = json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members["provisions.json"] = string(data)
+	r.dir, r.manifestHash = componentMemberFixture(t, members)
+	if got, admitErr := admitComponent(r); admitErr == nil || got != nil {
+		t.Fatal("accepted interleaved groups")
 	}
 }
 

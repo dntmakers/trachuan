@@ -27,6 +27,21 @@ func TestComponentDeclaration_SnapshotRoundTrip(t *testing.T) {
 	if err = json.Unmarshal(encoded, &replay); err != nil || replay.DOCXAppendices == nil || replay.DOCXAppendices.RegistryYAML != "[]\n" {
 		t.Fatalf("replay=%+v err=%v", replay.DOCXAppendices, err)
 	}
+	for _, tc := range []struct {
+		name   string
+		arrays int
+		valid  bool
+	}{{"at limit", 63, true}, {"one over", 64, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := `,"extra":` + strings.Repeat("[", tc.arrays) + `0` + strings.Repeat("]", tc.arrays) + `}`
+			data := strings.TrimSuffix(raw, "}") + extra
+			var parsed Snapshot
+			err := json.Unmarshal([]byte(data), &parsed)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, err)
+			}
+		})
+	}
 	for _, tc := range []struct{ name, data string }{
 		{"unknown", strings.Replace(raw, `"registry_yaml":`, `"unknown":1,"registry_yaml":`, 1)},
 		{"duplicate", strings.Replace(raw, `"registry_yaml":`, `"registry_yaml":"[]","registry_yaml":`, 1)},
