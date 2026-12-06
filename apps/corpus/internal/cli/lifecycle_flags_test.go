@@ -17,6 +17,7 @@ func TestReportChoice_ReadsStartFlags(t *testing.T) {
 	}{
 		{"neither", map[string]string{}, run.ReportChoice{}},
 		{"file", map[string]string{"--previous-report": "report.json"}, run.ReportChoice{Path: "report.json"}},
+		{"file and release dir", map[string]string{"--previous-report": "report.json", "--previous-release-dir": "/tmp/rel"}, run.ReportChoice{Path: "report.json", ReleaseDir: "/tmp/rel"}},
 		{"none", map[string]string{"--no-previous-report": "true"}, run.ReportChoice{None: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -26,10 +27,38 @@ func TestReportChoice_ReadsStartFlags(t *testing.T) {
 			}
 		})
 	}
-	for _, opts := range []map[string]string{{"--previous-report": "x", "--no-previous-report": "true"}, {"--previous-report": ""}} {
+	for _, opts := range []map[string]string{
+		{"--previous-report": "x", "--no-previous-report": "true"},
+		{"--previous-report": ""},
+		{"--previous-release-dir": "/tmp/rel"},
+		{"--previous-report": "x", "--previous-release-dir": ""},
+		{"--previous-release-dir": "/tmp/rel", "--no-previous-report": "true"},
+		{"--previous-report": "x", "--previous-release-dir": "/tmp/rel", "--no-previous-report": "true"},
+	} {
 		if _, err := reportChoice(opts); err == nil {
 			t.Fatalf("accepted %v", opts)
 		}
+	}
+}
+
+func TestStartCLI_PreviousReleaseDirFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"dir alone", []string{"start", "vn", "20990101_1", "--previous-release-dir", "/tmp/rel"}, "--previous-report"},
+		{"dir with none", []string{"start", "vn", "20990101_1", "--previous-release-dir", "/tmp/rel", "--no-previous-report"}, "--no-previous-report"},
+		{"both with none", []string{"start", "vn", "20990101_1", "--previous-report", "r.json", "--previous-release-dir", "/tmp/rel", "--no-previous-report"}, "--no-previous-report"},
+		{"empty dir", []string{"start", "vn", "20990101_1", "--previous-report", "r.json", "--previous-release-dir", ""}, "needs a directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errout bytes.Buffer
+			code := Run(context.Background(), tc.args, &out, &errout)
+			if code != 2 || !strings.Contains(errout.String(), tc.want) {
+				t.Fatalf("code=%d err=%q want %q", code, errout.String(), tc.want)
+			}
+		})
 	}
 }
 

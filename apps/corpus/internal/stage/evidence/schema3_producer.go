@@ -71,7 +71,7 @@ func applySchema3Decisions(file *File, decisions []ReviewDecision) error {
 
 func schema3Runs(in schema3Input) ([]detectorRun, map[string]detector.Detector, error) {
 	policy := in.Profile.GapPolicy
-	if err := policy.Validate(); err != nil || len(policy.Migrations) != 1 {
+	if err := policy.ValidateOptedIn(); err != nil {
 		return nil, nil, fmt.Errorf("invalid gap policy")
 	}
 	specs, err := detector.CheckedGapProfile(policy.Migrations[0].Mode, in.Profile.DetectorRegistrySHA256, in.Profile.EvidenceRecipeSHA256)

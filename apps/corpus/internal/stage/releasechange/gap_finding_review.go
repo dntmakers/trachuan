@@ -31,7 +31,7 @@ func validateFrozenDecision(d ReviewDecision) error {
 }
 
 func VerifyFindingReview(file FindingsFile, previous VerifiedFindingPredecessor, decisions []ReviewDecision) error {
-	if strconv.IntSize != 64 || file.Schema != 3 || file.GapPolicy == nil || file.GapPolicy.Validate() != nil || len(file.GapPolicy.Migrations) != 1 {
+	if strconv.IntSize != 64 || file.Schema != 3 || file.GapPolicy == nil || file.GapPolicy.ValidateOptedIn() != nil {
 		return fmt.Errorf("invalid finding review profile")
 	}
 	if _, _, err := releaseOrder(file.Bindings.Rel); err != nil {

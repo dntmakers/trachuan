@@ -52,6 +52,16 @@ func (p *GapPolicy) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (p GapPolicy) ValidateOptedIn() error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if len(p.Migrations) != 1 || p.Migrations[0].Name != detector.MigrationKnowledgeStaleV1 {
+		return fmt.Errorf("opted-in gap policy needs exactly the %s migration", detector.MigrationKnowledgeStaleV1)
+	}
+	return nil
+}
+
 func (p GapPolicy) Validate() error {
 	if p.Migrations == nil {
 		return fmt.Errorf("migration policy list is missing")

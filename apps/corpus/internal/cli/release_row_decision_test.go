@@ -26,13 +26,9 @@ func evalReleaseItem(t *testing.T, artifacts artifact.Store, body string) (relea
 	return releaseItem{Stage: "eval", State: "done", Key: "vn/20990102", Path: art.Path, ArtifactHash: art.SHA256}, sha256Hex([]byte(body))
 }
 
-func decisionSnapshot(t *testing.T, decision *stage.PreviousReport) json.RawMessage {
+func decisionSnapshot(t *testing.T, decision *stage.PreviousReport) stage.Snapshot {
 	t.Helper()
-	data, err := json.Marshal(stage.Snapshot{PreviousReport: decision})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return stage.Snapshot{PreviousReport: decision}
 }
 
 var evidenceFiles = map[string]string{"findings.json": "{\"schema\":2}\n", "identity.jsonl": "{\"schema\":1}\n", "changes.jsonl": "{\"schema\":1,\"baseline\":true}\n"}

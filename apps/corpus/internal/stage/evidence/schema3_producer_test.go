@@ -422,3 +422,15 @@ func TestSchema3ProducerRequiresVerifiedPredecessor(t *testing.T) {
 		t.Fatal("unavailable predecessor accepted as absence")
 	}
 }
+
+func TestSchema3RecipeAndRunsRefuseEmptyMigrationList(t *testing.T) {
+	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{}}
+	if got := New(Config{}).Recipe(stage.Snapshot{GapPolicy: policy}); got != "" {
+		t.Fatalf("recipe %q for empty migration list", got)
+	}
+	in, _, _ := syntheticSchema3Input(t, "observe")
+	in.Profile.GapPolicy = *policy
+	if _, _, err := schema3Runs(in); err == nil {
+		t.Fatal("schema 3 runs accepted empty migration list")
+	}
+}

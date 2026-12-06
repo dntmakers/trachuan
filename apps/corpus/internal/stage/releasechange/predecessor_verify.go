@@ -112,7 +112,7 @@ func (v VerifiedPredecessor) FindingPredecessor() (VerifiedFindingPredecessor, e
 		out.Findings = []Finding{}
 	}
 	if v.FindingsSchema == 3 {
-		if v.Findings.GapPolicy == nil || len(v.Findings.GapPolicy.Migrations) != 1 {
+		if v.Findings.GapPolicy == nil || v.Findings.GapPolicy.ValidateOptedIn() != nil {
 			return VerifiedFindingPredecessor{}, refuse("invalid schema 3 predecessor gap policy")
 		}
 		out.Mode = v.Findings.GapPolicy.Migrations[0].Mode
@@ -263,7 +263,7 @@ func CheckSnapshotProofConsistency(country, currentRel string, snap stage.Snapsh
 		}
 		return nil
 	}
-	if err := snap.GapPolicy.Validate(); err != nil {
+	if err := snap.GapPolicy.ValidateOptedIn(); err != nil {
 		return refuse("invalid snapshot gap policy: %v", err)
 	}
 	if err := ValidateCurrentOptInRelease(country, currentRel); err != nil {

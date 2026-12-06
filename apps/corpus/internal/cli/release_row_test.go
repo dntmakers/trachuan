@@ -8,25 +8,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"danny.vn/trachuan/apps/corpus/internal/artifact"
-	"danny.vn/trachuan/apps/corpus/internal/detector"
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/retrieval"
 )
-
-func TestReleaseRowRefusesGapPolicyBeforeHistoricalDecision(t *testing.T) {
-	for _, suffix := range []string{"", `,"PreviousReport":{"sha256":"none"}`, `,"PreviousReport":{"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`} {
-		raw := json.RawMessage(`{"gap_policy":{"registry_sha256":"` + detector.MigrationRegistryHash() + `","migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]}` + suffix + `}`)
-		_, err := applyReleaseDecision(&releaseRun{}, "vn", "20000101_1", raw, nil, artifact.Store{})
-		if err == nil || !strings.Contains(err.Error(), "gap policy verification not supported yet") {
-			t.Fatalf("snapshot %s: %v", raw, err)
-		}
-	}
-}
 
 func TestReleaseRowCLI_ValidatesBeforeLoadingAndDoesNotOverwrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "release.json")

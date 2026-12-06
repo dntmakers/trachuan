@@ -1,11 +1,43 @@
 package run
 
 import (
+	"context"
 	"reflect"
+	"strings"
 	"testing"
 
+	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
+
+func TestOptedInPolicyCountRefused(t *testing.T) {
+	registry := detector.MigrationRegistryHash()
+	one := stage.GapMigration{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}
+	for name, policy := range map[string]*stage.GapPolicy{
+		"empty list":  {RegistrySHA256: registry, Migrations: []stage.GapMigration{}},
+		"two entries": {RegistrySHA256: registry, Migrations: []stage.GapMigration{one, {Name: "knowledge-stale/2", Kind: "knowledge_stale", Mode: "observe"}}},
+	} {
+		t.Run("freeze "+name, func(t *testing.T) {
+			for _, existing := range []bool{false, true} {
+				if _, err := freezeStartSnapshot(stage.Snapshot{GapPolicy: policy}, nil, existing, func(stage.Snapshot) map[string]string { return map[string]string{} }); err == nil {
+					t.Errorf("accepted for existing=%v", existing)
+				}
+			}
+		})
+		t.Run("start "+name, func(t *testing.T) {
+			deps := Deps{
+				Stages:     []string{"discover"},
+				RecipesFor: func(stage.Snapshot) map[string]string { return map[string]string{} },
+				SourceList: []byte(`[]`),
+				GapPolicy:  policy,
+			}
+			err := Start(context.Background(), deps, "vn", "20261110", "", "")
+			if err == nil || !strings.Contains(err.Error(), "gap policy") {
+				t.Fatalf("Start() error = %v, want gap policy refusal before the database is used", err)
+			}
+		})
+	}
+}
 
 func TestFreezeStartSnapshot_ValidatesFrozenGapPolicy(t *testing.T) {
 	policy := &stage.GapPolicy{RegistrySHA256: "invalid"}

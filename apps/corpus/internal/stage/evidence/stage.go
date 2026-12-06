@@ -55,7 +55,7 @@ func (s *Stage) specs() []detector.Detector {
 
 func (s *Stage) Recipe(snapshot stage.Snapshot) string {
 	if snapshot.GapPolicy != nil {
-		if snapshot.GapPolicy.Validate() != nil || len(snapshot.GapPolicy.Migrations) != 1 {
+		if snapshot.GapPolicy.ValidateOptedIn() != nil {
 			return ""
 		}
 		_, recipe, err := detector.GapProfilePins(snapshot.GapPolicy.Migrations[0].Mode)

@@ -101,3 +101,15 @@ func TestKnowledgeProfile_RequiresPinnedSnapshotAndExactBinding(t *testing.T) {
 		t.Fatal("accepted wrong evidence recipe")
 	}
 }
+
+func TestKnowledgeProfile_RefusesEmptyMigrationList(t *testing.T) {
+	_, recipe, err := detector.GapProfilePins("observe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{}}
+	snapshot := stage.Snapshot{GapPolicy: policy, ExtractRecordContract: stage.ExtractRecordV1, Recipes: map[string]string{stage.EvidenceStage: recipe}}
+	if _, err = knowledgeProfile(snapshot, "", ""); err == nil {
+		t.Fatal("empty migration list accepted")
+	}
+}

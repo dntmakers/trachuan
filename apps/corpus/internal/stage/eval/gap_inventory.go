@@ -77,7 +77,7 @@ func encodeGapInventory(entries []inventoryRow) ([]byte, error) {
 func inventoryHash(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
 func upstreamInventory(ctx context.Context, env stage.Env, run stage.Run) ([]byte, error) {
-	if run.Snapshot.GapPolicy == nil || run.Snapshot.GapPolicy.Validate() != nil || len(run.Snapshot.GapPolicy.Migrations) != 1 {
+	if run.Snapshot.GapPolicy == nil || run.Snapshot.GapPolicy.ValidateOptedIn() != nil {
 		return nil, fmt.Errorf("invalid evaluation gap policy")
 	}
 	rows, err := store.New(env.DB).ListRunGapsByRun(ctx, run.ID)
@@ -162,7 +162,7 @@ func ReadVerifiedEvalInputs(ctx context.Context, dir, manifestHash string) ([]by
 }
 
 func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, report evaluation.Report) (stage.Resolution, error) {
-	if run.Snapshot.GapPolicy.Validate() != nil || len(run.Snapshot.GapPolicy.Migrations) != 1 {
+	if run.Snapshot.GapPolicy.ValidateOptedIn() != nil {
 		return stage.Resolution{}, fmt.Errorf("invalid evaluation gap policy")
 	}
 	buildArtifact, err := s.lookupBuild(ctx, env, run)
