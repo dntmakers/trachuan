@@ -179,12 +179,12 @@ one-time check below passed on release `20261124_1`, before the capacity run on
 the serving host, because the route runs one search per activation; the sample
 stream of the overload phase runs in the same host window as the summaries. No
 corpus, recipe, database schema or credentials change. Replace the
-[release restore runbook's manual refresh](../runbooks/release-restore.md#check-the-home-sample)
-when the feature ships: after activation or rollback verify that a live sample
-names the active release and that the home page uses it or clearly labels the
-stored fallback. Do not mint an MCP token, regenerate fixtures or open a web
-pull request for each release. Investigate a persistent fallback without
-blocking or repeating corpus activation.
+[release restore runbook's manual refresh](../runbooks/home-sample.md) when the
+feature ships: after activation or rollback verify that a live sample names the
+active release and that the home page uses it or clearly labels the stored
+fallback. Do not mint an MCP token, regenerate fixtures or open a web pull
+request for each release. Investigate a persistent fallback without blocking or
+repeating corpus activation.
 
 ## Acceptance
 

@@ -7,6 +7,7 @@ Exact operating, verification and recovery procedures for the running system.
 - [Plan and apply OCI infrastructure](opentofu.md)
 - [Deploy a release](deploy.md)
 - [Restore and select a corpus release](release-restore.md)
+- [Check the home sample](home-sample.md)
 - [Prepare a signed law release input](release-inputs.md)
 - [Release a frameworks corpus](frameworks-release.md)
 - [Launch and hold the admin portal](admin-portal.md)
