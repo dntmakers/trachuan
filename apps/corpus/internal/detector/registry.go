@@ -45,9 +45,13 @@ func newRegistry() []Detector {
 	slices.Sort(kinds)
 	detectors := make([]Detector, 0, len(kinds))
 	for _, kind := range kinds {
+		severity := Review
+		if kind == "appendix_registration_stale" {
+			severity = Blocking
+		}
 		detectors = append(detectors, Detector{
 			ID: kind, Version: 1, Semantics: 1, Subject: SubjectStageItem,
-			Inputs: []string{"stage_item_outcome"}, Severity: Review,
+			Inputs: []string{"stage_item_outcome"}, Severity: severity,
 			Fingerprint:   []string{"stage", "item_key", "kind", "detail"},
 			Discriminator: DiscriminatorGapDetail, Completeness: CompletenessStageItem,
 		})
@@ -88,6 +92,14 @@ func ValidateKind(kind string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: kind %q", ErrUnregisteredGap, kind)
+}
+
+func Acceptable(kind string) (bool, error) {
+	d, ok := Lookup(kind)
+	if !ok || d.Subject != SubjectStageItem {
+		return false, fmt.Errorf("%w: kind %q", ErrUnregisteredGap, kind)
+	}
+	return d.Severity != Blocking, nil
 }
 
 func canonical(detectors []Detector) []byte {

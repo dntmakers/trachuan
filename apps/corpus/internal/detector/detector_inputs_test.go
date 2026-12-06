@@ -24,7 +24,7 @@ func TestDetectorInputsSpecs(t *testing.T) {
 func TestDetectorInputsLegacyHash(t *testing.T) {
 	var legacy []Detector
 	for _, spec := range All() {
-		if spec.ID != OCRLabelItemOutsideLabels && spec.ID != TreeTranscriptionDivergence && spec.ID != "unassigned" {
+		if spec.ID != OCRLabelItemOutsideLabels && spec.ID != TreeTranscriptionDivergence && spec.ID != "unassigned" && spec.ID != "appendix_registration_stale" && spec.ID != "appendix_unavailable" && spec.ID != "appendix_unreadable" {
 			legacy = append(legacy, spec)
 		}
 	}

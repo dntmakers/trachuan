@@ -144,7 +144,7 @@ func TestDrift_GapCannotBeAccepted(t *testing.T) {
 	if err != nil || !result.Failed || !strings.Contains(result.Reason, "vn:vbpl:2") {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
-	_, err = run.AcceptGaps(f.ctx, run.Deps{DB: f.db}, "vn", f.run.Rel, "any", "accept")
+	_, err = run.AcceptGaps(f.ctx, run.Deps{DB: f.db}, "vn", f.run.Rel, "listing_only", "accept")
 	if err == nil || !strings.Contains(err.Error(), "scope_changed") {
 		t.Fatalf("accept error=%v", err)
 	}

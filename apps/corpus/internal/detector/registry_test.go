@@ -57,6 +57,30 @@ func TestLookup_ReturnsCopy(t *testing.T) {
 	}
 }
 
+func TestAppendixGapDetectors_ReleaseAdmission(t *testing.T) {
+	for _, tc := range []struct {
+		id        string
+		severity  Severity
+		canAccept bool
+	}{
+		{id: "appendix_registration_stale", severity: Blocking},
+		{id: "appendix_unavailable", severity: Review, canAccept: true},
+		{id: "appendix_unreadable", severity: Review, canAccept: true},
+	} {
+		d, ok := Lookup(tc.id)
+		if !ok || d.Severity != tc.severity {
+			t.Errorf("Lookup(%q) = %+v, %v; want severity %q", tc.id, d, ok, tc.severity)
+		}
+		canAccept, err := Acceptable(tc.id)
+		if err != nil || canAccept != tc.canAccept {
+			t.Errorf("Acceptable(%q) = %v, %v; want %v", tc.id, canAccept, err, tc.canAccept)
+		}
+	}
+	if _, err := Acceptable("future_gap"); !errors.Is(err, ErrUnregisteredGap) {
+		t.Errorf("Acceptable(\"future_gap\") error = %v, want ErrUnregisteredGap", err)
+	}
+}
+
 func TestValidateKind_RefusesUnregisteredKind(t *testing.T) {
 	if err := ValidateKind("source_unavailable"); err != nil {
 		t.Fatal(err)
@@ -111,7 +135,7 @@ func TestHash_ChangesWithEveryDetectorField(t *testing.T) {
 }
 
 func TestHash_PinsCurrentRegistry(t *testing.T) {
-	const want = "db521dfdd095b650c382438f64e36d21aa743958c91e26fd0089a70321a05b14"
+	const want = "26b1fc88be8a44fd4c63d51ce161794681e3fa8534530c95def3c56e5569e3f9"
 	if got := Hash(); got != want {
 		t.Fatalf("registry hash = %s, want %s; a registry change must update this pin on purpose", got, want)
 	}
