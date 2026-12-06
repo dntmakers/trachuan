@@ -1,14 +1,18 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/sdk/client"
 )
+
+type ReleaseVerifier func(ctx context.Context, kind releaseverify.Kind, country, rel string, manifest, bundle []byte) (*releaseverify.Result, error)
 
 type Deps struct {
 	Artifacts                                artifact.Store
@@ -24,6 +28,9 @@ type Deps struct {
 	PreviousReport                           ReportChoice
 	ClassificationSetSHA256, TaxonomyVersion string
 	NoClassificationSet                      bool
+	GapPolicy                                *stage.GapPolicy
+	VerifyRelease                            ReleaseVerifier
+	CheckDiskSpace                           func(path string, needed uint64) error
 	Notice                                   func(string)
 	Now                                      func() time.Time
 }

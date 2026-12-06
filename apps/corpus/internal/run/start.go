@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"runtime/debug"
 	"strings"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -34,12 +36,16 @@ func workflowOpen(ctx context.Context, d Deps, id string) (bool, error) {
 	return desc.WorkflowExecutionInfo.GetStatus() == enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, nil
 }
 
+func validateStartRel(optedIn bool, cc, rel string) error {
+	if optedIn {
+		return releasechange.ValidateCurrentOptInRelease(cc, rel)
+	}
+	return validateRel(rel)
+}
+
 func Start(ctx context.Context, d Deps, cc, rel, until, previousManifest string) error {
 	if !regexp.MustCompile(`^[a-z]{2}$`).MatchString(cc) {
 		return fmt.Errorf("invalid country %q", cc)
-	}
-	if err := validateRel(rel); err != nil {
-		return err
 	}
 	if len(d.Stages) == 0 {
 		return errors.New("no compiled stages")
@@ -53,13 +59,48 @@ func Start(ctx context.Context, d Deps, cc, rel, until, previousManifest string)
 	if !json.Valid(d.SourceList) {
 		return errors.New("invalid source list JSON")
 	}
+	if d.GapPolicy != nil {
+		if err := d.GapPolicy.Validate(); err != nil {
+			return fmt.Errorf("validate gap policy: %w", err)
+		}
+	}
+	if d.DB == nil {
+		return errors.New("workshop database is required")
+	}
+	preExisting, preOptedIn := false, d.GapPolicy != nil
+	preRow, lookupErr := store.New(d.DB).GetRun(ctx, store.GetRunParams{Country: cc, Rel: rel})
+	if lookupErr != nil && !errors.Is(lookupErr, pgx.ErrNoRows) {
+		return fmt.Errorf("lookup run: %w", lookupErr)
+	}
+	if lookupErr == nil && preRow.Generation > 0 {
+		preExisting = true
+		var preSnap stage.Snapshot
+		if err := json.Unmarshal(preRow.Snapshot, &preSnap); err != nil {
+			return fmt.Errorf("decode snapshot: %w", err)
+		}
+		if d.GapPolicy != nil && !reflect.DeepEqual(d.GapPolicy, preSnap.GapPolicy) {
+			return errors.New("cannot change frozen gap policy on existing run")
+		}
+		preOptedIn = preSnap.GapPolicy != nil
+	}
+	if err := validateStartRel(preOptedIn, cc, rel); err != nil {
+		return err
+	}
+	preAction, err := ClassifyPredecessorDecision(preOptedIn, preExisting, d.PreviousReport)
+	if err != nil {
+		return err
+	}
+	var prepared *preparedSignedPredecessor
+	if preAction == ActionNewSigned || preAction == ActionResumeReverifySigned {
+		prepared, err = prepareSignedPredecessor(ctx, d, cc, rel, d.PreviousReport)
+		if err != nil {
+			return err
+		}
+		defer prepared.Cleanup()
+	}
 	sum := sha256.Sum256(d.SourceList)
 	version := workerVersion()
 	snap := stage.Snapshot{SourceList: d.SourceList, SourceListHash: hex.EncodeToString(sum[:]), Stages: includedStages(d.Stages, until, 0), TaxonomyVersion: "none", WorkerVersion: version, PreviousManifest: previousManifest}
-	raw, err := json.Marshal(snap)
-	if err != nil {
-		return fmt.Errorf("encode snapshot: %w", err)
-	}
 	tx, err := d.DB.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin start: %w", err)
@@ -76,17 +117,39 @@ func Start(ctx context.Context, d Deps, cc, rel, until, previousManifest string)
 	}
 	existing := !missing && row.Generation > 0
 	oldStageCount := 0
+	optedIn := d.GapPolicy != nil
 	if existing {
 		snap = stage.Snapshot{}
 		if err = json.Unmarshal(row.Snapshot, &snap); err != nil {
 			return fmt.Errorf("decode snapshot: %w", err)
 		}
+		if d.GapPolicy != nil && !reflect.DeepEqual(d.GapPolicy, snap.GapPolicy) {
+			return errors.New("cannot change frozen gap policy on existing run")
+		}
+		optedIn = snap.GapPolicy != nil
 		oldStageCount = len(snap.Stages)
+	} else if optedIn {
+		snap.GapPolicy = cloneGapPolicy(d.GapPolicy)
+	}
+	if err = validateStartRel(optedIn, cc, rel); err != nil {
+		return err
+	}
+	action, err := ClassifyPredecessorDecision(optedIn, existing, d.PreviousReport)
+	if err != nil {
+		return err
+	}
+	if (action == ActionNewSigned || action == ActionResumeReverifySigned) && prepared == nil {
+		return errors.New("run state changed before lock; retry start")
 	}
 	if err = freezeClassificationSet(ctx, d, cc, &snap, existing); err != nil {
 		return err
 	}
+	var raw []byte
 	if missing {
+		raw, err = json.Marshal(snap)
+		if err != nil {
+			return fmt.Errorf("encode snapshot: %w", err)
+		}
 		if err = q.CreateRun(ctx, store.CreateRunParams{Country: cc, Rel: rel, Snapshot: raw}); err != nil {
 			return fmt.Errorf("create run: %w", err)
 		}
@@ -120,9 +183,14 @@ func Start(ctx context.Context, d Deps, cc, rel, until, previousManifest string)
 	if open {
 		return errors.New("workflow is open; use corpus cancel or corpus recover")
 	}
-	decisionNote, err := decide(ctx, decisionInput{Choice: d.PreviousReport, Existing: existing, Country: cc, Rel: rel, Snapshot: &snap, Artifacts: d.Artifacts, HasEvalItem: func(ctx context.Context) (bool, error) {
-		return hasEvalItem(ctx, q, row.ID)
-	}})
+	var decisionNote string
+	if optedIn {
+		err = decideOptedIn(ctx, optInDecisionInput{Action: action, Country: cc, Rel: rel, Snapshot: &snap, Artifacts: d.Artifacts, Prepared: prepared, CheckDiskSpace: d.CheckDiskSpace})
+	} else {
+		decisionNote, err = decide(ctx, decisionInput{Choice: d.PreviousReport, Existing: existing, Country: cc, Rel: rel, Snapshot: &snap, Artifacts: d.Artifacts, HasEvalItem: func(ctx context.Context) (bool, error) {
+			return hasEvalItem(ctx, q, row.ID)
+		}})
+	}
 	if err != nil {
 		return err
 	}

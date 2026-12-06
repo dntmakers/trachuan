@@ -18,11 +18,12 @@ import (
 const previousReportStage = "previous-report"
 
 type ReportChoice struct {
-	Path string
-	None bool
+	Path       string
+	ReleaseDir string
+	None       bool
 }
 
-func (c ReportChoice) given() bool { return c.Path != "" || c.None }
+func (c ReportChoice) given() bool { return c.Path != "" || c.ReleaseDir != "" || c.None }
 
 type decisionInput struct {
 	Choice       ReportChoice
@@ -39,6 +40,14 @@ type chosenReport struct {
 }
 
 func decide(ctx context.Context, in decisionInput) (string, error) {
+	if in.Snapshot.GapPolicy == nil {
+		if in.Choice.ReleaseDir != "" {
+			return "", errors.New("--previous-release-dir is only supported for opted-in gap policy runs")
+		}
+		if in.Snapshot.PredecessorProof != nil {
+			return "", errors.New("non-opted-in run cannot carry predecessor proof")
+		}
+	}
 	if in.Choice.Path != "" && in.Choice.None {
 		return "", errors.New("use only one of --previous-report and --no-previous-report")
 	}

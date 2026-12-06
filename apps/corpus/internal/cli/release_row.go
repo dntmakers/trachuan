@@ -179,11 +179,14 @@ type releaseRun struct {
 	UnacceptedGaps      int64  `json:"unaccepted_gaps"`
 	BuildArtifactSHA256 string `json:"build_artifact_sha256"`
 
-	EvalReportSHA256     string `json:"eval_report_sha256,omitempty"`
-	PreviousReportSHA256 string `json:"previous_report_sha256,omitempty"`
-	FindingsSHA256       string `json:"findings_sha256,omitempty"`
-	IdentitySHA256       string `json:"identity_sha256,omitempty"`
-	ChangesSHA256        string `json:"changes_sha256,omitempty"`
+	EvalReportSHA256        string           `json:"eval_report_sha256,omitempty"`
+	PreviousReportSHA256    string           `json:"previous_report_sha256,omitempty"`
+	FindingsSHA256          string           `json:"findings_sha256,omitempty"`
+	IdentitySHA256          string           `json:"identity_sha256,omitempty"`
+	ChangesSHA256           string           `json:"changes_sha256,omitempty"`
+	GapPolicy               *stage.GapPolicy `json:"gap_policy,omitempty"`
+	EffectiveUnacceptedGaps *int64           `json:"effective_unaccepted_gaps,omitempty"`
+	StageGapsSHA256         string           `json:"stage_gaps_sha256,omitempty"`
 }
 
 type releaseItem struct {
@@ -337,11 +340,32 @@ func readReleaseRun(ctx context.Context, cc, rel, url string, row map[string]jso
 	if summary.BuildArtifactSHA256 == "" {
 		return releaseRun{}, fmt.Errorf("release does not match the run's done build")
 	}
+	var snapshot stage.Snapshot
+	if err = json.Unmarshal(run.Snapshot, &snapshot); err != nil {
+		return releaseRun{}, fmt.Errorf("decode release run snapshot: %w", err)
+	}
+	if snapshot.GapPolicy != nil {
+		digest, verifyErr := verifyReleaseGapInventory(artifacts, inventory.Items, gaps, cc+"/"+rel, summary.BuildArtifactSHA256, snapshot.GapPolicy, snapshot.Recipes)
+		if verifyErr != nil {
+			return releaseRun{}, verifyErr
+		}
+		effective, countErr := releaseEffectiveGaps(gaps, snapshot.GapPolicy)
+		if countErr != nil {
+			return releaseRun{}, countErr
+		}
+		summary.GapPolicy = snapshot.GapPolicy
+		summary.StageGapsSHA256 = digest
+		summary.EffectiveUnacceptedGaps = &effective
+	}
 	evidenceDone, err := applyReleaseDecision(&summary, cc, rel, run.Snapshot, inventory.Items, artifacts)
 	if err != nil {
 		return releaseRun{}, err
 	}
-	summary.Complete = summary.Complete && evidenceDone && summary.ExpectedItems > 0 && summary.IncompleteItems == 0 && summary.UnacceptedGaps == 0
+	unaccepted := summary.UnacceptedGaps
+	if summary.EffectiveUnacceptedGaps != nil {
+		unaccepted = *summary.EffectiveUnacceptedGaps
+	}
+	summary.Complete = summary.Complete && evidenceDone && summary.ExpectedItems > 0 && summary.IncompleteItems == 0 && unaccepted == 0
 	return summary, nil
 }
 

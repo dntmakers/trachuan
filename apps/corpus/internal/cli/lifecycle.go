@@ -106,6 +106,7 @@ func lifecycle(ctx context.Context, name string, args []string, stdout, stderr i
 		allowed["--until"] = true
 		allowed["--previous-manifest"] = true
 		allowed["--previous-report"] = true
+		allowed["--previous-release-dir"] = true
 		allowed["--classification-set"] = true
 		allowed["--no-classification-set"] = false
 		allowed["--no-previous-report"] = false
@@ -192,14 +193,24 @@ func applyStartFlags(d *run.Deps, choice run.ReportChoice, stdout io.Writer) {
 
 func reportChoice(opts map[string]string) (run.ReportChoice, error) {
 	path, hasPath := opts["--previous-report"]
+	releaseDir, hasDir := opts["--previous-release-dir"]
 	_, none := opts["--no-previous-report"]
 	if hasPath && none {
 		return run.ReportChoice{}, fmt.Errorf("use only one of --previous-report and --no-previous-report")
 	}
+	if hasDir && none {
+		return run.ReportChoice{}, fmt.Errorf("use only one of --previous-report/--previous-release-dir and --no-previous-report")
+	}
 	if hasPath && path == "" {
 		return run.ReportChoice{}, fmt.Errorf("--previous-report needs a file")
 	}
-	return run.ReportChoice{Path: path, None: none}, nil
+	if hasDir && releaseDir == "" {
+		return run.ReportChoice{}, fmt.Errorf("--previous-release-dir needs a directory")
+	}
+	if hasDir && !hasPath {
+		return run.ReportChoice{}, fmt.Errorf("--previous-release-dir requires --previous-report")
+	}
+	return run.ReportChoice{Path: path, ReleaseDir: releaseDir, None: none}, nil
 }
 
 func pausedSources(sources []store.RunSource) []store.RunSource {
