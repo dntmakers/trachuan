@@ -190,18 +190,19 @@ type Relation struct {
 }
 
 type Run struct {
-	ID         int64
-	Country    string
-	Rel        string
-	Generation int32
-	State      string
-	NextStage  *string
-	UntilStage *string
-	WorkflowID *string
-	Snapshot   json.RawMessage
-	Message    *string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID                 int64
+	Country            string
+	Rel                string
+	Generation         int32
+	State              string
+	NextStage          *string
+	UntilStage         *string
+	WorkflowID         *string
+	Snapshot           json.RawMessage
+	Message            *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	RelStorageContract string
 }
 
 type RunAcquisition struct {
