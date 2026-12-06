@@ -1,0 +1,9 @@
+[
+  {"name":"matching signed findings", "change":"none", "accept":true},
+  {"name":"signed historical absence", "change":"signed_absence", "accept":true},
+  {"name":"missing promised object", "change":"missing", "accept":false},
+  {"name":"substituted object", "change":"substitution", "accept":false},
+  {"name":"truncated object", "change":"truncation", "accept":false},
+  {"name":"wrong release identity", "change":"identity", "accept":false},
+  {"name":"malformed signed findings", "change":"malformed", "accept":false}
+]

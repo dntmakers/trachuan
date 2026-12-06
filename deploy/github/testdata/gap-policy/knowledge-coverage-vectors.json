@@ -1,0 +1,6151 @@
+[
+  {
+    "name": "valid stale",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "unverified predecessor absent",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": null,
+    "accept": false
+  },
+  {
+    "name": "two stale claims on one target",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "claim-2",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-2",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-2:document_absent",
+          "finding_key": "sha256:a8b7bf1f791cfbac7c699e53f6c9cb34f1923cce765d5c0f447e21a7d39bcfb9"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        },
+        {
+          "key": "sha256:a8b7bf1f791cfbac7c699e53f6c9cb34f1923cce765d5c0f447e21a7d39bcfb9",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-2:document_absent",
+          "fingerprint": "sha256:3e106f9070cb5af1f16fd5688e67b32bb4087228c787ee20629b50d027b7c8bd",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "unmigrated gap kept",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "fetch",
+          "item_key": "vn:vbpl:8",
+          "kind": "not_found",
+          "detail": "",
+          "finding_key": null
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "registered gap kind appendix_registration_stale",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "fetch",
+          "item_key": "vn:vbpl:8",
+          "kind": "appendix_registration_stale",
+          "detail": "",
+          "finding_key": null
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "registered gap kind appendix_unavailable",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "fetch",
+          "item_key": "vn:vbpl:8",
+          "kind": "appendix_unavailable",
+          "detail": "",
+          "finding_key": null
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "registered gap kind appendix_unreadable",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "fetch",
+          "item_key": "vn:vbpl:8",
+          "kind": "appendix_unreadable",
+          "detail": "",
+          "finding_key": null
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "no stale or previous",
+    "records": [],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [],
+      "findings": [],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 0,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "applied claim observed",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "relation",
+        "target_key": "vn:vbpl:1",
+        "outcome": "applied",
+        "reason": null,
+        "observation": null
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [],
+      "findings": [],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "prior subject counted",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [
+        "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc"
+      ],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 2,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": true
+  },
+  {
+    "name": "same migrated key persists",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:1"
+          ]
+        },
+        "discriminator": "claim-1:document_absent",
+        "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "open",
+        "carried": false
+      }
+    ],
+    "accept": true
+  },
+  {
+    "name": "persistent migrated key marked gone",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [
+        "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+      ],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:1"
+          ]
+        },
+        "discriminator": "claim-1:document_absent",
+        "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "open",
+        "carried": false
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "only prior subject counted",
+    "records": [],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [],
+      "findings": [],
+      "gone": [
+        "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc"
+      ],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": true
+  },
+  {
+    "name": "prior subject omitted from count",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [
+        "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc"
+      ],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "missing gone predecessor",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 2,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "prior migrated incorrectly carried",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [
+        "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc"
+      ],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 2,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "stage_item",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "current migrated listed gone",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [
+        "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+      ],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "missing migrated gap",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "missing migrated finding",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "extra migrated gap",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:8",
+          "kind": "knowledge_stale",
+          "detail": "claim-extra:baseline",
+          "finding_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "extra migrated finding",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        },
+        {
+          "key": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "rebound fingerprint",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "rebound gap key",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "reason mismatch",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "baseline",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "wrong observation identity",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-2",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "duplicate record",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "duplicate gap",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "duplicate finding",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        },
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "invalid unrelated current finding key",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        },
+        {
+          "key": "bad",
+          "detector": "external_report"
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "invalid unrelated predecessor key",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "bad",
+        "detector": "external_report"
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "wrong count",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 0,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "not observable",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 1,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "excluded subject",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 1
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "carried migrated finding",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": true
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "unknown report kind",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "unknown",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "non-stale with observation",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "applied",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "missing record field",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent"
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "extra record field",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        },
+        "extra": 1
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "invalid predecessor subject",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [
+      {
+        "key": "sha256:7676e36e6c12068eccbc6608f5d8816b2384798ce70fdd3a22643a484f96a0fc",
+        "detector": "knowledge_stale",
+        "subject": {
+          "type": "document",
+          "fields": [
+            "build",
+            "vn:vbpl:9"
+          ]
+        },
+        "discriminator": "old:baseline",
+        "fingerprint": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "semantics": 2,
+        "severity": "review",
+        "first_rel": "20981231",
+        "status": "accepted",
+        "carried": false
+      }
+    ],
+    "accept": false
+  },
+  {
+    "name": "unmigrated row with finding key",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "observe"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        },
+        {
+          "stage": "fetch",
+          "item_key": "vn:vbpl:8",
+          "kind": "not_found",
+          "detail": "",
+          "finding_key": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "review",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  },
+  {
+    "name": "enforce mode bijection",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "enforce"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "blocking",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "blocking",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": true
+  },
+  {
+    "name": "enforce wrong finding severity",
+    "records": [
+      {
+        "id": "claim-1",
+        "kind": "provision_effect",
+        "target_key": "vn:vbpl:1",
+        "outcome": "stale",
+        "reason": "document_absent",
+        "observation": {
+          "entry": [
+            "claim-1",
+            "provision_effect",
+            "vn:vbpl:1",
+            "dieu-2",
+            "vn:vbpl:2",
+            "dieu-1",
+            "repeals",
+            "Acting quote contains exact evidence.",
+            1,
+            [
+              "2/2099/nd-cp",
+              "source_tree",
+              "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+              "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+              []
+            ],
+            [
+              "1/2099/nd-cp",
+              "source_tree",
+              "sha256:3be3d7cd32b55ec5fc8ad80af15fb41f9d91342d46165b96312070df618c2572",
+              "sha256:068b89203c8c0d0911e1f8f9446028c1cfd8840b3fa5bf04a24d8068a12c5d90",
+              []
+            ],
+            [
+              "2099-01-01",
+              "owner",
+              "human",
+              null,
+              null,
+              null
+            ]
+          ],
+          "state": [
+            "knowledge-stale-observation/1",
+            1,
+            [
+              [
+                "vn:vbpl:1",
+                "absent",
+                null,
+                null,
+                null,
+                false
+              ],
+              [
+                "vn:vbpl:2",
+                "present",
+                "2/2099/nd-cp",
+                "source_tree",
+                true,
+                false
+              ]
+            ],
+            [
+              [
+                "vn:vbpl:1",
+                "dieu-2",
+                "document_absent",
+                null,
+                null,
+                null,
+                null,
+                []
+              ],
+              [
+                "vn:vbpl:2",
+                "dieu-1",
+                "present",
+                "sha256:4fb0738d01b511db989fd5a40ad77188dacdfe80b010c7c11372b21f4c05b143",
+                "sha256:ff5277f7c7ba8e2c130832e3ddd66ade8a066211b9e0f413d72bc2d0aeae7107",
+                false,
+                [],
+                []
+              ]
+            ]
+          ]
+        }
+      }
+    ],
+    "findings": {
+      "schema": 3,
+      "gap_policy": {
+        "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+        "migrations": [
+          {
+            "name": "knowledge-stale/1",
+            "kind": "knowledge_stale",
+            "mode": "enforce"
+          }
+        ]
+      },
+      "stage_gaps": [
+        {
+          "stage": "build",
+          "item_key": "vn:vbpl:1",
+          "kind": "knowledge_stale",
+          "detail": "claim-1:document_absent",
+          "finding_key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe"
+        }
+      ],
+      "findings": [
+        {
+          "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+          "detector": "knowledge_stale",
+          "subject": {
+            "type": "stage_item",
+            "fields": [
+              "build",
+              "vn:vbpl:1"
+            ]
+          },
+          "discriminator": "claim-1:document_absent",
+          "fingerprint": "sha256:9b0651f367abcdeb3fa72b55e8c6389922f40a91d743f71b50e2058213be059e",
+          "semantics": 2,
+          "severity": "review",
+          "first_rel": "20990101_1",
+          "status": "open",
+          "carried": false
+        }
+      ],
+      "gone": [],
+      "carried": [],
+      "detectors": {
+        "knowledge_stale": {
+          "complete": true,
+          "severity": "blocking",
+          "observed": 1,
+          "not_observable": 0,
+          "excluded": 0
+        }
+      }
+    },
+    "predecessor": [],
+    "accept": false
+  }
+]

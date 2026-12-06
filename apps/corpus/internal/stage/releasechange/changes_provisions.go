@@ -104,7 +104,7 @@ func newProvisionPlan(in changeInputs, before, after map[string]summaryRecord, h
 	if len(p.preloaded) == 0 {
 		return p, nil
 	}
-	r, err := openSummary(in.predecessor, &IdentityHeader{})
+	r, err := in.openPredecessor(&IdentityHeader{})
 	if err != nil {
 		return nil, err
 	}
@@ -125,12 +125,12 @@ func newProvisionPlan(in changeInputs, before, after map[string]summaryRecord, h
 }
 
 func (p *provisionPlan) pass(kind string, emit func(any) error) error {
-	current, err := openSummary(p.in.current, &IdentityHeader{})
+	current, err := p.in.openCurrent(&IdentityHeader{})
 	if err != nil {
 		return err
 	}
 	defer current.close()
-	previous, err := openSummary(p.in.predecessor, &IdentityHeader{})
+	previous, err := p.in.openPredecessor(&IdentityHeader{})
 	if err != nil {
 		return err
 	}

@@ -24,7 +24,11 @@ const (
 
 type changeInputs struct {
 	current              string
+	currentReader        io.ReaderAt
+	currentSize          int64
 	predecessor          string
+	predecessorReader    io.ReaderAt
+	predecessorSize      int64
 	Members              Members
 	bindings             ChangesBindings
 	checkCurrentBindings bool
@@ -199,15 +203,51 @@ func documentRecords(before, after map[string]summaryRecord, m Members, h handOv
 	return out
 }
 
-func readDocuments(path string, check func(IdentityHeader) error) (map[string]summaryRecord, error) {
+func (in changeInputs) hasPredecessor() bool {
+	return in.predecessor != "" || in.predecessorReader != nil
+}
+
+func validateSummaryReader(path string, reader io.ReaderAt, size int64) error {
+	if reader != nil {
+		if path != "" || size <= 0 || size > IdentitySizeLimit {
+			return refuse("invalid pinned summary input")
+		}
+	} else if size != 0 {
+		return refuse("summary size without reader")
+	}
+	return nil
+}
+
+func (in changeInputs) validatePredecessor() error {
+	if err := validateSummaryReader(in.current, in.currentReader, in.currentSize); err != nil {
+		return err
+	}
+	return validateSummaryReader(in.predecessor, in.predecessorReader, in.predecessorSize)
+}
+
+func (in changeInputs) openCurrent(header any) (*lineReader, error) {
+	if in.currentReader != nil {
+		return readSummary(io.NopCloser(io.NewSectionReader(in.currentReader, 0, in.currentSize)), "pinned current", header)
+	}
+	return openSummary(in.current, header)
+}
+
+func (in changeInputs) openPredecessor(header any) (*lineReader, error) {
+	if in.predecessorReader != nil {
+		return readSummary(io.NopCloser(io.NewSectionReader(in.predecessorReader, 0, in.predecessorSize)), "pinned predecessor", header)
+	}
+	return openSummary(in.predecessor, header)
+}
+
+func readDocuments(open func(any) (*lineReader, error), check func(IdentityHeader) error) (map[string]summaryRecord, error) {
 	var header IdentityHeader
-	r, err := openSummary(path, &header)
+	r, err := open(&header)
 	if err != nil {
 		return nil, err
 	}
 	defer r.close()
 	if header.Schema != summarySchema {
-		return nil, refuse("%s schema %d is not %d", path, header.Schema, summarySchema)
+		return nil, refuse("%s schema %d is not %d", r.name, header.Schema, summarySchema)
 	}
 	if err = check(header); err != nil {
 		return nil, err
@@ -223,7 +263,7 @@ func readDocuments(path string, check func(IdentityHeader) error) (map[string]su
 			return docs, nil
 		}
 		if record.Key <= last {
-			return nil, refuse("%s document %s follows %s", path, record.Key, last)
+			return nil, refuse("%s document %s follows %s", r.name, record.Key, last)
 		}
 		last = record.Key
 		docs[record.Key] = *record
@@ -232,7 +272,10 @@ func readDocuments(path string, check func(IdentityHeader) error) (map[string]su
 
 func writeChanges(w io.Writer, in changeInputs) error {
 	out := newLineWriter(w)
-	baseline := in.predecessor == ""
+	if err := in.validatePredecessor(); err != nil {
+		return err
+	}
+	baseline := !in.hasPredecessor()
 	if baseline != (in.bindings.PredecessorIdentitySHA256 == noneValue) {
 		return refuse("predecessor summary and its binding disagree")
 	}
@@ -247,14 +290,17 @@ func writeChanges(w io.Writer, in changeInputs) error {
 }
 
 func generate(in changeInputs, emit func(any) error) error {
-	baseline := in.predecessor == ""
+	if err := in.validatePredecessor(); err != nil {
+		return err
+	}
+	baseline := !in.hasPredecessor()
 	if baseline != (in.bindings.PredecessorIdentitySHA256 == noneValue) {
 		return refuse("predecessor summary and its binding disagree")
 	}
 	if baseline {
 		return nil
 	}
-	after, err := readDocuments(in.current, func(h IdentityHeader) error {
+	after, err := readDocuments(in.openCurrent, func(h IdentityHeader) error {
 		if in.checkCurrentBindings && h.Bindings != in.bindings.IdentityBindings {
 			return refuse("identity summary does not bind this release")
 		}
@@ -263,7 +309,7 @@ func generate(in changeInputs, emit func(any) error) error {
 	if err != nil {
 		return err
 	}
-	before, err := readDocuments(in.predecessor, func(h IdentityHeader) error {
+	before, err := readDocuments(in.openPredecessor, func(h IdentityHeader) error {
 		if h.Bindings.Rel != in.bindings.PredecessorRel {
 			return refuse("predecessor summary binds %s, not %s", h.Bindings.Rel, in.bindings.PredecessorRel)
 		}
