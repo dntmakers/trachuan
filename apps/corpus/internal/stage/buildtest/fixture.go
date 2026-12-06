@@ -139,7 +139,7 @@ func New(t *testing.T, hook Hook) Fixture {
 			t.Fatal(err)
 		}
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO gap(run_id,stage,item_key,kind,detail) VALUES($1,'extract',$2,'no_text_source','synthetic')`, run.ID, key); err != nil {
+	if err = stage.InsertGap(ctx, store.New(pool), store.InsertGapParams{RunID: run.ID, Stage: "extract", ItemKey: key, Kind: "no_text_source", Detail: "synthetic"}); err != nil {
 		t.Fatal(err)
 	}
 	if err = membership.PublishPhase(ctx, store.New(pool), run.ID, membership.Final, []membership.Entry{{DocumentKey: key, Source: "vbpl", SourceID: "1", Class: "primary", Disposition: "active"}}); err != nil {
