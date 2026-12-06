@@ -6,7 +6,8 @@ from .deploy_corpus_sql import (AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION, CATAL
 from .deploy_io import atomic, command, CommandError, JSON_LIMIT, remove
 from .deploy_result import Result
 from .deploy_transfer import program
-from .deploy_verify import as_user, pull_image
+from .deploy_user import UserCommand
+from .deploy_verify import pull_image
 
 
 AUTH_OUTPUT_LIMIT = 4096
@@ -73,14 +74,13 @@ def release_arguments(write):
 
 
 class Host:
-    def __init__(self, paths, runner=command, user_prefix=None):
+    def __init__(self, paths, runner=command):
         self.paths, self.runner = paths, runner
         self.unverified_ingress = False
         self.edge_cancelled = False
-        self.user_prefix = as_user() if user_prefix is None else user_prefix
 
     def user(self, *args, **kwargs):
-        return self.runner(self.user_prefix + list(args), **kwargs)
+        return self.runner(UserCommand(args[0], args[1:]), **kwargs)
 
     def systemctl(self, action, *names):
         if action == 'start' and 'caddy' in names:
@@ -184,7 +184,7 @@ class Host:
         image = candidate.manifest['images']['postgres']
         self.publish_user(self.paths.postgres_unit, template.replace(b'@POSTGRES_IMAGE@', image.encode()))
         self.user('systemctl', '--user', 'daemon-reload')
-        pull_image(image, self.runner, self.user_prefix)
+        pull_image(image, self.runner)
         self.restart_postgres()
 
     def postgres(self):

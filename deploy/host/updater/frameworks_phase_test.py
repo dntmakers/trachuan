@@ -24,7 +24,7 @@ class FrameworksPhaseTest(fixture.ActivationFixture, unittest.TestCase):
     def app(self, block=True):
         rules = dict(self.rules, frameworks=dict(BLOCK)) if block else self.rules
         self.paths.policy.write_bytes(canonical(rules))
-        return Updater(self.paths, self.runner, user_prefix=[])
+        return Updater(self.paths, self.runner)
 
     def stub(self, app, **outcomes):
         calls = []

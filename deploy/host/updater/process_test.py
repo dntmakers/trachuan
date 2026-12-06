@@ -11,6 +11,8 @@ from unittest import mock
 
 from updater import deploy_io as io
 from updater.deploy_result import Result
+from updater.deploy_user import UserCommand
+from updater.user_command_test import installed
 
 
 class ProcessTest(unittest.TestCase):
@@ -121,7 +123,7 @@ class ProcessTest(unittest.TestCase):
         error = io.CommandError('timed out', reason='timeout')
         runner = mock.Mock(side_effect=error)
         with self.assertRaises(io.CommandError) as caught:
-            pull_image('example@sha256:abc', runner, [])
+            pull_image('example@sha256:abc', runner)
         self.assertIs(caught.exception, error)
         self.assertEqual(runner.call_count, 1)
 
@@ -190,10 +192,10 @@ class ProcessTest(unittest.TestCase):
 
 
     def test_cancellation_command_is_the_only_stop_flag_bypass(self):
-        stop_command = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
+        stop_command = UserCommand('systemctl', ('--user', 'stop', 'trachuan-caddy.service'))
         real = subprocess.Popen
         io.stop.request()
-        with mock.patch.object(io.subprocess, 'Popen', side_effect=lambda args, **kw: real(['/usr/bin/true'], **kw)):
+        with installed(), mock.patch.object(io.subprocess, 'Popen', side_effect=lambda args, **kw: real(['/usr/bin/true'], **kw)):
             self.assertEqual(io.command(stop_command, timeout=10, cancel=True), b'')
             with self.assertRaises(ValueError):
                 io.command(['systemctl', '--user', 'start', 'trachuan-caddy.service'], timeout=10, cancel=True)

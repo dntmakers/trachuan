@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 from pathlib import Path
 import subprocess
 import tempfile
@@ -115,6 +116,7 @@ class ProvisionTest(fixture.ActivationFixture, unittest.TestCase):
     def test_images_skip_provisioning_when_either_container_path_is_unreadable(self):
         for missing in PROBES:
             self.calls.clear()
+            @fake_runner
             def runner(args, **kwargs):
                 self.runner(args, **kwargs)
                 if args[-3:] == ['test', '-r', missing]:
@@ -129,6 +131,7 @@ class ProvisionTest(fixture.ActivationFixture, unittest.TestCase):
                 self.assertEqual(sum(call[-3:-1] == ['test', '-r'] for call in args), 2)
 
     def test_probe_errors_other_than_unreadable_fail_provisioning(self):
+        @fake_runner
         def runner(args, **kwargs):
             if 'test' in args:
                 raise CommandError('container unavailable', returncode=125)
@@ -143,6 +146,7 @@ class ProvisionTest(fixture.ActivationFixture, unittest.TestCase):
         with self.assertRaises(fixture.Crash):
             self.engine.activate(self.new)
         self.calls.clear()
+        @fake_runner
         def runner(args, **kwargs):
             if args[-3:-1] == ['test', '-r']:
                 self.calls.append((args, kwargs.get('input')))

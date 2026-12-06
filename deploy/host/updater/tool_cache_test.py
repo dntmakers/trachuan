@@ -72,6 +72,11 @@ shutil.copyfile(root / 'payloads' / Path(target).name, target)
             path = self.commands / name
             path.write_text(data)
             path.chmod(0o755)
+        setpriv = self.commands / 'setpriv'
+        setpriv.write_text('#!/bin/bash\nprintf "%s\\n" --reuid --regid --init-groups --inh-caps --ambient-caps\n')
+        setpriv.chmod(0o755)
+        self.packages_script = self.source / 'install-packages.sh'
+        self.packages_script.write_text(self.packages_script.read_text().replace('/usr/bin/setpriv', str(setpriv)))
         self.env = dict(os.environ, PATH=str(self.commands) + os.pathsep + os.environ['PATH'],
                         TOOL_TEST_ROOT=str(self.root))
 
@@ -113,7 +118,7 @@ shutil.copyfile(root / 'payloads' / Path(target).name, target)
                 self.assertEqual((self.target / 'oras').read_bytes(), b'previous corrupt oras')
 
     def test_installed_prerequisites_do_not_query_package_repositories(self):
-        helper = HOST / 'updater/install-packages.sh'
+        helper = self.packages_script
         self.assertTrue(helper.is_file())
         result = subprocess.run(['bash', str(helper)], env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -126,7 +131,7 @@ from pathlib import Path
 with (Path(os.environ['TOOL_TEST_ROOT']) / 'packages').open('a') as output:
     output.write(json.dumps(sys.argv[1:]) + '\n')
 ''')
-        result = subprocess.run(['bash', str(HOST / 'updater/install-packages.sh')],
+        result = subprocess.run(['bash', str(self.packages_script)],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in (self.root / 'packages').read_text().splitlines()]

@@ -8,6 +8,8 @@ import unittest
 from unittest import mock
 
 from updater.activation_test import ActivationFixture, Crash
+from updater.test_user_support import fake_argv
+from updater.deploy_user import UserCommand
 from updater.deploy_io import CommandError, StopRequested, canonical, stop
 from updater.deploy_state import State
 from updater.deploy_verify import pull_image
@@ -20,13 +22,12 @@ class TransferTest(ActivationFixture, unittest.TestCase):
         self.addCleanup(os.umask, previous)
         super().setUp()
         self.transfers = []
-        self.host.user_prefix = ['as-trachuan']
         self.host.runner = self.separate_user
 
     def separate_user(self, args, input=None, **kwargs):
-        if args[0] != 'as-trachuan':
+        if not isinstance(args, UserCommand):
             return self.runner(args, input=input, **kwargs)
-        args = args[1:]
+        args = fake_argv(args)
         for arg in args:
             if arg.startswith(str(self.paths.bundles)) or arg.startswith(str(self.paths.state)):
                 raise CommandError('separate user cannot traverse root private paths')
@@ -96,16 +97,18 @@ class CachedImageTest(unittest.TestCase):
 
     def test_cached_digest_is_inspected_without_registry_pull(self):
         def runner(args, **kwargs):
+            args = fake_argv(args)
             self.calls.append(args)
             if 'pull' in args:
                 raise CommandError('registry unavailable')
             return canonical([{'RepoDigests': [self.image]}])
-        pull_image(self.image, runner, ['as-trachuan'])
-        self.assertEqual(self.calls, [['as-trachuan', 'podman', 'image', 'inspect', self.image]])
+        pull_image(self.image, runner)
+        self.assertEqual(self.calls, [['podman', 'image', 'inspect', self.image]])
 
     def test_absent_image_is_pulled_then_digest_checked(self):
         cached = []
         def runner(args, **kwargs):
+            args = fake_argv(args)
             self.calls.append(args)
             if 'pull' in args:
                 cached.append(True)
@@ -113,16 +116,17 @@ class CachedImageTest(unittest.TestCase):
             if not cached:
                 raise CommandError('absent', returncode=1)
             return canonical([{'RepoDigests': [self.image]}])
-        pull_image(self.image, runner, [])
+        pull_image(self.image, runner)
         self.assertEqual([args[1:-1] for args in self.calls],
                          [['image', 'inspect'], ['image', 'exists'], ['pull'], ['image', 'inspect']])
 
     def test_local_storage_failure_does_not_pull(self):
         def runner(args, **kwargs):
+            args = fake_argv(args)
             self.calls.append(args)
             raise CommandError('storage unavailable', returncode=125)
         with self.assertRaises(CommandError):
-            pull_image(self.image, runner, [])
+            pull_image(self.image, runner)
         self.assertFalse(any('pull' in args for args in self.calls))
 
     def test_cached_and_pulled_digest_mismatches_are_rejected(self):
@@ -130,6 +134,7 @@ class CachedImageTest(unittest.TestCase):
             with self.subTest(cached=cached):
                 present = [cached]
                 def runner(args, **kwargs):
+                    args = fake_argv(args)
                     if 'pull' in args:
                         present[0] = True
                         return b''
@@ -137,7 +142,7 @@ class CachedImageTest(unittest.TestCase):
                         raise CommandError('absent', returncode=1)
                     return canonical([{'RepoDigests': []}])
                 with self.assertRaisesRegex(ValueError, 'local digest mismatch'):
-                    pull_image(self.image, runner, [])
+                    pull_image(self.image, runner)
 
 
 def timed_out():
@@ -160,6 +165,7 @@ class PullRetryTest(unittest.TestCase):
         pending = list(pull_results)
         pulled = []
         def runner(args, **kwargs):
+            args = fake_argv(args)
             self.calls.append(args)
             if 'pull' in args:
                 self.pulls.append((args, kwargs))
@@ -179,7 +185,7 @@ class PullRetryTest(unittest.TestCase):
 
     def test_timeout_is_retried_once_with_same_arguments(self):
         runner = self.runner_for([timed_out(), None], [self.image])
-        pull_image(self.image, runner, [])
+        pull_image(self.image, runner)
         self.assertEqual(len(self.pulls), 2)
         self.assertEqual(self.pulls[0], self.pulls[1])
         self.assertEqual(self.pulls[0][1], {'timeout': 600})
@@ -188,14 +194,14 @@ class PullRetryTest(unittest.TestCase):
     def test_second_timeout_raises_without_inspect(self):
         runner = self.runner_for([timed_out(), timed_out()], [self.image])
         with self.assertRaises(CommandError):
-            pull_image(self.image, runner, [])
+            pull_image(self.image, runner)
         self.assertEqual(len(self.pulls), 2)
         self.assertEqual(self.calls[-1][1:], ['pull', self.image])
 
     def test_other_pull_failure_is_not_retried(self):
         runner = self.runner_for([CommandError('failed', returncode=125)], [self.image])
         with self.assertRaises(CommandError):
-            pull_image(self.image, runner, [])
+            pull_image(self.image, runner)
         self.assertEqual(len(self.pulls), 1)
 
     def test_stop_request_is_not_retried(self):
@@ -208,14 +214,14 @@ class PullRetryTest(unittest.TestCase):
                 error = wrapped
         runner = self.runner_for([error], [self.image])
         with self.assertRaises(CommandError) as caught:
-            pull_image(self.image, runner, [])
+            pull_image(self.image, runner)
         self.assertIs(caught.exception, error)
         self.assertEqual(len(self.pulls), 1)
 
     def test_digest_mismatch_after_retried_pull_is_rejected(self):
         runner = self.runner_for([timed_out(), None], [])
         with self.assertRaisesRegex(ValueError, 'local digest mismatch'):
-            pull_image(self.image, runner, [])
+            pull_image(self.image, runner)
         self.assertEqual(len(self.pulls), 2)
 
 
@@ -226,6 +232,7 @@ class RecoveryCacheTest(ActivationFixture, unittest.TestCase):
         with self.assertRaises(Crash):
             self.engine.activate(self.new)
         def runner(args, **kwargs):
+            args = fake_argv(args)
             if 'pull' in args:
                 raise CommandError('registry unavailable')
             return self.runner(args, **kwargs)
@@ -242,7 +249,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.paths.mode.parent.mkdir(parents=True, exist_ok=True)
         self.paths.mode.write_text('activate\n')
         self.paths.policy.write_bytes(canonical(self.rules))
-        self.app = Updater(self.paths, self.runner, user_prefix=[])
+        self.app = Updater(self.paths, self.runner)
         self.app.phases = ('secrets', 'images')
         self.app.registry = mock.Mock()
         self.app.registry.fetch.return_value = self.new.directory
@@ -275,6 +282,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.addCleanup(stop.clear)
         runner = self.app.host.runner
         def run(args, **kwargs):
+            args = fake_argv(args)
             if args[-1] == 'https://trachuan.vn/':
                 stop.request()
                 raise StopRequested('stop')
@@ -300,6 +308,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.edge_stop()
         runner = self.app.host.runner
         def run(args, **kwargs):
+            args = fake_argv(args)
             if kwargs.get('cancel'):
                 raise CommandError('stop failed')
             return runner(args, **kwargs)
@@ -360,6 +369,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.app.host.hold()
         ready = []
         def runner(args, **kwargs):
+            args = fake_argv(args)
             if args[-1] == 'http://127.0.0.1:8080/readyz':
                 self.assertTrue(self.paths.hold.exists())
                 ready.append(True)
@@ -396,6 +406,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.host.hold()
         before = self.state.path.read_bytes()
         def runner(args, **kwargs):
+            args = fake_argv(args)
             if 'start' in args and 'trachuan-caddy.service' in args:
                 raise CommandError('synthetic caddy failure')
             return self.runner(args, **kwargs)

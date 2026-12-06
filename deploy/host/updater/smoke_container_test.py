@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import subprocess
 import unittest
 from pathlib import Path
@@ -8,6 +9,9 @@ from updater.deploy_corpus_database import Database
 from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_host import Host
 from updater.deploy_io import command, CommandError, StopRequested, stop, terminate
+from updater import deploy_user
+from updater.deploy_user import UserCommand
+from updater.user_command_test import installed, PASSWD
 
 
 ID = 'a' * 64
@@ -18,6 +22,7 @@ class SmokeContainerTest(unittest.TestCase):
         calls = []
         listings = iter(listings if listings is not None else [ID.encode() + b'\n', b''])
 
+        @fake_runner
         def runner(args, **kwargs):
             calls.append((args, kwargs))
             if args[:2] == ['podman', 'run']:
@@ -35,7 +40,7 @@ class SmokeContainerTest(unittest.TestCase):
                 return b''
             raise AssertionError(args)
 
-        host = Host(SimpleNamespace(host=Path('/host')), runner, user_prefix=[])
+        host = Host(SimpleNamespace(host=Path('/host')), runner)
         db = Database(host, {}, LAW)
         try:
             db.server('image', 'release-check')
@@ -110,14 +115,52 @@ class SmokeContainerTest(unittest.TestCase):
         label = 'label=trachuan.updater=' + 'a' * 32
         stop.request()
         self.addCleanup(stop.clear)
-        with mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
+        with installed(), mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
             for args in (['podman', 'rm', '--force', '--time', '0', ID],
                          ['podman', 'ps', '-a', '--no-trunc', '--filter', label, '--format', '{{.ID}}']):
                 with self.assertRaises(CommandError):
-                    command(args, timeout=10, cancel=True)
+                    command(UserCommand(args[0], args[1:]), timeout=10, cancel=True)
             self.assertEqual(popen.call_count, 2)
             with self.assertRaises(ValueError):
                 command(['podman', 'rm', '--force', '--time', '0', 'other'], timeout=10, cancel=True)
+
+    def test_unavailable_identity_before_launch_does_not_start_cleanup(self):
+        host = Host(SimpleNamespace(host=Path('/host')))
+        with installed(passwd=None), mock.patch('updater.deploy_io.subprocess.Popen') as popen:
+            with self.assertRaises(CommandError) as raised:
+                Database(host, {}, LAW).server('image', 'release-check')
+        self.assertEqual(raised.exception.reason, 'unavailable')
+        popen.assert_not_called()
+
+    def test_cleanup_shares_deadline_after_slow_resolution_and_process(self):
+        now, checked = [0.0], []
+        clock = SimpleNamespace(monotonic=lambda: now[0])
+        process = mock.Mock(returncode=0)
+        process.communicate.return_value = (b'{}', b'')
+        def executable(path):
+            if path == '/usr/bin/setpriv':
+                checked.append(path)
+                if len(checked) == 2:
+                    now[0] += 8
+            return path in ('/usr/bin/setpriv', '/usr/bin/env', '/usr/bin/podman')
+        def slow_output(child, limit, timeout, *args):
+            now[0] += min(timeout, 6)
+            raise subprocess.TimeoutExpired('podman', timeout)
+        def slow_account(name):
+            now[0] += 8
+            return PASSWD
+        host = Host(SimpleNamespace(host=Path('/host')))
+        with installed(), mock.patch.object(deploy_user, 'executable', side_effect=executable), \
+                mock.patch.object(deploy_user.pwd, 'getpwnam', side_effect=slow_account) as lookup, \
+                mock.patch('updater.deploy_smoke_container.time', clock), \
+                mock.patch('updater.deploy_io.time', clock), \
+                mock.patch('updater.deploy_io.subprocess.Popen', return_value=process), \
+                mock.patch('updater.deploy_io.bounded_output', side_effect=slow_output), \
+                mock.patch('updater.deploy_io.terminate'):
+            with self.assertRaisesRegex(CommandError, 'smoke container teardown failed'):
+                Database(host, {}, LAW).server('image', 'release-check')
+        self.assertEqual(lookup.call_count, 1)
+        self.assertEqual(now[0], 18)
 
     def test_cleanup_uses_one_deadline(self):
         for durations, expected, failed in (([4, 3, 0], [10, 6, 3], False),
@@ -127,13 +170,14 @@ class SmokeContainerTest(unittest.TestCase):
                 current = [0]
                 calls = []
                 elapsed = iter(durations)
+                @fake_runner
                 def runner(args, **kwargs):
                     if args[:2] == ['podman', 'run']:
                         return b'{}'
                     calls.append(kwargs['timeout'])
                     current[0] += next(elapsed)
                     return ID.encode() + b'\n' if len(calls) == 1 else b''
-                host = Host(SimpleNamespace(host=Path('/host')), runner, user_prefix=[])
+                host = Host(SimpleNamespace(host=Path('/host')), runner)
                 db = Database(host, {}, LAW)
                 clock = SimpleNamespace(monotonic=lambda: current[0])
                 with mock.patch('updater.deploy_smoke_container.time', clock, create=True):
@@ -148,17 +192,17 @@ class SmokeContainerTest(unittest.TestCase):
         label = 'label=trachuan.updater=' + 'a' * 32
         query = ['podman', 'ps', '-a', '--no-trunc', '--filter', label, '--format', '{{.ID}}']
         caddy = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
-        with mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
+        with installed(), mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
             for timeout in (0.1, 5, 10):
                 with self.assertRaises(CommandError):
-                    command(query, timeout=timeout, cancel=True)
+                    command(UserCommand(query[0], query[1:]), timeout=timeout, cancel=True)
             self.assertEqual(popen.call_count, 3)
             for timeout in (0, -1, 10.1, float('nan'), float('inf'), True):
                 with self.subTest(timeout=timeout), self.assertRaises(ValueError):
-                    command(query, timeout=timeout, cancel=True)
+                    command(UserCommand(query[0], query[1:]), timeout=timeout, cancel=True)
             for timeout in (1, 9.9):
                 with self.subTest(timeout=timeout), self.assertRaises(ValueError):
-                    command(caddy, timeout=timeout, cancel=True)
+                    command(UserCommand(caddy[0], caddy[1:]), timeout=timeout, cancel=True)
 
     def test_terminate_wait_after_kill_is_bounded_and_reported(self):
         process = mock.Mock(pid=123, returncode=None)

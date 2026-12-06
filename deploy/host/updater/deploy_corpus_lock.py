@@ -7,6 +7,7 @@ import subprocess
 from .deploy_corpus_sql import LOCK_OPTIONS
 from .deploy_io import CommandError
 from .deploy_release_target import LockBusy, LockUnavailable
+from .deploy_user import Unavailable, UserCommand, wrap
 
 
 KEY = b"pg_catalog.hashtextextended('activation',0)"
@@ -24,7 +25,11 @@ class AdvisoryLock:
         self.db = database
 
     def __enter__(self):
-        args = self.db.host.user_prefix + self.db.arguments(*self.db.session('auth', LOCK_OPTIONS))
+        inner = self.db.arguments(*self.db.session('auth', LOCK_OPTIONS))
+        try:
+            args = wrap(UserCommand(inner[0], inner[1:]))
+        except Unavailable as error:
+            raise CommandError('command unavailable', detail=str(error)) from error
         self.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, start_new_session=True)
         try:

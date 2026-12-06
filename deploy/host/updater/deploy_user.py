@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import lru_cache
 import grp
 import math
 import os
@@ -15,7 +16,6 @@ CADDY_STOP_SECONDS = 10
 CADDY_STOP = ('systemctl', '--user', 'stop', 'trachuan-caddy.service')
 CONTAINER_LIST = ('podman', 'ps', '-a', '--no-trunc', '--filter')
 CONTAINER_REMOVE = ('podman', 'rm', '--force', '--time', '0')
-BRIDGE_PREFIX = ['runuser', '-u', USER, '--', 'env']
 
 
 class Unavailable(Exception):
@@ -51,6 +51,7 @@ class Account:
             raise Unavailable('user account unavailable')
 
 
+@lru_cache(maxsize=1)
 def account():
     try:
         entry, group = pwd.getpwnam(USER), grp.getgrnam(USER)
@@ -86,19 +87,6 @@ def wrap(command, user=None):
             ENV, '-i', 'HOME=' + user.home, 'USER=' + USER, 'LOGNAME=' + USER, 'PATH=' + PATH,
             'XDG_RUNTIME_DIR=' + runtime, 'DBUS_SESSION_BUS_ADDRESS=unix:path=' + runtime + '/bus',
             program, *command.args]
-
-
-def bridge_command(args):
-    args = list(args) if type(args) in (list, tuple) else []
-    if args[:5] == BRIDGE_PREFIX:
-        found = len(args) > 7 and re.fullmatch(r'XDG_RUNTIME_DIR=/run/user/([1-9][0-9]*)', args[5])
-        if not found or args[6] != 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/' + found[1] + '/bus':
-            raise ValueError('invalid cancellation command')
-        args = args[7:]
-    try:
-        return UserCommand(args[0], args[1:])
-    except (IndexError, ValueError) as error:
-        raise ValueError('invalid cancellation command') from error
 
 
 def check_cancel(command, timeout, input=None, input_file=None):

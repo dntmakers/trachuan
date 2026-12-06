@@ -3,7 +3,6 @@ from datetime import date
 import hashlib
 import json
 from pathlib import Path
-import pwd
 import re
 import subprocess
 
@@ -12,6 +11,7 @@ from .deploy_floor import release_floor
 from .deploy_bundle import bundle
 from .deploy_io import canonical, command, CommandError, decode, JSON_LIMIT, read_json_bytes
 from .deploy_policy import decode_policy, identity
+from .deploy_user import UserCommand
 
 
 COSIGN = '/usr/local/libexec/trachuan/bin/cosign'
@@ -282,27 +282,21 @@ def envelopes(raw):
         raise ValueError('invalid attestation envelope') from error
 
 
-def as_user():
-    uid = pwd.getpwnam('trachuan').pw_uid
-    return ['runuser', '-u', 'trachuan', '--', 'env', 'XDG_RUNTIME_DIR=/run/user/' + str(uid),
-            'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/' + str(uid) + '/bus']
-
-
-def pull_image(image, runner, user_prefix):
-    inspect = user_prefix + ['podman', 'image', 'inspect', image]
+def pull_image(image, runner):
+    inspect = UserCommand('podman', ('image', 'inspect', image))
     try:
         raw = runner(inspect, stdout_limit=JSON_LIMIT)
     except CommandError as error:
         if error.reason == 'timeout':
             raise
         try:
-            runner(user_prefix + ['podman', 'image', 'exists', image])
+            runner(UserCommand('podman', ('image', 'exists', image)))
         except CommandError as error:
             if error.returncode != 1:
                 raise
         else:
             raise
-        pull = user_prefix + ['podman', 'pull', image]
+        pull = UserCommand('podman', ('pull', image))
         try:
             runner(pull, timeout=600)
         except CommandError as error:
@@ -319,9 +313,8 @@ def pull_image(image, runner, user_prefix):
 
 
 class Verifier:
-    def __init__(self, rules, runner=command, user_prefix=None):
+    def __init__(self, rules, runner=command):
         self.rules, self.runner = rules, runner
-        self.user_prefix = as_user() if user_prefix is None else user_prefix
 
     def attestation(self, manifest, image, expected_image=None):
         raw = self.runner([COSIGN, 'verify-attestation', '--new-bundle-format', '--type', 'slsaprovenance1',
@@ -335,7 +328,7 @@ class Verifier:
     def images(self, manifest):
         for kind in ('images', 'upstream'):
             for image in manifest[kind].values():
-                pull_image(image, self.runner, self.user_prefix)
+                pull_image(image, self.runner)
                 if kind == 'upstream':
                     continue
                 self.attestation(manifest, image)

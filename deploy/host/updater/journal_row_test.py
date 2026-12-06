@@ -53,7 +53,7 @@ class KindFixture:
         return b'f\n'
 
     def database(self, kind):
-        return Tables(Host(Paths(Path(self.work.name)), self.runner, user_prefix=[]), kind)
+        return Tables(Host(Paths(Path(self.work.name)), self.runner), kind)
 
 
 class DollarBodyTest(unittest.TestCase):

@@ -31,7 +31,7 @@ class ReleaseFloorTest(ActivationFixture, unittest.TestCase):
         self.paths.mode.parent.mkdir(parents=True, exist_ok=True)
         self.paths.mode.write_text('verify\n')
         self.paths.policy.write_bytes(canonical(self.rules))
-        self.app = Updater(self.paths, self.runner, user_prefix=[])
+        self.app = Updater(self.paths, self.runner)
         self.app.registry = mock.Mock()
         self.app.registry.fetch.return_value = self.new.directory
         self.app.registry.latest_rollback.return_value = None

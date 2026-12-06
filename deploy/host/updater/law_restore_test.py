@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -71,6 +72,7 @@ class LawFixture:
                               strays=b'f\n', **{'end-backends': b'0\nf\n', 'target-oid': b'16400\n'},
                               validate=json.dumps(release).encode())
         self.responses['release-check'] = b'{}\n'
+        @fake_runner
         def runner(args, **kwargs):
             if args[:2] == ['podman', 'rm']:
                 return b''
@@ -82,7 +84,7 @@ class LawFixture:
                 raise self.failures[name]
             value = self.responses.get(name, b'')
             return value.pop(0) if isinstance(value, list) else value
-        self.db = Database(Host(Paths(Path(self.work.name)), runner, user_prefix=[]), {'extensions': ['vector', 'ltree']})
+        self.db = Database(Host(Paths(Path(self.work.name)), runner), {'extensions': ['vector', 'ltree']})
         self.db.holder = mock.Mock()
         self.db.holder.poll.return_value = None
         self.db.backend = 77

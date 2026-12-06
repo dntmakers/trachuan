@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import base64
 import json
 from pathlib import Path
@@ -33,6 +34,7 @@ class SecretsFixture(fixture.ActivationFixture):
         self.host.runner = self.secret_runner
         self.reconcile = Secrets(self.state, self.host, self.rules, clock=lambda: 10000)
 
+    @fake_runner
     def secret_runner(self, args, input=None, **kwargs):
         self.secret_calls.append((args, input, kwargs))
         if len(args) > 2 and Path(args[2]).name == 'deploy_vault.py':
@@ -176,6 +178,7 @@ class SecretsTest(SecretsFixture, unittest.TestCase):
         self.changed('auth_db_password')
         before = self.state.path.read_bytes()
         runner = self.host.runner
+        @fake_runner
         def interrupted_create(args, **kwargs):
             if args[:3] == ['podman', 'secret', 'create'] and args[-2] == 'server_auth_database_url':
                 raise fixture.Crash()
@@ -277,6 +280,7 @@ class SecretsTest(SecretsFixture, unittest.TestCase):
     def test_edge_failure_preserves_pending_and_hold(self):
         self.changed()
         runner = self.host.runner
+        @fake_runner
         def fail_edge(args, **kwargs):
             if args[-1] == 'https://trachuan.vn/':
                 raise CommandError('synthetic edge failure')
@@ -311,6 +315,7 @@ class SecretsTest(SecretsFixture, unittest.TestCase):
     def test_caddy_stop_failure_still_reports_pending_without_escaping(self):
         self.changed()
         runner = self.host.runner
+        @fake_runner
         def fail_stop(args, **kwargs):
             if 'stop' in args and 'trachuan-caddy.service' in args:
                 raise CommandError('synthetic stop failed')

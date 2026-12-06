@@ -4,6 +4,7 @@ from updater import activation_test as fixture
 from updater.deploy_corpus_sql import AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION
 from updater.deploy_host import auth_arguments, AUTH_CLIENT_SECONDS, AUTH_OUTPUT_LIMIT
 from updater.deploy_io import CommandError
+from updater.test_user_support import fake_runner
 
 
 SCRIPT = ('set +x; set -eu; export PGPASSWORD PGREQUIREAUTH; PGREQUIREAUTH=scram-sha-256; '
@@ -20,6 +21,7 @@ class AuthReadTest(fixture.ActivationFixture, unittest.TestCase):
         self.bound = (AUTH_OUTPUT_LIMIT, AUTH_CLIENT_SECONDS)
         self.host.runner = self.auth_runner
 
+    @fake_runner
     def auth_runner(self, args, input=None, **kwargs):
         text = fixture.sql_text(args, input)
         for marker, answer in self.answers.items():

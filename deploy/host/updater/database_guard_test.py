@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -42,7 +43,7 @@ class LawFixture(GuardAssertions):
         self.m = manifest()
         self.calls, self.scripts = [], []
         self.pointer = LAW_NAME.encode()
-        self.host = Host(Paths(Path(self.work.name)), self.runner, user_prefix=[])
+        self.host = Host(Paths(Path(self.work.name)), self.runner)
         self.host.paths.host.mkdir(parents=True)
         self.host.paths.host.joinpath('provision-activator.sh').write_bytes(b'true\n')
         self.db = Database(self.host, {'extensions': ['vector', 'ltree']})
@@ -53,6 +54,7 @@ class LawFixture(GuardAssertions):
                         manifest_hash='a' * 64, dump_sha256=self.m['dump']['sha256'],
                         expected_active_db='corpus_vn_20990101_1', manifest=self.m, step='checked', oid=16400)
 
+    @fake_runner
     def runner(self, args, **kwargs):
         if args[:2] == ['podman', 'rm']:
             return b''
@@ -267,7 +269,7 @@ class LockGuardTest(LawFixture, unittest.TestCase):
 class ManifestHashGuardTest(unittest.TestCase):
     def test_journal_hash_is_checked_before_any_path_or_signature_command(self):
         with tempfile.TemporaryDirectory() as work:
-            host = Host(Paths(Path(work)), mock.Mock(), user_prefix=[])
+            host = Host(Paths(Path(work)), mock.Mock())
             phase = Corpus(mock.Mock(), mock.Mock(), host, {}, mock.Mock(), database=mock.Mock())
             phase.kind = mock.Mock()
             for value in ('../../etc', '/etc', 'A' * 64, 'a' * 63, '-x', '', None, 7):

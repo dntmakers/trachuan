@@ -19,6 +19,8 @@ from updater.deploy_io import canonical
 from updater.deploy_io import CommandError
 from updater.deploy_state import State
 from updater.deploy_host import pins
+from updater.deploy_user import UserCommand
+from updater.test_user_support import fake_runner
 from updater.io_test import METRICS
 from watch import observations, signals
 
@@ -35,7 +37,7 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.registry = mock.Mock()
         self.registry.fetch.return_value = self.new.directory
         self.registry.latest_rollback.return_value = None
-        self.app = r.Updater(self.paths, self.runner, user_prefix=[])
+        self.app = r.Updater(self.paths, self.runner)
         self.app.phases = ('secrets', 'images')
         self.app.registry = self.registry
         self.verify_images = mock.patch('updater.deploy_run.Verifier.images')
@@ -51,6 +53,7 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         state_dir = os.stat(self.state.path.parent)
         failed, later_starts = [], []
         runner = self.app.host.runner
+        @fake_runner
         def command(args, **kwargs):
             if failed and args == ['systemctl', '--user', 'start', 'trachuan-caddy.service']:
                 later_starts.append(args)
@@ -69,6 +72,8 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertGreaterEqual(len(failed), 2)
         self.assertTrue(self.paths.hold.exists())
         self.assertEqual(later_starts, [])
+        command(UserCommand('systemctl', ('--user', 'start', 'trachuan-caddy.service')))
+        self.assertEqual(later_starts, [['systemctl', '--user', 'start', 'trachuan-caddy.service']])
         self.assertEqual(State(self.state.path).data['journal']['status'], 'activated')
         self.assertEqual(json.loads(self.paths.result.read_bytes())['status'], 'failed')
 
