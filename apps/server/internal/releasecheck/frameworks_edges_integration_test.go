@@ -56,10 +56,10 @@ func openRestoredAdmin(t *testing.T, r *frameworksRestore) *pgx.Conn {
 	return conn
 }
 
-func restoredFixtureFromDump(t *testing.T, dump []byte) (*frameworksRestore, *pgx.Conn, *pgxpool.Pool, *embedding.Client) {
+func restoredFixtureFromDump(t *testing.T, dump []byte, activator, reader testpg.Builder) (*frameworksRestore, *pgx.Conn, *pgxpool.Pool, *embedding.Client) {
 	t.Helper()
 	rel := testpg.Release(t)
-	r := newFrameworksRestore(t, 2, rel)
+	r := newFrameworksRestore(t, 2, rel, activator, reader)
 	pool := r.restoreAndGrant(t, dump)
 	admin := openRestoredAdmin(t, r)
 	if _, err := admin.Exec(t.Context(), `UPDATE release SET rel=$1`, rel); err != nil {
@@ -79,7 +79,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	dump := dumper.dump(t, source)
 
 	t.Run("smoke_passes_all_three_kinds", func(t *testing.T) {
-		r, _, pool, client := restoredFixtureFromDump(t, dump)
+		r, _, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
 		if err != nil {
 			t.Fatalf("smoke failed: %v", err)
@@ -96,7 +96,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_handles_encoded_citation_space_slash_colon", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var betaID, maxControlID, maxMappingID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-beta' AND version='1'`).Scan(&betaID); err != nil {
 			t.Fatal(err)
@@ -129,7 +129,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_picks_in_release_cross_version_over_earlier_external", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -167,7 +167,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_passes_external_cross_version_handle_only", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -194,7 +194,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_finds_picked_edge_with_page_size_one", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -230,7 +230,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 		{"without_control_law", "control_law"},
 	} {
 		t.Run("smoke_passes_"+tc.name, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 			if _, err := admin.Exec(t.Context(), `DELETE FROM mapping_evidence WHERE kind=$1`, tc.kind); err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +250,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 
 	for _, targetKind := range []string{"within_version", "cross_version", "control_law"} {
 		t.Run("smoke_refuses_missing_from_handle_"+targetKind, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 			_, err := checkFrameworksDatabaseWith(t.Context(), pool, r.name, client, defaultMappingPageSize, func(stage, kind string) {
 				if stage == "handle" && kind == targetKind {
 					if _, execErr := admin.Exec(t.Context(), `DELETE FROM mapping_evidence WHERE kind=$1`, targetKind); execErr != nil {
@@ -267,7 +267,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 
 	for _, targetKind := range []string{"within_version", "cross_version"} {
 		t.Run("smoke_refuses_missing_from_pair_"+targetKind, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 			_, err := checkFrameworksDatabaseWith(t.Context(), pool, r.name, client, defaultMappingPageSize, func(stage, kind string) {
 				if stage == "pair" && kind == targetKind {
 					if _, execErr := admin.Exec(t.Context(), `DELETE FROM mapping_evidence WHERE kind=$1`, targetKind); execErr != nil {
@@ -283,7 +283,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	}
 
 	t.Run("smoke_refuses_absent_kind_unexpected_handle_edge", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -310,7 +310,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_refuses_absent_within_version_unexpected_pair_edge", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -333,7 +333,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 	})
 
 	t.Run("smoke_refuses_absent_cross_version_unexpected_pair_edge", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
 		var alphaID, betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='1'`).Scan(&alphaID); err != nil {
 			t.Fatal(err)
@@ -358,5 +358,5 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 		assertSafeRefusal(t, err, "frameworks release-check mappings absent pair: Go type serve.failure")
 	})
 
-	runFrameworksEdgeIntegritySubtests(t, dump)
+	runFrameworksEdgeIntegritySubtests(t, dump, dumper.activator, dumper.reader)
 }
