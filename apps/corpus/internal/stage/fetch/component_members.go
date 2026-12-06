@@ -10,6 +10,8 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 )
 
+const ComponentMemberLimit int64 = 256 << 20
+
 type componentMembers struct {
 	text, body, provisions, report string
 }
@@ -26,7 +28,7 @@ func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
 		{"provisions.json", '[', &result.provisions},
 		{"report.json", '[', &result.report},
 	} {
-		data, err := artifact.ReadVerifiedFile(dir, member.name, manifestHash, 256<<20)
+		data, err := artifact.ReadVerifiedFile(dir, member.name, manifestHash, ComponentMemberLimit)
 		if err != nil {
 			return componentMembers{}, fmt.Errorf("read %s: %w", member.name, err)
 		}

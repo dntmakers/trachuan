@@ -23,30 +23,26 @@ type bodyExtract struct {
 	DetectorInputs detectorInputsV1  `json:"detector_inputs"`
 }
 
-func (r bodyExtract) encode() ([]byte, string, error) {
+func (r bodyExtract) validate(detector []byte) error {
 	parts := strings.Split(r.Key, ":")
 	if r.Version != 1 || !validSelectionHash(r.RecipeSHA256) || len(parts) != 3 || parts[0] != "vn" || (parts[1] != "vbpl" && parts[1] != "chinhphu") || parts[2] == "" || r.Inputs.Members == nil || r.Inputs.Candidates == nil || r.Provisions == nil || r.Locators == nil || r.Gaps == nil {
-		return nil, "", fmt.Errorf("invalid body extract")
+		return fmt.Errorf("invalid body extract")
 	}
 	if err := validateBodyInputs(r.Inputs); err != nil {
-		return nil, "", err
+		return err
 	}
 	switch r.TextSource {
 	case "none", "source_tree", "html_transcription", "ocr":
 	default:
-		return nil, "", fmt.Errorf("invalid body source")
+		return fmt.Errorf("invalid body source")
 	}
-	detector, err := json.Marshal(r.DetectorInputs)
-	if err != nil {
-		return nil, "", fmt.Errorf("encode detector inputs: %w", err)
-	}
-	if _, err = fetch.DecodeDetectorInputsV1(detector, r.TextSource); err != nil {
-		return nil, "", fmt.Errorf("invalid detector inputs: %w", err)
+	if _, err := fetch.DecodeDetectorInputsV1(detector, r.TextSource); err != nil {
+		return fmt.Errorf("invalid detector inputs: %w", err)
 	}
 	if r.DetectorInputs.OCRCheck.State == "checked" {
 		detail := r.DetectorInputs.OCRCheck.OCRCheckDetails
 		if r.Inputs.OCR == nil || detail == nil || r.Inputs.OCR.Engine != detail.EngineID || r.Inputs.OCR.TextSHA256 != detail.TextSHA256 || r.Inputs.OCR.CheckSHA256 != detail.ResultSHA256 {
-			return nil, "", fmt.Errorf("OCR identity conflicts with detector")
+			return fmt.Errorf("OCR identity conflicts with detector")
 		}
 		found := false
 		for _, member := range r.Inputs.Members {
@@ -55,10 +51,21 @@ func (r bodyExtract) encode() ([]byte, string, error) {
 			}
 		}
 		if !found {
-			return nil, "", fmt.Errorf("missing OCR PDF member")
+			return fmt.Errorf("missing OCR PDF member")
 		}
 	} else if r.Inputs.OCR != nil {
-		return nil, "", fmt.Errorf("OCR identity lacks checked detector")
+		return fmt.Errorf("OCR identity lacks checked detector")
+	}
+	return nil
+}
+
+func (r bodyExtract) encode() ([]byte, string, error) {
+	detector, err := json.Marshal(r.DetectorInputs)
+	if err != nil {
+		return nil, "", fmt.Errorf("encode detector inputs: %w", err)
+	}
+	if err = r.validate(detector); err != nil {
+		return nil, "", err
 	}
 	canonical, err := canonicalBodyObject(r)
 	if err != nil {

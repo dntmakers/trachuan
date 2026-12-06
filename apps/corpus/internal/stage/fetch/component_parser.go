@@ -14,8 +14,14 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/source"
 )
 
-func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string, rootOrdinal int) (verifiedAppendixEvidence, error) {
-	var proof verifiedAppendixEvidence
+type VerifiedAppendix struct {
+	State    string
+	Units    []docx.Unit
+	Complete bool
+}
+
+func ReadVerifiedAppendix(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string) (VerifiedAppendix, error) {
+	var proof VerifiedAppendix
 	if parserRecipe != docx.ParserRecipeSHA256 {
 		return proof, fmt.Errorf("unknown DOCX parser recipe")
 	}
@@ -42,7 +48,7 @@ func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, regi
 	if err = ctx.Err(); err != nil {
 		return proof, err
 	}
-	proof = verifiedAppendixEvidence{Key: registration.Key, ID: registration.ID, FileSHA256: registration.FileSHA256, ParserRecipe: parserRecipe}
+	proof = VerifiedAppendix{}
 	if len(data) > 50_000_000 {
 		proof.State = "unreadable"
 		return proof, nil
@@ -50,17 +56,29 @@ func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, regi
 	units, err := docx.ReadAppendix(ctx, bytes.NewReader(data), int64(len(data)), registration.ID, registration.Title, registration.FileSHA256)
 	if err != nil {
 		if ctx.Err() != nil {
-			return verifiedAppendixEvidence{}, ctx.Err()
+			return VerifiedAppendix{}, ctx.Err()
 		}
 		proof.State = "unreadable"
 		return proof, nil
 	}
-	proof.Units, err = appendixUnitsForProof(units, rootOrdinal)
+	proof.Units = units
+	proof.State = "served"
+	proof.Complete = appendixTextComplete(units)
+	return proof, nil
+}
+
+func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string, rootOrdinal int) (verifiedAppendixEvidence, error) {
+	parsed, err := ReadVerifiedAppendix(ctx, fetchDir, fetchHash, registration, parserRecipe)
 	if err != nil {
 		return verifiedAppendixEvidence{}, err
 	}
-	proof.State = "served"
-	proof.Complete = appendixTextComplete(units)
+	proof := verifiedAppendixEvidence{Key: registration.Key, ID: registration.ID, FileSHA256: registration.FileSHA256, ParserRecipe: parserRecipe, State: parsed.State, Complete: parsed.Complete}
+	if parsed.State == "served" {
+		proof.Units, err = appendixUnitsForProof(parsed.Units, rootOrdinal)
+		if err != nil {
+			return verifiedAppendixEvidence{}, err
+		}
+	}
 	return proof, nil
 }
 
