@@ -4,7 +4,7 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 
 - 2026-11-09, auth, verify ChatGPT and Claude.ai connection, refresh and revocation against this deployment, then commit the observed Origin allowlist and leave log mode (`SERVER_MCP_ORIGIN_MODE`); blocked on hosted-client identity, docs/design/oauth.md.
 - 2026-11-11, corpus, OCR text keeps article-only citations until a validated source-tree or transcription comparison set proves clause and point structure; blocked on validation data, docs/design/text-structure.md.
-- 2026-11-11, corpus, finish DOCX appendix extraction, component build and release integration, including 20/2025/QĐ-TTg and the missing repeal appendices; registry, admission and XML readers landed, gap detectors in PR 809, docs/design/docx-appendices.md.
+- 2026-11-11, corpus, select `docx-appendices/2` for the source and finish component build and release integration, including 20/2025/QĐ-TTg and the missing repeal appendices; registry, admission, XML readers, gap detectors and the `/2` extract, chunk and relate paths landed (PR 842), docs/design/docx-appendices.md.
 - 2026-11-11, corpus, build the PDF text-layer source only for a reported OCR quality need; mixed per-page extraction also needs page-level OCR data, docs/design/pdf-text.md.
 - 2026-11-14, deploy, finish host model installation, manifest and hash verification, retention and rollback for the landed query-model uploader, docs/design/query-model-distribution.md.
 - 2026-11-14, deploy, implement and prove paired image and corpus activation, rollback, interruption recovery and retirement, docs/design/paired-activation-recovery.md and paired-activation-retirement.md.
@@ -20,16 +20,13 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 - 2026-11-18, deploy, finish separate `frameworks_activator` credentials, ownership and activation paths, PR 770.
 - 2026-11-18, corpus release, implement production reconciliation for hand-restored or expired releases under the landed recovery design, docs/design/corpus-release-recovery.md and corpus-release-host-recovery.md.
 - 2026-11-18, corpus, decide and implement diagram relation display-label localisation without rewriting source evidence, apps/corpus/internal/stage/relate/codes.go.
-- 2026-11-18, deploy, require `PGREQUIREAUTH=scram-sha-256` in deploy/host/postgres-admin.sh.
 - 2026-11-18, corpus, activate the landed distinct-target relate recipe 6 through the reviewed producer and release sequence, then measure findings, docs/design/next-recipe-delivery.md.
 - 2026-11-18, corpus release, define and implement pinned re-sign verification instead of unconditional current-rule report recomputation, deploy/github/corpus_manifest.py check_remote.
 - 2026-11-18, corpus, finish multi-source correction normalization and application (codec landed, normalizer PR 808), then the separate end-date correction for 21/2024/TT-BTTTT, docs/design/correction-evidence.md.
 - 2026-11-18, corpus source, recheck and repair the unrelated tail in vn:vbpl:hhtquyetdinh_65 and verify dependent corrections against the selected source text; the earlier fix changed only its effective date.
 - 2026-11-18, corpus source, verify and correct the two reported diagram identity or direction errors, 04/2017/TT-NHNN to 181/QĐ-NH1 and 423/2000/QĐ-NHNN1 to 25/2012/TT-NHNN, with source evidence.
 - 2026-11-18, evaluation, recheck dev-089 under the current validity-aware evaluation rule and record the disposition, apps/corpus/internal/evaluation/testdata/vn/development.json.
-- 2026-11-19, deploy, end a failed `auth_owner` read's tagged leftover backend through database postgres, deploy/host/updater/deploy_host.py.
 - 2026-11-19, deploy, finish the typed setpriv caller migration and prove updater and helper cgroup stop, memory and no-swap behaviour, including rootless secret create and inspect; PR 807, docs/design/updater-processes.md.
-- 2026-11-20, deploy, after a target-database connection failure, probe postgres and wait when the whole activator connection is unavailable, deploy/host/updater/deploy_corpus_database.py.
 - 2026-11-20, deploy, verify the four release tables' catalog shape on every run and raise an integrity code for relkind, trigger, rule or policy changes, deploy/host/updater/deploy_release_tables.py.
 - 2026-11-20, deploy, seed a missing other-kind activation record from verified host state instead of treating it as empty, deploy/host/updater/deploy_activation_reconcile.py.
 - 2026-12-05, corpus, implement replay of captured OCR batch responses under the landed contract, docs/design/ocr-check-replay.md.
@@ -38,8 +35,8 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 - 2026-11-27, corpus, write the measured calibration cohort status into the served retrieval recipe under the planned rollout (build/process.go does not copy it), docs/design/calibration.md.
 - 2026-11-27, tests, bring `make test-proof` under the 60-second target and record a current MacBook timing; the joined proof is the recorded bottleneck, instructions/testing.md.
 - 2026-12-03, retrieval, replace artifact-digest tie breaking in timeline and warnings with the designed stable ordering and compatibility cutover, internal/retrieval read_timeline.go and warning_sql.go.
-- 2026-12-03, corpus release, fail closed and clean up when staging parent sync and withdrawal rename both fail, internal/releasefetch/staging.go.
 - 2026-11-09, deploy, run the A1 acceptance window: sustained embedder and PostgreSQL contention, queryembed anonymous-memory peak, activator crash and resume, mutated-projection refusal on activation and rollback; record results before summary enablement or a queryembed swap-policy change; blocked on the A1 window, docs/design/budgets-host.md.
 - 2026-11-16, discovery, verify the Search Console Domain property, import it into Bing Webmaster Tools and submit /sitemap.xml; blocked on owner service access, docs/design/discovery.md.
 - 2026-11-25, release acceptance, check signed-in unaccented search and /vn/changes with the owner's account; blocked on owner identity.
 - 2026-11-14, web, owner decision on a website form for error reports before building it, docs/design/error-reports.md.
+- 2026-12-07, corpus, add the compiled creation policy that selects the gap policy for new runs and lift the release row and signing refusals together; verification, schema 3 evidence and the sealed publisher landed (PRs 836 to 845); blocked on the owner's rollout decision, docs/design/gap-predecessor-publication.md.
