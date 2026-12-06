@@ -46,7 +46,7 @@ func inheritArticles(articles []inheritanceArticle, sources map[int64][]int64, n
 		byDoc[a.doc][a.anchor] = a
 	}
 	result := inheritanceResult{assignments: map[int64]map[int64]bool{}}
-	result.gate.Rows = [3]inheritanceRow{{Name: "level_2", Floor: 0.95}, {Name: "level_3", Floor: 0.90}, {Name: "deepest", Floor: 0.85}}
+	result.gate.Rows = inheritanceGateRows()
 	for _, a := range articles {
 		if !a.consolidated {
 			continue
