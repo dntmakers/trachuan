@@ -56,6 +56,10 @@ type contentTypes struct {
 }
 
 func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error) {
+	return readPackageWithBudget(ctx, r, size, nil)
+}
+
+func readPackageWithBudget(ctx context.Context, r io.ReaderAt, size int64, otherTokens *int) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -124,9 +128,11 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 		return nil, err
 	}
 	var root struct{ XMLName xml.Name }
+	beforeBody := p.tokens
 	if err = p.decodeXML(body, &root); err != nil {
 		return nil, fmt.Errorf("main document: %w", err)
 	}
+	bodyTokens := p.tokens - beforeBody
 	if root.XMLName.Space != wordNamespace || root.XMLName.Local != "document" {
 		return nil, fmt.Errorf("unsupported main document")
 	}
@@ -135,11 +141,17 @@ func readPackage(ctx context.Context, r io.ReaderAt, size int64) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
+	var parsed relationships
 	if partRels != nil {
-		var parsed relationships
 		if err = p.decodeXML(partRels, &parsed); err != nil {
 			return nil, fmt.Errorf("document relationships: %w", err)
 		}
+	}
+	if otherTokens != nil {
+		if err = p.readStyles(main, types, parsed); err != nil {
+			return nil, err
+		}
+		*otherTokens = p.tokens - bodyTokens
 	}
 	return body, nil
 }
@@ -220,12 +232,23 @@ func validateContentTypes(types contentTypes, main string) error {
 		}
 		overrides[entry.PartName] = entry.ContentType
 	}
-	typ, ok := overrides["/"+main]
-	if !ok {
-		typ = defaults[strings.ToLower(strings.TrimPrefix(path.Ext(main), "."))]
-	}
+	typ := effectiveContentType(types, main)
 	if typ != mainContentType {
 		return fmt.Errorf("unsupported main document content type")
 	}
 	return nil
+}
+
+func effectiveContentType(types contentTypes, name string) string {
+	for _, entry := range types.Overrides {
+		if entry.PartName == "/"+name {
+			return entry.ContentType
+		}
+	}
+	for _, entry := range types.Defaults {
+		if strings.EqualFold(entry.Extension, strings.TrimPrefix(path.Ext(name), ".")) {
+			return entry.ContentType
+		}
+	}
+	return ""
 }
