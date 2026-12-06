@@ -1,7 +1,11 @@
 package build
 
 import (
+	"encoding/json"
 	"testing"
+
+	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/embedding"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/internal/retrieval"
@@ -27,6 +31,37 @@ func TestBuildRecipe_CurrentSchemaRecipe3Golden(t *testing.T) {
 	got := New(Config{}).recipeForRetrieval(snapshot, retrieval.Recipe3())
 	if want := "f3268e9e98885d37a96d8e1f682dbfd6676547c30b551ce30c30d6c1ef7573d7"; got != want {
 		t.Fatalf("recipe 3 build hash: got %s want %s", got, want)
+	}
+}
+
+func TestBuildRecipe_FrozenSchema9(t *testing.T) {
+	schema, err := corpusdb.SchemaSHA256(embedding.DocumentRecipe1().Dimensions)
+	if err != nil || schema != "f719664266c01b01a4dad1c4fe16993fedf93463c47a66116c5fa72e754118f8" {
+		t.Fatalf("schema hash=%q err=%v", schema, err)
+	}
+	s := New(Config{})
+	snapshot := stage.Snapshot{SourceList: []byte(`{}`)}
+	raw, err := json.Marshal(retrieval.Recipe3())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := "f3268e9e98885d37a96d8e1f682dbfd6676547c30b551ce30c30d6c1ef7573d7"
+	candidates := append(frozenRecipes(), frozenRecipe{9, schema, "validity/5"})
+	got, err := s.matchRecordRecipe(snapshot, raw, 9, "knowledge/1", old, candidates)
+	if err != nil || got != old {
+		t.Fatalf("old recipe=%q err=%v", got, err)
+	}
+	if _, err = s.matchRecordRecipe(snapshot, raw, 9, "knowledge/2", old, candidates); err == nil {
+		t.Fatal("accepted wrong knowledge rules")
+	}
+	candidates = append(candidates, candidates[1])
+	if _, err = s.matchRecordRecipe(snapshot, raw, 9, "knowledge/1", old, candidates); err == nil {
+		t.Fatal("accepted ambiguous recipes")
+	}
+	for _, version := range []int{10, 11} {
+		if _, err = s.recordRecipeHash(snapshot, raw, version, "knowledge/2", old); err == nil {
+			t.Fatalf("accepted schema %d without template", version)
+		}
 	}
 }
 

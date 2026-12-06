@@ -75,7 +75,7 @@ func TestReadKnowledge_AcceptsControlLawLinks(t *testing.T) {
 	if err = writeKnowledgeArtifact(dir, input, knowledge.Report{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = knowledgeArtifactHash("vn", dir); err != nil {
+	if _, err = knowledgeArtifactHash("vn", dir, "knowledge/1"); err != nil {
 		t.Fatal(err)
 	}
 	invalid := strings.Replace(knowledgeControlLaw, "relation_kind: related", "relation_kind: cites", 1)
@@ -119,7 +119,7 @@ func TestBuildInput_KnowledgeOnlyWithEntries(t *testing.T) {
 	if one == today || one == "" {
 		t.Fatalf("entry left the hash at %s", one)
 	}
-	if want := withKnowledge(today, hashBytes([]byte(knowledgeDecision))); one != want {
+	if want := withKnowledge(today, hashBytes([]byte(knowledgeDecision)), knowledge.RulesVersion); one != want {
 		t.Fatalf("hash = %s, want %s", one, want)
 	}
 	two := New(Config{Knowledge: knowledgeInputFile(t, knowledgeDecision+"# comment\n")}).inputHash("vn", "20990101", inv, correctionInput{})
@@ -137,11 +137,36 @@ func TestBuildInput_RecordMatchesKnowledgeHash(t *testing.T) {
 	}
 	got := New(cfg).inputHash("vn", "20990101", inv, correctionInput{})
 	recorded := recordInputHash("vn", "20990101", inv, "", provenanceInputHash(inv), "", "", "", exclusions)
-	if want := withKnowledge(recorded, cfg.Knowledge.hash); got != want {
+	if want := withKnowledge(recorded, cfg.Knowledge.hash, knowledge.RulesVersion); got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
-	if withKnowledge(recorded, "") != recorded {
+	if withKnowledge(recorded, "", knowledge.RulesVersion) != recorded {
 		t.Fatal("empty knowledge changed the record hash")
+	}
+}
+
+func TestKnowledgeArtifact_UsesExplicitRules(t *testing.T) {
+	dir := t.TempDir()
+	provision := `{number_norm: "14/2020/nd-cp", text_source: source_tree, text_sha256: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", heading_sha256: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ancestors: []}`
+	data := "- id: dated-a\n  kind: provision_validity\n  target: {key: 'vn:vbpl:1', anchor: dieu-5}\n  claim: {status_class: in_force, eff_from: '2099-01-01'}\n  evidence:\n    - {key: 'vn:vbpl:2', anchor: dieu-1, fields: [status_class, eff_from], quote: 'effective 01/01/2099', dates: {eff_from: '01/01/2099'}}\n  depends:\n    contract: 1\n    target: " + provision + "\n    evidence: [" + provision + "]\n  reviewed: {date: '2099-01-01', by: owner, method: human}\n"
+	if err := os.WriteFile(filepath.Join(dir, knowledgeFileName), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, knowledgeReportName), []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := knowledgeArtifactHash("vn", dir, "knowledge/1"); err == nil {
+		t.Fatal("knowledge/1 accepted dated input")
+	}
+	got, err := knowledgeArtifactHash("vn", dir, "knowledge/2")
+	if err != nil || got != hashBytes([]byte(data)) {
+		t.Fatalf("hash=%q err=%v", got, err)
+	}
+	if withKnowledge("input", got, "knowledge/1") == withKnowledge("input", got, "knowledge/2") {
+		t.Fatal("rules version did not affect hash")
+	}
+	if withKnowledge("input", "", "knowledge/2") != "input" {
+		t.Fatal("empty knowledge changed hash")
 	}
 }
 
@@ -154,7 +179,7 @@ func TestKnowledgeArtifact_NoEntriesWritesNothing(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("entries = %v, %v", entries, err)
 	}
-	hash, err := knowledgeArtifactHash("vn", dir)
+	hash, err := knowledgeArtifactHash("vn", dir, "knowledge/1")
 	if err != nil || hash != "" {
 		t.Fatalf("hash = %q, %v", hash, err)
 	}
@@ -179,7 +204,7 @@ func TestKnowledgeArtifact_EntriesWriteBytesAndReport(t *testing.T) {
 	if err = json.Unmarshal(raw, &records); err != nil || len(records) != 1 || records[0] != report.Records[0] {
 		t.Fatalf("records = %+v, %v", records, err)
 	}
-	hash, err := knowledgeArtifactHash("vn", dir)
+	hash, err := knowledgeArtifactHash("vn", dir, "knowledge/1")
 	if err != nil || hash != input.hash {
 		t.Fatalf("hash = %q, %v", hash, err)
 	}
@@ -202,7 +227,7 @@ func TestKnowledgeArtifact_RefusesHalf(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("[]"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := knowledgeArtifactHash("vn", dir); err == nil {
+		if _, err := knowledgeArtifactHash("vn", dir, "knowledge/1"); err == nil {
 			t.Fatalf("%s alone accepted", name)
 		}
 	}

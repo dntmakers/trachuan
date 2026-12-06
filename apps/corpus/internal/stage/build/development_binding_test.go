@@ -23,6 +23,8 @@ type bindingOptions struct {
 	recipe2           bool
 	legacySchema      bool
 	missingProjection bool
+	schemaOverride    int
+	invalidKnowledge  bool
 	durations         map[string]int64
 	taxonomy          *TaxonomyStats
 }
@@ -63,6 +65,9 @@ func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...b
 		"worker_version": "worker", "built_at": time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
 		"durations_ms": map[string]int64{"total": 1},
 		"dump":         map[string]any{"sha256": hashBytes(dump), "bytes": len(dump), "format": "custom"},
+	}
+	if opts.schemaOverride != 0 {
+		record["schema_version"] = opts.schemaOverride
 	}
 	if opts.legacySchema {
 		record["schema_version"] = 8
@@ -113,6 +118,14 @@ func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...b
 				return err
 			}
 		}
+		if opts.invalidKnowledge {
+			if writeErr := os.WriteFile(filepath.Join(dir, "knowledge.yaml"), []byte("invalid"), 0600); writeErr != nil {
+				return writeErr
+			}
+			if writeErr := os.WriteFile(filepath.Join(dir, "knowledge-report.json"), []byte("[]"), 0600); writeErr != nil {
+				return writeErr
+			}
+		}
 		return os.WriteFile(filepath.Join(dir, "corpus.dump"), dump, 0600)
 	})
 	if err != nil {
@@ -124,6 +137,46 @@ func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...b
 func historicalInputHash(run stage.Run, inv Inventory, cfg Config) string {
 	base := stage.RecipeHash("build-input", "2", run.Country, run.Rel, inv.SourceManifestHash(), "8", cfg.Suite.Hashes.IdentityMap)
 	return withHeadingExclusions(withDevelopmentHash(base, cfg.Suite.Hashes.Development), hashBytes([]byte("[]")))
+}
+
+func TestVerifyBuildArtifact_RejectsUnknownSchemaBeforeKnowledge(t *testing.T) {
+	binding := "current-fixture"
+	artifacts, art, run, cfg, _ := bindingArtifact(t, &binding, false, bindingOptions{schemaOverride: 12, invalidKnowledge: true})
+	_, _, err := verifyBuildArtifact(artifacts, art, run, cfg)
+	if err == nil || !strings.Contains(err.Error(), "unsupported law schema") {
+		t.Fatalf("expected unsupported schema, got %v", err)
+	}
+}
+
+func TestVerifyBuildArtifact_Schema9WithKnowledge(t *testing.T) {
+	const input = "e7f5f903994b0b047e2dc5f7ec00dcf282e8a0be9e4a8f12fcf8ee1a8931359d"
+	const recipe = "6cbccde49cfa2db17700202e8058a7c82c81c5b9676c7dba01d37d3479413849"
+	cfg := Config{Suite: evaluation.Suite{Hashes: evaluation.FixtureHashes{IdentityMap: "map", Development: "current-fixture"}}}
+	run := stage.Run{Country: "vn", Rel: "20990101", Snapshot: stage.Snapshot{SourceListHash: "sources", SourceList: []byte(`{"country":"vn","status_codes":{}}`), WorkerVersion: "worker", LockedPredecessor: &stage.LockedPredecessor{ReportSHA256: "none", Release: "none", IdentitySHA256: "none"}}}
+	artifacts := artifact.Store{Root: t.TempDir()}
+	art, err := artifacts.Publish(context.Background(), "build", input, recipe, func(dir string) error {
+		entries, readErr := os.ReadDir("testdata/schema9-knowledge")
+		if readErr != nil {
+			return readErr
+		}
+		for _, entry := range entries {
+			data, fileErr := os.ReadFile(filepath.Join("testdata/schema9-knowledge", entry.Name()))
+			if fileErr != nil {
+				return fileErr
+			}
+			if fileErr = os.WriteFile(filepath.Join(dir, entry.Name()), data, 0600); fileErr != nil {
+				return fileErr
+			}
+		}
+		return os.WriteFile(filepath.Join(dir, "corpus.dump"), []byte("synthetic dump"), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _, err := verifyBuildArtifact(artifacts, art, run, cfg)
+	if err != nil || record.SchemaVersion != 9 || record.BuildInputHash != input || record.BuildRecipeHash != recipe {
+		t.Fatalf("record=%+v err=%v", record, err)
+	}
 }
 
 func TestVerifyBuildArtifact_LegacySchema8(t *testing.T) {

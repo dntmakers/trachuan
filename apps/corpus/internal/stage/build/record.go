@@ -12,6 +12,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
 )
 
@@ -88,6 +89,10 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 	if err = read("build.json", &record); err != nil {
 		return record, "", err
 	}
+	compat, err := corpuscompat.LookupLaw(record.SchemaVersion)
+	if err != nil {
+		return record, "", err
+	}
 	if err = verifyClassificationRecord(store, run, &record); err != nil {
 		return record, "", err
 	}
@@ -112,7 +117,7 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 	if err = read("inputs.json", &inventory); err != nil {
 		return record, "", err
 	}
-	knowledgeHash, err := knowledgeArtifactHash(run.Country, dir)
+	knowledgeHash, err := knowledgeArtifactHash(run.Country, dir, compat.KnowledgeRules)
 	if err != nil {
 		return record, "", err
 	}
@@ -124,15 +129,12 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 	if err != nil {
 		return record, "", err
 	}
-	if record.SchemaVersion != 8 && record.SchemaVersion != corpusdb.SchemaVersion {
-		return record, "", fmt.Errorf("unsupported build schema %d", record.SchemaVersion)
-	}
-	recipeHash, err := New(cfg).recordRecipeHash(run.Snapshot, record.RetrievalRecipe, record.SchemaVersion)
+	recipeHash, err := New(cfg).recordRecipeHash(run.Snapshot, record.RetrievalRecipe, record.SchemaVersion, compat.KnowledgeRules, record.BuildRecipeHash)
 	if err != nil {
 		return record, "", err
 	}
 	inputHash := recordInputHashForSchema(run.Country, run.Rel, inventory, record.IdentityMapSHA256, record.ProvenanceSHA256, record.CorrectionsSHA256, *record.DevelopmentCasesSHA256, record.SchemaVersion, record.TaxonomyVersion, record.HeadingExclusionsSHA256)
-	inputHash = withClassificationSet(withReports(withKnowledge(inputHash, knowledgeHash), reportsHash), run.Snapshot.ClassificationSetSHA256)
+	inputHash = withClassificationSet(withReports(withKnowledge(inputHash, knowledgeHash, compat.KnowledgeRules), reportsHash), run.Snapshot.ClassificationSetSHA256)
 	if record.SchemaVersion >= 9 {
 		lock := run.Snapshot.LockedPredecessor
 		if lock == nil || lock.Release != record.PredecessorRelease || lock.IdentitySHA256 != record.PredecessorIdentitySHA256 || (run.Snapshot.PreviousReport != nil && lock.ReportSHA256 != run.Snapshot.PreviousReport.SHA256) {

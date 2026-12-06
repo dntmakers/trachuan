@@ -129,6 +129,20 @@ func TestEnsureDatabase_IdempotentAfterEvaluation(t *testing.T) {
 	}
 }
 
+func TestResolve_RejectsReleaseSchemaMismatch(t *testing.T) {
+	f := recoverySetup(t)
+	ctx := context.Background()
+	db, err := EnsureDatabase(ctx, f.cfg, f.env.Artifacts, f.art, f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := db.Record
+	record.SchemaVersion = 8
+	if err = validateDatabase(ctx, f.cfg, db.Name, record); err == nil || !strings.Contains(err.Error(), "release mismatch") {
+		t.Fatalf("schema mismatch: %v", err)
+	}
+}
+
 func TestResolve_MismatchedFinalDatabaseIsError(t *testing.T) {
 	f := recoverySetup(t)
 	ctx := context.Background()
