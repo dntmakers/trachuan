@@ -391,12 +391,18 @@ test("recipient lock, wildcard bypass and stale revoke", async ({ page, request 
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('owner@example.com');
   await expect(page.getByLabel('Phạm vi khung kiểm soát')).toHaveValue('pci-dss');
   await seed(request, [{ email: 'owner@example.com', scope: 'pci-dss' }]);
-  await open(page, '/allowlist/revoke?id=1');
+  const revokePost = (tab: Page) => tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/allowlist/revoke'));
+  expect((await open(page, '/allowlist/revoke?id=1'))?.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Xác nhận thu hồi quyền đọc' })).toBeVisible();
   const second = await page.context().newPage();
-  await open(second, '/allowlist/revoke?id=1');
+  expect((await open(second, '/allowlist/revoke?id=1'))?.status()).toBe(200);
+  const revoked = revokePost(second);
   await second.getByRole('button', { name: 'Thu hồi quyền đọc' }).click();
+  expect((await revoked).status()).toBe(303);
   await second.close();
+  const stale = revokePost(page);
   await page.getByRole('button', { name: 'Thu hồi quyền đọc' }).click();
+  expect((await stale).status()).toBe(409);
   await expect(page.getByRole('heading', { name: 'Dữ liệu đã thay đổi trước khi thao tác hoàn tất' })).toBeVisible();
 });
 
