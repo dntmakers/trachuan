@@ -55,7 +55,19 @@ func TestApply_RendersBothIndexesWithoutANN(t *testing.T) {
 	if err != nil || !strings.HasSuffix(db.statements[0], ddl) {
 		t.Fatal("tables statement does not end with the versioned DDL")
 	}
-	sql := ddl + db.statements[1]
+	indexes, err := IndexesSQL(SchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := guardSQL(SchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockSQL := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('trachuan frameworks schema',0));\n"
+	if db.statements[0] != lockSQL+guard+"\n"+ddl || db.statements[1] != lockSQL+indexes {
+		t.Fatal("applied statements differ from the locked schema and indexes")
+	}
+	sql := strings.TrimPrefix(db.statements[0], lockSQL+guard+"\n") + strings.TrimPrefix(db.statements[1], lockSQL)
 	if strings.Contains(sql, "hnsw") || strings.Contains(sql, "ivfflat") {
 		t.Fatal("exact scan schema created ANN")
 	}

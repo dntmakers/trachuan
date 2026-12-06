@@ -15,6 +15,8 @@ import (
 
 const SchemaVersion = 9
 
+const applyLockName = "trachuan corpus schema"
+
 func SupportedSchemaVersions() []int {
 	versions := make([]int, 0)
 	for schemaVersion := 4; ; schemaVersion++ {
@@ -53,19 +55,24 @@ func Apply(ctx context.Context, db DB, dimensions int) error {
 	return ApplyIndexes(ctx, db)
 }
 
+func applyLocked(ctx context.Context, db DB, sql string) (pgconn.CommandTag, error) {
+	lock := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('" + applyLockName + "',0));\n"
+	return db.Exec(ctx, lock+sql)
+}
+
 func ApplyTables(ctx context.Context, db DB, dimensions int) error {
 	sql, err := rendered(dimensions)
 	if err != nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, sql); err != nil {
+	if _, err := applyLocked(ctx, db, sql); err != nil {
 		return fmt.Errorf("apply corpus schema (requires vector and ltree extensions): %w", err)
 	}
 	return nil
 }
 
 func ApplyIndexes(ctx context.Context, db DB) error {
-	if _, err := db.Exec(ctx, ann); err != nil {
+	if _, err := applyLocked(ctx, db, ann); err != nil {
 		return fmt.Errorf("create ANN index: %w", err)
 	}
 	return nil
