@@ -105,9 +105,9 @@ When `health.json` reports archiving failing or `pg_wal` above 10 GB:
    require the WAL queue to drain and take a full before resuming scheduled jobs
    or claiming new PITR coverage. The
    [outage contract](../design/backups-encryption.md#archiving-outage) owns the
-   hold and recovery requirements. **Needs owner review:** the deployed override
-   and hold/restart procedure must be checked against the current host bundle
-   before use; this runbook supplies no automatic emergency script.
+   hold and recovery requirements. Before using this procedure, check the
+   deployed override and the hold and restart steps against the current host
+   bundle.
 
 ## Rotate the backup key
 
