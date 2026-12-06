@@ -1,4 +1,5 @@
 import argparse
+from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_manifest import decode, identity, manifest_fields, validate_manifest
 from corpus_registry import existing_release, production
 from corpus_rules import first_signing_allowed, require_status_country
+from corpus_sealed import FINDINGS_LIMIT, read_optional_bounded
 from corpus_warning import validate_authorized
 from manifest import canonical
 from repositories import workflow
@@ -19,6 +21,16 @@ STATUS_URL = 'https://trachuan.vn/api/v1/public/status'
 STATUS_LIMIT = 1024**2
 RESIGN_MAY_CHANGE = {'commit', 'sequence', 'heading_review'}
 RESIGN_DRIFT_EXIT = 3
+
+
+@dataclass(frozen=True)
+class SignableRelease:
+    current: dict
+    existing: dict | None
+
+    @property
+    def first_sign(self):
+        return self.existing is None
 
 
 def require_compared_with(report, current):
@@ -76,17 +88,15 @@ def changed_fields(signed, rebuilt):
                   and (field not in signed or field not in rebuilt or canonical(rebuilt[field]) != canonical(signed[field])))
 
 
-def require_signable(manifest, report, run, directory, repository, resign=False):
+def signable_release(manifest, report, run, directory, repository, resign=False, findings_bytes=None):
     refuse_unsupported_gap_policy(run)
-    findings_path = directory.parent / 'findings.json'
     evidence = manifest.get('evidence')
-    if (evidence is not None or 'findings_sha256' in run) and not findings_path.is_file():
+    if (evidence is not None or 'findings_sha256' in run) and findings_bytes is None:
         raise ValueError('findings.json required for signing')
     digest = None
-    if findings_path.exists():
-        if findings_path.stat().st_size > 16 * 1024**2:
+    if findings_bytes is not None:
+        if len(findings_bytes) > FINDINGS_LIMIT:
             raise ValueError('findings.json exceeds its size limit')
-        findings_bytes = findings_path.read_bytes()
         refuse_unsupported_gap_policy(run, decode(findings_bytes))
         digest = hashlib.sha256(findings_bytes).hexdigest()
     country, rel = manifest['country'], manifest['rel']
@@ -111,7 +121,13 @@ def require_signable(manifest, report, run, directory, repository, resign=False)
             raise ValueError('findings.json differs from release run')
     if existing is None or existing['sequence'] > current['sequence']:
         require_compared_with(report, current)
-    return current
+    return SignableRelease(current=current, existing=existing)
+
+
+def require_signable(manifest, report, run, directory, repository, resign=False):
+    findings = read_optional_bounded(directory.parent / 'findings.json', FINDINGS_LIMIT, 'findings')
+    return signable_release(manifest, report, run, directory, repository, resign=resign,
+                            findings_bytes=findings).current
 
 
 def signed_release(repository, country, rel, temporary, verifier=None):

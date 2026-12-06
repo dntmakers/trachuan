@@ -216,7 +216,9 @@ first from its upload, with its pins:
 python3 deploy/github/corpus_production.py resign-check vn <active rel> [<upload-dir>] --repository "$REPOSITORY"
 ```
 
-Then run the printed `gh workflow run corpus-release.yml ...` line.
+Then run the printed `gh workflow run corpus-release.yml ...` line. A first sign
+that fails after the push follows
+[first-sign recovery](release-first-sign-recovery.md).
 
 ### First release with a decision
 

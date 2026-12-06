@@ -140,7 +140,7 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_corpus_publish_is_refused_before_any_write(self):
         publish = importlib.import_module('corpus_publish')
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.require_signable') as signable, \
+        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release') as signable, \
                 patch('corpus_publish.read_manifest') as read, patch('publish.subprocess.run') as run:
             self.refused(lambda name: publish.publish('a' * 64, 'b' * 64, self.path, 'refs/heads/main', 'a' * 40, name),
                          sign, signable, read, run)
@@ -345,7 +345,12 @@ class CorpusRepositoryTest(DualPolicyTest):
             self.assertEqual({call.args[0] for call in fetch.call_args_list}, {channel})
 
     def test_corpus_publish_uses_the_workflow_owners_channel(self):
+        from contextlib import ExitStack
+        import hashlib
+        import sys
         from corpus_fixture_history import FixtureHistory
+        import corpus_sealed
+        from corpus_sealed_test import FakeLinuxMemfdHarness, make_bundle, make_oci_manifest
         from corpus_warning import WARNING_PATH, validate_authorized
 
         publish = importlib.import_module('corpus_publish')
@@ -356,28 +361,77 @@ class CorpusRepositoryTest(DualPolicyTest):
         authorized = lambda report, country, **kwargs: validate_authorized(report, country, root=repository, **kwargs)
         with patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(repository)), \
                 patch('corpus_manifest.validate_authorized', side_effect=authorized):
-            (self.path / 'manifest.json').write_bytes(
-                create(NEW, commit, 7, 'vn', '20990102_1', self.path, self.path / 'report.json'))
+            manifest_bytes = create(NEW, commit, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
+            (self.path / 'manifest.json').write_bytes(manifest_bytes)
         current = json.loads((self.path / 'previous-manifest.json').read_bytes()) | {'sequence': 3}
-        with patch('corpus_publish.sign') as sign, patch('corpus_production.production', return_value=current) as production, \
-                patch('corpus_production.existing_release', return_value=None) as existing, \
-                patch('corpus_production.validate_authorized', side_effect=authorized), \
-                patch('corpus_warning.git', return_value=fixture), patch('publish.subprocess.run') as run:
-            publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
-                            'refs/heads/main', commit, NEW)
+        expected_channel = 'ghcr.io/dntmakers/trachuan-corpus-release'
+        bundle_bytes = make_bundle(manifest_bytes)
+        oci_raw = make_oci_manifest(manifest_bytes, bundle_bytes, repository=NEW)
+        oci_digest = 'sha256:' + hashlib.sha256(oci_raw).hexdigest()
+        commands = []
+
+        def fake_run_bounded(args, *, cwd, pass_fds=(), **kwargs):
+            commands.append(list(args))
+            if args[:2] == ['cosign', 'sign-blob']:
+                os.write(pass_fds[1], bundle_bytes)
+                return b'', b''
+            if args[:2] in (['cosign', 'verify-blob'], ['oras', 'tag']):
+                return b'', b''
+            if args[:2] == ['oras', 'push']:
+                return json.dumps({'digest': oci_digest}).encode(), b''
+            if args[:3] == ['oras', 'manifest', 'fetch']:
+                return oci_raw, b''
+            raise AssertionError(f'unexpected command: {args}')
+
+        with ExitStack() as stack:
+            if sys.platform != 'linux':
+                memfd_dir = self.path / 'memfd'
+                memfd_dir.mkdir(mode=0o700)
+                for p in FakeLinuxMemfdHarness(memfd_dir).patches():
+                    stack.enter_context(p)
+            sign = stack.enter_context(patch('corpus_publish.sign'))
+            production = stack.enter_context(patch('corpus_production.production', return_value=current))
+            existing = stack.enter_context(patch('corpus_production.existing_release', return_value=None))
+            stack.enter_context(patch('corpus_production.validate_authorized', side_effect=authorized))
+            stack.enter_context(patch('corpus_warning.git', return_value=fixture))
+            stack.enter_context(patch.object(corpus_sealed, 'run_bounded', side_effect=fake_run_bounded))
+            published = publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
+                                        'refs/heads/main', commit, NEW)
+        self.assertEqual(published.artifact_digest, oci_digest)
         self.assertEqual((production.call_args.args[0], existing.call_args.args[0]), (NEW, NEW))
-        self.assertEqual(sign.call_args.args[2], NEW)
-        push = run.call_args_list[0].args[0]
-        self.assertEqual(push[:3], ['oras', 'push', 'ghcr.io/dntmakers/trachuan-corpus-release:vn-20990102_1'])
+        sign.assert_not_called()
+        verify = next(cmd for cmd in commands if cmd[:2] == ['cosign', 'verify-blob'])
+        self.assertEqual(verify[verify.index('--certificate-identity') + 1],
+                         f'https://github.com/{NEW}/.github/workflows/corpus-release.yml@refs/heads/main')
+        self.assertEqual(verify[verify.index('--certificate-github-workflow-repository') + 1], NEW)
+        push = next(cmd for cmd in commands if cmd[:2] == ['oras', 'push'])
+        self.assertEqual(push[:3], ['oras', 'push', expected_channel + ':vn-20990102_1'])
         self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, push)
+        self.assertNotIn('resolve', [cmd[1] for cmd in commands])
+        self.assertIn(['oras', 'manifest', 'fetch', expected_channel + '@' + oci_digest], commands)
+        self.assertEqual(commands[-1], ['oras', 'tag', expected_channel + '@' + oci_digest, 'vn-production'])
+
+        signed = json.loads(manifest_bytes) | {'sequence': 2}
+        with patch('corpus_publish.sign') as resign_sign, \
+                patch('corpus_publish.publish_sealed') as resign_sealed, \
+                patch('corpus_production.production', return_value=current) as resign_production, \
+                patch('corpus_production.existing_release', return_value=signed) as resign_existing, \
+                patch('publish.subprocess.run') as run:
+            publish.publish(sha256(self.path / 'report.json'), '', self.path, 'refs/heads/main', commit, NEW)
+        self.assertEqual((resign_production.call_args.args[0], resign_existing.call_args.args[0]), (NEW, NEW))
+        resign_sealed.assert_not_called()
+        self.assertEqual(resign_sign.call_args.args[2], NEW)
+        resign_push = run.call_args_list[0].args[0]
+        self.assertEqual(resign_push[:3], ['oras', 'push', expected_channel + ':vn-20990102_1'])
+        self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, resign_push)
         self.assertEqual(run.call_args_list[1].args[0],
-                         ['oras', 'tag', 'ghcr.io/dntmakers/trachuan-corpus-release:vn-20990102_1', 'vn-production'])
+                         ['oras', 'tag', expected_channel + ':vn-20990102_1', 'vn-production'])
 
     def test_corpus_publish_refuses_a_manifest_from_another_repository(self):
         publish = importlib.import_module('corpus_publish')
         (self.path / 'manifest.json').write_bytes(
             signed_create(OLD, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json'))
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.require_signable', return_value={'sequence': 1}) as signable, \
+        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release', return_value={'sequence': 1}) as signable, \
                 patch('publish.subprocess.run') as run, self.assertRaisesRegex(ValueError, 'workflow source'):
             publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
                             'refs/heads/main', 'a' * 40, NEW)
