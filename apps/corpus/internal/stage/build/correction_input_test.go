@@ -40,8 +40,8 @@ func TestCorrections_PlanningReadsCurrentFile(t *testing.T) {
 }
 
 func TestCorrections_CanonicalSemanticHash(t *testing.T) {
-	one := []byte("- key: b\n  number: B\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n- key: a\n  number: A\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n")
-	two := []byte("# comment\n- {reviewed: '2026-11-10', evidence: {quote: text}, reason: why, hold: true, number: A, key: a}\n- {reviewed: '2026-11-10', evidence: {quote: text}, reason: why, hold: true, number: B, key: b}\n")
+	one := []byte("- key: b\n  number: B\n  hold: true\n  reason: why\n  evidence: {anchor: dieu-1, quote: text}\n  reviewed: '2026-11-10'\n- key: a\n  number: A\n  hold: true\n  reason: why\n  evidence: {anchor: dieu-1, quote: text}\n  reviewed: '2026-11-10'\n")
+	two := []byte("# comment\n- {reviewed: '2026-11-10', evidence: {anchor: dieu-1, quote: text}, reason: why, hold: true, number: A, key: a}\n- {reviewed: '2026-11-10', evidence: {anchor: dieu-1, quote: text}, reason: why, hold: true, number: B, key: b}\n")
 	a, err := newCorrectionsInput(one, "")
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestCorrections_CanonicalSemanticHash(t *testing.T) {
 }
 
 func TestCorrections_CanonicalJSONGolden(t *testing.T) {
-	entries, err := source.ParseCorrections([]byte("- key: b\n  number: B\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n- key: a\n  number: A\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n"))
+	entries, err := source.DecodeCorrections([]byte("- key: b\n  number: B\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n- key: a\n  number: A\n  hold: true\n  reason: why\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestCorrections_CanonicalJSONGolden(t *testing.T) {
 }
 
 func TestCorrections_SemanticInputHashes(t *testing.T) {
-	variants := [][]byte{[]byte("[]\n"), []byte("[]\n# comment\n"), []byte("- {key: a, number: A, hold: true, reason: why, evidence: {quote: text}, reviewed: '2026-11-10'}\n"), []byte("- {key: a, number: A, hold: true, reason: changed, evidence: {quote: text}, reviewed: '2026-11-10'}\n")}
+	variants := [][]byte{[]byte("[]\n"), []byte("[]\n# comment\n"), []byte("- {key: a, number: A, hold: true, reason: why, evidence: {anchor: dieu-1, quote: text}, reviewed: '2026-11-10'}\n"), []byte("- {key: a, number: A, hold: true, reason: changed, evidence: {anchor: dieu-1, quote: text}, reviewed: '2026-11-10'}\n")}
 	for _, version := range []int{0, 2} {
 		inv := Inventory{Version: version}
 		var hashes []string
