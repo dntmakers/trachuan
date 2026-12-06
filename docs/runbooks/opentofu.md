@@ -48,6 +48,68 @@ the repository; `.gitignore` excludes state and plan files. To recover from a
 failed write, push the local copy with `tofu state push` once the backend
 answers; the bucket keeps earlier versions for rollback.
 
+## sc365 release read key
+
+After applying the IAM resources, find the OCID of the user
+`trachuan-sc365-release-read` in the OCI Console. Create a customer secret key
+with the OCI CLI, writing the response directly to a new private file. The
+secret is returned only on creation; never print it or put it in OpenTofu state.
+
+```sh
+umask 077
+set -C
+oci iam customer-secret-key create --user-id "$SC365_USER_OCID" \
+  --display-name sc365-release-read > "$SC365_KEY_FILE"
+```
+
+Use a new file path for `SC365_KEY_FILE`, in private storage. Deliver the key ID
+and secret from its `data.id` and `data.key` fields to the consumer's private
+credential store through a secure channel, then remove the local file. Do not
+put either value in command arguments or logs. To rotate, create a second key
+and install it at the consumer before revoking the old one.
+
+Prove the new key through the S3-compatible endpoint using the consumer's S3
+client: list objects in bucket `trachuan-releases` with prefix `vn/`, using the
+new key and path-style addressing. For example, with AWS CLI credentials loaded
+securely from the consumer's store, set `OCI_NAMESPACE` and `OCI_REGION` and
+run:
+
+```sh
+aws s3api list-objects-v2 --bucket trachuan-releases --prefix vn/ \
+  --region "$OCI_REGION" \
+  --endpoint-url "https://${OCI_NAMESPACE}.compat.objectstorage.${OCI_REGION}.oraclecloud.com" \
+  --max-items 5 --query 'Contents[].Key'
+```
+
+A successful list, even if empty, proves object listing only. Set
+`SC365_OBJECT_KEY` to a real, nonempty release object under `vn/` from the
+output. If none is suitable, list another page or a more specific prefix. Set
+`SC365_PROBE_FILE` to a new throwaway file path. With the same new key, read the
+first byte:
+
+```sh
+aws s3api get-object --bucket trachuan-releases --key "$SC365_OBJECT_KEY" \
+  --range bytes=0-0 --region "$OCI_REGION" \
+  --endpoint-url "https://${OCI_NAMESPACE}.compat.objectstorage.${OCI_REGION}.oraclecloud.com" \
+  "$SC365_PROBE_FILE"
+```
+
+Confirm the request succeeded and remove the probe file. A HeadObject request is
+not enough: Oracle distinguishes object inspection from object reading in its
+[Object Storage policy reference](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/objectstoragepolicyreference.htm).
+An OCI CLI Object Storage request uses OCI API credentials and does not prove
+the customer secret key. Once the consumer confirms the new key works, revoke
+the old key using its ID (not its secret):
+
+```sh
+oci iam customer-secret-key delete --user-id "$SC365_USER_OCID" \
+  --customer-secret-key-id "$OLD_KEY_ID" --force
+```
+
+For revocation without replacement, delete the active key the same way and
+remove it from the consumer's credential store. See Oracle's
+[customer secret key instructions](https://docs.oracle.com/en-us/iaas/Content/Identity/access/working-with-customer-secret-keys.htm).
+
 ## Import a resource created outside OpenTofu
 
 Add an `import` block with the resource address and the import identifier the

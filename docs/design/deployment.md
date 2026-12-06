@@ -179,8 +179,10 @@ restore test.
 Bucket `trachuan-releases` holds corpus releases
 ([corpus release](corpus-release.md#upload)). IAM user `trachuan-release-upload`
 (MacBook) may create and overwrite objects there; `trachuan-release-verify`
-(GitHub environment `corpus-release`) may only read them; the host reads them
-through its instance principal and needs no key. Bucket
+(GitHub environment `corpus-release`) may only read them, as may the downstream
+sc365 user `trachuan-sc365-release-read`
+([key runbook](../runbooks/opentofu.md#sc365-release-read-key)). The host reads
+them through its instance principal and needs no key. Bucket
 `trachuan-frameworks-releases` holds frameworks releases, read by its own
 `trachuan-frameworks-verify` user
 ([frameworks release](frameworks-release.md#bucket-and-keys)). Backup

@@ -73,9 +73,10 @@ resource "oci_identity_policy" "backup" {
 
 resource "oci_identity_policy" "releases" {
   compartment_id = var.tenancy_ocid
-  description    = "corpus release upload and verify"
+  description    = "corpus release upload and read access"
   name           = "trachuan-releases"
-  statements     = ["Allow group trachuan-release-upload to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-release-upload to manage objects in compartment trachuan where all {target.bucket.name = 'trachuan-releases', any {request.permission = 'OBJECT_CREATE', request.permission = 'OBJECT_OVERWRITE', request.permission = 'OBJECT_INSPECT', request.permission = 'OBJECT_READ'}}", "Allow group trachuan-release-verify to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-release-verify to read objects in compartment trachuan where target.bucket.name = 'trachuan-releases'"]
+  statements     = ["Allow group trachuan-release-upload to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-release-upload to manage objects in compartment trachuan where all {target.bucket.name = 'trachuan-releases', any {request.permission = 'OBJECT_CREATE', request.permission = 'OBJECT_OVERWRITE', request.permission = 'OBJECT_INSPECT', request.permission = 'OBJECT_READ'}}", "Allow group trachuan-release-verify to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-release-verify to read objects in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-sc365-release-read to read buckets in compartment trachuan where target.bucket.name = 'trachuan-releases'", "Allow group trachuan-sc365-release-read to read objects in compartment trachuan where target.bucket.name = 'trachuan-releases'"]
+  depends_on     = [oci_identity_group.sc365_release_read]
 }
 
 resource "oci_identity_policy" "release_lifecycle" {
@@ -134,6 +135,25 @@ resource "oci_identity_group" "release_verify" {
   compartment_id = var.tenancy_ocid
   description    = "trachuan trachuan-release-verify"
   name           = "trachuan-release-verify"
+}
+
+resource "oci_identity_user" "sc365_release_read" {
+  compartment_id = var.tenancy_ocid
+  description    = "sc365 corpus releases (customer secret key only)"
+  email          = var.identity_emails["sc365_release_read"]
+  name           = "trachuan-sc365-release-read"
+}
+
+resource "oci_identity_group" "sc365_release_read" {
+  compartment_id = var.tenancy_ocid
+  description    = "sc365 corpus release read access"
+  name           = "trachuan-sc365-release-read"
+}
+
+resource "oci_identity_user_group_membership" "sc365_release_read" {
+  compartment_id = var.tenancy_ocid
+  group_id       = oci_identity_group.sc365_release_read.id
+  user_id        = oci_identity_user.sc365_release_read.id
 }
 
 resource "oci_identity_user" "release_upload" {

@@ -8,6 +8,7 @@ identity_emails = {
   tfstate = "<tfstate-identity-email>"
   release_upload = "<release-upload-identity-email>"
   release_verify = "<release-verify-identity-email>"
+  sc365_release_read = "<sc365-release-read-identity-email>"
   frameworks_verify = "<frameworks-verify-identity-email>"
 }
 sender_email = "<sender-email>"
