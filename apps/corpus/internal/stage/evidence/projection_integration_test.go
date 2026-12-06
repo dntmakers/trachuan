@@ -20,6 +20,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func seedProjectionSchemaNineRelease(t *testing.T, ctx context.Context, pool *pgxpool.Pool, rel string) {
+	t.Helper()
+	hash := strings.Repeat("a", 64)
+	_, err := pool.Exec(ctx, `INSERT INTO release VALUES (true,'vn',$1,$2,'','{}','{}','{}','{}','{}',$3,$3,$3,'{}',now())`, rel, corpusdb.SchemaVersion, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 	for _, kind := range []string{"valid", "row", "record", "missing set"} {
 		t.Run(kind, func(t *testing.T) {
@@ -50,6 +59,7 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 					t.Fatal("fixture has no projected rows")
 				}
 			}
+			seedProjectionSchemaNineRelease(t, ctx, pool, run.Rel)
 			header, err := build.ProjectionHeader(run)
 			if err != nil {
 				t.Fatal(err)

@@ -30,7 +30,7 @@ type frameworksRestore struct {
 	extensions                      []string
 }
 
-func newFrameworksRestore(t *testing.T, version int, rel string) *frameworksRestore {
+func newFrameworksRestore(t *testing.T, version int, rel string, builders ...testpg.Builder) *frameworksRestore {
 	t.Helper()
 	ctx := t.Context()
 	r := &frameworksRestore{rel: rel, name: "frameworks_" + rel, extensions: []string{"vector", "ltree"}}
@@ -41,7 +41,13 @@ func newFrameworksRestore(t *testing.T, version int, rel string) *frameworksRest
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.admin.Close(context.Background()) })
-	r.activator, r.reader = testpg.NewBuilder(t), testpg.NewBuilder(t)
+	if len(builders) == 0 {
+		r.activator, r.reader = testpg.NewBuilder(t), testpg.NewBuilder(t)
+	} else if len(builders) == 2 {
+		r.activator, r.reader = builders[0], builders[1]
+	} else {
+		t.Fatal("expected both frameworks restore builders")
+	}
 	if r.executable, err = schema.ExecutableSQL(version); err != nil {
 		t.Fatal(err)
 	}

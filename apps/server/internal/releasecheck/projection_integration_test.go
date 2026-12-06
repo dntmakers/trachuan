@@ -27,6 +27,9 @@ func TestProjection_VerifiesSnapshot(t *testing.T) {
 	}
 	previous := "20990101"
 	header, fixtureRow := fixtureProjection()
+	if _, err = db.Exec(ctx, `INSERT INTO release VALUES (true,'vn',$1,$2,'','{}','{}','{}','{}','{}',$3,$3,$3,'{}',now())`, header.Release, corpusdb.SchemaVersion, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

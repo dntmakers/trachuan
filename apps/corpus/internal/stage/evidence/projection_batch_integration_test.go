@@ -40,6 +40,7 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 	if err = corpusdb.ApplyTables(f.ctx, pool, 1024); err != nil {
 		t.Fatal(err)
 	}
+	seedProjectionSchemaNineRelease(t, f.ctx, pool, f.run.Rel)
 	current := filepath.Join(t.TempDir(), "identity.jsonl")
 	file, err := os.Create(current)
 	if err != nil {

@@ -4,6 +4,8 @@ package corpusdb
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/releasechanges"
@@ -54,6 +56,7 @@ func (r observedRows) Next() bool {
 func TestReleaseChanges_OversizedKindNotSent(t *testing.T) {
 	ctx := context.Background()
 	conn := schemaDB(t)
+	seedSchemaNineRelease(t, ctx, conn)
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -68,8 +71,10 @@ func TestReleaseChanges_OversizedKindNotSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	observer := &boundedObserver{conn: conn}
-	if _, err = ReadReleaseChanges(ctx, observer, ProjectionLimits{KeyCharacters: 100, PayloadBytes: 1000, TotalBytes: 10000}, nil); err == nil {
-		t.Fatal("accepted oversized kind")
+	_, err = ReadReleaseChanges(ctx, observer, ProjectionLimits{KeyCharacters: 100, PayloadBytes: 1000, TotalBytes: 10000}, nil)
+	var invalid *InvalidProjectionError
+	if !errors.As(err, &invalid) || !strings.Contains(err.Error(), "projection exceeds limits") {
+		t.Fatalf("expected oversized projection bounds error, got %v", err)
 	}
 	if observer.exposed {
 		t.Fatal("oversized kind reached the reader")

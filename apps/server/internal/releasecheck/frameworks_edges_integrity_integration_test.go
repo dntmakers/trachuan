@@ -2,13 +2,17 @@
 
 package releasecheck
 
-import "testing"
+import (
+	"testing"
 
-func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
+	"danny.vn/trachuan/internal/testpg"
+)
+
+func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, reader testpg.Builder) {
 	t.Helper()
 
 	t.Run("restore_check_refuses_edge_source_version_outside_release", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		var betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-beta' AND version='1'`).Scan(&betaID); err != nil {
 			t.Fatal(err)
@@ -25,7 +29,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 	})
 
 	t.Run("restore_check_allows_unresolved_from_citation_in_release_version", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		var betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-beta' AND version='1'`).Scan(&betaID); err != nil {
 			t.Fatal(err)
@@ -59,7 +63,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 		{"empty_on_licensed_cross_version", "'{}'::bigint[]"},
 	} {
 		t.Run("restore_check_refuses_evidence_dependencies_"+tc.name, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 			_, err := admin.Exec(t.Context(), `
  ALTER TABLE mapping_evidence DISABLE TRIGGER mapping_evidence_dependencies;
  UPDATE mapping_evidence SET licensed_version_ids=`+tc.expr+` WHERE kind='cross_version';
@@ -73,7 +77,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 	}
 
 	t.Run("restore_check_refuses_evidence_dependencies_unsorted_licensed", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		_, err := admin.Exec(t.Context(), `
  ALTER TABLE framework_version DISABLE TRIGGER framework_version_immutable;
  UPDATE framework_version SET access='licensed' WHERE framework_code='fw-beta' AND version='1';
@@ -89,7 +93,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 	})
 
 	t.Run("restore_check_refuses_evidence_dependencies_missing_target_licensed", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		_, err := admin.Exec(t.Context(), `
  ALTER TABLE framework_version DISABLE TRIGGER framework_version_immutable;
  UPDATE framework_version SET access='licensed' WHERE framework_code='fw-beta' AND version='1';
@@ -102,7 +106,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 	})
 
 	t.Run("restore_check_refuses_evidence_dependencies_external_target_empty_set", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		var betaID, maxID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM framework_version WHERE framework_code='fw-beta' AND version='1'`).Scan(&betaID); err != nil {
 			t.Fatal(err)
@@ -124,7 +128,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 	})
 
 	t.Run("restore_check_passes_free_to_free_empty_evidence", func(t *testing.T) {
-		r, admin, pool, client := restoredFixtureFromDump(t, dump)
+		r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 		var withinID int64
 		if err := admin.QueryRow(t.Context(), `SELECT id FROM control_mapping WHERE kind='within_version' LIMIT 1`).Scan(&withinID); err != nil {
 			t.Fatal(err)
@@ -165,7 +169,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
  UPDATE mapping_evidence SET kind='cross_version' WHERE kind='control_law'`},
 	} {
 		t.Run("restore_check_refuses_control_law_"+tc.name, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 			if _, err := admin.Exec(t.Context(), tc.tamper); err != nil {
 				t.Fatal(err)
 			}
@@ -187,7 +191,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte) {
 		{"absent_mappings_pair_query_error", `DELETE FROM mapping_evidence WHERE kind='within_version'; DELETE FROM control_mapping WHERE kind='within_version'`, "pair", "within_version", `ALTER TABLE control_mapping RENAME TO invented_control_mapping`, "frameworks release-check mappings pair: Go type serve.failure"},
 	} {
 		t.Run("refuses_"+tc.name, func(t *testing.T) {
-			r, admin, pool, client := restoredFixtureFromDump(t, dump)
+			r, admin, pool, client := restoredFixtureFromDump(t, dump, activator, reader)
 			if tc.setup != "" {
 				if _, err := admin.Exec(t.Context(), tc.setup); err != nil {
 					t.Fatal(err)
