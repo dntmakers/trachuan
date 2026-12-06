@@ -7,6 +7,7 @@ type Document struct {
 	Key, Number, NumberNorm string
 	TextSource              string
 	TextComplete            bool
+	SourceURL               string
 }
 
 type Provision struct {

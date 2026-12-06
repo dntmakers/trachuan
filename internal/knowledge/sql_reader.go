@@ -32,9 +32,9 @@ func (r SQLReader) HasRelease(ctx context.Context, country, rel string, schemaVe
 func (r SQLReader) Documents(ctx context.Context, keys []string) ([]Document, error) {
 	return collect(ctx, r.Q, func(row pgx.CollectableRow) (Document, error) {
 		var d Document
-		err := row.Scan(&d.ID, &d.Key, &d.Number, &d.NumberNorm, &d.TextSource, &d.TextComplete)
+		err := row.Scan(&d.ID, &d.Key, &d.Number, &d.NumberNorm, &d.TextSource, &d.TextComplete, &d.SourceURL)
 		return d, err
-	}, `SELECT id,key,number,number_norm,text_source,text_complete FROM document WHERE key=ANY($1)`, keys)
+	}, `SELECT id,key,number,number_norm,text_source,text_complete,COALESCE(source_url,'') FROM document WHERE key=ANY($1)`, keys)
 }
 
 func (r SQLReader) BaselineServed(ctx context.Context, keys []string) ([]string, error) {

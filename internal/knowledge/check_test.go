@@ -99,6 +99,37 @@ func relationClaim(t *testing.T, db *fakeDB) Claim {
 	return Claim{ID: "relation-mau", Kind: KindRelation, Position: 5, ActingKey: actingKey, ActingAnchor: "dieu-30/khoan-2", TargetKey: targetKey, RelationKind: "replaces", Quote: quote, Contract: ContractVersion, ActingDepends: acting, TargetNumberNorm: "1/2099/nd-cp"}
 }
 
+func validValidityClaim(t *testing.T, db *fakeDB) ValidityClaim {
+	t.Helper()
+	db.texts[21] = "Khoản 2. Có hiệu lực đến ngày 21/10/2024, theo quy định."
+	depends, err := Depends(context.Background(), db, actingKey, "dieu-30/khoan-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetDepends, err := Depends(context.Background(), db, targetKey, "dieu-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ValidityClaim{
+		ID: "validity-mau", Position: 1, TargetKey: targetKey, TargetAnchor: "dieu-5", StatusClass: "expired",
+		EffTo: sp("2024-10-21"), Contract: 1, TargetDepends: targetDepends,
+		Evidence: []ValidityEvidence{{Key: actingKey, Anchor: "dieu-30/khoan-2", Fields: []string{"status_class", "eff_to"}, Quote: "21/10/2024", Dates: map[string]string{"eff_to": "21/10/2024"}, Depends: depends}},
+	}
+}
+
+func TestCheck_ValidityMissingURLPrecedesQuoteProof(t *testing.T) {
+	db := corpus()
+	claim := validValidityClaim(t, db)
+	claim.Evidence[0].Quote = "missing quote"
+	report, err := Check(context.Background(), db, File{ValidityClaims: []ValidityClaim{claim}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.ValidityRecords) != 1 || report.ValidityRecords[0].Outcome != OutcomeStale || report.ValidityRecords[0].Reason != ReasonSourceURL {
+		t.Fatalf("validity records = %+v", report.ValidityRecords)
+	}
+}
+
 func TestDepends_ComputesFromStoredColumns(t *testing.T) {
 	got, err := Depends(context.Background(), corpus(), targetKey, "dieu-5")
 	if err != nil {

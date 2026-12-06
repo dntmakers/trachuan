@@ -25,6 +25,7 @@ const (
 	ReasonText           = "text"
 	ReasonHeading        = "heading"
 	ReasonAncestors      = "ancestors"
+	ReasonSourceURL      = "source_url"
 )
 
 type Record struct {
@@ -48,9 +49,11 @@ type Row struct {
 }
 
 type Report struct {
-	Records  []Record
-	Rows     []Row
-	Problems []string
+	Records         []Record
+	Rows            []Row
+	ValidityRecords []Record
+	ValidityRows    []ValidityRow
+	Problems        []string
 }
 
 func (r Report) Err() error {
@@ -93,12 +96,18 @@ func stale(reason string) verdict { return verdict{outcome: OutcomeStale, reason
 
 func Check(ctx context.Context, reader Reader, file File) (Report, error) {
 	report := Report{Records: []Record{}}
-	if len(file.Claims) == 0 {
+	if len(file.Claims)+len(file.ValidityClaims) == 0 {
 		return report, nil
 	}
-	keys := make([]string, 0, 2*len(file.Claims))
+	keys := make([]string, 0, 2*len(file.Claims)+4*len(file.ValidityClaims))
 	for _, c := range file.Claims {
 		keys = append(keys, c.ActingKey, c.TargetKey)
+	}
+	for _, c := range file.ValidityClaims {
+		keys = append(keys, c.TargetKey)
+		for _, source := range c.Evidence {
+			keys = append(keys, source.Key)
+		}
 	}
 	slices.Sort(keys)
 	checks, err := newChecker(ctx, reader, slices.Compact(keys))
@@ -127,6 +136,20 @@ func Check(ctx context.Context, reader Reader, file File) (Report, error) {
 		report.Records = append(report.Records, record)
 		if v.row != nil {
 			report.Rows = append(report.Rows, *v.row)
+		}
+	}
+	for _, claim := range file.ValidityClaims {
+		result, row, problem, err := checks.checkProvisionValidity(ctx, claim)
+		if err != nil {
+			return Report{}, fmt.Errorf("check validity %s: %w", claim.ID, err)
+		}
+		if problem != "" {
+			report.Problems = append(report.Problems, claim.ID+": "+problem)
+			continue
+		}
+		report.ValidityRecords = append(report.ValidityRecords, result)
+		if row != nil {
+			report.ValidityRows = append(report.ValidityRows, *row)
 		}
 	}
 	return report, nil
