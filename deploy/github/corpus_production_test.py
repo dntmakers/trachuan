@@ -203,6 +203,51 @@ class ProductionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.signable(report(), None, existing=manifest(rel=REL, sequence=1))
 
+    def test_signable_release_classifies_first_sign_from_verified_registry_state(self):
+        from corpus_warning import validate_authorized
+        candidate = report() | {'version': 5, 'fixture_hashes': {'Warnings': hashlib.sha256(b'[]\n').hexdigest()},
+                                'warning_cases': [], 'not_run': {'warning_cases': 'not_run'}}
+        run = dict(eval_report_sha256='e' * 64, previous_report_sha256='b' * 64)
+        new = manifest(rel=REL, sequence=11) | {'commit': self.commit}
+        current = manifest()
+        with patch('corpus_production.production', return_value=current), \
+                patch('corpus_production.existing_release', return_value=None), \
+                patch('corpus_production.validate_authorized',
+                      side_effect=lambda r, c, **kw: validate_authorized(r, c, root=self.repository, **kw)):
+            first = corpus_production.signable_release(new, candidate, run, self.path / 'production',
+                                                       'dannyota/trachuan', findings_bytes=None)
+        self.assertTrue(first.first_sign)
+        self.assertIs(first.current, current)
+        self.assertIsNone(first.existing)
+
+        signed = manifest(rel=REL, sequence=10) | {'commit': 'a' * 40}
+        with patch('corpus_production.production', return_value=current), \
+                patch('corpus_production.existing_release', return_value=signed):
+            resign = corpus_production.signable_release(new, candidate, run, self.path / 'production',
+                                                        'dannyota/trachuan', findings_bytes=None)
+        self.assertFalse(resign.first_sign)
+        self.assertIs(resign.existing, signed)
+
+    def test_signable_release_uses_captured_findings_bytes_without_disk_reopen(self):
+        from corpus_warning import validate_authorized
+        captured = b'{"schema":2}'
+        digest = hashlib.sha256(captured).hexdigest()
+        (self.path / 'findings.json').write_bytes(b'{"schema":3,"gap_policy":{}}')
+        candidate = report() | {'version': 5, 'fixture_hashes': {'Warnings': hashlib.sha256(b'[]\n').hexdigest()},
+                                'warning_cases': [], 'not_run': {'warning_cases': 'not_run'}}
+        run = dict(eval_report_sha256='e' * 64, previous_report_sha256='b' * 64, findings_sha256=digest)
+        new = manifest(rel=REL, sequence=11) | {'commit': self.commit, 'evidence': {'findings_sha256': digest}}
+        with patch('corpus_production.production', return_value=manifest()), \
+                patch('corpus_production.existing_release', return_value=None), \
+                patch('corpus_production.validate_authorized',
+                      side_effect=lambda r, c, **kw: validate_authorized(r, c, root=self.repository, **kw)):
+            state = corpus_production.signable_release(new, candidate, run, self.path / 'production',
+                                                       'dannyota/trachuan', findings_bytes=captured)
+        self.assertTrue(state.first_sign)
+        with self.assertRaisesRegex(ValueError, 'gap policy verification not supported yet'):
+            corpus_production.signable_release(new, candidate, run, self.path / 'production',
+                                               'dannyota/trachuan', findings_bytes=b'{"schema":3}')
+
 
 if __name__ == '__main__':
     unittest.main()
