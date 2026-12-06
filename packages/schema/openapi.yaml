@@ -4346,7 +4346,10 @@ components:
           type: string
           enum: [vn]
         query: *id001
-        as_of: *id008
+        as_of:
+          type: string
+          format: date
+          description: Omit for current law. Explicit dates filter by document dates only, even today, and cannot establish historical force. A plain read has no as_of and its default-date status may differ.
         in_force_only: *id007
         detail:
           type: string

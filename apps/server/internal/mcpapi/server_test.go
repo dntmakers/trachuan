@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"danny.vn/trachuan/apps/server/internal/store"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"gopkg.in/yaml.v3"
 )
 
 type fakeEngine struct {
@@ -359,12 +361,63 @@ func TestGuide_ContentRules(t *testing.T) {
 	r := callTool(t, h, "guide", map[string]any{"country": "vn"})
 	out := resultJSON(t, r)
 	guide, _ := out["guide"].(string)
-	for _, rule := range []string{"search", "documents", "hits", "read", "<doc>#<anchor>", "status", "warnings", "repeals", "replaces", "suspends", "amends_supplements", "in:implements", "next", "last page", "snippet is not the provision", "[…]", "direction", "outside the release", "number lookup", "complete", "Releases with restoration accept Vietnamese without diacritics", "Check restored_query if present. If the restoration is incorrect, start a new search with diacritics. If the release returns diacritics_required, retry with diacritics or a document number.", "citation", "number", "Call changes", "same release", "Baseline", "unavailable", "corpus records", "text changes", "validity records", "cite only complete text from read"} {
+	for _, rule := range []string{"Omit as_of for current law", "document dates only", "cannot establish historical", "read has no as_of", "status may differ", "search", "documents", "hits", "read", "<doc>#<anchor>", "status", "warnings", "repeals", "replaces", "suspends", "amends_supplements", "in:implements", "next", "last page", "snippet is not the provision", "[…]", "direction", "outside the release", "number lookup", "complete", "Releases with restoration accept Vietnamese without diacritics", "Check restored_query if present. If the restoration is incorrect, start a new search with diacritics. If the release returns diacritics_required, retry with diacritics or a document number.", "citation", "number", "Call changes", "same release", "Baseline", "unavailable", "corpus records", "text changes", "validity records", "cite only complete text from read"} {
 		if !strings.Contains(guide, rule) {
 			t.Fatalf("guide missing %q", rule)
 		}
 	}
 }
+func TestSearch_DateGuidanceSchemas(t *testing.T) {
+	h := newHarness(t, nil)
+	tools, err := h.session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var description string
+	for _, tool := range tools.Tools {
+		if tool.Name != "search" {
+			continue
+		}
+		raw, marshalErr := json.Marshal(tool.InputSchema)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		var schema struct {
+			Properties map[string]struct {
+				Description string `json:"description"`
+			} `json:"properties"`
+		}
+		if err = json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		description = schema.Properties["as_of"].Description
+	}
+	raw, err := os.ReadFile("../../../../packages/schema/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					Description string `yaml:"description"`
+				} `yaml:"properties"`
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err = yaml.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	webDescription := schema.Components.Schemas["SearchInput"].Properties["as_of"].Description
+	for _, text := range []string{description, webDescription} {
+		for _, phrase := range []string{"current law", "document dates only", "historical", "read"} {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("description %q missing %q", text, phrase)
+			}
+		}
+	}
+}
+
 func TestMCP_MissingPrincipalFailsClosed(t *testing.T) {
 	w := httptest.NewRecorder()
 	New(Config{}).ServeHTTP(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(`{}`)))

@@ -33,6 +33,7 @@ func lawToolCall[In, Out any](cfg Config, name string, run func(context.Context,
 		input.Properties["detail"].Enum = []any{"compact", "full"}
 		input.Properties["as_of"].MinLength = ptrInt(10)
 		input.Properties["as_of"].MaxLength = ptrInt(10)
+		input.Properties["as_of"].Description = "Omit for current law. Explicit dates filter by document dates only, even today, and cannot establish historical force. A plain read has no as_of and its default-date status may differ."
 		input.Properties["limit"].Minimum = ptrFloat(1)
 		input.Properties["limit"].Maximum = ptrFloat(retrieval.MaxLimit)
 		input.Properties["limit"].Types = nil
