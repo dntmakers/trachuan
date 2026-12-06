@@ -61,6 +61,17 @@ func (s *Stage) recipeForRetrieval(snapshot stage.Snapshot, policy retrieval.Rec
 }
 
 func (s *Stage) recipeForSchema(snapshot stage.Snapshot, policy retrieval.Recipe, schemaVersion int) string {
+	schema, err := corpusdb.SchemaSHA256(embedding.DocumentRecipe1().Dimensions)
+	if err != nil {
+		return ""
+	}
+	if schemaVersion == 8 {
+		schema = "46fd4c494fb4774456d05dadad3c3da03c5df4deadaee59674b4e22725ade66c"
+	}
+	return s.recipeForSchemaInputs(snapshot, policy, schemaVersion, schema, validityRulesVersion)
+}
+
+func (s *Stage) recipeForSchemaInputs(snapshot stage.Snapshot, policy retrieval.Recipe, schemaVersion int, schema, validity string) string {
 	sources, err := source.Parse(snapshot.SourceList)
 	if err != nil {
 		return ""
@@ -69,15 +80,8 @@ func (s *Stage) recipeForSchema(snapshot stage.Snapshot, policy retrieval.Recipe
 	if err != nil {
 		return ""
 	}
-	schema, err := corpusdb.SchemaSHA256(embedding.DocumentRecipe1().Dimensions)
-	if err != nil {
-		return ""
-	}
-	if schemaVersion == 8 {
-		schema = "46fd4c494fb4774456d05dadad3c3da03c5df4deadaee59674b4e22725ade66c"
-	}
 	r := buildRecipe{SchemaVersion: schemaVersion, SchemaSHA256: schema, HeadingProjection: headingProjection,
-		ChunkRecipeHash: chunk.Recipe2().Hash(), DocumentRecipeHash: embedding.DocumentRecipe1().Hash(), QueryRecipeHash: embedding.QueryRecipe1().Hash(), LexicalRecipeHash: lexical.Recipe1().Hash(), RetrievalPolicyHash: policy.Hash(), NormalizerVersion: normalizer.Version, LabelNormalizer: "corpus-labels/1", NumberNormalizationVersion: retrieval.NumberNormalizationVersion, StatusCodesSHA256: fmt.Sprintf("%x", sha256.Sum256(status)), ValidityRulesVersion: validityRulesVersion, CalibrationPolicy: "provisional-old-product/balanced/1", LegacyCasesSHA256: s.cfg.Suite.Hashes.Legacy, DevelopmentCasesSHA256: s.cfg.Suite.Hashes.Development, PostgreSQLMajor: s.cfg.Versions.PostgreSQLMajor, PGVectorVersion: s.cfg.Versions.PGVector, LtreeVersion: s.cfg.Versions.Ltree, PgDumpVersion: s.cfg.Versions.PgDump, PgRestoreVersion: s.cfg.Versions.PgRestore}
+		ChunkRecipeHash: chunk.Recipe2().Hash(), DocumentRecipeHash: embedding.DocumentRecipe1().Hash(), QueryRecipeHash: embedding.QueryRecipe1().Hash(), LexicalRecipeHash: lexical.Recipe1().Hash(), RetrievalPolicyHash: policy.Hash(), NormalizerVersion: normalizer.Version, LabelNormalizer: "corpus-labels/1", NumberNormalizationVersion: retrieval.NumberNormalizationVersion, StatusCodesSHA256: fmt.Sprintf("%x", sha256.Sum256(status)), ValidityRulesVersion: validity, CalibrationPolicy: "provisional-old-product/balanced/1", LegacyCasesSHA256: s.cfg.Suite.Hashes.Legacy, DevelopmentCasesSHA256: s.cfg.Suite.Hashes.Development, PostgreSQLMajor: s.cfg.Versions.PostgreSQLMajor, PGVectorVersion: s.cfg.Versions.PGVector, LtreeVersion: s.cfg.Versions.Ltree, PgDumpVersion: s.cfg.Versions.PgDump, PgRestoreVersion: s.cfg.Versions.PgRestore}
 	if len(s.cfg.Suite.Development) > 0 {
 		r.CalibrationPolicy = "old-product+development/balanced/1"
 	}

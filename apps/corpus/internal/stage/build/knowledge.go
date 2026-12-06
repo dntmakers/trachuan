@@ -37,11 +37,11 @@ func ReadKnowledge(country, path string) (KnowledgeInput, error) {
 
 func (k KnowledgeInput) Empty() bool { return k.file.Len() == 0 }
 
-func withKnowledge(input, hash string) string {
+func withKnowledge(input, hash, rules string) string {
 	if hash == "" {
 		return input
 	}
-	return stage.RecipeHash("build-knowledge", knowledge.RulesVersion, input, hash)
+	return stage.RecipeHash("build-knowledge", rules, input, hash)
 }
 
 type knowledgeReader struct {
@@ -118,7 +118,7 @@ func writeKnowledgeArtifact(dir string, input KnowledgeInput, report knowledge.R
 	return nil
 }
 
-func knowledgeArtifactHash(country, dir string) (string, error) {
+func knowledgeArtifactHash(country, dir, rules string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(dir, knowledgeFileName))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("read knowledge: %w", err)
@@ -134,7 +134,7 @@ func knowledgeArtifactHash(country, dir string) (string, error) {
 	if !present {
 		return "", nil
 	}
-	if _, err = knowledge.Parse(country, data); err != nil {
+	if _, err = knowledge.ParseWithRules(country, data, rules); err != nil {
 		return "", fmt.Errorf("validate knowledge artifact: %w", err)
 	}
 	return hashBytes(data), nil

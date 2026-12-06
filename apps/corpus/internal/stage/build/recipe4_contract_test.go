@@ -32,7 +32,7 @@ func TestRecipe4_NewAndRetainedBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.recordRecipeHash(snapshot, raw, 9)
+		got, err := s.recordRecipeHash(snapshot, raw, 9, "knowledge/1", s.recipeForSchema(snapshot, recipe, 9))
 		if err != nil {
 			t.Fatalf("recipe %d: %v", recipe.Version, err)
 		}

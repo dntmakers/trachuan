@@ -1,0 +1,6 @@
+- id: "decision-mau"
+  kind: "review_decision"
+  target: { finding: "sha256:1111111111111111111111111111111111111111111111111111111111111111" }
+  claim: { reason_code: "expected", reason: "Why it needs no change." }
+  depends: { fingerprint: "sha256:2222222222222222222222222222222222222222222222222222222222222222", semantics: 1, first_rel: "20991118_1" }
+  reviewed: { date: "2099-11-18", by: "primary", method: "human" }

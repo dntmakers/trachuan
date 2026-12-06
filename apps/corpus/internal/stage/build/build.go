@@ -9,6 +9,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -145,7 +146,11 @@ func (s *Stage) inputHash(country, rel string, inv Inventory, correction correct
 	if err != nil {
 		return ""
 	}
-	return withReports(withKnowledge(withHeadingExclusions(withDevelopmentHash(buildHash(country, rel, inv, s.cfg.Suite.Hashes.IdentityMap, provenanceInputHash(inv), correction, s.cfg.Taxonomy.version), s.cfg.Suite.Hashes.Development), exclusions), s.cfg.Knowledge.hash), s.cfg.Reports.hash)
+	compat, err := corpuscompat.LookupLaw(corpusdb.SchemaVersion)
+	if err != nil {
+		return ""
+	}
+	return withReports(withKnowledge(withHeadingExclusions(withDevelopmentHash(buildHash(country, rel, inv, s.cfg.Suite.Hashes.IdentityMap, provenanceInputHash(inv), correction, s.cfg.Taxonomy.version), s.cfg.Suite.Hashes.Development), exclusions), s.cfg.Knowledge.hash, compat.KnowledgeRules), s.cfg.Reports.hash)
 }
 
 func withHeadingExclusions(input, exclusions string) string {
