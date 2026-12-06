@@ -140,7 +140,7 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_corpus_publish_is_refused_before_any_write(self):
         publish = importlib.import_module('corpus_publish')
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.require_signable') as signable, \
+        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release') as signable, \
                 patch('corpus_publish.read_manifest') as read, patch('publish.subprocess.run') as run:
             self.refused(lambda name: publish.publish('a' * 64, 'b' * 64, self.path, 'refs/heads/main', 'a' * 40, name),
                          sign, signable, read, run)
@@ -375,10 +375,10 @@ class CorpusRepositoryTest(DualPolicyTest):
             if args[:2] == ['cosign', 'sign-blob']:
                 os.write(pass_fds[1], bundle_bytes)
                 return b'', b''
-            if args[:2] in (['cosign', 'verify-blob'], ['oras', 'push'], ['oras', 'tag']):
+            if args[:2] in (['cosign', 'verify-blob'], ['oras', 'tag']):
                 return b'', b''
-            if args[:2] == ['oras', 'resolve']:
-                return (oci_digest + '\n').encode(), b''
+            if args[:2] == ['oras', 'push']:
+                return json.dumps({'digest': oci_digest}).encode(), b''
             if args[:3] == ['oras', 'manifest', 'fetch']:
                 return oci_raw, b''
             raise AssertionError(f'unexpected command: {args}')
@@ -407,7 +407,7 @@ class CorpusRepositoryTest(DualPolicyTest):
         push = next(cmd for cmd in commands if cmd[:2] == ['oras', 'push'])
         self.assertEqual(push[:3], ['oras', 'push', expected_channel + ':vn-20990102_1'])
         self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, push)
-        self.assertIn(['oras', 'resolve', expected_channel + ':vn-20990102_1'], commands)
+        self.assertNotIn('resolve', [cmd[1] for cmd in commands])
         self.assertIn(['oras', 'manifest', 'fetch', expected_channel + '@' + oci_digest], commands)
         self.assertEqual(commands[-1], ['oras', 'tag', expected_channel + '@' + oci_digest, 'vn-production'])
 
@@ -431,7 +431,7 @@ class CorpusRepositoryTest(DualPolicyTest):
         publish = importlib.import_module('corpus_publish')
         (self.path / 'manifest.json').write_bytes(
             signed_create(OLD, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json'))
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.require_signable', return_value={'sequence': 1}) as signable, \
+        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release', return_value={'sequence': 1}) as signable, \
                 patch('publish.subprocess.run') as run, self.assertRaisesRegex(ValueError, 'workflow source'):
             publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
                             'refs/heads/main', 'a' * 40, NEW)

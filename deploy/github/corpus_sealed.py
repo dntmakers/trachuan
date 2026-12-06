@@ -13,6 +13,8 @@ import sys
 import tempfile
 import time
 
+from corpus_published import (
+    BUNDLE_MEDIA_TYPE, CORPUS_ARTIFACT_TYPE, MANIFEST_MEDIA_TYPE, pushed_digest, verify_published_artifact)
 from manifest import require_match
 from repositories import require_listed
 from signing import bundle_shape, strict_json
@@ -24,9 +26,6 @@ RELEASE_LIMIT = 16 * 1024 * 1024
 FINDINGS_LIMIT = 16 * 1024 * 1024
 OUTPUT_LIMIT = 256 * 1024
 COMMAND_TIMEOUT = 300
-CORPUS_ARTIFACT_TYPE = 'application/vnd.trachuan.corpus-release.v1'
-MANIFEST_MEDIA_TYPE = 'application/json'
-BUNDLE_MEDIA_TYPE = 'application/vnd.dev.sigstore.bundle.v0.3+json'
 OIDC_ISSUER = 'https://token.actions.githubusercontent.com'
 _SEAL_ATTRS = ('F_ADD_SEALS', 'F_GET_SEALS', 'F_SEAL_WRITE', 'F_SEAL_GROW', 'F_SEAL_SHRINK', 'F_SEAL_SEAL')
 
@@ -207,46 +206,21 @@ def validate_bundle_bytes(data, manifest_sha256):
         raise ValueError('bundle message digest differs from sealed manifest')
 
 
-def verify_published_artifact(raw_manifest, repository, manifest_sha256, manifest_size, bundle_sha256, bundle_size):
-    try:
-        artifact = strict_json(raw_manifest.decode('utf-8'), max_depth=64)
-    except (ValueError, RecursionError) as exc:
-        raise ValueError('invalid published OCI manifest JSON') from exc
-    if not isinstance(artifact, dict) or artifact.get('artifactType') != CORPUS_ARTIFACT_TYPE:
-        raise ValueError('invalid published corpus artifact type')
-    annotations = artifact.get('annotations')
-    if (not isinstance(annotations, dict)
-            or annotations.get('org.opencontainers.image.source') != 'https://github.com/' + repository):
-        raise ValueError('published corpus artifact source annotation differs')
-    layers = artifact.get('layers')
-    if not isinstance(layers, list) or len(layers) != 2:
-        raise ValueError('published corpus artifact must contain exactly two layers')
-    expected = {
-        'manifest.json': (MANIFEST_MEDIA_TYPE, 'sha256:' + manifest_sha256, manifest_size),
-        'manifest.sigstore.json': (BUNDLE_MEDIA_TYPE, 'sha256:' + bundle_sha256, bundle_size),
-    }
-    seen = set()
-    for layer in layers:
-        if not isinstance(layer, dict):
-            raise ValueError('invalid published OCI layer')
-        layer_ann = layer.get('annotations')
-        title = layer_ann.get('org.opencontainers.image.title') if isinstance(layer_ann, dict) else None
-        if title not in expected or title in seen:
-            raise ValueError('unexpected published OCI layer title')
-        seen.add(title)
-        media_type, digest, size = expected[title]
-        if layer.get('mediaType') != media_type or layer.get('digest') != digest or layer.get('size') != size:
-            raise ValueError(f'published OCI layer digest or metadata mismatch for {title}')
-    if seen != set(expected):
-        raise ValueError('published corpus artifact layers incomplete')
-
-
 def _limit_file_size(limit):
     def apply():
         _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
         target_hard = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
         resource.setrlimit(resource.RLIMIT_FSIZE, (min(limit, target_hard), target_hard))
     return apply
+
+
+def log_stderr_tail(args, data, limit):
+    name = os.path.basename(str(args[0]))
+    text = bytes(data[-limit:]).decode('utf-8', errors='replace')
+    clean = ''.join(ch if ch in '\n\t' or ch.isprintable() else '?' for ch in text)
+    lines = clean.splitlines() or ['(no stderr)']
+    sys.stderr.write(''.join(f'{name}: {line}\n' for line in lines))
+    sys.stderr.flush()
 
 
 def run_bounded(args, *, cwd, pass_fds=(), max_file_size=None, output_limit=OUTPUT_LIMIT, timeout=COMMAND_TIMEOUT):
@@ -280,6 +254,9 @@ def run_bounded(args, *, cwd, pass_fds=(), max_file_size=None, output_limit=OUTP
                 if len(buf) > output_limit:
                     raise ValueError('command output exceeds size limit')
         returncode = process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except BaseException:
+        log_stderr_tail(args, stderr_buf, output_limit)
+        raise
     finally:
         selector.close()
         if process.poll() is None:
@@ -288,6 +265,7 @@ def run_bounded(args, *, cwd, pass_fds=(), max_file_size=None, output_limit=OUTP
         process.stdout.close()
         process.stderr.close()
     if returncode != 0:
+        log_stderr_tail(args, stderr_buf, output_limit)
         raise subprocess.CalledProcessError(returncode, args, output=bytes(stdout_buf), stderr=bytes(stderr_buf))
     return bytes(stdout_buf), bytes(stderr_buf)
 
@@ -350,15 +328,13 @@ def publish_sealed(manifest_bytes, target_channel, tag, repository, ref, commit)
                     or os.readlink(bundle_link) != sealed_bundle.proc_path
                     or {p.name for p in stage_dir.iterdir()} != {'manifest.json', 'manifest.sigstore.json'}):
                 raise ValueError('invalid sealed staging directory state')
-            run_bounded(
+            pushed_out, _ = run_bounded(
                 ['oras', 'push', target_channel + ':' + tag, '--artifact-type', CORPUS_ARTIFACT_TYPE,
                  '--annotation', 'org.opencontainers.image.source=https://github.com/' + repository,
+                 '--format', 'json',
                  'manifest.json:' + MANIFEST_MEDIA_TYPE, 'manifest.sigstore.json:' + BUNDLE_MEDIA_TYPE],
                 cwd=stage_dir, pass_fds=(sealed_manifest.fd, sealed_bundle.fd))
-
-            resolved_out, _ = run_bounded(['oras', 'resolve', target_channel + ':' + tag], cwd=inspect_cwd)
-            artifact_digest = resolved_out.decode('utf-8').strip()
-            require_match(r'sha256:[0-9a-f]{64}', artifact_digest, 'published artifact digest')
+            artifact_digest = pushed_digest(pushed_out)
             raw_oci, _ = run_bounded(['oras', 'manifest', 'fetch', target_channel + '@' + artifact_digest],
                                      cwd=inspect_cwd)
             if 'sha256:' + hashlib.sha256(raw_oci).hexdigest() != artifact_digest:

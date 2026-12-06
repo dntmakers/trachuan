@@ -198,10 +198,14 @@ the bytes signed, verified or pushed. Never fall back to reopening the original
 paths if a tool cannot use this handoff.
 
 The manifest and bundle are the same sealed pair throughout sign, verification
-and push. Confirm the published OCI layer digests/names equal that pair before
-advancing the production tag. Existing production/sequence/source rules still
-apply. Keep the already-signed re-sign branch separate and reachable; do not
-make historical recovery depend on these new first-sign proof validators.
+and push. Take the pushed manifest digest from the `oras push --format json`
+output, require the fetched manifest to hash to it, and confirm the published
+OCI layer digests/names equal that pair before advancing the production tag by
+that digest. Recovery after a failed first sign is in
+[the runbook](../runbooks/release-first-sign-recovery.md). Existing
+production/sequence/source rules still apply. Keep the already-signed re-sign
+branch separate and reachable; do not make historical recovery depend on these
+new first-sign proof validators.
 
 ## Signer-entry tests and enablement
 

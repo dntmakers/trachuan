@@ -485,6 +485,8 @@ elif args[0] == 'push':
     index['manifests'].append({{'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': md, 'size': ms,
                                'annotations': {{'org.opencontainers.image.ref.name': tag}}}})
     index_path.write_text(json.dumps(index))
+    if '--format' in args and args[args.index('--format') + 1] == 'json':
+        print(json.dumps({{'digest': md, 'size': ms}}))
 elif args[0] == 'tag':
     digest = args[1].split('@', 1)[1]
     new_tag = args[2]
@@ -760,6 +762,8 @@ elif args[0] == 'push':
     index['manifests'].append({{'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': md, 'size': ms,
                                'annotations': {{'org.opencontainers.image.ref.name': tag}}}})
     index_path.write_text(json.dumps(index))
+    if '--format' in args and args[args.index('--format') + 1] == 'json':
+        print(json.dumps({{'digest': md, 'size': ms}}))
 elif args[0] == 'tag':
     ref = args[1]
     new_tag = args[2]

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 from corpus_manifest import decode, read_manifest
-from corpus_production import require_signable, signable_release
+from corpus_production import signable_release
 from corpus_registry import channel
 from corpus_sealed import (
     CORPUS_ARTIFACT_TYPE,

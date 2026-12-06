@@ -84,6 +84,14 @@ class SignedFieldsTest(unittest.TestCase):
                 patch('corpus_production.existing_release', return_value=self.full):
             return corpus_production.require_signable(rebuilt, report_for(), DECISION, self.path / 'production', 'dannyota/trachuan')
 
+    def test_symlinked_findings_are_refused(self):
+        target = self.path / 'elsewhere.json'
+        target.write_text('{"schema": 2}')
+        (self.path / 'findings.json').unlink()
+        (self.path / 'findings.json').symlink_to(target)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            self.signable(self.full)
+
     def test_exempt_set_is_exactly_the_three_fields(self):
         self.assertEqual(corpus_production.RESIGN_MAY_CHANGE, EXEMPT)
 

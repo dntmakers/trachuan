@@ -3,6 +3,7 @@ from repositories_test_support import enable_dual_policy as setUpModule
 import base64
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -227,6 +228,46 @@ class BoundedSubprocessTest(unittest.TestCase):
                     [sys.executable, '-I', '-c', f'import sys; sys.{stream}.buffer.write(b"x" * 2048)'],
                     cwd=self.root, output_limit=1024, timeout=15)
 
+    def run_capturing(self, code, **kwargs):
+        stderr = io.StringIO()
+        with patch.object(sys, 'stderr', stderr):
+            try:
+                corpus_sealed.run_bounded([sys.executable, '-I', '-c', code], cwd=self.root, **kwargs)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError) as exc:
+                return exc, stderr.getvalue()
+        self.fail('run_bounded did not raise')
+
+    def test_failing_child_surfaces_stderr_not_stdout(self):
+        code = 'import sys; sys.stdout.write("OUT-SECRET"); sys.stderr.write("boom detail"); sys.exit(3)'
+        exc, logged = self.run_capturing(code, timeout=15)
+        self.assertIsInstance(exc, subprocess.CalledProcessError)
+        self.assertIn('boom detail', logged)
+        self.assertIn(Path(sys.executable).name, logged.splitlines()[0])
+        self.assertNotIn('OUT-SECRET', logged)
+
+    def test_timed_out_child_surfaces_stderr(self):
+        code = 'import sys, time; sys.stderr.write("slow detail"); sys.stderr.flush(); time.sleep(30)'
+        exc, logged = self.run_capturing(code, timeout=1)
+        self.assertIsInstance(exc, subprocess.TimeoutExpired)
+        self.assertIn('slow detail', logged)
+
+    def test_logged_stderr_stays_within_the_cap(self):
+        code = 'import sys; sys.stderr.write("q" * 600); sys.exit(2)'
+        exc, logged = self.run_capturing(code, timeout=15, output_limit=1024)
+        self.assertIsInstance(exc, subprocess.CalledProcessError)
+        self.assertEqual(logged.count('q'), 600)
+        code = 'import sys; sys.stderr.write("z" * 4096); sys.exit(2)'
+        exc, logged = self.run_capturing(code, timeout=15, output_limit=1024)
+        self.assertIsInstance(exc, ValueError)
+        self.assertLessEqual(logged.count('z'), 1024)
+
+    def test_successful_child_logs_nothing(self):
+        stderr = io.StringIO()
+        with patch.object(sys, 'stderr', stderr):
+            corpus_sealed.run_bounded(
+                [sys.executable, '-I', '-c', 'import sys; sys.stderr.write("warn")'], cwd=self.root, timeout=15)
+        self.assertEqual(stderr.getvalue(), '')
+
     def test_pass_fds_does_not_leak_unrelated_parent_descriptors(self):
         secret = self.root / 'secret.txt'
         secret.write_bytes(b'unshared')
@@ -326,6 +367,11 @@ class FakeLinuxMemfdHarness:
         ]
 
 
+def push_json(digest):
+    return json.dumps({'reference': 'ghcr.io/x@' + digest, 'mediaType': 'application/vnd.oci.image.manifest.v1+json',
+                       'digest': digest, 'size': 1, 'referenceAsTags': ['x:y']}).encode()
+
+
 class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -382,11 +428,10 @@ class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
                 self.assertEqual({p.name for p in stage.iterdir()}, {'manifest.json', 'manifest.sigstore.json'})
                 self.assertEqual(os.readlink(stage / 'manifest.json'), f'/proc/self/fd/{manifest_fd}')
                 self.assertEqual(os.readlink(stage / 'manifest.sigstore.json'), f'/proc/self/fd/{bundle_fd}')
-                return b'', b''
-            if args[:2] == ['oras', 'resolve']:
-                self.assertEqual(pass_fds, ())
-                self.assertEqual(args, ['oras', 'resolve', f'{CHANNEL}:{TAG}'])
-                return (oci_digest + '\n').encode(), b''
+                self.assertEqual(args[args.index('--format') + 1], 'json')
+                self.assertEqual(args[-2:], ['manifest.json:application/json',
+                                             'manifest.sigstore.json:' + corpus_sealed.BUNDLE_MEDIA_TYPE])
+                return push_json(oci_digest), b''
             if args[:3] == ['oras', 'manifest', 'fetch']:
                 self.assertEqual(pass_fds, ())
                 self.assertEqual(args, ['oras', 'manifest', 'fetch', f'{CHANNEL}@{oci_digest}'])
@@ -401,12 +446,59 @@ class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
             ['cosign', 'sign-blob'],
             ['cosign', 'verify-blob'],
             ['oras', 'push'],
-            ['oras', 'resolve'],
             ['oras', 'manifest'],
         ])
         self.assertEqual(harness.open_fds, set())
         for directory in staging_dirs:
             self.assertFalse(directory.exists())
+
+    def publish_with_push_output(self, push_output, fetched=None):
+        harness = FakeLinuxMemfdHarness(Path(tempfile.mkdtemp(dir=self.root)))
+        bundle = make_bundle(SAMPLE_MANIFEST)
+        oci_raw = make_oci_manifest(SAMPLE_MANIFEST, bundle)
+        calls = []
+
+        def fake_run(args, *, cwd, pass_fds=(), **kw):
+            calls.append(args[:3])
+            if args[:2] == ['cosign', 'sign-blob']:
+                os.write(pass_fds[1], bundle)
+                return b'', b''
+            if args[:2] == ['cosign', 'verify-blob']:
+                return b'', b''
+            if args[:2] == ['oras', 'push']:
+                return push_output(oci_raw), b''
+            if args[:3] == ['oras', 'manifest', 'fetch']:
+                return (oci_raw if fetched is None else fetched), b''
+            raise AssertionError(args)
+
+        try:
+            return self.run_with_harness(harness, fake_run), calls
+        finally:
+            self.assertEqual(harness.open_fds, set())
+
+    def test_digest_comes_from_push_output_without_resolve(self):
+        result, calls = self.publish_with_push_output(
+            lambda raw: push_json('sha256:' + hashlib.sha256(raw).hexdigest()))
+        self.assertFalse(any(call[:2] == ['oras', 'resolve'] for call in calls))
+        self.assertTrue(result.artifact_digest.startswith('sha256:'))
+
+    def test_malformed_push_output_refuses(self):
+        good = 'sha256:' + 'a' * 64
+        outputs = [b'', b'not json', b'[]', b'{}', json.dumps({'digest': None}).encode(),
+                   json.dumps({'digest': 'a' * 64}).encode(), json.dumps({'digest': 'sha256:' + 'A' * 64}).encode(),
+                   json.dumps({'digest': good + '\n'}).encode(), json.dumps({'digest': good[:-1]}).encode(),
+                   b'{"digest": "' + good.encode() + b'", "digest": "' + good.encode() + b'"}',
+                   push_json(good) + b'\n' + push_json(good)]
+        for output in outputs:
+            with self.subTest(output=output):
+                with self.assertRaises(ValueError):
+                    self.publish_with_push_output(lambda raw, output=output: output)
+
+    def test_fetched_manifest_must_hash_to_the_pushed_digest(self):
+        other = make_oci_manifest(b'{"other":true}', make_bundle(SAMPLE_MANIFEST))
+        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            self.publish_with_push_output(
+                lambda raw: push_json('sha256:' + hashlib.sha256(raw).hexdigest()), fetched=other)
 
     def test_seal_failure_refuses_and_closes_fds(self):
         harness = FakeLinuxMemfdHarness(self.root, fail_seal_call=1)
@@ -449,10 +541,10 @@ class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
             if args[:2] == ['cosign', 'sign-blob']:
                 os.write(pass_fds[1], bundle)
                 return b'', b''
-            if args[:2] in (['cosign', 'verify-blob'], ['oras', 'push']):
+            if args[:2] == ['cosign', 'verify-blob']:
                 return b'', b''
-            if args[:2] == ['oras', 'resolve']:
-                return (tampered_digest + '\n').encode(), b''
+            if args[:2] == ['oras', 'push']:
+                return push_json(tampered_digest), b''
             if args[:3] == ['oras', 'manifest', 'fetch']:
                 return tampered_oci, b''
             raise AssertionError(args)
@@ -621,8 +713,6 @@ if real_oras:
             fds.append(fd)
         required_fds = tuple(fds)
         cmd = [real_oras, 'push', '--oci-layout', local_ref(args[1]), *args[2:]]
-    elif args[0] == 'resolve':
-        cmd = [real_oras, 'resolve', '--oci-layout', local_ref(args[1])]
     elif args[:2] == ['manifest', 'fetch']:
         cmd = [real_oras, 'manifest', 'fetch', '--oci-layout', local_ref(args[2])]
     elif args[0] == 'tag':
@@ -672,10 +762,8 @@ if args[0] == 'push':
     index['manifests'].append({{'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': mf_digest, 'size': mf_size,
                                'annotations': {{'org.opencontainers.image.ref.name': tag}}}})
     index_path.write_text(json.dumps(index))
-elif args[0] == 'resolve':
-    tag = args[1].rsplit(':', 1)[1]
-    entry = next(m for m in index['manifests'] if m.get('annotations', {{}}).get('org.opencontainers.image.ref.name') == tag)
-    print(entry['digest'])
+    assert args[args.index('--format') + 1] == 'json'
+    print(json.dumps({{'digest': mf_digest, 'size': mf_size}}))
 elif args[:2] == ['manifest', 'fetch']:
     digest = args[2].split('@', 1)[1].split(':', 1)[1]
     sys.stdout.buffer.write((blobs / digest).read_bytes())
@@ -701,7 +789,7 @@ else:
             result = corpus_sealed.publish_sealed(SAMPLE_MANIFEST, CHANNEL, TAG, REPOSITORY, REF, COMMIT)
 
         entries = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual([e['tool'] for e in entries], ['cosign', 'cosign', 'oras', 'oras', 'oras'])
+        self.assertEqual([e['tool'] for e in entries], ['cosign', 'cosign', 'oras', 'oras'])
         for entry in entries:
             targets = list(entry['fd_targets'].values())
             self.assertFalse(any(str(decoy) in target for target in targets))
@@ -786,10 +874,8 @@ if args[0] == 'push':
     index['manifests'].append({{'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': mf_digest, 'size': mf_size,
                                'annotations': {{'org.opencontainers.image.ref.name': tag}}}})
     index_path.write_text(json.dumps(index))
-elif args[0] == 'resolve':
-    tag = layout_arg.rsplit(':', 1)[1]
-    entry = next(m for m in index['manifests'] if m.get('annotations', {{}}).get('org.opencontainers.image.ref.name') == tag)
-    print(entry['digest'])
+    assert args[args.index('--format') + 1] == 'json'
+    print(json.dumps({{'digest': mf_digest, 'size': mf_size}}))
 elif args[:2] == ['manifest', 'fetch']:
     digest = layout_arg.split('@', 1)[1].split(':', 1)[1]
     sys.stdout.buffer.write((blobs / digest).read_bytes())
@@ -799,7 +885,7 @@ else:
         installed_oras.chmod(0o755)
         self._run_linux_handoff(real_oras=str(installed_oras))
         downstream = [json.loads(line) for line in downstream_log.read_text().splitlines()]
-        self.assertEqual([item['argv'][0] for item in downstream], ['push', 'resolve', 'manifest'])
+        self.assertEqual([item['argv'][0] for item in downstream], ['push', 'manifest'])
         for item in downstream:
             extra = {int(fd): target for fd, target in item['fd_targets'].items()
                      if int(fd) > 2 and target != '/proc/self/fd'}
