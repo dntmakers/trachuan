@@ -124,7 +124,7 @@ func TestCorrections_QuoteWithoutAnchorOrURLRejected(t *testing.T) {
 func TestCorrections_KeyWithoutAnchorRejected(t *testing.T) {
 	for _, evidence := range []string{"{key: b, quote: text}", "{key: b, url: 'https://example.org/law', quote: text}"} {
 		data := []byte("- {key: a, number: A, hold: true, reason: why, evidence: " + evidence + ", reviewed: '2026-11-10'}\n")
-		entries, err := source.ParseCorrections(data)
+		entries, err := source.DecodeCorrections(data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +136,7 @@ func TestCorrections_KeyWithoutAnchorRejected(t *testing.T) {
 
 func TestCorrections_AnchorAndURLRejected(t *testing.T) {
 	data := []byte("- {key: a, number: A, hold: true, reason: why, evidence: {anchor: dieu-1, url: 'https://example.org/law', quote: text}, reviewed: '2026-11-10'}\n")
-	entries, err := source.ParseCorrections(data)
+	entries, err := source.DecodeCorrections(data)
 	if err != nil {
 		t.Fatal(err)
 	}

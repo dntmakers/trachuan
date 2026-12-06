@@ -249,7 +249,7 @@ func TestBuild_ChangedCorrectionsFileIsInventoryChanged(t *testing.T) {
 				testactivity.Log(t, f.admin, temp)
 				t.Fatalf("comment-only change failed build: %v", err)
 			}
-			content := []byte("- key: vn:vbpl:1\n  number: example\n  hold: true\n  reason: review\n  evidence: {quote: text}\n  reviewed: '2026-11-10'\n")
+			content := []byte("- key: vn:vbpl:1\n  number: example\n  hold: true\n  reason: review\n  evidence: {anchor: dieu-1, quote: text}\n  reviewed: '2026-11-10'\n")
 			if err = os.WriteFile(path, content, 0600); err != nil {
 				t.Fatal(err)
 			}
