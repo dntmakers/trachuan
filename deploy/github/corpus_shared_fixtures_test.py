@@ -10,6 +10,11 @@ FIXTURES = Path(__file__).resolve().parents[1] / 'testdata/release-manifests/law
 
 
 class CorpusSharedFixturesTest(unittest.TestCase):
+    def test_schema_9_requires_evidence(self):
+        data = (FIXTURES / 'missing-evidence-schema-9.json').read_bytes()
+        with self.assertRaises(ValueError):
+            read_manifest(data)
+
     def test_law_manifests(self):
         expected = json.loads((FIXTURES / 'expected.json').read_bytes())
         for name, decision in expected.items():

@@ -96,6 +96,7 @@ func TestLaw_SchemaVersions(t *testing.T) {
 			}
 			if version == 9 {
 				m["changes_projection"] = map[string]any{"version": 2, "sha256": h}
+				m["evidence"] = map[string]any{"findings_sha256": h, "identity_sha256": h, "changes_sha256": h}
 			}
 			b, err := json.Marshal(m)
 			if err != nil {
