@@ -87,15 +87,14 @@ web-test: ## Lint, typecheck and unit-test the website
 web-build: ## Build the website and run its Playwright specs against the build
 	cd apps/web && npm run build && npm run e2e
 
-schema-gen: ## Generate the web API client
+schema-gen: ## Generate the OpenAPI schema and web API client
 	bash packages/schema/scripts/gen.sh
 
-schema-check: ## Fail when the web API client drifts
-	@set -e; before="$$(shasum -a 256 packages/schema/gen/openapi.ts)"; \
-	  bash packages/schema/scripts/gen.sh; \
-	  after="$$(shasum -a 256 packages/schema/gen/openapi.ts)"; \
-	  [ "$$before" = "$$after" ] || { echo "generated schema drifts; run make schema-gen" >&2; exit 1; }; \
-	  awk '/TokenInput: \{/ {inside=1; next} inside && /^        };/ {exit} inside {print}' packages/schema/gen/openapi.ts | grep -Eq 'days\?: number \| null;'
+schema-check: ## Fail when generated schema content drifts
+	bash packages/schema/scripts/gen.sh --check
+	bash packages/schema/scripts/gen_test.sh
+	node packages/schema/scripts/closed-objects-test.mjs
+	@awk '/TokenInput: \{/ {inside=1; next} inside && /^        };/ {exit} inside {print}' packages/schema/gen/openapi.ts | grep -Eq 'days\?: number \| null;'
 
 sqlc-check: ## Fail when generated data layer files drift
 	@set -e; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
