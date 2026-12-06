@@ -11,9 +11,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
 
-// Named entries with different qualifiers can share the listing primary key.
-// Recover their independent support from the individual lookup artifacts.
-func supplementNamed(ctx context.Context, q *store.Queries, env stage.Env, r stage.Run, names []string, members map[string]*seedMember) (map[string]map[string]bool, error) {
+func supplementNamed(ctx context.Context, q *store.Queries, env stage.Env, r stage.Run, names []string, members map[string]*seedMember, normalize func(string) string) (map[string]map[string]bool, error) {
 	ambiguous := map[string]map[string]bool{}
 	for _, name := range names {
 		obs, err := readObservation(ctx, q, env, r.ID, "vbpl:named:"+name, false)
@@ -40,7 +38,7 @@ func supplementNamed(ctx context.Context, q *store.Queries, env stage.Env, r sta
 		if report.QueryIdentity != identity || result.Evidence.QueryIdentity != identity || result.Evidence.Completeness != lookup.Complete {
 			return nil, fmt.Errorf("invalid named lookup evidence for %q", name)
 		}
-		eligible, unresolved := namedCandidates(result.Items, entry)
+		eligible, unresolved := namedCandidates(result.Items, entry, normalize)
 		if len(eligible) != 1 || len(unresolved) != 0 {
 			ambiguous[name] = map[string]bool{}
 			for _, candidate := range append(eligible, unresolved...) {

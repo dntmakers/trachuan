@@ -9,7 +9,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
-	"danny.vn/trachuan/internal/retrieval"
 )
 
 type seedMember struct {
@@ -18,7 +17,7 @@ type seedMember struct {
 	records []membership.EvidenceRecord
 }
 
-func currentMembers(ctx context.Context, q *store.Queries, r stage.Run) (map[string]*seedMember, error) {
+func currentMembers(ctx context.Context, q *store.Queries, r stage.Run, normalize func(string) string) (map[string]*seedMember, error) {
 	rows, err := q.ListRunListings(ctx, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list current listings: %w", err)
@@ -43,7 +42,7 @@ func currentMembers(ctx context.Context, q *store.Queries, r stage.Run) (map[str
 			members[row.ItemKey] = m
 		}
 		if selected.Number != nil {
-			n := retrieval.NormalizeNumber(*selected.Number)
+			n := normalize(*selected.Number)
 			if m.numbers == nil {
 				m.numbers = map[string]bool{}
 			}

@@ -4,7 +4,6 @@ import (
 	"sort"
 
 	"danny.vn/trachuan/apps/corpus/internal/source"
-	"danny.vn/trachuan/internal/retrieval"
 )
 
 type handOverIdentity struct{ number, issuer, date string }
@@ -14,8 +13,8 @@ type handOverDecision struct {
 	keys []string
 }
 
-func normalizedIdentity(number, issuer, date string) handOverIdentity {
-	return handOverIdentity{retrieval.NormalizeNumber(number), source.NormalizeIssuer(issuer), normalizeDate(date)}
+func normalizedIdentity(number, issuer, date string, normalize func(string) string) handOverIdentity {
+	return handOverIdentity{normalize(number), source.NormalizeIssuer(issuer), normalizeDate(date)}
 }
 func identityConflict(a, b handOverIdentity) bool {
 	return a.number != "" && b.number != "" && a.number != b.number || a.issuer != "" && b.issuer != "" && a.issuer != b.issuer || a.date != "" && b.date != "" && a.date != b.date

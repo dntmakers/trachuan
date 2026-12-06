@@ -17,6 +17,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/expand"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -187,7 +188,7 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 			return stage.Finalization{Code: "scope_changed", ItemKey: first.seed, Reason: fmt.Sprintf("%d scope drift(s): seed=%s target=%s code=%s reason=%s", len(drifts), first.seed, first.target, first.code, first.reason), EvidenceRefs: refs}, nil
 		}
 	}
-	entries, err := s.handOver(ctx, env, q, r, snapshot, items)
+	entries, err := s.handOver(ctx, env, q, r, snapshot, items, retrieval.NormalizeNumberV2)
 	if err != nil {
 		return stage.Finalization{}, fmt.Errorf("hand over secondary members: %w", err)
 	}

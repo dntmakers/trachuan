@@ -11,7 +11,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
-	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -36,14 +35,14 @@ func invalidPin(err error) stage.Finalization {
 	return stage.Finalization{Code: "pin_invalid", ItemKey: "vbpl:central", Reason: err.Error()}
 }
 
-func addPinnedMembers(r stage.Run, pins []source.Pin, members map[string]*seedMember) stage.Finalization {
+func addPinnedMembers(r stage.Run, pins []source.Pin, members map[string]*seedMember, normalize func(string) string) stage.Finalization {
 	keys := make([]string, 0, len(members))
 	for key := range members {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	for _, pin := range pins {
-		number := retrieval.NormalizeNumber(pin.Number)
+		number := normalize(pin.Number)
 		for _, key := range keys {
 			m := members[key]
 			matches := m.numbers[number] || (m.entry.NormalizedNumber != nil && *m.entry.NormalizedNumber == number)
@@ -55,12 +54,12 @@ func addPinnedMembers(r stage.Run, pins []source.Pin, members map[string]*seedMe
 	for _, pin := range pins {
 		m := members[pin.Key]
 		if m == nil {
-			number := retrieval.NormalizeNumber(pin.Number)
+			number := normalize(pin.Number)
 			m = &seedMember{entry: membership.Entry{DocumentKey: pin.Key, Source: "vbpl", SourceID: strings.TrimPrefix(pin.Key, r.Country+":vbpl:"), Class: "primary", Disposition: "active", RawNumber: &pin.Number, NormalizedNumber: &number}}
 			members[pin.Key] = m
 		}
 		m.entry.Class, m.entry.Disposition = "primary", "active"
-		number := retrieval.NormalizeNumber(pin.Number)
+		number := normalize(pin.Number)
 		m.entry.RawNumber, m.entry.NormalizedNumber = &pin.Number, &number
 		identity := "source-list:" + r.Snapshot.SourceListHash
 		support := membership.SupportTuple{RuleKind: "pinned", RuleValue: pin.Key, Evidence: membership.EvidenceRef{QueryIdentity: &identity, ResponseSHA256: pin.Expand, ArtifactHash: pin.Fetch, Path: "vbpl.pinned"}}

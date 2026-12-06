@@ -23,7 +23,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Expected identifies a document and an optional reason to skip fetching it.
 type Expected struct {
 	Key, VBPLID string
 	Skip        *stage.Gap
@@ -34,7 +33,6 @@ type discoveryRun struct {
 	identities map[string]string
 }
 
-// ExpectedSet returns current and previously discovered documents in key order.
 func ExpectedSet(ctx context.Context, db *pgxpool.Pool, r stage.Run, stores ...artifact.Store) ([]Expected, error) {
 	q := store.New(db)
 	list, err := source.Parse(r.Snapshot.SourceList)
@@ -95,7 +93,6 @@ func ExpectedSet(ctx context.Context, db *pgxpool.Pool, r stage.Run, stores ...a
 		}
 		byRun[listing.RunID][listing.QueryKey][listing.ItemKey] = true
 	}
-	// Retain every current listing, including unions from incomplete queries.
 	documents := make(map[string]map[string]bool)
 	for _, keys := range byRun[r.ID] {
 		for key := range keys {
@@ -171,8 +168,6 @@ func discoveryIdentities(r stage.Run) (map[string]string, error) {
 	return identities, nil
 }
 
-// englishRendition reports VBPL English translations (ids starting with
-// vbpqta_). They are not legal text in Vietnamese, so they are never expected.
 func englishRendition(key string) bool {
 	return strings.Contains(key, ":vbpl:vbpqta_")
 }
@@ -207,7 +202,7 @@ func expectedMembership(ctx context.Context, q *store.Queries, r stage.Run, stor
 			if err != nil {
 				return nil, err
 			}
-			e.Skip = precedenceGap(entry.DocumentKey, candidates)
+			e.Skip = precedenceGap(entry.DocumentKey, candidates, retrieval.NormalizeNumberV2)
 			if e.Skip != nil && !active[strings.TrimPrefix(e.Skip.Detail, entry.DocumentKey+" -> ")] {
 				e.Skip = nil
 			}
@@ -224,18 +219,18 @@ type handOverCandidate struct {
 	record HandOverRecord
 }
 
-func precedenceGap(key string, candidates []handOverCandidate) *stage.Gap {
+func precedenceGap(key string, candidates []handOverCandidate, normalize func(string) string) *stage.Gap {
 	target := ""
 	var number, issuer, date string
 	for _, c := range candidates {
 		r := c.record
 		matches, unresolved := 0, false
 		for _, pair := range r.Comparisons {
-			if pair.ID == "" || pair.Number == nil || retrieval.NormalizeNumber(*pair.Number) == "" {
+			if pair.ID == "" || pair.Number == nil || normalize(*pair.Number) == "" {
 				unresolved = true
 				continue
 			}
-			candidateNumber, pairNumber := retrieval.NormalizeNumber(r.Number), retrieval.NormalizeNumber(*pair.Number)
+			candidateNumber, pairNumber := normalize(r.Number), normalize(*pair.Number)
 			switch pair.State {
 			case "match":
 				matches++
@@ -257,11 +252,11 @@ func precedenceGap(key string, candidates []handOverCandidate) *stage.Gap {
 		if r.State != "seed_primary" || r.ProbeState != "complete" || r.Number == "" || r.Issuer == "" || r.Date == "" || r.PrimaryID == "" || matches != 1 || unresolved {
 			return nil
 		}
-		if target != "" && (target != r.PrimaryID || number != retrieval.NormalizeNumber(r.Number) || issuer != source.NormalizeIssuer(r.Issuer) || date != dateValue(r.Date)) {
+		if target != "" && (target != r.PrimaryID || number != normalize(r.Number) || issuer != source.NormalizeIssuer(r.Issuer) || date != dateValue(r.Date)) {
 			return nil
 		}
 		target = r.PrimaryID
-		number, issuer, date = retrieval.NormalizeNumber(r.Number), source.NormalizeIssuer(r.Issuer), dateValue(r.Date)
+		number, issuer, date = normalize(r.Number), source.NormalizeIssuer(r.Issuer), dateValue(r.Date)
 	}
 	if target == "" {
 		return nil

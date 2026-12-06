@@ -8,11 +8,11 @@ func rawHandOverValue(s *string) string {
 	}
 	return *s
 }
-func recordIdentity(r discover.HandOverRecord) handOverIdentity {
-	return normalizedIdentity(r.Number, r.Issuer, r.Date)
+func recordIdentity(r discover.HandOverRecord, normalize func(string) string) handOverIdentity {
+	return normalizedIdentity(r.Number, r.Issuer, r.Date, normalize)
 }
-func comparisonIdentity(c discover.HandOverComparison) handOverIdentity {
-	return normalizedIdentity(rawHandOverValue(c.Number), rawHandOverValue(c.Issuer), rawHandOverValue(c.Date))
+func comparisonIdentity(c discover.HandOverComparison, normalize func(string) string) handOverIdentity {
+	return normalizedIdentity(rawHandOverValue(c.Number), rawHandOverValue(c.Issuer), rawHandOverValue(c.Date), normalize)
 }
 func commonIdentity(a, b handOverIdentity) handOverIdentity {
 	if a.number != b.number {
@@ -26,8 +26,8 @@ func commonIdentity(a, b handOverIdentity) handOverIdentity {
 	}
 	return a
 }
-func (e *handOverEvidence) addRecord(r handOverRecord, _ map[string]handOverFetched) {
-	identity := recordIdentity(r.record)
+func (e *handOverEvidence) addRecord(r handOverRecord, _ map[string]handOverFetched, normalize func(string) string) {
+	identity := recordIdentity(r.record, normalize)
 	if !r.complete {
 		identity = handOverIdentity{}
 	}
@@ -49,7 +49,7 @@ func (e *handOverEvidence) addRecord(r handOverRecord, _ map[string]handOverFetc
 		if comparison.ID == "" {
 			continue
 		}
-		id := comparisonIdentity(comparison)
+		id := comparisonIdentity(comparison, normalize)
 		if comparison.State != "match" && comparison.State != "ambiguous" && identity.number != "" && id.number != "" && identity.number != id.number {
 			continue
 		}
