@@ -32,6 +32,21 @@ class UploadCase(unittest.TestCase):
         self.value = state()
         write_run(self.base, self.value)
         install_fakes(self.path / 'bin')
+        corpus = self.path / 'corpus'
+        corpus.write_text('''#!/usr/bin/python3
+import json, os, resource, sys
+from pathlib import Path
+args = sys.argv[1:]
+tmp = os.environ['TMPDIR']
+with open(os.environ['FAKE_LOG'], 'a') as stream:
+    stream.write(json.dumps(dict(name='corpus', args=args, tmpdir=tmp,
+                                 tmp_mode=oct(Path(tmp).stat().st_mode & 0o777),
+                                 core=list(resource.getrlimit(resource.RLIMIT_CORE)))) + '\\n')
+if os.getenv('FAKE_BAD_SIGNATURE') or args[:3] != ['release-input', 'verify', 'frameworks']:
+    sys.exit(1)
+sys.stdout.buffer.write(Path(args[5]).read_bytes())
+''')
+        corpus.chmod(0o700)
         self.log = self.path / 'calls.jsonl'
         self.remote = self.path / 'remote'
         self.remote.mkdir()
@@ -39,7 +54,7 @@ class UploadCase(unittest.TestCase):
         self.registry.mkdir()
         self.outer_tmp = self.path / 'outer-tmp'
         self.outer_tmp.mkdir()
-        self.env = dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'], HOME=str(self.home),
+        self.env = dict(CORPUS_BIN=str(corpus), PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'], HOME=str(self.home),
                         OCI_S3_ENDPOINT=ENDPOINT, FRAMEWORKS_WORK_DIR=str(self.work), TMPDIR=str(self.outer_tmp),
                         FAKE_LOG=str(self.log), FAKE_REMOTE=str(self.remote), FAKE_REGISTRY=str(self.registry))
 
@@ -141,13 +156,21 @@ class FrameworksUploadTest(UploadCase):
                                                   '--query', 'KeyCount'])
         self.assertLess(query, min(i for i, call in enumerate(log) if 'put-object' in call['args']))
 
+    def test_upload_refuses_missing_local_verifier_before_client_calls(self):
+        self.publish_previous()
+        result = self.upload(CORPUS_BIN='')
+        self.assert_refused(result)
+        self.assertEqual(self.calls(), [])
+        self.assert_nothing_uploaded()
+
     def test_next_release_checks_the_active_signed_report(self):
         report = self.publish_previous()
         result = self.upload()
         self.assertEqual(result.returncode, 0, result.stderr)
         log = self.calls()
-        verify = next(call['args'] for call in log if call['name'] == 'cosign')
-        self.assertIn('https://github.com/dannyota/trachuan/.github/workflows/frameworks-release.yml@refs/heads/main', verify)
+        verify = next(call['args'] for call in log if call['name'] == 'corpus')
+        self.assertEqual(verify[:4], ['release-input', 'verify', 'frameworks', PREVIOUS])
+        self.assertFalse(any(call['name'] == 'cosign' for call in log))
         fetch = next(call['args'] for call in log if 'get-object' in call['args'])
         self.assertEqual(fetch[fetch.index('--key') + 1], f'frameworks/{PREVIOUS}/report.json')
         self.assertEqual(fetch[fetch.index('--range') + 1], f'bytes=0-{len(report) - 1}')
@@ -256,7 +279,7 @@ class FrameworksUploadTest(UploadCase):
                   'downstream previous identity hash differs from the active frameworks release'),
                  (good_report, dict(good_down, manifest_sha256='0' * 64), {},
                   'downstream previous manifest hash differs from the active frameworks release'),
-                 (good_report, good_down, dict(FAKE_BAD_SIGNATURE='1'), 'command failed: cosign exit 1'),
+                 (good_report, good_down, dict(FAKE_BAD_SIGNATURE='1'), 'local corpus verification failed'),
                  (good_report, good_down, dict(FAKE_RESOLVE_ERROR='Error: unauthorized'),
                   'registry lookup failed: frameworks-production')]
         for previous, down_prev, extra, message in cases:
@@ -374,7 +397,7 @@ class FrameworksConfinementTest(UploadCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         upload = str(self.base / '.upload')
         log = self.calls()
-        self.assertEqual({call['name'] for call in log}, {'aws', 'oras', 'cosign', 'gh'})
+        self.assertEqual({call['name'] for call in log}, {'aws', 'oras', 'corpus', 'gh'})
         for call in log:
             self.assertEqual(call['tmpdir'], upload, call['args'])
             self.assertEqual(call['tmp_mode'], '0o700', call['args'])
@@ -382,7 +405,7 @@ class FrameworksConfinementTest(UploadCase):
         config = {call['config_path'] for call in log if call['name'] == 'aws'}
         self.assertEqual({Path(path).parent for path in config}, {Path(upload)})
         for call in log:
-            if call['name'] == 'cosign':
+            if call['name'] == 'corpus':
                 self.assertTrue(all(arg.startswith(upload) for arg in call['args'] if '/' in arg and arg.startswith('/')))
         self.assertTrue(next(c for c in log if 'get-object' in c['args'])['args'][-1].startswith(upload + '/'))
         bodies = [c['args'][c['args'].index('--body') + 1] for c in log if 'put-object' in c['args']]

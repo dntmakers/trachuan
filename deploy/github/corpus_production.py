@@ -129,7 +129,7 @@ def main():
     identity(args.country, args.rel)
     repository = workflow(args.repository)
     from local_verifier import local_verifier
-    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''))
+    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'law')
     with tempfile.TemporaryDirectory() as temporary:
         if args.directory is None:
             signed, differences = signed_release(repository, args.country, args.rel, Path(temporary), verifier=verifier), []
