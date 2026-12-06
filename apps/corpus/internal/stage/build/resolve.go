@@ -23,7 +23,7 @@ type Database struct {
 
 // EnsureDatabase resolves a verified artifact into a local corpus database.
 func EnsureDatabase(ctx context.Context, cfg Config, artifacts artifact.Store, art artifact.Result, run stage.Run) (Database, error) {
-	record, dump, err := verifyBuildArtifact(artifacts, art, run, cfg)
+	record, dump, err := verifyBuildArtifactContext(ctx, artifacts, art, run, cfg)
 	if err != nil {
 		return Database{}, err
 	}
@@ -188,7 +188,7 @@ func committedBuild(ctx context.Context, cfg Config, q store.Querier, artifacts 
 			return artifact.Result{}, errors.New("invalid committed build artifact")
 		}
 		art := artifact.Result{Path: *item.Path, SHA256: *item.ArtifactSHA256, InputHash: *item.InputHash}
-		record, _, err := verifyBuildArtifact(artifacts, art, run, cfg)
+		record, _, err := verifyBuildArtifactContext(ctx, artifacts, art, run, cfg)
 		if err != nil {
 			return artifact.Result{}, fmt.Errorf("verify committed build artifact: %w", err)
 		}

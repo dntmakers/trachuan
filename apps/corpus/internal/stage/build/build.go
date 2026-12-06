@@ -8,6 +8,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
@@ -43,6 +44,17 @@ func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage
 }
 
 func (s *Stage) plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, map[string]verifiedFetch, error) {
+	if _, err := s.cfg.Knowledge.forMode(run.Country, run.Snapshot.GapPolicy != nil); err != nil {
+		return nil, nil, err
+	}
+	if _, err := knowledgeProfile(run.Snapshot, "", ""); err != nil {
+		return nil, nil, err
+	}
+	if run.Snapshot.GapPolicy != nil {
+		if _, err := releasechange.LoadVerifiedPredecessor(ctx, env.Artifacts, run); err != nil {
+			return nil, nil, fmt.Errorf("verify predecessor: %w", err)
+		}
+	}
 	if _, err := DatabaseName(run.Country, run.Rel); err != nil {
 		return nil, nil, err
 	}

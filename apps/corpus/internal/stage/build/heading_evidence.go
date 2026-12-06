@@ -48,9 +48,9 @@ func WriteHeadingScan(dir string, data []byte) (string, error) {
 	return hash, nil
 }
 
-func verifyHeadingEvidence(dir string, record BuildRecord) error {
+func verifyHeadingEvidence(reader buildMetadataReader, record BuildRecord) error {
 	for _, f := range []struct{ name, hash string }{{"heading-exclusions.json", record.HeadingExclusionsSHA256}, {"heading-scan.json", record.HeadingScanSHA256}} {
-		b, err := os.ReadFile(filepath.Join(dir, f.name))
+		b, _, err := reader.read(f.name, true)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", f.name, err)
 		}

@@ -42,7 +42,10 @@ func (*Stage) Name() string { return "eval" }
 func (s *Stage) Recipe(snapshot stage.Snapshot) string {
 	base := stage.RecipeHash("eval", evaluation.ScorerVersion, "legacy-matcher/2", "product-matcher/1", "recall,mrr,current-law-precision,abstention,evidence,ann/1", strings.Join(s.cfg.Suite.Rejections, "\x00"), "diacritics_required:Vui lòng nhập câu hỏi tiếng Việt có dấu hoặc số hiệu văn bản.", "cache/1:200:100", "nearest-rank", "gates:0.99;targets:recall20=0.90,mrr8=0.66,recall8=0.90,abstention-balanced=0.85;nonregression:recall20,mrr8,abstention-balanced", "compact/1", "corpus-text-counts/1", "filter-gate/1", "inheritance-gate/2", "warning-cases/1", "report-cutover/5", "revision-values/2")
 	if snapshot.ClassificationSetSHA256 != "" {
-		return stage.RecipeHash("eval-classification-gate", "2", base, classify.ClassificationFloorsHash())
+		base = stage.RecipeHash("eval-classification-gate", "2", base, classify.ClassificationFloorsHash())
+	}
+	if snapshot.GapPolicy != nil {
+		return stage.RecipeHash("eval-gap-inventory", "1", base)
 	}
 	return base
 }
@@ -84,6 +87,13 @@ func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage
 	hash, err := s.inputHash(art, run)
 	if err != nil {
 		return nil, err
+	}
+	if run.Snapshot.GapPolicy != nil {
+		inventory, inventoryErr := upstreamInventory(ctx, env, run)
+		if inventoryErr != nil {
+			return nil, inventoryErr
+		}
+		hash = stage.RecipeHash("eval-gap-input", "1", hash, inventoryHash(inventory))
 	}
 	return []stage.Item{{Key: run.Country + "/" + run.Rel, InputHash: hash}}, nil
 }
@@ -219,7 +229,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, fmt.Errorf("ensure build: %w", err)
 	}
-	if err = s.checkInputHash(art, run, item.InputHash); err != nil {
+	if err = s.checkFrozenInput(ctx, env, run, item, art); err != nil {
 		return stage.Output{}, err
 	}
 	previous, err := s.stagePrevious(env, run)
@@ -230,9 +240,24 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, err
 	}
+	inventory, err := s.frozenInventory(ctx, env, run, item, art, report)
+	if err != nil {
+		return stage.Output{}, err
+	}
 	result, err := env.Artifacts.Publish(ctx, s.Name(), item.InputHash, s.Recipe(run.Snapshot), func(dir string) error {
+		if inventory != nil {
+			if writeErr := os.WriteFile(filepath.Join(dir, gapInventoryFile), inventory, 0600); writeErr != nil {
+				return writeErr
+			}
+		}
 		if e := report.WriteFiles(dir); e != nil {
 			return e
+		}
+		if inventory != nil {
+			info, statErr := os.Stat(filepath.Join(dir, "report.json"))
+			if statErr != nil || info.Size() > gapInventoryLimit {
+				return fmt.Errorf("evaluation report exceeds proof size limit")
+			}
 		}
 		return cache.WriteFiles(dir)
 	})
@@ -246,15 +271,22 @@ func (*Stage) Rows(context.Context, stage.Env, artifact.Result) (func(context.Co
 	return nil, nil
 }
 
-func (s *Stage) Resolve(_ context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) (stage.Resolution, error) {
+func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) (stage.Resolution, error) {
 	if item.Key != run.Country+"/"+run.Rel || item.InputHash != art.InputHash {
 		return stage.Resolution{}, fmt.Errorf("evaluation item identity mismatch")
 	}
-	sum, err := artifact.Verify(env.Artifacts.Abs(art.Path))
-	if err != nil || sum != art.SHA256 {
-		return stage.Resolution{}, fmt.Errorf("invalid evaluation artifact")
+	var data []byte
+	var err error
+	if run.Snapshot.GapPolicy == nil {
+		var sum string
+		sum, err = artifact.Verify(env.Artifacts.Abs(art.Path))
+		if err != nil || sum != art.SHA256 {
+			return stage.Resolution{}, fmt.Errorf("invalid evaluation artifact")
+		}
+		data, err = os.ReadFile(filepath.Join(env.Artifacts.Abs(art.Path), "report.json"))
+	} else {
+		data, err = ReadVerifiedMemberContext(ctx, env.Artifacts.Abs(art.Path), art.SHA256, "report.json")
 	}
-	data, err := os.ReadFile(filepath.Join(env.Artifacts.Abs(art.Path), "report.json"))
 	if err != nil {
 		return stage.Resolution{}, fmt.Errorf("read report: %w", err)
 	}
@@ -268,7 +300,10 @@ func (s *Stage) Resolve(_ context.Context, env stage.Env, run stage.Run, item st
 	if err = checkDecision(run.Snapshot.PreviousReport, r); err != nil {
 		return stage.Resolution{}, err
 	}
-	return stage.Resolution{Gaps: reportGaps(r)}, nil
+	if run.Snapshot.GapPolicy == nil {
+		return stage.Resolution{Gaps: reportGaps(r)}, nil
+	}
+	return s.resolveGapInventory(ctx, env, run, item, art, r)
 }
 
 func (s *Stage) stagePrevious(env stage.Env, run stage.Run) (string, error) {

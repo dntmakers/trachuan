@@ -89,7 +89,7 @@ func TestLoadSourceInputs_WiresKnowledgeWithoutDatabase(t *testing.T) {
 	for name, tc := range map[string]struct {
 		content string
 		empty   bool
-	}{"one entry": {oneKnowledgeEntry, false}, "no entries": {"[]\n", true}} {
+	}{"one entry": {oneKnowledgeEntry, false}, "no entries": {"[]\n", true}, "wide historical suffix": {strings.Replace(oneKnowledgeEntry, "20991118_1", "20991118_12345678901234567890", 1), false}, "legacy-only name": {strings.Replace(oneKnowledgeEntry, "20991118_1", "20991118_01", 1), false}} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.Mkdir(filepath.Join(dir, "sources"), 0o700); err != nil {

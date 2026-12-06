@@ -32,19 +32,19 @@ func TestValidityReview_EncodesEvidence(t *testing.T) {
 
 func TestValidityReview_RejectsMissingOrInvalidArtifact(t *testing.T) {
 	dir := t.TempDir()
-	if err := verifyValidityReview(dir); err == nil {
+	if err := verifyValidityReview(buildMetadataReader{dir: dir}); err == nil {
 		t.Fatal("accepted missing review")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "validity-review.json"), []byte(`{"version":1,"entries":null}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyValidityReview(dir); err == nil {
+	if err := verifyValidityReview(buildMetadataReader{dir: dir}); err == nil {
 		t.Fatal("accepted null entries")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "validity-review.json"), []byte(`{"version":1,"entries":[]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyValidityReview(dir); err != nil {
+	if err := verifyValidityReview(buildMetadataReader{dir: dir}); err != nil {
 		t.Fatal(err)
 	}
 }

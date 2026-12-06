@@ -53,7 +53,16 @@ func writeChangesProjection(ctx context.Context, conn *pgx.Conn, env stage.Env, 
 	if decision == nil {
 		decision = &stage.PreviousReport{SHA256: stage.NoPreviousReport}
 	}
-	previous, err := releasechange.ResolvePredecessor(ctx, store.New(env.DB), env.Artifacts, run, *decision, run.Snapshot.LockedPredecessor.Release)
+	var previous releasechange.Predecessor
+	if run.Snapshot.GapPolicy != nil {
+		verified, verifyErr := releasechange.LoadVerifiedPredecessor(ctx, env.Artifacts, run)
+		if verifyErr != nil {
+			return corpusdb.ProjectionResult{}, fmt.Errorf("verify projection predecessor: %w", verifyErr)
+		}
+		previous, err = verified.Predecessor()
+	} else {
+		previous, err = releasechange.ResolvePredecessor(ctx, store.New(env.DB), env.Artifacts, run, *decision, run.Snapshot.LockedPredecessor.Release)
+	}
 	if err != nil {
 		return corpusdb.ProjectionResult{}, fmt.Errorf("resolve projection predecessor: %w", err)
 	}

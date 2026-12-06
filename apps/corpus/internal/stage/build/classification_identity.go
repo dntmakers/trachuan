@@ -6,6 +6,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 )
 
 func (s *Stage) frozenInputHash(run stage.Run, inv Inventory, correction correctionInput) string {
@@ -14,7 +15,17 @@ func (s *Stage) frozenInputHash(run stage.Run, inv Inventory, correction correct
 	if run.Snapshot.LockedPredecessor != nil {
 		lock = *run.Snapshot.LockedPredecessor
 	}
-	return predecessorInputHash(base, lock)
+	return withPredecessorProof(withGapInput(predecessorInputHash(base, lock), run.Snapshot), run.Snapshot)
+}
+
+func withPredecessorProof(input string, snapshot stage.Snapshot) string {
+	if snapshot.GapPolicy == nil {
+		return input
+	}
+	if snapshot.PredecessorProof == nil {
+		return ""
+	}
+	return releasechange.PredecessorProofInputHash(input, snapshot.PredecessorProof.State, snapshot.PredecessorProof.ArtifactSHA256)
 }
 
 func withClassificationSet(input, selection string) string {

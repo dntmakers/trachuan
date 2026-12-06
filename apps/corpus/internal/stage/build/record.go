@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
 )
@@ -22,36 +24,37 @@ type ProjectionDigest struct {
 }
 
 type BuildRecord struct {
-	Version                    int              `json:"version"`
-	Country                    string           `json:"country"`
-	Rel                        string           `json:"rel"`
-	DatabaseName               string           `json:"database_name"`
-	SchemaVersion              int              `json:"schema_version"`
-	ChangesProjection          ProjectionDigest `json:"changes_projection"`
-	ChangesCounts              map[string]int   `json:"changes_counts"`
-	BuildInputHash             string           `json:"build_input_hash"`
-	BuildRecipeHash            string           `json:"build_recipe_hash"`
-	PredecessorRelease         string           `json:"predecessor_release"`
-	PredecessorIdentitySHA256  string           `json:"predecessor_identity_sha256"`
-	ClassificationSetSHA256    string           `json:"classification_set_sha256,omitempty"`
-	ClassificationPolicySHA256 string           `json:"classification_policy_sha256,omitempty"`
-	SourceManifestHash         string           `json:"source_manifest_hash"`
-	IdentityInventoryHash      string           `json:"identity_inventory_hash"`
-	ProvenanceSHA256           string           `json:"provenance_sha256,omitempty"`
-	CorrectionsSHA256          string           `json:"corrections_sha256,omitempty"`
-	HeadingExclusionsSHA256    string           `json:"heading_exclusions_sha256"`
-	HeadingScanSHA256          string           `json:"heading_scan_sha256"`
-	IdentityMapSHA256          string           `json:"identity_map_sha256"`
-	DevelopmentCasesSHA256     *string          `json:"development_cases_sha256"`
-	DenseRecipe                json.RawMessage  `json:"dense_recipe"`
-	ChunkRecipe                json.RawMessage  `json:"chunk_recipe"`
-	LexicalRecipe              json.RawMessage  `json:"lexical_recipe"`
-	RetrievalRecipe            json.RawMessage  `json:"retrieval_recipe"`
-	LexicalStats               json.RawMessage  `json:"lexical_stats"`
-	Taxonomy                   *TaxonomyStats   `json:"taxonomy"`
-	Summary                    SummaryStats     `json:"summary"`
-	TaxonomyVersion            string           `json:"taxonomy_version"`
-	Counts                     map[string]int64 `json:"counts"`
+	Version                    int                              `json:"version"`
+	GapContract                *releasechange.GapProfileBinding `json:"gap_contract,omitempty"`
+	Country                    string                           `json:"country"`
+	Rel                        string                           `json:"rel"`
+	DatabaseName               string                           `json:"database_name"`
+	SchemaVersion              int                              `json:"schema_version"`
+	ChangesProjection          ProjectionDigest                 `json:"changes_projection"`
+	ChangesCounts              map[string]int                   `json:"changes_counts"`
+	BuildInputHash             string                           `json:"build_input_hash"`
+	BuildRecipeHash            string                           `json:"build_recipe_hash"`
+	PredecessorRelease         string                           `json:"predecessor_release"`
+	PredecessorIdentitySHA256  string                           `json:"predecessor_identity_sha256"`
+	ClassificationSetSHA256    string                           `json:"classification_set_sha256,omitempty"`
+	ClassificationPolicySHA256 string                           `json:"classification_policy_sha256,omitempty"`
+	SourceManifestHash         string                           `json:"source_manifest_hash"`
+	IdentityInventoryHash      string                           `json:"identity_inventory_hash"`
+	ProvenanceSHA256           string                           `json:"provenance_sha256,omitempty"`
+	CorrectionsSHA256          string                           `json:"corrections_sha256,omitempty"`
+	HeadingExclusionsSHA256    string                           `json:"heading_exclusions_sha256"`
+	HeadingScanSHA256          string                           `json:"heading_scan_sha256"`
+	IdentityMapSHA256          string                           `json:"identity_map_sha256"`
+	DevelopmentCasesSHA256     *string                          `json:"development_cases_sha256"`
+	DenseRecipe                json.RawMessage                  `json:"dense_recipe"`
+	ChunkRecipe                json.RawMessage                  `json:"chunk_recipe"`
+	LexicalRecipe              json.RawMessage                  `json:"lexical_recipe"`
+	RetrievalRecipe            json.RawMessage                  `json:"retrieval_recipe"`
+	LexicalStats               json.RawMessage                  `json:"lexical_stats"`
+	Taxonomy                   *TaxonomyStats                   `json:"taxonomy"`
+	Summary                    SummaryStats                     `json:"summary"`
+	TaxonomyVersion            string                           `json:"taxonomy_version"`
+	Counts                     map[string]int64                 `json:"counts"`
 	Dump                       struct {
 		SHA256 string `json:"sha256"`
 		Bytes  int64  `json:"bytes"`
@@ -70,15 +73,29 @@ type BuildRecord struct {
 }
 
 func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Run, cfg Config) (BuildRecord, string, error) {
+	return verifyBuildArtifactContext(context.Background(), store, art, run, cfg)
+}
+
+func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art artifact.Result, run stage.Run, cfg Config) (BuildRecord, string, error) {
+	if run.Snapshot.GapPolicy != nil {
+		if _, err := releasechange.LoadVerifiedPredecessor(ctx, store, run); err != nil {
+			return BuildRecord{}, "", fmt.Errorf("verify predecessor: %w", err)
+		}
+	}
 	path, hash := art.Path, art.SHA256
-	dir, err := artifactDir(store, InventoryItem{ItemKey: run.Country + "/" + run.Rel, Path: &path, ArtifactSHA256: &hash})
+	dir, err := artifactDirContext(ctx, store, InventoryItem{ItemKey: run.Country + "/" + run.Rel, Path: &path, ArtifactSHA256: &hash}, run.Snapshot.GapPolicy != nil)
 	if err != nil {
 		return BuildRecord{}, "", err
 	}
+	reader := buildMetadataReader{ctx: ctx, dir: dir, manifest: hash, verified: run.Snapshot.GapPolicy != nil}
+	var buildData []byte
 	read := func(name string, out any) error {
-		data, e := os.ReadFile(filepath.Join(dir, name))
+		data, _, e := reader.read(name, true)
 		if e != nil {
 			return fmt.Errorf("read %s: %w", name, e)
+		}
+		if name == "build.json" {
+			buildData = data
 		}
 		if e = json.Unmarshal(data, out); e != nil {
 			return fmt.Errorf("decode %s: %w", name, e)
@@ -87,6 +104,9 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 	}
 	var record BuildRecord
 	if err = read("build.json", &record); err != nil {
+		return record, "", err
+	}
+	if err = validateKnowledgeProfileWire(buildData, record.GapContract, run.Snapshot.GapPolicy != nil); err != nil {
 		return record, "", err
 	}
 	compat, err := corpuscompat.LookupLaw(record.SchemaVersion)
@@ -99,7 +119,7 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 	if record.DevelopmentCasesSHA256 == nil {
 		return record, "", fmt.Errorf("build predates development fixture binding and must be rebuilt")
 	}
-	if err = verifyHeadingEvidence(dir, record); err != nil {
+	if err = verifyHeadingEvidence(reader, record); err != nil {
 		return record, "", err
 	}
 	if _, ok := record.DurationsMS["total"]; !ok {
@@ -110,18 +130,26 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 			return record, "", fmt.Errorf("negative build duration")
 		}
 	}
-	if err = verifyValidityReview(dir); err != nil {
+	if err = verifyValidityReview(reader); err != nil {
 		return record, "", err
 	}
 	var inventory Inventory
 	if err = read("inputs.json", &inventory); err != nil {
 		return record, "", err
 	}
-	knowledgeHash, err := knowledgeArtifactHash(run.Country, dir, compat.KnowledgeRules)
+	var knowledgeHash, reportHash string
+	if run.Snapshot.GapPolicy != nil {
+		knowledgeHash, reportHash, err = knowledgeVerifiedHashes(ctx, run.Country, run.Rel, dir, hash)
+	} else {
+		knowledgeHash, err = knowledgeArtifactHash(run.Country, dir, compat.KnowledgeRules)
+	}
 	if err != nil {
 		return record, "", err
 	}
-	reportsHash, err := reportsArtifactHash(dir)
+	if err = verifyKnowledgeProfile(run.Snapshot, record.GapContract, knowledgeHash, reportHash); err != nil {
+		return record, "", err
+	}
+	reportsHash, err := reportsArtifactHash(reader)
 	if err != nil {
 		return record, "", err
 	}
@@ -145,6 +173,7 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 		}
 		inputHash = predecessorInputHash(inputHash, *lock)
 	}
+	inputHash = withPredecessorProof(withGapInput(inputHash, run.Snapshot), run.Snapshot)
 	if record.Version != 1 || record.Country != run.Country || record.Rel != run.Rel || record.DatabaseName != final || inventory.Country != run.Country || inventory.SourceListHash != run.Snapshot.SourceListHash || record.BuildInputHash != art.InputHash || record.BuildInputHash != inputHash || *record.DevelopmentCasesSHA256 != cfg.Suite.Hashes.Development || record.BuildRecipeHash != recipeHash || record.SourceManifestHash != inventory.SourceManifestHash() || record.IdentityInventoryHash != inventory.IdentityHash() || record.Dump.Format != "custom" || record.PostgresVersion != cfg.Versions.PostgreSQLMajor || record.PGVectorVersion != cfg.Versions.PGVector || record.LtreeVersion != cfg.Versions.Ltree || record.PgDumpVersion != cfg.Versions.PgDump || record.WorkerVersion != run.Snapshot.WorkerVersion || record.BuiltAt.IsZero() {
 		return record, "", fmt.Errorf("build artifact identity mismatch")
 	}
@@ -152,7 +181,7 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 		return record, "", fmt.Errorf("invalid taxonomy stats")
 	}
 	if inventory.Version == 2 || record.ProvenanceSHA256 != "" {
-		data, e := os.ReadFile(filepath.Join(dir, "provenance.json"))
+		data, _, e := reader.read("provenance.json", true)
 		if e != nil {
 			return record, "", fmt.Errorf("read provenance: %w", e)
 		}
@@ -160,7 +189,7 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 			return record, "", fmt.Errorf("provenance hash mismatch")
 		}
 	}
-	calibration, err := os.ReadFile(filepath.Join(dir, "calibration.json"))
+	calibration, _, err := reader.read("calibration.json", true)
 	if err != nil {
 		return record, "", fmt.Errorf("read calibration: %w", err)
 	}
@@ -174,13 +203,20 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 		return record, "", fmt.Errorf("open dump: %w", err)
 	}
 	h := sha256.New()
-	size, copyErr := io.Copy(h, f)
+	dumpReader := io.Reader(f)
+	if run.Snapshot.GapPolicy != nil {
+		dumpReader = io.LimitReader(f, (16<<30)+1)
+	}
+	size, copyErr := io.Copy(h, dumpReader)
 	closeErr := f.Close()
 	if copyErr != nil {
 		return record, "", fmt.Errorf("hash dump: %w", copyErr)
 	}
 	if closeErr != nil {
 		return record, "", fmt.Errorf("close dump: %w", closeErr)
+	}
+	if run.Snapshot.GapPolicy != nil && size > 16<<30 {
+		return record, "", fmt.Errorf("dump exceeds proof limit")
 	}
 	if size != record.Dump.Bytes || fmt.Sprintf("%x", h.Sum(nil)) != record.Dump.SHA256 {
 		return record, "", fmt.Errorf("dump hash or size mismatch")

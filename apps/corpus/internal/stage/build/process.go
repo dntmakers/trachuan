@@ -36,6 +36,10 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if s.cfg.Now == nil {
 		return stage.Output{}, fmt.Errorf("missing build clock")
 	}
+	inputKnowledge, err := s.cfg.Knowledge.forMode(run.Country, run.Snapshot.GapPolicy != nil)
+	if err != nil {
+		return stage.Output{}, err
+	}
 	classification, err := readBuildClassification(ctx, env.Artifacts, run, s.cfg.Taxonomy.version)
 	if err != nil {
 		return stage.Output{}, err
@@ -140,7 +144,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 		return stage.Output{}, temporal.NewNonRetryableApplicationError("inventory_changed", "inventory_changed", err)
 	}
 	phaseStart = time.Now()
-	counts, err := Load(ctx, conn.Conn(), inv, env.Artifacts, Recipes{Dense: embedding.DocumentRecipe1(), Lexical: lexical.Recipe1()}, codes.StatusCodes, entries, run.Rel[:4]+"-"+run.Rel[4:6]+"-"+run.Rel[6:8], LoadOptions{HeadingExclusions: exclusions, Pins: codes.VBPL.Pinned, CentralIssuers: codes.CentralIssuers, Taxonomy: s.cfg.Taxonomy, classification: classification, Knowledge: s.cfg.Knowledge, Durations: timings, verified: verified})
+	counts, err := Load(ctx, conn.Conn(), inv, env.Artifacts, Recipes{Dense: embedding.DocumentRecipe1(), Lexical: lexical.Recipe1()}, codes.StatusCodes, entries, run.Rel[:4]+"-"+run.Rel[4:6]+"-"+run.Rel[6:8], LoadOptions{HeadingExclusions: exclusions, Pins: codes.VBPL.Pinned, CentralIssuers: codes.CentralIssuers, Taxonomy: s.cfg.Taxonomy, classification: classification, Knowledge: inputKnowledge, ObserveKnowledge: run.Snapshot.GapPolicy != nil, Durations: timings, verified: verified})
 	if err != nil {
 		return stage.Output{}, err
 	}
@@ -263,7 +267,27 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 			}
 			record["provenance_sha256"] = hashBytes(provenanceBytes)
 		}
-		if e = writeKnowledgeArtifact(dir, s.cfg.Knowledge, counts.knowledge); e != nil {
+		var knowledgeReportHash string
+		if run.Snapshot.GapPolicy != nil {
+			if !inputKnowledge.Empty() {
+				data, reportErr := encodeKnowledgeReport(run.Country, run.Rel, inputKnowledge, counts.knowledge)
+				if reportErr != nil {
+					return reportErr
+				}
+				if e = os.WriteFile(filepath.Join(dir, knowledgeFileName), inputKnowledge.data, 0600); e != nil {
+					return fmt.Errorf("write knowledge: %w", e)
+				}
+				if e = os.WriteFile(filepath.Join(dir, knowledgeReportName), data, 0600); e != nil {
+					return fmt.Errorf("write knowledge report: %w", e)
+				}
+				knowledgeReportHash = hashBytes(data)
+			}
+			profile, profileErr := knowledgeProfile(run.Snapshot, inputKnowledge.hash, knowledgeReportHash)
+			if profileErr != nil {
+				return profileErr
+			}
+			record["gap_contract"] = profile
+		} else if e = writeKnowledgeArtifact(dir, inputKnowledge, counts.knowledge); e != nil {
 			return e
 		}
 		if e = writeReportsArtifact(dir, s.cfg.Reports); e != nil {
