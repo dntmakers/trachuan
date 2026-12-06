@@ -17,7 +17,8 @@ type Snapshot struct {
 	SourceListHash                                   string
 	Stages                                           []string
 	Recipes                                          map[string]string
-	ExtractRecordContract                            string `json:"extract_record_contract,omitempty"`
+	ExtractRecordContract                            string                   `json:"extract_record_contract,omitempty"`
+	DOCXAppendices                                   *DOCXAppendixDeclaration `json:"docx_appendices,omitempty"`
 	TaxonomyVersion, WorkerVersion, PreviousManifest string
 	PreviousReport                                   *PreviousReport    `json:",omitempty"`
 	LockedPredecessor                                *LockedPredecessor `json:"locked_predecessor,omitempty"`
@@ -30,16 +31,31 @@ func (s *Snapshot) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	if err := ValidateJSONKeySpellings(fields, "gap_policy"); err != nil {
+	if err := ValidateJSONKeySpellings(fields, "gap_policy", "docx_appendices"); err != nil {
 		return err
 	}
 	if value, ok := fields["gap_policy"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 		return fmt.Errorf("gap policy is null")
 	}
+	if _, ok := fields["docx_appendices"]; ok {
+		if err := validateComponentSnapshotJSON(data); err != nil {
+			return err
+		}
+	}
+	if value, ok := fields["docx_appendices"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		return fmt.Errorf("component declaration is null")
+	}
 	type snapshotAlias Snapshot
 	var decoded snapshotAlias
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
+	}
+	if decoded.ExtractRecordContract == ExtractRecordComponents {
+		if err := ValidateComponentDeclaration(decoded.DOCXAppendices); err != nil {
+			return err
+		}
+	} else if decoded.DOCXAppendices != nil {
+		return fmt.Errorf("component declaration requires component contract")
 	}
 	*s = Snapshot(decoded)
 	return nil
@@ -47,6 +63,7 @@ func (s *Snapshot) UnmarshalJSON(data []byte) error {
 
 const ExtractRecordLegacy = "legacy"
 const ExtractRecordV1 = "detector-inputs/1"
+const ExtractRecordComponents = "docx-appendices/1"
 
 const EvidenceStage = "evidence"
 

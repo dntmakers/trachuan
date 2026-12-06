@@ -82,7 +82,17 @@ func (s Store) Publish(ctx context.Context, stage, inputHash, recipeHash string,
 	if err := validKey(stage, inputHash, recipeHash); err != nil {
 		return Result{}, err
 	}
-	return s.publish(ctx, stage, inputHash, recipeHash, write, false)
+	return s.publish(ctx, stage, inputHash, recipeHash, write, false, nil)
+}
+
+func (s Store) PublishValidated(ctx context.Context, stage, inputHash, recipeHash string, write func(string) error, validate func(dir, manifestSHA256 string) error) (Result, error) {
+	if validate == nil {
+		return Result{}, errors.New("validate artifact: validator is nil")
+	}
+	if err := validKey(stage, inputHash, recipeHash); err != nil {
+		return Result{}, err
+	}
+	return s.publish(ctx, stage, inputHash, recipeHash, write, false, validate)
 }
 
 // PublishContent uses the manifest hash as the artifact's input hash.
@@ -90,10 +100,10 @@ func (s Store) PublishContent(ctx context.Context, stage, recipeHash string, wri
 	if err := validKey(stage, strings.Repeat("0", 64), recipeHash); err != nil {
 		return Result{}, err
 	}
-	return s.publish(ctx, stage, "", recipeHash, write, true)
+	return s.publish(ctx, stage, "", recipeHash, write, true, nil)
 }
 
-func (s Store) publish(ctx context.Context, stage, inputHash, recipeHash string, write func(string) error, content bool) (Result, error) {
+func (s Store) publish(ctx context.Context, stage, inputHash, recipeHash string, write func(string) error, content bool, validate func(string, string) error) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, fmt.Errorf("publish artifact: %w", err)
 	}
@@ -129,6 +139,14 @@ func (s Store) publish(ctx context.Context, stage, inputHash, recipeHash string,
 		return Result{}, fmt.Errorf("sync artifact: %w", err)
 	}
 	sum := fmt.Sprintf("%x", sha256.Sum256(data))
+	if validate != nil {
+		if err = validate(temp, sum); err != nil {
+			return Result{}, fmt.Errorf("validate staged artifact: %w", err)
+		}
+		if err = ctx.Err(); err != nil {
+			return Result{}, fmt.Errorf("publish artifact: %w", err)
+		}
+	}
 	if content {
 		inputHash = sum
 	}
@@ -141,14 +159,37 @@ func (s Store) publish(ctx context.Context, stage, inputHash, recipeHash string,
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	rel := filepath.Join(stage, inputHash+"-"+recipeHash)
 	path := s.Abs(rel)
+	if validate != nil {
+		if err = ctx.Err(); err != nil {
+			return Result{}, fmt.Errorf("publish artifact: %w", err)
+		}
+	}
 	_, err = os.Lstat(path)
 	if err == nil {
 		existing, verifyErr := Verify(path)
 		if verifyErr == nil && (!content || existing == inputHash) {
+			if validate != nil {
+				if err = validate(path, existing); err != nil {
+					return Result{}, fmt.Errorf("validate existing artifact: %w", err)
+				}
+				if err = ctx.Err(); err != nil {
+					return Result{}, fmt.Errorf("publish artifact: %w", err)
+				}
+			}
 			if syncErr := syncPath(filepath.Dir(path), s.sync); syncErr != nil {
 				return Result{}, fmt.Errorf("sync artifact parent: %w", syncErr)
 			}
+			if validate != nil {
+				if err = ctx.Err(); err != nil {
+					return Result{}, fmt.Errorf("publish artifact: %w", err)
+				}
+			}
 			return Result{Path: rel, SHA256: existing, InputHash: inputHash, Adopted: true}, nil
+		}
+		if validate != nil {
+			if err = ctx.Err(); err != nil {
+				return Result{}, fmt.Errorf("publish artifact: %w", err)
+			}
 		}
 		trash := filepath.Join(s.Root, ".trash")
 		if err = os.MkdirAll(trash, 0700); err != nil {
@@ -161,6 +202,11 @@ func (s Store) publish(ctx context.Context, stage, inputHash, recipeHash string,
 		}
 		if err = os.Remove(dest); err != nil {
 			return Result{}, fmt.Errorf("prepare trash path: %w", err)
+		}
+		if validate != nil {
+			if err = ctx.Err(); err != nil {
+				return Result{}, fmt.Errorf("publish artifact: %w", err)
+			}
 		}
 		if err = os.Rename(path, dest); err != nil {
 			return Result{}, fmt.Errorf("move partial artifact: %w", err)

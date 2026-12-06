@@ -9,17 +9,29 @@ import (
 func ExtractContract(snapshot Snapshot, verifiedRecipe string) (string, error) {
 	switch snapshot.ExtractRecordContract {
 	case ExtractRecordLegacy, ExtractRecordV1:
+		if snapshot.DOCXAppendices != nil {
+			return "", fmt.Errorf("unexpected component declaration")
+		}
+	case ExtractRecordComponents:
+		if err := ValidateComponentDeclaration(snapshot.DOCXAppendices); err != nil {
+			return "", err
+		}
 	default:
 		return "", fmt.Errorf("missing or unknown extract record contract")
 	}
-	if len(verifiedRecipe) != 64 || strings.ToLower(verifiedRecipe) != verifiedRecipe {
+	if !validExtractDigest(verifiedRecipe) {
 		return "", fmt.Errorf("invalid extract recipe hash")
-	}
-	if _, err := hex.DecodeString(verifiedRecipe); err != nil {
-		return "", fmt.Errorf("invalid extract recipe hash: %w", err)
 	}
 	if snapshot.Recipes["extract"] != verifiedRecipe {
 		return "", fmt.Errorf("extract recipe does not match frozen snapshot")
 	}
 	return snapshot.ExtractRecordContract, nil
+}
+
+func validExtractDigest(value string) bool {
+	if len(value) != 64 || strings.ToLower(value) != value {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }
