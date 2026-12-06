@@ -31,12 +31,12 @@ func TestKnowledgeCommands_ReadReleaseReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	_, err = db.Exec(ctx, `CREATE TABLE document (id bigint PRIMARY KEY, key text, number text, number_norm text, text_source text, text_complete boolean);
+	_, err = db.Exec(ctx, `CREATE TABLE document (id bigint PRIMARY KEY, key text, number text, number_norm text, text_source text, text_complete boolean, source_url text);
 CREATE TABLE provision (id bigint PRIMARY KEY, document_id bigint, parent_id bigint, node_id text, anchor text, heading text, text text, preorder int);
 CREATE TABLE relation (kind text, method text, source_document_id bigint, target_document_id bigint, source_provision_id bigint, target_provision_id bigint, target_node_id text);
 CREATE TABLE coverage_gap (stage text, kind text, item_key text);
 CREATE TABLE release (singleton boolean, country text, rel text, schema_version integer);
-INSERT INTO document VALUES (1,'vn:vbpl:1','1/2099','1/2099','source_tree',true),(2,'vn:vbpl:2','2/2099','2/2099','source_tree',true);
+INSERT INTO document (id,key,number,number_norm,text_source,text_complete) VALUES (1,'vn:vbpl:1','1/2099','1/2099','source_tree',true),(2,'vn:vbpl:2','2/2099','2/2099','source_tree',true);
 INSERT INTO provision VALUES (10,1,NULL,'t','dieu-5','Tiêu đề','Văn bản đích.',1),(20,2,NULL,'a','dieu-30','','Bãi bỏ Điều 5 của văn bản đích.',1)`)
 	if err != nil {
 		t.Fatal(err)
