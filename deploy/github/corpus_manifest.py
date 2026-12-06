@@ -14,6 +14,7 @@ from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review, validate_heading_review
 from corpus_comparison import check_mrr_fields, finite_values, validate_comparisons, versions
 from corpus_evidence import RUN_FIELDS, SIDECARS, validate_evidence_field, validate_sidecars
+from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_fixture_history import FixtureHistory
 from corpus_floors import check_floors
 from corpus_old_product import check_rejection_records
@@ -179,8 +180,14 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     validate_authorized(report, country, commit=commit, verified_report_hash=verified_report_hash, report_bytes=report_bytes)
     validate_report(report, country, rel, release_row=row)
     run = row.get('run')
-    if not isinstance(run, dict) or run.get('complete') is not True or run.get('incomplete_items') != 0 or run.get('unaccepted_gaps') != 0:
-        raise ValueError('run must be complete with every gap accepted')
+    if not isinstance(run, dict) or run.get('complete') is not True or run.get('incomplete_items') != 0:
+        raise ValueError('run must be complete with no incomplete items')
+    refuse_unsupported_gap_policy(run)
+    if not has_decision(run):
+        if any(field in run for field in ('gap_policy', 'effective_unaccepted_gaps', 'stage_gaps_sha256')):
+            raise ValueError('legacy run contains schema 3 gap fields')
+        if type(run.get('unaccepted_gaps')) is not int or run['unaccepted_gaps'] != 0:
+            raise ValueError('legacy run must have zero integer raw gaps')
     validate_selected_report(row, report, report_bytes, signing)
     positive(run.get('expected_items'), 'expected items')
     extensions(row.get('extensions'))

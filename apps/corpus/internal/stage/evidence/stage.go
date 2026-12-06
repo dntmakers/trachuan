@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -233,12 +234,18 @@ func (*Stage) Rows(context.Context, stage.Env, artifact.Result) (func(context.Co
 }
 
 func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) (stage.Resolution, error) {
+	if err := releasechange.RefuseUnsupportedGapPolicy(run.Snapshot.GapPolicy, 0); err != nil {
+		return stage.Resolution{}, err
+	}
 	if item.Key != itemKey(run) {
 		return stage.Resolution{}, errors.New("evidence item identity mismatch")
 	}
 	file, _, err := readArtifactFindings(env.Artifacts.Abs(art.Path), art.SHA256)
 	if err != nil {
 		return stage.Resolution{}, errors.New(err.Error())
+	}
+	if err = releasechange.RefuseUnsupportedGapPolicy(file.GapPolicy, file.Schema); err != nil {
+		return stage.Resolution{}, err
 	}
 	inputs, err := s.resolveInputs(ctx, env, run, false)
 	if err != nil {

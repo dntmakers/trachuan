@@ -17,6 +17,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -204,8 +205,22 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, rawSnapshot json.
 	if err := json.Unmarshal(rawSnapshot, &snapshot); err != nil {
 		return false, fmt.Errorf("decode release run snapshot: %w", err)
 	}
+	if err := releasechange.RefuseUnsupportedGapPolicy(snapshot.GapPolicy, 0); err != nil {
+		return false, err
+	}
 	if err := stage.RequireDecision(cc, rel, snapshot); err != nil {
 		return false, err
+	}
+	evidenceByItem := make(map[int][]string)
+	for i, item := range items {
+		if item.Stage != stage.EvidenceStage || item.State != "done" {
+			continue
+		}
+		digests, err := evidenceDigests(artifacts.Abs(item.Path), item.ArtifactHash)
+		if err != nil {
+			return false, err
+		}
+		evidenceByItem[i] = digests
 	}
 	decision := snapshot.PreviousReport
 	if decision == nil {
@@ -216,16 +231,13 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, rawSnapshot json.
 	}
 	key := cc + "/" + rel
 	evidenceDone, reportFound := false, false
-	for _, item := range items {
+	for i, item := range items {
 		if item.Key != key || item.State != "done" {
 			continue
 		}
 		switch item.Stage {
 		case stage.EvidenceStage:
-			digests, err := evidenceDigests(artifacts.Abs(item.Path), item.ArtifactHash)
-			if err != nil {
-				return false, err
-			}
+			digests := evidenceByItem[i]
 			summary.FindingsSHA256, summary.IdentitySHA256, summary.ChangesSHA256 = digests[0], digests[1], digests[2]
 			evidenceDone = true
 		case "eval":
@@ -352,6 +364,9 @@ func evidenceDigests(dir, recorded string) ([]string, error) {
 		if len(line) > 66 && line[64:66] == "  " {
 			digests[line[66:]] = line[:64]
 		}
+	}
+	if err = checkReleaseEvidenceFindings(dir, digests["findings.json"]); err != nil {
+		return nil, err
 	}
 	out := make([]string, 0, len(evidenceNames))
 	for _, name := range evidenceNames {

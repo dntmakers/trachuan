@@ -124,6 +124,22 @@ class ProductionTest(unittest.TestCase):
                           report, country, root=self.repository, **kwargs)):
             return corpus_production.require_signable(manifest(rel=REL, sequence=11) | {'commit': self.commit}, candidate, run, self.path, 'dannyota/trachuan')
 
+    def test_signable_refuses_missing_promised_findings(self):
+        with self.assertRaisesRegex(ValueError, 'findings.json required'):
+            corpus_production.require_signable(manifest(rel=REL), report(), {'findings_sha256': 'a' * 64},
+                                               self.path / 'production', 'dannyota/trachuan')
+
+    def test_signable_refuses_policy_and_schema3(self):
+        for run, findings in (({'gap_policy': {}}, None), ({'GAP_POLICY': {}}, None),
+                              ({'stage_gaps_sha256': 'a' * 64}, None), ({}, {'schema': 3}),
+                              ({}, {'SCHEMA': 3}), ({}, {'schema': 2, 'gap_policy': {}}),
+                              ({}, {'schema': 2, 'bindings': {'stage_gaps_sha256': 'x'}})):
+            with self.subTest(run=run, findings=findings):
+                if findings is not None:
+                    (self.path / 'findings.json').write_text(json.dumps(findings))
+                with self.assertRaisesRegex(ValueError, 'gap policy verification not supported yet'):
+                    corpus_production.require_signable(manifest(rel=REL), report(), run, self.path / 'production', 'dannyota/trachuan')
+
     def test_first_signing_checks_warning_fixture_at_manifest_commit(self):
         candidate = report() | {'version': 3}
         new = manifest(rel=REL, sequence=11) | {'commit': 'a' * 40}

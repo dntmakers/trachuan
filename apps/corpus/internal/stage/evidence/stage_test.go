@@ -56,6 +56,36 @@ type fixture struct {
 	members   members
 }
 
+func TestResolveRefusesGapPolicy(t *testing.T) {
+	f := newFixture(t, stage.PreviousReport{})
+	f.run.Snapshot.GapPolicy = &stage.GapPolicy{}
+	_, err := f.stage.Resolve(context.Background(), f.env, f.run, stage.Item{Key: itemKey(f.run)}, artifact.Result{})
+	if err == nil || !strings.Contains(err.Error(), "gap policy verification not supported yet") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestResolveRefusesSchema3(t *testing.T) {
+	f := newFixture(t, stage.PreviousReport{})
+	data, err := os.ReadFile("../../../../../deploy/github/testdata/gap-policy/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Cases []struct {
+			Findings json.RawMessage `json:"findings"`
+		} `json:"cases"`
+	}
+	if err = json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	art := f.publish("evidence", strings.Repeat("e", 64), map[string]string{"findings.json": string(cases.Cases[0].Findings)})
+	_, err = f.stage.Resolve(context.Background(), f.env, f.run, stage.Item{Key: itemKey(f.run)}, art)
+	if err == nil || !strings.Contains(err.Error(), "gap policy verification not supported yet") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func newFixture(t *testing.T, decision stage.PreviousReport) *fixture {
 	t.Helper()
 	artifacts := artifact.Store{Root: t.TempDir()}

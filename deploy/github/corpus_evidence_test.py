@@ -24,6 +24,7 @@ class EvidenceGateTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name)
         self.row, self.report = write_fixture(self.path)
+        self.initial_row = copy.deepcopy(self.row)
 
     def upload(self):
         return validated_inputs('vn', REL, self.path, self.path / 'report.json')[3]
@@ -45,6 +46,26 @@ class EvidenceGateTest(unittest.TestCase):
 
     def findings(self, **changes):
         return findings_fixture(self.path, self.row, self.report_bytes(), self.report) | changes
+
+    def write_schema3(self, mode='observe', status='open'):
+        self.row = copy.deepcopy(self.initial_row)
+        case_path = Path(__file__).resolve().parent / 'testdata/gap-policy/cases.json'
+        findings = json.loads(case_path.read_bytes())['cases'][0]['findings']
+        policy = copy.deepcopy(findings['gap_policy'])
+        policy['migrations'][0]['mode'] = mode
+        findings['gap_policy'] = policy
+        findings['bindings'] = evidence_bindings(self.path, self.row, self.report_bytes()) | {
+            'detector_registry_sha256': 'sha256:' + 'f' * 64,
+            'predecessor_rel': self.report['previous_diff']['previous']['rel'],
+            'predecessor_findings_sha256': 'none', 'stage_gaps_sha256': 'sha256:' + 'd' * 64,
+            'evidence_recipe_sha256': 'sha256:' + 'e' * 64}
+        findings['detectors']['knowledge_stale']['severity'] = 'blocking' if mode == 'enforce' else 'review'
+        findings['findings'][0]['severity'] = 'blocking' if mode == 'enforce' else 'review'
+        findings['findings'][0]['status'] = status
+        run = self.row['run']
+        run.update(gap_policy=policy, effective_unaccepted_gaps=0,
+                   unaccepted_gaps=1 if mode == 'enforce' else 0)
+        write_evidence(self.path, self.row, self.report, findings=findings)
 
     def save_run(self, run):
         row = copy.deepcopy(self.row)
@@ -184,6 +205,43 @@ class EvidenceGateTest(unittest.TestCase):
                 write_evidence(self.path, self.row, self.report, findings=findings)
                 self.assert_both_refuse()
 
+    def test_schema3_observe_and_enforce_refuse_until_verification_exists(self):
+        for mode in ('observe', 'enforce'):
+            with self.subTest(mode=mode):
+                self.write_schema3(mode=mode, status='accepted')
+                self.assert_both_refuse('gap policy verification not supported yet')
+
+    def test_schema3_policy_pair_and_counts_are_closed(self):
+        invalid_runs = [
+            lambda run: run.pop('gap_policy'),
+            lambda run: run.pop('effective_unaccepted_gaps'),
+            lambda run: run.update(effective_unaccepted_gaps=True),
+            lambda run: run.update(effective_unaccepted_gaps=-1),
+            lambda run: run.update(unaccepted_gaps=True),
+            lambda run: run.update(unaccepted_gaps=1),
+            lambda run: run.update(gap_policy={'registry_sha256': '0' * 64, 'migrations': []}),
+        ]
+        for index, mutate in enumerate(invalid_runs):
+            with self.subTest(index=index):
+                self.write_schema3()
+                run = copy.deepcopy(self.row['run'])
+                mutate(run)
+                self.save_run(run)
+                self.assert_both_refuse()
+        self.write_schema3(mode='enforce', status='accepted')
+        run = copy.deepcopy(self.row['run'])
+        run['unaccepted_gaps'] = 2
+        self.save_run(run)
+        self.assert_both_refuse('gap policy verification not supported yet')
+
+    def test_schema2_rejects_schema3_run_fields(self):
+        for field, value in (('gap_policy', {}), ('effective_unaccepted_gaps', 0), ('stage_gaps_sha256', 'a' * 64)):
+            with self.subTest(field=field):
+                run = copy.deepcopy(self.row['run'])
+                run[field] = value
+                self.save_run(run)
+                self.assert_both_refuse('gap policy verification not supported yet')
+
     def test_json_lines_are_bounded_typed_and_ordered(self):
         header = dict(schema=1, bindings=self.base())
         document = dict(type='document', key='vn:vbpl:1', absent=True)
@@ -287,6 +345,21 @@ class EvidenceGateTest(unittest.TestCase):
             self.assertIsNone(self.upload())
             self.assertNotIn('evidence', self.sign())
         self.assertEqual(release_files(row), ('corpus.dump', 'MANIFEST.sha256', 'report.json', 'release.json'))
+
+
+class SharedGapPolicyCasesTest(unittest.TestCase):
+    def test_shared_findings_cases_match_go(self):
+        path = Path(__file__).resolve().parent / 'testdata/gap-policy/cases.json'
+        cases = json.loads(path.read_bytes())['cases']
+        base = dict(rel='20990101', dump_sha256='sha256:' + 'a' * 64,
+                    build_artifact_sha256='sha256:' + 'b' * 64, report_sha256='sha256:' + 'c' * 64)
+        for case in cases:
+            with self.subTest(name=case['name']):
+                if case['accept']:
+                    corpus_evidence.check_findings(case['findings'], base, '20990100')
+                else:
+                    with self.assertRaises(ValueError):
+                        corpus_evidence.check_findings(case['findings'], base, '20990100')
 
 
 class GoSummaryContractTest(unittest.TestCase):

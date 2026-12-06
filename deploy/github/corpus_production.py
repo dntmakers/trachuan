@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from corpus_dispatch import dispatch_command
+from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_manifest import decode, identity, manifest_fields, validate_manifest
 from corpus_registry import existing_release, production
 from corpus_rules import first_signing_allowed, require_status_country
@@ -76,6 +77,18 @@ def changed_fields(signed, rebuilt):
 
 
 def require_signable(manifest, report, run, directory, repository, resign=False):
+    refuse_unsupported_gap_policy(run)
+    findings_path = directory.parent / 'findings.json'
+    evidence = manifest.get('evidence')
+    if (evidence is not None or 'findings_sha256' in run) and not findings_path.is_file():
+        raise ValueError('findings.json required for signing')
+    digest = None
+    if findings_path.exists():
+        if findings_path.stat().st_size > 16 * 1024**2:
+            raise ValueError('findings.json exceeds its size limit')
+        findings_bytes = findings_path.read_bytes()
+        refuse_unsupported_gap_policy(run, decode(findings_bytes))
+        digest = hashlib.sha256(findings_bytes).hexdigest()
     country, rel = manifest['country'], manifest['rel']
     current = production(repository, country, directory)
     if current is None:
@@ -91,6 +104,11 @@ def require_signable(manifest, report, run, directory, repository, resign=False)
         changed = changed_fields(existing, manifest)
         if changed:
             raise ValueError('signing again would change signed fields: ' + ', '.join(changed))
+    if digest is not None:
+        if evidence is not None and evidence.get('findings_sha256') != digest:
+            raise ValueError('findings.json differs from signed evidence')
+        if 'findings_sha256' in run and run['findings_sha256'] != digest:
+            raise ValueError('findings.json differs from release run')
     if existing is None or existing['sequence'] > current['sequence']:
         require_compared_with(report, current)
     return current
