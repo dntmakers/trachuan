@@ -54,6 +54,8 @@ def runner(args,input=None,**kwargs):
         raise AssertionError('postgres session opened')
     if args[4:6]!=['sh','-c']:
         return b''
+    if input is not None:
+        input=input.replace(b"'activator'", ("'"+c['role']+"'").encode())
     return command(translate(args[8:]),input=input,stdout_limit=kwargs.get('stdout_limit'),timeout=kwargs.get('timeout',300)).replace(c['role'].encode(),b'activator')
 class Held:
     def poll(self):

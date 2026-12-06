@@ -4,9 +4,7 @@ import time
 from .deploy_io import decode, read_json_bytes
 from .deploy_activation_record import RETENTION_SECONDS, Record, blank, moment
 from .deploy_corpus_kind import FRAMEWORKS, LAW
-
-
-OWNER = 'activator'
+from .deploy_roles import Roles
 
 
 def record_path(directory, kind):
@@ -40,9 +38,13 @@ def evaluate(record, pointer, catalog):
 class Records:
     def __init__(self, directory, kind, state, clock=time.time, note=lambda message: None):
         self.directory, self.kind, self.state, self.clock, self.note = directory, kind, state, clock, note
+        self.roles = Roles()
         self.other_kind = FRAMEWORKS if kind is LAW else LAW
         self.own = Record(record_path(directory, kind), kind.sql.database, clock)
         self.other = Record(record_path(directory, self.other_kind), self.other_kind.sql.database, clock)
+
+    def owner(self, kind):
+        return self.roles.restore(kind.name).name
 
     def statuses(self, kind):
         items = self.state.records(kind.key).items()
@@ -79,7 +81,7 @@ class Records:
         except ValueError:
             return None
         info = catalog.get(name)
-        if info is None or info['owner'] != OWNER or not isinstance(sha256, str):
+        if info is None or info['owner'] != self.owner(kind) or not isinstance(sha256, str):
             return None
         return dict(database=name, oid=info['oid'], dump_sha256=sha256)
 
@@ -141,7 +143,7 @@ class Records:
                 continue
             info = catalog.get(entry['database'])
             young = now - moment(entry['retired_at']) < RETENTION_SECONDS
-            if young and (info is None or info['oid'] != entry['oid'] or info['owner'] != OWNER):
+            if young and (info is None or info['oid'] != entry['oid'] or info['owner'] != self.owner(self.kind)):
                 continue
             kept.append(entry)
         record.data['retired'] = kept
@@ -151,7 +153,7 @@ class Records:
         if active is None:
             return
         info = catalog.get(active['database'])
-        if info is not None and info['oid'] == active['oid'] and info['owner'] == OWNER:
+        if info is not None and info['oid'] == active['oid'] and info['owner'] == self.owner(self.kind):
             return
         record.data['active'] = None
         record.alert('active_cleared')

@@ -66,7 +66,7 @@ class Steps:
 
     def create(self, row):
         name, manifest = row['database_name'], row['manifest']
-        statements = sql.configure(name, manifest['extensions'])
+        statements = sql.configure(name, manifest['extensions'], self.db.role.name)
         self.db.check_extensions(manifest)
         self.db.make(row)
         outcome = self.db.target_admin(row, statements, sql.ADMIN_OPTIONS)
@@ -76,6 +76,7 @@ class Steps:
             raise ValueError('frameworks log parameter SET granted to a role other than a superuser')
         if outcome != 'configured':
             raise ValueError('frameworks log settings not configured')
+        self.db.hand_off(row)
         self.settings(row)
 
     def restore(self, row, dump, image):
@@ -86,13 +87,14 @@ class Steps:
         if fresh:
             self.db.load(row, dump, self.db.save_list(row, self.select(row, dump, image)))
         self.session(sql.apply(self.schema(image, row['manifest']['schema_version'])), row, sql.SCHEMA_PATH)
+        self.db.check_shared(row)
         self.check_catalog(row, image, not fresh)
         self.session(sql.grants(name), row, sql.SCHEMA_PATH)
 
     def check_catalog(self, row, image, granted):
         schema = self.schema(image, row['manifest']['schema_version'])
-        statements = check.executable(schema, row['manifest']['extensions'], granted=granted,
-                                      retained=row['mode'] == 'retained')
+        statements = check.executable(schema, row['manifest']['extensions'], self.db.role.name, granted=granted,
+                                      retained=row['mode'] == 'retained', entrants=self.db.roles.entrants('frameworks'))
         outcome = self.session(statements, row)
         if outcome != 'ok':
             kind = outcome if outcome in check.KINDS else 'object'
@@ -111,6 +113,7 @@ class Steps:
         name = row['database_name']
         sql.database(name)
         self.db.check_lock()
+        self.db.check_shared(row)
         self.check_catalog(row, image, True)
         self.db.verify_target(row)
         report = self.db.describe(image, name, safe=SAFE)

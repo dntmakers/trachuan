@@ -8,7 +8,7 @@ from . import deploy_smoke_container
 from .deploy_corpus_kind import LAW
 from .deploy_corpus_lock import AdvisoryLock
 from .deploy_corpus_verify import decode_report, projection, toc
-from .deploy_host import activator_arguments, activator_client
+from .deploy_host import lock_arguments, restore_arguments, restore_client
 from .deploy_io import CommandError, decode, interrupted, JSON_LIMIT
 from .deploy_release_tables import Tables
 
@@ -27,6 +27,8 @@ class Database:
     def __init__(self, host, rules, kind=LAW):
         self.host, self.rules, self.holder, self.backend = host, rules, None, None
         self.kind, self.sql = kind, kind.sql
+        self.roles = host.roles
+        self.role = self.roles.restore(kind.name)
         self.tables = Tables(host, kind)
         self.guard = NoRecords()
         self.remember = lambda operation, oid: None
@@ -39,7 +41,10 @@ class Database:
             raise target.LockLost('activation advisory lock lost')
 
     def arguments(self, *args):
-        return activator_arguments(*args)
+        return restore_arguments(self.role, *args)
+
+    def lock_arguments(self):
+        return lock_arguments(self.roles)
 
     def target(self, name, *shared):
         if name not in shared:
@@ -47,11 +52,11 @@ class Database:
         return name
 
     def session(self, database, options=sql.CATALOG_PATH):
-        return activator_client(self.target(database, 'auth', 'postgres'), options)
+        return restore_client(self.roles, self.kind.name, self.target(database, 'postgres'), options)
 
     def user(self, *args, **kwargs):
         self.check_lock()
-        return self.host.activator(*args, **kwargs)
+        return self.host.restore(self.kind.name, *args, **kwargs)
 
     def query(self, text, database='postgres', options=sql.CATALOG_PATH):
         self.check_lock()
@@ -60,15 +65,19 @@ class Database:
     def unlocked(self, text, database='postgres', options=sql.CATALOG_PATH):
         name = self.target(database, 'postgres')
         try:
-            return self.host.activator_psql(name, text, options)
+            return self.host.restore_psql(self.kind.name, name, text, options)
         except CommandError as error:
             if name == 'postgres' and error.returncode == 2 and not interrupted(error):
-                raise target.Unreachable('activator session unavailable') from error
+                raise target.Unreachable(self.role.name + ' session unavailable') from error
             raise
 
     def admin(self, database, statements, options=sql.CATALOG_PATH):
         self.check_lock()
         return self.host.psql(self.target(database), statements, options).decode().strip()
+
+    def cluster(self, statements):
+        self.check_lock()
+        return self.host.psql('postgres', statements).decode().strip()
 
     def catalog(self, locked=True):
         value = decode(self.query(CATALOG) if locked else self.unlocked(CATALOG), 'database catalog')
@@ -92,8 +101,8 @@ class Database:
             raise ValueError(target.REFUSED)
         return str(oid)
 
-    def guarded(self, row, statements):
-        return target.guard(self.target_oid(row), statements)
+    def guarded(self, row, statements, owner=None):
+        return target.guard(self.target_oid(row), statements, owner or self.role.name)
 
     def identified(self, output):
         if output == target.MISMATCH:
@@ -104,10 +113,20 @@ class Database:
         return self.identified(self.query(self.guarded(row, statements), row['database_name'], options))
 
     def target_admin(self, row, statements, options=sql.CATALOG_PATH):
-        return self.identified(self.admin(row['database_name'], self.guarded(row, statements), options))
+        owner = self.roles.preparer(self.kind.name)
+        return self.identified(self.admin(row['database_name'], self.guarded(row, statements, owner), options))
 
     def verify_target(self, row):
         self.on_target(row, '')
+
+    def check_shared(self, row):
+        self.target(row['database_name'])
+        if self.query(target.shared_values(self.target_oid(row))) != 'f':
+            raise target.SharedValue(target.SHARED)
+
+    def clear_shared(self, row):
+        name = self.target(row['database_name'])
+        self.cluster(target.clear_comment(name, self.sql.database(name), self.target_oid(row)))
 
     def projection(self, row):
         if row['manifest']['schema_version'] >= 8:
@@ -126,7 +145,7 @@ class Database:
 
     def owned(self, name):
         self.sql.database(name)
-        return self.query(sql.database_owner(name)) == 'activator'
+        return self.query(sql.database_owner(name)) == self.role.name
 
     def protected_names(self, operation=None, pruning=()):
         names = self.tables.protected(operation)
@@ -177,17 +196,69 @@ class Database:
         if installed != manifest['extensions']:
             raise ValueError('PostgreSQL extension versions differ from corpus manifest')
 
+    @property
+    def creators(self):
+        return (self.role.name, target.SUPERUSER) if self.roles.split else (self.role.name,)
+
+    def discard(self, name, info, recorded):
+        if info['owner'] == self.role.name:
+            self.drop_database(name, info['oid'])
+        elif info['owner'] in self.creators:
+            self.cluster(target.drop_private(name, self.sql.database(name), info['oid'], recorded is None))
+            if self.exists(name):
+                raise target.Waiting(target.DATABASE_LEFT)
+        else:
+            raise target.Waiting(target.OWNER_DIFFERS)
+
+    def replace(self, row, info):
+        name, recorded = row['database_name'], row.get('oid')
+        if recorded is not None and info['oid'] != recorded:
+            raise target.Waiting(target.IDENTITY_DIFFERS)
+        if info['owner'] not in self.creators:
+            raise target.Waiting(target.OWNER_DIFFERS)
+        if name in self.protected_names(row['operation_id']):
+            raise target.Waiting('activation target is protected')
+        if self.connections(name):
+            raise target.Waiting('activation target has connections')
+        self.discard(name, info, recorded)
+
+    def make_private(self, row):
+        name = self.target(row['database_name'])
+        database = self.sql.database(name)
+        self.clear_leftovers()
+        info = self.catalog().get(name)
+        if info is not None:
+            self.replace(row, info)
+        self.cluster(target.create_private(database))
+        oid = self.remember_target(row)
+        if self.cluster(target.open_private(name, database, oid)) != 'opened':
+            raise ValueError(target.REFUSED)
+
+    def hand_off(self, row):
+        if not self.roles.split:
+            return
+        name = self.target(row['database_name'])
+        if self.connections(name):
+            raise target.Waiting('activation target has connections')
+        statement = target.hand_off(name, self.sql.database(name), self.target_oid(row), self.role.name)
+        if self.cluster(statement) != 'handed':
+            raise ValueError(target.REFUSED)
+        if not self.owned(name):
+            raise ValueError('activation target not owned by ' + self.role.name)
+
     def make(self, row):
+        if self.roles.split:
+            return self.make_private(row)
         name = self.target(row['database_name'])
         exists = self.exists(name)
         if exists and not self.owned(name):
-            raise ValueError('activation target not owned by activator')
+            raise ValueError('activation target not owned by ' + self.role.name)
         self.clear_leftovers()
         if exists:
             self.drop_target(row)
         self.query('CREATE DATABASE ' + self.sql.database(name) + ' TEMPLATE template0;')
         if not self.owned(name):
-            raise ValueError('activation target not owned by activator')
+            raise ValueError('activation target not owned by ' + self.role.name)
         self.remember_target(row)
 
     def create(self, row):
@@ -201,6 +272,7 @@ class Database:
             raise ValueError(sql.SUPERUSER_REFUSED)
         if outcome != 'configured':
             raise ValueError('corpus database not prepared')
+        self.hand_off(row)
 
     def inspect(self, row, dump, image=None):
         self.check_extensions(row['manifest'])
@@ -236,8 +308,8 @@ class Database:
             self.user('env', 'PGOPTIONS=-c maintenance_work_mem=2GB -c max_parallel_maintenance_workers=2 '
                       '-c statement_timeout=0 -c lock_timeout=0 -c idle_in_transaction_session_timeout=0 '
                       '-c transaction_timeout=0 ' + sql.CATALOG_PATH,
-                      'pg_restore', '--no-password', '-h', '127.0.0.1', '-U', 'activator',
-                      '--dbname', name, '--no-owner', '--no-privileges', '--exit-on-error',
+                      'pg_restore', '--no-password', '-h', '127.0.0.1', '-U', self.role.name,
+                      '--dbname', name, '--no-owner', '--no-privileges', '--no-comments', '--exit-on-error',
                       '--single-transaction', '--use-list', listing, input_file=dump, timeout=3600)
         finally:
             self.host.user('podman', 'exec', 'trachuan-postgres', 'rm', '-f', listing)
@@ -245,7 +317,8 @@ class Database:
 
     def check_catalog(self, row, granted):
         outcome = self.on_target(row, catalog.law(row['manifest']['extensions'], granted=granted,
-                                                  retained=row['mode'] == 'retained'))
+                                                  retained=row['mode'] == 'retained',
+                                                  entrants=self.roles.entrants(self.kind.name)))
         if outcome != 'ok':
             kind = outcome if outcome in catalog.KINDS else 'object'
             raise ValueError('corpus database ' + kind + ' differs from what a release may hold')
@@ -256,6 +329,7 @@ class Database:
         fresh = self.on_target(row, sql.RESTORED) != 't'
         if fresh:
             self.load(row, dump, self.toc(row, dump))
+        self.check_shared(row)
         self.check_catalog(row, not fresh)
         self.on_target(row, sql.grants(name), sql.SCHEMA_PATH)
 
@@ -287,6 +361,7 @@ class Database:
     def smoke(self, row, image):
         self.target(row['database_name'])
         self.check_lock()
+        self.check_shared(row)
         self.check_catalog(row, True)
         self.on_target(row, sql.PREWARM)
         self.verify_target(row)

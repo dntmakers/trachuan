@@ -1,11 +1,10 @@
 import hashlib
 import uuid
 
-from .deploy_activation_reconcile import OWNER
 from .deploy_activation_record import RETENTION_SECONDS, moment
 from .deploy_corpus_sql import JournalRefused
 from .deploy_io import CommandError, interrupted
-from .deploy_release_target import Held, Waiting
+from .deploy_release_target import SHARED, Held, SharedValue, Waiting
 
 
 ORDER = dict(new=('started', 'creating', 'created', 'restoring', 'restored', 'validated', 'checked'),
@@ -24,6 +23,8 @@ class Activation:
         self.db, self.kind, self.records, self.spend = database, kind, records, spend
         self.tables = database.tables
         self.steps = kind.steps(database)
+        self.owner = database.role.name
+        records.roles = database.roles
         database.guard = records
         database.remember = self.remember
 
@@ -54,7 +55,7 @@ class Activation:
         record, entry = self.record, self.refuse_other_digest(manifest)
         info = catalog.get(name)
         fresh = entry is not None and self.records.clock() - moment(entry['retired_at']) < RETENTION_SECONDS
-        if fresh and info is not None and info['oid'] == entry['oid'] and info['owner'] == OWNER:
+        if fresh and info is not None and info['oid'] == entry['oid'] and info['owner'] == self.owner:
             if pointer is None:
                 raise Waiting(label + ' pointer missing')
             return 'retained', entry['oid']
@@ -64,7 +65,7 @@ class Activation:
         if entry is not None or (active is not None and active['database'] == name):
             raise Waiting('new ' + label + ' target is the active or a retired database')
         if info is not None:
-            if info['owner'] != OWNER:
+            if info['owner'] not in self.db.creators:
                 raise ValueError('new ' + label + ' target already exists')
             if self.db.connections(name):
                 raise Waiting('new ' + label + ' target has connections')
@@ -106,15 +107,28 @@ class Activation:
             self.tables.append(row, step)
 
     def attempt(self, manifest, action, *args):
+        row = self.row(self.record.operation, manifest)
         try:
-            return action(self.row(self.record.operation, manifest), *args)
+            return action(row, *args)
         except (Waiting, JournalRefused):
             raise
         except Exception as error:
             if interrupted(error):
                 raise
+            if isinstance(error, SharedValue) and row['mode'] == 'retained':
+                self.quarantine(row)
+                raise Held(SHARED) from error
             self.abort(manifest)
             raise
+
+    def quarantine(self, row):
+        self.record.raise_alert('adoption_failed')
+        try:
+            self.db.clear_shared(row)
+        except (CommandError, ValueError) as error:
+            if interrupted(error):
+                raise
+            self.records.note('shared catalog value not cleared')
 
     def resume(self, manifest, dump, image, recheck=False):
         self.catch_up(manifest)
@@ -169,6 +183,7 @@ class Activation:
             if interrupted(error):
                 raise
             raise Waiting(self.kind.label + ' swap not ready') from error
+        self.attempt(manifest, self.db.check_shared)
         self.tables.swap(statement, row)
         self.record.activate()
 
@@ -189,7 +204,7 @@ class Activation:
         operation = self.record.operation
         name = manifest['database']
         info, known = catalog.get(name), self.known_oid(operation, name)
-        if info is None or info['owner'] != OWNER or (known is not None and info['oid'] != known):
+        if info is None or info['owner'] != self.owner or (known is not None and info['oid'] != known):
             self.refuse_adoption()
         candidate = operation or self.operation(digest, manifest, 'retained', pointer, info['oid'], 'checked')
         row = dict(self.row(candidate, manifest), mode='retained', oid=info['oid'])
@@ -201,6 +216,8 @@ class Activation:
         except Exception as error:
             if interrupted(error):
                 raise
+            if isinstance(error, SharedValue):
+                self.quarantine(row)
             self.refuse_adoption(error)
         if operation is None:
             self.record.begin(candidate)
@@ -217,9 +234,9 @@ class Activation:
         self.tables.append(row, 'aborted')
         name, oid = row['database_name'], row['oid']
         info = self.db.catalog().get(name)
-        if (row['mode'] == 'new' and info is not None and info['owner'] == OWNER
+        if (row['mode'] == 'new' and info is not None and info['owner'] in self.db.creators
                 and (oid is None or info['oid'] == oid) and self.db.droppable(name, row['operation_id'])):
-            self.db.drop_database(name, oid)
+            self.db.discard(name, info, oid)
         self.db.remove_list(row['operation_id'])
         self.spend(operation['manifest_hash'])
         self.record.clear_operation()
@@ -240,7 +257,7 @@ class Activation:
                 continue
             name = entry['database']
             info = catalog.get(name)
-            if info is not None and (info['oid'] != entry['oid'] or info['owner'] != OWNER):
+            if info is not None and (info['oid'] != entry['oid'] or info['owner'] != self.owner):
                 self.record.forget(name)
                 continue
             if info is not None and not self.db.droppable(name, pruning={name}):

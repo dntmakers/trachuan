@@ -85,8 +85,7 @@ class UserCallersTest(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_advisory_lock_reports_unavailable_wrapper_without_launch(self):
-        db = SimpleNamespace(arguments=lambda *args: ['podman', 'exec', 'postgres'],
-                             session=lambda *args: ())
+        db = SimpleNamespace(lock_arguments=lambda: ['podman', 'exec', 'postgres'])
         with mock.patch('updater.deploy_corpus_lock.wrap', side_effect=Unavailable('setpriv: unavailable')), \
                 mock.patch('updater.deploy_corpus_lock.subprocess.Popen') as popen:
             with self.assertRaises(CommandError) as raised:
@@ -95,8 +94,7 @@ class UserCallersTest(unittest.TestCase):
         popen.assert_not_called()
 
     def test_advisory_lock_launch_uses_real_wrapper(self):
-        db = SimpleNamespace(arguments=lambda *args: ['podman', 'exec', 'postgres'],
-                             session=lambda *args: (), holder=None, backend=None)
+        db = SimpleNamespace(lock_arguments=lambda: ['podman', 'exec', 'postgres'], holder=None, backend=None)
         process = mock.Mock()
         with installed(), mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as popen, \
                 mock.patch.object(AdvisoryLock, 'ask', return_value=b't|9'):

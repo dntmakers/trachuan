@@ -44,10 +44,12 @@ def classify(args, text):
         return 'prepare' if 'CREATE EXTENSION' in text else 'postgres'
     if 'DROP DATABASE %I' in text and "d.datname='" in text:
         return 'drop'
+    if 'pg_shdescription' in text:
+        return 'shared'
     for word, name in (('json_object_agg(d.datname', 'catalog'), ('pg_terminate_backend', 'end-backends'),
                        ('pg_stat_activity', 'connections'), ('DROP DATABASE %I', 'strays'),
                        ('AS target_oid', 'target-oid'), ('pg_catalog.pg_event_trigger', 'check'),
-                       ('pg_available_extensions', 'extensions'), ('datdba', 'owner'),
+                       ('pg_available_extensions', 'extensions'), ('get_userbyid(datdba)', 'owner'),
                        ('EXISTS(SELECT FROM pg_catalog.pg_database', 'exists'),
                        ("to_regclass('public.release')", 'restored'), ('GRANT SELECT ON ALL TABLES', 'grants'),
                        ('FROM public.release WHERE singleton', 'validate'), ('public.pg_prewarm', 'prewarm'),
@@ -69,7 +71,7 @@ class LawFixture:
         self.responses = dict(extensions=json.dumps(self.m['extensions']).encode(), exists=b'f\n', protected=b'[]',
                               catalog=b'{}', connections=b'f\n', owner=b'activator\n', prepare=b'configured\n', restored=b'f\n',
                               list=(HEADER + DATA).encode(), check=b'ok\n', prewarm=b'12\n',
-                              strays=b'f\n', **{'end-backends': b'0\nf\n', 'target-oid': b'16400\n'},
+                              strays=b'f\n', shared=b'f\n', **{'end-backends': b'0\nf\n', 'target-oid': b'16400\n'},
                               validate=json.dumps(release).encode())
         self.responses['release-check'] = b'{}\n'
         @fake_runner
@@ -141,6 +143,12 @@ class LawCreateTest(LawFixture, unittest.TestCase):
         self.assertLess(text.index('\\if :release_superuser'), text.index('CREATE EXTENSION'))
         self.assertNotIn('GRANT', text)
         self.assertEqual(UNQUALIFIED.findall(sql.SUPERUSER_CHECK), [])
+        revoke = ('REVOKE EXECUTE ON FUNCTION pg_catalog.lo_creat(integer), pg_catalog.lo_create(oid), '
+                  'pg_catalog.lo_from_bytea(oid,bytea), pg_catalog.lo_import(text), pg_catalog.lo_import(text,oid) '
+                  'FROM PUBLIC;\n')
+        self.assertIn(revoke, text)
+        self.assertLess(text.index('BEGIN;'), text.index(revoke))
+        self.assertLess(text.index(revoke), text.index('COMMIT;'))
 
     def test_another_superuser_or_unexpected_outcome_refuses(self):
         self.responses['prepare'] = b'superuser\n'
@@ -275,14 +283,15 @@ class LawRestoreTest(LawFixture, unittest.TestCase):
     def test_restore_pins_search_path_then_checks_then_owner_grants(self):
         self.restore()
         self.assertEqual(self.names(), ['restored', 'list', 'write-list', 'verify', 'pg_restore', 'remove-list', 'verify',
-                                        'check', 'grants'])
+                                        'shared', 'check', 'grants'])
         self.assertNotIn('relation corpus_reader SELECT', self.sql('check'))
         self.assert_activator(self.call('restored')[0], self.name)
         self.assertIn("pg_catalog.to_regclass('public.release')", self.sql('restored'))
         args, kwargs = self.call('pg_restore')
         self.assert_activator(args, self.name)
         self.assertEqual(kwargs['input_file'], '/synthetic/dump')
-        for value in ('--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', '--use-list'):
+        for value in ('--no-owner', '--no-privileges', '--no-comments', '--exit-on-error', '--single-transaction',
+                      '--use-list'):
             self.assertIn(value, args)
         for value in ('maintenance_work_mem=2GB', 'max_parallel_maintenance_workers=2', 'statement_timeout=0',
                       'lock_timeout=0', 'idle_in_transaction_session_timeout=0', 'transaction_timeout=0'):
@@ -312,7 +321,7 @@ class LawRestoreTest(LawFixture, unittest.TestCase):
     def test_resumed_restore_repeats_the_check_and_grants_without_pg_restore(self):
         self.responses['restored'] = b't\n'
         self.restore()
-        self.assertEqual(self.names(), ['restored', 'check', 'grants'])
+        self.assertEqual(self.names(), ['restored', 'shared', 'check', 'grants'])
         self.assertIn("'relation corpus_reader SELECT'", self.sql('check'))
 
     def test_target_identity_is_verified_before_and_after_pg_restore(self):
@@ -342,6 +351,37 @@ class LawRestoreTest(LawFixture, unittest.TestCase):
             with self.assertRaisesRegex(ValueError, REFUSED):
                 action()
         self.assertEqual(self.names(), [])
+
+    def test_a_shared_comment_or_label_on_the_target_stops_before_the_reader_or_the_smoke(self):
+        self.responses['shared'] = b't\n'
+        with self.assertRaisesRegex(target.SharedValue, '^release database carries a shared comment or label$'):
+            self.restore()
+        self.assertNotIn('grants', self.names())
+        text = self.sql('shared')
+        for word in ("pg_catalog.pg_shdescription s WHERE s.classoid='pg_catalog.pg_database'::pg_catalog.regclass "
+                     'AND s.objoid=16400::pg_catalog.oid',
+                     "pg_catalog.pg_shseclabel l WHERE l.classoid='pg_catalog.pg_database'::pg_catalog.regclass "
+                     'AND l.objoid=16400::pg_catalog.oid'):
+            self.assertIn(word, text)
+        self.assertNotIn('description', text.replace('pg_shdescription', ''))
+        self.assert_activator(self.call('shared')[0], 'postgres')
+        self.calls.clear()
+        with self.assertRaises(target.SharedValue):
+            self.db.smoke(self.row, 'server-image')
+        self.assertEqual(self.names()[:1], ['shared'])
+        self.assertNotIn('release-check', self.names())
+        for answer in (b'\n', b'x\n'):
+            self.responses['shared'] = answer
+            with self.assertRaises(target.SharedValue):
+                self.db.check_shared(self.row)
+
+    def test_clearing_a_shared_comment_runs_from_postgres_on_the_recorded_identity(self):
+        self.db.clear_shared(self.row)
+        args, kwargs = self.call('postgres')
+        self.assertEqual(args[args.index('-d') + 1], 'postgres')
+        text = kwargs['input'].decode()
+        self.assertIn("d.datname='" + self.name + "' AND d.oid=16400::pg_catalog.oid", text)
+        self.assertIn('COMMENT ON DATABASE "' + self.name + '" IS NULL;', text)
 
     def test_pg_restore_failure_removes_the_list_and_skips_the_check(self):
         self.failures['pg_restore'] = CommandError('command failed', detail='pg_restore: exit 1')

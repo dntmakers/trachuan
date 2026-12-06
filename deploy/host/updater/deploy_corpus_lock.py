@@ -4,7 +4,6 @@ import selectors
 import signal
 import subprocess
 
-from .deploy_corpus_sql import LOCK_OPTIONS
 from .deploy_io import CommandError
 from .deploy_release_target import LockBusy, LockUnavailable
 from .deploy_user import Unavailable, UserCommand, wrap
@@ -25,7 +24,7 @@ class AdvisoryLock:
         self.db = database
 
     def __enter__(self):
-        inner = self.db.arguments(*self.db.session('auth', LOCK_OPTIONS))
+        inner = self.db.lock_arguments()
         try:
             args = wrap(UserCommand(inner[0], inner[1:]))
         except Unavailable as error:
@@ -66,7 +65,7 @@ class AdvisoryLock:
         except subprocess.TimeoutExpired:
             code = None
         if code == 2:
-            raise LockUnavailable('activator cannot connect to auth')
+            raise LockUnavailable(self.db.roles.lock().name + ' cannot connect to auth')
         raise CommandError('activation advisory lock failed')
 
     def answer(self):

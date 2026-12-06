@@ -27,7 +27,9 @@ func TestRestoredCatalog_MatchesHostLawPolicy(t *testing.T) {
 	if err = conn.QueryRow(ctx, `SELECT current_database()`).Scan(&database); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = conn.Exec(ctx, `REVOKE ALL ON DATABASE `+pgx.Identifier{database}.Sanitize()+` FROM PUBLIC`); err != nil {
+	if _, err = conn.Exec(ctx, `REVOKE ALL ON DATABASE `+pgx.Identifier{database}.Sanitize()+` FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION pg_catalog.lo_creat(integer), pg_catalog.lo_create(oid),
+ pg_catalog.lo_from_bytea(oid,bytea), pg_catalog.lo_import(text), pg_catalog.lo_import(text,oid) FROM PUBLIC`); err != nil {
 		t.Fatal(err)
 	}
 	versions := map[string]string{}

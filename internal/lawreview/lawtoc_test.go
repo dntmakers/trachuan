@@ -17,6 +17,7 @@ func TestLawTOC_MatchesHostCases(t *testing.T) {
 	for _, kind := range []string{"SCHEMA ", "TABLE ", "TABLE DATA ", "SEQUENCE ", "SEQUENCE SET ", "SEQUENCE OWNED BY ", "DEFAULT ", "CONSTRAINT ", "FK CONSTRAINT ", "INDEX ", "INDEX ATTACH ", "STATISTICS ", "COMMENT ", "ACL ", "DEFAULT ACL ", "ENCODING ", "STDSTRINGS ", "SEARCHPATH "} {
 		cases = append(cases, base+"5; 0 0 "+kind+"public value activator\n")
 	}
+	cases = append(cases, base+"6; 1262 1 DATABASE - corpus owner\n7; 1262 1 DATABASE PROPERTIES - corpus owner\n")
 	input, err := json.Marshal(cases)
 	if err != nil {
 		t.Fatal(err)

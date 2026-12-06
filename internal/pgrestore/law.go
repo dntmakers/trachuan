@@ -7,7 +7,7 @@ import (
 )
 
 func FilterLaw(text string, extensions map[string]string) (string, error) {
-	allowed := []string{"SCHEMA ", "TABLE ", "TABLE DATA ", "SEQUENCE ", "SEQUENCE SET ", "SEQUENCE OWNED BY ", "DEFAULT ", "CONSTRAINT ", "FK CONSTRAINT ", "INDEX ", "INDEX ATTACH ", "STATISTICS ", "COMMENT ", "ACL ", "DEFAULT ACL ", "ENCODING ", "STDSTRINGS ", "SEARCHPATH "}
+	allowed := []string{"SCHEMA ", "TABLE ", "TABLE DATA ", "SEQUENCE ", "SEQUENCE SET ", "SEQUENCE OWNED BY ", "DEFAULT ", "CONSTRAINT ", "FK CONSTRAINT ", "INDEX ", "INDEX ATTACH ", "STATISTICS ", "ENCODING ", "STDSTRINGS ", "SEARCHPATH "}
 	linePattern := regexp.MustCompile(`^[0-9]+; [0-9]+ [0-9]+ (.+)$`)
 	var kept []string
 	seen := make(map[string]bool, len(extensions))
@@ -34,6 +34,8 @@ func FilterLaw(text string, extensions map[string]string) (string, error) {
 			if len(parts) < 4 || extensions[parts[3]] == "" {
 				return "", fmt.Errorf("unlisted extension comment")
 			}
+		} else if strings.HasPrefix(entry, "DATABASE - ") || strings.HasPrefix(entry, "DATABASE PROPERTIES - ") {
+			continue
 		} else {
 			valid := false
 			for _, prefix := range allowed {
@@ -42,7 +44,7 @@ func FilterLaw(text string, extensions map[string]string) (string, error) {
 					break
 				}
 			}
-			if !valid || strings.Contains(entry, " EXTENSION ") {
+			if !valid || strings.HasPrefix(entry, "DEFAULT ACL ") || strings.Contains(entry, " EXTENSION ") {
 				return "", fmt.Errorf("unsafe dump TOC object")
 			}
 			kept = append(kept, line)
