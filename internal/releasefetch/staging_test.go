@@ -12,45 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestStaging_WithdrawFailureKeepsCompleteOutput(t *testing.T) {
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(base, "result")
-	s, err := newStaging(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"manifest.json", "manifest.sigstore.json", "corpus.dump"} {
-		f, createErr := s.create(name)
-		if createErr != nil {
-			t.Fatal(createErr)
-		}
-		if _, writeErr := f.WriteString(name); writeErr != nil {
-			t.Fatal(writeErr)
-		}
-		if closeErr := f.Close(); closeErr != nil {
-			t.Fatal(closeErr)
-		}
-	}
-	s.syncParent = func(*os.File) error { return errors.New("sync failed") }
-	s.withdraw = func(int, string, string) error { return errors.New("rename failed") }
-	err = s.publish()
-	if err == nil || !strings.Contains(err.Error(), "published but parent sync failed") {
-		t.Fatalf("unclear failure: %v", err)
-	}
-	if err = s.close(); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"manifest.json", "manifest.sigstore.json", "corpus.dump"} {
-		data, readErr := os.ReadFile(filepath.Join(target, name))
-		if readErr != nil || string(data) != name {
-			t.Fatalf("output incomplete: %s", name)
-		}
-	}
-}
-
 func TestStaging_CleanupFailureLeavesNoOutput(t *testing.T) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

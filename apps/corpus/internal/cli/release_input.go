@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,6 +49,13 @@ func runReleaseInputOps(ctx context.Context, args []string, stdout, stderr io.Wr
 		req := releasefetch.Request{Country: args[1], Release: args[2], Out: opts["--out"], LocalDump: opts["--local-dump"]}
 		if err = ops.fetch(ctx, req); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
+			var unsettled *releasefetch.OutputUnsettledError
+			if errors.As(err, &unsettled) {
+				if !unsettled.Cleaned {
+					_, _ = fmt.Fprintln(stderr, "do not use the --out directory; remove it before retrying")
+				}
+				return 3
+			}
 			return 1
 		}
 		return 0

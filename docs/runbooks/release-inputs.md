@@ -45,3 +45,7 @@ The command refreshes the Sigstore trust root through Cosign's TUF with the
 mirror pinned, so it needs network access. Later commands that read the
 directory verify offline against that root. `--out` must not exist, and its
 parent must pass the same ownership checks as the tools.
+
+Exit 3 means the directory was published but could neither be made durable nor
+withdrawn. The command removes it when it can; when the message says cleanup is
+incomplete, remove `--out` by hand before fetching again and never read it.

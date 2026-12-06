@@ -21,6 +21,8 @@ type staging struct {
 	syncParent         func(*os.File) error
 	withdraw           func(int, string, string) error
 	removeEntries      func(int, int) error
+	invalidate         func(int) error
+	syncDir            func(*os.File) error
 }
 
 func openDirectory(path string) (*os.File, error) {
@@ -91,7 +93,7 @@ func newStaging(target string) (*staging, error) {
 		_ = parent.Close()
 		return nil, errors.New("cannot open staging directory")
 	}
-	return &staging{parent: parent, dir: os.NewFile(uintptr(fd), "staging"), name: stageName, target: name, path: filepath.Join(filepath.Dir(target), stageName), syncParent: (*os.File).Sync, withdraw: renameExclusive, removeEntries: removeStagedEntries}, nil
+	return &staging{parent: parent, dir: os.NewFile(uintptr(fd), "staging"), name: stageName, target: name, path: filepath.Join(filepath.Dir(target), stageName), syncParent: (*os.File).Sync, withdraw: renameExclusive, removeEntries: removeStagedEntries, invalidate: unlinkManifest, syncDir: (*os.File).Sync}, nil
 }
 func (s *staging) create(name string) (*os.File, error) {
 	if name != "manifest.json" && name != "manifest.sigstore.json" && name != "corpus.dump" && name != ".aws-config" {
@@ -128,41 +130,10 @@ func (s *staging) publish() error {
 	}
 	s.published = true
 	if err := s.syncParent(s.parent); err != nil {
-		if rollbackErr := s.rollbackPublished(); rollbackErr != nil {
-			if s.published {
-				return errors.Join(errors.New("output published but parent sync failed"), rollbackErr)
-			}
-			return errors.Join(errors.New("cannot sync output parent"), rollbackErr)
-		}
-		return errors.New("cannot sync output parent")
+		return s.failParentSync()
 	}
 	return nil
 }
-func (s *staging) rollbackPublished() error {
-	var held, current unix.Stat_t
-	if err := unix.Fstat(int(s.dir.Fd()), &held); err != nil {
-		return errors.New("cannot inspect published directory")
-	}
-	if held.Uid != uint32(os.Getuid()) || uint32(held.Mode)&unix.S_IFMT != unix.S_IFDIR {
-		return errors.New("unsafe published directory")
-	}
-	if err := unix.Fstatat(int(s.parent.Fd()), s.target, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil || held.Dev != current.Dev || held.Ino != current.Ino || current.Uid != held.Uid || uint32(current.Mode)&unix.S_IFMT != unix.S_IFDIR {
-		return errors.New("published directory changed before rollback")
-	}
-	if err := s.withdraw(int(s.parent.Fd()), s.target, s.name); err != nil {
-		return errors.New("cannot withdraw published directory")
-	}
-	s.published = false
-	if err := s.removeEntries(int(s.dir.Fd()), 0); err != nil {
-		return err
-	}
-	if err := unix.Unlinkat(int(s.parent.Fd()), s.name, unix.AT_REMOVEDIR); err != nil {
-		return errors.New("cannot remove withdrawn staging directory")
-	}
-	s.removed = true
-	return nil
-}
-
 func (s *staging) close() error {
 	var result error
 	if !s.published && !s.removed {
