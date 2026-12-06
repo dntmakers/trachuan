@@ -59,6 +59,28 @@ kill() {
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual((work/'jobs'/TOKEN/'state').read_text(), 'cancelled\n')
 
+    def test_clients_run_with_scram_required_whatever_the_caller_inherited(self):
+        for client in ('psql', 'pgbackrest'):
+            for inherited in ('none', '', 'password', 'md5'):
+                with self.subTest(client=client, inherited=inherited), tempfile.TemporaryDirectory() as work:
+                    work = Path(work)
+                    (work/'bin').mkdir()
+                    fake = work/'bin'/client
+                    fake.write_text('#!/bin/sh\nprintf "%s\\n" "${PGREQUIREAUTH-unset}" >"$OUT"\n')
+                    fake.chmod(0o755)
+                    (work/'proc').mkdir()
+                    (work/'jobs'/TOKEN).mkdir(parents=True)
+                    (work/'jobs'/TOKEN/'state').write_text('prepared\n')
+                    environment = work/'bash-env'
+                    environment.write_text('flock() { :; }\nsetsid() { "$@"; }\n')
+                    env = dict(os.environ, BACKUP_JOB_ROOT=str(work/'jobs'), BACKUP_PROC_ROOT=str(work/'proc'),
+                               BASH_ENV=str(environment), OUT=str(work/'seen'), PGREQUIREAUTH=inherited,
+                               PATH=str(work/'bin')+os.pathsep+os.environ['PATH'])
+                    result = subprocess.run(['bash', str(HOST/'backup-job.sh'), 'run', TOKEN, '60', client],
+                                            env=env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual((work/'seen').read_text(), 'scram-sha-256\n')
+
     def test_cancel_targets_only_the_matching_job_group(self):
         self.check_cancel(matching=True)
 
