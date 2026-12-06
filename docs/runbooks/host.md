@@ -10,12 +10,12 @@ empty or malformed value stops the server.
 
 ## Build and install
 
-Run the `Images` workflow on `main`, or use a protected `v*` tag. The primary
-checks green CI on the exact commit and its three build attestations, then
-selects digest references from the successful workflow summary. Make the GHCR
-packages public before anonymous pulls. Keep weights and secrets out of images.
-Prepare the [data volume](data-volume.md) before installing: `install.sh`
-requires `/srv/trachuan/data` to be mounted. Copy the bundle from the MacBook:
+Run [Images](../../.github/workflows/images.yml) on `main` or a protected `v*`
+tag. Check green CI and every project image attestation on the exact commit.
+Take digests from its successful summary. Make GHCR packages public before
+anonymous pulls. Keep weights and secrets out of images. Mount the
+[data volume](data-volume.md) at `/srv/trachuan/data` before `install.sh`. Copy
+the bundle from the MacBook:
 
 ```sh
 rsync -a deploy/host/ opc@trachuan-host:/tmp/trachuan-host/
@@ -208,10 +208,10 @@ Follow [release restore](release-restore.md).
 
 ## Deploy a new digest
 
-Check green CI for the exact commit and all three attestations. Keep the old
-`images.env` outside Git for recovery. Stop all containers, reload units and
-start them again so changed mounts, limits and env files take effect. Retain the
-data directory and named volumes. Edit `/srv/trachuan/host/images.env`:
+Check green CI and [image attestations](#build-and-install) on the exact commit.
+Keep the old `images.env` outside Git for recovery. Stop all containers, reload
+units and restart them to apply mounts, limits and env files. Retain the data
+directory and named volumes. Edit `/srv/trachuan/host/images.env`:
 
 ```sh
 bash /srv/trachuan/host/render-units.sh /srv/trachuan/host/images.env \

@@ -110,8 +110,8 @@ order when summing MRR and carrying the watermark.
   denominator. A value that cannot be recomputed (a missing or duplicate case
   record, a mapping issue, or no comparable case to score) makes the record
   `unavailable`, including when the previous report's cohort metric is null or
-  absent. The proposed [revision failure rule](#unavailable-revision-values)
-  removes that `no_previous` exception.
+  absent. The [revision failure rule](#unavailable-revision-values) admits no
+  `no_previous` exception for unavailable comparable values.
 - `high_water` is the recomputed previous value plus the
   [tolerance used](evaluation-mrr-tolerance.md#rule) by the previous record. A
   tag-only revision so keeps the watermark exactly, and a revision never resets
@@ -179,14 +179,14 @@ the Git review of the fixture change, and `revised` lists every such case.
 
 ## Unavailable revision values
 
-Proposed. Once a development revision has a previous report and a comparable
-set, both gated values must be recomputable. In
-`apps/corpus/internal/evaluation/revision_quality.go:applyRevision`, remove the
-branch that chooses `no_previous` from a missing stated previous metric. A
-missing or nonfinite recomputed value on either side always produces
-`status:"unavailable"`, with `gating:true`; `finishProductQuality` must
-therefore leave `quality_pass:false`. Do not substitute the stated whole-cohort
-metric, zero, a previous watermark or a smaller comparable set.
+Once a development revision has a previous report and a comparable set, both
+gated values must be recomputable.
+[`applyRevision`](../../apps/corpus/internal/evaluation/revision_quality.go)
+marks a missing or nonfinite recomputed value on either side
+`status:"unavailable"`, with `gating:true`; `finishProductQuality` therefore
+leaves `quality_pass:false`. A missing stated previous metric cannot select
+`no_previous`. Do not substitute the stated whole-cohort metric, zero, a
+previous watermark or a smaller comparable set.
 
 Keep the current report shape. `previous_value` and the MRR `previous` and
 `high_water` stay null when the previous comparable value is unavailable;
@@ -213,13 +213,13 @@ predecessor shapes through the first-signing validator and require refusal,
 including a forged passing record. Keep diagnostics fail closed even when an
 earlier structural validator rejects a shape before comparison.
 
-Add `revision-values/2` to
-`apps/corpus/internal/stage/eval/eval.go:Stage.Recipe`, so the stage cannot
-reuse an artifact with the old quality result. Do not change retrieval recipes,
-report version or scorer: ranking and valid metric values stay identical. Test
-the recipe hash change and artifact selection in the stage package. Completed
-selected reports and signed releases stay immutable; a corrected candidate
-report needs a new run and `rel`. Historical re-signing uses its
+The [eval recipe](../../apps/corpus/internal/stage/eval/eval.go) binds
+`revision-values/2`, so the stage cannot reuse an artifact with the old quality
+result. Do not change retrieval recipes, report version or scorer: ranking and
+valid metric values stay identical. Test the recipe hash change and artifact
+selection in the stage package. Completed selected reports and signed releases
+stay immutable; a corrected candidate report needs a new run and `rel`.
+Historical re-signing uses its
 [original signed authorization](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
 without executing this newer validator.
 

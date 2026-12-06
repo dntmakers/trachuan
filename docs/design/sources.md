@@ -1,6 +1,6 @@
 # Vietnam corpus scope
 
-Proposed execution contract for the owner's 2026-11-09 source choice in
+Execution contract for the owner's 2026-11-09 source choice in
 [ADR 0012](../adr/0012-vietnam-corpus-sources.md). VBPL remains primary;
 `chinhphu` fills central-document omissions, starting with AI. This note owns
 selection and identity; [membership](membership.md) owns retention and loss,
@@ -121,11 +121,11 @@ selection loss is not catalog absence.
 Add `expand` between `discover` and `fetch`, with one item per active primary
 VBPL seed. Freeze that seed list before planning expand; never plan from its
 output. Each item reads detail and diagram by VBPL id and records both payloads
-and hashes. Like discover, expand observes the source afresh each run and learns
-its content hash after download; a seed id is not a cache-validity signal. Fetch
-requests fresh source responses for every active member. An attachment may come
-from the verified attachment cache under the
-[pipeline rule](pipeline.md#source-ingest-rules). Removal items (`withdrawn`,
+and hashes. Requests and reuse follow
+[same-run acquisitions](source-retry.md#acquisitions),
+[fetch reuse](fetch-reuse.md) and [pins](pinned-documents.md). A seed id alone
+is not a cache-validity signal. Attachment copies follow the
+[content-hash rule](fetch-attachments.md). Removal items (`withdrawn`,
 `scope_removed`) are never fetched. Reason: a separate bounded stage fits the
 existing batch/checkpoint model and avoids a mutable work queue inside fetch or
 recursive relate execution.

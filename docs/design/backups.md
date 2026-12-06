@@ -1,7 +1,7 @@
 # Backups with pgBackRest
 
-Proposed. How the [backup rules](deployment.md#backups) run on the host:
-pgBackRest to the private backup bucket over the
+The implemented plaintext [backup rules](deployment.md#backups) use: pgBackRest
+to the private backup bucket over the
 [Object Storage](deployment.md#object-storage) S3 endpoint, continuous WAL,
 weekly full, daily differential, weekly verify, 30-day retention, a monthly auth
 restore check, health results and a production restore procedure. See the
@@ -70,9 +70,10 @@ rather than being dropped, and PostgreSQL stops only if that volume fills. The
 hourly check reads `pg_stat_archiver` and the size of `pg_wal`: archiving
 failing for more than 30 minutes, or `pg_wal` above 10 GB, is unhealthy. Restore
 bucket access first. The Quadlet passes `archive_command` with `postgres -c`.
-The existing runbook's `ALTER SYSTEM` example cannot override that setting. The
-[encryption proposal](backups-encryption.md#archiving-outage) specifies the
-effective override and recovery checks.
+The [outage runbook](../runbooks/backups.md#archiving-outage) requires a
+reviewed Quadlet change; `ALTER SYSTEM` cannot override the command-line value.
+[Backup encryption](backups-encryption.md#archiving-outage) owns the associated
+hold and recovery checks.
 
 ## Schedules and results
 

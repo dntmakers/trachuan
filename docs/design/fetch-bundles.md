@@ -1,10 +1,10 @@
 # Fetch bundles and observation evidence
 
-Proposed execution refinement under
-[ADR 0012](../adr/0012-vietnam-corpus-sources.md). Keep fetch content
-independent of collection time. Retain the existing VBPL format; use version 2
-envelopes for chinhphu. [Data](workshop-data.md#scope-workshop-contracts) owns
-workshop fields; this note owns bundle bytes and observation handling.
+Execution contract under [ADR 0012](../adr/0012-vietnam-corpus-sources.md). Keep
+fetch content independent of collection time. Retain the existing VBPL format;
+use version 2 envelopes for chinhphu.
+[Data](workshop-data.md#scope-workshop-contracts) owns workshop fields; this
+note owns bundle bytes and observation handling.
 
 ## Byte stability
 
@@ -32,9 +32,9 @@ change. Retain other source HTML, including source-supplied dates; this is byte
 stability for equal redacted source content, not semantic HTML deduplication.
 
 Reason: [chunk](chunk.md#stage-and-artifact) binds `fetch_sha256` both in its
-input and output. [Embed](embedder.md#embed-stage) keys reuse by the entire
-chunk manifest, with no separate text cache. A timestamp alone would re-embed
-every affected document despite unchanged text.
+input and output. A timestamp alone would invalidate downstream artifact
+identities despite unchanged text. [Embed](embedder.md#embed-stage) rebuilds the
+artifact binding while reusing verified vector rows for unchanged text inputs.
 
 ## Bundle formats
 
@@ -211,21 +211,21 @@ changes do not alter the
 
 ## Adoption and cost
 
-Retaining VBPL's format is the proposed choice: no format-only change to its
+Retaining VBPL's format is the implemented choice: no format-only change to its
 manifest, chunk bytes or embedding cache key. The rejected alternative, adding
 both version 2 envelopes to VBPL, simplifies new readers but changes every
 existing fetch manifest once and cascades through chunk and embed. The supplied
 current-release estimate is about 98,500 chunks, not a new measurement.
 
-The chosen path still needs a shared dual-format reader, workshop migration,
-observation commit plumbing and a build provenance snapshot, specified with the
-scope build integration after the index plan merges. The scope fetch recipe
-changes, so unchanged bundles may occupy a second recipe directory; extract and
-relate recipe changes can require one processing pass. Equal resulting manifest
-hashes permit chunk and embed reuse under unchanged recipes. Changed source
-content, the already planned normalizer change or a changed document embedding
-recipe can still require re-embedding; this proposal promises no blanket reuse
-across those.
+The path uses a shared dual-format reader, workshop migration, observation
+commit plumbing and the build provenance snapshot in
+[scope adoption](scope-adoption.md#provenance-snapshot). Scope adoption changes
+the fetch recipe, so unchanged bundles may occupy a second recipe directory;
+extract and relate recipe changes can require one processing pass. Equal
+resulting manifest hashes permit chunk and embed reuse under unchanged recipes.
+Changed source content, the already planned normalizer change or a changed
+document embedding recipe can still require re-embedding; this proposal promises
+no blanket reuse across those.
 
 Observation storage grows with committed attempts and fetched files, without
 duplicate PDF bodies in the workshop or a new service. Apply existing request,

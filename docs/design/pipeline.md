@@ -90,7 +90,7 @@ signed dump to OCI Object Storage. Decision and alternatives:
   gap, failed and pending counts, unaccepted gaps by kind, next retry times,
   provider job ids and cost so far.
 
-### Source execution (proposed)
+### Source execution
 
 [Source execution](source-execution.md) defines shared membership readers,
 evidence-bearing lookup results, fetch-close finalization, retry invalidation
@@ -175,14 +175,14 @@ explicit source-resume command. Neither is an acceptable coverage gap.
 | Stage      | Input                                                   | Output                                                                | Completeness rule                                                                                                                                                           |
 | ---------- | ------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `discover` | source list YAML; previous release manifest             | expected document set with source modified dates                      | full listing per source every run; reconcile independent supports and distinguish selection loss from catalog absence under [source ingest rules](#source-ingest-rules)     |
-| `expand`   | Frozen direct VBPL seeds                                | One-hop context membership and source evidence                        | Proposed scope stage; never expand context output; failures keep coverage gaps, [sources](sources.md#one-hop-relation-context)                                              |
+| `expand`   | Frozen direct VBPL seeds                                | One-hop context membership and source evidence                        | Never expand context output; failures keep coverage gaps, [sources](sources.md#one-hop-relation-context)                                                                    |
 | `fetch`    | expected set                                            | metadata JSON, every listed attachment, hashes                        | attachments use a verified matching local cache entry or a fresh download; a changed attachment reprocesses the document; a missing attachment is a gap                     |
 | `extract`  | files                                                   | structure tree with verbatim text                                     | parser limits in [budgets](budgets.md); article count matches the table of contents; table and appendix counts match the source inventory; empty or truncated text is a gap |
 | `relate`   | VBPL references, text                                   | relations with kind, evidence, affected provisions when captured      | never guessed; unknown targets are gaps                                                                                                                                     |
 | `chunk`    | Done fetch and extract artifacts                        | Chunks and source-span/omission report                                | [Chunk contract](chunk.md); metadata changes invalidate prefixes                                                                                                            |
 | `embed`    | Verified chunk artifacts                                | Binary dense vectors, ordinal/token index and gaps                    | [Embed contract](embedder.md#embed-stage); each ordinal is embedded or explicitly rejected                                                                                  |
 | `classify` | trees, vectors, taxonomy, seeds                         | assignments                                                           | every article has an assignment or an "unassigned" gap                                                                                                                      |
-| `build`    | Frozen upstream artifact inventory                      | Local corpus database and verified custom dump                        | [Build contract](index.md); shared schema, dense/BM25 counts, empty taxonomy, provisional threshold                                                                         |
+| `build`    | Frozen upstream artifact inventory                      | Local corpus database and verified custom dump                        | [Build contract](index.md); shared schema, dense/BM25 counts, taxonomy inputs, calibrated threshold                                                                         |
 | `eval`     | Verified build, fixtures and identity map               | Reports, exact/ANN arm caches and previous diff                       | [Eval contract](evaluation.md); floor failure is reported, incomplete scoring fails the stage                                                                               |
 | `evidence` | Build, selected report, knowledge, predecessor evidence | One artifact with findings and release evidence                       | [Evidence contract](knowledge-loop.md#detectors); a detector that cannot complete fails the stage                                                                           |
 | `release`  | evaluated database                                      | Uploaded dump and signed [corpus release](corpus-release.md) manifest | complete items, [frozen gap policy](gap-finding-migration.md#named-migration-and-gate), evidence gate and passing eval                                                      |
@@ -203,9 +203,10 @@ terminal/generation rules still fence every stage commit.
 
 Build artifacts contain the exact dump that later release work may upload; eval
 emits a sidecar bound to its hash. Signing, manifest production and host
-verification are in [corpus release](corpus-release.md). Nothing in this
-baseline sets `release_eligible` true. Taxonomy and filtered evaluation stay out
-of scope.
+verification are in [corpus release](corpus-release.md). Build and evaluation do
+not authorize publication by setting `release_eligible` true. Taxonomy and
+filtered evaluation follow [taxonomy](taxonomy.md) and
+[evaluation](evaluation.md).
 
 ## Source ingest rules
 
@@ -249,7 +250,7 @@ candidates; expand closes additions to the expected set before fetch planning.
   resolved corpus endpoint: a fetch gap or removed document remains unresolved
   in build. Secondary bundles have no invented VBPL references.
 
-### Scope recipes and snapshots (proposed)
+### Scope recipes and snapshots
 
 Freeze parsed source definitions, the migration comparison and later loss-review
 references on first start. Source-list changes alter `source_list_hash`; never

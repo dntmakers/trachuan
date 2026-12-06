@@ -14,14 +14,14 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [findings and reviewed knowledge](knowledge-loop.md)                                   | Detectors, findings, the reviewed-knowledge contract, intake                                                     |
 | [text detector inputs](detector-inputs.md)                                             | Frozen OCR item locations and tree volume, coverage and cutover                                                  |
 | [gap acceptance migration](gap-finding-migration.md)                                   | Proposed named migration, conversion of accepted gaps, frozen observations and publication gates                 |
-| [changes schema generation](changes-schema-generation.md)                              | Proposed generation of OpenAPI changes components from the shared Go schema                                      |
+| [changes schema generation](changes-schema-generation.md)                              | Generation of OpenAPI changes components from the shared Go schema                                               |
 | [framework source approval](frameworks-source-approval.md)                             | Proposed per-file direct mapping approval, registry versions and recipe cutover                                  |
 | [classification taxonomy identity](classification-taxonomy-identity.md)                | Proposed tree/override identity split, legacy proof and classification compatibility                             |
 | [classification trial reuse](classification-trial-reuse.md)                            | Proposed archive verification, exact request replay, paid-result retention and admission                         |
 | [classification trial selection](classification-trial-selection.md)                    | Proposed unrecorded article selection, frozen resume identity and combined publication                           |
 | [knowledge entries](knowledge-entries.md)                                              | File format of reviewed knowledge, provision dependencies, validator outcomes                                    |
 | [release evidence](release-evidence.md)                                                | `findings.json`, `identity.jsonl` and `changes.jsonl`: shapes, bindings and the release gate                     |
-| [release changes](release-changes-serving.md)                                          | Proposed corpus comparison projection, signed-in serving and rollout                                             |
+| [release changes](release-changes-serving.md)                                          | Corpus comparison projection, signed-in serving and rollout                                                      |
 | [release change encoding](release-changes-encoding.md)                                 | Canonical lines and payload form behind the projection digest                                                    |
 | [retrieval](retrieval.md)                                                              | Query validation, ranking, validity, subject filter, release pinning, MCP tools, web API                         |
 | [taxonomy](taxonomy.md)                                                                | Subject tree import, classification layers, evaluation gate                                                      |
@@ -138,9 +138,9 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [corpus schema](corpus-schema.md)                                                      | Exact shared corpus template contract and schema version                                                         |
 | [corpus schema migration](corpus-schema-migration.md)                                  | Restore requirements, schema versions and rollback across them                                                   |
 | [lexical](lexical.md)                                                                  | Shared normalization, hashing, BM25 and statistics                                                               |
-| [retrieval recipe](retrieval-recipe.md)                                                | Shared Go API, recipes 2 and 3, evidence shaping                                                                 |
+| [retrieval recipe](retrieval-recipe.md)                                                | Shared Go API, supported recipes and evidence shaping                                                            |
 | [retrieval validity](retrieval-validity.md)                                            | Eligibility, served status at the reference date, dated filtering                                                |
-| [sibling clause merge](retrieval-siblings.md)                                          | Candidate recipe 3 rule: clause hits of one article merge into one article hit, measured first                   |
+| [sibling clause merge](retrieval-siblings.md)                                          | Sibling clause merge introduced by retrieval recipe 3                                                            |
 | [search results](mcp-results.md)                                                       | Compact search hits, snippets, related pointers and guide flow                                                   |
 | [batch reading](mcp-read.md)                                                           | Read forms, source files, timeline and paging                                                                    |
 | [evaluation](evaluation.md)                                                            | Cohorts, identity mapping, calibration, metrics and caches                                                       |

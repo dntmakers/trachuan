@@ -27,6 +27,7 @@ Language: documents, code, comments and commits in English. Product interface in
 |Doing|Read first|
 |-|-|
 |Planning, briefing, implementing, reviewing|`instructions/workflow.md`|
+|Dispatching a worker|`.claude/agents/` role agents (`implementer`, `reviewer`, `designer`)|
 |Go or SQL|`instructions/go.md`|
 |Python (`apps/docembed`)|`instructions/python.md`|
 |Nuxt or TypeScript|`instructions/web.md`|

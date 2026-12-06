@@ -1,11 +1,11 @@
 # Shared retrieval recipe
 
-Proposed root package `internal/retrieval`, imported by `apps/corpus` and the
-future `apps/server`. It returns provisions from one pinned corpus database. No
-API transport, authentication, taxonomy, implicit document scoping, abbreviation
-expansion or model selection lives here. [Retrieval](retrieval.md) owns the
-product interface. This note owns the unfiltered engine.
-[Budgets](budgets.md#retrieval) owns numeric parameters.
+Root package `internal/retrieval`, imported by `apps/corpus` and `apps/server`.
+It returns provisions from one pinned corpus database. No API transport,
+authentication, taxonomy, implicit document scoping, abbreviation expansion or
+model selection lives here. [Retrieval](retrieval.md) owns the product
+interface. This note owns the unfiltered engine. [Budgets](budgets.md#retrieval)
+owns numeric parameters.
 
 ## Go boundary
 
@@ -23,13 +23,14 @@ func Rank(arms Arms, recipe Recipe, limit int, mode ArmMode) (Ranking, error)
 func Shape(arms Arms, recipe Recipe, limit int, mode ArmMode) (Response, error)
 ```
 
-`Open` loads the singleton release row and validates schema (versions {4, 5, 6},
-[corpus schema migration](corpus-schema-migration.md)), recipes, vector typmod,
-lexical stats and query embedder report. Do not accept defaults on a missing
-release field. Build calibration uses
+`Open` loads the singleton release row and validates schema through the
+[shared law compatibility map](../../internal/corpuscompat/law.json), plus
+recipes, vector typmod, lexical stats and the query embedder report. Engine read
+support is separate from [host admission](corpus-schema-migration.md). Do not
+accept defaults on a missing release field. Build calibration uses
 `OpenDraft(ctx,db,embedder, Release,options)`, restricted to trusted batch
 callers; it performs the same validation using explicit metadata before the
-singleton is inserted. A future server must only call `Open`. `Options` has
+singleton is inserted. The server calls only `Open`. `Options` has
 `Now func() time.Time` (required) and `Profile` (`serving` or `evaluation`),
 selecting the statement deadline in budgets. Clock/profile are constructor
 dependencies, never request options. No global mutable state or cross-release

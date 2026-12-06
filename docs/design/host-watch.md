@@ -1,10 +1,10 @@
 # Host watch and Telegram alerts
 
-Proposed. A host timer reads the same local job results as the metrics
-publisher, checks readiness, memory and disk, and sends the owner a short
-Telegram message when a state changes. OCI email alarms
-([host alarms](budgets-host.md#host-alarms)) stay the independent backstop: they
-fire even when the host is down and cannot send anything itself.
+A host timer reads the same local job results as the metrics publisher, checks
+readiness, memory and disk, and sends the owner a short Telegram message when a
+state changes. OCI email alarms ([host alarms](budgets-host.md#host-alarms))
+stay the independent backstop: they fire even when the host is down and cannot
+send anything itself.
 
 ## Unit and user
 

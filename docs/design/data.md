@@ -1,9 +1,9 @@
 # Data model
 
-Tables, keys and rules. The proposed exact corpus columns, indexes and
-constraints are in the [corpus schema](corpus-schema.md), implemented by the
-root `internal/corpusdb` template. Workshop changes use goose migrations.
-Changing a rule here needs an ADR History entry when an ADR owns it.
+Tables, keys and rules. The exact corpus columns, indexes and constraints are in
+the [corpus schema](corpus-schema.md), implemented by the root
+`internal/corpusdb` template. Workshop changes use goose migrations. Changing a
+rule here needs an ADR History entry when an ADR owns it.
 
 ## Corpus database `corpus_<cc>_<rel>` (read only when serving)
 
@@ -33,9 +33,11 @@ Rules:
   omitted or its vector is rejected. Missing document endpoints remain named
   relations; no fake document or vector row conceals a gap. Invalid ancestry
   remains in its source artifact with a gap, not a broken corpus tree.
-- Corpus tables for taxonomy and provision validity are empty in the index
-  baseline; `taxonomy_version` is empty. Absence of taxonomy is not a passed
-  classification or subject-filter gate.
+- Taxonomy population follows [taxonomy](taxonomy.md) and
+  [classification publication](classification-publish.md). Absence of taxonomy
+  is not a passed classification or subject-filter gate. The schema-9
+  `provision_validity` table remains empty pending the
+  [reviewed writer](provision-validity-build.md).
 - A provision may carry several assignments from different families. A node
   family is the set of nodes under one level-2 ancestor. Within a family a
   provision holds assignments from one method only: a `manual` entry replaces
@@ -122,8 +124,9 @@ cannot supply missing fields.
 | `issue_report`        | `id`, `account_id`, `release`, `document_key`, `anchor`, `document_number`, `kind`, `target`, `suggestion` (typed JSON), `state` (`open`, `accepted`, `rejected`, `withdrawn`), `created_at`, `changed_at`, `decided_by`, `export_batch`; one open report per account and group key (document_key, anchor, kind, target) ([error reports](error-reports.md)) |
 | `issue_report_export` | `batch_id`, `report_id`, `created_at`, `document_key`, `anchor`, `document_number`, `release`, `kind`, `target`, `suggestion`; the fixed membership of an export batch, without account data                                                                                                                                                                 |
 | `corpus_release`      | `country`, `active_db`, `activated_at`, `activated_by`                                                                                                                                                                                                                                                                                                       |
-| `retired_release`     | `country`, `db_name`, `retired_at`, `retain_until`, `dropped_at`                                                                                                                                                                                                                                                                                             |
-| `release_journal`     | `id`, `country`, `rel`, `step`, `state`, `at`, `message`; append only                                                                                                                                                                                                                                                                                        |
+| `frameworks_release`  | Per-country active frameworks pointer ([schema](../../apps/server/migrations/00011_frameworks_release.sql))                                                                                                                                                                                                                                                  |
+| `retired_release`     | Retained database/dump binding, corpus kind and retention/drop times ([activation fields](../../apps/server/migrations/00008_release_activation.sql), [kind binding](../../apps/server/migrations/00012_frameworks_release_activation.sql))                                                                                                                  |
+| `release_journal`     | Append-only state and operation identities: mode, target and expected pointer, manifest/dump hashes and corpus kind ([activation fields](../../apps/server/migrations/00008_release_activation.sql), [kind binding](../../apps/server/migrations/00012_frameworks_release_activation.sql))                                                                   |
 
 Rules:
 

@@ -88,11 +88,26 @@ When `health.json` reports archiving failing or `pg_wal` above 10 GB:
 2. Restore access. WAL waits in `pg_wal` and is pushed once archiving works;
    nothing is lost while the data volume has space (`df -h /srv/trachuan/data`).
 3. Only if the volume is about to fill and access cannot be restored in time,
-   the owner may set a no-op archive command, accepting a gap in point-in-time
-   recovery:
-   `podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh psql -U postgres -d postgres -c "ALTER SYSTEM SET archive_command = '/bin/true'" -c "SELECT pg_reload_conf()"`.
-   Undo it with `ALTER SYSTEM RESET archive_command` and a reload once access
-   returns, then take a full backup at once.
+   the owner may accept a point-in-time recovery gap through a reviewed Quadlet
+   change. The current
+   [PostgreSQL unit](../../deploy/host/quadlet/trachuan-postgres.container)
+   passes `archive_command` with `postgres -c`, which `ALTER SYSTEM` cannot
+   override. In its `Exec` line, replace only
+   `-c "archive_command=pgbackrest --stanza=trachuan archive-push %%p"` with
+   `-c archive_command=/bin/true`; preserve every other argument. Hold the
+   updater and backup jobs, render the reviewed unit, reload the user manager
+   and recreate PostgreSQL. Verify `SHOW archive_command` returns `/bin/true`
+   and that the `.ready` archive queue drains. Record and alert on the accepted
+   gap.
+4. Once access returns, reverse that exact `Exec` change, render, reload and
+   recreate PostgreSQL again. Verify `SHOW archive_command` returns
+   `pgbackrest --stanza=trachuan archive-push %p`, run `pgbackrest check`,
+   require the WAL queue to drain and take a full before resuming scheduled jobs
+   or claiming new PITR coverage. The
+   [outage contract](../design/backups-encryption.md#archiving-outage) owns the
+   hold and recovery requirements. **Needs owner review:** the deployed override
+   and hold/restart procedure must be checked against the current host bundle
+   before use; this runbook supplies no automatic emergency script.
 
 ## Rotate the backup key
 

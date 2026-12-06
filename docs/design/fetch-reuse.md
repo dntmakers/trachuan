@@ -1,10 +1,10 @@
 # Reuse of unchanged VBPL reads across runs
 
-Proposed. A new run reads every VBPL document in full although almost nothing
-changed since the previous run. This note lets fetch keep the tree, the file
-list and the attachments of a document whose `updatedDate` did not move, and
-copies any attachment whose name and content hash equal a stored copy instead of
-downloading it again. It extends [fetch bundles](fetch-bundles.md) and the
+Fetch keeps the tree, file list and attachments of a VBPL document whose
+`updatedDate` did not move when the baseline checks below pass. In a full read,
+it copies attachments whose names and content hashes match a verified stored
+copy instead of downloading them again. It extends
+[fetch bundles](fetch-bundles.md) and the
 [cache rule](pipeline.md#source-ingest-rules); [retry](source-retry.md) still
 owns reuse inside one run. Only VBPL is covered; chinhphu fetch is unchanged.
 

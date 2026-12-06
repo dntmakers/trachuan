@@ -111,16 +111,17 @@ directory can be reused on retry. Podman documents that mounts without a relabel
 suffix keep existing labels; `:z` and `:Z` request shared/private relabeling
 ([volume labeling](https://docs.podman.io/en/v5.8.2/markdown/podman-run.1.html)).
 
-Add queryembed's `--describe-recipe` startup mode in
-`apps/queryembed/internal/app/`: load metadata and initialize the pinned ONNX
-Runtime library before reading its version, then compute `bundle.QueryRecipe`
-and its hash and print `{"recipe":<recipe>,"sha256":"<hash>"}`. Add
-`onnx.LibraryVersion(libraryPath)` in `internal/onnx/environment.go`, calling
-`initialize` and `Version` without `OpenBytes` or any model session; update the
-non-ORT stub and the app's injected native interface. Description mode creates
-no tokenizer/model session, reads no weights, opens no listener and embeds no
-text. The host runs the attested target image with the prepared model mount and
-requires the output hash to equal the image manifest's `query_hash`. This checks
+Queryembed's implemented
+[`--describe-recipe` mode](../../apps/queryembed/internal/app/describe.go) loads
+metadata and initializes the pinned ONNX Runtime library before computing
+`bundle.QueryRecipe` and printing `{"recipe":<recipe>,"sha256":"<hash>"}`.
+[`onnx.LibraryVersion(libraryPath)`](../../apps/queryembed/internal/onnx/environment.go)
+calls `initialize` and `Version` without `OpenBytes` or a model session. The
+non-ORT stub and injected native interface support this boundary. Host model
+store integration remains pending. Description mode creates no tokenizer/model
+session, reads no weights, opens no listener and embeds no text. Host
+integration must run the attested target image with the prepared model mount and
+require the output hash to equal the image manifest's `query_hash`. This checks
 recipe/runtime identity without starting a second full embedder. Normal startup
 continues to verify actual model bytes.
 

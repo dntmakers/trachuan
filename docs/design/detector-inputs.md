@@ -1,6 +1,6 @@
 # Extract inputs for text detectors
 
-Proposed extension to [findings](knowledge-loop.md#detectors). Both read-only
+Implemented inputs for [findings](knowledge-loop.md#detectors). Both read-only
 detectors start at version and semantics `1` and do not change what is served.
 See the [release measurement](../research/detector-inputs-2026-11.md).
 

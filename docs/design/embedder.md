@@ -65,8 +65,9 @@ run's terminate flag through its run options; the active slot stays held until
 `Run` returns.
 
 Go's `encoding/json` accepts duplicate object keys and replaces invalid UTF-8;
-the decoder rejects both explicitly. On the host the service binds only the
-container network; locally it binds `127.0.0.1`.
+the decoder rejects both explicitly. The
+[host unit](../../deploy/host/quadlet/trachuan-queryembed.container) uses host
+networking and binds `127.0.0.1:8091`; local serving also binds loopback.
 
 ## Document service (Python)
 
@@ -188,10 +189,11 @@ expose environment variables, paths or credentials.
 
 ## Embed stage
 
-`apps/corpus/internal/stage/embed/` contains `embed.go`, `client.go`,
-`artifact.go` and `rows.go`. Plan one item per done chunk artifact, same
-document key. Input hash is that verified chunk artifact's manifest hash. Recipe
-is `stage.RecipeHash("embed","dense/1", canonical_document_recipe_json)`; fields
+`apps/corpus/internal/stage/embed/` owns processing, artifact encoding, row
+indexing and cache reuse. It uses the shared `internal/embedding` client. Plan
+one item per done chunk artifact, same document key. Input hash is that verified
+chunk artifact's manifest hash. Recipe is
+`stage.RecipeHash("embed","dense/1", canonical_document_recipe_json)`; fields
 include the complete document report above, ADR input concatenation, batch size
 and artifact format version. Runtime and precision are mandatory.
 

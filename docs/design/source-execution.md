@@ -1,22 +1,25 @@
 # Source execution contracts
 
-Proposed shared prerequisite for [source scope](sources.md). Implement these
-interfaces, artifact envelopes and fenced transactions before source-specific
-stages. [Data](workshop-data.md#scope-workshop-contracts) owns persisted fields;
+Shared execution contracts for [source scope](sources.md). Source clients and
+stages implement these interfaces, artifact envelopes and fenced transactions.
+[Data](workshop-data.md#scope-workshop-contracts) owns persisted fields;
 [index](index.md#build-stage) owns inventory hashes and compatibility. This
 keeps adapters from inventing competing membership and failure contracts.
 
 ## Lookup and search results
 
-Both clients expose `LookupNumber(ctx, number) (LookupResult, error)`; the VBPL
-central listing and chinhphu search return the same envelope. `LookupResult`
-contains `items` and `evidence`, even for zero results or partial results
-returned with an error. The envelope has `version:1`. Items carry source, source
-id, raw number, title, issuer, issue date and the page evidence reference.
-Missing metadata stays explicit. VBPL listing items also retain `agencyIds` for
-local selection. Keep the full listing evidence and record matching rules
-separately from the query identity; local filtering never changes the reported
-total or completeness.
+Both clients expose `LookupNumber(ctx, number)` with the shared `lookup.Result`
+envelope. [VBPL](../../apps/corpus/internal/vbpl/lookup.go) returns
+`(lookup.Result, []json.RawMessage, error)`;
+[chinhphu](../../apps/corpus/internal/chinhphu/search.go) returns
+`(lookup.Result, [][]byte, error)`. The additional slices retain raw response
+bytes. The result contains `items` and `evidence`, even for zero results or
+partial results returned with an error. The envelope has `version:1`. Items
+carry source, source id, raw number, title, issuer, issue date and the page
+evidence reference. Missing metadata stays explicit. VBPL listing items also
+retain `agencyIds` for local selection. Keep the full listing evidence and
+record matching rules separately from the query identity; local filtering never
+changes the reported total or completeness.
 
 Evidence contains `query_identity`, the canonical query definition,
 `pages_fetched`, `total_reported` and `completeness` (`complete`, `incomplete`).
@@ -87,10 +90,9 @@ complete evidence or fill chinhphu ids into `vbpl_id`.
 
 ## Stage close
 
-Add an optional stage interface
-`Finalize(ctx, env, tx, run) (Finalization, error)` to the existing `CloseStage`
-control activity. `Finalization` carries a durable failure code, reason and
-evidence references, or success. Stages without it retain current close
+The optional stage interface `Finalize(ctx, env, tx, run) (Finalization, error)`
+runs through `CloseStage`. `Finalization` carries a durable failure code, reason
+and evidence references, or success. Stages without it retain current close
 behavior. The control activity owns the transaction; finalizers read artifacts
 only through `env.Artifacts` and access the database only through `tx`, never
 `env.DB`. They never commit, perform network requests or mutate immutable

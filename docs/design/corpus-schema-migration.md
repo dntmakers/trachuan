@@ -17,9 +17,13 @@ Version 7 adds the `text_source` value `pdf_text`
 rebuild from preserved source artifacts, never backfill an old release with an
 assumed value. Readers must support a version before a release of it is
 activated, so the server deploys first; earlier dumps remain unchanged. The
-server reads versions {4, 5, 6, 7}: a version-4 release serves no nodes, the
-server reads the source-withdrawn columns only from version 6 and later, since a
-version-5 release has none and no pinned documents, and it serves `pdf_text` and
+engine's supported schemas come from the
+[shared law compatibility map](../../internal/corpuscompat/law.json). Host
+signed-manifest admission is a separate check in the
+[host verifier](../../deploy/host/updater/deploy_corpus_verify.py); engine read
+support alone does not enable a new writer or activation. A version-4 release
+serves no nodes. Source-withdrawn columns are read only from version 6 onward;
+earlier releases have no pinned documents. The reader serves `pdf_text` and
 `inherited` values as stored. The order for a version change is in
 [corpus release](corpus-release-changes.md#schema-version-changes). A newer
 server keeps serving the previous release until a newer release is activated,
@@ -42,8 +46,8 @@ release is activated. A release of an earlier version stays a valid rollback
 target: it lacks the summary capability, so summaries are unavailable while it
 is active and the reader is unaffected.
 
-Version 9 is proposed for [serving release changes](release-changes-serving.md).
-Schema 9 changed in place before its first published release for
+Version 9 adds [serving release changes](release-changes-serving.md). Schema 9
+changed in place before its first published release for
 [projection version 2](release-changes-encoding.md#version-2), which was safe
 only because every image that lists schema 9 refuses the changed form through
 the signed `changes_projection.version`.
