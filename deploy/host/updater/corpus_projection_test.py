@@ -15,7 +15,9 @@ REPORT_FIXTURE = Path(__file__).parent / 'fixtures' / 'release-check-report.json
 
 
 def schema9():
-    return dict(manifest(), schema_version=9, heading_evidence=EVIDENCE,
+    fixture = Path(__file__).resolve().parents[2] / 'testdata/release-manifests/law/valid-schema-9.json'
+    evidence = json.loads(fixture.read_bytes())['evidence']
+    return dict(manifest(), schema_version=9, heading_evidence=EVIDENCE, evidence=evidence,
                 changes_projection=dict(version=2, sha256='c' * 64))
 
 
