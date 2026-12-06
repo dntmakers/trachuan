@@ -67,11 +67,26 @@ class Registry:
     def fetch(self, repository, tag, directory, kind):
         match(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}', tag, 'artifact tag')
         digest = self.oras('resolve', repository + ':' + tag).decode().strip()
+        return self._fetch_digest(repository, digest, directory, kind, False)
+
+    def fetch_digest(self, corpus_kind, digest, directory):
+        match('sha256:[0-9a-f]{64}', digest, 'artifact digest')
+        if corpus_kind == 'law':
+            repository = self.rules['corpus_repository']
+        elif corpus_kind == 'frameworks':
+            repository = self.rules['frameworks']['repository']
+        else:
+            raise ValueError('invalid corpus kind')
+        return self._fetch_digest(repository, digest, directory, 'corpus-release', True)
+
+    def _fetch_digest(self, repository, digest, directory, kind, verify_manifest):
         match('sha256:[0-9a-f]{64}', digest, 'artifact digest')
         reference = repository + '@' + digest
         raw = self.oras('manifest', 'fetch', reference, stdout_limit=JSON_LIMIT)
         if len(raw) > 1024 * 1024:
             raise ValueError('artifact manifest too large')
+        if verify_manifest and 'sha256:' + hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError('artifact manifest digest mismatch')
         descriptors = layers(decode(raw, 'artifact manifest'), kind)
         directory = Path(directory)
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
