@@ -80,13 +80,51 @@ sudo python3 -I -m json.tool /srv/trachuan/state/deploy/release.json
 sudo python3 -I -m json.tool /var/lib/trachuan-deploy/corpus-activation.json
 bash /srv/trachuan/host/auth-psql.sh active-db
 bash /srv/trachuan/host/auth-psql.sh <<'SQL'
-SELECT c.relname, c.relkind, c.relrowsecurity,
+SELECT c.relname, c.relkind, c.relrowsecurity, c.relforcerowsecurity,
   (SELECT pg_catalog.count(*) FROM pg_catalog.pg_trigger t
     WHERE t.tgrelid OPERATOR(pg_catalog.=) c.oid AND NOT t.tgisinternal),
   (SELECT pg_catalog.count(*) FROM pg_catalog.pg_rewrite r
     WHERE r.ev_class OPERATOR(pg_catalog.=) c.oid),
   (SELECT pg_catalog.count(*) FROM pg_catalog.pg_policy p
-    WHERE p.polrelid OPERATOR(pg_catalog.=) c.oid)
+    WHERE p.polrelid OPERATOR(pg_catalog.=) c.oid),
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_inherits h
+    WHERE h.inhparent OPERATOR(pg_catalog.=) c.oid OR h.inhrelid OPERATOR(pg_catalog.=) c.oid),
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_constraint k
+    WHERE k.contype OPERATOR(pg_catalog.=) 'f'
+      AND (k.conrelid OPERATOR(pg_catalog.=) c.oid OR k.confrelid OPERATOR(pg_catalog.=) c.oid)),
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_depend d
+    WHERE (
+      (d.classid OPERATOR(pg_catalog.=) 'pg_catalog.pg_class'::pg_catalog.regclass
+        AND (d.objid OPERATOR(pg_catalog.=) c.oid OR EXISTS (SELECT FROM pg_catalog.pg_index i
+          WHERE i.indexrelid OPERATOR(pg_catalog.=) d.objid AND i.indrelid OPERATOR(pg_catalog.=) c.oid)))
+      OR (d.classid OPERATOR(pg_catalog.=) 'pg_catalog.pg_attrdef'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_attrdef a
+          WHERE a.oid OPERATOR(pg_catalog.=) d.objid AND a.adrelid OPERATOR(pg_catalog.=) c.oid))
+      OR (d.classid OPERATOR(pg_catalog.=) 'pg_catalog.pg_constraint'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_constraint x
+          WHERE x.oid OPERATOR(pg_catalog.=) d.objid AND x.conrelid OPERATOR(pg_catalog.=) c.oid))
+    ) AND (
+      (d.refclassid OPERATOR(pg_catalog.=) 'pg_catalog.pg_proc'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_proc o WHERE o.oid OPERATOR(pg_catalog.=) d.refobjid
+          AND o.pronamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace))
+      OR (d.refclassid OPERATOR(pg_catalog.=) 'pg_catalog.pg_operator'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_operator o WHERE o.oid OPERATOR(pg_catalog.=) d.refobjid
+          AND o.oprnamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace))
+      OR (d.refclassid OPERATOR(pg_catalog.=) 'pg_catalog.pg_type'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_type o WHERE o.oid OPERATOR(pg_catalog.=) d.refobjid
+          AND o.typnamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace))
+      OR (d.refclassid OPERATOR(pg_catalog.=) 'pg_catalog.pg_opclass'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_opclass o WHERE o.oid OPERATOR(pg_catalog.=) d.refobjid
+          AND o.opcnamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace))
+      OR (d.refclassid OPERATOR(pg_catalog.=) 'pg_catalog.pg_opfamily'::pg_catalog.regclass
+        AND EXISTS (SELECT FROM pg_catalog.pg_opfamily o WHERE o.oid OPERATOR(pg_catalog.=) d.refobjid
+          AND o.opfnamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace))
+    ))
+  OPERATOR(pg_catalog.+)
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_attribute b
+    JOIN pg_catalog.pg_type y ON y.oid OPERATOR(pg_catalog.=) b.atttypid
+    WHERE b.attrelid OPERATOR(pg_catalog.=) c.oid AND b.attnum OPERATOR(pg_catalog.>) 0 AND NOT b.attisdropped
+      AND y.typnamespace OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.regnamespace)
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
 WHERE n.nspname OPERATOR(pg_catalog.=) 'public'
@@ -96,8 +134,12 @@ ORDER BY 1;
 SQL
 ```
 
-A healthy result is four rows of the form `<table>|r|f|0|0|0`. Use
-`frameworks-activation.json` and `release-frameworks.json` for that kind.
+A healthy result is four rows of the form `<table>|r|f|f|0|0|0|0|0|0`. Use
+`frameworks-activation.json` and `release-frameworks.json` for that kind. The
+updater runs the same check before it touches these tables; a result file that
+waits with `release table shape changed: <table> <kind>` raises only the
+ordinary release-waiting alarm, so treat it as a compromise until explained. A
+passing check proves nothing: the tables can change again after it runs.
 
 **A forgery or your own manual swap?** `activated_by`, `activated_at` and every
 journal row can be written by the server, so they prove nothing. It was a manual

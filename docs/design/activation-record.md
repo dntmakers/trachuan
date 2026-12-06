@@ -223,6 +223,12 @@ that, so a one-off event cannot be missed between runs.
 | `journal_row_refused`   | a journal row failed its shape check, or `RETURNING` differed from the insert                      |
 | `lock_unavailable`      | a role other than `activator` holds the `activation` lock, or `activator` cannot connect to `auth` |
 
+A release table whose
+[catalog shape](corpus-release-activation.md#the-updater-and-auth) changed
+raises no code yet: an older updater refuses a record with an unknown code, so a
+new code needs a [contract rollout](release-floor.md#contract-rollout). Until
+then the run waits with a fixed cause and the ordinary release-waiting alarm.
+
 The metrics timer publishes `release_integrity` with the `kind` dimension, 1
 while the list is not empty. The OCI alarm `release_integrity[1m].max() > 0` is
 critical, pends one minute and repeats every four hours. The Telegram watch has

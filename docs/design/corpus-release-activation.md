@@ -69,32 +69,46 @@ fires on them, are the server's. The updater works from that assumption.
 
 **Sessions.** It reads and writes the release tables (`corpus_release`,
 `frameworks_release`, `release_journal`, `retired_release`) as `auth_owner`, so
-a planted trigger, view or policy runs with rights the server already has. The
-pointer and journal writes of step 4 are one transaction there; retirement
-ordering follows the [versioned protocol](#steps). These sessions send SQL on
-stdin, bound their output, and fix in the startup options `search_path`,
-statement, lock and idle-transaction timeouts, `default_transaction_read_only`,
-`standard_conforming_strings` and `client_encoding`, so a planted function or a
-database default can delay a step but not hold the updater's locks. In `auth`,
-`activator` only holds the `activation` advisory lock, with
-`idle_session_timeout` off in its startup options; its catalog reads, the ending
-of other backends and its drops run from database `postgres`, which the server
-does not own. No `activator` statement in `auth` names an object outside
-`pg_catalog`, and `search_path` is `pg_catalog` from startup: that is the
-control. A lock that another role holds, or a refused connection to `auth`,
-makes the phase wait and raises an [alert](activation-record.md#alerts); a lock
-still held by a leftover `activator` session only makes it wait. A refused or
-lost `activator` session to `postgres` or `auth` also waits; a failed session to
-the target database or a failed `pg_restore` aborts, because a signed dump can
-limit connections to its own database and would otherwise stall the phase
-forever. One case waits instead. Before each target statement the phase runs a
-connect check against the target in its own session; when that check cannot
-connect and a probe of `postgres` with the same role cannot connect either, the
-whole server is unavailable and the phase waits, with the statement not sent. A
-statement that was sent and then loses its session (psql exit 2) always aborts,
-so one that crashes the server is never sent again; the swap step keeps waiting
-only on its not-ready conditions. A failed step records only the program and its
-exit code as the cause in `release.json`, the same form as
+a planted trigger, view or policy runs with rights the server already has.
+Before a run's first access through the release-table module, each kind's
+updater checks in one read-only catalog query that the four are ordinary
+`public` tables without the known ways of running the server's code in the
+updater's session: no user trigger, rewrite rule, policy or row-level security
+flag, no inheritance link or foreign key, and no default, constraint, index or
+column type that depends on an object outside `pg_catalog`. A deviation waits
+without sending a statement, with the cause
+`release table shape changed: <table> <kind>`; an unreadable answer waits as
+`auth tables unreadable`. This is detection, not a guard: later statements use
+other sessions, so a change made after the check is seen only on the next run,
+and a pass proves nothing. It also cannot see a default, constraint or index
+expression built only from `pg_catalog` functions that execute SQL text or
+change session settings. The control remains that such code runs with rights the
+server already has. The pointer and journal writes of step 4 are one transaction
+there; retirement ordering follows the [versioned protocol](#steps). These
+sessions send SQL on stdin, bound their output, and fix in the startup options
+`search_path`, statement, lock and idle-transaction timeouts,
+`default_transaction_read_only`, `standard_conforming_strings` and
+`client_encoding`, so a planted function or a database default can delay a step
+but not hold the updater's locks. In `auth`, `activator` only holds the
+`activation` advisory lock, with `idle_session_timeout` off in its startup
+options; its catalog reads, the ending of other backends and its drops run from
+database `postgres`, which the server does not own. No `activator` statement in
+`auth` names an object outside `pg_catalog`, and `search_path` is `pg_catalog`
+from startup: that is the control. A lock that another role holds, or a refused
+connection to `auth`, makes the phase wait and raises an
+[alert](activation-record.md#alerts); a lock still held by a leftover
+`activator` session only makes it wait. A refused or lost `activator` session to
+`postgres` or `auth` also waits; a failed session to the target database or a
+failed `pg_restore` aborts, because a signed dump can limit connections to its
+own database and would otherwise stall the phase forever. One case waits
+instead. Before each target statement the phase runs a connect check against the
+target in its own session; when that check cannot connect and a probe of
+`postgres` with the same role cannot connect either, the whole server is
+unavailable and the phase waits, with the statement not sent. A statement that
+was sent and then loses its session (psql exit 2) always aborts, so one that
+crashes the server is never sent again; the swap step keeps waiting only on its
+not-ready conditions. A failed step records only the program and its exit code
+as the cause in `release.json`, the same form as
 [frameworks](frameworks-release-restore.md#smoke), never its stderr, which a
 signed dump controls. Its table, sequence and schema rights are revoked as well,
 so an honest missed path fails at once, but `auth_owner` can grant them back and

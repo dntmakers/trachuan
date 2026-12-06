@@ -13,6 +13,7 @@ from updater.deploy_host import Host
 from updater.deploy_release_tables import PointerRefused, Tables
 from updater.deploy_store import Paths
 from updater.frameworks_verify_test import manifest
+from updater.test_user_support import fake_runner
 
 
 def frameworks_row(mode='new', expected='frameworks_20990101'):
@@ -94,6 +95,7 @@ class FrameworksTablesTest(unittest.TestCase):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.calls, self.response = [], b''
+        @fake_runner
         def runner(args, **kwargs):
             self.calls.append((args, kwargs))
             return self.response
