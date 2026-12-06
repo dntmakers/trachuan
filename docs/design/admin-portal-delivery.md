@@ -73,11 +73,28 @@ directory. Application pool wiring forces SCRAM before ParseConfig and verifies
 parsed RequireAuth. Readiness uses the granted zero-row projection rather than
 Goose metadata.
 
+Health publication does not depend on a constructed `Portal`. `health.go`
+exports `NewHealth(path, clock)`; its `Run(ctx, evaluate)` calls `evaluate`
+every 5 seconds and writes the file atomically when status or reason differs
+from the last write, otherwise every 30 seconds. `evaluate` reads holds, the
+readiness callback and key usability itself, so no component needs change
+notifications and a hold set by another process shows within 5 seconds. When
+`SERVER_ADMIN_ENABLED=true`, wiring creates it at the fixed path
+`/run/trachuan-admin/health.json` (tests inject a path) before calling `New`. A
+failed `New` runs it with a constant `failed`/`configuration` evaluator, a
+socket that cannot be bound with `failed`/`socket`, and otherwise with the
+portal's evaluator. Public serving continues in every case.
+
 `metrics.go` emits `trachuan_admin_requests_total{route,outcome}`,
 `trachuan_admin_request_duration_seconds{route,outcome}`,
 `trachuan_admin_verifier_total{outcome}` and `trachuan_admin_ready` through the
-injected local observer. Route labels are the fixed route names. Request
-outcomes are
+injected local observer. Route labels name the [route table](admin-portal-ui.md)
+pairs: `root` (`GET /`), `allowlist` (`GET /allowlist`), `allow`
+(`POST /allowlist/allow`), `revoke_confirm` (`GET /allowlist/revoke`), `revoke`
+(`POST /allowlist/revoke`), `history` (`GET /allowlist/history`) and
+`stylesheet` (`GET /static/admin.css`). Any other method and path pair is
+`other`, with outcome `method` when the path is in the table and `not_found`
+otherwise. Request outcomes are
 `ok|redirect|bad_input|denied|conflict|unavailable|not_found|method|too_large|media_type`;
 verifier outcomes are `accepted|missing|invalid|keys_unavailable|unknown_kid`.
 No email, subject, kid, query, raw error or arbitrary path becomes a label.
