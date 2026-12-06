@@ -278,7 +278,7 @@ func chooseForCheckRaw(ctx context.Context, dir, key string, ocr ocrReader, engi
 				if selected.entry != nil && selected.entry.Check != nil {
 					state = "checked"
 				}
-				return selection{source: "source_tree", gap: "tree_headings_only", hash: selected.hash, entry: selected.entry, ocrState: state, consulted: selected.consulted || selected.source == "none", ocrReachable: selected.consulted, ocrHeadingOnly: true, pdfNames: selected.pdfNames}, nodes, nil
+				return selection{source: "source_tree", gap: "tree_headings_only", name: selected.name, hash: selected.hash, entry: selected.entry, ocrState: state, consulted: selected.consulted || selected.source == "none", ocrReachable: selected.consulted, ocrHeadingOnly: true, pdfNames: selected.pdfNames}, nodes, nil
 			}
 			transcription, selectErr := selectFiles(dir, parts[2], doc.Files, absentOCR{})
 			trace.merge(transcription.bodyTrace)

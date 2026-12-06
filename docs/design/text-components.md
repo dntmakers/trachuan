@@ -25,35 +25,38 @@ body node-id-to-locator object, `gaps` is the ordered body-only report, and
 `detector_inputs` is the existing observation object computed before appendices.
 Hashes are bare 64 lowercase hexadecimal digits.
 
-`inputs` records the ordered hashes of verified metadata, tree, transcription
-and PDF members that body selection actually consulted, the selected OCR
-engine/text/check tuple or explicit absence, and the matching waiver and manual
-mismatch entry or explicit absence. Bind body-source candidate inventories when
-they decide selection, including all candidate PDFs. Exclude DOCX-only inventory
-members and records for other document keys. Do not include the whole fetch
-manifest hash: changing an unused appendix must not stale the body registration.
-The combined stage input still binds the complete fetch artifact and registry.
-An unrelated waiver or another document's mismatch entry therefore changes
-neither body hash; changed body input or behavior does.
+`inputs` records the metadata fields and ordered hashes of verified tree,
+transcription and PDF members that body selection actually consulted, the
+selected OCR engine/text/check tuple or explicit absence, and the matching
+waiver and manual mismatch entry or explicit absence. Bind body-source candidate
+inventories when they decide selection, including all candidate PDFs. Exclude
+DOCX-only inventory members and records for other document keys. Do not include
+the whole fetch manifest hash: changing an unused appendix must not stale the
+body registration. The combined stage input still binds the complete fetch
+artifact and registry. An unrelated waiver or another document's mismatch entry
+therefore changes neither body hash; changed body input or behavior does.
 
 The `inputs` object always contains `members`, `candidates`, `ocr`, `waiver` and
 `mismatch`. The first two are arrays, empty when absent. Each entry is an object
 with `role`, `source_name`, `fields` and `content_sha256`. `fields` is a
 canonical JSON object containing exactly the fields of the source record read by
-body selection. `content_sha256` is the member bytes hash when selection read
-that content, otherwise null. Never hash complete `files.json` or
-`metadata.json` files. Order entries by role (`metadata`, `tree`,
-`transcription`, `pdf`, `unsupported`), then by `source_name` in byte order;
-refuse a duplicate role and source name. Candidates contain the body-source
-inventory when it decides selection, including every PDF and relevant
-unsupported format; DOCX entries are excluded. Fetch document decoding and
-validation are admission, outside the trace; bind their code version in the body
-recipe. After admission, `fields` binds the `Document` values actually read by
-selection, including derived values.
+body selection. `content_sha256` is the verified member bytes hash for a tree,
+read transcription or PDF used for OCR, otherwise null. Metadata has a null
+`content_sha256`; its fields hold exactly the `Document` values selection read.
+Never hash complete `files.json`, `metadata.json` or `detail.json` files. Order
+entries by role (`metadata`, `tree`, `transcription`, `pdf`, `unsupported`),
+then by `source_name` in byte order; refuse a duplicate role and source name.
+Candidates contain the body-source inventory when it decides selection,
+including every PDF and relevant unsupported format; DOCX entries are excluded.
+Fetch document decoding and validation are admission, outside the trace; bind
+their code version in the body recipe. After admission, `fields` binds the
+`Document` values actually read by selection, including derived values.
 
 `ocr` is null or an object with `engine`, `text_sha256` and `check_sha256`.
 `waiver` and `mismatch` are each null or an object with `sha256`, the hash of
-the matching entry's canonical JSON. All five keys are always present.
+the matching entry's canonical JSON. A manual mismatch entry is the object
+`{"key":"<document key>","reason":"<reason>"}`. All five keys are always
+present.
 
 At registration, record both body hashes. Planning and processing recompute them
 with the same helpers from the frozen inputs, before combining any appendix.

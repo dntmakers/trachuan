@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -16,6 +17,40 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/fetch"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
+
+func TestV1AuthorityPreservesBodyTrace(t *testing.T) {
+	ctx := context.Background()
+	bundle, ocr, row, _, _ := processV1Fixture(t)
+	if err := os.WriteFile(filepath.Join(bundle, "tree.json"), []byte(`{"success":true,"data":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := artifact.Store{Root: t.TempDir()}
+	fetched, err := artifacts.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(bundle)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.FetchSha256 = &fetched.SHA256
+	selected, err := selectionFromRowV1(row, fetched.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, _, err := choose(ctx, bundle, "vn:vbpl:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := verifiedFetchMembers(artifacts.Abs(fetched.Path), fetched.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New().WithOCR(ocr, []string{"engine"}, "checker")
+	got, _, _, err := s.verifyFrozenAuthority(ctx, bundle, "vn:vbpl:1", fetched.SHA256, observationInputHash(fetched.SHA256, selected), row, members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.bodyTrace, decision.bodyTrace) {
+		t.Fatalf("trace = %+v, want %+v", got.bodyTrace, decision.bodyTrace)
+	}
+}
 
 func TestV1AuthorityRejectsInvalidAssociations(t *testing.T) {
 	for _, change := range []string{"missing-pdf", "wrong-pdf-bytes", "wrong-engine", "wrong-checker", "wrong-text-id", "rejected-served", "unwaived-label-served"} {
