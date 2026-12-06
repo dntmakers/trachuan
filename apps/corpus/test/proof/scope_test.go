@@ -91,6 +91,7 @@ func scopeServers(t *testing.T) (*httptest.Server, *httptest.Server) {
 			body := bytes.ReplaceAll(detail, []byte("https://datafiles.chinhphu.vn/cpp/files/"), []byte(cp.URL+"/cpp/files/"))
 			if r.URL.Query().Get("docid") == "218030" {
 				body = bytes.ReplaceAll(body, []byte("142/2026/NĐ-CP"), []byte("143/2026/NĐ-CP"))
+				body = bytes.ReplaceAll(body, []byte("218029"), []byte("218030"))
 			}
 			_, _ = w.Write(body)
 			return
