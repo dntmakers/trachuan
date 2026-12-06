@@ -37,6 +37,7 @@ type pagesGate struct {
 	mu      sync.RWMutex
 	handler http.Handler
 	db      *database
+	clock   *fixtureClock
 }
 
 func (p *pagesGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,15 +49,22 @@ func (p *pagesGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *pagesGate) reset(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	pages, err := adminportal.NewPages(p.db.portal, "owner@example.com", false, time.Now, nil)
+	pages, err := adminportal.NewPages(p.db.portal, "owner@example.com", false, p.clock.now, nil)
 	if err != nil {
 		return err
 	}
 	if err = p.db.reset(ctx); err != nil {
 		return err
 	}
+	p.clock.reset()
 	p.handler = pages
 	return nil
+}
+
+func (p *pagesGate) restore(ctx context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.db.restore(ctx)
 }
 
 func validateListen(addr string) error {
@@ -98,21 +106,23 @@ func Run(ctx context.Context, cfg Config, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, db.close()) }()
+	clock := newFixtureClock()
 	k, err := newKeys()
 	if err != nil {
 		return fmt.Errorf("create fixture keys: %w", err)
 	}
-	pages, err := adminportal.NewPages(db.portal, "owner@example.com", false, time.Now, nil)
+	k.now = clock.now
+	pages, err := adminportal.NewPages(db.portal, "owner@example.com", false, clock.now, nil)
 	if err != nil {
 		return fmt.Errorf("create fixture pages: %w", err)
 	}
-	gate := &pagesGate{handler: pages, db: db}
+	gate := &pagesGate{handler: pages, db: db, clock: clock}
 	socket := filepath.Join(state, "admin.sock")
 	logger := cfg.logger
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	}
-	portal, err := adminportal.New(adminportal.Config{Host: "admin.example.com", TeamDomain: "fixture.cloudflareaccess.com", Audience: "fixture", OwnerEmail: "owner@example.com", HoldsDir: holds, Socket: socket}, adminportal.Dependencies{Pages: gate, Stylesheet: adminportal.Stylesheet(), Keys: k, Ready: db.portal.Ready, Metrics: app.NewAdminObserver(logger)})
+	portal, err := adminportal.New(adminportal.Config{Host: "admin.example.com", TeamDomain: "fixture.cloudflareaccess.com", Audience: "fixture", OwnerEmail: "owner@example.com", HoldsDir: holds, Socket: socket}, adminportal.Dependencies{Pages: gate, Stylesheet: adminportal.Stylesheet(), Keys: k, Ready: db.portal.Ready, Clock: clock.now, Metrics: app.NewAdminObserver(logger)})
 	if err != nil {
 		return fmt.Errorf("create fixture portal: %w", err)
 	}
@@ -137,6 +147,8 @@ func Run(ctx context.Context, cfg Config, output io.Writer) (result error) {
 	ctl := newControls(k, db)
 	ctl.holds = holds
 	ctl.reset = gate.reset
+	ctl.restore = gate.restore
+	ctl.clock = clock
 	servers := []*http.Server{portal.Server(), {Handler: bridge(socket, "http://"+browser.Addr().String(), k), ReadHeaderTimeout: 5 * time.Second}, {Handler: ctl, ReadHeaderTimeout: 5 * time.Second}}
 	listeners := []net.Listener{unixListener, browser, control}
 	failures := make(chan error, len(servers))
@@ -299,6 +311,23 @@ func (d *database) seed(ctx context.Context, entries []entry) error {
 	}
 	return tx.Commit(ctx)
 }
+func (d *database) restore(ctx context.Context) error {
+	u, err := url.Parse(d.adminURL)
+	if err != nil {
+		return fmt.Errorf("parse fixture owner URL: %w", err)
+	}
+	u.Path = "/" + d.name
+	conn, err := pgx.Connect(ctx, u.String())
+	if err != nil {
+		return fmt.Errorf("connect fixture owner: %w", err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if err := store.New(conn).RestoreFence(ctx); err != nil {
+		return fmt.Errorf("apply fixture restore: %w", err)
+	}
+	return nil
+}
+
 func (d *database) reset(ctx context.Context) error {
 	u, err := url.Parse(d.adminURL)
 	if err != nil {

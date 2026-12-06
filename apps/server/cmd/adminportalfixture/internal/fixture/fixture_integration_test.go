@@ -94,6 +94,46 @@ func TestF_Run(t *testing.T) {
 	if len(match) != 2 {
 		t.Fatal("missing form token")
 	}
+	clockReq, err := http.NewRequestWithContext(ctx, http.MethodPost, ready.Control+"/clock", strings.NewReader(`{"advance_seconds":301}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clockResp, err := http.DefaultClient.Do(clockReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = clockResp.Body.Close()
+	if clockResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("clock status=%d", clockResp.StatusCode)
+	}
+	expiredForm := url.Values{"email": {"owner@example.com"}, "scope": {"alpha"}, "form_token": {string(match[1])}}
+	expiredReq, err := http.NewRequestWithContext(ctx, http.MethodPost, ready.URL+"/allowlist/allow", strings.NewReader(expiredForm.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	expiredReq.Header.Set("Origin", ready.URL)
+	expired, err := http.DefaultClient.Do(expiredReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = expired.Body.Close()
+	if expired.StatusCode != http.StatusForbidden {
+		t.Fatalf("expired form status=%d", expired.StatusCode)
+	}
+	renewed, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewedBody, err := io.ReadAll(renewed.Body)
+	_ = renewed.Body.Close()
+	if err != nil || renewed.StatusCode != http.StatusOK {
+		t.Fatalf("advanced assertion: status=%d error=%v", renewed.StatusCode, err)
+	}
+	match = regexp.MustCompile(`name="form_token" value="([^"]+)"`).FindSubmatch(renewedBody)
+	if len(match) != 2 {
+		t.Fatal("missing renewed token")
+	}
 	seed, err := http.NewRequestWithContext(ctx, http.MethodPost, ready.Control+"/seed", strings.NewReader(`{"entries":[{"email":"owner@example.com","scope":"fixture-scope"}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +146,40 @@ func TestF_Run(t *testing.T) {
 	_ = seeded.Body.Close()
 	if seeded.StatusCode != http.StatusNoContent {
 		t.Fatalf("seed status=%d", seeded.StatusCode)
+	}
+	restoreReq, err := http.NewRequestWithContext(ctx, http.MethodPost, ready.Control+"/restore", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := http.DefaultClient.Do(restoreReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = restored.Body.Close()
+	if restored.StatusCode != http.StatusNoContent {
+		t.Fatalf("restore status=%d", restored.StatusCode)
+	}
+	listAfterRestore, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredBody, err := io.ReadAll(listAfterRestore.Body)
+	_ = listAfterRestore.Body.Close()
+	if err != nil || listAfterRestore.StatusCode != http.StatusOK || !strings.Contains(string(restoredBody), "Quá trình khôi phục cơ sở dữ liệu") || strings.Contains(string(restoredBody), "fixture-scope") {
+		t.Fatalf("restore list status=%d error=%v", listAfterRestore.StatusCode, err)
+	}
+	historyReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ready.URL+"/allowlist/history?reason=restore", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := http.DefaultClient.Do(historyReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	historyBody, err := io.ReadAll(history.Body)
+	_ = history.Body.Close()
+	if err != nil || history.StatusCode != http.StatusOK || !strings.Contains(string(historyBody), "fixture-scope") || !strings.Contains(string(historyBody), "Khôi phục sao lưu") {
+		t.Fatalf("restore history status=%d error=%v", history.StatusCode, err)
 	}
 	reset, err := http.NewRequestWithContext(ctx, http.MethodPost, ready.Control+"/reset", strings.NewReader("{}"))
 	if err != nil {

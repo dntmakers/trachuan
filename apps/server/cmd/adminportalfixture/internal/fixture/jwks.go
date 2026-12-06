@@ -19,10 +19,11 @@ type keys struct {
 	key       *rsa.PrivateKey
 	available bool
 	mode      string
+	now       func() time.Time
 }
 
 func newKeys() (*keys, error) {
-	k := &keys{available: true, mode: "valid"}
+	k := &keys{available: true, mode: "valid", now: time.Now}
 	if err := k.rotate(); err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func (k *keys) assertion() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	now := time.Now()
+	now := k.now()
 	issued, expires := now.Add(-time.Minute), now.Add(10*time.Minute)
 	if k.mode == "expired" {
 		issued, expires = now.Add(-10*time.Minute), now.Add(-5*time.Minute)
