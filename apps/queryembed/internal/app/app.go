@@ -1,4 +1,3 @@
-// Package app starts and stops the query embedding service.
 package app
 
 import (
@@ -18,25 +17,44 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 )
 
-// Natives supplies the native operations used at startup.
 type Natives struct {
-	OpenTokenizer func(string) (httpapi.Tokenizer, io.Closer, error)
-	OpenModel     func([]byte, onnx.Options) (httpapi.Runtime, int, io.Closer, error)
-	Versions      func() (bundle.Versions, error)
+	OpenTokenizer    func(string) (httpapi.Tokenizer, io.Closer, error)
+	OpenModel        func([]byte, onnx.Options) (httpapi.Runtime, int, io.Closer, error)
+	Versions         func() (bundle.Versions, error)
+	DescribeVersions func(string) (bundle.Versions, error)
 }
 
-// Run starts the service and returns its process exit code.
 func Run(ctx context.Context, args []string, stderr io.Writer, n Natives) int {
 	return run(ctx, args, stderr, n, net.Listen, nil)
 }
 
+func RunWithOutput(ctx context.Context, args []string, stdout, stderr io.Writer, n Natives) int {
+	return runOutput(ctx, args, stdout, stderr, n, net.Listen, nil)
+}
+
 func run(ctx context.Context, args []string, stderr io.Writer, n Natives, listenFn func(string, string) (net.Listener, error), unready func()) int {
+	return runOutput(ctx, args, io.Discard, stderr, n, listenFn, unready)
+}
+
+func runOutput(ctx context.Context, args []string, stdout, stderr io.Writer, n Natives, listenFn func(string, string) (net.Listener, error), unready func()) int {
 	flags := flag.NewFlagSet("queryembed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	dir := flags.String("model-dir", "", "model bundle")
 	lib := flags.String("ort-lib", "", "ONNX Runtime library")
 	listen := flags.String("listen", "127.0.0.1:8091", "listen address")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *dir == "" || *lib == "" || n.OpenTokenizer == nil || n.OpenModel == nil || n.Versions == nil {
+	description := flags.Bool("describe-recipe", false, "describe query recipe")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *dir == "" || *lib == "" {
+		_, _ = fmt.Fprintln(stderr, "queryembed: invalid startup configuration (--model-dir, --ort-lib, --listen)")
+		return 1
+	}
+	if *description {
+		if n.DescribeVersions == nil || describe(*dir, *lib, stdout, n.DescribeVersions) != nil {
+			_, _ = fmt.Fprintln(stderr, "queryembed: description failed")
+			return 1
+		}
+		return 0
+	}
+	if n.OpenTokenizer == nil || n.OpenModel == nil || n.Versions == nil {
 		_, _ = fmt.Fprintln(stderr, "queryembed: invalid startup configuration (--model-dir, --ort-lib, --listen)")
 		return 1
 	}

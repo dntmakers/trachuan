@@ -40,6 +40,10 @@ func main() {
 			v, err := onnx.Version()
 			return bundle.Versions{Go: strings.TrimPrefix(runtime.Version(), "go"), Tokenizers: tokenizer.Version(), ONNXRuntime: v}, err
 		},
+		DescribeVersions: func(path string) (bundle.Versions, error) {
+			v, err := onnx.LibraryVersion(path)
+			return bundle.Versions{Go: strings.TrimPrefix(runtime.Version(), "go"), Tokenizers: tokenizer.Version(), ONNXRuntime: v}, err
+		},
 	}
-	os.Exit(app.Run(ctx, os.Args[1:], os.Stderr, n))
+	os.Exit(app.RunWithOutput(ctx, os.Args[1:], os.Stdout, os.Stderr, n))
 }
