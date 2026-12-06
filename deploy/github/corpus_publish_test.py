@@ -63,6 +63,36 @@ class CorpusPublishTest(unittest.TestCase):
                                 self.path, 'refs/heads/main', self.commit, 'dannyota/trachuan')
         return sign, run
 
+    def test_policy_gate_requires_findings_matching_signed_evidence(self):
+        self.manifest(7)
+        findings = self.path / 'findings.json'
+        original = findings.read_bytes()
+        findings.unlink()
+        self.assert_refused_before_signing()
+        findings.write_bytes(original + b' ')
+        self.assert_refused_before_signing()
+
+    def test_policy_and_schema3_never_sign_or_resign(self):
+        self.manifest(7)
+        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
+        for variant in ('policy', 'schema3'):
+            with self.subTest(variant=variant):
+                original_row = (self.path / 'release.json').read_bytes()
+                findings_path = self.path / 'findings.json'
+                original_findings = findings_path.read_bytes()
+                if variant == 'policy':
+                    row = json.loads(original_row)
+                    row['run']['gap_policy'] = {}
+                    (self.path / 'release.json').write_text(json.dumps(row))
+                else:
+                    findings = json.loads(original_findings)
+                    findings['schema'] = 3
+                    findings_path.write_text(json.dumps(findings))
+                for release_hash in (self.release_sha256(), ''):
+                    self.assert_refused_before_signing(release_sha256=release_hash, existing=dict(return_value=signed))
+                (self.path / 'release.json').write_bytes(original_row)
+                findings_path.write_bytes(original_findings)
+
     def test_signs_and_publishes_two_layers_then_moves_country_pointer(self):
         self.manifest(7)
         sign, run = self.publish()

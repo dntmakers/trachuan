@@ -1,0 +1,2275 @@
+{
+  "cases": [
+    {
+      "name": "valid observe",
+      "accept": true,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "carried migrated finding without current gap",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 0,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": true
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [
+          "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+        ],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": []
+      }
+    },
+    {
+      "name": "valid enforce",
+      "accept": true,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "blocking",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "blocking",
+            "first_rel": "20990101",
+            "status": "accepted",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "enforce"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "half-present policy pair",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {},
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": []
+        }
+      }
+    },
+    {
+      "name": "boolean detector count",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": true,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": []
+      }
+    },
+    {
+      "name": "negative detector count",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": -1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": []
+      }
+    },
+    {
+      "name": "duplicate inventory rows",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:34c66276d890a8fc30aed59d2a200696dfd37be6cb7d53afe2dd9301e840128e",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {},
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          },
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing detector",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {},
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forged detector severity",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "info",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": []
+      }
+    },
+    {
+      "name": "incomplete row-to-finding coverage",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forged inventory digest",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null detector count",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": null,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing detector count",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null carried",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": null
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing carried",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open"
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null stage detail",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": null,
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "case-varied policy key",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ],
+          "Registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5"
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null unmigrated detail",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:46437063bf52009413eaf638edce2a29e222d0adbae58c190a3dfd9176ba149a",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          },
+          {
+            "stage": "chunk",
+            "item_key": "x",
+            "kind": "no_chunks",
+            "detail": null,
+            "finding_key": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown inventory stage",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:ccad75a17f90f2e665bf51c116839b92c39b26f64854c58c1238da503abb3b45",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          },
+          {
+            "stage": "zz_unknown",
+            "item_key": "x",
+            "kind": "no_chunks",
+            "detail": "",
+            "finding_key": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid new item",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [
+          {}
+        ],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid unmatched",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [
+          {}
+        ],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "int64 overflow",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 9223372036854775808,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lone surrogate",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [
+          "\ud800"
+        ],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null new item",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [
+          null
+        ],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null subject field",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                null,
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null decision field",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [
+          {
+            "id": null,
+            "key": "x",
+            "fingerprint": "x",
+            "semantics": 1,
+            "first_rel": "x"
+          }
+        ],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty detector",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          },
+          {
+            "key": "other-key",
+            "detector": "",
+            "subject": {
+              "type": "document",
+              "fields": [
+                "synthetic"
+              ]
+            },
+            "discriminator": "",
+            "fingerprint": "x",
+            "semantics": 1,
+            "severity": "info",
+            "first_rel": "20990101",
+            "status": "accepted",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open unlisted detector",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          },
+          {
+            "key": "other-key",
+            "detector": "other",
+            "subject": {
+              "type": "document",
+              "fields": [
+                "synthetic"
+              ]
+            },
+            "discriminator": "",
+            "fingerprint": "x",
+            "semantics": 1,
+            "severity": "info",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open blocking detector",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          },
+          "other": {
+            "complete": true,
+            "severity": "blocking",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          },
+          {
+            "key": "other-key",
+            "detector": "other",
+            "subject": {
+              "type": "document",
+              "fields": [
+                "synthetic"
+              ]
+            },
+            "discriminator": "",
+            "fingerprint": "x",
+            "semantics": 1,
+            "severity": "blocking",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid detector registry hash",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "bad",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid predecessor findings hash",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "bad",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid dump hash",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "bad",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid build hash",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "bad",
+          "report_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid report hash",
+      "accept": false,
+      "findings": {
+        "schema": 3,
+        "bindings": {
+          "rel": "20990101",
+          "dump_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "build_artifact_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "report_sha256": "bad",
+          "detector_registry_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "predecessor_rel": "20990100",
+          "predecessor_findings_sha256": "none",
+          "stage_gaps_sha256": "sha256:d332f3d078ea778c5b740037c26724bc14fd4ddc265b0b90728fe3627bdbda46",
+          "evidence_recipe_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "detectors": {
+          "knowledge_stale": {
+            "complete": true,
+            "severity": "review",
+            "observed": 1,
+            "not_observable": 0,
+            "excluded": 0
+          }
+        },
+        "findings": [
+          {
+            "key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39",
+            "detector": "knowledge_stale",
+            "subject": {
+              "type": "stage_item",
+              "fields": [
+                "build",
+                "vn/20990101"
+              ]
+            },
+            "discriminator": "entry:stale",
+            "fingerprint": "sha256:9daa87d352557d24c1030ebfb728a0e2243d6b8b746bd69b4cc2d225d2961340",
+            "semantics": 2,
+            "severity": "review",
+            "first_rel": "20990101",
+            "status": "open",
+            "carried": false
+          }
+        ],
+        "new": [],
+        "gone": [],
+        "carried": [],
+        "unmatched": [],
+        "gap_policy": {
+          "registry_sha256": "ef3a7507c746ea923cdfd5d36f220e185242185e610154e36fafdfbe968918b5",
+          "migrations": [
+            {
+              "name": "knowledge-stale/1",
+              "kind": "knowledge_stale",
+              "mode": "observe"
+            }
+          ]
+        },
+        "stage_gaps": [
+          {
+            "stage": "build",
+            "item_key": "vn/20990101",
+            "kind": "knowledge_stale",
+            "detail": "entry:stale",
+            "finding_key": "sha256:de0dbbd20f7d48dfff29fb778b65d200b3dac8eea1e551648d5324d4383e4d39"
+          }
+        ]
+      }
+    }
+  ]
+}

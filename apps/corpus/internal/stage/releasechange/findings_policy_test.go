@@ -25,6 +25,9 @@ func TestDecodeFindings_PreservesSchema2Exactness(t *testing.T) {
 			t.Errorf("schema 2 accepted %s", field)
 		}
 	}
+	if _, err := DecodeFindings([]byte(`{"schema":2,"bindings":{"stage_gaps_sha256":"x"},"detectors":{},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[]}`)); err == nil {
+		t.Fatal("schema 2 accepted schema 3 binding")
+	}
 	if _, err := DecodeFindings([]byte(`{"schema":2,"bindings":{},"detectors":{},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[]}`)); err != nil {
 		t.Fatalf("historical schema 2 rejected: %v", err)
 	}
@@ -43,18 +46,18 @@ func TestValidateStageGaps_AllowsEmptyDetailForExistingKinds(t *testing.T) {
 }
 
 func TestDecodeFindings_Schema3PolicyAndStageGaps(t *testing.T) {
-	data := fmt.Sprintf(`{"schema":3,"bindings":{},"detectors":{},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[],"gap_policy":{"registry_sha256":%q,"migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]},"stage_gaps":[{"stage":"build","item_key":"vn/20990101","kind":"knowledge_stale","detail":"entry:stale","finding_key":"finding-1"}]}`, detector.MigrationRegistryHash())
+	data := fmt.Sprintf(`{"schema":3,"bindings":{"rel":"20990101","dump_sha256":"sha256:%[2]s","build_artifact_sha256":"sha256:%[2]s","report_sha256":"sha256:%[2]s","detector_registry_sha256":"sha256:%[2]s","predecessor_rel":"20990100","predecessor_findings_sha256":"none","stage_gaps_sha256":"sha256:%[1]s","evidence_recipe_sha256":"sha256:%[2]s"},"detectors":{"knowledge_stale":{"complete":true,"severity":"review","observed":0,"not_observable":0,"excluded":0}},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[],"gap_policy":{"registry_sha256":%[3]q,"migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]},"stage_gaps":[]}`, "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", strings.Repeat("b", 64), detector.MigrationRegistryHash())
 	file, err := DecodeFindings([]byte(data))
 	if err != nil {
 		t.Fatalf("schema 3 rejected: %v", err)
 	}
-	if file.Schema != 3 || file.GapPolicy == nil || len(file.StageGaps) != 1 || file.StageGaps[0].FindingKey == nil || *file.StageGaps[0].FindingKey != "finding-1" {
+	if file.Schema != 3 || file.GapPolicy == nil || len(file.StageGaps) != 0 {
 		t.Fatalf("decoded schema 3 = %+v", file)
 	}
 }
 
 func TestDecodeFindings_RejectsInvalidSchema3PolicyOrRows(t *testing.T) {
-	base := fmt.Sprintf(`{"schema":3,"bindings":{},"detectors":{},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[],"gap_policy":{"registry_sha256":%q,"migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]},"stage_gaps":[]}`, detector.MigrationRegistryHash())
+	base := fmt.Sprintf(`{"schema":3,"bindings":{},"detectors":{"knowledge_stale":{"complete":true,"severity":"review","observed":0,"not_observable":0,"excluded":0}},"findings":[],"new":[],"gone":[],"carried":[],"unmatched":[],"gap_policy":{"registry_sha256":%q,"migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]},"stage_gaps":[]}`, detector.MigrationRegistryHash())
 	for _, data := range []string{
 		strings.Replace(base, `"registry_sha256":"`+detector.MigrationRegistryHash()+`"`, `"registry_sha256":"bad"`, 1),
 		strings.Replace(base, `"stage_gaps":[]`, `"stage_gaps":[{"stage":"build","item_key":"k","kind":"knowledge_stale","detail":"d","finding_key":"f"},{"stage":"build","item_key":"k","kind":"knowledge_stale","detail":"d","finding_key":"f"}]`, 1),

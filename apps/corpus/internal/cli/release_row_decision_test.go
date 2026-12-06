@@ -54,6 +54,55 @@ func evidenceReleaseItem(t *testing.T, artifacts artifact.Store, rel string, fil
 	return releaseItem{Stage: stage.EvidenceStage, State: "done", Key: "vn/" + rel, Path: art.Path, ArtifactHash: art.SHA256}
 }
 
+func TestReleaseDecision_RefusesDuplicateSchemaEvidence(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	files := map[string]string{"findings.json": `{"schema":3,"schema":2}`, "identity.jsonl": "{}", "changes.jsonl": "{}"}
+	evidence := evidenceReleaseItem(t, artifacts, "20261118_1", files)
+	if _, err := applyReleaseDecision(&releaseRun{}, "vn", "20261118_1", decisionSnapshot(t, nil), []releaseItem{evidence}, artifacts); err == nil {
+		t.Fatal("duplicate schema accepted")
+	}
+}
+
+func TestReleaseDecision_RefusesSchema3EvidenceInDecidedAndHistoricalRuns(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	data, err := os.ReadFile("../../../../deploy/github/testdata/gap-policy/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Findings json.RawMessage `json:"findings"`
+		} `json:"cases"`
+	}
+	if err = json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		rel      string
+		decision *stage.PreviousReport
+	}{
+		{"decided", "20990102", &stage.PreviousReport{SHA256: "none"}},
+		{"historical", "20261118_1", nil},
+	} {
+		for i, body := range []string{`{"schema":3}`, `{"schema":2,"gap_policy":{}}`, string(fixture.Cases[0].Findings)} {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, i), func(t *testing.T) {
+				eval, _ := evalReleaseItem(t, artifacts, `{"status":"complete"}`)
+				eval.Key = "vn/" + tc.rel
+				files := map[string]string{"findings.json": body, "identity.jsonl": "{}", "changes.jsonl": "{}"}
+				evidence := evidenceReleaseItem(t, artifacts, tc.rel, files)
+				for _, key := range []string{evidence.Key, "vn/other"} {
+					evidence.Key = key
+					_, resolveErr := applyReleaseDecision(&releaseRun{}, "vn", tc.rel, decisionSnapshot(t, tc.decision), []releaseItem{eval, evidence}, artifacts)
+					if resolveErr == nil || !strings.Contains(resolveErr.Error(), "gap policy verification not supported yet") {
+						t.Fatalf("key=%s err = %v", key, resolveErr)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestReleaseDecision_AddsFiveHashesFromVerifiedEvidence(t *testing.T) {
 	artifacts := artifact.Store{Root: t.TempDir()}
 	eval, sum := evalReleaseItem(t, artifacts, `{"status":"complete"}`)

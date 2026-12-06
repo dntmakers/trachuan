@@ -82,7 +82,7 @@ class SignedFieldsTest(unittest.TestCase):
     def signable(self, rebuilt):
         with patch('corpus_production.production', return_value=self.full), \
                 patch('corpus_production.existing_release', return_value=self.full):
-            return corpus_production.require_signable(rebuilt, report_for(), DECISION, self.path, 'dannyota/trachuan')
+            return corpus_production.require_signable(rebuilt, report_for(), DECISION, self.path / 'production', 'dannyota/trachuan')
 
     def test_exempt_set_is_exactly_the_three_fields(self):
         self.assertEqual(corpus_production.RESIGN_MAY_CHANGE, EXEMPT)
@@ -135,6 +135,7 @@ class SigningTraceTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name)
+        (self.path / 'findings.json').write_text('{"schema":2}')
         repository = self.path / 'repository'
         release_fixture_history(repository)
         self.commit = git(repository, 'rev-parse', 'HEAD').decode().strip()
@@ -149,7 +150,7 @@ class SigningTraceTest(unittest.TestCase):
         with patch('corpus_production.production', return_value=current), \
                 patch('corpus_production.existing_release', return_value=existing):
             return corpus_production.require_signable(rebuilt | {'commit': self.commit}, report or report_for(),
-                                                      DECISION if run is None else run, self.path, 'dannyota/trachuan',
+                                                      DECISION if run is None else run, self.path / 'production', 'dannyota/trachuan',
                                                       resign=resign)
 
     def production(self, rel=PREVIOUS, sequence=9, digest='b' * 64):
@@ -218,7 +219,7 @@ class SigningTraceTest(unittest.TestCase):
                 self.signable(rebuilt, current, existing=signed, resign=True)
 
     def test_signed_evidence_cannot_change_or_disappear_on_a_later_signing(self):
-        evidence = dict(findings_sha256='a' * 64, identity_sha256='b' * 64, changes_sha256='c' * 64)
+        evidence = dict(findings_sha256=digest((self.path / 'findings.json').read_bytes()), identity_sha256='b' * 64, changes_sha256='c' * 64)
         signed = manifest(sequence=10, evidence=evidence)
         current = self.production(rel=REL, sequence=10)
         self.assertIs(self.signable(manifest(evidence=dict(evidence)), current, existing=signed), current)
@@ -243,7 +244,7 @@ class SigningTraceTest(unittest.TestCase):
             self.signable(rebuilt | dict(heading_evidence=dict(projection=1)), current, existing=signed)
 
     def test_evidence_cannot_appear_on_a_later_signing(self):
-        evidence = dict(findings_sha256='a' * 64, identity_sha256='b' * 64, changes_sha256='c' * 64)
+        evidence = dict(findings_sha256=digest((self.path / 'findings.json').read_bytes()), identity_sha256='b' * 64, changes_sha256='c' * 64)
         current = self.production(rel=REL, sequence=10)
         with self.assertRaisesRegex(ValueError, 'signed fields: evidence$'):
             self.signable(manifest(evidence=evidence), current, existing=manifest(sequence=10))

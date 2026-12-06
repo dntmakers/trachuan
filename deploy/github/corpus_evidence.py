@@ -3,6 +3,8 @@ import json
 
 from manifest import require_match
 from corpus_projection import KINDS, VERSION, project
+from corpus_gap_policy import (check_gap_policy, check_schema3_findings, refuse_unsupported_gap_policy,
+                               validate_gap_counters)
 
 FINDINGS, IDENTITY, CHANGES = 'findings.json', 'identity.jsonl', 'changes.jsonl'
 SIDECARS = (FINDINGS, IDENTITY, CHANGES)
@@ -10,6 +12,7 @@ RUN_FIELDS = {FINDINGS: 'findings_sha256', IDENTITY: 'identity_sha256', CHANGES:
 LIMITS = {FINDINGS: 16 * 1024**2, IDENTITY: 1024**3, CHANGES: 1024**3}
 LINE_LIMIT = 1024**2
 FINDINGS_SCHEMA = 2
+FINDINGS_SCHEMA_3 = 3
 SUMMARY_SCHEMA = 1
 SEVERITIES = ('blocking', 'review', 'info')
 IDENTITY_TYPES = ('document', 'provision', 'relation')
@@ -55,13 +58,21 @@ def check_detectors(detectors):
 
 
 def check_findings(findings, base, previous_rel):
-    if not isinstance(findings, dict) or set(findings) != FINDINGS_KEYS:
+    if not isinstance(findings, dict):
         raise ValueError('invalid findings fields')
-    if type(findings['schema']) is not int or findings['schema'] != FINDINGS_SCHEMA:
-        raise ValueError('unsupported findings schema')
+    schema = findings.get('schema')
+    expected = FINDINGS_KEYS if schema == FINDINGS_SCHEMA else FINDINGS_KEYS | {'gap_policy', 'stage_gaps'}
+    if type(schema) is not int or schema not in (FINDINGS_SCHEMA, FINDINGS_SCHEMA_3) or set(findings) != expected:
+        raise ValueError('invalid findings fields or schema')
     bindings = findings['bindings']
-    if not isinstance(bindings, dict) or set(bindings) != set(base) | {'detector_registry_sha256', 'predecessor_rel', 'predecessor_findings_sha256'}:
+    binding_fields = set(base) | {'detector_registry_sha256', 'predecessor_rel', 'predecessor_findings_sha256'}
+    if schema == FINDINGS_SCHEMA_3:
+        binding_fields |= {'stage_gaps_sha256', 'evidence_recipe_sha256'}
+    if not isinstance(bindings, dict) or set(bindings) != binding_fields:
         raise ValueError('invalid findings bindings')
+    if schema == FINDINGS_SCHEMA_3:
+        for field in ('stage_gaps_sha256', 'evidence_recipe_sha256'):
+            require_match(r'sha256:[0-9a-f]{64}', bindings[field], field)
     for key, value in base.items():
         if bindings[key] != value:
             raise ValueError('findings binding differs from the release: ' + key)
@@ -73,6 +84,10 @@ def check_findings(findings, base, previous_rel):
     check_detectors(detectors)
     if any(not isinstance(findings[key], list) for key in ('findings', 'new', 'gone', 'carried', 'unmatched')):
         raise ValueError('invalid findings lists')
+    gap_contract = None
+    if schema == FINDINGS_SCHEMA_3:
+        modes = check_gap_policy(findings['gap_policy'])
+        gap_contract = check_schema3_findings(findings, detectors, modes)
     counts = dict(review=0, info=0)
     for finding in findings['findings']:
         if not isinstance(finding, dict) or not isinstance(finding.get('detector'), str) or finding.get('status') not in ('open', 'accepted'):
@@ -83,7 +98,7 @@ def check_findings(findings, base, previous_rel):
         if entry is None or entry['severity'] == 'blocking':
             raise ValueError('open finding of a blocking or unlisted detector: ' + str(finding.get('key')))
         counts[entry['severity']] += 1
-    return predecessor, counts, dict(new=len(findings['new']), gone=len(findings['gone']))
+    return predecessor, counts, dict(new=len(findings['new']), gone=len(findings['gone'])), gap_contract
 
 
 def compact(record):
@@ -254,7 +269,10 @@ def validate_sidecars(row, report, report_bytes, directory, dump_hash, build_has
                 report_sha256=prefixed(hashlib.sha256(report_bytes).hexdigest()))
     data = (directory / FINDINGS).read_bytes()
     digests = {FINDINGS: hashlib.sha256(data).hexdigest()}
-    predecessor_findings, counts, changed = check_findings(decoded(data), base, previous_rel)
+    decoded_findings = decoded(data)
+    refuse_unsupported_gap_policy(run, decoded_findings)
+    predecessor_findings, counts, changed, gap_contract = check_findings(decoded_findings, base, previous_rel)
+    validate_gap_counters(run, gap_contract)
     digests[IDENTITY], _, _ = scan_lines(directory / IDENTITY, IDENTITY_TYPES, identity_header(base), False)
     digests[CHANGES], predecessor_identity, records = scan_lines(
         directory / CHANGES, CHANGE_TYPES, changes_header(base, previous_rel), True)
