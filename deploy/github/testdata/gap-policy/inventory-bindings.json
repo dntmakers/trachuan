@@ -1,0 +1,7 @@
+[
+  {"name":"valid", "change":"none", "accept":true},
+  {"name":"missing findings digest", "change":"missing_findings", "accept":false},
+  {"name":"rebound findings digest", "change":"rebound_findings", "accept":false},
+  {"name":"missing release digest", "change":"missing_release", "accept":false},
+  {"name":"rebound release digest", "change":"rebound_release", "accept":false}
+]

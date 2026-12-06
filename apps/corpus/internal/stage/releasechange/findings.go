@@ -131,6 +131,9 @@ func DecodeFindings(data []byte) (FindingsFile, error) {
 			return FindingsFile{}, refuse("decode findings: %v", err)
 		}
 	case 3:
+		if err := PreflightOptInProofJSON(data); err != nil {
+			return FindingsFile{}, refuse("invalid schema 3 JSON: %v", err)
+		}
 		if _, err := releasechanges.CanonicalPayload(data); err != nil {
 			return FindingsFile{}, refuse("invalid schema 3 JSON: %v", err)
 		}

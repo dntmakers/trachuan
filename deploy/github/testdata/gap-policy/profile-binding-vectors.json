@@ -1,0 +1,10 @@
+[
+  {"name":"matching observe","mode":"observe","change":"none","accept":true},
+  {"name":"matching enforce","mode":"enforce","change":"none","accept":true},
+  {"name":"build detector changed","mode":"observe","change":"detector","accept":false},
+  {"name":"findings recipe rebound","mode":"observe","change":"findings_recipe","accept":false},
+  {"name":"findings policy rebound","mode":"observe","change":"findings_policy","accept":false},
+  {"name":"run policy rebound","mode":"observe","change":"run_policy","accept":false},
+  {"name":"snapshot recipe rebound","mode":"observe","change":"snapshot_recipe","accept":false},
+  {"name":"snapshot extract contract missing","mode":"observe","change":"snapshot_extract","accept":false}
+]

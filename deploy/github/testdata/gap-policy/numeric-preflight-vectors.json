@@ -1,0 +1,12 @@
+[
+  {"name":"zero", "token":"0", "wire":true, "count":true},
+  {"name":"maximum int64", "token":"9223372036854775807", "wire":true, "count":true},
+  {"name":"minimum int64", "token":"-9223372036854775808", "wire":true, "count":false},
+  {"name":"above maximum", "token":"9223372036854775808", "wire":false, "count":false},
+  {"name":"below minimum", "token":"-9223372036854775809", "wire":false, "count":false},
+  {"name":"negative zero", "token":"-0", "wire":false, "count":false},
+  {"name":"decimal", "token":"1.0", "wire":false, "count":false},
+  {"name":"exponent", "token":"1e0", "wire":false, "count":false},
+  {"name":"long numeral", "token":"99999999999999999999999999999999999999999999999999999999999999999999999999999999", "wire":false, "count":false},
+  {"name":"quoted long digits", "token":"\"99999999999999999999999999999999999999999999999999999999999999999999999999999999\"", "wire":true, "count":false}
+]

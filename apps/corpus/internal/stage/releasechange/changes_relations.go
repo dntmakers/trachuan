@@ -27,7 +27,11 @@ func remapEnd(end *relationEnd, remap map[string]string) {
 }
 
 func readRelations(path string, remap map[string]string) (map[string]*relationCount, error) {
-	r, err := openSummary(path, &IdentityHeader{})
+	return readRelationsFrom(func(header any) (*lineReader, error) { return openSummary(path, header) }, remap)
+}
+
+func readRelationsFrom(open func(any) (*lineReader, error), remap map[string]string) (map[string]*relationCount, error) {
+	r, err := open(&IdentityHeader{})
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +46,7 @@ func readRelations(path string, remap map[string]string) (map[string]*relationCo
 			break
 		}
 		if record.Count < 1 {
-			return nil, refuse("%s relation has count %d", path, record.Count)
+			return nil, refuse("%s relation has count %d", r.name, record.Count)
 		}
 		identity := record.relation()
 		remapEnd(&identity.Source, remap)
@@ -62,11 +66,11 @@ func readRelations(path string, remap map[string]string) (map[string]*relationCo
 }
 
 func writeRelationChanges(in changeInputs, h handOvers, emit func(any) error) error {
-	after, err := readRelations(in.current, nil)
+	after, err := readRelationsFrom(in.openCurrent, nil)
 	if err != nil {
 		return err
 	}
-	before, err := readRelations(in.predecessor, h.newFor)
+	before, err := readRelationsFrom(in.openPredecessor, h.newFor)
 	if err != nil {
 		return err
 	}

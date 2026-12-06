@@ -35,6 +35,15 @@ func (f predecessorFake) GetBuildInventory(context.Context, int64) (json.RawMess
 	return f.inventory, nil
 }
 
+func TestResolvePredecessor_OptedInRequiresSignedHandoff(t *testing.T) {
+	run := stage.Run{Country: "vn", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}
+	for _, decision := range []stage.PreviousReport{{SHA256: stage.NoPreviousReport}, {SHA256: strings.Repeat("a", 64)}} {
+		if _, err := ResolvePredecessor(context.Background(), nil, artifact.Store{}, run, decision, "20990101_1"); err == nil {
+			t.Fatal("opted-in run accepted the historical resolver")
+		}
+	}
+}
+
 func TestResolvePredecessor_NoneAndPredates(t *testing.T) {
 	got, err := ResolvePredecessor(context.Background(), nil, artifact.Store{}, stage.Run{}, stage.PreviousReport{SHA256: stage.NoPreviousReport}, "")
 	if err != nil || got.Release != "none" || got.IdentitySHA256 != "none" || got.FindingsSHA256 != "none" {

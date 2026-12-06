@@ -181,7 +181,7 @@ func (l *lineWriter) flush() error {
 }
 
 type lineReader struct {
-	file    *os.File
+	file    io.Closer
 	scanner *bufio.Scanner
 	pending *summaryRecord
 	last    string
@@ -193,15 +193,19 @@ func openSummary(path string, header any) (*lineReader, error) {
 	if err != nil {
 		return nil, refuse("open %s: %v", path, err)
 	}
-	r := &lineReader{file: file, scanner: bufio.NewScanner(file), name: path}
+	return readSummary(file, path, header)
+}
+
+func readSummary(file io.ReadCloser, name string, header any) (*lineReader, error) {
+	r := &lineReader{file: file, scanner: bufio.NewScanner(file), name: name}
 	r.scanner.Buffer(make([]byte, 0, 1<<16), lineLimit+1)
 	if !r.scanner.Scan() {
 		_ = file.Close()
-		return nil, refuse("%s has no header: %v", path, r.scanErr())
+		return nil, refuse("%s has no header: %v", name, r.scanErr())
 	}
-	if err = StrictDecode(r.scanner.Bytes(), header); err != nil {
+	if err := StrictDecode(r.scanner.Bytes(), header); err != nil {
 		_ = file.Close()
-		return nil, refuse("%s header: %v", path, err)
+		return nil, refuse("%s header: %v", name, err)
 	}
 	return r, nil
 }

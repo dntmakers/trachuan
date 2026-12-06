@@ -1,0 +1,3187 @@
+[
+  {
+    "name": "valid relation",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": true
+  },
+  {
+    "name": "unknown observation contract",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "other/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "invalid absent document",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          "leak",
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "unsorted documents",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ],
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "wrong entry length",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "boolean dependency contract",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      true,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "present provision in absent document",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "undeclared referenced ancestor",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "later provision changed",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:b090051813ac946513e58dcac4b25fe28c5f103bb28ccff4fef7ea94b3f8d909",
+    "accept": true
+  },
+  {
+    "name": "valid effect",
+    "entry": [
+      "claim-1",
+      "provision_effect",
+      "vn:vbpl:1",
+      "dieu-2",
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:1",
+          "dieu-2",
+          "document_absent",
+          null,
+          null,
+          null,
+          null,
+          []
+        ],
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:05eb5406c65903a98c79a16dc8a10900a2e7c7c4a24e369da415efdc7cbc1308",
+    "accept": true
+  },
+  {
+    "name": "unicode separators",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Đoạn thử   và  ",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:b79097625533dc3f631f213dc7e80b0bf74fba799a68d8fc91de2d44a4e8d774",
+    "accept": true
+  },
+  {
+    "name": "duplicate actual ancestor",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ],
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "self ancestor",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [
+            [
+              "dieu-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false
+  },
+  {
+    "name": "unpaired surrogate",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "entry_json": "[\"\\ud800\",\"relation\",\"vn:vbpl:1\",null,\"vn:vbpl:2\",\"dieu-1\",\"replaces\",\"Nội dung <thử> & đúng\",1,[\"2/2099/nd-cp\",\"html\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",[]],[\"1/2099/nd-cp\"],[\"2099-01-01\",\"owner\",\"human\",null,null,null]]"
+  },
+  {
+    "name": "float contract",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "state_json": "[\"knowledge-stale-observation/1\",1.0,[[\"vn:vbpl:1\",\"absent\",null,null,null,false],[\"vn:vbpl:2\",\"present\",\"2/2099/nd-cp\",\"html\",true,false]],[[\"vn:vbpl:2\",\"dieu-1\",\"present\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",false,[],[]]]]"
+  },
+  {
+    "name": "negative zero contract",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "state_json": "[\"knowledge-stale-observation/1\",-0,[[\"vn:vbpl:1\",\"absent\",null,null,null,false],[\"vn:vbpl:2\",\"present\",\"2/2099/nd-cp\",\"html\",true,false]],[[\"vn:vbpl:2\",\"dieu-1\",\"present\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",false,[],[]]]]"
+  },
+  {
+    "name": "int64 overflow",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "state_json": "[\"knowledge-stale-observation/1\",9223372036854775808,[[\"vn:vbpl:1\",\"absent\",null,null,null,false],[\"vn:vbpl:2\",\"present\",\"2/2099/nd-cp\",\"html\",true,false]],[[\"vn:vbpl:2\",\"dieu-1\",\"present\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",false,[],[]]]]"
+  },
+  {
+    "name": "excess nesting",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "state_json": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+  },
+  {
+    "name": "model review and matching ancestor",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "chuong-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "primary",
+        "model-adjudicated",
+        "batch-1",
+        1,
+        10
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ],
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:4f31f8f6c00c2d7fadddb94491e427f4d6f92a62f7420452eda76ee46c2974eb",
+    "accept": true
+  },
+  {
+    "name": "later ancestor changed",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "chuong-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "primary",
+        "model-adjudicated",
+        "batch-1",
+        1,
+        10
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              false
+            ]
+          ],
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:a83f854f38c2032297e1b2c381844184f3902fcffb22e18b405c88d06bc8ad10",
+    "accept": true
+  },
+  {
+    "name": "conflicting ancestor observations",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "chuong-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "primary",
+        "model-adjudicated",
+        "batch-1",
+        1,
+        10
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ],
+          [
+            [
+              "chuong-1",
+              "present",
+              "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:4f31f8f6c00c2d7fadddb94491e427f4d6f92a62f7420452eda76ee46c2974eb",
+    "accept": false
+  },
+  {
+    "name": "same named provision and reference consistent",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          [
+            [
+              "dieu-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:46ef0325420fd9eb79b9f066c301631af19529873a52ae0a51ec594578563974",
+    "accept": true
+  },
+  {
+    "name": "named and reference presence conflict",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          [
+            [
+              "dieu-1",
+              "anchor_absent",
+              null,
+              null
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:46ef0325420fd9eb79b9f066c301631af19529873a52ae0a51ec594578563974",
+    "accept": false
+  },
+  {
+    "name": "named and reference heading conflict",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          [
+            [
+              "dieu-1",
+              "present",
+              "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:46ef0325420fd9eb79b9f066c301631af19529873a52ae0a51ec594578563974",
+    "accept": false
+  },
+  {
+    "name": "named and reference ambiguity conflict",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          [
+            [
+              "dieu-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              true
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:46ef0325420fd9eb79b9f066c301631af19529873a52ae0a51ec594578563974",
+    "accept": false
+  },
+  {
+    "name": "same absent provision and reference consistent",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "anchor_absent",
+          null,
+          null,
+          null,
+          null,
+          [
+            [
+              "dieu-1",
+              "anchor_absent",
+              null,
+              null
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:c5540fb1e2a37f5240c49f6565370ca7d4ef6318d1ca671a04edca2f5e9de9fb",
+    "accept": true
+  },
+  {
+    "name": "absent named and present reference conflict",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        [
+          [
+            "dieu-1",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ]
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "anchor_absent",
+          null,
+          null,
+          null,
+          null,
+          [
+            [
+              "dieu-1",
+              "present",
+              "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              false
+            ]
+          ]
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:c5540fb1e2a37f5240c49f6565370ca7d4ef6318d1ca671a04edca2f5e9de9fb",
+    "accept": false
+  },
+  {
+    "name": "same anchor different documents independent",
+    "entry": [
+      "claim-1",
+      "provision_effect",
+      "vn:vbpl:1",
+      "dieu-1",
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:1",
+          "dieu-1",
+          "document_absent",
+          null,
+          null,
+          null,
+          null,
+          []
+        ],
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:63a76d3c8b8e7de1a6ab44e1c984f85a2ffa5ffdb7d876649783cbee7d46731f",
+    "accept": true
+  },
+  {
+    "name": "entry trailing JSON member",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "entry_json": "[\"claim-1\",\"relation\",\"vn:vbpl:1\",null,\"vn:vbpl:2\",\"dieu-1\",\"replaces\",\"Nội dung <thử> & đúng\",1,[\"2/2099/nd-cp\",\"html\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",[]],[\"1/2099/nd-cp\"],[\"2099-01-01\",\"owner\",\"human\",null,null,null]],\"injected\":0"
+  },
+  {
+    "name": "state trailing JSON member",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": false,
+    "state_json": "[\"knowledge-stale-observation/1\",1,[[\"vn:vbpl:1\",\"absent\",null,null,null,false],[\"vn:vbpl:2\",\"present\",\"2/2099/nd-cp\",\"html\",true,false]],[[\"vn:vbpl:2\",\"dieu-1\",\"present\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",false,[],[]]]],\"injected\":0"
+  },
+  {
+    "name": "trailing whitespace accepted",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:a2949f70e2ad00bb8503feb11502c70d7c16795cfa19e9e9daddb8d868a2adbe",
+    "fingerprint": "sha256:1f07d9347605daf00e7a8a546306d347c34adc5280f67701441317fa25a92a3c",
+    "accept": true,
+    "entry_json": "[\"claim-1\",\"relation\",\"vn:vbpl:1\",null,\"vn:vbpl:2\",\"dieu-1\",\"replaces\",\"Nội dung <thử> & đúng\",1,[\"2/2099/nd-cp\",\"html\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",[]],[\"1/2099/nd-cp\"],[\"2099-01-01\",\"owner\",\"human\",null,null,null]] \t\n",
+    "state_json": "[\"knowledge-stale-observation/1\",1,[[\"vn:vbpl:1\",\"absent\",null,null,null,false],[\"vn:vbpl:2\",\"present\",\"2/2099/nd-cp\",\"html\",true,false]],[[\"vn:vbpl:2\",\"dieu-1\",\"present\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",false,[],[]]]]\r\n"
+  },
+  {
+    "name": "document-key U+001C",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1\u001c",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1\u001c",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1\u001c",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:7145e1a78ce93ee73e43a72b309c471353560d8bea585550736cdf9bc02c88e9",
+    "fingerprint": "sha256:a96ad3d0ed0a631801e07c0f1d86e3f910e12b7e2b62d9288eb62f7c2f4173c6",
+    "accept": true
+  },
+  {
+    "name": "document-key U+001D",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1\u001d",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1\u001d",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1\u001d",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:6641cd233c5bd4cad3021f65e3d1625e7be1a7c8fecac2927b073067f47f99a4",
+    "fingerprint": "sha256:5839d30794828ad675adde6a25cc9c457db2b42e5f41a0b221d5c60e810b78fd",
+    "accept": true
+  },
+  {
+    "name": "document-key U+001E",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1\u001e",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1\u001e",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1\u001e",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:de8e4ced4a1a3bad110c3f8a4cbb8c855a1038fab43608a180a07c5416f3dd4d",
+    "fingerprint": "sha256:aacfba6ce397ffa10ae75a44771789c83f8a9caac9288b38952112875da6e5c7",
+    "accept": true
+  },
+  {
+    "name": "document-key U+001F",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1\u001f",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1\u001f",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1\u001f",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:bf4b075dc6fac6a6746929b0622a15dbc8b47cc87f75ac6081f7579ecf728312",
+    "fingerprint": "sha256:4b4cd054ca5decd28c284790494c6e65ecae7504324a7c7ca544f7309a7cf078",
+    "accept": true
+  },
+  {
+    "name": "document-key U+0009",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1\t",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1\t",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1\t",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:f16348f36dd100c715471e90f65b4c1d47f68ece1d8188c1a8e577ec07d57a29",
+    "fingerprint": "sha256:97299452d6fac9c1e824c7a8ece2c39e63bf3505a20d5fcee46a2f7e81772e85",
+    "accept": false
+  },
+  {
+    "name": "document-key U+0020",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1 ",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1 ",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1 ",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:559c306939a2b8485d709778a5b85eb91b30a28fcf82b7a65f14968493076325",
+    "fingerprint": "sha256:38e43d003835c061877eb0ac7bc38bc1f4e1d82e606f4ea810bae90f1c369789",
+    "accept": false
+  },
+  {
+    "name": "document-key U+0085",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:15fb6f224f35e8e9ce2f741792473398b35b66e6d5b66a7d8b4984da42b2fbb8",
+    "fingerprint": "sha256:599f21d5b53f37bcd135e5ba7f35f5e4d8486a7a609b9d6a6499ebc7776118b6",
+    "accept": false
+  },
+  {
+    "name": "document-key U+00A0",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1 ",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1 ",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1 ",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:b204ea59e93414f445048814dfe9144dfabc7064031bc22975cc42d892c84350",
+    "fingerprint": "sha256:ffc199302acf8d356e62148ad54a6ce87afbc60023af56faa88f78ce236c5319",
+    "accept": false
+  },
+  {
+    "name": "document-key U+200B",
+    "entry": [
+      "claim-1",
+      "relation",
+      "vn:vbpl:1​",
+      null,
+      "vn:vbpl:2",
+      "dieu-1",
+      "replaces",
+      "Nội dung <thử> & đúng",
+      1,
+      [
+        "2/2099/nd-cp",
+        "html",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        []
+      ],
+      [
+        "1/2099/nd-cp"
+      ],
+      [
+        "2099-01-01",
+        "owner",
+        "human",
+        null,
+        null,
+        null
+      ]
+    ],
+    "state": [
+      "knowledge-stale-observation/1",
+      1,
+      [
+        [
+          "vn:vbpl:1​",
+          "absent",
+          null,
+          null,
+          null,
+          false
+        ],
+        [
+          "vn:vbpl:2",
+          "present",
+          "2/2099/nd-cp",
+          "html",
+          true,
+          false
+        ]
+      ],
+      [
+        [
+          "vn:vbpl:2",
+          "dieu-1",
+          "present",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          false,
+          [],
+          []
+        ]
+      ]
+    ],
+    "row": [
+      "build",
+      "vn:vbpl:1​",
+      "knowledge_stale",
+      "claim-1:document_absent"
+    ],
+    "key": "sha256:3c16756f358b975e4aafb5bf2ab8292720b013bc5322807b1eacbe5365f4ed50",
+    "fingerprint": "sha256:4f63694839b318e10b71ecd6038a64dfe7c20b8ab9d67b7ddd3299b1b5346577",
+    "accept": true
+  }
+]

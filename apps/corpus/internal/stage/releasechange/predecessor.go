@@ -55,6 +55,9 @@ func FrozenReportRelease(artifacts artifact.Store, decision stage.PreviousReport
 }
 
 func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts artifact.Store, run stage.Run, decision stage.PreviousReport, rel string) (Predecessor, error) {
+	if run.Snapshot.GapPolicy != nil {
+		return Predecessor{}, refuse("signed predecessor handoff is required")
+	}
 	out := Predecessor{Release: noneValue, FindingsSHA256: noneValue, IdentitySHA256: noneValue}
 	if decision.None() {
 		if rel != "" && rel != noneValue {
