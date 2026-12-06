@@ -180,14 +180,15 @@ func validateCorrectionFields(root *yaml.Node) error {
 					return err
 				}
 			case "evidence":
-				if value.Kind == yaml.MappingNode {
+				switch value.Kind {
+				case yaml.MappingNode:
 					if err := validateAllowedFields(value, "key", "anchor", "url", "quote"); err != nil {
 						return err
 					}
 					if err := validateQuoteNode(value); err != nil {
 						return err
 					}
-				} else if value.Kind == yaml.SequenceNode {
+				case yaml.SequenceNode:
 					if len(value.Content) > maxEvidenceGroups {
 						return fmt.Errorf("evidence exceeds %d groups", maxEvidenceGroups)
 					}
@@ -202,7 +203,7 @@ func validateCorrectionFields(root *yaml.Node) error {
 							return err
 						}
 					}
-				} else {
+				default:
 					return fmt.Errorf("correction evidence must be a mapping or sequence")
 				}
 			}
