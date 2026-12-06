@@ -53,7 +53,7 @@ func loadSourceInputs(deps *workflow.Deps, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("load heading exclusions: %w", err)
 	}
-	knowledge, err := build.ReadKnowledge("vn", "sources/vn-knowledge.yaml")
+	knowledge, err := build.ReadKnowledgeForWorker("vn", "sources/vn-knowledge.yaml")
 	if err != nil {
 		return fmt.Errorf("load knowledge: %w", err)
 	}

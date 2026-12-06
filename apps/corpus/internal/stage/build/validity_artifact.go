@@ -3,8 +3,6 @@ package build
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"danny.vn/trachuan/apps/corpus/internal/source"
 )
@@ -65,8 +63,8 @@ func encodeValidityReview(reviews []validityReview, partial ...[]partialDocument
 	return data, nil
 }
 
-func verifyValidityReview(dir string) error {
-	data, err := os.ReadFile(filepath.Join(dir, "validity-review.json"))
+func verifyValidityReview(reader buildMetadataReader) error {
+	data, _, err := reader.read("validity-review.json", true)
 	if err != nil {
 		return fmt.Errorf("read validity review: %w", err)
 	}

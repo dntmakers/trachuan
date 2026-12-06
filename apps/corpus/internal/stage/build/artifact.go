@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -36,7 +37,11 @@ func checkArtifactFiles(dir string) error {
 		return nil
 	})
 }
-func artifactDir(s artifact.Store, item InventoryItem) (string, error) {
+func artifactDir(s artifact.Store, item InventoryItem, proofLimits ...bool) (string, error) {
+	return artifactDirContext(context.Background(), s, item, proofLimits...)
+}
+
+func artifactDirContext(ctx context.Context, s artifact.Store, item InventoryItem, proofLimits ...bool) (string, error) {
 	if item.Path == nil || item.ArtifactSHA256 == nil {
 		return "", fmt.Errorf("missing artifact for %s", item.ItemKey)
 	}
@@ -62,6 +67,20 @@ func artifactDir(s artifact.Store, item InventoryItem) (string, error) {
 	}
 	if err = checkArtifactFiles(path); err != nil {
 		return "", err
+	}
+	if len(proofLimits) > 0 && proofLimits[0] {
+		limits := map[string]int64{
+			"corpus.dump": 16 << 30, "build.json": 16 << 20,
+			knowledgeFileName: 8 << 20, knowledgeReportName: 16 << 20,
+			"inputs.json": 256 << 20, "calibration.json": 256 << 20,
+			"validity-review.json": 256 << 20, "heading-exclusions.json": 256 << 20,
+			"heading-scan.json": 256 << 20, "heading-scan.sha256": 256,
+			"provenance.json": 256 << 20, reportsFileName: 8 << 20,
+		}
+		if err = artifact.VerifyArtifactBounded(ctx, path, *item.ArtifactSHA256, 1<<20, limits); err != nil {
+			return "", fmt.Errorf("verify bounded artifact: %w", err)
+		}
+		return path, nil
 	}
 	hash, err := artifact.Verify(path)
 	if err != nil {

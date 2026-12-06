@@ -54,6 +54,7 @@ type LoadOptions struct {
 	Taxonomy          TaxonomyInput
 	classification    *classify.ClassificationSet
 	Knowledge         KnowledgeInput
+	ObserveKnowledge  bool
 	Durations         map[string]int64
 	verified          map[string]verifiedFetch
 }
@@ -62,6 +63,13 @@ func Load(ctx context.Context, conn *pgx.Conn, inv Inventory, artifacts artifact
 	opts := LoadOptions{}
 	if len(options) > 0 {
 		opts = options[0]
+	}
+	if !opts.Knowledge.Empty() {
+		selected, selectErr := opts.Knowledge.forMode(inv.Country, opts.ObserveKnowledge)
+		if selectErr != nil {
+			return Counts{}, selectErr
+		}
+		opts.Knowledge = selected
 	}
 	timings := phases{}
 	if opts.Durations != nil {
@@ -145,7 +153,7 @@ func Load(ctx context.Context, conn *pgx.Conn, inv Inventory, artifacts artifact
 	}
 	if !opts.Knowledge.Empty() {
 		phaseStart = time.Now()
-		if err = l.loadKnowledge(ctx, opts.Knowledge); err != nil {
+		if err = l.loadKnowledge(ctx, opts.Knowledge, opts.ObserveKnowledge); err != nil {
 			return Counts{}, err
 		}
 		timings.observe("load_knowledge", phaseStart)

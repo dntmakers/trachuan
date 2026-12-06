@@ -72,7 +72,7 @@ func TestReportsArtifact_NoRecordsWritesNothing(t *testing.T) {
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("entries = %v, %v", entries, err)
 	}
-	if hash, err := reportsArtifactHash(dir); err != nil || hash != "" {
+	if hash, err := reportsArtifactHash(buildMetadataReader{dir: dir}); err != nil || hash != "" {
 		t.Fatalf("hash = %q, %v", hash, err)
 	}
 }
@@ -87,7 +87,7 @@ func TestReportsArtifact_RecordsWriteBytes(t *testing.T) {
 	if err != nil || string(data) != reportsRecord {
 		t.Fatalf("reports.yaml = %q, %v", data, err)
 	}
-	if hash, err := reportsArtifactHash(dir); err != nil || hash != input.hash {
+	if hash, err := reportsArtifactHash(buildMetadataReader{dir: dir}); err != nil || hash != input.hash {
 		t.Fatalf("hash = %q, %v", hash, err)
 	}
 }

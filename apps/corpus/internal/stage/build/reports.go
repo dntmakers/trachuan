@@ -1,9 +1,7 @@
 package build
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -49,13 +47,13 @@ func writeReportsArtifact(dir string, input ReportsInput) error {
 	return nil
 }
 
-func reportsArtifactHash(dir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, reportsFileName))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+func reportsArtifactHash(reader buildMetadataReader) (string, error) {
+	data, present, err := reader.read(reportsFileName, false)
 	if err != nil {
 		return "", fmt.Errorf("read reports: %w", err)
+	}
+	if !present {
+		return "", nil
 	}
 	return hashBytes(data), nil
 }

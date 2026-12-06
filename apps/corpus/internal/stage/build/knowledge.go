@@ -35,6 +35,42 @@ func ReadKnowledge(country, path string) (KnowledgeInput, error) {
 	return KnowledgeInput{file: file, data: data, hash: hashBytes(data)}, nil
 }
 
+func ReadKnowledgeForWorker(country, path string) (KnowledgeInput, error) {
+	data, err := readKnowledgeBounded(path, knowledge.MaxFileBytes)
+	if err != nil {
+		return KnowledgeInput{}, fmt.Errorf("read knowledge: %w", err)
+	}
+	file, legacyErr := knowledge.Parse(country, data)
+	if legacyErr != nil {
+		file, err = knowledge.ParseOptIn(country, data)
+		if err != nil {
+			return KnowledgeInput{}, legacyErr
+		}
+	}
+	if file.Len() == 0 {
+		return KnowledgeInput{}, nil
+	}
+	return KnowledgeInput{file: file, data: data, hash: hashBytes(data)}, nil
+}
+
+func (k KnowledgeInput) forMode(country string, optIn bool) (KnowledgeInput, error) {
+	if len(k.data) == 0 && k.file.Len() == 0 {
+		return k, nil
+	}
+	if hashBytes(k.data) != k.hash {
+		return KnowledgeInput{}, fmt.Errorf("knowledge input hash mismatch")
+	}
+	parse := knowledge.Parse
+	if optIn {
+		parse = knowledge.ParseOptIn
+	}
+	file, err := parse(country, k.data)
+	if err != nil {
+		return KnowledgeInput{}, fmt.Errorf("validate knowledge input: %w", err)
+	}
+	return KnowledgeInput{file: file, data: k.data, hash: k.hash}, nil
+}
+
 func (k KnowledgeInput) Empty() bool { return k.file.Len() == 0 }
 
 func withKnowledge(input, hash, rules string) string {
@@ -63,8 +99,13 @@ func (r knowledgeReader) BaselineServed(_ context.Context, keys []string) ([]str
 	return served, nil
 }
 
-func (l *loader) loadKnowledge(ctx context.Context, input KnowledgeInput) error {
-	report, err := knowledge.Check(ctx, knowledgeReader{SQLReader: knowledge.SQLReader{Q: l.tx}, gaps: l.gaps}, input.file)
+func (l *loader) loadKnowledge(ctx context.Context, input KnowledgeInput, observe bool) error {
+	reader := knowledgeReader{SQLReader: knowledge.SQLReader{Q: l.tx}, gaps: l.gaps}
+	check := knowledge.Check
+	if observe {
+		check = knowledge.CheckWithObservations
+	}
+	report, err := check(ctx, reader, input.file)
 	if err != nil {
 		return fmt.Errorf("check knowledge: %w", err)
 	}

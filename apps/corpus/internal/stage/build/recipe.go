@@ -87,12 +87,12 @@ func (s *Stage) recipeForSchemaInputs(snapshot stage.Snapshot, policy retrieval.
 	}
 	if schemaVersion == 8 {
 		if snapshot.ClassificationSetSHA256 != "" {
-			return r.hashVersion("corpus/7")
+			return withGapRecipe(r.hashVersion("corpus/7"), snapshot)
 		}
-		return r.hashVersion("corpus/6")
+		return withGapRecipe(r.hashVersion("corpus/6"), snapshot)
 	}
 	if snapshot.ClassificationSetSHA256 != "" {
-		return r.hashVersion("corpus/9")
+		return withGapRecipe(r.hashVersion("corpus/9"), snapshot)
 	}
-	return r.hash()
+	return withGapRecipe(r.hash(), snapshot)
 }

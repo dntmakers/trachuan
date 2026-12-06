@@ -16,6 +16,9 @@ func predecessorInputHash(input string, lock stage.LockedPredecessor) string {
 }
 
 func (s *Stage) PlanInTransaction(ctx context.Context, env stage.Env, tx pgx.Tx, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.GapPolicy != nil {
+		return s.Plan(ctx, env, run)
+	}
 	decision := run.Snapshot.PreviousReport
 	if decision == nil {
 		if !stage.PredatesDecision(run.Country, run.Rel, run.Snapshot) {
