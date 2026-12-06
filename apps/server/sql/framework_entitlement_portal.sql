@@ -42,4 +42,23 @@ ORDER BY id DESC LIMIT 51;
 -- name: ReadPortalFrameworkOtherScopes :many
 SELECT id, email, scope, granted_at, granted_by FROM framework_entitlement
 WHERE email = sqlc.arg(email) AND revoked_at IS NULL AND id <> sqlc.arg(entry_id)
-ORDER BY scope, id;
+ORDER BY scope, id LIMIT 51;
+
+-- name: PortalReady :many
+SELECT e.id, e.email, e.scope, e.granted_at, e.granted_by, e.revoked_at, e.revoked_by, e.revoke_reason,
+       v.id, v.entitlement_id, v.occurred_at, v.actor, v.action, v.email, v.scope, v.reason
+FROM framework_entitlement AS e CROSS JOIN framework_entitlement_event AS v
+WHERE false;
+
+-- name: PortalLatestFrameworkEntitlementEvent :one
+SELECT action, reason FROM framework_entitlement_event ORDER BY id DESC LIMIT 1;
+
+-- name: PortalLastFrameworkEntitlementPageAnchor :one
+SELECT id FROM framework_entitlement WHERE revoked_at IS NULL
+ORDER BY email DESC, scope DESC OFFSET 50 LIMIT 1;
+
+-- name: HasLivePortalFrameworkScope :one
+SELECT EXISTS (
+    SELECT 1 FROM framework_entitlement
+    WHERE email = sqlc.arg(email) AND scope = '*' AND revoked_at IS NULL
+);

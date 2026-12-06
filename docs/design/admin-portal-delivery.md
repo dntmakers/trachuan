@@ -85,6 +85,17 @@ failed `New` runs it with a constant `failed`/`configuration` evaluator, a
 socket that cannot be bound with `failed`/`socket`, and otherwise with the
 portal's evaluator. Public serving continues in every case.
 
+The store slice exposes one portal facade, `store.NewPortalEntitlements(db)`,
+where `db` is `DBTX` plus `BeginTx`. Its methods are `Allow`, `Revoke`,
+`ListPage(ctx, after)`, `RevokeTarget(ctx, id, after)`, `Events(ctx, filter)`,
+`HasLiveWildcard(ctx, email)` and `Ready(ctx)`. `ListPage` and `RevokeTarget`
+each run in one read-only repeatable-read snapshot: `ListPage` returns the live
+rows, or, for an empty later page, the redirect anchor (0 for the first page),
+or, for an empty first page, the latest event; `RevokeTarget` returns the live
+entry and up to 51 other scopes, and validates `after`. The pages slice depends
+on an interface with exactly these methods, so wiring passes the facade without
+an adapter.
+
 `metrics.go` emits `trachuan_admin_requests_total{route,outcome}`,
 `trachuan_admin_request_duration_seconds{route,outcome}`,
 `trachuan_admin_verifier_total{outcome}` and `trachuan_admin_ready` through the
