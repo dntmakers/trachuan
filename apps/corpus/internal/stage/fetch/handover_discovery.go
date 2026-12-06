@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
@@ -73,8 +72,11 @@ func readHandOverRecords(ctx context.Context, q *store.Queries, env stage.Env, r
 		if support.RuleKind != "secondary_probe" {
 			continue
 		}
-		key, docid, ok := strings.Cut(support.RuleValue, "|")
-		if !ok || docid != entry.SourceID {
+		key, docid, parseErr := membership.ParseSupportValue(support)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse hand-over support: %w", parseErr)
+		}
+		if docid != entry.SourceID {
 			continue
 		}
 		row, err := q.GetRunItemArtifact(ctx, store.GetRunItemArtifactParams{RunID: run.ID, Stage: "discover", ItemKey: key})

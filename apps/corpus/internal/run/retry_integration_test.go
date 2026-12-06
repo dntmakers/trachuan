@@ -82,7 +82,9 @@ func TestStart_RetriesDoneDiscoverItemWithSourceGap(t *testing.T) {
 		`INSERT INTO run_item(run_id,stage,item_key,state,batch) SELECT id,'expand','seed','done',0 FROM run`,
 		`INSERT INTO gap(run_id,stage,item_key,kind,detail,origin,cause) SELECT id,'discover','chinhphu:keyword:law','source_unavailable','EOF','unknown','unknown' FROM run`,
 		`INSERT INTO run_document(run_id,document_key,country,source,source_id,class,disposition) SELECT id,'vn:vbpl:1','vn','vbpl','1','primary','active' FROM run`,
-		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:1','discover','chinhphu:keyword:law','secondary_probe','law','hash','art','path','current' FROM run`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:1','discover','chinhphu:keyword:law','secondary_probe','chinhphu:keyword:law|1','hash','art','path','current' FROM run`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:1','discover','vbpl:central','relation','vn:vbpl:seed|'||s,'hash','art','path',s FROM run CROSS JOIN unnest(ARRAY['retained','removed']) s`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:1','discover','vbpl:central','term','law','hash','art','path','retained' FROM run`,
 		`INSERT INTO run_seed_observation(run_id,seed_key,item_key,completeness,observed_targets) SELECT id,'vn:vbpl:1','seed','incomplete','[]' FROM run`,
 	}
 	for _, statement := range statements {
@@ -145,12 +147,13 @@ func TestStart_RetryRebuildsDependents(t *testing.T) {
 	statements := []string{
 		`INSERT INTO artifact(stage,item_key,input_hash,recipe_hash,path,sha256) VALUES ('expand','seed','input','recipe','path','hash')`,
 		`INSERT INTO run_item(run_id,stage,item_key,state,batch,artifact_id) SELECT id,'expand','seed','done',0,(SELECT id FROM artifact) FROM run`,
-		`INSERT INTO run_item(run_id,stage,item_key,state,batch) SELECT id,s,k,'done',0 FROM run CROSS JOIN (VALUES ('discover','central'),('fetch','doc'),('build','build')) v(s,k)`,
+		`INSERT INTO run_item(run_id,stage,item_key,state,batch) SELECT id,s,k,'done',0 FROM run CROSS JOIN (VALUES ('discover','vbpl:central'),('fetch','doc'),('build','build')) v(s,k)`,
 		`INSERT INTO gap(run_id,stage,item_key,kind,detail) SELECT id,'expand','seed','source_unavailable','' FROM run`,
 		`INSERT INTO gap(run_id,stage,item_key,kind,detail) SELECT id,'fetch','doc','invalid_source_data','legal' FROM run`,
 		`INSERT INTO run_document(run_id,document_key,country,source,source_id,class,disposition) SELECT id,'vn:vbpl:'||k,'vn','vbpl',k,'primary','active' FROM run CROSS JOIN unnest(ARRAY['keep','drop']) k`,
-		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:keep','discover','central','agency','1','hash','art','path','current' FROM run`,
-		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:drop','discover','central','relation','1','hash','art','path','removed' FROM run`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:keep','discover','vbpl:central','agency','1','hash','art','path','current' FROM run`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:drop','discover','vbpl:central','relation','vn:vbpl:seed|A','hash','art','path','removed' FROM run`,
+		`INSERT INTO run_membership_evidence(run_id,document_key,stage,item_key,rule_kind,rule_value,response_sha256,artifact_hash,evidence_path,support_state) SELECT id,'vn:vbpl:keep','discover','vbpl:central','relation','vn:vbpl:seed|B','hash','art','path','retained' FROM run`,
 		`INSERT INTO run_seed_observation(run_id,seed_key,item_key,completeness,observed_targets) SELECT id,'vn:vbpl:keep','seed','incomplete','[]' FROM run`,
 		`INSERT INTO run_scope(run_id,seeds_snapshot,seeds_hash,expanded_snapshot,expanded_hash,final_snapshot,final_hash,fetch_close_input_hash) SELECT id,'s','s','e','e','f','f','input' FROM run`,
 	}

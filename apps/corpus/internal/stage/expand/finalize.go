@@ -17,11 +17,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Finalize freezes expanded membership in the close transaction. Current and
-// retained tuples belong to their seed's expand item; removed tuples from a
-// departed seed belong to the current discovery central item. A frozen phase
-// accepts only identical recomputed membership, evidence and observations;
-// item-state changes with identical outputs do not alter the frozen result.
 func (*Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.Run) (stage.Finalization, error) {
 	list, err := source.Parse(r.Snapshot.SourceList)
 	if err != nil {
@@ -87,6 +82,12 @@ func (*Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.Ru
 	records := []membership.EvidenceRecord{}
 	for _, m := range members {
 		entries = append(entries, m.entry)
+		for i, record := range m.records {
+			m.records[i], err = membership.AttributeEvidence(record)
+			if err != nil {
+				return stage.Finalization{}, fmt.Errorf("attribute expand evidence: %w", err)
+			}
+		}
 		records = append(records, m.records...)
 	}
 	frozen, err := verifyFrozen(ctx, q, r.ID, stored, records)

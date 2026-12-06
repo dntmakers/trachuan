@@ -36,7 +36,7 @@ func TestExpand_SourceFailureKeepsKnownTargets(t *testing.T) {
 func TestExpand_RemovalNeedsCompleteCurrentSupport(t *testing.T) {
 	members := reconcile([]membership.Entry{testSeed("1")}, []membership.Entry{testContext("2", "1")}, map[string]seedObservation{"vn:vbpl:1": {complete: true}})
 	m := members["vn:vbpl:2"]
-	if m == nil || m.entry.Disposition != "withdrawn" || m.records[0].State != "removed" || m.records[0].Stage != "expand" {
+	if m == nil || m.entry.Disposition != "withdrawn" || m.records[0].State != "removed" || m.records[0].Stage != "discover" || m.records[0].ItemKey != "vbpl:central" {
 		t.Fatalf("member = %#v", m)
 	}
 }
@@ -127,5 +127,24 @@ func TestContextCeiling_CountsDistinctActiveContext(t *testing.T) {
 	delete(members, "5000")
 	if got := contextCeiling(members); got.Code != "" {
 		t.Fatalf("failure=%+v", got)
+	}
+}
+
+func TestExpand_MalformedPriorRelationRemainsAvailableForValidation(t *testing.T) {
+	prior := testContext("2", "1")
+	prior.Supports[0].RuleValue = "invalid"
+	member := reconcile(nil, []membership.Entry{prior}, nil)["vn:vbpl:2"]
+	if member == nil || len(member.records) != 1 {
+		t.Fatalf("member=%+v", member)
+	}
+}
+
+func TestExpand_MalformedRelationOnDepartedPrimaryReachesValidation(t *testing.T) {
+	prior := testContext("2", "1")
+	prior.Class = "primary"
+	prior.Supports[0].RuleValue = "bad"
+	member := reconcile(nil, []membership.Entry{prior}, nil)["vn:vbpl:2"]
+	if member == nil || len(member.records) != 1 {
+		t.Fatalf("member=%+v", member)
 	}
 }

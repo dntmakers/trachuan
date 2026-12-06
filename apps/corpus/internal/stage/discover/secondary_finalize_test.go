@@ -92,9 +92,26 @@ func TestSupport_ProvenReplacementKeepsSecondaryForFetch(t *testing.T) {
 	}
 }
 
-func TestSupport_ProbeRetentionUsesCompoundItemKey(t *testing.T) {
-	s := membership.SupportTuple{RuleKind: "secondary_probe", RuleValue: "chinhphu:keyword:a|1"}
-	if got := priorEvidenceItem(s); got != "chinhphu:keyword:a" {
-		t.Fatalf("item key=%s", got)
+func TestSupport_KeywordWithDelimiterRetainsUnstableEvidence(t *testing.T) {
+	old := membership.SupportTuple{RuleKind: "secondary_probe", RuleValue: "chinhphu:keyword:a|b|1"}
+	obs := map[string]secondaryObservation{"chinhphu:keyword:a|b": {report: secondaryReport{Stable: false}}}
+	if got := secondaryPriorState(old, obs); got != "retained" {
+		t.Fatalf("state=%s", got)
+	}
+}
+
+func TestSupport_KeywordWithDelimiterUsesCompleteHistory(t *testing.T) {
+	key := "chinhphu:keyword:a|b"
+	prior := []membership.Entry{{DocumentKey: "vn:chinhphu:1", Source: "chinhphu", SourceID: "1", Class: "secondary", Disposition: "active", Supports: []membership.SupportTuple{{RuleKind: "secondary_probe", RuleValue: key + "|1"}}}}
+	members := map[string]*seedMember{}
+	retainSecondary(prior, map[string]secondaryObservation{key: {report: secondaryReport{Stable: true}}}, members, map[string]secondaryHistory{key: {present: map[string]bool{}}})
+	if got := members["vn:chinhphu:1"].entry.Disposition; got != "withdrawn" {
+		t.Fatalf("disposition=%s", got)
+	}
+}
+
+func TestSupport_UnknownPriorKindReachesValidation(t *testing.T) {
+	if !directSupport(membership.SupportTuple{RuleKind: "unknown", RuleValue: "x"}) {
+		t.Fatal("unknown support was silently discarded")
 	}
 }

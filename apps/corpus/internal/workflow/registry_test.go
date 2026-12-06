@@ -20,8 +20,8 @@ func TestRegistry_ExpandAfterDiscover(t *testing.T) {
 
 func TestRecipes_ExistingStagesUnchangedByEvidence(t *testing.T) {
 	want := map[string]string{
-		"discover": "09da6b51d9c2d76834aeaa9287713f5ec14637d1461c679a55118be7210caaf1",
-		"expand":   "dcf048253bfeb4978175a00f122adaeeb086bd9d7b65cea20d88ee13951627bd",
+		"discover": "2a542523d22f55a89b134aca0a6b0b51dc75ca141e3b10ea46727d7585591f7b",
+		"expand":   "88e6132993c15689074ed1ce9af6fe81e2afa2e7d248d720273af880e23d8ade",
 		"fetch":    "1f6699b0264c7ff2550542ccf2689868c1d40e435464151edcfa3dd991b9b351",
 		"extract":  "88fbe0aa91d42f5161ea30f946522a9a9defcda24b6b444f89a0dec01b596abf",
 		"relate":   "6c431204e691cdea5cea35c940583cd8d8663358bf0cd07e92a779da51773fe2",

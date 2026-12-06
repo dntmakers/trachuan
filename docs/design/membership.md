@@ -29,6 +29,33 @@ Reason: fresh evidence for the same rule is not an independent historical
 support. Carrying superseded tuples would grow snapshots on every run. Earlier
 runs keep their original evidence unchanged.
 
+Attribute every carried tuple, of every kind and in either state, to `discover`
+/ `vbpl:central` in the successor run, whether its original item is still
+planned or not. Keep this mandatory selection-version-1 item planned even when
+all named, pinned or secondary entries are removed. Do not add discover items at
+close or turn current evidence into carried evidence for a missing item.
+
+Validate kind, state and tuple value before attribution. In every state,
+`secondary_probe` must parse as `<compound item key>|<docid>` and `relation` as
+`<seed document key>|<raw code>`, with valid nonempty components under their
+existing contracts. Current `agency`, `term` and `pinned` tuples require
+`discover` / `vbpl:central`; current `named` requires `discover` /
+`vbpl:named:<rule_value>`; current `secondary_probe` requires `discover` / its
+parsed compound key; current `relation` requires `expand` / its parsed seed key.
+Reject any other current attribution, even if the supplied item exists.
+
+Copy each carried support tuple and its evidence reference unchanged. The
+attributed item does not claim to have produced the referenced response or
+artifact. Run the shared attribution helper only before frozen-evidence checks.
+Persistence validates and rejects noncanonical records without rewriting them;
+readers and frozen checks compare stored rows unchanged. Invalid evidence or a
+missing attributed item fails close without publishing a phase. Logical
+production remains discover for direct kinds and expand for `relation`, under
+[retry invalidation](source-retry.md).
+
+Adopt this attribution rule only in new runs with bumped discover and expand
+recipes; preserve earlier frozen snapshots, evidence and acceptance records.
+
 ## Direct discovery
 
 VBPL seeds come from direct tuples `agency`, `term`, `named` and `pinned`

@@ -35,8 +35,12 @@ type extraPrimary struct{ id, number, date string }
 
 func newHandOverFixture(t *testing.T, discoveryDate, fetchDate, secondaryState, vbplState string, extra ...extraPrimary) *handOverFixture {
 	t.Helper()
+	return newHandOverFixtureForQuery(t, "chinhphu:keyword:law", discoveryDate, fetchDate, secondaryState, vbplState, extra...)
+}
+
+func newHandOverFixtureForQuery(t *testing.T, query, discoveryDate, fetchDate, secondaryState, vbplState string, extra ...extraPrimary) *handOverFixture {
+	t.Helper()
 	f := &handOverFixture{closeFixture: newCloseFixture(t, 1, false), stage: New(nil).WithChinhphu(chinhphu.New()), primaryHashes: map[string]string{}}
-	const query = "chinhphu:keyword:law"
 	detail := []byte("recorded secondary detail")
 	probe := []byte("recorded probe response")
 	state := "match"
@@ -375,4 +379,33 @@ func TestHandOver_ChangedFinalizedOutcomeFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "hand-over outcome changed after finalization") {
 		t.Fatalf("error=%v", err)
 	}
+}
+
+func TestHandOver_DelimitedKeywordPlanAndFinalize(t *testing.T) {
+	f := newHandOverFixtureForQuery(t, "chinhphu:keyword:a|b", "2026-01-01", "2026-01-01", "skip", "done")
+	if _, err := f.db.Exec(f.ctx, `DELETE FROM gap WHERE run_id=$1 AND stage='fetch'`, f.run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(f.ctx, `DELETE FROM run_item WHERE run_id=$1 AND stage='fetch' AND item_key=$2`, f.run.ID, f.secondary.DocumentKey); err != nil {
+		t.Fatal(err)
+	}
+	_, err := stage.PlanStage(f.ctx, f.env, f.stage, stage.StageInput{RunID: f.run.ID, Stage: "fetch"}, f.run.Snapshot.Recipes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = stage.RunBatch(f.ctx, f.env, f.stage, stage.BatchInput{RunID: f.run.ID, Stage: "fetch", Batch: 0}, 1, stage.BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 1}, func(...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gaps, err := store.New(f.db).ListRunGapsByRun(f.ctx, f.run.ID)
+	if err != nil || len(gaps) != 1 || gaps[0].Kind != "source_replaced" {
+		t.Fatalf("planned gaps=%+v err=%v", gaps, err)
+	}
+	var state string
+	var artifactID *int64
+	if err = f.db.QueryRow(f.ctx, `SELECT state,artifact_id FROM run_item WHERE run_id=$1 AND stage='fetch' AND item_key=$2`, f.run.ID, f.secondary.DocumentKey).Scan(&state, &artifactID); err != nil || state != "gap" || artifactID != nil {
+		t.Fatalf("fetch state=%s artifact=%v err=%v", state, artifactID, err)
+	}
+	f.close()
+	f.check("source_replaced", "source_replaced")
 }

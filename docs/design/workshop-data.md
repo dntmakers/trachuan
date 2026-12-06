@@ -33,8 +33,8 @@ per-adapter additions. Interface and transaction rules live in
   (`active`,`withdrawn`,`scope_removed`,`source_replaced`), nullable raw and
   normalized number, and nullable `replacement_key`. Require replacement key
   exactly for `source_replaced`. Key must equal country, source and source id.
-- `run_membership_evidence`: run, document key, producing stage/item, support
-  state (`current`, `retained`, `removed`) and typed support tuple
+- `run_membership_evidence`: run, document key, attributed stage/item in that
+  run, support state (`current`, `retained`, `removed`) and typed support tuple
   `(rule_kind, rule_value, evidence_reference)`. Kinds and values: `agency` with
   agency id; `term` with term; `named` with the named entry; `pinned` with the
   pinned key ([pinned documents](pinned-documents.md)); `secondary_probe` with
@@ -43,8 +43,10 @@ per-adapter additions. Interface and transaction rules live in
   `relation` under the [relation evidence contract](#relation-support-evidence).
   The evidence reference carries listing or lookup query identity and page when
   applicable, response SHA-256, artifact hash and relative evidence path;
-  deduplicate by these fields. [Membership](membership.md) owns supersession,
-  retention and removal lifetime.
+  deduplicate by these fields. The attributed item must exist in the same run;
+  its artifact need not be the referenced evidence artifact.
+  [Membership](membership.md#supersession) owns carried attribution,
+  supersession, retention and removal lifetime.
 - `run_seed_observation`: run, seed key, producing expand item, completeness,
   nullable artifact hash and observed targets. Incomplete observations have no
   artifact hash. Membership can be rebuilt from these records under the
@@ -146,13 +148,13 @@ evidence reference contains the detail or diagram response SHA-256, expand
 artifact hash and `detail.json` or `diagram.json` path. Retention and removal
 preserve that original evidence, not the later observation's hash.
 
-The producing stage/item is `expand` and the seed document key for current,
-retained and link-loss removed tuples. A tuple removed because its seed left the
-active seeds belongs to `discover` / `vbpl:central`. This attribution does not
-change its relation kind or logical production stage for
-[retry invalidation](source-retry.md). Discovery's frozen-evidence check covers
-the [direct seed kinds](membership.md#direct-discovery), excluding these
-discovery-attributed relation removals.
+Current relation tuples belong to `expand` and the seed document key. Carried
+relation tuples follow
+[membership's attribution rule](membership.md#supersession). Their logical
+production stage remains expand for [retry invalidation](source-retry.md),
+regardless of attributed stage/item. Discovery's frozen-evidence check covers
+only the [direct seed kinds](membership.md#direct-discovery), excluding carried
+relation tuples; expand's check covers every relation tuple.
 
 ## Expand observation artifact
 

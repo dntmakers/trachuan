@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
@@ -112,6 +113,7 @@ func TestExpand_FinalizeRetainedAndIdempotent(t *testing.T) {
 	f.phase(old, membership.Final, testSeed("1"), testContext("2", "1"))
 	r := f.run("20990102")
 	f.phase(r, membership.Seeds, testSeed("1"))
+	f.central(r)
 	f.item(r, "vn:vbpl:1", "gap", nil)
 	if err := f.close(r); err != nil {
 		t.Fatal(err)
@@ -124,7 +126,7 @@ func TestExpand_FinalizeRetainedAndIdempotent(t *testing.T) {
 		t.Fatalf("snapshot = %#v, error = %v", s, err)
 	}
 	records, err := membership.ReadEvidence(f.ctx, store.New(f.db), r.ID)
-	if err != nil || len(records) != 1 || records[0].State != "retained" {
+	if err != nil || len(records) != 1 || records[0].State != "retained" || records[0].Stage != "discover" || records[0].ItemKey != "vbpl:central" || !reflect.DeepEqual(records[0].Support, testContext("2", "1").Supports[0]) {
 		t.Fatalf("records = %#v, error = %v", records, err)
 	}
 }
@@ -141,6 +143,10 @@ func TestExpand_FinalizeDepartedSeed(t *testing.T) {
 	s, err := membership.ReadPhase(f.ctx, store.New(f.db), r.ID, membership.Expanded)
 	if err != nil || len(s.RetainedRemovals) != 1 || s.RetainedRemovals[0].Disposition != "scope_removed" {
 		t.Fatalf("snapshot = %#v, error = %v", s, err)
+	}
+	records, err := membership.ReadEvidence(f.ctx, store.New(f.db), r.ID)
+	if err != nil || len(records) != 1 || records[0].State != "removed" || records[0].Stage != "discover" || records[0].ItemKey != "vbpl:central" || !reflect.DeepEqual(records[0].Support, testContext("2", "1").Supports[0]) {
+		t.Fatalf("records=%+v err=%v", records, err)
 	}
 }
 
@@ -229,6 +235,9 @@ func TestExpand_DepartedSupportNeedsDiscoveryItem(t *testing.T) {
 	if err := f.close(r); err == nil {
 		t.Fatal("accepted departed support without discovery item")
 	}
+	if _, err := membership.ReadPhase(f.ctx, store.New(f.db), r.ID, membership.Expanded); err == nil {
+		t.Fatal("published expanded membership without carry owner")
+	}
 }
 func TestExpand_PlanRequiresFrozenSeeds(t *testing.T) {
 	f := newFixture(t)
@@ -249,6 +258,7 @@ func TestExpand_RefreshedRuleAndRemovalAcrossRuns(t *testing.T) {
 	for _, rel := range []string{"20990101", "20990102", "20990103", "20990104", "20990105"} {
 		r := f.run(rel)
 		f.phase(r, membership.Seeds, testSeed("1"))
+		f.central(r)
 		obs := Observation{Version: 1, SeedKey: "vn:vbpl:1"}
 		state := "current"
 		disposition := "active"
@@ -268,8 +278,25 @@ func TestExpand_RefreshedRuleAndRemovalAcrossRuns(t *testing.T) {
 		}
 		records, err := membership.ReadEvidence(f.ctx, store.New(f.db), r.ID)
 		f.phase(r, membership.Final, s.Entries...)
-		if err != nil || len(records) != 1 || records[0].State != state {
+		if err != nil || len(records) != 1 || records[0].State != state || (state == "removed" && (records[0].Stage != "discover" || records[0].ItemKey != "vbpl:central")) {
 			t.Fatalf("%s records=%#v err=%v", rel, records, err)
 		}
+	}
+}
+
+func TestExpand_MalformedPriorRelationFailsClose(t *testing.T) {
+	f := newFixture(t)
+	old := f.run("20990101")
+	entry := testContext("2", "1")
+	entry.Supports[0].RuleValue = "invalid"
+	f.phase(old, membership.Final, entry)
+	r := f.run("20990102")
+	f.phase(r, membership.Seeds)
+	f.central(r)
+	if err := f.close(r); err == nil {
+		t.Fatal("accepted malformed carried relation")
+	}
+	if _, err := membership.ReadPhase(f.ctx, store.New(f.db), r.ID, membership.Expanded); err == nil {
+		t.Fatal("published expanded phase")
 	}
 }
