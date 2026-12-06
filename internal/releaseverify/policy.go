@@ -13,15 +13,16 @@ import (
 )
 
 type policy struct {
-	repositories         []string
-	corpusIdentity       map[string]string
-	frameworksIdentity   map[string]string
-	frameworksRepository string
-	issuer               string
-	corpusRepository     string
-	releaseBucket        string
-	releaseNamespace     string
-	region               string
+	activationRecordVersion int
+	repositories            []string
+	corpusIdentity          map[string]string
+	frameworksIdentity      map[string]string
+	frameworksRepository    string
+	issuer                  string
+	corpusRepository        string
+	releaseBucket           string
+	releaseNamespace        string
+	region                  string
 }
 
 func parsePolicy(data []byte) (policy, error) {
@@ -39,9 +40,19 @@ func parsePolicy(data []byte) (policy, error) {
 	if _, err = d.Token(); err != io.EOF {
 		return result, bad
 	}
-	m, ok := fields(v, "version repositories release_repository rollback_repository release_identity build_identity rollback_identity issuer workflow_path images upstream extensions sigstore_trust_root vault_id region secrets corpus_repository corpus_identity release_namespace release_bucket", "release_floor frameworks sigstore_root")
+	m, ok := fields(v, "version repositories release_repository rollback_repository release_identity build_identity rollback_identity issuer workflow_path images upstream extensions sigstore_trust_root vault_id region secrets corpus_repository corpus_identity release_namespace release_bucket", "release_floor frameworks sigstore_root activation_record_version")
 	if !ok || m["version"] != json.Number("1") {
 		return result, bad
+	}
+	result.activationRecordVersion = 1
+	if version, exists := m["activation_record_version"]; exists {
+		switch version {
+		case json.Number("1"):
+		case json.Number("2"):
+			result.activationRecordVersion = 2
+		default:
+			return result, bad
+		}
 	}
 	if floor, exists := m["release_floor"]; exists && !positive(floor) {
 		return result, bad
