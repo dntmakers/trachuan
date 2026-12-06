@@ -458,10 +458,13 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertFalse(any('systemctl' in args or 'psql' in args for args, _ in self.calls))
 
     def test_authorized_rollback_result_tells_watch_the_activated_image_identity(self):
+        admin_config = self.paths.result.parent.parent/'server.env'
+        admin_config.write_text('')
+
         def observe(state, now):
             data = observations.collect(self.paths.result.parent.parent,
                                         activity=lambda: 'active', get=lambda *args: (503, {}),
-                                        disk=lambda path: 20, mem=lambda: 50)
+                                        disk=lambda path: 20, mem=lambda: 50, admin_config=admin_config)
             signals.observe(state, data, now)
         self.paths.mode.write_text('activate\n')
         self.assertEqual(self.app.run(), 0)

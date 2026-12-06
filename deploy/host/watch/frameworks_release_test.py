@@ -13,9 +13,11 @@ class FrameworksReleaseWatchTest(unittest.TestCase):
             root = Path(directory)
             (root / 'deploy').mkdir()
             (root / 'backup').mkdir()
+            config = root/'server.env'
+            config.write_text('')
             def collect():
                 return observations.collect(root, lambda: 'active', lambda *args: (503, {}),
-                                            lambda path: 20, lambda: 50)
+                                            lambda path: 20, lambda: 50, admin_config=config)
             self.assertIsNone(collect()['frameworks'])
             path = root / 'deploy/release-frameworks.json'
             path.write_text(json.dumps(dict(status='waiting', started_at='2026-11-17T01:00:00Z',

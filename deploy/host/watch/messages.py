@@ -14,6 +14,10 @@ def details(key):
                 'Action: check backups and the latest restore proof.', 'backups', 'backups.md')
     if key.startswith('disk:'):
         return 'filesystem', 'Action: check free space and retained releases.', key[5:], 'data-volume.md'
+    if key == 'admin_not_ready':
+        return ('admin not ready',
+                'Action: Keep admin ingress held; check admin health and connector secret reconciliation.',
+                'admin-health', 'admin-portal.md')
     return {
         'site': ('site not ready', 'Action: check the server and deploy result.', 'readyz', 'deploy.md'),
         'deploy_stopped': ('deploy stopped', 'Action: recover the stopped deployment.', 'deploy', 'deploy.md'),
@@ -41,6 +45,8 @@ def render(item, now):
     mark = ('🔴', '🟠', '🟢')[item['priority']]
     if kind == 'recovery':
         title += ' recovered'
+        if item['key'] == 'admin_not_ready':
+            action = 'System: Admin readiness recovered.'
         facts = f'Recovered after firing for {int(item["duration"] // 60)} min.'
     elif kind == 'event':
         identity = item.get('identity', '')

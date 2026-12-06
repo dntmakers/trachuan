@@ -180,6 +180,23 @@ class SignalsTest(unittest.TestCase):
         self.observe(state, sample() | {'secrets': record('ok', success=NOW)}, 3)
         self.assertFalse(state['signals']['secrets']['firing'])
 
+    def test_admin_health_fires_holds_recovers_and_disables_independently(self):
+        state = signals.fresh()
+        data = sample() | {'ready': 200, 'admin_enabled': True}
+        for offset in (0, 60, 180):
+            data['admin_health'] = dict(version=1, checked_at=NOW+offset, status='failed', reason='keys')
+            self.observe(state, data, offset)
+        self.assertTrue(state['signals']['admin_not_ready']['firing'])
+        self.assertFalse(state['signals']['site']['firing'])
+        data['admin_health'] = dict(version=1, checked_at=NOW+240, status='held', reason='operator')
+        self.observe(state, data, 240)
+        self.assertTrue(state['signals']['admin_not_ready']['firing'])
+        data['admin_health'] = dict(version=1, checked_at=NOW+300, status='ok', reason='ready')
+        self.observe(state, data, 300)
+        self.assertFalse(state['signals']['admin_not_ready']['firing'])
+        self.observe(state, sample() | {'admin_enabled': False, 'admin_health': None}, 360)
+        self.assertNotIn('admin_not_ready', state['signals'])
+
     def test_live_events_initialize_silently_and_keep_newest_until_accepted(self):
         state = signals.fresh()
         data = sample() | {'deploy': record('ok', release='v1', sequence=1), 'corpus': '20990101'}

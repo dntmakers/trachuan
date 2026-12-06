@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 
 from . import network, storage
@@ -41,6 +43,58 @@ def result(path, kind):
     return value
 
 
+ADMIN_REASONS = ('ready', 'operator', 'restore', 'deploy', 'configuration', 'socket', 'database', 'keys',
+                 'holds', 'connector_secret')
+
+
+def admin_enabled(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError('invalid admin watch configuration')
+        raw = source.read(65537)
+    if len(raw) > 65536:
+        raise ValueError('invalid admin watch configuration')
+    try:
+        lines = raw.decode('utf-8').splitlines()
+    except UnicodeDecodeError as error:
+        raise ValueError('invalid admin watch configuration') from error
+    values = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if re.match(r'(?:export\s+)?SERVER_ADMIN_ENABLED(?:=|\s|$)', line):
+            match = re.fullmatch(r'SERVER_ADMIN_ENABLED=(true|false)', line)
+            if match is None:
+                raise ValueError('invalid admin watch configuration')
+            values.append(match.group(1))
+    if len(values) > 1:
+        raise ValueError('invalid admin watch configuration')
+    return values == ['true']
+
+
+def read_admin_health(path):
+    try:
+        value = storage.read(path)
+        if value is None:
+            raise ValueError('missing admin health')
+        if set(value) != {'version', 'checked_at', 'status', 'reason'}:
+            raise ValueError('invalid admin health')
+        if type(value['version']) is not int or value['version'] != 1:
+            raise ValueError('invalid admin health')
+        if value['status'] not in ('ok', 'held', 'failed'):
+            raise ValueError('invalid admin health')
+        if value['reason'] not in ADMIN_REASONS:
+            raise ValueError('invalid admin health')
+        value['checked_at'] = storage.timestamp(value['checked_at'])
+        if value['checked_at'] is None:
+            raise ValueError('invalid admin health')
+        return value
+    except (OSError, ValueError, TypeError, RecursionError, OverflowError):
+        return dict(version=1, checked_at=0, status='failed', reason='configuration')
+
+
 def filesystem(path):
     value = os.statvfs(path)
     used = value.f_blocks-value.f_bfree
@@ -71,14 +125,17 @@ def deploy_state():
 
 
 def collect(root=Path('/srv/trachuan/state'), activity=deploy_state,
-            get=network.local, disk=filesystem, mem=memory):
+            get=network.local, disk=filesystem, mem=memory,
+            admin_config=Path('/srv/trachuan/host/server.env'),
+            admin_health_path=Path('/run/trachuan-admin/health.json')):
     data = {name: result(root / 'deploy' / file, kind) for name, file, kind in
             (('deploy', 'result.json', 'deploy'), ('release', 'release.json', 'release'),
              ('frameworks', 'release-frameworks.json', 'release'), ('secrets', 'secrets.json', 'secrets'))}
     data['backups'] = {job: result(root / 'backup' / (job+'.json'), 'backup')
                        for job in ('full', 'diff', 'verify', 'health', 'restore-check')}
     data['ready'] = None
-    if activity() not in ('active', 'activating'):
+    deploying = activity() in ('active', 'activating')
+    if not deploying:
         try:
             data['ready'] = get('/readyz', 5)[0]
         except Exception:
@@ -93,4 +150,8 @@ def collect(root=Path('/srv/trachuan/state'), activity=deploy_state,
         pass
     data['disk'] = {mount: disk(mount) for mount in ('/', '/srv/trachuan/data')}
     data['memory'] = mem()
+    data['admin_enabled'] = admin_enabled(admin_config)
+    data['admin_health'] = None
+    if data['admin_enabled'] and not deploying:
+        data['admin_health'] = read_admin_health(admin_health_path)
     return data

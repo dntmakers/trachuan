@@ -127,6 +127,16 @@ def observe(state, data, now):
         if deploy.get('release') is not None and deploy.get('sequence') is not None:
             event(state, 'release_live', [deploy['release'], deploy['sequence']])
     event(state, 'corpus_live', data['corpus'])
+    if not data.get('admin_enabled', False):
+        state['signals'].pop('admin_not_ready', None)
+    elif data.get('admin_health') is not None:
+        health = data['admin_health']
+        age = now-health['checked_at']
+        value = 'bad' if age < 0 or age > 120 or health['status'] == 'failed' else \
+                'good' if health['status'] == 'ok' else None
+        update(state, 'admin_not_ready', value, now, 180, 3, facts=health['reason'])
+    elif 'admin_not_ready' in state['signals']:
+        update(state, 'admin_not_ready', None, now)
 
 
 def due(state, now):

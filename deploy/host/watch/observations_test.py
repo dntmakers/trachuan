@@ -15,6 +15,12 @@ class ObservationTest(unittest.TestCase):
         self.root = Path(self.work.name)
         (self.root / 'deploy').mkdir()
         (self.root / 'backup').mkdir()
+        self.admin_config = self.root/'server.env'
+        self.admin_config.write_text('')
+
+    def collect(self, *args, **kwargs):
+        kwargs.setdefault('admin_config', self.admin_config)
+        return observations.collect(*args, **kwargs)
 
     def test_results_validate_status_timestamps_identity_and_bounded_files(self):
         path = self.root / 'result.json'
@@ -41,7 +47,7 @@ class ObservationTest(unittest.TestCase):
             def get(path, timeout):
                 calls.append((path, timeout))
                 return (503, {}) if path == '/readyz' else (200, {'release': '20990101'})
-            value = observations.collect(self.root, lambda: deploy_state, get,
+            value = self.collect(self.root, lambda: deploy_state, get,
                                          lambda path: 71, lambda: 9)
             self.assertEqual(value['ready'], None if deploy_state in ('active', 'activating') else 503)
             self.assertEqual(value['corpus'], '20990101')
@@ -52,17 +58,40 @@ class ObservationTest(unittest.TestCase):
 
     def test_failed_public_status_is_indeterminate_and_malformed_result_fails(self):
         for response in ((500, {'release': '20990101'}), (200, {}), (200, {'release': None})):
-            value = observations.collect(self.root, lambda: 'active', lambda *args: response,
+            value = self.collect(self.root, lambda: 'active', lambda *args: response,
                                          lambda path: 20, lambda: 50)
             self.assertIsNone(value['corpus'])
         def broken(*args):
             raise OSError('synthetic error')
-        value = observations.collect(self.root, lambda: 'inactive', broken, lambda path: 20, lambda: 50)
+        value = self.collect(self.root, lambda: 'inactive', broken, lambda path: 20, lambda: 50)
         self.assertEqual(value['ready'], 0)
         self.assertIsNone(value['corpus'])
         (self.root / 'deploy/secrets.json').write_text('{')
         with self.assertRaises(ValueError):
-            observations.collect(self.root, lambda: 'active', broken, lambda path: 20, lambda: 50)
+            self.collect(self.root, lambda: 'active', broken, lambda path: 20, lambda: 50)
+
+    def test_admin_config_defaults_false_and_requires_one_exact_boolean(self):
+        path = self.root/'server.env'
+        path.write_text('# disabled\n')
+        self.assertFalse(observations.admin_enabled(path))
+        with self.assertRaises(FileNotFoundError):
+            observations.admin_enabled(self.root/'missing-server.env')
+        path.write_text('SERVER_ADMIN_ENABLED=true\n')
+        self.assertTrue(observations.admin_enabled(path))
+        for text in ('SERVER_ADMIN_ENABLED=true\nSERVER_ADMIN_ENABLED=false\n',
+                     'SERVER_ADMIN_ENABLED=yes\n', 'SERVER_ADMIN_ENABLED true\n', 'export SERVER_ADMIN_ENABLED=true\n'):
+            path.write_text(text)
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                observations.admin_enabled(path)
+
+    def test_disabled_admin_collection_does_not_read_health(self):
+        config = self.root/'server.env'
+        config.write_text('SERVER_ADMIN_ENABLED=false\n')
+        value = self.collect(self.root, lambda: 'inactive', lambda *args: (503, {}),
+                                     lambda path: 20, lambda: 50, admin_config=config,
+                                     admin_health_path=self.root/'missing-health.json')
+        self.assertFalse(value['admin_enabled'])
+        self.assertIsNone(value['admin_health'])
 
     def test_memory_and_filesystem_use_available_capacity(self):
         memory = self.root / 'meminfo'
@@ -98,7 +127,7 @@ class ObservationTest(unittest.TestCase):
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         storage.result(self.root, True, NOW)
         self.assertEqual((self.root/'result.json').stat().st_mode & 0o777, 0o640)
-        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['backup', 'deploy', 'result.json', 'state.json'])
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['backup', 'deploy', 'result.json', 'server.env', 'state.json'])
 
 
 if __name__ == '__main__':
