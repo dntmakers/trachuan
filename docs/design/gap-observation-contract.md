@@ -22,12 +22,11 @@ exactly `name`, `kind` and `mode`. Its registry digest is bare hex. The policy
 equals the frozen snapshot and contains exactly `knowledge-stale/1`, kind
 `knowledge_stale`, mode `observe` or `enforce`; empty/omitted lists fail. Its
 canonical hash is `H([registry_sha256, [[name,kind,mode],...]])`, with
-migrations in unique name order. `detectors` lists all effective specifications
-in id order, using the registry's closed fields: all recipe cross-signal
-detectors plus the migrated kind. The migrated spec has semantics 2,
-mode-derived severity, build report input, exact-detail discriminator,
-`[stage,item_key,kind,detail,C,O]` fingerprint fields and full-report
-completeness. Keep migration/effective registry hashes distinct.
+migrations in unique name order. `detectors` follows the
+[exact wire profile](gap-detector-profile.md), including all recipe cross-signal
+detectors and the migrated kind in id order. That note pins every field,
+registry encoding and mismatch refusal. Keep migration/effective registry hashes
+distinct.
 
 Build and reuse compare this projection to the snapshot. The changed build
 recipe binds observation encoding; its input adds canonical policy hash and
@@ -86,12 +85,16 @@ explicitly named acting/target provision:
 ```
 
 Presence is `present`, `document_absent` or `anchor_absent`. Absent own hashes,
-ambiguity and actual ancestors are null. Present hashes cover unchanged own-text
-and heading UTF-8 columns; empty text hashes empty bytes. Use existing
-ambiguity. Actual ancestors run top-to-parent; root has `[]`. Both ancestor
-lists contain `[anchor,presence,heading_sha256,ambiguous]`, with the same
-presence vocabulary and null hash/ambiguity when absent. Actual ancestors are
-all present and follow the real tree. Referenced ancestors follow declared
+ambiguity and actual ancestors are null. Every present `text_sha256` and
+`heading_sha256` in O, including both ancestor lists, is a JSON string matching
+`^sha256:[0-9a-f]{64}$`. The prefix is part of the tuple. Hash unchanged
+own-text and heading UTF-8 columns; an empty column is
+`"sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"`. C
+retains the same prefixed dependency hashes from the knowledge entry. Use
+existing ambiguity. Actual ancestors run top-to-parent; root has `[]`. Both
+ancestor lists contain `[anchor,presence,heading_sha256,ambiguous]`, with the
+same presence vocabulary and null hash/ambiguity when absent. Actual ancestors
+are all present and follow the real tree. Referenced ancestors follow declared
 `depends.ancestors` order; read each independently even if the named provision
 or an earlier ancestor is absent. Later present ancestors and structural changes
 therefore enter O.
@@ -154,12 +157,14 @@ eval recipe changes; scorer semantics/report version do not. Evidence reads this
 verified member and refuses any different current workshop row set.
 
 Findings schema 3 keeps `gap_policy`, `stage_gaps`, adding bindings
-`stage_gaps_sha256 = H(inventory)` and `evidence_recipe_sha256`. Projecting the
-four raw fields of `stage_gaps` must exactly reproduce the frozen inventory.
-Each row requires `finding_key`, null only for unmigrated kinds. A migrated row
-is exactly a build stale record: item equals target, detail is `id+":"+reason`.
-Require a stale-record/migrated-row/current-finding bijection. Use semantics 2,
-discriminator equal to detail, key
+`stage_gaps_sha256 = H(inventory)` and `evidence_recipe_sha256`. The latter must
+match the verified build under the
+[eligible recipe pins and prefix rule](gap-profile-verification.md#eligible-recipes-and-pins).
+Projecting the four raw fields of `stage_gaps` must exactly reproduce the frozen
+inventory. Each row requires `finding_key`, null only for unmigrated kinds. A
+migrated row is exactly a build stale record: item equals target, detail is
+`id+":"+reason`. Require a stale-record/migrated-row/current-finding bijection.
+Use semantics 2, discriminator equal to detail, key
 `H([kind,"stage_item",[stage,item_key],detail])` and fingerprint
 `H([stage,item_key,kind,detail,C,O])`. Mode is absent from both; severity is
 review in observe, blocking in enforce. Two stale entries on one item have
@@ -212,7 +217,8 @@ zero.
 V verifies authenticated file bindings and the exact compiled detector profile,
 required specs for every finding regardless of status, typed complete/count
 records, subject shape and key `H([id, subject_type, fields, discriminator])`. V
-checks hash shape, fired semantics/severity against profile and unique sets.
+checks hash shape, unique sets and the
+[fired versus carried semantics/severity rules](gap-profile-verification.md#findings).
 Given the supplied current fingerprint and verified predecessor, it recomputes
 `first_rel` inheritance and `new`, checks `carried` flags/list and unchanged
 carried fingerprint/semantics/occurrence, and verifies each predecessor key's
@@ -230,12 +236,20 @@ trusted authority for projecting those decisions from validated knowledge bytes.
 Acceptance cannot excuse a missing spec or bypass the blocking gate. Go and
 Python share K/V fixtures; neither may claim to rerun other detector inputs.
 
-Fetch the predecessor findings by the verified signed manifest's findings hash,
-using one predecessor and no live database. Signed historical absence means
-empty; a file promised by a signed hash but missing is an error. Read schema 2
-through its historical reader. Mode never affects migrated identity or
-occurrence. A matching policy edit in findings and release-row cannot override
-the verified build profile or signing boundary.
+The [verified predecessor boundary](gap-predecessor-verification.md) owns local
+signed-proof ingest at opted-in run start, bounded content-addressed freezing,
+the typed optional snapshot proof, durable adoption and offline stage reuse. Use
+its pinned findings/identity from one signed manifest, never a predecessor
+workshop row. Explicit no-previous and signed historical absence are distinct;
+missing promised findings fail. Apply the
+[predecessor occurrence checks](gap-profile-verification.md#schema-2-predecessor-occurrences)
+before inheritance, accounting or decisions. Mode never affects migrated
+identity or occurrence. Go release-row and Python production upload/initial
+signing enforce the same bindings and consume typed verified predecessor inputs.
+Local validate/dry-run checks establish no signed predecessor or publication
+eligibility. The [publisher boundary](gap-predecessor-publication.md) repeats
+verification in the process that signs and pins its sign/push bytes. A matching
+policy edit cannot override verified build or signing profiles.
 
 ## Compatibility and rollout
 
@@ -259,8 +273,11 @@ active observe identity at enforce cutover, following
 Missing/empty policy, schema 2 or back-dated observe runs cannot first-sign
 across that boundary. Keep manifest-only re-sign reachable during rollback;
 never restore bucket reconstruction while stricter first-sign gates remain.
-Never downgrade a run or create accepted timestamps. No corpus schema, signed
-manifest field, host activation record or retrieval recipe change is required.
+Never downgrade a run or create accepted timestamps. The observation proof alone
+needs no corpus-schema, signed-manifest-field, host-record or retrieval-recipe
+change. [Wide REL storage](gap-rel-storage-compatibility.md) separately requires
+an additive workshop migration, a versioned corpus template/capability and
+reader/floor rollout; schema 9 remains limited to representable short names.
 
 ## Limits and cost
 

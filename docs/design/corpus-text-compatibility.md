@@ -48,6 +48,44 @@ copy for the updater; bundle construction and CI compare its bytes to the
 source. Missing, altered or unsupported policy fails before projection work. Do
 not maintain independent schema-9 special cases or local copies of the map.
 
+## REL storage capability map
+
+Keep the closed version-1 map above and its reader/history intact. Version 1
+never advertises widened REL storage, including its schema-10/11 rows. The
+[REL storage contract](gap-rel-storage-compatibility.md) adds this prerequisite
+to the reserved, not-yet-frozen schema-10 implementation; 11 inherits it and 12
+remains disabled pending its existing approval. It allocates no corpus schema or
+projection number and cannot change a frozen template in place.
+
+Version 2 has exactly `{version: 2, law: [...]}`. Its rows have the same four
+version-1 fields plus required `rel_storage_contract`, either `legacy/1` or
+`law-rel-storage/1`. Existing schema profiles retain `legacy/1`; reviewed new
+template profiles for schemas 10/11 advertise `law-rel-storage/1`. Missing,
+unknown or mistyped values fail. The new profile authorizes only the mapped
+new-writer projection and reviewed template digest; accepted projection versions
+alone do not authorize wider headers. Retained legacy schema-10/11 projection
+2/3 artifacts keep their old profile, constraints and canonical bytes.
+
+Resolve actual storage profile from the authenticated release/build metadata,
+compiled map and matching template/catalog described in the linked contract. An
+old release row with no new metadata means only its frozen legacy profile;
+missing metadata in an expected new profile fails. Do not use today's writer
+profile for old verification. Schema-9 SQL, hashes, data/marker acceptance and
+read bounds remain unchanged; the short representable opted-in path stays
+separate from the wide writer.
+
+Deploy both map/profile and actual template/projection readers, including the
+standalone release-check and updater, before confirming their reader floor. Only
+a later enabling writer may select the version-2 map/new metadata and choose the
+new profile; bridge/floor releases keep version-1 output. A raw schema-version
+list or changed map file cannot enable it. Keep version-1 policy/bundle and old
+corpus readers for retained rollback; a missing floor blocks wide output and
+lost-state recovery preserves the original profile/identity. Cross-language
+proof must read an unchanged legacy schema-9 row with its original digest and
+write/dump/restore/read a widened projection plus matching marker through the
+real workshop path. The linked note owns caller inventory, limits and the full
+boundary/rollback matrix.
+
 ## Dispatch and old build verification
 
 Use the map in `internal/corpusdb`, the build and evidence stages,
