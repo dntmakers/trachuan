@@ -27,8 +27,8 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 - 2026-11-18, corpus source, verify and correct the two reported diagram identity or direction errors, 04/2017/TT-NHNN to 181/QĐ-NH1 and 423/2000/QĐ-NHNN1 to 25/2012/TT-NHNN, with source evidence.
 - 2026-11-18, evaluation, recheck dev-089 under the current validity-aware evaluation rule and record the disposition, apps/corpus/internal/evaluation/testdata/vn/development.json.
 - 2026-11-19, deploy, finish the typed setpriv caller migration and prove updater and helper cgroup stop, memory and no-swap behaviour, including rootless secret create and inspect; PR 807, docs/design/updater-processes.md.
-- 2026-11-20, deploy, verify the four release tables' catalog shape on every run and raise an integrity code for relkind, trigger, rule or policy changes, deploy/host/updater/deploy_release_tables.py.
-- 2026-11-20, deploy, seed a missing other-kind activation record from verified host state instead of treating it as empty, deploy/host/updater/deploy_activation_reconcile.py.
+- 2026-12-07, deploy, add the `release_tables_changed` integrity code for the landed release table shape check; blocked on a contract rollout, because older updaters refuse records with unknown alert codes, docs/design/release-floor.md.
+- 2026-12-07, deploy, compare the release tables' default, constraint and index definitions with the migrations' exact text so expressions built only from `pg_catalog` functions are detected; blocked on a decision that ties the updater to server schema versions, docs/design/corpus-release-activation.md.
 - 2026-12-05, corpus, implement replay of captured OCR batch responses under the landed contract, docs/design/ocr-check-replay.md.
 - 2026-11-25, web tests, reproduce and fix the narrow copy-button and high-load responsive-sweep timeouts; cause unverified, apps/web/e2e.
 - 2026-11-27, corpus, finish schema-10 provision_validity build population, projection 3, serving and host contracts and release proofs; validator, compatibility readers and old-build rules landed, docs/design/provision-validity-build.md.
