@@ -42,6 +42,13 @@ func ParseFile(country, path string) (File, []byte, error) {
 }
 
 func Parse(country string, data []byte) (File, error) {
+	return ParseWithRules(country, data, RulesVersion)
+}
+
+func ParseWithRules(country string, data []byte, version string) (File, error) {
+	if version != RulesVersion && version != RulesVersion2 {
+		return File{}, fmt.Errorf("unknown knowledge rules %q", version)
+	}
 	if !countryPattern.MatchString(country) {
 		return File{}, fmt.Errorf("invalid country %q", country)
 	}
@@ -52,6 +59,7 @@ func Parse(country string, data []byte) (File, error) {
 	}
 	file := File{}
 	rules := newStructure(p)
+	rules.version = version
 	for position, node := range root.Content {
 		p.entry(&file, rules, position, node)
 	}
@@ -159,6 +167,19 @@ func (p *parser) entry(file *File, rules *structure, position int, node *yaml.No
 	}
 	reviewed := func(m map[string]*yaml.Node) Reviewed { return p.reviewed(at+".reviewed", m["reviewed"]) }
 	switch kind {
+	case KindValidity:
+		if rules.version != RulesVersion2 {
+			p.add("%s: unknown kind %q", at, kind)
+			break
+		}
+		m := p.fields(at, node, "id", "kind", "target", "claim", "evidence", "depends", "reviewed")
+		p.text(at+".id", m["id"])
+		c := p.validity(at, m)
+		c.ID, c.Position, c.Reviewed = id, position, reviewed(m)
+		if len(p.problems) == before {
+			rules.validity(at, c)
+			file.ValidityClaims = append(file.ValidityClaims, c)
+		}
 	case KindDecision:
 		m := p.fields(at, node, "id", "kind", "target", "claim", "depends", "reviewed")
 		p.text(at+".id", m["id"])
