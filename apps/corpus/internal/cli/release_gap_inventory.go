@@ -14,7 +14,7 @@ import (
 )
 
 func releaseEffectiveGaps(gaps []store.Gap, policy *stage.GapPolicy) (int64, error) {
-	if policy == nil || policy.Validate() != nil || len(policy.Migrations) != 1 {
+	if policy == nil || policy.ValidateOptedIn() != nil {
 		return 0, fmt.Errorf("invalid release gap policy")
 	}
 	migration := policy.Migrations[0]

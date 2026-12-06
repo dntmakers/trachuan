@@ -81,7 +81,7 @@ func VerifyKnowledgeStaleCoverage(recordsData []byte, findings FindingsFile, pre
 	if previous.Findings == nil {
 		return fmt.Errorf("verified predecessor findings required")
 	}
-	if findings.Schema != 3 || findings.GapPolicy == nil || findings.GapPolicy.Validate() != nil || len(findings.GapPolicy.Migrations) != 1 || findings.StageGaps == nil || findings.Findings == nil {
+	if findings.Schema != 3 || findings.GapPolicy == nil || findings.GapPolicy.ValidateOptedIn() != nil || findings.StageGaps == nil || findings.Findings == nil {
 		return fmt.Errorf("invalid schema 3 gap proof")
 	}
 	mode := findings.GapPolicy.Migrations[0].Mode

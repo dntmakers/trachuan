@@ -149,10 +149,10 @@ func DecodeFindings(data []byte) (FindingsFile, error) {
 		if file.GapPolicy == nil {
 			return FindingsFile{}, refuse("schema 3 findings have no gap policy")
 		}
-		if err := file.GapPolicy.Validate(); err != nil {
+		if err := file.GapPolicy.ValidateOptedIn(); err != nil {
 			return FindingsFile{}, refuse("invalid findings gap policy: %v", err)
 		}
-		if len(file.GapPolicy.Migrations) != 1 || !validFindingHash(file.Bindings.StageGapsSHA256) || !validFindingHash(file.Bindings.EvidenceRecipeSHA256) ||
+		if !validFindingHash(file.Bindings.StageGapsSHA256) || !validFindingHash(file.Bindings.EvidenceRecipeSHA256) ||
 			!validFindingHash(file.Bindings.DumpSHA256) || !validFindingHash(file.Bindings.BuildArtifactSHA256) ||
 			!validFindingHash(file.Bindings.ReportSHA256) || !validFindingHash(file.Bindings.DetectorRegistrySHA256) ||
 			(file.Bindings.PredecessorFindingsSHA256 != "none" && !validFindingHash(file.Bindings.PredecessorFindingsSHA256)) {

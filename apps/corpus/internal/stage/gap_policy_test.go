@@ -61,3 +61,25 @@ func TestSnapshot_HistoricalGapPolicyAbsenceAndFrozenPolicy(t *testing.T) {
 		t.Fatalf("round trip = %+v, err = %v", got.GapPolicy, err)
 	}
 }
+
+func TestGapPolicy_ValidateOptedInRequiresExactlyOneMigration(t *testing.T) {
+	registryHash := detector.MigrationRegistryHash()
+	one := GapMigration{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}
+	for _, tc := range []struct {
+		name    string
+		policy  GapPolicy
+		wantErr bool
+	}{
+		{"one migration", GapPolicy{RegistrySHA256: registryHash, Migrations: []GapMigration{one}}, false},
+		{"empty list", GapPolicy{RegistrySHA256: registryHash, Migrations: []GapMigration{}}, true},
+		{"nil list", GapPolicy{RegistrySHA256: registryHash}, true},
+		{"two entries", GapPolicy{RegistrySHA256: registryHash, Migrations: []GapMigration{one, {Name: "knowledge-stale/2", Kind: "knowledge_stale", Mode: "observe"}}}, true},
+		{"wrong hash", GapPolicy{RegistrySHA256: strings.Repeat("0", 64), Migrations: []GapMigration{one}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.policy.ValidateOptedIn(); (err != nil) != tc.wantErr {
+				t.Fatalf("ValidateOptedIn() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}

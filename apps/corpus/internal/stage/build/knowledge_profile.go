@@ -18,7 +18,7 @@ func knowledgeProfile(snapshot stage.Snapshot, knowledgeHash, reportHash string)
 		return nil, nil
 	}
 	policy := snapshot.GapPolicy
-	if err := policy.Validate(); err != nil || len(policy.Migrations) != 1 {
+	if err := policy.ValidateOptedIn(); err != nil {
 		return nil, fmt.Errorf("invalid gap policy")
 	}
 	registry, recipe, err := detector.GapProfilePins(policy.Migrations[0].Mode)

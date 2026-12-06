@@ -93,6 +93,9 @@ func prepareSignedPredecessor(ctx context.Context, d Deps, cc, rel string, choic
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if d.Artifacts.Root == "" {
+		return nil, errors.New("signed predecessor requires an artifact root")
+	}
 	if err := releasechange.ValidateCurrentOptInRelease(cc, rel); err != nil {
 		return nil, err
 	}
@@ -212,7 +215,7 @@ func decideOptedIn(ctx context.Context, in optInDecisionInput) error {
 	if in.Snapshot.GapPolicy == nil {
 		return errors.New("opted-in decision requires gap policy")
 	}
-	if err := in.Snapshot.GapPolicy.Validate(); err != nil {
+	if err := in.Snapshot.GapPolicy.ValidateOptedIn(); err != nil {
 		return fmt.Errorf("validate gap policy: %w", err)
 	}
 	if err := releasechange.ValidateCurrentOptInRelease(in.Country, in.Rel); err != nil {

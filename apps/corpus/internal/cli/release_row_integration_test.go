@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
+	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -160,6 +161,16 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	}
 	if _, err = readReleaseRow(ctx, "vn", rel, builderURL, workshopURL, artifacts); err == nil || !strings.Contains(err.Error(), "previous report decision") {
 		t.Fatalf("run without a decision above the cutoff: %v", err)
+	}
+	policy := `"gap_policy":{"registry_sha256":"` + detector.MigrationRegistryHash() + `","migrations":[{"name":"knowledge-stale/1","kind":"knowledge_stale","mode":"observe"}]}`
+	unreadable := artifact.Store{Root: filepath.Join(t.TempDir(), "never-created")}
+	for _, decision := range []string{"", `"PreviousReport":{"sha256":"none"},`, `"PreviousReport":{"sha256":"` + strings.Repeat("a", 64) + `"},`} {
+		if _, err = workshop.Exec(ctx, `UPDATE run SET snapshot=$2 WHERE id=$1`, runID, `{`+decision+policy+`}`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = readReleaseRow(ctx, "vn", rel, builderURL, workshopURL, unreadable); err == nil || !strings.Contains(err.Error(), "gap policy verification not supported yet") {
+			t.Fatalf("opted-in run with decision %q is refused before any artifact read: %v", decision, err)
+		}
 	}
 	if _, err = workshop.Exec(ctx, `UPDATE run SET snapshot='{"SourceList":{"vbpl":{"selection_version":1}},"PreviousReport":{"sha256":"none"}}' WHERE id=$1`, runID); err != nil {
 		t.Fatal(err)

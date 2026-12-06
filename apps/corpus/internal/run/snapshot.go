@@ -94,7 +94,7 @@ func includedStages(stages []string, until string, previousCount int) []string {
 
 func freezeStartSnapshot(snapshot stage.Snapshot, stages []string, existing bool, recipesFor func(stage.Snapshot) map[string]string) (stage.Snapshot, error) {
 	if snapshot.GapPolicy != nil {
-		if err := snapshot.GapPolicy.Validate(); err != nil {
+		if err := snapshot.GapPolicy.ValidateOptedIn(); err != nil {
 			return stage.Snapshot{}, fmt.Errorf("validate frozen gap policy: %w", err)
 		}
 	}

@@ -306,7 +306,6 @@ func TestOptInAdmission_SignedFreezeResumeAndBundleChange(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := writeSyntheticReleaseDir(t, tc.hasEvidence, tc.schema)
-			// Add unrelated dump/logs and (for signed absence) stray sidecars to prove they are ignored!
 			if err := os.WriteFile(filepath.Join(fx.releaseDir, "corpus.dump"), []byte("unrelated dump"), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -349,7 +348,6 @@ func TestOptInAdmission_SignedFreezeResumeAndBundleChange(t *testing.T) {
 			if snap.PredecessorProof == nil || snap.PreviousReport == nil || snap.LockedPredecessor == nil {
 				t.Fatalf("snapshot missing proof/decision/lock: %+v", snap)
 			}
-			// Resume with no flags: must NOT invoke verifier and must verify capsule offline!
 			err = decideOptedIn(context.Background(), optInDecisionInput{
 				Action: ActionResumeVerifyCommitted, Country: "vn", Rel: "20990102_1",
 				Snapshot: &snap, Artifacts: store,
@@ -360,7 +358,6 @@ func TestOptInAdmission_SignedFreezeResumeAndBundleChange(t *testing.T) {
 			if verifyCalls != 1 {
 				t.Fatalf("resume without flags called verifier (%d)", verifyCalls)
 			}
-			// Resume with identical signed flags: idempotent!
 			preparedAgain, err := prepareSignedPredecessor(context.Background(), d, "vn", "20990102_1", choice)
 			if err != nil {
 				t.Fatal(err)
@@ -373,7 +370,6 @@ func TestOptInAdmission_SignedFreezeResumeAndBundleChange(t *testing.T) {
 			if err != nil {
 				t.Fatalf("idempotent resume failed: %v", err)
 			}
-			// Resume with changed bundle (same report): MUST REFUSE!
 			if err = os.WriteFile(filepath.Join(fx.releaseDir, "manifest.sigstore.json"), []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","other":true}`), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -389,7 +385,6 @@ func TestOptInAdmission_SignedFreezeResumeAndBundleChange(t *testing.T) {
 			if err == nil {
 				t.Fatal("accepted resume with changed bundle and same report")
 			}
-			// Resume with --no-previous-report against signed run: MUST REFUSE!
 			err = decideOptedIn(context.Background(), optInDecisionInput{
 				Action: ActionResumeVerifyNoPrevious, Country: "vn", Rel: "20990102_1",
 				Snapshot: &snap, Artifacts: store,
@@ -423,7 +418,6 @@ func TestOptInAdmission_NoPreviousAndRefusals(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("resume no_previous failed: %v", err)
 	}
-	// Missing proof on resumed opted-in run must refuse!
 	broken := snap
 	broken.PredecessorProof = nil
 	if err = decideOptedIn(context.Background(), optInDecisionInput{
@@ -492,6 +486,18 @@ func TestPrepareSignedPredecessor_RejectsSymlinkFIFOAndDiskSpace(t *testing.T) {
 			t.Fatalf("verifier failure wrote artifacts: %v %v", entries, err)
 		}
 	})
+	t.Run("empty artifact root refused and nothing created in the working directory", func(t *testing.T) {
+		fx := writeSyntheticReleaseDir(t, true, 2)
+		cwd := realTempDir(t)
+		t.Chdir(cwd)
+		d := Deps{VerifyRelease: syntheticVerifier(fx.manifestMap, nil), CheckDiskSpace: func(string, uint64) error { return nil }}
+		if _, err := prepareSignedPredecessor(context.Background(), d, "vn", "20990102_1", ReportChoice{Path: fx.reportPath, ReleaseDir: fx.releaseDir}); err == nil || !strings.Contains(err.Error(), "artifact root") {
+			t.Fatalf("err = %v, want artifact root refusal", err)
+		}
+		if entries, err := os.ReadDir(cwd); err != nil || len(entries) != 0 {
+			t.Fatalf("empty artifact root wrote into the working directory: %v, err=%v", entries, err)
+		}
+	})
 	t.Run("oversize manifest refused", func(t *testing.T) {
 		fx := writeSyntheticReleaseDir(t, false, 2)
 		if err := os.WriteFile(filepath.Join(fx.releaseDir, "manifest.json"), bytes.Repeat([]byte("a"), releasechange.ManifestSizeLimit+1), 0600); err != nil {
@@ -519,14 +525,12 @@ func TestOptInAdmission_FreezeDoesNotReopenCallerFilesAndAdoptsSafely(t *testing
 		t.Fatal(err)
 	}
 	defer prepared.Cleanup()
-	// Delete caller files after verification: freeze must use only verified/staged bytes.
 	if err = os.RemoveAll(fx.releaseDir); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Remove(fx.reportPath); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate crash before commit by pre-publishing the capsule once, then running decideOptedIn.
 	if _, err = freezeSignedPredecessor(context.Background(), store, d.CheckDiskSpace, prepared); err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +544,6 @@ func TestOptInAdmission_FreezeDoesNotReopenCallerFilesAndAdoptsSafely(t *testing
 	}); err != nil {
 		t.Fatalf("adoption after crash before commit failed: %v", err)
 	}
-	// Mutate a non-report member on disk and verify both resume paths refuse.
 	memberPath := filepath.Join(store.Abs(snap.PreviousReport.Path), releasechange.PredecessorBundleFile)
 	if err = os.WriteFile(memberPath, []byte(`{"tampered":true}`), 0600); err != nil {
 		t.Fatal(err)
@@ -585,7 +588,6 @@ func TestReadFileNoFollowBounded_RejectsRawParentTraversal(t *testing.T) {
 	if err := os.WriteFile(reportPath, []byte(`{"ok":true}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Symlink directory + ".." would be collapsed by filepath.Dir before openat if not rejected on raw components.
 	link := filepath.Join(root, "link")
 	if err := os.Symlink(sub, link); err != nil {
 		t.Fatal(err)

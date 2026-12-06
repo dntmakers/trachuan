@@ -21,7 +21,7 @@ type GapProfileBinding struct {
 }
 
 func VerifyGapProfileBinding(build GapProfileBinding, snapshot stage.Snapshot, findings FindingsFile, runPolicy *stage.GapPolicy) error {
-	if build.Version != 1 || build.ObservationContract != "knowledge-stale-observation/1" || build.GapPolicy.Validate() != nil || len(build.GapPolicy.Migrations) != 1 {
+	if build.Version != 1 || build.ObservationContract != "knowledge-stale-observation/1" || build.GapPolicy.ValidateOptedIn() != nil {
 		return fmt.Errorf("invalid build gap profile")
 	}
 	mode := build.GapPolicy.Migrations[0].Mode

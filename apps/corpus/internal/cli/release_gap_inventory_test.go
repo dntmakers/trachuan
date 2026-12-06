@@ -118,3 +118,10 @@ func TestReleaseGapInventoryBindings(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseEffectiveGapsRefusesEmptyMigrationList(t *testing.T) {
+	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{}}
+	if _, err := releaseEffectiveGaps(nil, policy); err == nil {
+		t.Fatal("empty migration list accepted")
+	}
+}

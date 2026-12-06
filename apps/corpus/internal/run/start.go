@@ -60,7 +60,7 @@ func Start(ctx context.Context, d Deps, cc, rel, until, previousManifest string)
 		return errors.New("invalid source list JSON")
 	}
 	if d.GapPolicy != nil {
-		if err := d.GapPolicy.Validate(); err != nil {
+		if err := d.GapPolicy.ValidateOptedIn(); err != nil {
 			return fmt.Errorf("validate gap policy: %w", err)
 		}
 	}

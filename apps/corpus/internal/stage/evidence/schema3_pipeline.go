@@ -13,7 +13,7 @@ func schema3InputHash(authorities schema3Authorities, previous *releasechange.Ve
 		return "", err
 	}
 	policy := authorities.Profile.GapPolicy
-	if err := policy.Validate(); err != nil {
+	if err := policy.ValidateOptedIn(); err != nil {
 		return "", fmt.Errorf("invalid gap policy: %w", err)
 	}
 	migrations := make([]any, 0, len(policy.Migrations))
