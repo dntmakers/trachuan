@@ -30,7 +30,7 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 	if err != nil {
 		return nil, err
 	}
-	text, err := bodyObject([]byte(members.text), "text_source", "text_complete", "detector_inputs", "components")
+	text, err := bodyObject(members.text, "text_source", "text_complete", "detector_inputs", "components")
 	if err != nil {
 		return nil, err
 	}
@@ -56,14 +56,14 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 	if err != nil || len(gapKinds) != 0 {
 		return nil, fmt.Errorf("invalid absent body gap kinds")
 	}
-	body, err := decodeComponentBody([]byte(members.body), request.key, bodyRecipe, digest)
+	body, err := decodeComponentBody(members.body, request.key, bodyRecipe, digest)
 	if err != nil {
 		return nil, err
 	}
 	if body.TextSource != "none" || body.TextComplete || len(body.Provisions) != 0 || len(body.Locators) != 0 || len(body.Gaps) != 0 {
 		return nil, fmt.Errorf("invalid absent body")
 	}
-	bodyFields, err := bodyObject([]byte(members.body), "version", "key", "recipe_sha256", "inputs", "text_source", "text_complete", "provisions", "locators", "gaps", "detector_inputs")
+	bodyFields, err := bodyObject(members.body, "version", "key", "recipe_sha256", "inputs", "text_source", "text_complete", "provisions", "locators", "gaps", "detector_inputs")
 	if err != nil {
 		return nil, err
 	}
@@ -81,14 +81,14 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 		return nil, fmt.Errorf("invalid absent observation")
 	}
 	var provisions []json.RawMessage
-	if json.Unmarshal([]byte(members.provisions), &provisions) != nil || provisions == nil || len(provisions) != 0 {
+	if json.Unmarshal(members.provisions, &provisions) != nil || provisions == nil || len(provisions) != 0 {
 		return nil, fmt.Errorf("invalid absent provisions")
 	}
 	nodes, err := detectorObjectMode(components["provisions"], true)
 	if err != nil || len(nodes) != 0 {
 		return nil, fmt.Errorf("invalid absent node metadata")
 	}
-	if err = validateAbsentAppendices(components["appendices"], []byte(members.report), registrations, parserRecipe); err != nil {
+	if err = validateAbsentAppendices(components["appendices"], members.report, registrations, parserRecipe); err != nil {
 		return nil, err
 	}
 	return &componentAdmissionResult{diagnostic: true}, nil

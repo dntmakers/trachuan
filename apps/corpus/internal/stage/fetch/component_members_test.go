@@ -1,35 +1,42 @@
 package fetch
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestReadComponentMembers_VerifiesAllBytes(t *testing.T) {
 	members := map[string]string{
-		"text.json":       `{}`,
-		"body.json":       `{}`,
-		"provisions.json": `[]`,
-		"report.json":     `[]`,
+		"text.json":       " {\"value\":\"\\u0061\"} ",
+		"body.json":       " {\"body\":true} ",
+		"provisions.json": " [1, 2] ",
+		"report.json":     " [] ",
 	}
 	dir, hash := componentMemberFixture(t, members)
 	got, err := readComponentMembers(dir, hash)
-	if err != nil || string(got.body) != members["body.json"] {
-		t.Fatalf("read members: body %q, error %v", got.body, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"text.json": got.text, "body.json": got.body, "provisions.json": got.provisions, "report.json": got.report} {
+		if !bytes.Equal(data, []byte(members[name])) {
+			t.Fatalf("%s: changed bytes %q", name, data)
+		}
 	}
 	if err = os.WriteFile(filepath.Join(dir, "body.json"), []byte(`{"changed":true}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	got, err = readComponentMembers(dir, hash)
-	if err == nil || got != (componentMembers{}) {
+	if err == nil || !reflect.DeepEqual(got, componentMembers{}) {
 		t.Fatal("changed body returned a partial result")
 	}
 	got, err = readComponentMembers(dir, strings.Repeat("0", 64))
-	if err == nil || got != (componentMembers{}) {
+	if err == nil || !reflect.DeepEqual(got, componentMembers{}) {
 		t.Fatal("wrong manifest hash returned a partial result")
 	}
 }
@@ -75,7 +82,7 @@ func TestReadComponentMembers_RejectsInvalidJSON(t *testing.T) {
 			}
 			dir, hash := componentMemberFixture(t, members)
 			got, err := readComponentMembers(dir, hash)
-			if err == nil || got != (componentMembers{}) {
+			if err == nil || !reflect.DeepEqual(got, componentMembers{}) {
 				t.Fatal("invalid member returned a partial result")
 			}
 		})

@@ -17,7 +17,7 @@ func verifyPresentAppendices(request componentAdmissionRequest, entries []source
 		}
 	}
 	var metas, report, provisions []json.RawMessage
-	if json.Unmarshal(components["appendices"], &metas) != nil || metas == nil || len(metas) != len(registrations) || json.Unmarshal([]byte(members.report), &report) != nil || report == nil || len(report) < len(body.Gaps) || json.Unmarshal([]byte(members.provisions), &provisions) != nil || provisions == nil || len(provisions) < len(body.Provisions) {
+	if json.Unmarshal(components["appendices"], &metas) != nil || metas == nil || len(metas) != len(registrations) || json.Unmarshal(members.report, &report) != nil || report == nil || len(report) < len(body.Gaps) || json.Unmarshal(members.provisions, &provisions) != nil || provisions == nil || len(provisions) < len(body.Provisions) {
 		return fmt.Errorf("appendix coverage mismatch")
 	}
 	nodes, err := detectorObjectMode(components["provisions"], true)
@@ -42,7 +42,7 @@ func verifyPresentAppendices(request componentAdmissionRequest, entries []source
 		return err
 	}
 	bodyMembers := members
-	bodyMembers.report, bodyMembers.provisions = string(bodyReport), string(bodyProvisions)
+	bodyMembers.report, bodyMembers.provisions = bodyReport, bodyProvisions
 	if err = checkBodyMemberConsistency(bodyMembers, bodyMap, body, gapKinds); err != nil {
 		return err
 	}
