@@ -52,16 +52,17 @@ func (db *capturingDB) Exec(_ context.Context, sql string, _ ...any) (pgconn.Com
 
 func TestApplyTables_DefersANNIndex(t *testing.T) {
 	db := &capturingDB{}
+	lockSQL := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('trachuan corpus schema',0));\n"
 	if err := ApplyTables(context.Background(), db, 1024); err != nil {
 		t.Fatal(err)
 	}
-	if len(db.sql) != 1 || strings.Contains(db.sql[0], "hnsw") {
+	if len(db.sql) != 1 || !strings.HasPrefix(db.sql[0], lockSQL) || strings.Contains(db.sql[0], "hnsw") {
 		t.Fatalf("tables SQL creates the ANN index or is missing: %d statements", len(db.sql))
 	}
 	if err := ApplyIndexes(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	if len(db.sql) != 2 || !strings.Contains(db.sql[1], "USING hnsw (embedding vector_cosine_ops) WITH (m=16,ef_construction=64)") {
+	if len(db.sql) != 2 || !strings.HasPrefix(db.sql[1], lockSQL) || !strings.Contains(db.sql[1], "USING hnsw (embedding vector_cosine_ops) WITH (m=16,ef_construction=64)") {
 		t.Fatalf("index SQL = %q", db.sql[len(db.sql)-1])
 	}
 }

@@ -41,10 +41,12 @@ func TestApplyVersion_LocksAndGuardsBeforeDDLInOneStatement(t *testing.T) {
 		require.NoError(t, ApplyVersion(context.Background(), db, version, 1024))
 		require.Len(t, db.statements, 2)
 		tables := db.statements[0]
+		lockSQL := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('trachuan frameworks schema',0));\n"
 		lock := strings.Index(tables, "pg_advisory_xact_lock(")
 		guard := strings.Index(tables, "DO $guard$")
 		ddl := strings.Index(tables, "CREATE TABLE")
-		require.True(t, strings.HasPrefix(tables, "SELECT pg_catalog.pg_advisory_xact_lock(") && lock < guard && guard < ddl, "lock, guard and DDL order")
+		require.True(t, strings.HasPrefix(tables, lockSQL) && lock < guard && guard < ddl, "lock, guard and DDL order")
+		require.True(t, strings.HasPrefix(db.statements[1], lockSQL), "index DDL uses the apply lock")
 		require.NotContains(t, tables, "BEGIN;")
 		require.NotContains(t, tables, "COMMIT")
 		facts, err := schemaFacts(version)
@@ -92,8 +94,14 @@ func TestSchemaSHA256_MatchesAppliedDDL(t *testing.T) {
 		require.NoError(t, hashErr)
 		ddl, renderErr := rendered(version, 1024)
 		require.NoError(t, renderErr)
-		require.True(t, strings.HasSuffix(db.statements[0], ddl))
-		require.Equal(t, want, digestOf(ddl+db.statements[1]))
+		indexes, indexErr := IndexesSQL(version)
+		require.NoError(t, indexErr)
+		guard, guardErr := guardSQL(version)
+		require.NoError(t, guardErr)
+		lockSQL := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('trachuan frameworks schema',0));\n"
+		require.Equal(t, []string{lockSQL + guard + "\n" + ddl, lockSQL + indexes}, db.statements)
+		appliedDDL := strings.TrimPrefix(db.statements[0], lockSQL+guard+"\n") + strings.TrimPrefix(db.statements[1], lockSQL)
+		require.Equal(t, want, digestOf(appliedDDL))
 	}
 }
 

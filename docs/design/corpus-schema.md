@@ -51,6 +51,10 @@ compatible schema version; never take SQL identifiers from JSON. Search reads
 dimensions from `release.dense_recipe`, checks the actual column typmod, and
 rejects a mismatch. No server dimension constant.
 
+Apply locks are database-scoped, named `trachuan corpus schema` and
+`trachuan frameworks schema`, keyed by `hashtextextended(name, 0)`. Every apply
+uses the shared helper: `pg_advisory_xact_lock` in the same transaction as DDL.
+
 ## Documents and source evidence
 
 `document` columns:

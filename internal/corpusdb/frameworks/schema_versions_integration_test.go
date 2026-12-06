@@ -177,6 +177,55 @@ func TestCheckSchema_RefusesNondeterministicTextSourceCollation(t *testing.T) {
 	}
 }
 
+func TestApplyIndexesVersion_WaitsForApplyLock(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	url := testpg.NewDatabase(t, "vector")
+	connect := func() *pgx.Conn {
+		conn, err := pgx.Connect(ctx, url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close(context.Background()) })
+		return conn
+	}
+	holder := connect()
+	if err := ApplyTablesVersion(ctx, holder, 2, 1024); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.Exec(ctx, `SELECT pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended($1,0))`, applyLockName); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := holder.Exec(context.Background(), `SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended($1,0))`, applyLockName); err != nil {
+			t.Error(err)
+		}
+	}()
+	indexConn := connect()
+	result := make(chan error, 1)
+	go func() { result <- ApplyIndexesVersion(ctx, indexConn, 2) }()
+	for {
+		var waiting int
+		if err := holder.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted
+	 AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			break
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("index step completed while apply lock was held: %v", err)
+		default:
+		}
+	}
+	if _, err := holder.Exec(ctx, `SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended($1,0))`, applyLockName); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestApplyVersion_ConcurrentAppliesSerialize(t *testing.T) {
 	ctx := testwait.Context(t, context.Background())
 	url := testpg.NewDatabase(t, "vector")

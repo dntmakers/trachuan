@@ -82,6 +82,11 @@ func ApplyVersion(ctx context.Context, db DB, version, dimensions int) error {
 	return ApplyIndexesVersion(ctx, db, version)
 }
 
+func applyLocked(ctx context.Context, db DB, sql string) (pgconn.CommandTag, error) {
+	lock := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('" + applyLockName + "',0));\n"
+	return db.Exec(ctx, lock+sql)
+}
+
 func ApplyTables(ctx context.Context, db DB, dimensions int) error {
 	return ApplyTablesVersion(ctx, db, SchemaVersion, dimensions)
 }
@@ -95,8 +100,7 @@ func ApplyTablesVersion(ctx context.Context, db DB, version, dimensions int) err
 	if err != nil {
 		return err
 	}
-	lock := "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('" + applyLockName + "',0));\n"
-	if _, err := db.Exec(ctx, lock+guard+"\n"+sql); err != nil {
+	if _, err := applyLocked(ctx, db, guard+"\n"+sql); err != nil {
 		return fmt.Errorf("apply frameworks schema version %d (requires vector extension): %w", version, err)
 	}
 	return nil
@@ -111,7 +115,7 @@ func ApplyIndexesVersion(ctx context.Context, db DB, version int) error {
 	if err != nil {
 		return err
 	}
-	if _, err := db.Exec(ctx, sql); err != nil {
+	if _, err := applyLocked(ctx, db, sql); err != nil {
 		return fmt.Errorf("create frameworks indexes: %w", err)
 	}
 	return nil
