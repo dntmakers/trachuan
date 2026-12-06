@@ -1,6 +1,6 @@
 # Attachments by content hash
 
-Proposed. How a VBPL fetch item that makes a full read decides, file by file,
+This note owns how a VBPL fetch item making a full read decides, file by file,
 whether to copy an attachment it already holds or download it, and what a failed
 download costs. [Fetch reuse](fetch-reuse.md) owns when a full read happens, the
 baseline and the control sample; [fetch bundles](fetch-bundles.md) owns the

@@ -1,7 +1,7 @@
 # Pinned documents
 
-Proposed. A source can delete the record of a document that is still law. On
-2026-11-13 VBPL stopped listing `vn:vbpl:179989` (Law 71/2025/QH15, named in
+A source can delete the record of a document that is still law. On 2026-11-13
+VBPL stopped listing `vn:vbpl:179989` (Law 71/2025/QH15, named in
 `sources/vn.yaml`) and answers its detail with HTTP 400
 `invalid.document.entity.not.found`. Under
 [membership](membership.md#direct-discovery) it became `withdrawn` and left the

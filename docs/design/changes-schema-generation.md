@@ -1,8 +1,8 @@
 # Generate the changes result schema
 
-Proposed. Generate the OpenAPI changes components from the Go schema that MCP
-already uses. This removes the second copy of the state and handle conditions
-without changing the [changes response](release-changes-serving.md).
+OpenAPI changes components are generated from the Go schema that MCP uses. This
+removes the second copy of the state and handle conditions without changing the
+[changes response](release-changes-serving.md).
 
 ## Authority and output
 
@@ -13,9 +13,9 @@ It derives payload fields from
 validation and database-dependent handle eligibility in their current owners. A
 schema cannot prove that a handle exists in the selected release.
 
-Add the offline command `apps/server/cmd/schema-gen`, backed by the conversion
-library `apps/server/internal/schemagen`. It opens no database, configuration or
-network connection. The command reads `packages/schema/openapi.yaml`, calls
+The offline command `apps/server/cmd/schema-gen` uses the conversion library
+`apps/server/internal/schemagen`. It opens no database, configuration or network
+connection. The command reads `packages/schema/openapi.yaml`, calls
 `ChangesOutputSchema`, and replaces exactly these component values:
 
 - `ChangesResult`
@@ -70,9 +70,9 @@ validator for conditional constraints.
 
 `packages/schema/scripts/gen.sh` runs the Go command first, then the existing
 `openapi-typescript` command for `packages/schema/gen/openapi.ts`.
-`make schema-gen` remains the entry point. Add `--check` to the Go command:
-generate in memory, compare the six component trees and their deterministic
-rendering, and return nonzero on drift without writing.
+`make schema-gen` is the entry point. The Go command's `--check` mode generates
+in memory, compares the six component trees and their deterministic rendering,
+and returns nonzero on drift without writing.
 
 `Makefile:schema-check` checks both generated OpenAPI content and TypeScript,
 not only `openapi.ts`. A condition may change without changing a TypeScript

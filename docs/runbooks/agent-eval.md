@@ -72,8 +72,11 @@ uv run --frozen --offline agenteval run \
 
 Paid runs need the coordinator's approval of models and budget. Source keys in a
 subshell for each command. Replace `<key file>` with the owner's path. The
-harness reads only `ANTHROPIC_API_KEY` from its own environment. Never print
-keys or put their values in arguments. The example contains names only.
+harness reads `ANTHROPIC_API_KEY` for Claude models and `OPENAI_API_KEY` for
+OpenAI models, selected by the
+[provider mapping](../../apps/agenteval/src/trachuan_agenteval/pricing.py).
+Never print keys or put their values in arguments. The example contains names
+only.
 
 Pilot with two cases, one run per mode, one model and a USD 3 ceiling:
 

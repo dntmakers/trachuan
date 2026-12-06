@@ -42,19 +42,23 @@ The OCR cross-check renders PDF pages with `pdftoppm` from poppler
 (`brew install poppler`; 26.11.0 at the time of writing). Only
 `corpus ocr check` needs it; the worker does not. Set `CORPUS_OCR_STORE` to the
 OCR store directory for the `corpus ocr` commands and for a worker that should
-read checked OCR text.
+read checked OCR text. Replace `DATA_CHECKOUT` below with the absolute checkout
+path that holds those retained inputs, independently of the pinned worker
+checkout.
 
 ```sh
 set -a; . ./.env; set +a
+DATA_CHECKOUT=/absolute/path/to/data-checkout
 export CORPUS_DATABASE_URL="postgres://pipeline:${PIPELINE_PASSWORD}@127.0.0.1:25433/workshop"
-export CORPUS_CHECKPOINT_DIR=work/checkpoints
+export CORPUS_ARTIFACTS="$DATA_CHECKOUT/work/artifacts"
+export CORPUS_CHECKPOINT_DIR="$DATA_CHECKOUT/work/checkpoints"
 export CORPUS_PG_DUMP=/opt/homebrew/opt/postgresql@18/bin/pg_dump
 export CORPUS_PG_RESTORE=/opt/homebrew/opt/postgresql@18/bin/pg_restore
 export CORPUS_BUILDER_DATABASE_URL="postgres://corpus_builder:${BUILDER_PASSWORD}@127.0.0.1:25433/postgres"
-export CORPUS_DATABASE_DISK_PATH=work
-export CORPUS_PHAPDIEN_PACKAGE=work/phapdien/BoPhapDienDienTu.zip
-export CORPUS_OCR_STORE="$PWD/work/ocr"
-export CORPUS_FILE_CACHE="$PWD/work/cache/vn"
+export CORPUS_DATABASE_DISK_PATH="$DATA_CHECKOUT/work"
+export CORPUS_PHAPDIEN_PACKAGE="$DATA_CHECKOUT/work/phapdien/BoPhapDienDienTu.zip"
+export CORPUS_OCR_STORE="$DATA_CHECKOUT/work/ocr"
+export CORPUS_FILE_CACHE="$DATA_CHECKOUT/work/cache/vn"
 go run ./apps/corpus/cmd/corpus migrate
 go run ./apps/corpus/cmd/corpus start vn 20261109 --until relate --no-previous-report --no-classification-set
 go run ./apps/corpus/cmd/corpus status vn 20261109

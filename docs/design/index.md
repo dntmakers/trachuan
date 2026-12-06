@@ -1,19 +1,17 @@
 # Index construction
 
-Proposed baseline implementation under ADRs
-[0009](../adr/0009-dense-embedding-recipe.md) and
-[0010](../adr/0010-retrieval-evaluation-for-agents.md). The sequence is `chunk`,
-`embed`, `build`, `eval` after ingest. The contracts are [chunk](chunk.md),
-[embedding](embedder.md), [corpus schema](corpus-schema.md),
+Index construction implements ADRs [0009](../adr/0009-dense-embedding-recipe.md)
+and [0010](../adr/0010-retrieval-evaluation-for-agents.md). The sequence is
+`chunk`, `embed`, `build`, `eval` after ingest. The contracts are
+[chunk](chunk.md), [embedding](embedder.md), [corpus schema](corpus-schema.md),
 [lexical encoding](lexical.md), [retrieval recipe](retrieval-recipe.md) and
 [evaluation](evaluation.md). Limits have one home in [budgets](budgets.md).
 
-This work builds recipe 1 before tuning, on our document/provision identities.
-Taxonomy import, seeds, subject-filter ordering, new development cases, tuning
-experiments, signing, upload and activation remain separate work. Taxonomy
-tables are empty and `taxonomy_version` is empty. A build is local evidence, not
-permission to publish. The host work designs manifest production and
-verification together; no partial signed-manifest contract is introduced.
+The [build producer](../../apps/corpus/internal/stage/build/recipe.go) selects
+the current recipes over document/provision identities. Build loads
+[taxonomy inputs](taxonomy.md#inputs) and admitted
+[classification sets](classification-publish.md#build-and-match). A build is
+local evidence; publication follows [corpus release](corpus-release.md).
 
 ## Build stage
 
@@ -62,18 +60,18 @@ between the size check and the read is outside the threat model; the manifest
 hash still guards the bytes decoded. Never use the workshop's latest row for a
 document outside this inventory.
 
-Build recipe hash uses `stage.RecipeHash("build","corpus/1",recipe_json)`. Its
-fixed fields are `schema_version`, `schema_sha256`, `chunk_recipe_hash`,
-`dense_recipe`, `lexical_recipe`, `retrieval_policy`, `normalizer_version`,
-`status_codes_sha256`, `validity_rules_version`, `calibration_policy`,
-`legacy_cases_sha256`, PostgreSQL major, extension versions and tool versions.
-No identity map hash is a recipe field. The calibration policy is fixed before
-build; its numeric threshold is recorded in the final retrieval recipe.
-Source-list status codes come from the run snapshot. Changing any of these
-requires a new run recipe, not modification of a frozen run. The date is
-run-specific input derived from `rel`, not a value read inside
-`Recipe(Snapshot)`. Keep fixture bytes and runtime reports pinned by their
-recipe hashes; never read a newly edited fixture under an old frozen hash.
+The [recipe producer](../../apps/corpus/internal/stage/build/recipe.go) owns the
+fixed JSON fields and hashes them with
+`stage.RecipeHash("build",version,recipe_json)`. It selects the version for the
+schema and classification choice; the
+[compatibility reader](../../apps/corpus/internal/stage/build/recipe_compatibility.go)
+verifies supported historical records. No identity map hash is a recipe field.
+The calibration policy is fixed before build; its numeric threshold is recorded
+in the final retrieval recipe. Source-list status codes come from the run
+snapshot. Changing any of these requires a new run recipe, not modification of a
+frozen run. The date is run-specific input derived from `rel`, not a value read
+inside `Recipe(Snapshot)`. Keep fixture bytes and runtime reports pinned by
+their recipe hashes; never read a newly edited fixture under an old frozen hash.
 
 ## Inclusion and losses
 
@@ -225,20 +223,20 @@ when an included recipe changes. Retain old artifacts for rollback. Reprocessing
 uses the existing budgets and services; measure its time, disk and new coverage
 before release.
 
-Implement shared schema and lexical contracts, chunk, service and embed, shared
-retrieval, calibration helper and build, then eval adapters. The primary can
-split this dependency order into tasks; no implementation is authorized by this
-proposal alone. Required checks include manifest corruption, lost local DB,
-restored workshop, crash before/after rename, stale generation, hostile names,
-missing endpoints, all-vector-rejected document, empty taxonomy and counts.
+The implemented stages share schema, lexical encoding, retrieval and calibration
+contracts. Required checks include manifest corruption, lost local DB, restored
+workshop, crash before/after rename, stale generation, hostile names, missing
+endpoints, all-vector-rejected documents, absent taxonomy inputs and counts.
 
 The owner approved the local CREATEDB role and the proposed resource ceilings on
 2026-11-28. Accept the baseline's explicit short-text and duplicate-citation
 losses, and family collapse remaining off until alignment is evidenced, with the
 design. Source-date boundary verification and the host ltree allowlist remain
-release blockers, not silent implementation choices. Host policy, taxonomy, new
-cohorts and tuning follow separately. External command behavior is not verified
-in this network-disabled design; the primary checks the pinned tools against
+release blockers, not silent implementation choices. [Deployment](deployment.md)
+owns host policy; [taxonomy](taxonomy.md) owns classification, and
+[evaluation](evaluation.md) owns cohort and tuning gates. External command
+behavior is not verified in this network-disabled design; the primary checks the
+pinned tools against
 [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html),
 [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) and
 [CREATE ROLE](https://www.postgresql.org/docs/current/sql-createrole.html).

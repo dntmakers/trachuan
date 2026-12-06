@@ -1,9 +1,9 @@
 # Heading-only trees
 
-Proposed. Some VBPL source trees give articles only their heading line while the
-body sits in the bundle's HTML transcription. This note decides, per document,
-when `extract` reads such a document from its transcription instead of its tree,
-and how a document that keeps a partial tree is marked.
+Some VBPL source trees give articles only their heading line while the body sits
+in the bundle's HTML transcription. This note decides, per document, when
+`extract` reads such a document from its transcription instead of its tree, and
+how a document that keeps a partial tree is marked.
 [Text extraction](text-extraction.md#text-source-per-document) owns text source
 selection; [clauses and points](text-structure.md) owns the structure parsed
 text gains. Evidence:

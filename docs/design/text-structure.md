@@ -1,13 +1,10 @@
 # Clauses and points in parsed text
 
-Proposed. Parsed text asserts articles only today
-([text extraction](text-extraction.md#from-paragraphs-to-provisions)), so a
-citation such as `khoản 2 Điều 5` cannot resolve in a document read from its
-transcription, and a large article is chunked by lines instead of by clause.
-This note adds clause (`khoan`) and point (`diem`) provisions inside accepted
-articles of parsed text. It also records two neighbouring defects, with their
-counts, that later changes handle in this order: source trees whose articles
-hold headings only, then older article heading shapes.
+Parsed text includes checked clause (`khoan`) and point (`diem`) provisions
+inside accepted articles under
+[text extraction](text-extraction.md#from-paragraphs-to-provisions). This note
+owns their grammar, parent links and rejection rules. The measurements below
+record the earlier article-only baseline and the neighbouring heading defects.
 
 ## Evidence
 

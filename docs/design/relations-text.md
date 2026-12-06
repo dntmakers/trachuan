@@ -83,7 +83,7 @@ A candidate sentence has, in order:
    the sentence with gap `relation_text_mixed_verbs`.
 3. An optional date range: `từ ngày <date>` or `kể từ ngày <date>`, optionally
    `đến hết ngày <date>` or `đến ngày <date>`, dates under the shared date
-   normalizer ([index](index.md#normalization)).
+   normalizer ([normalization](normalization.md)).
 4. One or more target groups. A group is a list of locators joined by `,`, `và`
    or `;` and closed by an `Điều N` locator:
    `(điểm <x>)* (khoản <N>)* Điều <N>`. Scoping is left to right: a run of

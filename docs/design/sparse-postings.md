@@ -1,8 +1,8 @@
 # Sparse postings
 
-Proposed. The server answers the sparse arm from postings in memory instead of
-scanning every chunk in SQL, and returns exactly the rows the SQL arm returns.
-The arm costs about 270 ms per scan on the host, twice per search
+The server answers the sparse arm from postings in memory instead of scanning
+every chunk in SQL, and returns exactly the rows the SQL arm returns. The arm
+costs about 270 ms per scan on the host, twice per search
 ([retrieval performance](retrieval-performance.md#sparse-arm)); the SQL arm
 stays the reference and the fallback. Ranking rules are in
 [retrieval recipe](retrieval-recipe.md#candidate-sql-and-ranking); this note

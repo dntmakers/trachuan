@@ -112,9 +112,9 @@ search on average.
 
 Recommendation: defer option 1. It is a recipe change that needs an evaluated
 run under item 4 and item 7, for about 3 ms per realistic search. Revisit when
-production shows the fallback in more than 5% of searches, which needs the
-fallback counted per engine and logged (backlog), or when the release grows
-enough that the eligible share of the pool falls.
+production shows the fallback in more than 5% of searches, using the existing
+[per-engine counters](../../apps/server/internal/release/counters.go), or when
+the release grows enough that the eligible share of the pool falls.
 
 ## Sparse arm
 

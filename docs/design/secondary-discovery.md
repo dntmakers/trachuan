@@ -1,6 +1,6 @@
 # Secondary discovery contracts
 
-Proposed refinement of
+The secondary source follows
 [source scope](sources.md#secondary-discovery-and-hand-over). This note owns
 chinhphu issuer classification and discover work. It does not change
 cross-source precedence, membership loss rules or budget values.
@@ -13,7 +13,7 @@ normalization in [data](data.md#identity-comparison), without abbreviation
 expansion, accent folding, punctuation changes or inferred aliases. The host,
 title, number suffix, signer and search issuer filter cannot prove jurisdiction.
 
-Proposed source-list fields in `sources/vn.yaml`:
+Source-list fields in `sources/vn.yaml`:
 
 ```yaml
 chinhphu:
@@ -33,12 +33,12 @@ an absent list or unsupported policy version fails planning. Freeze and hash the
 list with the source snapshot. Bind the classifier and normalization versions in
 the discover recipe. A changed form requires a new run.
 
-Client prerequisite: the chinhphu detail parser must expose every occurrence of
-each field, in source order, losslessly. The current parser keeps the last
-value; the secondary discovery implementation must change that client contract.
-Issuer classification and official-number extraction consume the full occurrence
-lists under the repeated-field rule below, using each field's normalization in
-[data](data.md). Preserve structural ambiguity instead of selecting one value.
+The [chinhphu detail parser](../../apps/corpus/internal/chinhphu/detail.go)
+preserves every field occurrence in source order and detects conflicting values
+in its convenience map. Issuer classification and official-number extraction
+consume the full occurrence lists under the repeated-field rule below, using
+each field's normalization in [data](data.md). Preserve structural ambiguity
+instead of selecting one value.
 
 Apply these rules in order:
 

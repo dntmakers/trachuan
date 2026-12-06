@@ -1,6 +1,6 @@
 # Corpus schema version 9
 
-Proposed exact template contract for `internal/corpusdb/schema.sql`, embedded by
+Exact template contract for `internal/corpusdb/schema.sql`, embedded by
 `schema.go` in root module `danny.vn/trachuan`. The workshop keeps goose
 migrations under `apps/corpus/migrations/`. Corpus databases are rebuilt, never
 migrated in place. [Data](data.md) owns the overview; [build](index.md) owns
@@ -204,8 +204,10 @@ not a VBPL source node. Global gaps may have neither document nor taxonomy node.
 
 The build fills these tables from the taxonomy inputs ([taxonomy](taxonomy.md));
 without inputs they stay empty and `release.taxonomy_version` is the empty
-string. Seeds, inherited seeds and manual entries are the only methods until the
-LLM layer lands.
+string. The
+[classification-set loader](../../apps/corpus/internal/stage/build/classification_load.go)
+also writes admitted LLM assignments under the
+[publication contract](classification-publish.md#build-and-match).
 
 `taxonomy_node`: `id bigint PRIMARY KEY`, `country text CHECK(country='vn')`,
 `parent_id bigint?` FK taxonomy_node,
@@ -269,9 +271,10 @@ upstream inventory defined in [build](index.md).
 
 `evaluation_summary` is initially `{status:"not_run",release_eligible:false}`.
 Eval reports are immutable sidecars referencing the dump hash; eval does not
-update the dump. The later host/release design must bind the passed report to
-that exact dump in the signed manifest, with the producer and verifier changed
-together. No release exists in this work, and `not_run` cannot authorize one.
+update the dump. [Corpus signing](corpus-signing.md) binds the selected report
+to that dump, and [host activation](corpus-release-activation.md) verifies the
+binding before activation. The stored `not_run` value alone cannot authorize a
+release.
 
 ## Document summaries
 
