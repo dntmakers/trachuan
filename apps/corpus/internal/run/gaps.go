@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
+	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ListGaps lists the recorded gaps for a release.
 func ListGaps(ctx context.Context, d Deps, cc, rel string) ([]store.Gap, error) {
 	gaps, err := store.New(d.DB).ListRunGaps(ctx, store.ListRunGapsParams{Country: cc, Rel: rel})
 	if err != nil {
@@ -19,8 +19,14 @@ func ListGaps(ctx context.Context, d Deps, cc, rel string) ([]store.Gap, error) 
 	return gaps, nil
 }
 
-// AcceptGaps accepts all currently unaccepted gaps of a kind.
 func AcceptGaps(ctx context.Context, d Deps, cc, rel, kind, note string) (int, error) {
+	acceptable, err := detector.Acceptable(kind)
+	if err != nil {
+		return 0, fmt.Errorf("validate gap acceptance: %w", err)
+	}
+	if !acceptable {
+		return 0, fmt.Errorf("cannot accept blocking gap kind %q", kind)
+	}
 	tx, err := d.DB.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("begin gap acceptance: %w", err)

@@ -30,22 +30,39 @@ func gapDB(t *testing.T) (*pgxpool.Pool, int64) {
 	if _, err = db.Exec(ctx, `INSERT INTO run_item (run_id, stage, item_key, state, batch) VALUES ($1, 'fetch', 'item', 'done', 0)`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(ctx, `INSERT INTO gap (run_id, stage, item_key, kind, detail) VALUES ($1, 'fetch', 'item', 'one', ''), ($1, 'fetch', 'item', 'two', '')`, id); err != nil {
+	if _, err = db.Exec(ctx, `INSERT INTO gap (run_id, stage, item_key, kind, detail) VALUES ($1, 'fetch', 'item', 'appendix_unavailable', ''), ($1, 'fetch', 'item', 'appendix_unreadable', '')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return db, id
+}
+
+func TestAcceptGaps_RejectsBlockingGap(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, id := gapDB(t)
+	if _, err := db.Exec(ctx, `INSERT INTO gap (run_id, stage, item_key, kind, detail) VALUES ($1, 'fetch', 'item', 'appendix_registration_stale', '')`, id); err != nil {
+		t.Fatal(err)
+	}
+	n, err := AcceptGaps(ctx, Deps{DB: db}, "vn", "20990109", "appendix_registration_stale", "accepted")
+	if err == nil || n != 0 {
+		t.Fatalf("accept = %d, %v; want blocking refusal", n, err)
+	}
+	var accepted int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM gap WHERE run_id=$1 AND kind='appendix_registration_stale' AND accepted_at IS NOT NULL`, id).Scan(&accepted); err != nil || accepted != 0 {
+		t.Fatalf("accepted stale gaps=%d err=%v", accepted, err)
+	}
 }
 
 func TestAcceptGaps_AcceptsOnlyThatKind(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	db, id := gapDB(t)
-	n, err := AcceptGaps(ctx, Deps{DB: db}, "vn", "20990109", "one", "accepted")
+	n, err := AcceptGaps(ctx, Deps{DB: db}, "vn", "20990109", "appendix_unavailable", "accepted")
 	if err != nil || n != 1 {
 		t.Fatalf("accept = %d, %v", n, err)
 	}
 	var accepted, unaccepted int
-	err = db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE kind = 'one' AND accepted_at IS NOT NULL AND note = 'accepted'), count(*) FILTER (WHERE kind = 'two' AND accepted_at IS NULL) FROM gap WHERE run_id = $1`, id).Scan(&accepted, &unaccepted)
+	err = db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE kind = 'appendix_unavailable' AND accepted_at IS NOT NULL AND note = 'accepted'), count(*) FILTER (WHERE kind = 'appendix_unreadable' AND accepted_at IS NULL) FROM gap WHERE run_id = $1`, id).Scan(&accepted, &unaccepted)
 	if err != nil || accepted != 1 || unaccepted != 1 {
 		t.Fatalf("gap acceptance: accepted=%d unaccepted=%d err=%v", accepted, unaccepted, err)
 	}
@@ -74,7 +91,7 @@ func insertScopeFailure(t *testing.T, db *pgxpool.Pool, id int64) {
 func TestAcceptGaps_RejectsScopeChanged(t *testing.T) {
 	db, id := gapDB(t)
 	insertScopeFailure(t, db, id)
-	n, err := AcceptGaps(context.Background(), Deps{DB: db}, "vn", "20990109", "one", "accepted")
+	n, err := AcceptGaps(context.Background(), Deps{DB: db}, "vn", "20990109", "appendix_unavailable", "accepted")
 	if err == nil || !strings.Contains(err.Error(), "scope_changed") || n != 0 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}

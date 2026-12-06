@@ -2,7 +2,7 @@ package detector
 
 func gapKinds() []string {
 	return []string{
-		"ambiguous_tree_text", "article_number_out_of_range", "article_sequence", "baseline_served", "chunk_omission",
+		"ambiguous_tree_text", "appendix_registration_stale", "appendix_unavailable", "appendix_unreadable", "article_number_out_of_range", "article_sequence", "baseline_served", "chunk_omission",
 		"consolidated_status_unordered", "consolidated_status_unresolved", "correction_evidence_unavailable", "detail_id_mismatch",
 		"embedding_input_bytes_exceeded", "embedding_input_too_long", "empty_text", "eval_floor_failed", "eval_rejection_failed",
 		"file_format_unsupported", "file_too_large", "image_content", "invalid_ancestry", "invalid_date", "invalid_source_data",
