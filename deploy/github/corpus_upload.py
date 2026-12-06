@@ -24,7 +24,7 @@ TRANSIENT = frozenset({'429', '500', '502', '503', '504', 'InternalError', 'Inte
                        'ServiceUnavailable', 'SlowDown', 'Throttling', 'ThrottlingException',
                        'TooManyRequestsException', 'RequestTimeout', 'RequestTimeoutException'})
 PERMANENT = frozenset({'401', '403', 'AccessDenied', 'InvalidAccessKeyId', 'SignatureDoesNotMatch',
-                       'BadDigest', 'EntityTooLarge', 'InvalidPart', 'NoSuchUpload',
+                       'BadDigest', 'EntityTooLarge', 'InvalidPart', 'NoSuchUpload', 'PreconditionFailed',
                        'NoCredentials', 'Configuration', 'NoRegion', 'ParamValidation'})
 NETWORK_PREFIXES = ('Could not connect to the endpoint URL:', 'Connection was closed before we received a valid response',
                     'Read timeout on endpoint URL:', 'Connect timeout on endpoint URL:')
@@ -39,7 +39,7 @@ class AWSError(ValueError):
 
 def aws_run(command, operation):
     env = dict(os.environ, AWS_CLI_ERROR_FORMAT='json')
-    if operation == 'upload-part':
+    if operation in {'upload-part', 'abort-multipart-upload'}:
         env.update(AWS_MAX_ATTEMPTS='1', AWS_RETRY_MODE='standard')
     try:
         result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=3600, env=env,
@@ -105,6 +105,28 @@ def require_validated(digest, size, expected, key):
         raise ValueError('local file changed after validation: ' + key.rsplit('/', 1)[1])
 
 
+def reuse_existing(client, common, expected):
+    if expected is None:
+        raise ValueError('cannot reuse an object without an expected hash')
+    sha, size = expected
+    head = client(['head-object', *common])
+    tag = etag(head)
+    if type(head.get('ContentLength')) is not int or head['ContentLength'] != size:
+        raise ValueError('existing object size differs')
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / 'object'
+        result = client(['get-object', *common, '--range', f'bytes=0-{size - 1}',
+                         '--if-match', tag, str(path)])
+        if (result.get('ETag') != tag or result.get('ContentRange') != f'bytes 0-{size - 1}/{size}' or
+                path.stat().st_size != size):
+            raise ValueError('existing object identity or size differs')
+        with path.open('rb') as source:
+            actual = hashlib.file_digest(source, 'sha256').hexdigest()
+        if actual != sha:
+            raise ValueError('existing object hash differs')
+    return dict(ContentLength=size, ETag=tag)
+
+
 def upload_file(path, key, client, part_size=64 * 1024**2, bucket='trachuan-releases', expected=None):
     size = path.stat().st_size
     positive(size, 'upload size')
@@ -113,8 +135,13 @@ def upload_file(path, key, client, part_size=64 * 1024**2, bucket='trachuan-rele
         raise ValueError('local file changed after validation: ' + key.rsplit('/', 1)[1])
 
     def put(body):
-        return dict(ContentLength=size, ETag=etag(client(['put-object', *common, '--body', str(body),
-                                                          '--content-length', str(size)])))
+        try:
+            return dict(ContentLength=size, ETag=etag(client(['put-object', *common, '--body', str(body),
+                                                              '--content-length', str(size), '--if-none-match', '*'])))
+        except AWSError as error:
+            if error.code != 'PreconditionFailed':
+                raise
+            return reuse_existing(client, common, expected)
 
     if size <= part_size:
         if expected is None:
@@ -131,6 +158,7 @@ def upload_file(path, key, client, part_size=64 * 1024**2, bucket='trachuan-rele
         raise ValueError('multipart upload did not return an upload id')
     multipart = [*common, '--upload-id', upload_id]
     parts, transferred, stream = [], 0, hashlib.sha256()
+    abort_attempted = False
     try:
         with tempfile.TemporaryDirectory() as temporary, path.open('rb') as source:
             body = Path(temporary) / 'part'
@@ -160,16 +188,28 @@ def upload_file(path, key, client, part_size=64 * 1024**2, bucket='trachuan-rele
             require_validated(stream.hexdigest(), transferred, expected, key)
         if elapsed_clock() >= deadline:
             raise ValueError('multipart upload deadline exceeded')
-        result = client(['complete-multipart-upload', *multipart,
-                         '--multipart-upload', json.dumps(dict(Parts=parts))])
+        try:
+            result = client(['complete-multipart-upload', *multipart,
+                             '--multipart-upload', json.dumps(dict(Parts=parts)), '--if-none-match', '*'])
+            receipt = dict(ContentLength=size, ETag=etag(result))
+        except AWSError as error:
+            if error.code != 'PreconditionFailed':
+                raise
+            abort_attempted = True
+            try:
+                client(['abort-multipart-upload', *multipart])
+            except Exception:
+                pass
+            receipt = reuse_existing(client, common, expected)
         if elapsed_clock() >= deadline:
             raise ValueError('multipart upload deadline exceeded')
-        return dict(ContentLength=size, ETag=etag(result))
+        return receipt
     except BaseException:
-        try:
-            client(['abort-multipart-upload', *multipart])
-        except Exception:
-            pass
+        if not abort_attempted:
+            try:
+                client(['abort-multipart-upload', *multipart])
+            except Exception:
+                pass
         raise
 
 

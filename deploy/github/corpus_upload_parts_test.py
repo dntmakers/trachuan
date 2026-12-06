@@ -18,6 +18,85 @@ class CorpusUploadPartsTest(unittest.TestCase):
         self.path = Path(self.temp.name) / 'corpus.dump'
         self.path.write_bytes(b'abcdefg')
 
+    def test_uploads_use_create_only_conditions(self):
+        for part_size in (100, 3):
+            calls = []
+            self.module.upload_file(self.path, 'key', self.multipart_client(calls), part_size=part_size,
+                                    expected=self.expected())
+            operation = 'put-object' if part_size == 100 else 'complete-multipart-upload'
+            request = next(call for call in calls if call[0] == operation)
+            self.assertEqual(request[request.index('--if-none-match') + 1], '*')
+
+    def test_conflicting_publication_reuses_only_identical_bytes(self):
+        for part_size in (100, 3):
+            for identical in (False, True):
+                with self.subTest(part_size=part_size, identical=identical):
+                    existing = self.path.read_bytes() if identical else b'XXXXXXX'
+                    objects, calls = {'key': existing}, []
+                    def client(args):
+                        calls.append(args[0])
+                        op = args[0]
+                        if op == 'create-multipart-upload':
+                            return {'UploadId': 'u'}
+                        if op == 'upload-part':
+                            return {'ETag': 'part'}
+                        if op == 'abort-multipart-upload':
+                            return {}
+                        if op in ('put-object', 'complete-multipart-upload'):
+                            if '--if-none-match' in args:
+                                raise self.module.AWSError(op, 'PreconditionFailed')
+                            objects['key'] = b'overwritten'
+                            return {'ETag': 'new'}
+                        if op == 'head-object':
+                            return {'ContentLength': len(objects['key']), 'ETag': 'old'}
+                        if op == 'get-object':
+                            Path(args[-1]).write_bytes(objects['key'])
+                            return {'ETag': 'old', 'ContentRange': 'bytes 0-6/7'}
+                        self.fail(op)
+                    if identical:
+                        receipt = self.module.upload_file(self.path, 'key', client, part_size=part_size,
+                                                          expected=self.expected())
+                        self.assertEqual(receipt, {'ContentLength': 7, 'ETag': 'old'})
+                    else:
+                        with self.assertRaises(ValueError):
+                            self.module.upload_file(self.path, 'key', client, part_size=part_size,
+                                                    expected=self.expected())
+                    self.assertEqual(objects['key'], existing)
+                    if part_size == 3:
+                        self.assertLess(calls.index('abort-multipart-upload'), calls.index('head-object'))
+
+    def test_denied_abort_still_checks_raced_multipart_object_once(self):
+        for identical in (True, False):
+            with self.subTest(identical=identical):
+                data = self.path.read_bytes() if identical else b'XXXXXXX'
+                calls = []
+                def client(args):
+                    operation = args[0]
+                    calls.append(operation)
+                    if operation == 'create-multipart-upload':
+                        return {'UploadId': 'u'}
+                    if operation == 'upload-part':
+                        return {'ETag': 'part'}
+                    if operation == 'complete-multipart-upload':
+                        raise self.module.AWSError(operation, 'PreconditionFailed')
+                    if operation == 'abort-multipart-upload':
+                        raise self.module.AWSError(operation, 'AccessDenied')
+                    if operation == 'head-object':
+                        return {'ContentLength': len(data), 'ETag': 'old'}
+                    if operation == 'get-object':
+                        Path(args[-1]).write_bytes(data)
+                        return {'ETag': 'old', 'ContentRange': 'bytes 0-6/7'}
+                    self.fail(operation)
+                if identical:
+                    receipt = self.module.upload_file(self.path, 'key', client, part_size=3, expected=self.expected())
+                    self.assertEqual(receipt, {'ContentLength': 7, 'ETag': 'old'})
+                else:
+                    with self.assertRaisesRegex(ValueError, 'hash differs'):
+                        self.module.upload_file(self.path, 'key', client, part_size=3, expected=self.expected())
+                self.assertEqual(calls.count('abort-multipart-upload'), 1)
+                self.assertLess(calls.index('abort-multipart-upload'), calls.index('head-object'))
+                self.assertIn('get-object', calls)
+
     def test_small_upload_uses_its_returned_etag_and_local_size(self):
         calls = []
 
@@ -158,13 +237,24 @@ class CorpusUploadPartsTest(unittest.TestCase):
         with patch.dict('os.environ', {'AWS_MAX_ATTEMPTS': '9', 'AWS_RETRY_MODE': 'adaptive'}), \
                 patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, stdout='{}')) as run:
             self.module.aws_call(['aws'], ['upload-part'])
+            self.module.aws_call(['aws'], ['abort-multipart-upload'])
             self.module.aws_call(['aws'], ['head-object'])
         part_env = run.call_args_list[0].kwargs['env']
         self.assertEqual(part_env['AWS_MAX_ATTEMPTS'], '1')
         self.assertEqual(part_env['AWS_RETRY_MODE'], 'standard')
-        head_env = run.call_args_list[1].kwargs['env']
+        abort_env = run.call_args_list[1].kwargs['env']
+        self.assertEqual(abort_env['AWS_MAX_ATTEMPTS'], '1')
+        self.assertEqual(abort_env['AWS_RETRY_MODE'], 'standard')
+        head_env = run.call_args_list[2].kwargs['env']
         self.assertEqual(head_env['AWS_MAX_ATTEMPTS'], '9')
         self.assertEqual(head_env['AWS_RETRY_MODE'], 'adaptive')
+
+    def test_precondition_failed_is_a_nonretryable_conflict(self):
+        failure = subprocess.CalledProcessError(254, ['aws'], stderr=json.dumps({'Code': 'PreconditionFailed'}))
+        with patch('subprocess.run', side_effect=failure), self.assertRaises(self.module.AWSError) as caught:
+            self.module.aws_call(['aws'], ['put-object'])
+        self.assertEqual(caught.exception.code, 'PreconditionFailed')
+        self.assertFalse(caught.exception.retryable)
 
     def test_aws_error_json_retries_only_transient_classes_and_logs_each_attempt(self):
         for code, retry in [('SlowDown', True), ('Throttling', True), ('RequestTimeout', True),
@@ -243,6 +333,31 @@ class CorpusUploadPartsTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'deadline'):
             self.module.upload_file(self.path, 'key', self.multipart_client(calls), part_size=3)
         self.assertTrue(any(c[0] == 'complete-multipart-upload' for c in calls))
+
+        calls = []
+        data = self.path.read_bytes()
+        def conflict(args):
+            operation = args[0]
+            calls.append(operation)
+            if operation == 'create-multipart-upload':
+                return {'UploadId': 'u'}
+            if operation == 'upload-part':
+                return {'ETag': 'part'}
+            if operation == 'complete-multipart-upload':
+                raise self.module.AWSError(operation, 'PreconditionFailed')
+            if operation == 'abort-multipart-upload':
+                raise self.module.AWSError(operation, 'AccessDenied')
+            if operation == 'head-object':
+                return {'ContentLength': len(data), 'ETag': 'old'}
+            if operation == 'get-object':
+                Path(args[-1]).write_bytes(data)
+                return {'ETag': 'old', 'ContentRange': 'bytes 0-6/7'}
+            self.fail(operation)
+        with patch('corpus_upload.elapsed_clock', side_effect=[0, 0, 0, 0, 0, 50000]), \
+                self.assertRaisesRegex(ValueError, 'deadline'):
+            self.module.upload_file(self.path, 'key', conflict, part_size=3, expected=self.expected())
+        self.assertIn('get-object', calls)
+        self.assertEqual(calls.count('abort-multipart-upload'), 1)
 
     def test_sleep_aware_clock_is_used_for_deadline(self):
         calls = []

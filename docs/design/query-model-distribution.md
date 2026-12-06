@@ -45,8 +45,9 @@ weights and tokenizer selection above may appear. Bounds belong to
 
 ## Upload and publication
 
-Add `scripts/query-model-upload.sh <bundle-dir> --out <descriptor.json>` and
-`deploy/github/query_model_upload.py`. They use the corpus uploader's
+Add
+`scripts/query-model-upload.sh <bundle-dir> --recipe <describe.json> --out <descriptor.json>`
+and `deploy/github/query_model_upload.py`. They use the corpus uploader's
 account-wide lock, AWS CLI profile and receipt checks, and upload only the
 selected model files and query metadata. Use the existing
 `trachuan-release-upload` identity; the host's bucket read grant already covers
@@ -59,17 +60,21 @@ For an existing prefix, reuse it only after downloading and checking every
 object's length and SHA-256; otherwise refuse instead of overwriting. Use the
 same conditional bounded downloads and multipart receipts as
 [corpus signing](corpus-signing.md#signing-workflow). An interrupted prefix may
-be completed with the same verified bytes; differing bytes never replace it.
+be completed with the same verified bytes; differing bytes never replace it. All
+publications use `If-None-Match: *` for create-only writes, verified against OCI
+on 2026-12-06; Oracle does not document this behavior.
 
 The descriptor output has exactly the `query_model` shape above. The uploader
-obtains `query_hash` from the evaluated query service's complete recipe and
-checks that recipe's weights, tokenizer and model identity against the selected
-metadata. It does not authorize a recipe. Commit the reviewed descriptor as
-`deploy/query-model.json`; it contains hashes and sizes only.
-`deploy/github/manifest.py.release` reads it from the tagged commit, and
-`images.yml` signs it with the other image manifest fields. GitHub never needs
-access to model objects. A missing object can delay a deploy; the upload key
-alone cannot authorize different bytes.
+reads the evaluated query service's complete recipe from `--recipe`: the closed
+`{"recipe":<recipe>,"sha256":"<hash>"}` output of queryembed's
+`--describe-recipe` (below) for the same bundle. It recomputes the hash, takes
+`query_hash` from it and checks that recipe's weights, tokenizer and model
+identity against the selected metadata. It does not authorize a recipe. Commit
+the reviewed descriptor as `deploy/query-model.json`; it contains hashes and
+sizes only. `deploy/github/manifest.py.release` reads it from the tagged commit,
+and `images.yml` signs it with the other image manifest fields. GitHub never
+needs access to model objects. A missing object can delay a deploy; the upload
+key alone cannot authorize different bytes.
 
 ## Host staging and selection
 
