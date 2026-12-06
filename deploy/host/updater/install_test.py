@@ -11,6 +11,41 @@ HOST = Path(__file__).parents[1]
 
 
 class ToolInstallTest(unittest.TestCase):
+    def test_installs_hold_helper_from_trusted_bundle_sibling(self):
+        helper = HOST / 'updater/install-updater.sh'
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            source = work / 'source/updater'
+            shutil.copytree(HOST / 'updater', source)
+            shutil.copyfile(HOST / 'ingress-hold.py', source.parent / 'ingress-hold.py')
+            target = work / 'libexec'
+            subprocess.run(['bash', str(helper), str(source), str(target)], check=True)
+            installed = target / 'ingress-hold.py'
+            self.assertEqual(installed.read_bytes(), (HOST / 'ingress-hold.py').read_bytes())
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
+            (source.parent / 'ingress-hold.py').unlink()
+            self.assertNotEqual(subprocess.run(['bash', str(helper), str(source), str(target)], capture_output=True).returncode, 0)
+
+    def test_provisioning_siblings_are_complete_and_do_not_fall_back(self):
+        helper = HOST / 'updater/install-updater.sh'
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            source = work / 'source/updater'
+            shutil.copytree(HOST / 'updater', source)
+            shutil.copyfile(HOST / 'ingress-hold.py', source.parent / 'ingress-hold.py')
+            target = work / 'libexec'
+            inputs = ('provision-admin-portal.sh', 'provision-admin-portal.sql', 'admin-portal-pg_hba.conf')
+            (source.parent / inputs[0]).write_text('script')
+            self.assertNotEqual(subprocess.run(['bash', str(helper), str(source), str(target)], capture_output=True).returncode, 0)
+            for name in inputs:
+                (source.parent / name).write_text(name)
+            subprocess.run(['bash', str(helper), str(source), str(target)], check=True)
+            for name in inputs:
+                self.assertEqual((target / name).read_text(), name)
+                self.assertEqual((target / name).stat().st_mode & 0o777, 0o755 if name.endswith('.sh') else 0o644)
+                (source.parent / name).unlink()
+            self.assertNotEqual(subprocess.run(['bash', str(helper), str(source), str(target)], capture_output=True).returncode, 0)
+
     def test_interrupted_updater_install_keeps_complete_previous_modules(self):
         helper = HOST / 'updater/install-updater.sh'
         self.assertTrue(helper.is_file())
@@ -18,6 +53,7 @@ class ToolInstallTest(unittest.TestCase):
             work = Path(directory)
             source = work / 'source/updater'
             shutil.copytree(HOST / 'updater', source)
+            shutil.copyfile(HOST / 'ingress-hold.py', source.parent / 'ingress-hold.py')
             target = work / 'libexec'
             subprocess.run(['bash', str(helper), str(source), str(target)], check=True)
             previous = (target / 'updater').resolve()
@@ -44,6 +80,7 @@ class ToolInstallTest(unittest.TestCase):
             work = Path(directory)
             source = work / 'source/updater'
             shutil.copytree(HOST / 'updater', source)
+            shutil.copyfile(HOST / 'ingress-hold.py', source.parent / 'ingress-hold.py')
             target = work / 'libexec'
             subprocess.run(['bash', str(helper), str(source), str(target)], check=True)
             previous = (target / 'updater').resolve()

@@ -93,6 +93,7 @@ class Host:
         self.roles = Roles() if roles is None else roles
         self.unverified_ingress = False
         self.edge_cancelled = False
+        self.deploy_lock_fd = None
 
     def user(self, *args, **kwargs):
         return self.runner(UserCommand(args[0], args[1:]), **kwargs)
@@ -185,7 +186,10 @@ class Host:
             return True
 
     def install(self, directory):
-        self.runner(['bash', str(directory / 'install.sh'), str(directory)], timeout=900)
+        options = {}
+        if self.deploy_lock_fd is not None:
+            options = dict(pass_fds=(self.deploy_lock_fd,), env={'TRACHUAN_DEPLOY_LOCK_FD': str(self.deploy_lock_fd)})
+        self.runner(['bash', str(directory / 'install.sh'), str(directory)], timeout=900, **options)
 
     def configure(self, candidate):
         atomic(self.paths.host / 'images.env', pins(candidate.manifest), 0o644)

@@ -84,7 +84,8 @@ class ProcessTest(unittest.TestCase):
         reader, writer = os.pipe()
         def spawn(args, **kwargs):
             observed.append(kwargs)
-            process = real_popen(args, pass_fds=(writer,), **kwargs)
+            kwargs['pass_fds'] = tuple(set(kwargs.get('pass_fds', ())) | {writer})
+            process = real_popen(args, **kwargs)
             os.close(writer)
             communicate = process.communicate
             def expire(input=None, timeout=None):

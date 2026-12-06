@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/trachuan-render-test.XXXXXX")
@@ -80,4 +81,87 @@ for attack in mixed-server mixed-web mixed-queryembed mixed-postgres mixed-caddy
  fi
  cmp "$work/before" "$work/units/trachuan-server.container"
 done
+mkdir "$work/optional-templates" "$work/optional-units"
+printf '[Container]\nImage=@CADDY_IMAGE@\n' >"$work/optional-templates/trachuan-caddy.container"
+printf '[Container]\nImage=@CLOUDFLARED_IMAGE@\n' >"$work/optional-units/trachuan-cloudflared.container"
+mkdir "$work/bin"
+printf '#!/bin/sh\ncase "$*" in *show*) printf "loaded\\n";; esac\n' >"$work/bin/systemctl"
+chmod +x "$work/bin/systemctl"
+PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"
+[[ ! -e $work/optional-units/trachuan-cloudflared.container ]]
+python3 -I -c 'import json, sys
+p = json.load(open(sys.argv[1]))
+p["upstream"]["cloudflared"] = "docker.io/cloudflare/cloudflared"
+json.dump(p, open(sys.argv[2], "w"))' "$DEPLOY_POLICY" "$work/optional-policy.json"
+printf 'CLOUDFLARED_IMAGE=docker.io/cloudflare/cloudflared@%s\n' "$digest" >>"$work/optional-pins"
+cat "$pins" >>"$work/optional-pins"
+printf '[Container]\nImage=@CLOUDFLARED_IMAGE@\n' >"$work/optional-templates/trachuan-cloudflared.container"
+DEPLOY_POLICY="$work/optional-policy.json" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$work/optional-pins" "$work/optional-units"
+grep -qxF "Image=docker.io/cloudflare/cloudflared@$digest" "$work/optional-units/trachuan-cloudflared.container"
+for attack in missing-image wrong-image image-without-unit; do
+ case $attack in
+  missing-image) cp "$pins" "$work/optional-bad.env" ;;
+  wrong-image) sed 's|docker.io/cloudflare/cloudflared|docker.io/library/other|' "$work/optional-pins" >"$work/optional-bad.env" ;;
+  image-without-unit) cp "$work/optional-pins" "$work/optional-bad.env"; rm "$work/optional-templates/trachuan-cloudflared.container" ;;
+ esac
+ if DEPLOY_POLICY="$work/optional-policy.json" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$work/optional-bad.env" "$work/optional-units"; then
+  echo "accepted $attack" >&2; exit 1
+ fi
+ grep -qxF "Image=docker.io/cloudflare/cloudflared@$digest" "$work/optional-units/trachuan-cloudflared.container"
+done
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/systemctl"
+if PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then
+ echo 'accepted connector stop failure' >&2; exit 1
+fi
+[[ -f $work/optional-units/trachuan-cloudflared.container ]]
+printf '#!/bin/sh\ncase "$*" in *show*) printf "not-found\\n";; *stop*) exit 1;; esac\n' >"$work/bin/systemctl"
+PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"
+[[ ! -e $work/optional-units/trachuan-cloudflared.container ]]
+ln -s "$work/missing-template" "$work/optional-templates/trachuan-cloudflared.container"
+if QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then
+ echo 'accepted dangling connector template' >&2; exit 1
+fi
+rm -f "$work/optional-templates/trachuan-cloudflared.container"
+printf 'old connector\n' >"$work/optional-units/trachuan-cloudflared.container"
+printf 'old caddy\n' >"$work/optional-units/trachuan-caddy.container"
+printf '[Container]\nImage=@UNKNOWN_IMAGE@\n' >"$work/optional-templates/bad.container"
+if PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then exit 1; fi
+grep -qxF 'old connector' "$work/optional-units/trachuan-cloudflared.container"
+rm "$work/optional-templates/bad.container"
+ln -s "$work/missing-template" "$work/optional-templates/dangling.volume"
+if PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then exit 1; fi
+grep -qxF 'old connector' "$work/optional-units/trachuan-cloudflared.container"
+rm "$work/optional-templates/dangling.volume"
+printf '#!/bin/sh\ncase "$*" in *show*) printf "not-found\\n";; *daemon-reload*) exit 1;; esac\n' >"$work/bin/systemctl"
+if PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units" 2>"$work/reload-error"; then exit 1; fi
+grep -qxF 'old connector' "$work/optional-units/trachuan-cloudflared.container"
+grep -qxF 'old caddy' "$work/optional-units/trachuan-caddy.container"
+grep -Fq 'cannot reload restored units' "$work/reload-error"
+printf '#!/bin/sh\ncase "$*" in *show*) printf "not-found\\n";; esac\n' >"$work/bin/systemctl"
+printf '#!/bin/sh\nif [ -e "$MV_MARKER" ] && [ ! -e "$MV_MARKER.failed" ]; then touch "$MV_MARKER.failed"; exit 1; fi\ntouch "$MV_MARKER"\nexec /bin/mv "$@"\n' >"$work/bin/mv"
+chmod +x "$work/bin/mv"
+if MV_MARKER="$work/mv-marker" PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then exit 1; fi
+grep -qxF 'old connector' "$work/optional-units/trachuan-cloudflared.container"
+grep -qxF 'old caddy' "$work/optional-units/trachuan-caddy.container"
+rm "$work/bin/mv"
+failures=0
+printf '#!/bin/sh\ncase "$*" in *show*) printf "not-found\\n";; *daemon-reload*) exit 1;; esac\n' >"$work/bin/systemctl"
+printf '#!/bin/sh\ncase "$2" in */.unit-backup.*) exit 1;; esac\nexec /bin/mv "$@"\n' >"$work/bin/mv"
+chmod +x "$work/bin/mv"
+if PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units" 2>"$work/restore-error"; then exit 1; fi
+backup=$(find "$work/optional-units" -name '.unit-backup.*' -type f -exec grep -l '^old caddy$' {} \;)
+if [[ -z $backup ]] || ! grep -Fq "$backup" "$work/restore-error"; then
+ echo 'restore failure did not retain and report backup' >&2
+ failures=1
+fi
+rm -f "$work/bin/mv" "$work/optional-units"/.unit-backup.*
+printf 'old connector\n' >"$work/optional-units/trachuan-cloudflared.container"
+printf 'old caddy\n' >"$work/optional-units/trachuan-caddy.container"
+printf '#!/bin/sh\ncase "$*" in\n *show*) printf "not-found\\n";;\n *daemon-reload*) cp "$RELOAD_UNIT" "$RELOAD_STATE"; if [ ! -e "$RELOAD_MARKER" ]; then touch "$RELOAD_MARKER"; exit 1; fi;;\nesac\n' >"$work/bin/systemctl"
+if RELOAD_UNIT="$work/optional-units/trachuan-caddy.container" RELOAD_STATE="$work/reload-state" RELOAD_MARKER="$work/reload-marker" PATH="$work/bin:$PATH" QUADLET_TEMPLATES="$work/optional-templates" bash "$here/render-units.sh" "$pins" "$work/optional-units"; then exit 1; fi
+if ! grep -qxF 'old caddy' "$work/reload-state"; then
+ echo 'manager retained new unit after failed reload' >&2
+ failures=1
+fi
+((failures == 0)) || exit 1
 echo 'render-units: all checks passed'

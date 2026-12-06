@@ -28,6 +28,8 @@ def quadlet_mounts(units):
                 user = value
             elif key in ('Tmpfs', 'Mount'):
                 values.append(('--tmpfs' if key == 'Tmpfs' else '--mount', value))
+            elif key == 'Volume' and len(value.split(':')) >= 2 and value.split(':')[1] in ('/run/trachuan-admin', '/srv/trachuan/state/holds'):
+                values.append(('--volume', value))
             elif key == 'Secret' and 'type=mount' in value.split(','):
                 values.append(('--secret', value))
         mounts.extend((unit.name, user, flag, value) for flag, value in values)
@@ -64,6 +66,8 @@ def required(mounts, source, destinations):
             continue
         if flag == '--mount':
             found.update(part.split('=', 1)[1] for part in value.split(',') if part.startswith('destination='))
+        elif flag == '--volume':
+            found.add(value.split(':')[1])
         else:
             found.add(value.split(':', 1)[0])
     missing = destinations - found
@@ -77,6 +81,9 @@ def probe_script(mounts):
         raise ValueError('no mounts found')
     podman = ['podman', '--storage-driver=vfs']
     commands = [shlex.join([*podman, 'pull', PROBE_IMAGE])]
+    for source in sorted({value.split(':')[0] for _, _, flag, value in mounts if flag == '--volume'}):
+        commands.append(shlex.join(['mkdir', '-p', source]))
+        commands.append(shlex.join(['chmod', '0777', source]))
     for name in sorted({value.split(',', 1)[0] for _, _, flag, value in mounts if flag == '--secret'}):
         commands.append(f"printf probe | {shlex.join([*podman, 'secret', 'create', name, '-'])}")
     for source, user, flag, value in mounts:
@@ -97,6 +104,8 @@ def probe_script(mounts):
             continue
         if flag == '--tmpfs':
             destination = value.split(':', 1)[0]
+        elif flag == '--volume':
+            destination = value.split(':')[1]
         else:
             options = dict(option.partition('=')[::2] for option in value.split(','))
             destination = next(options[key] for key in ('destination', 'dst', 'target') if key in options)
@@ -119,6 +128,8 @@ def probe_script(mounts):
 def render(policy, work):
     rules = json.loads(Path(policy).read_bytes())
     names = dict(rules['images'][rules['repositories'][-1]], **rules['upstream'])
+    if not (HOST / 'quadlet/trachuan-cloudflared.container').exists():
+        names.pop('cloudflared', None)
     pins = work / 'images.env'
     pins.write_text(''.join(f'{name.upper()}_IMAGE={repo}@sha256:{"1" * 64}\n' for name, repo in names.items()))
     units = work / 'units'

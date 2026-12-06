@@ -4,6 +4,26 @@ set -euo pipefail
 source_dir=$(cd "$1" && pwd)
 install -d -m 0755 "$2" "$2/updaters"
 target=$(cd "$2" && pwd)
+bundle=$(dirname "$source_dir")
+[[ -f $bundle/ingress-hold.py && ! -L $bundle/ingress-hold.py && ! -L $target/ingress-hold.py ]]
+provision=(provision-admin-portal.sh provision-admin-portal.sql admin-portal-pg_hba.conf)
+count=0
+for file in "${provision[@]}"; do
+ [[ ! -L $bundle/$file && ! -L $target/$file ]]
+ if [[ -e $bundle/$file ]]; then
+  [[ -f $bundle/$file ]]
+  count=$((count + 1))
+ fi
+done
+[[ $count == 3 || ( $count == 0 && ! -e $target/provision-admin-portal.sh ) ]]
+python3 -I "$source_dir/publish.py" executable "$bundle/ingress-hold.py" "$target/ingress-hold.py"
+if [[ $count == 3 ]]; then
+ for file in "${provision[@]}"; do
+  kind='file'
+  [[ $file != *.sh ]] || kind=executable
+  python3 -I "$source_dir/publish.py" "$kind" "$bundle/$file" "$target/$file"
+ done
+fi
 version=$(cd "$source_dir" && sha256sum __init__.py deploy_*.py main.py proof.py publish.py fixtures/proof-manifest.json | sha256sum | cut -d' ' -f1)
 destination=$target/updaters/$version
 staged=$(mktemp -d "$target/updaters/.staging.XXXXXX")

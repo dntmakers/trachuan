@@ -278,7 +278,7 @@ def terminate(process):
 
 
 def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None, input_file=None, safe=None, cancel=False,
-            deadline=None):
+            deadline=None, pass_fds=(), env=None):
     if input is not None and input_file is not None:
         raise ValueError('conflicting command input')
     typed = isinstance(args, UserCommand)
@@ -304,7 +304,8 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
                         raise subprocess.TimeoutExpired(shown[0], timeout)
                 process = subprocess.Popen(
                     args, stdin=source if source is not None else subprocess.PIPE if input is not None else subprocess.DEVNULL,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                    pass_fds=pass_fds, env=None if env is None else dict(os.environ, **env))
                 check()
                 if stdout_limit is None:
                     end = time.monotonic() + timeout

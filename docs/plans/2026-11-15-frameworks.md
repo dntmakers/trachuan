@@ -11,3 +11,4 @@
 - [ ] Finish the named control-to-law mapping coverage still missing from current data.
 - [ ] sc365 import and feedback on the reduced export (blocked: consumer access and rollout).
 - [ ] Publisher licence review and the commercial title decision before any wider visibility (blocked: owner decision).
+- [ ] Enable the standalone installer deploy lock in the release after the updater starts passing its lock descriptor.

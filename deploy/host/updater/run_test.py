@@ -47,6 +47,20 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         secret_phase.start()
         self.addCleanup(secret_phase.stop)
 
+    def test_installer_receives_active_deploy_lock_descriptor(self):
+        seen = []
+        def runner(args, **kwargs):
+            fd = kwargs['pass_fds'][0]
+            self.assertEqual(kwargs['env']['TRACHUAN_DEPLOY_LOCK_FD'], str(fd))
+            self.assertEqual(os.fstat(fd).st_ino, self.paths.lock.stat().st_ino)
+            seen.append(True)
+            return b''
+        self.app.host.runner = runner
+        with mock.patch.object(self.app, 'locked', side_effect=lambda result: self.app.host.install(self.new.directory) or 0):
+            self.assertEqual(self.app.run(), 0)
+        self.assertEqual(seen, [True])
+        self.assertIsNone(self.app.host.deploy_lock_fd)
+
     def test_post_rename_sync_failure_never_reopens_ingress_without_durable_barrier(self):
         self.paths.mode.write_text('activate\n')
         original_fsync = os.fsync

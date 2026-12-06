@@ -16,7 +16,8 @@ for repository in policy["repositories"]:
     images = policy["images"][repository]
     print(images["server"], images["web"], images["queryembed"], policy["upstream"]["caddy"], images["postgres"])' "$policy") ||
  fail 'unreadable deploy policy'
-for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE; do
+cloudflared_repo=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], "rb"))["upstream"].get("cloudflared", ""))' "$policy") || fail 'unreadable deploy policy'
+for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE CLOUDFLARED_IMAGE; do
  printf -v "$key" '%s' ''
 done
 while IFS= read -r line || [[ -n $line ]]; do
@@ -25,7 +26,7 @@ while IFS= read -r line || [[ -n $line ]]; do
  key=${line%%=*}
  value=${line#*=}
  case $key in
-  SERVER_IMAGE|WEB_IMAGE|QUERYEMBED_IMAGE|CADDY_IMAGE|POSTGRES_IMAGE) ;;
+  SERVER_IMAGE|WEB_IMAGE|QUERYEMBED_IMAGE|CADDY_IMAGE|POSTGRES_IMAGE|CLOUDFLARED_IMAGE) ;;
   *) fail 'unknown image key' ;;
  esac
  [[ -z ${!key} ]] || fail "duplicate $key"
@@ -43,12 +44,25 @@ while read -r server web queryembed caddy postgres; do
  fi
 done <<<"$names"
 [[ $listed == true ]] || fail 'images do not belong to one policy repository'
+[[ ! -L $templates/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared template'
+if [[ -e $templates/trachuan-cloudflared.container ]]; then
+ [[ -f $templates/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared template'
+ [[ -n $cloudflared_repo && -n $CLOUDFLARED_IMAGE && ${CLOUDFLARED_IMAGE%@*} == "$cloudflared_repo" ]] || fail 'missing or invalid cloudflared image'
+else
+ [[ -z $CLOUDFLARED_IMAGE ]] || fail 'cloudflared image without unit'
+fi
+prune_connector=false
+if [[ ! -e $templates/trachuan-cloudflared.container && ( -e $destination/trachuan-cloudflared.container || -L $destination/trachuan-cloudflared.container ) ]]; then
+ [[ -f $destination/trachuan-cloudflared.container && ! -L $destination/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared unit'
+ prune_connector=true
+fi
 files=() contents=()
 for file in "$templates"/*.container "$templates"/*.volume "$here"/systemd/*.service "$here"/systemd/*.timer; do
+ [[ ! -L $file ]] || fail 'unsafe template'
  [[ -e $file ]] || continue
- [[ -f $file && ! -L $file ]] || fail 'unsafe template'
+ [[ -f $file ]] || fail 'unsafe template'
  content=$(cat "$file")
- for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE; do
+ for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE CLOUDFLARED_IMAGE; do
   content=${content//@$key@/${!key}}
  done
  [[ ! $content =~ @[A-Z_]+@ ]] || fail 'unknown template placeholder'
@@ -66,14 +80,78 @@ for obsolete in trachuan.network trachuan-db.network; do
  [[ ! -L $destination/$obsolete && ! -d $destination/$obsolete ]] || fail 'unsafe obsolete network unit'
 done
 mkdir -p "$destination" "$user_destination"
-staged=
-trap 'if [[ -n $staged ]]; then rm -f "$staged"; fi' EXIT
-for ((index=0; index<${#files[@]}; index++)); do
- staged=$(mktemp "$(dirname "${files[index]}")/.unit.XXXXXX")
- printf '%s\n' "${contents[index]}" >"$staged"
- chmod 0644 "$staged"
- mv -f "$staged" "${files[index]}"
- staged=
+if [[ $prune_connector == true ]]; then
+ files+=("$destination/trachuan-cloudflared.container")
+fi
+for obsolete in trachuan.network trachuan-db.network; do
+ files+=("$destination/$obsolete")
 done
-
-rm -f "$destination/trachuan.network" "$destination/trachuan-db.network"
+stages=() backups=() existed=()
+rollback=false
+reload_attempted=false
+cleanup() {
+ local status=$? index
+ if [[ $rollback == true ]]; then
+  for ((index=0; index<${#files[@]}; index++)); do
+   if [[ ${existed[index]} == true ]]; then
+    if mv -f "${backups[index]}" "${files[index]}"; then
+     backups[index]=
+    else
+     echo "render-units: cannot restore unit; backup retained at ${backups[index]}" >&2
+     status=1
+    fi
+   else
+    rm -f "${files[index]}" || { echo "render-units: cannot remove ${files[index]}" >&2; status=1; }
+   fi
+  done
+  if [[ $reload_attempted == true ]]; then
+   systemctl --user daemon-reload || { echo 'render-units: cannot reload restored units' >&2; status=1; }
+  fi
+ fi
+ for file in "${stages[@]}"; do
+  [[ -z $file ]] || rm -f "$file"
+ done
+ if [[ $rollback == false ]]; then
+  for file in "${backups[@]}"; do
+   [[ -z $file ]] || rm -f "$file"
+  done
+ fi
+ exit "$status"
+}
+trap cleanup EXIT
+for ((index=0; index<${#files[@]}; index++)); do
+ target=${files[index]}
+ stages+=("") backups+=("") existed+=(false)
+ if [[ -e $target ]]; then
+  [[ -f $target && ! -L $target ]] || fail 'unsafe destination file'
+  backups[index]=$(mktemp "$(dirname "$target")/.unit-backup.XXXXXX")
+  cp -p "$target" "${backups[index]}"
+  existed[index]=true
+ fi
+ if ((index < ${#contents[@]})); then
+  stages[index]=$(mktemp "$(dirname "$target")/.unit.XXXXXX")
+  printf '%s\n' "${contents[index]}" >"${stages[index]}"
+  chmod 0644 "${stages[index]}"
+ fi
+done
+if [[ $prune_connector == true ]]; then
+ load_state=$(systemctl --user show --property=LoadState --value trachuan-cloudflared.service) || fail 'cannot inspect cloudflared unit'
+ case $load_state in
+  loaded) systemctl --user stop trachuan-cloudflared.service ;;
+  not-found) ;;
+  *) fail 'invalid cloudflared unit state' ;;
+ esac
+fi
+rollback=true
+for ((index=0; index<${#files[@]}; index++)); do
+ if [[ -n ${stages[index]} ]]; then
+  mv -f "${stages[index]}" "${files[index]}"
+ else
+  rm -f "${files[index]}"
+ fi
+done
+if [[ $prune_connector == true ]]; then
+ reload_attempted=true
+ systemctl --user daemon-reload
+fi
+rollback=false

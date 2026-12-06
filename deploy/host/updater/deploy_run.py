@@ -256,13 +256,17 @@ class Updater:
         self.secrets_failed = False
         self.host.edge_cancelled = False
         try:
-            with Lock(self.paths.lock), Lock(self.paths.backup_lock, create=False):
-                result = Result(self.paths.result, self.paths.log)
+            with Lock(self.paths.lock) as deploy_lock, Lock(self.paths.backup_lock, create=False):
+                self.host.deploy_lock_fd = deploy_lock.file.fileno()
                 try:
-                    code = self.locked(result)
+                    result = Result(self.paths.result, self.paths.log)
+                    try:
+                        code = self.locked(result)
+                    finally:
+                        cleaned = self.cleanup(result)
+                    return code if cleaned else 1
                 finally:
-                    cleaned = self.cleanup(result)
-                return code if cleaned else 1
+                    self.host.deploy_lock_fd = None
         except Busy:
             return 0
 
