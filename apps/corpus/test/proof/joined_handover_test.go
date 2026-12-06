@@ -105,7 +105,13 @@ func joinedHandOver(t *testing.T, reserved string, tc joinedCase) {
 	h.rel = rels[0]
 	joinedScopeRun(t, h, `"142/2026/NĐ-CP", "143/2026/NĐ-CP"`)
 	h.previousReport = joinedArtifact(t, h, "eval", "report.json")
-	joinedArtifact(t, h, "evidence", "identity.jsonl")
+	priorIdentity, err := os.ReadFile(joinedArtifact(t, h, "evidence", "identity.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(priorIdentity), `"type":"document","key":"vn:chinhphu:218030","number_norm":`) {
+		t.Fatal("predecessor document is absent from identity")
+	}
 	h.gateway.server = base
 	h.rel = rels[1]
 	joinedScopeRun(t, h, tc.named)
