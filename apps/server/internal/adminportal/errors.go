@@ -20,6 +20,9 @@ func fixedError(w http.ResponseWriter, code int) {
 		message = "Biểu mẫu được gửi sai định dạng. Bạn hãy mở lại trang rồi gửi lại."
 	}
 	link := "Về danh sách cho phép"
+	if code == http.StatusRequestEntityTooLarge || code == http.StatusUnsupportedMediaType {
+		link = "Mở lại danh sách cho phép"
+	}
 	if code == http.StatusForbidden {
 		link = "Đăng nhập lại"
 	}
@@ -28,5 +31,5 @@ func fixedError(w http.ResponseWriter, code int) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Trang quản trị</title><link rel="stylesheet" href="/static/admin.css"></head><body><main><p>%s</p><a href="/allowlist">%s</a></main></body></html>`, message, link)
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trang quản trị</title><link rel="stylesheet" href="/static/admin.css"></head><body><main><p>%s</p><a href="/allowlist">%s</a></main></body></html>`, message, link)
 }

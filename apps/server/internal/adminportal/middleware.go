@@ -110,7 +110,11 @@ func (p *Portal) ServeHTTP(output http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.RawQuery != "" {
-			http.Error(w, "Bad Request", http.StatusBadRequest)
+			if p.deps.Pages == nil {
+				fixedError(w, http.StatusServiceUnavailable)
+				return
+			}
+			p.deps.Pages.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, identity)))
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
