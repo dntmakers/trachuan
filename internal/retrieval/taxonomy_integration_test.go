@@ -24,6 +24,10 @@ func taxonomyFixture(t *testing.T) *Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e, err = Open(context.Background(), db, e.embedder, fixtureOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 

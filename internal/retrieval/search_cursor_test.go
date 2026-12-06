@@ -13,11 +13,10 @@ func cursorEngine() *Engine {
 	return &Engine{release: Release{Rel: "vn-20990101"}, options: Options{Now: func() time.Time { return time.Date(2099, 1, 1, 16, 59, 59, 0, time.UTC) }}}
 }
 
-func TestCursor_PreIssueFilterUnfilteredToken(t *testing.T) {
+func TestCursor_RejectsVersionOne(t *testing.T) {
 	const token = "eyJ2IjoxLCJyZWxlYXNlIjoidm4tMjA5OTAxMDEiLCJmaXJzdF9saW1pdCI6NSwidGFrZW5fcHJpbWFyeSI6NSwidGFrZW5fbm9uX2N1cnJlbnQiOjAsImFzX29mIjoiMjA5OS0wMS0wMSIsImRpZ2VzdCI6IjhmZThmYzk3Y2RlNzQ0MDc0YjY5OWFlMGFmZmMwMDFjNjk1ZGFhNjJlZWMzNGRmM2E5ZDk2YzRlN2JhOGEyMjMifQ"
-	_, cursor, err := cursorEngine().searchRequest(Request{Query: "Nội dung", Limit: 5, Cursor: token})
-	if err != nil || cursor.TakenPrimary != 5 || cursor.AsOf.String() != "2099-01-01" {
-		t.Fatalf("legacy cursor rejected: %+v %v", cursor, err)
+	if _, _, err := cursorEngine().searchRequest(Request{Query: "Nội dung", Limit: 5, Cursor: token}); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("version 1 cursor accepted: %v", err)
 	}
 }
 
@@ -111,7 +110,7 @@ func TestCursor_Malformed(t *testing.T) {
 			t.Fatal("accepted malformed cursor")
 		}
 	}
-	for _, change := range []func(*searchCursor){func(c *searchCursor) { c.V = 2 }, func(c *searchCursor) { c.FirstLimit = 51 }, func(c *searchCursor) { c.TakenPrimary = -1 }, func(c *searchCursor) { c.TakenNonCurrent = 151 }, func(c *searchCursor) { c.Digest = "bad" }, func(c *searchCursor) { c.Release = "" }} {
+	for _, change := range []func(*searchCursor){func(c *searchCursor) { c.V = 1 }, func(c *searchCursor) { c.FirstLimit = 51 }, func(c *searchCursor) { c.TakenPrimary = -1 }, func(c *searchCursor) { c.TakenNonCurrent = 151 }, func(c *searchCursor) { c.Digest = "bad" }, func(c *searchCursor) { c.Release = "" }} {
 		c := valid
 		change(&c)
 		if _, err := decodeSearchCursor(encodeSearchCursor(c)); !errors.Is(err, ErrInvalidRequest) {

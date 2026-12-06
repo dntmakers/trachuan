@@ -2,7 +2,6 @@ package retrieval
 
 import "fmt"
 
-// PagedHits returns consecutive search pages from already collected arms.
 func PagedHits(arms Arms, recipe Recipe, req Request, pageLimit, maxHits int) ([]Response, error) {
 	if pageLimit < 1 || pageLimit > MaxLimit || maxHits < 1 || req.Cursor != "" || len(req.DocTypes)+len(req.Issuers)+len(req.Documents) != 0 || req.IssuedFrom != nil || req.IssuedTo != nil {
 		return nil, ErrInvalidRequest
@@ -17,8 +16,10 @@ func PagedHits(arms Arms, recipe Recipe, req Request, pageLimit, maxHits int) ([
 	if err != nil {
 		return nil, fmt.Errorf("plan paged hits: %w", err)
 	}
-	walk.filter(req, arms.EffectiveNodes, nil)
-	c := searchCursor{V: 1, Release: arms.Release, FirstLimit: pageLimit, AsOf: arms.Date, Digest: requestDigest(req)}
+	if err = walk.filter(req, arms.EffectiveNodes, arms.NodeAncestors, nil); err != nil {
+		return nil, fmt.Errorf("filter paged hits: %w", err)
+	}
+	c := searchCursor{V: searchCursorVersion, Release: arms.Release, FirstLimit: pageLimit, AsOf: arms.Date, Digest: requestDigest(req)}
 	var pages []Response
 	count := 0
 	for {

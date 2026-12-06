@@ -74,6 +74,32 @@ func TestGaps_NodeFilter(t *testing.T) {
 	}
 }
 
+func TestGaps_MovedNode(t *testing.T) {
+	e := taxonomyFixture(t)
+	ctx := context.Background()
+	_, err := e.db.Exec(ctx, `UPDATE taxonomy_node SET parent_id=6,path='n1.n6.n4' WHERE id=4;
+ UPDATE taxonomy_assignment SET family_id=6 WHERE node_id=4;
+ INSERT INTO coverage_gap(id,kind,node_id,stage,item_key,detail,message,note) VALUES (1,'node',4,'build','a','','moved','')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err = Open(ctx, e.db, e.embedder, fixtureOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		code string
+		want int
+	}{{"1.1", 0}, {"1.3", 1}, {"1.1.c1", 1}} {
+		t.Run(tc.code, func(t *testing.T) {
+			gaps, _, err := e.Gaps(ctx, "node", tc.code, 0, 10)
+			if err != nil || len(gaps) != tc.want {
+				t.Fatalf("gaps=%v error=%v", gaps, err)
+			}
+		})
+	}
+}
+
 func TestGaps_SearchNodeParity(t *testing.T) {
 	e := taxonomyFixture(t)
 	ctx := context.Background()
@@ -88,13 +114,17 @@ func TestGaps_SearchNodeParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e, err = Open(ctx, e.db, e.embedder, fixtureOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		code string
 		want map[string]bool
 		node bool
 	}{
-		{"1.1", map[string]bool{"vn:1": true}, true},
-		{"1.3", map[string]bool{"vn:3": true}, false},
+		{"1.1", map[string]bool{}, false},
+		{"1.3", map[string]bool{"vn:1": true, "vn:3": true}, true},
 		{"1.3.c1", map[string]bool{"vn:3": true}, false},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
@@ -155,6 +185,10 @@ func TestGaps_ManualOverridesSeed(t *testing.T) {
  UPDATE taxonomy_assignment SET family_id=6 WHERE provision_id=11 AND node_id=4;
  INSERT INTO taxonomy_assignment(provision_id,node_id,family_id,method,exclude,confidence,taxonomy_version) VALUES (11,6,6,'manual',false,1,'v1');
  INSERT INTO coverage_gap(id,kind,document_id,document_key,stage,item_key,detail,message,note) VALUES (1,'test',1,'vn:1','build','a','','one','')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err = Open(ctx, e.db, e.embedder, fixtureOptions())
 	if err != nil {
 		t.Fatal(err)
 	}

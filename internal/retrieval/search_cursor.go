@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const searchCursorVersion = 2
+
 type searchCursor struct {
 	V               int    `json:"v"`
 	Release         string `json:"release"`
@@ -22,7 +24,6 @@ type searchCursor struct {
 
 func requestDigest(req Request) string {
 	inForce := req.InForceOnly == nil || *req.InForceOnly
-	// Struct order and normalized, sorted sets give one encoding per request.
 	raw, _ := json.Marshal(struct {
 		Query                               string
 		InForceOnly                         bool
@@ -69,7 +70,7 @@ func decodeSearchCursor(token string) (searchCursor, error) {
 		return searchCursor{}, ErrInvalidRequest
 	}
 	digest, err := hex.DecodeString(c.Digest)
-	if err != nil || len(digest) != sha256.Size || c.V != 1 || c.Release == "" || c.FirstLimit < 1 || c.FirstLimit > MaxLimit || c.TakenPrimary < 0 || c.TakenPrimary > 150 || c.TakenNonCurrent < 0 || c.TakenNonCurrent > 150 || c.AsOf.Year < 1 || c.AsOf.Year > 9999 {
+	if err != nil || len(digest) != sha256.Size || c.V != searchCursorVersion || c.Release == "" || c.FirstLimit < 1 || c.FirstLimit > MaxLimit || c.TakenPrimary < 0 || c.TakenPrimary > 150 || c.TakenNonCurrent < 0 || c.TakenNonCurrent > 150 || c.AsOf.Year < 1 || c.AsOf.Year > 9999 {
 		return searchCursor{}, ErrInvalidRequest
 	}
 	return c, nil
@@ -80,7 +81,7 @@ func (e *Engine) searchRequest(req Request) (Request, searchCursor, error) {
 	if err != nil {
 		return Request{}, searchCursor{}, err
 	}
-	c := searchCursor{V: 1, Release: e.release.Rel, FirstLimit: req.Limit, Digest: requestDigest(req)}
+	c := searchCursor{V: searchCursorVersion, Release: e.release.Rel, FirstLimit: req.Limit, Digest: requestDigest(req)}
 	if c.FirstLimit == 0 {
 		c.FirstLimit = FullDefaultLimit
 	}
@@ -103,7 +104,6 @@ func (e *Engine) searchRequest(req Request) (Request, searchCursor, error) {
 		}
 		c.AsOf = Date{date.Year(), date.Month(), date.Day()}
 	}
-	// Preserve whether the caller requested historical validity; only pin the clock.
 	req.Instant = time.Date(c.AsOf.Year, c.AsOf.Month, c.AsOf.Day, 0, 0, 0, 0, time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60))
 	return req, c, nil
 }

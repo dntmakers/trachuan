@@ -59,13 +59,58 @@ func openEngine(ctx context.Context, db *pgxpool.Pool, embedder Embedder, r Rele
 	if err = validateDenseRecipe(r.DenseRecipe, running, typmod); err != nil {
 		return nil, err
 	}
-	engine := &Engine{db: db, embedder: embedder, queryRecipe: running, release: r, options: options, sparse: &sparseLifecycle{}}
+	ancestors, allAncestors, refs, err := loadTaxonomyAncestors(ctx, db, r.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
+	engine := &Engine{db: db, embedder: embedder, queryRecipe: running, release: r, options: options, taxonomyAncestors: ancestors, taxonomyAllAncestors: allAncestors, taxonomyRefs: refs, sparse: &sparseLifecycle{}}
 	engine.numberSegments, err = engine.loadNumberSegments(ctx)
 	if err != nil {
 		return nil, err
 	}
 	engine.sparse.init()
 	return engine, nil
+}
+
+func loadTaxonomyAncestors(ctx context.Context, db *pgxpool.Pool, schemaVersion int) (map[string][]string, map[string][]string, map[string]NodeRef, error) {
+	ancestors := map[string][]string{}
+	refs := map[string]NodeRef{}
+	if schemaVersion < 5 {
+		return ancestors, ancestors, refs, nil
+	}
+	rows, err := db.Query(ctx, `SELECT id,COALESCE(parent_id,0),level,code,status,path::text,provision_count FROM taxonomy_node ORDER BY id`)
+	if err != nil {
+		return nil, nil, nil, databaseFailure("load taxonomy ancestry failed", err)
+	}
+	defer rows.Close()
+	var nodes []taxonomyGraphNode
+	for rows.Next() {
+		var node taxonomyGraphNode
+		if err = rows.Scan(&node.id, &node.parentID, &node.level, &node.code, &node.status, &node.path, &node.provisionCount); err != nil {
+			return nil, nil, nil, databaseFailure("scan taxonomy ancestry failed", err)
+		}
+		nodes = append(nodes, node)
+		if node.status == "active" && node.provisionCount > 0 {
+			refs[node.code] = NodeRef{Level: node.level}
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, nil, databaseFailure("read taxonomy ancestry failed", err)
+	}
+	allAncestors, err := taxonomyAllAncestorIndex(nodes)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("invalid taxonomy ancestry: %w", err)
+	}
+	ancestors = servedTaxonomyAncestors(allAncestors, refs)
+	return ancestors, allAncestors, refs, nil
+}
+
+func servedTaxonomyAncestors(allAncestors map[string][]string, refs map[string]NodeRef) map[string][]string {
+	ancestors := make(map[string][]string, len(refs))
+	for code := range refs {
+		ancestors[code] = allAncestors[code]
+	}
+	return ancestors
 }
 
 type dimensionReader interface {
