@@ -28,7 +28,8 @@ fields that may change. A first signing keeps the checks below. The pins rest on
 who may dispatch: someone with repository write access and the upload key
 chooses them, and only the job's own checks remain. `scripts/corpus-upload.sh`
 is the only upload entry: it holds the local lock and the empty-prefix check.
-The
+Object publication uses `If-None-Match: *` for create-only writes, verified
+against OCI on 2026-12-06; Oracle does not document this behavior. The
 [manifest-only branch](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
 must be reachable without storage, report or observation validators before the
 [new first-sign profile](gap-observation-contract.md#compatibility-and-rollout)
