@@ -307,6 +307,28 @@ class Drops(Base):
         self.sweep()
         self.assertEqual(self.db.dropped, [])
 
+    def test_a_missing_other_file_keeps_every_other_kind_database_through_the_sweep(self):
+        other = self.other_prefix() + '20990113'
+        stray = self.stray()
+        self.db.add(other)
+        self.db.add(stray)
+        self.write_record(active=self.active_entry())
+        self.assertFalse(self.phase.records.other.path.exists())
+        self.sweep()
+        self.assertEqual(self.db.dropped, [stray])
+        self.assertIn(other, self.db.databases)
+        self.assertFalse(self.phase.records.other.path.exists())
+
+    def test_a_missing_other_file_and_a_failed_catalog_read_drop_nothing(self):
+        self.db.add(self.other_prefix() + '20990113')
+        self.db.add(self.stray())
+        self.write_record(active=self.active_entry())
+        reads = [self.db.catalog(), OSError('catalog unavailable')]
+        with mock.patch.object(self.db, 'catalog', side_effect=reads):
+            with self.assertRaises(OSError):
+                self.sweep()
+        self.assertEqual(self.db.dropped, [])
+
     def test_an_entry_older_than_seven_days_stays_protected_from_the_sweep(self):
         retired = self.stray()
         oid = self.db.add(retired)

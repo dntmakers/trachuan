@@ -164,17 +164,30 @@ class Records:
         evaluate(self.own, pointer, catalog)
         self.own.save()
 
+    def unbound(self, catalog):
+        check, names = self.other_kind.sql.database, set()
+        for name in catalog:
+            try:
+                check(name)
+            except ValueError:
+                continue
+            names.add(name)
+        return names
+
     def other_data(self, catalog):
         status = self.other.load()
         if status == 'missing':
-            return blank()
+            return None
         if status == 'unreadable':
             self.recover_file(self.other_kind, self.other, catalog)
         return self.other.data
 
     def names(self, catalog, own=None, pruning=()):
         names = set()
-        for data, mine in ((self.own.data or blank(), True), (self.other_data(catalog), False)):
+        other = self.other_data(catalog)
+        if other is None:
+            names.update(self.unbound(catalog))
+        for data, mine in ((self.own.data or blank(), True), (other or blank(), False)):
             if data['active']:
                 names.add(data['active']['database'])
             names.update(entry['database'] for entry in data['retired'] if entry['database'] not in pruning)
