@@ -170,10 +170,10 @@ func (p *PortalEntitlements) RevokeTarget(ctx context.Context, id, after int64) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if after != 0 {
-		if _, err := q.GetPortalFrameworkAnchor(ctx, after); errors.Is(err, pgx.ErrNoRows) {
+		if _, anchorErr := q.GetPortalFrameworkAnchor(ctx, after); errors.Is(anchorErr, pgx.ErrNoRows) {
 			return PortalRevokeTarget{}, ErrFrameworkAnchorNotFound
-		} else if err != nil {
-			return PortalRevokeTarget{}, fmt.Errorf("validate portal revoke anchor: %w", err)
+		} else if anchorErr != nil {
+			return PortalRevokeTarget{}, fmt.Errorf("validate portal revoke anchor: %w", anchorErr)
 		}
 	}
 	entry, err := q.GetPortalFrameworkLiveEntry(ctx, id)
