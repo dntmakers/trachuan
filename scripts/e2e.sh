@@ -95,6 +95,7 @@ fixture_key=""
 db_created=0
 cleanup() {
   local status=$?
+  if declare -F admin_stop >/dev/null; then admin_stop || status=1; fi
   if [[ -n "$edge_pid" ]]; then kill "$edge_pid" 2>/dev/null || true; wait "$edge_pid" 2>/dev/null || true; fi
   if [[ -n "$web_pid" ]]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
   if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
@@ -122,9 +123,11 @@ go build -o "$tmp_dir/server" ./apps/server/cmd/server
 go build -o "$tmp_dir/fakegoogle" ./apps/server/cmd/fakegoogle
 go build -o "$tmp_dir/fakeembed" ./apps/server/cmd/fakeembed
 go build -tags integration -o "$tmp_dir/e2efixture" ./apps/server/cmd/e2efixture
+go build -o "$tmp_dir/adminportalfixture" ./apps/server/cmd/adminportalfixture
 printf 'CREATE DATABASE :"db"\n' | psql -X "$CORPUS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -v db="$db_name"
 db_created=1
 require_available_port "$server_port" "e2e: port not owned by child"
+source scripts/e2e-admin.sh
 export SERVER_AUTH_DATABASE_URL="$auth_url"
 export SERVER_CORPUS_DATABASE_URL="$corpus_url"
 export SERVER_LISTEN="127.0.0.1:$server_port"
@@ -230,5 +233,6 @@ if ! wait_for "http://127.0.0.1:$edge_port/" "$edge_pid" "$edge_port" "edge list
   exit 1
 fi
 export E2E_EDGE_PORT="$edge_port"
+admin_start
 go test -tags e2e -count=1 ./apps/server/e2e/...
 (cd apps/web && npx --no-install playwright test -c e2e-stack/playwright.config.ts)

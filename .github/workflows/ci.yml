@@ -279,7 +279,8 @@ jobs:
       # ubuntu-24.04 ships Chrome and its libraries (actions/runner-images Ubuntu2404-Readme.md), so only the Playwright browser download is needed.
       - run: npx playwright install chromium
         working-directory: apps/web
-      - run: make e2e
+      - name: Run stack and admin browser tests
+        run: make e2e
         env:
           SERVER_PUBLIC_SUMMARIES: "true"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
