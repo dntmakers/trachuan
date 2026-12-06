@@ -180,7 +180,14 @@ func serve(ctx context.Context, cfg config, pool *pgxpool.Pool, queries *store.Q
 		return err
 	}
 	defer stopMail()
-	server := newHTTPServer(cfg.listen, mux)
+	portalConfig, adminErr := loadAdminConfig()
+	admin := startAdminPortal(ctx, portalConfig, adminErr, "/run/trachuan-admin/health.json", nil, nil, tools.Logger)
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = admin.shutdown(shutdown)
+	}()
+	server := serverWithAdmin{public: newHTTPServer(cfg.listen, mux), admin: admin}
 	purgeCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); purgeLoop(purgeCtx, queries, clock, tools.Logger) }()
