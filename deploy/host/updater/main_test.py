@@ -64,7 +64,7 @@ class MainTest(fixture.ActivationFixture, unittest.TestCase):
         self.paths.policy.write_bytes(canonical(self.rules))
         self.paths.mode.parent.mkdir(parents=True, exist_ok=True)
         self.paths.mode.write_text('verify\n')
-        app = main.Updater(self.paths, self.runner, user_prefix=[])
+        app = main.Updater(self.paths, self.runner)
         valid = self.state.path.read_bytes()
         for name, data, code in (('valid', valid, 0),
                                  ('null receipt', canonical(dict(json.loads(valid), contracts=None)), 1)):

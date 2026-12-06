@@ -300,7 +300,7 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         return hashlib.sha256(data).hexdigest()
 
     def replayed(self, flow, legacy):
-        app = r.Updater(self.paths, self.runner, user_prefix=[])
+        app = r.Updater(self.paths, self.runner)
         app.phases, app.registry = ('secrets', 'images'), self.registry
         if legacy:
             app.contracts = mock.Mock(**{'select.return_value': None})
