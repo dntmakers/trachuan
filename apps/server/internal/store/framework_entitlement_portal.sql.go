@@ -75,6 +75,20 @@ func (q *Queries) GetPortalFrameworkLiveEntry(ctx context.Context, id int64) (Ge
 	return i, err
 }
 
+const hasLivePortalFrameworkScope = `-- name: HasLivePortalFrameworkScope :one
+SELECT EXISTS (
+    SELECT 1 FROM framework_entitlement
+    WHERE email = $1 AND scope = '*' AND revoked_at IS NULL
+)
+`
+
+func (q *Queries) HasLivePortalFrameworkScope(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLivePortalFrameworkScope, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertPortalFrameworkAllowance = `-- name: InsertPortalFrameworkAllowance :one
 WITH allowed AS (
     INSERT INTO framework_entitlement (email, scope, granted_by)
@@ -111,6 +125,97 @@ func (q *Queries) InsertPortalFrameworkAllowance(ctx context.Context, arg Insert
 		&i.GrantedBy,
 	)
 	return i, err
+}
+
+const portalLastFrameworkEntitlementPageAnchor = `-- name: PortalLastFrameworkEntitlementPageAnchor :one
+SELECT id FROM framework_entitlement WHERE revoked_at IS NULL
+ORDER BY email DESC, scope DESC OFFSET 50 LIMIT 1
+`
+
+func (q *Queries) PortalLastFrameworkEntitlementPageAnchor(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, portalLastFrameworkEntitlementPageAnchor)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const portalLatestFrameworkEntitlementEvent = `-- name: PortalLatestFrameworkEntitlementEvent :one
+SELECT action, reason FROM framework_entitlement_event ORDER BY id DESC LIMIT 1
+`
+
+type PortalLatestFrameworkEntitlementEventRow struct {
+	Action string
+	Reason *string
+}
+
+func (q *Queries) PortalLatestFrameworkEntitlementEvent(ctx context.Context) (PortalLatestFrameworkEntitlementEventRow, error) {
+	row := q.db.QueryRow(ctx, portalLatestFrameworkEntitlementEvent)
+	var i PortalLatestFrameworkEntitlementEventRow
+	err := row.Scan(&i.Action, &i.Reason)
+	return i, err
+}
+
+const portalReady = `-- name: PortalReady :many
+SELECT e.id, e.email, e.scope, e.granted_at, e.granted_by, e.revoked_at, e.revoked_by, e.revoke_reason,
+       v.id, v.entitlement_id, v.occurred_at, v.actor, v.action, v.email, v.scope, v.reason
+FROM framework_entitlement AS e CROSS JOIN framework_entitlement_event AS v
+WHERE false
+`
+
+type PortalReadyRow struct {
+	ID            int64
+	Email         string
+	Scope         string
+	GrantedAt     time.Time
+	GrantedBy     string
+	RevokedAt     *time.Time
+	RevokedBy     *string
+	RevokeReason  *string
+	ID_2          int64
+	EntitlementID int64
+	OccurredAt    time.Time
+	Actor         string
+	Action        string
+	Email_2       string
+	Scope_2       string
+	Reason        *string
+}
+
+func (q *Queries) PortalReady(ctx context.Context) ([]PortalReadyRow, error) {
+	rows, err := q.db.Query(ctx, portalReady)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PortalReadyRow
+	for rows.Next() {
+		var i PortalReadyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Scope,
+			&i.GrantedAt,
+			&i.GrantedBy,
+			&i.RevokedAt,
+			&i.RevokedBy,
+			&i.RevokeReason,
+			&i.ID_2,
+			&i.EntitlementID,
+			&i.OccurredAt,
+			&i.Actor,
+			&i.Action,
+			&i.Email_2,
+			&i.Scope_2,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const readPortalFrameworkEntitlements = `-- name: ReadPortalFrameworkEntitlements :many
@@ -226,7 +331,7 @@ func (q *Queries) ReadPortalFrameworkEvents(ctx context.Context, arg ReadPortalF
 const readPortalFrameworkOtherScopes = `-- name: ReadPortalFrameworkOtherScopes :many
 SELECT id, email, scope, granted_at, granted_by FROM framework_entitlement
 WHERE email = $1 AND revoked_at IS NULL AND id <> $2
-ORDER BY scope, id
+ORDER BY scope, id LIMIT 51
 `
 
 type ReadPortalFrameworkOtherScopesParams struct {

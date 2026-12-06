@@ -332,10 +332,13 @@ func TestRuntimeGrants_ProtectedHistoryAndSnapshot(t *testing.T) {
 		"DeleteExpiredOAuthRequests", "DeleteExpiredOAuthCodes", "DeleteExpiredOAuthTokens", "DeleteRetiredOAuthGrants",
 		"AllocateMailID", "InsertSealedMail", "ClaimMailCandidate", "LockClaimedMail", "ResealMail", "PurgeMail",
 		"LockAccountForReport", "LockReports", "CountAccountReports", "OldestAccountReport", "CountRetainedReports", "FindOpenReport", "InsertReport", "ListOwnReports", "WithdrawOwnReport", "DeleteExpiredReports", "DeleteExpiredSnapshots",
+		"HasLivePortalFrameworkScope",
 	}
 	portalQueries := []string{
 		"ApplyPortalFrameworkRevocation", "GetPortalFrameworkAnchor", "GetPortalFrameworkLiveEntry",
-		"InsertPortalFrameworkAllowance", "ReadPortalFrameworkEntitlements", "ReadPortalFrameworkEvents", "ReadPortalFrameworkOtherScopes",
+		"InsertPortalFrameworkAllowance", "PortalLastFrameworkEntitlementPageAnchor",
+		"PortalLatestFrameworkEntitlementEvent", "PortalReady", "ReadPortalFrameworkEntitlements",
+		"ReadPortalFrameworkEvents", "ReadPortalFrameworkOtherScopes",
 	}
 	for _, name := range portalQueries {
 		t.Run("runtime_denies_"+name, func(t *testing.T) {
