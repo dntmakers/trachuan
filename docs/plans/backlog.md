@@ -35,7 +35,6 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 - 2026-12-05, corpus, implement replay of captured OCR batch responses under the landed contract, docs/design/ocr-check-replay.md.
 - 2026-11-25, web tests, reproduce and fix the narrow copy-button and high-load responsive-sweep timeouts; cause unverified, apps/web/e2e.
 - 2026-11-27, corpus, finish schema-10 provision_validity build population, projection 3, serving and host contracts and release proofs; validator, compatibility readers and old-build rules landed, docs/design/provision-validity-build.md.
-- 2026-11-26, corpus tests, finish the joined two-source hand-over proof with replacement evidence, PR 780.
 - 2026-11-27, corpus, write the measured calibration cohort status into the served retrieval recipe under the planned rollout (build/process.go does not copy it), docs/design/calibration.md.
 - 2026-11-27, tests, bring `make test-proof` under the 60-second target and record a current MacBook timing; the joined proof is the recorded bottleneck, instructions/testing.md.
 - 2026-12-03, retrieval, replace artifact-digest tie breaking in timeline and warnings with the designed stable ordering and compatibility cutover, internal/retrieval read_timeline.go and warning_sql.go.
