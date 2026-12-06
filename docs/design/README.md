@@ -14,6 +14,14 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [findings and reviewed knowledge](knowledge-loop.md)                                   | Detectors, findings, the reviewed-knowledge contract, intake                                                     |
 | [text detector inputs](detector-inputs.md)                                             | Frozen OCR item locations and tree volume, coverage and cutover                                                  |
 | [gap acceptance migration](gap-finding-migration.md)                                   | Proposed named migration, conversion of accepted gaps, frozen observations and publication gates                 |
+| [gap observation contract](gap-observation-contract.md)                                | Proposed frozen observation authority, coverage and finding inheritance for opted-in runs                        |
+| [gap detector profile](gap-detector-profile.md)                                        | Pinned detector specifications and registry hashes of the first observation profile                              |
+| [gap profile verification](gap-profile-verification.md)                                | Eligible evidence recipes, finding wire values and predecessor validation for the profile                        |
+| [gap finding validation](gap-finding-validation.md)                                    | Wire checks for schema 3 findings and schema 2 predecessors                                                      |
+| [verified predecessor](gap-predecessor-verification.md)                                | Signed predecessor ingest and the frozen run capsule for opted-in runs                                           |
+| [predecessor publication](gap-predecessor-publication.md)                              | Release names, production publication and the sealed signing handoff                                             |
+| [REL storage compatibility](gap-rel-storage-compatibility.md)                          | Wide release name storage capability, marker identity and rollout                                                |
+| [signing handoff proof](gap-signing-handoff-proof.md)                                  | Offline synthetic proof that Cosign and ORAS consume the same sealed bytes                                       |
 | [changes schema generation](changes-schema-generation.md)                              | Generation of OpenAPI changes components from the shared Go schema                                               |
 | [framework source approval](frameworks-source-approval.md)                             | Proposed per-file direct mapping approval, registry versions and recipe cutover                                  |
 | [classification taxonomy identity](classification-taxonomy-identity.md)                | Proposed tree/override identity split, legacy proof and classification compatibility                             |
