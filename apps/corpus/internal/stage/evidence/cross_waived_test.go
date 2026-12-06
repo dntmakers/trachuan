@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
@@ -12,7 +13,7 @@ import (
 
 func extractDir(t *testing.T, text string) (string, string) {
 	t.Helper()
-	root := t.TempDir()
+	root := realTempDir(t)
 	store := artifact.Store{Root: root}
 	res, err := store.Publish(context.Background(), "extract", hash64("a"), hash64("b"), func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "text.json"), []byte(text), 0600)
@@ -35,6 +36,41 @@ func waivedInputs(dirs map[string]string) func(string, string) (string, bool, er
 	return func(stage, key string) (string, bool, error) {
 		dir, ok := dirs[key]
 		return dir, ok, nil
+	}
+}
+
+func TestWaivedDetectorOptInRejectsOversizedManifestAndChangedText(t *testing.T) {
+	for _, change := range []string{"valid", "manifest", "text"} {
+		t.Run(change, func(t *testing.T) {
+			text := `{"text_source":"ocr","waiver":{"check_sha256":"` + hash64("c") + `"}}`
+			dir, sum := extractDir(t, text)
+			if change == "manifest" {
+				path := filepath.Join(dir, manifestFile)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				data = append(data, []byte(strings.Repeat("\n", 1<<20))...)
+				if err = os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				sum = bareSHA256(data)
+			}
+			if change == "text" {
+				if err := os.WriteFile(filepath.Join(dir, "text.json"), []byte(`{"text_source":"ocr"}`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			doc := releaseDocument{ID: 1, Key: "vn:1", TextSource: "ocr", ExtractSHA256: sum}
+			obs, err := detectWaivedWithPolicy(context.Background(), &fakeRelease{documents: []releaseDocument{doc}}, waivedInputs(map[string]string{"vn:1": dir}), true)
+			if change == "valid" {
+				if err != nil || len(obs.Findings) != 1 {
+					t.Fatalf("valid result: %+v %v", obs, err)
+				}
+			} else if err == nil || len(obs.Findings) != 0 {
+				t.Fatalf("accepted %s: %+v %v", change, obs, err)
+			}
+		})
 	}
 }
 

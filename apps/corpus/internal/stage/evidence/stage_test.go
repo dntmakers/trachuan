@@ -88,7 +88,7 @@ func TestResolveRefusesSchema3(t *testing.T) {
 
 func newFixture(t *testing.T, decision stage.PreviousReport) *fixture {
 	t.Helper()
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: realTempDir(t)}
 	f := &fixture{t: t, previous: previousRel, env: stage.Env{Artifacts: artifacts}, queries: &fakeQueries{inventories: map[int64]json.RawMessage{}, runs: map[string]store.Run{}}}
 	f.run = stage.Run{ID: 2, Country: "vn", Rel: testRel, Snapshot: stage.Snapshot{PreviousReport: &decision}}
 	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": "{}"})

@@ -26,7 +26,7 @@ type detectorReaderFixture struct {
 
 func detectorReaderSetup(t *testing.T, text string) *detectorReaderFixture {
 	t.Helper()
-	f := &detectorReaderFixture{store: artifact.Store{Root: t.TempDir()}, recipe: strings.Repeat("a", 64)}
+	f := &detectorReaderFixture{store: artifact.Store{Root: realTempDir(t)}, recipe: strings.Repeat("a", 64)}
 	var err error
 	f.extract, err = f.store.Publish(context.Background(), "extract", strings.Repeat("b", 64), f.recipe, func(dir string) error {
 		if text == "" {
@@ -66,6 +66,42 @@ func (f *detectorReaderFixture) read(t *testing.T) ([]detectorInput, error) {
 		return "", false, nil
 	}}
 	return loadDetectorInputs(context.Background(), in, &fakeRelease{documents: []releaseDocument{f.doc}}, f.recipe)
+}
+
+func TestDetectorReaderOptInRejectsChangedAndOversizedInputs(t *testing.T) {
+	for _, change := range []string{"build-digest", "extract-digest", "build-manifest"} {
+		t.Run(change, func(t *testing.T) {
+			f := detectorReaderSetup(t, testDetectorText)
+			f.publishBuild(t)
+			buildDir, extractDir := f.store.Abs(f.build.Path), f.store.Abs(f.extract.Path)
+			switch change {
+			case "build-digest":
+				if err := os.WriteFile(filepath.Join(buildDir, "inputs.json"), []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "extract-digest":
+				if err := os.WriteFile(filepath.Join(extractDir, "text.json"), []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "build-manifest":
+				path := filepath.Join(buildDir, manifestFile)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				data = append(data, []byte(strings.Repeat("\n", 1<<20))...)
+				if err = os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				f.build.SHA256 = bareSHA256(data)
+			}
+			in := Inputs{Run: stage.Run{Country: "vn", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}, BuildDir: buildDir, BuildSHA256: f.build.SHA256, ArtifactDir: func(string, string) (string, bool, error) { return extractDir, true, nil }}
+			got, err := loadDetectorInputs(context.Background(), in, &fakeRelease{documents: []releaseDocument{f.doc}}, f.recipe)
+			if err == nil || len(got) != 0 {
+				t.Fatalf("accepted %s: %v %v", change, got, err)
+			}
+		})
+	}
 }
 
 func TestDetectorReaderVerifiedArtifact(t *testing.T) {

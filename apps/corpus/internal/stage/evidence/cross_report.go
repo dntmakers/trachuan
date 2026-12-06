@@ -17,7 +17,7 @@ type reportDetector struct{}
 
 func (reportDetector) Spec() detector.Detector { return specOf(detector.ExternalReport) }
 
-func (reportDetector) Detect(_ context.Context, in Inputs) (Observation, error) {
+func (reportDetector) Detect(ctx context.Context, in Inputs) (Observation, error) {
 	dir, sum := in.BuildDir, in.BuildSHA256
 	if dir == "" && in.Build != nil {
 		var err error
@@ -28,12 +28,23 @@ func (reportDetector) Detect(_ context.Context, in Inputs) (Observation, error) 
 	if dir == "" || sum == "" {
 		return Observation{}, fmt.Errorf("build artifact is not available")
 	}
-	return detectReports(in.Run.Country, dir, sum)
+	return detectReportsWithPolicy(ctx, in.Run.Country, dir, sum, in.Run.Snapshot.GapPolicy != nil)
 }
 
 func detectReports(country, buildDir, buildSHA256 string) (Observation, error) {
+	return detectReportsWithPolicy(context.Background(), country, buildDir, buildSHA256, false)
+}
+
+func detectReportsWithPolicy(ctx context.Context, country, buildDir, buildSHA256 string, optedIn bool) (Observation, error) {
 	complete := func(Subject) bool { return true }
-	listed, _, data, err := artifact.ReadVerifiedMember(buildDir, reportsFile, buildSHA256, math.MaxInt64-1)
+	var listed bool
+	var data []byte
+	var err error
+	if optedIn {
+		listed, _, data, err = artifact.ReadVerifiedMemberBounded(ctx, buildDir, reportsFile, buildSHA256, 1<<20, intake.MaxFileBytes)
+	} else {
+		listed, _, data, err = artifact.ReadVerifiedMember(buildDir, reportsFile, buildSHA256, math.MaxInt64-1)
+	}
 	if errors.Is(err, artifact.ErrManifestHashMismatch) {
 		return Observation{}, fmt.Errorf("build artifact failed verification")
 	}

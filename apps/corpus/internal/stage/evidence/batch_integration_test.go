@@ -85,7 +85,7 @@ func newBatchFixture(t *testing.T, decision stage.PreviousReport) *batchFixture 
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	f := &batchFixture{t: t, ctx: ctx, db: db, env: stage.Env{DB: db, Artifacts: artifact.Store{Root: t.TempDir()}}}
+	f := &batchFixture{t: t, ctx: ctx, db: db, env: stage.Env{DB: db, Artifacts: artifact.Store{Root: realTempDir(t)}}}
 	f.stage = New(Config{Detectors: []Detector{batchDetector{fixture: f}}})
 	f.stage.release = func(context.Context, stage.Env, stage.Run) (*pgxpool.Pool, func(), error) { return nil, func() {}, nil }
 	summary, current := currentSummary()

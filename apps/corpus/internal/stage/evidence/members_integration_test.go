@@ -39,7 +39,7 @@ func TestLoadMembers_UsesFrozenInventoryAndBuildHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	writeHash := func(hash string) {
 		t.Helper()
 		if writeErr := os.WriteFile(filepath.Join(dir, "build.json"), []byte(fmt.Sprintf(`{"identity_inventory_hash":%q}`, hash)), 0600); writeErr != nil {

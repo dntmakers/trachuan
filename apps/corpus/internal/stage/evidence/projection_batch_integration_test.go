@@ -41,7 +41,7 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	seedProjectionSchemaNineRelease(t, f.ctx, pool, f.run.Rel)
-	current := filepath.Join(t.TempDir(), "identity.jsonl")
+	current := filepath.Join(realTempDir(t), "identity.jsonl")
 	file, err := os.Create(current)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 	if err = file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	previous := filepath.Join(t.TempDir(), "identity.jsonl")
+	previous := filepath.Join(realTempDir(t), "identity.jsonl")
 	if err = os.WriteFile(previous, identity, 0600); err != nil {
 		t.Fatal(err)
 	}

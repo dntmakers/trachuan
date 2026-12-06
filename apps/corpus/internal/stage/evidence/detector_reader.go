@@ -20,6 +20,20 @@ func detectorIncomplete(format string, args ...any) error {
 	return &IncompleteError{Reason: fmt.Sprintf(format, args...)}
 }
 
+func readDetectorMember(ctx context.Context, in Inputs, dir, name, hash string) ([]byte, error) {
+	if in.Run.Snapshot.GapPolicy == nil {
+		return artifact.ReadVerifiedFile(dir, name, hash, 256<<20)
+	}
+	listed, _, data, err := artifact.ReadVerifiedMemberBounded(ctx, dir, name, hash, 1<<20, 256<<20)
+	if err != nil {
+		return nil, err
+	}
+	if !listed {
+		return nil, fmt.Errorf("manifest missing %q", name)
+	}
+	return data, nil
+}
+
 func loadDetectorInputs(ctx context.Context, in Inputs, rel releaseData, extractRecipe string) ([]detectorInput, error) {
 	if rel == nil || !detectorDigest(extractRecipe) {
 		return nil, detectorIncomplete("missing release or frozen extract recipe")
@@ -35,7 +49,7 @@ func loadDetectorInputs(ctx context.Context, in Inputs, rel releaseData, extract
 	if buildDir == "" || !detectorDigest(buildHash) {
 		return nil, detectorIncomplete("missing committed build identity")
 	}
-	data, err := artifact.ReadVerifiedFile(buildDir, "inputs.json", buildHash, 256<<20)
+	data, err := readDetectorMember(ctx, in, buildDir, "inputs.json", buildHash)
 	if err != nil {
 		return nil, detectorIncomplete("build inventory failed verification: %v", err)
 	}
@@ -118,7 +132,7 @@ func loadDetectorInputs(ctx context.Context, in Inputs, rel releaseData, extract
 		if locateErr != nil || !found || dir == "" {
 			return detectorIncomplete("extract artifact unavailable for %s", doc.Key)
 		}
-		text, readErr := artifact.ReadVerifiedFile(dir, "text.json", doc.ExtractSHA256, 256<<20)
+		text, readErr := readDetectorMember(ctx, in, dir, "text.json", doc.ExtractSHA256)
 		if readErr != nil {
 			return detectorIncomplete("extract artifact failed verification for %s: %v", doc.Key, readErr)
 		}

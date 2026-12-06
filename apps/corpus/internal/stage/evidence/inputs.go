@@ -31,6 +31,8 @@ type inventoryItem struct {
 	State          string  `json:"state"`
 	Path           *string `json:"path"`
 	ArtifactSHA256 *string `json:"artifact_sha256"`
+	InputHash      *string `json:"input_hash"`
+	RecipeHash     *string `json:"recipe_hash"`
 }
 
 type gapRow struct {
@@ -160,6 +162,15 @@ func (s *Stage) committedBuild(ctx context.Context, env stage.Env, q store.Queri
 }
 
 func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run, verifyDump bool) (frozenInputs, error) {
+	if run.Snapshot.GapPolicy != nil {
+		if _, err := releasechange.LoadVerifiedPredecessor(ctx, env.Artifacts, run); err != nil {
+			return frozenInputs{}, err
+		}
+		if _, err := s.prepareSchema3Authorities(ctx, env, run); err != nil {
+			return frozenInputs{}, err
+		}
+		return frozenInputs{}, refuse("verified signed predecessor handoff is required")
+	}
 	decision := run.Snapshot.PreviousReport
 	if decision == nil {
 		return frozenInputs{}, refuse("run has no previous report decision")
