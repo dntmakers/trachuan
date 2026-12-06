@@ -58,6 +58,20 @@ class CorpusStorageTest(unittest.TestCase):
         calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
         return [call['args'][call['args'].index('--key') + 1] for call in calls if 'get-object' in call['args']]
 
+    def test_knowledge_report_is_fetched_and_pinned(self):
+        report = b'{"schema":2}'
+        (self.remote / 'knowledge-report.json').write_bytes(report)
+        output = self.path / 'with-knowledge'
+        with patch.dict(os.environ, self.env, clear=True):
+            self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), output)
+        self.assertEqual((output / 'knowledge-report.json').read_bytes(), report)
+        self.assertIn('vn/20990102_1/knowledge-report.json', self.gets())
+        for index, fault in enumerate(({'FAKE_GROW_AFTER_HEAD': 'knowledge-report.json'},
+                                       {'FAKE_GET_METADATA': json.dumps({'knowledge-report.json': {'ETag': '"different"'}})},
+                                       {'FAKE_HEAD_SIZES': json.dumps({'knowledge-report.json': 16 * 1024**2 + 1})})):
+            with self.subTest(fault=fault), patch.dict(os.environ, self.env | fault, clear=True), self.assertRaises(ValueError):
+                self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / f'bad-{index}')
+
     def test_report_and_release_are_the_first_objects_fetched(self):
         with patch.dict(os.environ, self.env, clear=True):
             self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / 'first')
@@ -344,13 +358,18 @@ class CorpusStorageTest(unittest.TestCase):
 
     def test_workflow_download_step_transports_build_record(self):
         import yaml
+        from corpus_dispatch import dispatch_command
         add_heading_build(self.remote, self.row, self.report)
+        knowledge = b'{"schema":2,"records":[],"decisions":[]}'
+        (self.remote / 'knowledge-report.json').write_bytes(knowledge)
+        command = dispatch_command('dntmakers/trachuan', 'vn', '20990102_1', self.report_sha256(), self.release_sha256())
+        fields = dict(command[i + 1].split('=', 1) for i, value in enumerate(command) if value == '-f')
         root = Path(__file__).resolve().parents[2]
         workflow = yaml.safe_load((root / '.github/workflows/corpus-release.yml').read_text())
         step = next(step for step in workflow['jobs']['release']['steps'] if step.get('name', '').startswith('Download corpus objects'))
         output = self.path / 'workflow-download'
-        env = self.env | dict(COUNTRY='vn', REL='20990102_1', REPORT_SHA256=self.report_sha256(),
-                              RELEASE_SHA256=self.release_sha256(), RELEASE_DIR=str(output))
+        env = self.env | dict(COUNTRY=fields['country'], REL=fields['rel'], REPORT_SHA256=fields['report_sha256'],
+                              RELEASE_SHA256=fields['release_sha256'], RELEASE_DIR=str(output))
         self.install_registry_fakes()
         refusals = [(dict(REPORT_SHA256='0' * 64), ['vn/20990102_1/report.json']),
                     (dict(RELEASE_SHA256='0' * 64), ['vn/20990102_1/report.json', 'vn/20990102_1/release.json'])]
@@ -365,6 +384,7 @@ class CorpusStorageTest(unittest.TestCase):
         result = subprocess.run(['bash', '-c', step['run']], env=env, cwd=root, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((output / 'build.json').read_bytes(), (self.remote / 'build.json').read_bytes())
+        self.assertEqual((output / 'knowledge-report.json').read_bytes(), knowledge)
 
     def run_step(self, step, env):
         root = Path(__file__).resolve().parents[2]
