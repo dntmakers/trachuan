@@ -203,6 +203,7 @@ class SelectedReportTest(unittest.TestCase):
         from types import SimpleNamespace
         fixture = git(self.repository, 'show', f'refs/heads/main:{WARNING_PATH}')
         with patch.dict(os.environ, OCI_S3_ENDPOINT='https://synthetic.invalid'), \
+                patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                 patch('corpus_fixture_history.subprocess', SimpleNamespace(run=git_run)), \
                 patch('corpus_warning.git', return_value=fixture), \
                 patch('corpus_upload.require_settled') as settled, \

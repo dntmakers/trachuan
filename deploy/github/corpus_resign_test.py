@@ -273,6 +273,7 @@ class ResignCheckTest(unittest.TestCase):
         argv = ['corpus_production.py', 'resign-check', 'vn', REL] + ([str(self.path)] if directory else []) + \
             ['--repository', 'dannyota/trachuan']
         with patch('sys.argv', argv), redirect_stdout(output), patch.dict(os.environ), \
+                patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                 patch('corpus_production.existing_release', return_value=self.signed) as existing:
             os.environ.pop('GITHUB_REPOSITORY', None)
             try:

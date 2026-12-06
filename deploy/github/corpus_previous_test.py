@@ -50,6 +50,14 @@ class CorpusPreviousTest(unittest.TestCase):
         named = dict(predecessor=dict(rel='20990101_1', findings_sha256='a' * 64, identity_sha256='b' * 64))
         self.assertEqual(self.verify(manifest=self.manifest | dict(evidence=evidence), run=run, sidecars=named), self.previous)
 
+    def test_previous_forwards_the_explicit_verifier(self):
+        from corpus_previous import verified_previous
+        verifier = lambda *args: None
+        with patch('corpus_registry.release', return_value=self.manifest) as release:
+            verified_previous(self.report, self.path, self.client, 'dannyota/trachuan',
+                              release_row=recipe_fixture(self.report['retrieval_recipe'])[0], verifier=verifier)
+        self.assertIs(release.call_args.kwargs['verifier'], verifier)
+
     def test_older_shape_skips_the_evidence_comparison(self):
         self.assertEqual(self.verify(run=dict(complete=True)), self.previous)
 

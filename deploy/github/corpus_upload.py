@@ -181,6 +181,8 @@ def verify_receipts(receipts, client, bucket='trachuan-releases'):
 
 
 def upload(country, rel, directory, report, repository):
+    from local_verifier import local_verifier
+    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''))
     require_listed(repository)
     identity(country, rel)
     command = ['aws', '--profile', 'trachuan-release-upload', '--endpoint-url',
@@ -197,8 +199,8 @@ def upload(country, rel, directory, report, repository):
         print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
         print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
     with tempfile.TemporaryDirectory() as temporary:
-        require_settled(candidate, Path(temporary), repository)
-        verified_previous(candidate, Path(temporary), client, repository, release_row=row, sidecars=sidecars)
+        require_settled(candidate, Path(temporary), repository, verifier=verifier)
+        verified_previous(candidate, Path(temporary), client, repository, release_row=row, sidecars=sidecars, verifier=verifier)
 
     receipts = {}
     with tempfile.TemporaryDirectory() as temporary:

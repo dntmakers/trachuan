@@ -78,6 +78,7 @@ class WarningFixtureTest(unittest.TestCase):
             git(repository, 'add', WARNING_PATH)
             git(repository, 'commit', '--quiet', '-m', 'add warning case')
             with patch.dict('os.environ', {'OCI_S3_ENDPOINT': 'https://invalid.example'}), \
+                    patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                     patch('corpus_upload.require_listed'), \
                     patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(repository)), \
                     patch('corpus_warning.git', side_effect=lambda root, *args: fixture_git(repository, *args)), \
