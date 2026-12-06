@@ -83,13 +83,13 @@ class Activator:
         self.host.systemctl('start', 'caddy')
         self.host.probe(edge=True)
 
-    def preflight(self, candidate, baseline, restart, authorization, rollback):
+    def preflight(self, candidate, baseline, restart, authorization, rollback, receipt=None):
         projected = deploy_state.State(self.state.path, copy.deepcopy(self.state.data))
         previous = projected.data['active']
         projected.data['retained'] = [previous] + [h for h in projected.data['retained'] if h != previous]
         projected.data['journal'] = dict(target=candidate.hash, previous=previous, baseline=baseline,
                                          restart_postgres=restart, status='started', step='started',
-                                         authorization=authorization)
+                                         authorization=authorization, **({'contracts': receipt} if receipt else {}))
         projected.save = lambda: None
         if authorization:
             projected.authorize(authorization, rollback, baseline)
@@ -101,19 +101,23 @@ class Activator:
         if len(canonical(projected.data)) + 1 > deploy_state.STATE_LIMIT:
             raise ValueError('state too large')
 
-    def activate(self, candidate, expected_schema=None, authorization=None, rollback=None):
+    def activate(self, candidate, expected_schema=None, authorization=None, rollback=None, contracts=None,
+                 selection=None):
         self.state.check_floor(candidate.manifest['sequence'])
         previous = self.state.data['active']
         baseline = self.host.schema()
         if expected_schema is not None and baseline != expected_schema:
             raise ValueError('rollback schema changed before activation')
         restart = self.host.postgres_changed(candidate)
-        self.preflight(candidate, baseline, restart, authorization, rollback)
+        receipt = selection.receipt() if selection is not None else None
+        self.preflight(candidate, baseline, restart, authorization, rollback, receipt)
         self.store.retain(candidate)
+        if selection is not None:
+            contracts.sync(selection)
         self.state.data['retained'] = [previous] + [h for h in self.state.data['retained'] if h != previous]
         self.state.data['journal'] = dict(target=candidate.hash, previous=previous, baseline=baseline,
                                            restart_postgres=restart, status='started', step='started',
-                                           authorization=authorization)
+                                           authorization=authorization, **({'contracts': receipt} if receipt else {}))
         if authorization:
             self.state.authorize(authorization, rollback, baseline)
         else:

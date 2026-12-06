@@ -11,6 +11,7 @@ from unittest import mock
 from updater import deploy_state as state_module
 
 from updater import deploy_activate as a
+from updater.deploy_contract import REGISTRY, Contracts, Selection
 from updater.deploy_io import CommandError, canonical, command
 from updater.deploy_state import State
 from updater.deploy_verify import policy
@@ -20,6 +21,9 @@ from updater.verification_test import FIXTURES, FIXTURE_POLICY, archive
 
 
 PROVISIONER = b'#!/usr/bin/env bash\nsynthetic provisioner\n'
+RECEIPT = dict(version=1, baselines={'serving_state_v1': {'reader_floor': 13, 'producer_floor': 14}},
+               enable=['serving_state_v1'])
+
 
 
 class Crash(BaseException):
@@ -58,6 +62,22 @@ class ActivationFixture:
         self.paths.postgres_unit.write_bytes(b'Image=' + self.old.manifest['images']['postgres'].encode() + b'\n')
         self.host = Host(self.paths, self.runner, user_prefix=[])
         self.engine = a.Activator(self.state, self.store, self.host)
+
+    def empty_contracts(self):
+        return self.contracts_input(dict(version=1, baselines={}, enable=[]))
+
+    def contracts_input(self, value):
+        path = Path(self.work.name) / 'contracts-input.json'
+        path.write_bytes(canonical(value) + b'\n')
+        return str(path)
+
+    def advertised(self, sequence, value, extra):
+        candidate = self.candidate(sequence, value)
+        data = archive(server=candidate.files['server.env'], extra=extra)
+        (candidate.directory / 'host-bundle.tar.gz').write_bytes(data)
+        candidate.manifest['host_bundle'] = {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)}
+        (candidate.directory / 'manifest.json').write_bytes(canonical(candidate.manifest))
+        return Candidate.read(candidate.directory, self.rules, self.runner)
 
     def candidate(self, sequence, value):
         directory = self.paths.state / str(sequence)
@@ -108,6 +128,62 @@ class ActivationFixture:
 
 
 class ActivationTest(ActivationFixture, unittest.TestCase):
+    def recorded(self, action, order=None):
+        writes = [] if order is None else order
+        atomic = state_module.atomic
+        def record(path, data):
+            writes.append(json.loads(data))
+            atomic(path, data)
+        with mock.patch.object(state_module, 'atomic', side_effect=record):
+            return action(), writes
+
+    def test_selected_receipt_syncs_after_retain_before_journal_and_commits_at_terminal(self):
+        contracts = Contracts(self.paths, frozenset(REGISTRY))
+        order = []
+        retain, sync = self.store.retain, contracts.sync
+        self.store.retain = lambda candidate: (order.append('retain'), retain(candidate))
+        contracts.sync = lambda selection: (order.append('sync'), sync(selection))
+        self.recorded(lambda: self.engine.activate(self.new, contracts=contracts,
+                                                   selection=Selection.of(RECEIPT['baselines'])), order)
+        self.assertEqual(order[:2], ['retain', 'sync'])
+        self.assertGreater(len(order), 3)
+        for value in order[2:]:
+            self.assertEqual(value['journal']['contracts'], RECEIPT)
+            self.assertEqual(value.get('contracts'), RECEIPT if value['journal']['status'] == 'activated' else None)
+        self.assertEqual(contracts.read(), RECEIPT)
+
+    def test_recovery_keeps_journal_receipt_and_commits_it_with_rolled_back(self):
+        contracts = Contracts(self.paths, frozenset(REGISTRY))
+        self.crash_step = 'migrate'
+        with self.assertRaises(Crash):
+            self.engine.activate(self.new, contracts=contracts, selection=Selection.of(RECEIPT['baselines']))
+        data = State(self.state.path).data
+        self.assertEqual((data['journal']['contracts'], 'contracts' in data), (RECEIPT, False))
+        outcome, writes = self.recorded(self.engine.recover)
+        self.assertEqual(outcome, 'rolled_back')
+        self.assertTrue(writes)
+        for value in writes:
+            self.assertEqual(value['journal']['contracts'], RECEIPT)
+            self.assertEqual(value.get('contracts'), RECEIPT if value['journal']['status'] == 'rolled_back' else None)
+        self.assertEqual(State(self.state.path).data['contracts'], RECEIPT)
+        self.assertEqual(contracts.read(), RECEIPT)
+
+    def test_empty_selection_writes_no_contract_keys_or_receipt_file(self):
+        contracts, legacy = Contracts(self.paths, frozenset()), Selection.of({})
+        _, writes = self.recorded(lambda: self.engine.activate(self.new, contracts=contracts, selection=legacy))
+        later = self.candidate(16, b'later')
+        self.state.accept('image', later.hash, 16)
+        self.crash_step = 'migrate'
+        with self.assertRaises(Crash):
+            self.engine.activate(later, contracts=contracts, selection=legacy)
+        _, recovery = self.recorded(self.engine.recover)
+        self.assertTrue(writes and recovery)
+        for value in writes + recovery:
+            self.assertNotIn('contracts', value)
+            self.assertEqual(set(value['journal']), {'target', 'previous', 'baseline', 'restart_postgres', 'status',
+                                                     'step', 'authorization'})
+        self.assertFalse((self.paths.state / 'contracts.json').exists())
+
     def test_terminal_recovery_barrier_failure_keeps_ingress_held(self):
         for terminal in ('activated', 'rolled_back'):
             with self.subTest(terminal=terminal):

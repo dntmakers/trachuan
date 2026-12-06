@@ -181,7 +181,8 @@ class ReleaseFloorTest(ActivationFixture, unittest.TestCase):
                      mock.patch.object(main.os, 'umask'), \
                      mock.patch.object(main, 'trusted'), \
                      mock.patch.object(main.sys, 'argv', ['trachuan-deploy', 'bootstrap', self.old.hash,
-                                                         '--release-floor', str(argument)]):
+                                                         '--release-floor', str(argument),
+                                                         '--contracts', self.empty_contracts()]):
                     self.assertEqual(main.main(), 0)
                 self.assertEqual(State(self.state.path).data['release_floor'], expected)
         for source in ('stored', 'installed', 'argument'):

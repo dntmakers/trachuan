@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from updater import activation_test as fixture
 from updater import proof
@@ -107,6 +108,24 @@ class ProofTest(fixture.ActivationFixture, unittest.TestCase):
         for image in ('ghcr.io/attacker/trachuan-web@sha256:' + '0' * 64, self.rules['images']['dannyota/trachuan']['web']):
             with self.subTest(image=image), self.assertRaisesRegex(ValueError, 'invalid dispatch image'):
                 proof.dispatch_manifest(image, self.rules, lambda *args, **kwargs: self.fail('ran command'))
+
+    def test_malformed_state_receipt_holds_ingress_through_shared_handler(self):
+        self.setup_proof()
+        valid = self.state.path.read_bytes()
+        stop = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
+        for name, data, held in (('corrupt', b'{invalid', False),
+                                 ('null receipt', canonical(dict(json.loads(valid), contracts=None)), True)):
+            with self.subTest(state=name), mock.patch.object(proof, 'Host', return_value=self.host) as made:
+                self.paths.hold.unlink(missing_ok=True)
+                self.state.path.write_bytes(data)
+                self.calls.clear()
+                runner = lambda args, **kwargs: self.runner(args, **kwargs)
+                with self.assertRaisesRegex(ValueError, 'state missing or invalid'):
+                    proof.run(self.paths, self.dispatch, runner)
+                self.assertEqual(made.call_args_list, [mock.call(self.paths, runner)] if held else [])
+                self.assertEqual(self.paths.hold.exists(), held)
+                self.assertEqual(stop in [args for args, _ in self.calls], held)
+                self.assertEqual(self.state.path.read_bytes(), data)
 
     def test_proofs_refuse_activate_mode_before_commands_or_logs(self):
         self.paths.mode.parent.mkdir(parents=True, exist_ok=True)
