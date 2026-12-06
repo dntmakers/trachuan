@@ -115,8 +115,11 @@ tokens, copy, response states and accessibility. Only POST mutates. Require one
 exact same-origin `Origin`, form encoding, a bound single-use token and strict
 fields. Use four concurrent admin requests, a 64 KiB body limit and existing
 [request and database deadlines](budgets.md#request-limits), independently of
-public admission. Full admission returns 503. Never retry a mutation
-transparently; an uncertain outcome requires checking list and history.
+public admission. Take an admission slot before JWT verification and hold reads,
+so at most four verifications run at once and unauthenticated traffic cannot
+spend unbounded CPU next to public serving. Full admission returns 503. Never
+retry a mutation transparently; an uncertain outcome requires checking list and
+history.
 
 All portal responses send `Cache-Control: no-store`,
 `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`,

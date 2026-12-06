@@ -96,7 +96,11 @@ and holds, not from a public HTTP request. Configuration/socket/store/key
 failures are `failed` even while another hold exists. Unreadable marker state
 and private-secret holds are failures: portal-secret uses reason `holds`,
 connector-secret uses `connector_secret`. Planned operator/restore/deploy holds
-alone yield `held`.
+alone yield `held`. When several causes apply, report the first in this order:
+`configuration`, `socket`, `database`, `keys`, `holds`, `connector_secret`,
+`restore`, `operator`, `deploy`. Failures precede holds, and among holds the one
+that outlives the others comes first, so clearing a deploy hold under an
+operator hold leaves the reported reason unchanged.
 
 The host-created socket directory grants `trachuan-watch` read/traverse ACL and
 default read ACL for the health file, mode `0640`, including across atomic
