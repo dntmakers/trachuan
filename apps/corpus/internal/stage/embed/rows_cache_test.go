@@ -52,6 +52,103 @@ func (q cacheQuery) LookupEmbedRows(_ context.Context, _ store.LookupEmbedRowsPa
 	return q, nil
 }
 
+func TestCache_MetadataReuseKeepsDistinctVerifiedManifestBindings(t *testing.T) {
+	ctx := context.Background()
+	artifacts := artifact.Store{Root: t.TempDir()}
+	publishChunk := func(file chunk.File, input string) artifact.Result {
+		art, err := artifacts.Publish(ctx, "chunk", input, strings.Repeat("c", 64), func(dir string) error {
+			for name, value := range map[string]any{
+				"chunks.json":   file,
+				"coverage.json": chunk.Coverage{Version: 1, DocumentKey: "doc", Gaps: []chunk.Gap{}, Omissions: []chunk.Omission{}, CoveredRanges: []chunk.Range{}, WhitespaceRanges: []chunk.Range{}},
+			} {
+				data, encodeErr := json.Marshal(value)
+				if encodeErr != nil {
+					return encodeErr
+				}
+				if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {
+					return writeErr
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := artifact.Verify(artifacts.Abs(art.Path)); err != nil || got != art.SHA256 {
+			t.Fatalf("chunk manifest verification = %q, %v", got, err)
+		}
+		return art
+	}
+	oldFile := chunk.File{Version: 1, DocumentKey: "doc", Chunks: []chunk.Chunk{{Ordinal: 0, ContextPrefix: "prefix", Content: "alpha table omega"}}}
+	newFile := chunk.File{Version: 2, DocumentKey: "doc", Chunks: []chunk.Chunk{{Ordinal: 0, ContextPrefix: "prefix", Content: "alpha table omega", LexicalExclusions: []chunk.LexicalExclusion{{Start: 6, End: 11}}}}}
+	oldChunk := publishChunk(oldFile, strings.Repeat("a", 64))
+	newChunk := publishChunk(newFile, strings.Repeat("b", 64))
+	if oldChunk.SHA256 == newChunk.SHA256 {
+		t.Fatal("chunk metadata change did not produce a distinct verified manifest")
+	}
+	subject := New((&fake{}).client(recipe()), recipe())
+	oldEmbed, oldIndex, oldVectors := publishRepairBundle(t, subject, artifacts, oldChunk.SHA256, oldFile, nil)
+	rows := cacheQuery{}
+	for _, row := range oldIndex.Rows {
+		rows = append(rows, store.LookupEmbedRowsRow{InputSha256: row.InputSHA256, Row: int32(row.Row), TokenCount: int32(row.TokenCount), ArtifactID: 1, ArtifactStage: "embed", ArtifactRecipeHash: subject.Recipe(stage.Snapshot{}), InputHash: oldChunk.SHA256, Path: oldEmbed.Path, Sha256: oldEmbed.SHA256})
+	}
+	hits, err := subject.lookupFrom(ctx, rows, stage.Env{Artifacts: artifacts}, stage.Run{}, stage.Item{}, newFile)
+	if err != nil || len(hits) != len(newFile.Chunks) {
+		t.Fatalf("verified old cache hits = %d, %v", len(hits), err)
+	}
+	candidateFake := &fake{}
+	candidate := New(candidateFake.client(recipe()), recipe())
+	newIndex, newVectors, err := candidate.buildCached(ctx, newFile, newChunk.SHA256, hits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newIndex.ChunkSHA256 != newChunk.SHA256 || newIndex.Rows[0].InputSHA256 != oldIndex.Rows[0].InputSHA256 || newIndex.Rows[0].TokenCount != oldIndex.Rows[0].TokenCount || len(candidateFake.calls) != 0 || !bytes.Equal(newVectors, oldVectors) {
+		t.Fatal("verified metadata-only cache reuse did not preserve dense rows under the new manifest")
+	}
+	for _, modified := range []chunk.Chunk{
+		{Ordinal: 0, ContextPrefix: "changed prefix", Content: newFile.Chunks[0].Content, LexicalExclusions: newFile.Chunks[0].LexicalExclusions},
+		{Ordinal: 0, ContextPrefix: newFile.Chunks[0].ContextPrefix, Content: "changed content", LexicalExclusions: []chunk.LexicalExclusion{}},
+	} {
+		missClient := &fake{}
+		missStage := New(missClient.client(recipe()), recipe())
+		if _, _, err = missStage.buildCached(ctx, chunk.File{Version: 2, DocumentKey: "doc", Chunks: []chunk.Chunk{modified}}, newChunk.SHA256, hits); err != nil {
+			t.Fatal(err)
+		}
+		if len(missClient.calls) == 0 {
+			t.Fatal("prefix or content change reused a cached vector")
+		}
+	}
+	newEmbed, err := artifacts.Publish(ctx, "embed", newChunk.SHA256, candidate.Recipe(stage.Snapshot{}), func(dir string) error {
+		for name, value := range map[string]any{"index.json": newIndex, "report.json": makeReport(newIndex, chunk.Coverage{Version: 1, DocumentKey: "doc"})} {
+			data, encodeErr := json.Marshal(value)
+			if encodeErr != nil {
+				return encodeErr
+			}
+			if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {
+				return writeErr
+			}
+		}
+		return os.WriteFile(filepath.Join(dir, "vectors.f32"), newVectors, 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, verifyErr := artifact.Verify(artifacts.Abs(newEmbed.Path)); verifyErr != nil || got != newEmbed.SHA256 {
+		t.Fatalf("new embed manifest verification = %q, %v", got, verifyErr)
+	}
+	newRead, err := ReadArtifact(artifacts.Abs(newEmbed.Path))
+	if err != nil || newRead.ChunkSHA256 != newChunk.SHA256 {
+		t.Fatalf("new embed binding = %q, %v", newRead.ChunkSHA256, err)
+	}
+	oldRead, err := ReadArtifact(artifacts.Abs(oldEmbed.Path))
+	if err != nil || oldRead.ChunkSHA256 != oldChunk.SHA256 {
+		t.Fatalf("old embed binding changed to %q, %v", oldRead.ChunkSHA256, err)
+	}
+	if got, err := artifact.Verify(artifacts.Abs(oldEmbed.Path)); err != nil || got != oldEmbed.SHA256 {
+		t.Fatalf("old embed manifest changed: %q, %v", got, err)
+	}
+}
+
 func TestCache_ReusePreservesArtifactBytes(t *testing.T) {
 	ctx := context.Background()
 	chunks := []chunk.Chunk{{Ordinal: 0, Content: "a"}, {Ordinal: 1, Content: "b"}, {Ordinal: 2, Content: "c"}}

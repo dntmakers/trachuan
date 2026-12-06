@@ -1,4 +1,3 @@
-// Package lexical implements the shared lexical encoding recipe.
 package lexical
 
 import (
@@ -8,7 +7,6 @@ import (
 	"errors"
 )
 
-// Recipe identifies every part of a lexical encoding.
 type Recipe struct {
 	Version       int     `json:"version"`
 	Algorithm     string  `json:"algorithm"`
@@ -23,15 +21,19 @@ type Recipe struct {
 	Collision     string  `json:"collision"`
 }
 
-// Recipe1 returns the baseline lexical recipe.
 func Recipe1() Recipe {
 	return Recipe{1, "bm25-vn-fold/1", "content-space-prefix", "lower-nfd-mn-dd/1", "unicode-letter-digit/1", "fnv1a32", 1048576, 1.2, 0.75, "hashed-presence", "sum-document"}
 }
 
-// JSON returns the compact recipe representation.
+func Recipe2() Recipe {
+	r := Recipe1()
+	r.Version = 2
+	r.Input = "non-table-neutral-content-space-prefix/1"
+	return r
+}
+
 func (r Recipe) JSON() ([]byte, error) { return json.Marshal(r) }
 
-// Hash returns the SHA-256 of the compact recipe representation.
 func (r Recipe) Hash() string {
 	b, err := r.JSON()
 	if err != nil {
@@ -42,7 +44,7 @@ func (r Recipe) Hash() string {
 }
 
 func (r Recipe) validate() error {
-	if r != Recipe1() {
+	if r != Recipe1() && r != Recipe2() {
 		return errors.New("unsupported lexical recipe")
 	}
 	return nil

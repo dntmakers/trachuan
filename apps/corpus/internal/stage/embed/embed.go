@@ -1,4 +1,3 @@
-// Package embed produces dense vectors for chunk artifacts.
 package embed
 
 import (
@@ -19,21 +18,17 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 )
 
-// Stage embeds chunks using a pinned document recipe.
 type Stage struct {
 	client   *embedding.Client
 	expected embedding.Recipe
 }
 
-// New constructs an embed stage.
 func New(client *embedding.Client, expected embedding.Recipe) *Stage {
 	return &Stage{client: client, expected: expected}
 }
 
-// Name returns the stage name.
 func (*Stage) Name() string { return "embed" }
 
-// Recipe returns the complete stage recipe hash.
 func (s *Stage) Recipe(stage.Snapshot) string {
 	v := struct {
 		Version        int              `json:"version"`
@@ -51,7 +46,6 @@ func (s *Stage) Recipe(stage.Snapshot) string {
 	return stage.RecipeHash("embed", "dense/1", string(bytes.TrimSuffix(b.Bytes(), []byte("\n"))))
 }
 
-// Plan checks the service recipe and selects completed chunk artifacts.
 func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
 	report, err := s.client.Recipe(ctx)
 	if err != nil {
@@ -71,7 +65,6 @@ func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage
 	return items, nil
 }
 
-// Process verifies a chunk artifact and publishes its vectors.
 func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item stage.Item) (stage.Output, error) {
 	in, err := store.New(env.DB).GetEmbedInput(ctx, store.GetEmbedInputParams{RunID: run.ID, ItemKey: item.Key})
 	if err != nil {
@@ -89,8 +82,9 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, err
 	}
-	if file.Version != 1 || file.DocumentKey != item.Key || coverage.Version != 1 || coverage.DocumentKey != item.Key {
-		return stage.Output{}, fmt.Errorf("chunk artifact identity mismatch")
+	err = admitChunkArtifact(file, coverage, item.Key)
+	if err != nil {
+		return stage.Output{}, err
 	}
 	hits, err := s.lookup(ctx, env, run, item, file)
 	if err != nil {
@@ -131,6 +125,13 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	}
 	return stage.Output{Artifact: &art, State: "done"}, nil
 }
+func admitChunkArtifact(file chunk.File, coverage chunk.Coverage, itemKey string) error {
+	if (file.Version != 1 && file.Version != 2) || file.DocumentKey != itemKey || coverage.Version != 1 || coverage.DocumentKey != itemKey {
+		return fmt.Errorf("chunk artifact identity mismatch")
+	}
+	return nil
+}
+
 func classify(err error) error {
 	var status *embedding.Error
 	if errors.As(err, &status) {
