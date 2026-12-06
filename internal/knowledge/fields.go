@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/lawkey"
+	"danny.vn/trachuan/internal/releasechanges"
 	"gopkg.in/yaml.v3"
 )
 
@@ -28,6 +29,7 @@ var (
 type parser struct {
 	country  string
 	draft    bool
+	optIn    bool
 	problems []string
 }
 
@@ -107,7 +109,16 @@ func (p *parser) hash(at string, n *yaml.Node) string {
 }
 
 func (p *parser) rel(at string, n *yaml.Node) string {
-	return p.matching(at, n, relPattern, "a release name")
+	if !p.optIn {
+		return p.matching(at, n, relPattern, "a release name")
+	}
+	value := p.text(at, n)
+	if n != nil && n.ShortTag() == "!!str" {
+		if _, _, err := releasechanges.HistoricalReleaseParts(value); err != nil {
+			p.add("%s: must be a release name", at)
+		}
+	}
+	return value
 }
 
 func (p *parser) slug(at string, n *yaml.Node) string {

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -31,21 +32,37 @@ func Release(t *testing.T) string {
 	return releaseForName(t, t.Name())
 }
 
+func ReleaseSuffixed(t *testing.T) string {
+	t.Helper()
+	return reserveForTest(t, struct {
+		test     *testing.T
+		suffixed bool
+	}{t, true}, t.Name(), true, func() { t.Fatal("test release reservation lost") })
+}
+
 func releaseForName(t *testing.T, name string) string {
 	t.Helper()
 	return releaseForNameChecked(t, name, func() { t.Fatal("test release reservation lost") })
 }
 
 func releaseForNameChecked(t *testing.T, name string, fail func()) string {
+	return reserveForTest(t, t, name, false, fail)
+}
+
+func reserveForTest(t *testing.T, mapKey any, name string, suffixed bool, fail func()) string {
 	t.Helper()
-	value, _ := releases.LoadOrStore(t, &reservation{})
+	value, _ := releases.LoadOrStore(mapKey, &reservation{})
 	entry := value.(*reservation)
 	created := false
 	entry.once.Do(func() {
 		created = true
 		entry.conn, _ = administrator(t)
 		var err error
-		entry.release, entry.key, err = acquireReservation(context.Background(), entry.conn, name)
+		if suffixed {
+			entry.release, entry.key, err = acquireSuffixedReservation(context.Background(), entry.conn, name)
+		} else {
+			entry.release, entry.key, err = acquireReservation(context.Background(), entry.conn, name)
+		}
 		if err != nil {
 			t.Fatalf("reserve test release: %v", err)
 		}
@@ -82,9 +99,24 @@ func releaseForNameChecked(t *testing.T, name string, fail func()) string {
 }
 
 func acquireReservation(ctx context.Context, conn *pgx.Conn, name string) (string, int64, error) {
+	return acquireReservationMode(ctx, conn, name, false)
+}
+
+func acquireSuffixedReservation(ctx context.Context, conn *pgx.Conn, name string) (string, int64, error) {
+	return acquireReservationMode(ctx, conn, name, true)
+}
+
+func reservationKey(rel string) int64 {
+	hash := sha256.Sum256([]byte("trachuan-test-release:" + rel))
+	return int64(binary.BigEndian.Uint64(hash[:8]))
+}
+
+func acquireReservationMode(ctx context.Context, conn *pgx.Conn, name string, suffixed bool) (string, int64, error) {
 	for _, rel := range releaseCandidates(name) {
-		hash := sha256.Sum256([]byte("trachuan-test-release:" + rel))
-		key := int64(binary.BigEndian.Uint64(hash[:8]))
+		if suffixed && !strings.Contains(rel, "_") {
+			continue
+		}
+		key := reservationKey(rel)
 		var locked bool
 		if err := conn.QueryRow(ctx, `SELECT pg_catalog.pg_try_advisory_lock($1)`, key).Scan(&locked); err != nil {
 			return "", 0, fmt.Errorf("lock candidate: %w", err)
