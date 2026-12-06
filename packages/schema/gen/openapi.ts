@@ -4748,7 +4748,10 @@ export interface components {
             /** @enum {string} */
             country: "vn";
             query: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Omit for current law. Explicit dates filter by document dates only, even today, and cannot establish historical force. A plain read has no as_of and its default-date status may differ.
+             */
             as_of?: string;
             in_force_only?: boolean;
             /** @enum {string} */
