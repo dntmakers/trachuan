@@ -33,6 +33,7 @@ from updater.deploy_host import Host
 from updater.deploy_io import command
 from updater.deploy_release_target import Waiting
 from updater.deploy_store import Paths
+from updater.test_user_support import fake_runner
 c=json.load(sys.stdin)
 def translate(cmd):
     out,i=[],0
@@ -47,6 +48,7 @@ def translate(cmd):
         else:
             out.append(os.path.join(c['bin'],a) if c['bin'] and a in ('psql','createdb','dropdb') else a); i+=1
     return out
+@fake_runner
 def runner(args,input=None,**kwargs):
     if '/usr/local/bin/postgres-admin.sh' in args:
         raise AssertionError('postgres session opened')
@@ -60,7 +62,7 @@ class State:
     def records(self,key):
         return {'1':{'hash':c['row']['manifest_hash'],'status':'pending'}} if key==kind.key else {}
 kind=FRAMEWORKS if c['kind']=='frameworks' else LAW
-db=Database(Host(Paths(Path(c['root'])),runner,user_prefix=[]),{'extensions':['vector','ltree']},kind)
+db=Database(Host(Paths(Path(c['root'])),runner),{'extensions':['vector','ltree']},kind)
 db.holder=Held()
 db.backend=c.get('backend',0)
 records=Records(Path(c['root']),kind,State())

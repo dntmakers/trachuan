@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 import unittest
 
@@ -14,6 +15,7 @@ class PostgresPrewarmTest(fixture.ActivationFixture, unittest.TestCase):
         self.owner, self.warmed, self.mounted = b'activator\n', b'12\n', True
         self.host.runner = self.prewarm_runner
 
+    @fake_runner
     def prewarm_runner(self, args, input=None, **kwargs):
         if args[-3:-1] == ['test', '-r'] and not self.mounted:
             self.calls.append((args, input))
@@ -86,6 +88,7 @@ class PostgresPrewarmTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertEqual(self.prewarms(), [])
 
     def test_prewarm_failure_still_fails_the_deploy(self):
+        @fake_runner
         def runner(args, input=None, **kwargs):
             if input and b'public.pg_prewarm' in input:
                 raise CommandError('command failed')
@@ -95,6 +98,7 @@ class PostgresPrewarmTest(fixture.ActivationFixture, unittest.TestCase):
             self.host.postgres()
 
     def test_invalid_active_database_name_refuses_before_any_activator_session(self):
+        @fake_runner
         def runner(args, input=None, **kwargs):
             if b'active_db' in fixture.sql_text(args, input):
                 return b'auth\n'
@@ -105,6 +109,7 @@ class PostgresPrewarmTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertEqual(self.prewarms(), [])
 
     def test_active_database_without_a_release_suffix_is_prewarmed(self):
+        @fake_runner
         def runner(args, input=None, **kwargs):
             if b'active_db' in fixture.sql_text(args, input):
                 return b'corpus_vn_20990101\n'

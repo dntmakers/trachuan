@@ -16,6 +16,7 @@ from updater.deploy_io import CommandError, canonical, command
 from updater.deploy_state import State
 from updater.deploy_verify import policy
 from updater.deploy_host import Host
+from updater.test_user_support import fake_argv
 from updater.deploy_store import Candidate, Paths, Store
 from updater.verification_test import FIXTURES, FIXTURE_POLICY, archive
 
@@ -31,6 +32,7 @@ class Crash(BaseException):
 
 
 def sql_text(args, input=None):
+    args = fake_argv(args)
     if input:
         return input
     return args[-1].encode() if args[-2:-1] == ['-c'] else b''
@@ -60,7 +62,7 @@ class ActivationFixture:
         self.store.retain(self.old)
         self.store.retain(self.new)
         self.paths.postgres_unit.write_bytes(b'Image=' + self.old.manifest['images']['postgres'].encode() + b'\n')
-        self.host = Host(self.paths, self.runner, user_prefix=[])
+        self.host = Host(self.paths, self.runner)
         self.engine = a.Activator(self.state, self.store, self.host)
 
     def empty_contracts(self):
@@ -92,6 +94,7 @@ class ActivationFixture:
         return Candidate.read(directory, self.rules, self.runner)
 
     def runner(self, args, input=None, **kwargs):
+        args = fake_argv(args)
         self.calls.append((args, input))
         journal = json.loads((self.paths.state / 'state.json').read_bytes()).get('journal') if (self.paths.state / 'state.json').exists() else None
         step = journal['step'] if journal else None
@@ -216,6 +219,7 @@ class ActivationTest(ActivationFixture, unittest.TestCase):
                 synced.append(True)
             return original_fsync(fd)
         def command(args, **kwargs):
+            args = fake_argv(args)
             if args == ['systemctl', '--user', 'start', 'trachuan-caddy.service']:
                 self.assertTrue(synced)
                 started.append(True)
@@ -274,6 +278,7 @@ class ActivationTest(ActivationFixture, unittest.TestCase):
             self.engine.activate(self.new)
         restored = []
         def runner(args, input=None, **kwargs):
+            args = fake_argv(args)
             if 'restart' in args and 'trachuan-postgres.service' in args:
                 wanted = b'Image=' + self.old.manifest['images']['postgres'].encode() + b'\n'
                 self.assertEqual(self.paths.postgres_unit.read_bytes(), wanted)

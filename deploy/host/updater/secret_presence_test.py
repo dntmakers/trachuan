@@ -12,6 +12,7 @@ from updater.deploy_activate import Activator
 from updater.deploy_io import canonical, CommandError
 from updater.deploy_state import State
 from updater.deploy_store import Candidate
+from updater.test_user_support import fake_runner
 
 
 UNITS = {
@@ -42,7 +43,7 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         self.paths.policy.write_bytes(canonical(self.rules))
         del self.installed['server_frameworks_key']
         self.target = self.with_units(16)
-        self.app = deploy_run.Updater(self.paths, self.secret_runner, user_prefix=[])
+        self.app = deploy_run.Updater(self.paths, self.secret_runner)
         self.app.phases = ('images',)
         self.app.registry = mock.Mock()
         self.app.registry.fetch.return_value = self.target.directory
@@ -133,13 +134,17 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         self.assert_safe()
 
     def test_secret_probe_error_fails_without_container_change(self):
+        reached = []
+        @fake_runner
         def unavailable(args, **kwargs):
             if args[:3] == ['podman', 'secret', 'exists']:
+                reached.append(args[-1])
                 raise CommandError('synthetic Podman unavailable', returncode=125)
             return self.secret_runner(args, **kwargs)
         self.app.host.runner = unavailable
         with mock.patch('updater.deploy_run.Secrets.run', return_value=True):
             self.assertEqual(self.app.run(), 1)
+        self.assertEqual(reached, ['server_auth_database_url'])
         state = State(self.state.path)
         self.assertEqual(state.data['active'], self.old.hash)
         self.assertIsNone(state.data['journal'])

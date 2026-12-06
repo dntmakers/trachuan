@@ -10,7 +10,7 @@ def cleanup_command(host, deadline, *args, **options):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise CommandError('smoke container cleanup deadline exceeded')
-    result = host.user(*args, timeout=remaining, cancel=True, **options)
+    result = host.user(*args, timeout=remaining, deadline=deadline, cancel=True, **options)
     if time.monotonic() >= deadline:
         raise CommandError('smoke container cleanup deadline exceeded')
     return result
@@ -26,6 +26,28 @@ def candidates(host, label, deadline):
     raise CommandError('invalid smoke container listing')
 
 
+def teardown(host, label, original):
+    failures = []
+    deadline = time.monotonic() + 10
+    try:
+        container = candidates(host, label, deadline)
+        if container is not None:
+            try:
+                cleanup_command(host, deadline, 'podman', 'rm', '--force', '--time', '0', container)
+            except Exception as error:
+                failures.append(error)
+            if candidates(host, label, deadline) is not None:
+                failures.append(None)
+    except Exception as error:
+        failures.append(error)
+    if failures:
+        detail = 'smoke container teardown failed'
+        if any(isinstance(error, CommandError) and error.detail == 'process did not exit'
+               for error in [original, *failures]):
+            detail += ': process did not exit'
+        raise CommandError(detail, detail=detail)
+
+
 def run(host, args, **options):
     token = uuid4().hex
     name = 'trachuan-updater-smoke-' + token
@@ -33,23 +55,6 @@ def run(host, args, **options):
     try:
         return host.user('podman', 'run', '--name', name, '--label', label, *args, **options)
     finally:
-        failures = []
         original = sys.exc_info()[1]
-        deadline = time.monotonic() + 10
-        try:
-            container = candidates(host, label, deadline)
-            if container is not None:
-                try:
-                    cleanup_command(host, deadline, 'podman', 'rm', '--force', '--time', '0', container)
-                except Exception as error:
-                    failures.append(error)
-                if candidates(host, label, deadline) is not None:
-                    failures.append(None)
-        except Exception as error:
-            failures.append(error)
-        if failures:
-            detail = 'smoke container teardown failed'
-            if any(isinstance(error, CommandError) and error.detail == 'process did not exit'
-                   for error in [original, *failures]):
-                detail += ': process did not exit'
-            raise CommandError(detail, detail=detail)
+        if not (isinstance(original, CommandError) and original.reason == 'unavailable'):
+            teardown(host, label, original)

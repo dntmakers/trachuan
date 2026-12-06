@@ -48,11 +48,11 @@ def contract_hold(error, make_host):
 
 
 class Updater:
-    def __init__(self, paths=None, runner=command, user_prefix=None):
+    def __init__(self, paths=None, runner=command):
         self.paths, self.runner = paths or Paths(), runner
         self.rules = policy(self.paths.policy)
-        self.host = Host(self.paths, runner, user_prefix)
-        self.verifier = Verifier(self.rules, runner, user_prefix)
+        self.host = Host(self.paths, runner)
+        self.verifier = Verifier(self.rules, runner)
         self.registry = Registry(self.rules, runner)
         self.store = Store(self.paths, self.rules, runner)
         self.contracts = Contracts(self.paths, SUPPORTED_CONTRACTS)

@@ -41,10 +41,14 @@ def installed(paths=INSTALLED, passwd=PASSWD, group=GROUP):
             return value
         return find
 
-    with mock.patch.object(deploy_user, 'executable', executable), \
-            mock.patch.object(deploy_user, 'pwd', SimpleNamespace(getpwnam=lookup(passwd))), \
-            mock.patch.object(deploy_user, 'grp', SimpleNamespace(getgrnam=lookup(group))):
-        yield checked
+    deploy_user.account.cache_clear()
+    try:
+        with mock.patch.object(deploy_user, 'executable', executable), \
+                mock.patch.object(deploy_user, 'pwd', SimpleNamespace(getpwnam=lookup(passwd))), \
+                mock.patch.object(deploy_user, 'grp', SimpleNamespace(getgrnam=lookup(group))):
+            yield checked
+    finally:
+        deploy_user.account.cache_clear()
 
 
 def substitute(argv, started=None, after=None):
@@ -87,6 +91,13 @@ class UserCommandTest(unittest.TestCase):
                              PREFIX[:2] + ['3001', '--regid', '3002'] + PREFIX[5:10] +
                              ['HOME=/srv/home'] + PREFIX[11:14] +
                              ['XDG_RUNTIME_DIR=/run/user/3001', 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/3001/bus'])
+
+    def test_user_identity_is_resolved_once_for_the_run(self):
+        with installed(), mock.patch.object(deploy_user.pwd, 'getpwnam', return_value=PASSWD) as lookup:
+            wrap(UserCommand('podman', ('run',)))
+            wrap(UserCommand('podman', LIST))
+            wrap(UserCommand('podman', REMOVE))
+        self.assertEqual(lookup.call_count, 1)
 
     def test_account_lookup_refuses_missing_root_mismatched_or_relative_entries(self):
         for passwd, group in ((None, GROUP), (PASSWD, None), (SimpleNamespace(pw_uid=0, pw_gid=2002, pw_dir='/h'), GROUP),
@@ -154,6 +165,27 @@ class UserCommandTest(unittest.TestCase):
                     command(args, cancel=True, **options)
             popen.assert_not_called()
             self.assertEqual(checked, [])
+
+    def test_cleanup_deadline_includes_wrapper_setup_and_process(self):
+        now = [0.0]
+        clock = SimpleNamespace(monotonic=lambda: now[0])
+        process = mock.Mock(returncode=None)
+        def slow_wrap(args):
+            now[0] += 8
+            return ['/usr/bin/setpriv']
+        def slow_output(child, limit, timeout, *args, **kwargs):
+            now[0] += min(timeout, 6)
+            if timeout < 6:
+                raise subprocess.TimeoutExpired('podman', timeout)
+            return b'', b''
+        with mock.patch('updater.deploy_io.time', clock), \
+                mock.patch('updater.deploy_io.wrap', side_effect=slow_wrap), \
+                mock.patch('updater.deploy_io.subprocess.Popen', return_value=process), \
+                mock.patch('updater.deploy_io.bounded_output', side_effect=slow_output), \
+                mock.patch('updater.deploy_io.terminate'):
+            with self.assertRaises(CommandError):
+                command(UserCommand('podman', LIST), timeout=10, deadline=10, stdout_limit=65, cancel=True)
+        self.assertEqual(now[0], 10)
 
     def test_cancellation_is_validated_before_resolution(self):
         stop.request()

@@ -12,7 +12,7 @@ import selectors
 import time
 import tempfile
 
-from .deploy_user import bridge_command, check_cancel, Unavailable, UserCommand, wrap
+from .deploy_user import check_cancel, Unavailable, UserCommand, wrap
 
 
 JSON_LIMIT = 1024 * 1024
@@ -186,8 +186,8 @@ def failure_reason(args, stderr):
     return 'failed'
 
 
-def bounded_output(process, limit, timeout, input=None, check=check_stop):
-    deadline = time.monotonic() + timeout
+def bounded_output(process, limit, timeout, input=None, check=check_stop, deadline=None):
+    deadline = min(time.monotonic() + timeout, deadline) if deadline is not None else time.monotonic() + timeout
     output, errors = bytearray(), bytearray()
     pending = memoryview(input) if input else None
     def finish_input(selector=None):
@@ -277,12 +277,13 @@ def terminate(process):
         raise CommandError('process did not exit', detail='process did not exit') from error
 
 
-def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None, input_file=None, safe=None, cancel=False):
+def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None, input_file=None, safe=None, cancel=False,
+            deadline=None):
     if input is not None and input_file is not None:
         raise ValueError('conflicting command input')
     typed = isinstance(args, UserCommand)
     if cancel:
-        check_cancel(args if typed else bridge_command(args), timeout, input, input_file)
+        check_cancel(args, timeout, input, input_file)
     check = (lambda: None) if cancel else check_stop
     check()
     shown = list(args.argv) if typed else args
@@ -290,29 +291,34 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
         try:
             args = wrap(args)
         except Unavailable as error:
-            raise CommandError('command unavailable', detail=str(error)) from error
+            raise CommandError('command unavailable', reason='unavailable', detail=str(error)) from error
     process = None
     finished = False
     try:
         with ExitStack() as stack:
             source = stack.enter_context(open(input_file, 'rb')) if input_file is not None else None
             try:
+                if deadline is not None:
+                    timeout = min(timeout, deadline - time.monotonic())
+                    if timeout <= 0:
+                        raise subprocess.TimeoutExpired(shown[0], timeout)
                 process = subprocess.Popen(
                     args, stdin=source if source is not None else subprocess.PIPE if input is not None else subprocess.DEVNULL,
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
                 check()
                 if stdout_limit is None:
-                    deadline = time.monotonic() + timeout
+                    end = time.monotonic() + timeout
+                    end = min(end, deadline) if deadline is not None else end
                     pending = input
                     while True:
                         check()
-                        remaining = deadline - time.monotonic()
+                        remaining = end - time.monotonic()
                         if remaining <= 0:
                             raise subprocess.TimeoutExpired(args[0], timeout)
                         try:
                             output, errors = process.communicate(input=pending, timeout=min(remaining, 0.2))
                             check()
-                            if time.monotonic() > deadline:
+                            if time.monotonic() > end:
                                 raise subprocess.TimeoutExpired(args[0], timeout)
                             break
                         except subprocess.TimeoutExpired:
@@ -320,7 +326,7 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
                 else:
                     if type(stdout_limit) is not int or stdout_limit < 0:
                         raise ValueError('invalid streaming command limits')
-                    output, errors = bounded_output(process, stdout_limit, timeout, input, check)
+                    output, errors = bounded_output(process, stdout_limit, timeout, input, check, deadline)
                 if process.returncode:
                     code = None
                     if error_prefix:

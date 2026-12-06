@@ -37,6 +37,7 @@ from updater.deploy_host import Host
 from updater.deploy_io import canonical, command
 from updater.deploy_state import State
 from updater.deploy_store import Paths
+from updater.test_user_support import fake_runner
 
 
 class Crash(BaseException):
@@ -73,6 +74,7 @@ def client(args):
     return ['env', 'PGPASSWORD=' + role[1]] + out, role[0]
 
 
+@fake_runner
 def runner(args, input=None, **options):
     if args[:2] == ['podman', 'exec'] and ('rm' in args or 'rm -f /run/pgbackrest/corpus-*.list' in args):
         return b''
@@ -83,6 +85,7 @@ def runner(args, input=None, **options):
     return command(command_line, input=input, **allowed).replace(c['activator'].encode(), b'activator')
 
 
+deploy_corpus_lock.wrap = lambda args: list(args.argv)
 real_popen = subprocess.Popen
 def popen(args, **options):
     return real_popen(client(args[8:])[0], **options)
@@ -147,7 +150,7 @@ class Steps:
 
 rules = dict(corpus_repository='x', release_namespace='n', release_bucket='b', region='r',
              extensions=['vector', 'ltree'], frameworks=dict(repository='x', namespace='n', bucket='b', min_release_floor=0))
-host = Host(paths, runner, user_prefix=[])
+host = Host(paths, runner)
 database = Database(host, rules, kind)
 database.describe = lambda image, name=None, **options: {}
 database.check_extensions = lambda manifest: None

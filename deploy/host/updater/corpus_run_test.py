@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 from datetime import datetime, timezone
 import unittest
 from unittest import mock
@@ -97,6 +98,7 @@ class CorpusRunTest(LawCase, unittest.TestCase):
         for mode in ('activate', 'verify'):
             for missing in ('/usr/local/bin/postgres-admin.sh', '/run/secrets/activator_db_password'):
                 with self.subTest(mode=mode, missing=missing):
+                    @fake_runner
                     def runner(args, **kwargs):
                         if args[-3:] == ['test', '-r', missing]:
                             raise CommandError('unreadable mount', returncode=1)
@@ -113,6 +115,7 @@ class CorpusRunTest(LawCase, unittest.TestCase):
 
     def test_next_corpus_run_repairs_first_upgrade_from_previous_updater(self):
         role = dict(exists=False, grants=False, migration_skipped_grants=False)
+        @fake_runner
         def runner(args, **kwargs):
             if 'start' in args and 'trachuan-migrate.service' in args:
                 role['migration_skipped_grants'] = not role['exists']
@@ -330,7 +333,7 @@ class CorpusRunTest(LawCase, unittest.TestCase):
         paths.lock.parent.mkdir(parents=True, exist_ok=True)
         paths.backup_lock.parent.mkdir(parents=True, exist_ok=True)
         paths.backup_lock.touch()
-        app = Updater(paths, self.runner, user_prefix=[])
+        app = Updater(paths, self.runner)
         self.assertEqual(app.phases, ('secrets','images','corpus','frameworks'))
         calls = []
         for name in app.phases:

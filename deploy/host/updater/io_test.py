@@ -8,6 +8,8 @@ import unittest
 from unittest import mock
 
 from updater.deploy_io import atomic, command, CommandError, decode, describe, failure_reason
+from updater.deploy_user import UserCommand
+from updater.user_command_test import installed, PREFIX
 from updater.deploy_result import Result
 from updater.deploy_corpus_result import ReleaseResult
 from watch import observations, storage
@@ -334,15 +336,14 @@ class LegacyCancellationTest(unittest.TestCase):
         stop.request()
         self.addCleanup(stop.clear)
 
-    def test_exact_bridge_prefix_cleanup_bypasses_stop(self):
-        for prefix in ([], self.PREFIX):
-            for inner in (self.REMOVE, self.LIST, self.LIST[:5] + ['label=trachuan.updater=' + 'a' * 32] + self.LIST[6:],
-                          self.CADDY):
-                with self.subTest(prefix=prefix, inner=inner), \
-                        mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
-                    with self.assertRaises(CommandError):
-                        command(prefix + inner, timeout=10, cancel=True)
-                    self.assertEqual(popen.call_args.args[0], prefix + inner)
+    def test_typed_cleanup_bypasses_stop(self):
+        for inner in (self.REMOVE, self.LIST, self.LIST[:5] + ['label=trachuan.updater=' + 'a' * 32] + self.LIST[6:],
+                      self.CADDY):
+            with self.subTest(inner=inner), installed(), \
+                    mock.patch('updater.deploy_io.subprocess.Popen', side_effect=OSError('synthetic')) as popen:
+                with self.assertRaises(CommandError):
+                    command(UserCommand(inner[0], inner[1:]), timeout=10, cancel=True)
+                self.assertEqual(popen.call_args.args[0], PREFIX + ['/usr/bin/' + inner[0], *inner[1:]])
 
     def test_suffix_matched_or_wrapped_argv_cannot_bypass_stop(self):
         wrapped = ['/usr/bin/setpriv', '--reuid', '1001', '--regid', '1001', '--init-groups', '--inh-caps=-all',

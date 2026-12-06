@@ -44,8 +44,7 @@ loginctl enable-linger trachuan
 uid=$(id -u trachuan)
 systemctl start "user@$uid.service"
 as_user() {
- runuser -u trachuan -- env XDG_RUNTIME_DIR="/run/user/$uid" \
-  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+ python3 -I -c 'import os, sys; sys.path.insert(0, sys.argv[1]); from updater.deploy_user import UserCommand, wrap; args = wrap(UserCommand(sys.argv[2], sys.argv[3:])); os.execv(args[0], args)' "$bundle" "$@"
 }
 user_file_program=$(<"$bundle/updater/deploy_transfer.py")
 [[ $(as_user podman info --format '{{.Host.CgroupsVersion}}') == v2 ]] || fail 'rootless Podman requires cgroup v2'

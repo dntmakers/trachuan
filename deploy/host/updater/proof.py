@@ -90,7 +90,7 @@ def run(paths, dispatch_image, runner=command):
             raise
         candidate = Store(paths, rules, runner).load(state.data['active'])
         logger = Result(paths.result, paths.log)
-        verifier = Verifier(rules, runner, user_prefix=[])
+        verifier = Verifier(rules, runner)
         main_manifest = dispatch_manifest(dispatch_image, rules, runner)
         stages = []
         stages.append(rejected(lambda: verifier.attestation(main_manifest, dispatch_image), 'identity'))

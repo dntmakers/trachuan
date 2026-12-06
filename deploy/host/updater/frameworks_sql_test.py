@@ -97,7 +97,7 @@ class FrameworksTablesTest(unittest.TestCase):
         def runner(args, **kwargs):
             self.calls.append((args, kwargs))
             return self.response
-        self.host = Host(Paths(Path(self.work.name)), runner, user_prefix=[])
+        self.host = Host(Paths(Path(self.work.name)), runner)
 
     def sql(self):
         return self.calls[-1][1]['input'].decode()

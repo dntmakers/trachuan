@@ -77,6 +77,7 @@ from updater.deploy_host import Host
 from updater.deploy_io import command
 from updater.deploy_release_tables import Tables
 from updater.deploy_store import Paths
+from updater.test_user_support import fake_runner
 
 target = json.load(sys.stdin)
 fixtures = root / 'deploy/host/updater/fixtures'
@@ -87,6 +88,7 @@ KINDS = (('law', LAW, 'corpus-manifest.json', 'corpus_vn_20990101_1', 'corpus_vn
 
 
 def database(kind, work, log):
+    @fake_runner
     def runner(args, **options):
         if args[:6] != ['podman', 'exec', '-i', 'trachuan-postgres', 'sh', '-c'] or args[7] != 'sh' or 'psql' not in args[8:]:
             raise RuntimeError('unexpected client command')
@@ -100,7 +102,7 @@ def database(kind, work, log):
         client[position + 1:position + 1] = ['-p', str(target['port'])]
         log.append(options['input'].decode())
         return command(client, **options)
-    return Tables(Host(Paths(Path(work)), runner, user_prefix=[]), kind)
+    return Tables(Host(Paths(Path(work)), runner), kind)
 
 
 def row_for(kind, digest, manifest, mode, expected, operation=None):

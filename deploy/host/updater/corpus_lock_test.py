@@ -7,11 +7,15 @@ from updater.deploy_host import Host
 from updater.deploy_store import Paths
 from updater.deploy_io import CommandError
 from updater.deploy_release_target import LockBusy, LockUnavailable
+from updater.user_command_test import installed
 
 
 class AdvisoryLockTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(installed())
+
     def test_lock_uses_activator_session_and_releases_on_error(self):
-        db = Database(Host(Paths(), user_prefix=[]), {})
+        db = Database(Host(Paths()), {})
         process = mock.Mock()
         process.poll.return_value = None
         selector = mock.MagicMock()
@@ -35,7 +39,7 @@ class AdvisoryLockTest(unittest.TestCase):
         self.assertIsNone(db.holder)
 
     def enter(self, reads):
-        db = Database(Host(Paths(), user_prefix=[]), {})
+        db = Database(Host(Paths()), {})
         process = mock.Mock()
         process.poll.return_value = None
         selector = mock.MagicMock()
@@ -55,7 +59,7 @@ class AdvisoryLockTest(unittest.TestCase):
                 self.enter(reads)
 
     def test_silence_before_the_line_ends_times_out(self):
-        db = Database(Host(Paths(), user_prefix=[]), {})
+        db = Database(Host(Paths()), {})
         selector = mock.MagicMock()
         selector.__enter__.return_value.select.side_effect = [[(None, None)], []]
         with mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=mock.Mock()), \
@@ -68,7 +72,7 @@ class AdvisoryLockTest(unittest.TestCase):
     def test_busy_or_lost_lock_closes_session_without_mutation(self):
         for reads, error in (([b'f|4242\n', b'1|1\n'], LockBusy), ([b'f|4242\n', b'1|0\n'], LockUnavailable),
                              ([b''], CommandError), ([b't\n'], CommandError), ([b't|x\n'], CommandError)):
-            db = Database(Host(Paths(), user_prefix=[]), {})
+            db = Database(Host(Paths()), {})
             process = mock.Mock()
             selector = mock.MagicMock()
             selector.__enter__.return_value.select.return_value = [(None,None)]

@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import base64
 import copy
 import hashlib
@@ -12,6 +13,7 @@ import unittest
 
 from updater import deploy_verify as v
 from updater.deploy_io import canonical, CommandError
+from updater.deploy_user import UserCommand
 
 
 FIXTURES = Path(__file__).with_name('fixtures')
@@ -59,6 +61,7 @@ class VerificationTest(unittest.TestCase):
         self.policy = copy.deepcopy(FIXTURE_POLICY)
         self.calls = []
 
+    @fake_runner
     def run_command(self, args, **kwargs):
         self.calls.append(args)
         if 'image' in args and 'inspect' in args:
@@ -70,7 +73,7 @@ class VerificationTest(unittest.TestCase):
     def test_image_inspection_rejects_wrong_json_shapes(self):
         for value in (None, {}, [None], [{'RepoDigests': None}], [{'RepoDigests': {}}]):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                v.pull_image('image@sha256:' + 'a' * 64, lambda *args, **kwargs: canonical(value), [])
+                v.pull_image('image@sha256:' + 'a' * 64, lambda *args, **kwargs: canonical(value))
 
     def test_bundle_rejects_policy_larger_than_installer_limit(self):
         limit = 1024 * 1024
@@ -210,6 +213,7 @@ class VerificationTest(unittest.TestCase):
 
     def test_images_use_digest_and_new_bundle_attestations_with_no_gh_fallback(self):
         present = set()
+        @fake_runner
         def uncached(args, **kwargs):
             if ('inspect' in args or 'exists' in args) and args[-1] not in present:
                 self.calls.append(args)
@@ -217,29 +221,49 @@ class VerificationTest(unittest.TestCase):
             if 'pull' in args:
                 present.add(args[-1])
             return self.run_command(args, **kwargs)
-        verifier = v.Verifier(self.policy, uncached, user_prefix=['as-user'])
+        verifier = v.Verifier(self.policy, uncached)
         verifier.images(self.manifest)
         pulls = [a for a in self.calls if 'pull' in a]
         self.assertEqual(len(pulls), 5)
-        self.assertTrue(all(a[:3] == ['as-user', 'podman', 'pull'] and '@sha256:' in a[-1] for a in pulls))
+        self.assertTrue(all(a[:2] == ['podman', 'pull'] and '@sha256:' in a[-1] for a in pulls))
         attestations = [a for a in self.calls if 'verify-attestation' in a]
         self.assertEqual(len(attestations), 4)
         self.assertTrue(all('--new-bundle-format' in a and 'slsaprovenance1' in a for a in attestations))
         self.assertFalse(any('gh' in a for a in self.calls))
 
+    def test_uncached_image_and_retry_use_typed_commands(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            if len(calls) <= 2:
+                raise CommandError('absent', returncode=1)
+            if len(calls) == 3:
+                try:
+                    raise subprocess.TimeoutExpired('pull', 600)
+                except subprocess.TimeoutExpired as error:
+                    raise CommandError('timeout') from error
+            return canonical([{'RepoDigests': ['image']}])
+        v.pull_image('image', runner)
+        self.assertEqual(calls, [UserCommand('podman', ('image', 'inspect', 'image')),
+                                 UserCommand('podman', ('image', 'exists', 'image')),
+                                 UserCommand('podman', ('pull', 'image')),
+                                 UserCommand('podman', ('pull', 'image')),
+                                 UserCommand('podman', ('image', 'inspect', 'image'))])
+
     def test_cached_images_still_require_build_attestations(self):
-        v.Verifier(self.policy, self.run_command, user_prefix=['as-user']).images(self.manifest)
+        v.Verifier(self.policy, self.run_command).images(self.manifest)
         self.assertFalse(any('pull' in args for args in self.calls))
         self.assertEqual(len([args for args in self.calls if 'inspect' in args]), 5)
         self.assertEqual(len([args for args in self.calls if 'verify-attestation' in args]), 4)
 
     def test_wrong_local_digest_stops_before_attestation(self):
+        @fake_runner
         def wrong(args, **kwargs):
             if 'inspect' in args:
                 return b'[{"RepoDigests": []}]'
             return self.run_command(args, **kwargs)
         with self.assertRaisesRegex(ValueError, 'local digest'):
-            v.Verifier(self.policy, wrong, user_prefix=[]).images(self.manifest)
+            v.Verifier(self.policy, wrong).images(self.manifest)
         self.assertFalse(any('verify-attestation' in a for a in self.calls))
 
     def test_bundle_hash_size_placeholders_and_unsafe_paths_rejected(self):

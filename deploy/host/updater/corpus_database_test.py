@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -19,10 +20,11 @@ class CorpusDatabaseTest(unittest.TestCase):
         self.paths = Paths(Path(self.work.name))
         self.calls = []
         self.response = b'[]'
+        @fake_runner
         def runner(args, **kwargs):
             self.calls.append((args, kwargs))
             return self.response
-        self.db = d.Database(Host(self.paths, runner, user_prefix=[]), {'extensions':['vector','ltree']})
+        self.db = d.Database(Host(self.paths, runner), {'extensions':['vector','ltree']})
         self.db.holder = mock.Mock()
         self.db.holder.poll.return_value = None
         self.db.backend = 77

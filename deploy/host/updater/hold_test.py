@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 from pathlib import Path
 import shlex
 import subprocess
@@ -48,6 +49,7 @@ class HoldTest(fixture.ActivationFixture, unittest.TestCase):
     def test_activation_clears_hold_only_between_readiness_and_caddy_start(self):
         self.hold.write_bytes(b'held\n')
         ready = []
+        @fake_runner
         def runner(args, **kwargs):
             if args[-1] == 'http://127.0.0.1:8080/readyz':
                 self.assertTrue(self.hold.exists())
@@ -66,6 +68,7 @@ class HoldTest(fixture.ActivationFixture, unittest.TestCase):
                 self.setUp()
                 self.hold.write_bytes(b'held\n')
                 probes = []
+                @fake_runner
                 def runner(args, input=None, **kwargs):
                     if args[-1] == 'http://127.0.0.1:8080/readyz':
                         probes.append(True)
@@ -86,6 +89,7 @@ class HoldTest(fixture.ActivationFixture, unittest.TestCase):
         with self.assertRaises(fixture.Crash):
             self.engine.activate(self.new)
         self.hold.unlink(missing_ok=True)
+        @fake_runner
         def runner(args, **kwargs):
             if 'stop' in args and 'trachuan-caddy.service' in args:
                 self.assertTrue(self.hold.is_file())

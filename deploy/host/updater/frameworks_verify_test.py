@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -251,6 +252,7 @@ class FrameworksVerificationTest(unittest.TestCase):
     def test_release_check_runs_through_law_podman_invocation_with_kind(self):
         with tempfile.TemporaryDirectory() as directory:
             calls = []
+            @fake_runner
             def runner(args, **kwargs):
                 if args[:2] == ['podman', 'rm']:
                     return b''
@@ -258,7 +260,7 @@ class FrameworksVerificationTest(unittest.TestCase):
                     return b''
                 calls.append(args)
                 return canonical(description(self.m))
-            host = Host(Paths(Path(directory)), runner, user_prefix=[])
+            host = Host(Paths(Path(directory)), runner)
             self.assertEqual(Database(host, self.rules, FRAMEWORKS).describe('server-image'), description(self.m))
             Database(host, self.rules, LAW).describe('server-image')
             frameworks, law = calls

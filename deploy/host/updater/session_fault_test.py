@@ -1,3 +1,5 @@
+from updater.user_command_test import installed
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -22,7 +24,7 @@ class SessionFaultTest(unittest.TestCase):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.calls, self.failure = [], None
-        self.db = Database(Host(Paths(Path(self.work.name)), self.runner, user_prefix=[]), {})
+        self.db = Database(Host(Paths(Path(self.work.name)), self.runner), {})
         self.db.holder = mock.Mock()
         self.db.holder.poll.return_value = None
         self.db.backend = 77
@@ -31,6 +33,7 @@ class SessionFaultTest(unittest.TestCase):
                         database_name=self.m['database'], manifest_hash='a' * 64, dump_sha256=self.m['dump']['sha256'],
                         expected_active_db='corpus_vn_20990101_1', manifest=self.m, step='creating', oid=None)
 
+    @fake_runner
     def runner(self, args, **kwargs):
         self.calls.append((args, (kwargs.get('input') or b'').decode()))
         if self.failure is not None and self.failure[0] == database_of(args):
@@ -126,7 +129,7 @@ class SessionFaultTest(unittest.TestCase):
 
 class LockSessionTest(unittest.TestCase):
     def enter(self, reads, code=None, broken=False):
-        db = Database(Host(Paths(), user_prefix=[]), {})
+        db = Database(Host(Paths()), {})
         process = mock.Mock()
         process.poll.return_value = None
         process.wait.return_value = code
@@ -134,7 +137,7 @@ class LockSessionTest(unittest.TestCase):
             process.stdin.write.side_effect = BrokenPipeError()
         selector = mock.MagicMock()
         selector.__enter__.return_value.select.return_value = [(None, None)]
-        with mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process), \
+        with installed(), mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process), \
              mock.patch('updater.deploy_corpus_lock.selectors.DefaultSelector', return_value=selector), \
              mock.patch('updater.deploy_corpus_lock.os.read', side_effect=reads):
             try:

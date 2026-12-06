@@ -1,3 +1,4 @@
+from updater.user_command_test import installed
 import os
 from pathlib import Path
 import subprocess
@@ -81,7 +82,7 @@ class ActivatorScramTest(LawFixture, unittest.TestCase):
         process = mock.Mock()
         selector = mock.MagicMock()
         selector.__enter__.return_value.select.return_value = [(None, None)]
-        with mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
+        with installed(), mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
                 mock.patch('updater.deploy_corpus_lock.selectors.DefaultSelector', return_value=selector), \
                 mock.patch('updater.deploy_corpus_lock.os.read', return_value=b't|4242\n'):
             with AdvisoryLock(self.db):

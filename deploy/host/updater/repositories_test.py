@@ -212,7 +212,7 @@ class ReleaseRepositoryTest(unittest.TestCase):
             definition['resolvedDependencies'][0]['uri'] = 'git+https://github.com/' + NEW + '@' + obj['ref']
             return canonical({'payload': base64.b64encode(canonical(proof)).decode()})
 
-        v.Verifier(self.rules, runner, user_prefix=[]).attestation(obj, image)
+        v.Verifier(self.rules, runner).attestation(obj, image)
         self.assertEqual(cosign.flags('--certificate-identity-regexp'), [self.rules['build_identity'][NEW]])
         self.assertEqual(cosign.flags('--certificate-github-workflow-repository'), [NEW])
         with self.assertRaisesRegex(ValueError, 'wrong attestation'):

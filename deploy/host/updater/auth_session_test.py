@@ -1,3 +1,5 @@
+from updater.user_command_test import installed
+from updater.test_user_support import fake_runner
 from pathlib import Path
 import re
 import sys
@@ -75,8 +77,9 @@ class TableFixture:
         self.calls = []
         self.reply = b''
         self.failure = None
-        self.host = Host(Paths(Path(self.work.name)), self.runner, user_prefix=[])
+        self.host = Host(Paths(Path(self.work.name)), self.runner)
 
+    @fake_runner
     def runner(self, args, **kwargs):
         self.calls.append((args, kwargs))
         if self.failure:
@@ -244,12 +247,13 @@ class ActivatorStaysInTheCatalogTest(unittest.TestCase):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.seen = []
-        self.host = Host(Paths(Path(self.work.name)), self.runner, user_prefix=[])
+        self.host = Host(Paths(Path(self.work.name)), self.runner)
         self.db = Database(self.host, {'extensions': ['vector', 'ltree']})
         self.db.holder = mock.Mock()
         self.db.holder.poll.return_value = None
         self.db.backend = 77
 
+    @fake_runner
     def runner(self, args, **kwargs):
         text = (kwargs.get('input') or b'').decode()
         if '-U' in args and args[args.index('-U') + 1] == 'activator':
@@ -280,6 +284,7 @@ class ActivatorStaysInTheCatalogTest(unittest.TestCase):
     def test_the_protected_set_reaches_the_sweep_as_literals(self):
         replies = iter([b'["corpus_vn_20990101_1"]'])
         original = self.runner
+        @fake_runner
         def runner(args, **kwargs):
             if '-U' in args and args[args.index('-U') + 1] == 'auth_owner':
                 return next(replies)
@@ -294,7 +299,7 @@ class ActivatorStaysInTheCatalogTest(unittest.TestCase):
         process.poll.return_value = None
         selector = mock.MagicMock()
         selector.__enter__.return_value.select.return_value = [(None, None)]
-        with mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
+        with installed(), mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
              mock.patch('updater.deploy_corpus_lock.selectors.DefaultSelector', return_value=selector), \
              mock.patch('updater.deploy_corpus_lock.os.read', return_value=b't|42\n'):
             with AdvisoryLock(self.db):

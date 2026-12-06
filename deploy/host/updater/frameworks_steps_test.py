@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import json
 from pathlib import Path
 import tempfile
@@ -78,6 +79,7 @@ class StepsFixture:
             check=b'ok\n', strays=b'f\n', protected=b'[]', catalog=b'{}', connections=b'f\n',
             **{'release-check': b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n', 'end-backends': b'0\nf\n',
                'target-oid': b'16400\n'})
+        @fake_runner
         def runner(args, **kwargs):
             if args[:2] == ['podman', 'rm']:
                 return b''
@@ -89,7 +91,7 @@ class StepsFixture:
                 raise self.failures[name]
             value = self.responses.get(name, b'')
             return value.pop(0) if isinstance(value, list) else value
-        self.db = Database(Host(self.paths, runner, user_prefix=[]), rules(), FRAMEWORKS)
+        self.db = Database(Host(self.paths, runner), rules(), FRAMEWORKS)
         self.db.holder = mock.Mock()
         self.db.holder.poll.return_value = None
         self.db.backend = 77

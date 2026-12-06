@@ -466,7 +466,7 @@ class ContractRunTest(ActivationFixture, unittest.TestCase):
             patch = mock.patch(target, return_value=True)
             patch.start()
             self.addCleanup(patch.stop)
-        self.app = Updater(self.paths, self.runner, user_prefix=[])
+        self.app = Updater(self.paths, self.runner)
         self.app.phases = ('secrets', 'images')
         self.app.registry = mock.Mock()
         self.app.registry.latest_rollback.return_value = None

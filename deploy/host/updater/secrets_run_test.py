@@ -1,3 +1,4 @@
+from updater.test_user_support import fake_runner
 import fcntl
 import json
 import unittest
@@ -22,7 +23,7 @@ class SecretsRunTest(fixture.SecretsFixture, unittest.TestCase):
         self.paths.mode.parent.mkdir(parents=True, exist_ok=True)
         self.paths.mode.write_text('activate\n')
         self.paths.policy.write_bytes(canonical(self.rules))
-        self.app = deploy_run.Updater(self.paths, self.secret_runner, user_prefix=[])
+        self.app = deploy_run.Updater(self.paths, self.secret_runner)
         self.app.registry = mock.Mock()
         self.app.registry.fetch.return_value = self.new.directory
         self.app.registry.latest_rollback.return_value = None
@@ -71,6 +72,7 @@ class SecretsRunTest(fixture.SecretsFixture, unittest.TestCase):
         self.versions['google_client_secret'] = 2
         runner = self.app.host.runner
         calls = []
+        @fake_runner
         def run(args, **kwargs):
             calls.append(args)
             if args[-1] == 'https://trachuan.vn/':
