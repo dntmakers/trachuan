@@ -1,9 +1,14 @@
 from . import deploy_corpus_sql as law
 from .deploy_io import CommandError, decode
+from .deploy_release_shape import Malformed, SHAPE, inspect
 from .deploy_release_target import Waiting
 
 
 class TableFailure(Waiting):
+    pass
+
+
+class TableShapeChanged(TableFailure):
     pass
 
 
@@ -14,6 +19,7 @@ class PointerRefused(Waiting):
 class Tables:
     def __init__(self, host, kind):
         self.host, self.kind, self.sql = host, kind, kind.sql
+        self.checked = False
 
     def read(self, statement):
         return self.call(statement, False)
@@ -22,6 +28,20 @@ class Tables:
         return self.call(statement, True)
 
     def call(self, statement, write):
+        if not self.checked:
+            self.verify()
+        return self.send(statement, write)
+
+    def verify(self):
+        try:
+            changed = inspect(self.send(SHAPE, False))
+        except Malformed:
+            raise TableFailure('auth tables unreadable') from None
+        if changed is not None:
+            raise TableShapeChanged('release table shape changed: ' + ' '.join(changed))
+        self.checked = True
+
+    def send(self, statement, write):
         try:
             return self.host.release_sql(statement, write)
         except (CommandError, UnicodeDecodeError) as error:

@@ -319,6 +319,7 @@ class FrameworksGuardTest(GuardAssertions, StepsFixture, unittest.TestCase):
         for value in CONNECTION + (LAW_NAME, 'auth'):
             with self.subTest(value=value):
                 self.calls.clear()
+                self.db.tables.checked = True
                 with mock.patch.object(self.db.host, 'release_sql', return_value=value) as read, \
                         self.assertRaises(PointerRefused):
                     self.db.tables.pointer()

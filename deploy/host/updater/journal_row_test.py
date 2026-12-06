@@ -10,6 +10,7 @@ from updater.deploy_host import Host
 from updater.deploy_release_tables import Tables
 from updater.deploy_store import Paths
 from updater.frameworks_sql_test import frameworks_row, law_row
+from updater.test_user_support import fake_runner
 
 
 BREAKOUT = 'vn$activation$ \\! id > /tmp/x\n'
@@ -39,6 +40,7 @@ class KindFixture:
         self.active = None
         self.journal_reply = None
 
+    @fake_runner
     def runner(self, args, **kwargs):
         text = (kwargs.get('input') or b'').decode()
         self.calls.append(args)
