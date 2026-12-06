@@ -33,7 +33,7 @@ from updater.deploy_activation_record import stamp
 from updater.deploy_corpus import Corpus
 from updater.deploy_corpus_database import Database
 from updater.deploy_corpus_kind import FRAMEWORKS, LAW
-from updater.deploy_host import Host
+from updater.deploy_host import END_OWNER_CLIENTS, Host
 from updater.deploy_io import canonical, command
 from updater.deploy_state import State
 from updater.deploy_store import Paths
@@ -74,15 +74,27 @@ def client(args):
     return ['env', 'PGPASSWORD=' + role[1]] + out, role[0]
 
 
+def map_role_sql(value):
+    if value is None:
+        return None
+    for alias, (role, _) in ROLES.items():
+        actual = role.encode()
+        value = value.replace(("'" + alias + "'").encode(), b"'" + actual + b"'")
+        value = value.replace(('"' + alias + '"').encode(), b'"' + actual + b'"')
+    return value
+
+
 @fake_runner
 def runner(args, input=None, **options):
     if args[:2] == ['podman', 'exec'] and ('rm' in args or 'rm -f /run/pgbackrest/corpus-*.list' in args):
         return b''
+    if '/usr/local/bin/postgres-admin.sh' in args and input == END_OWNER_CLIENTS.encode():
+        return b'0\nf\n'
     if args[:6] != ['podman', 'exec', '-i', 'trachuan-postgres', 'sh', '-c']:
         raise RuntimeError('unexpected host command')
     command_line, role = client(args[8:])
     allowed = {key: options[key] for key in ('timeout', 'stdout_limit') if key in options}
-    return command(command_line, input=input, **allowed).replace(c['activator'].encode(), b'activator')
+    return command(command_line, input=map_role_sql(input), **allowed).replace(c['activator'].encode(), b'activator')
 
 
 deploy_corpus_lock.wrap = lambda args: list(args.argv)
@@ -277,6 +289,28 @@ func (f *phaseFixture) markReleases(t *testing.T) {
 	}
 }
 
+func (f *phaseFixture) clearMark(t *testing.T, name string) {
+	t.Helper()
+	var exists bool
+	if err := f.admin.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM pg_database WHERE datname=$1)`, name).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		return
+	}
+	var comment *string
+	if err := f.admin.QueryRow(t.Context(), `SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_catalog.pg_database WHERE datname=$1`, name).Scan(&comment); err != nil {
+		t.Fatal(err)
+	}
+	key := "vn/" + strings.TrimPrefix(strings.TrimPrefix(name, "corpus_vn_"), "frameworks_")
+	if comment == nil || *comment != `{"run_key":"`+key+`"}` {
+		t.Fatalf("database %s has no matching test marker", name)
+	}
+	if _, err := f.admin.Exec(t.Context(), "COMMENT ON DATABASE "+pgx.Identifier{name}.Sanitize()+" IS NULL"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (f *phaseFixture) create(t *testing.T, name string) {
 	t.Helper()
 	if _, err := f.admin.Exec(t.Context(), "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" OWNER "+pgx.Identifier{f.planted.provisioned}.Sanitize()+" TEMPLATE template0"); err != nil {
@@ -321,6 +355,7 @@ func (f *phaseFixture) run(t *testing.T, manifest map[string]any, options map[st
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.clearMark(t, manifest["database"].(string))
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", phaseHarness, repositoryRoot(t))
 	cmd.Env = append(os.Environ(), "PGCONNECT_TIMEOUT=5", "PGOPTIONS=")
 	cmd.Stdin = bytes.NewReader(raw)
@@ -329,7 +364,7 @@ func (f *phaseFixture) run(t *testing.T, manifest map[string]any, options map[st
 	output, err := cmd.Output()
 	f.markReleases(t)
 	if err != nil {
-		t.Fatalf("phase harness: %v: %.1200s", err, stderr.String())
+		t.Fatalf("phase harness: %v: %.10000s", err, stderr.String())
 	}
 	var outcome phaseOutcome
 	if err = json.Unmarshal(output, &outcome); err != nil {
