@@ -281,6 +281,17 @@ class IOTest(unittest.TestCase):
         self.assertEqual(failure_reason(['/usr/local/libexec/trachuan/bin/oras', 'resolve'], stderr), 'denied')
         self.assertEqual(failure_reason(['/usr/local/libexec/trachuan/bin/oras', 'manifest', 'fetch'], stderr), 'failed')
 class ProcessControlTest(unittest.TestCase):
+    def test_command_passes_selected_descriptor_and_environment(self):
+        import os
+        import sys
+        with tempfile.TemporaryFile() as source:
+            source.write(b'lock')
+            source.flush()
+            code = 'import os; print(os.environ["TEST_LOCK_FD"], os.fstat(int(os.environ["TEST_LOCK_FD"])).st_size)'
+            result = command([sys.executable, '-c', code], pass_fds=(source.fileno(),),
+                             env={'TEST_LOCK_FD': str(source.fileno())})
+            self.assertEqual(result.decode().strip(), str(source.fileno()) + ' 4')
+
     def setUp(self):
         from updater.deploy_io import stop
         stop.clear()

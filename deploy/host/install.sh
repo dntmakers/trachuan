@@ -3,6 +3,19 @@ set -euo pipefail
 cd /
 fail() { echo "install: $*" >&2; exit 1; }
 [[ $(id -u) == 0 ]] || fail 'run with sudo from the opc account'
+acquire_deploy_lock() {
+ local path=/run/trachuan-deploy.lock
+ [[ ${TRACHUAN_DEPLOY_LOCK_FD+x} ]] || return 0
+ [[ $TRACHUAN_DEPLOY_LOCK_FD =~ ^[0-9]+$ ]] || return 1
+ deploy_lock_fd=$TRACHUAN_DEPLOY_LOCK_FD
+ python3 -I -c 'import os, stat, sys
+fd = os.fstat(int(sys.argv[1]))
+path = os.stat(sys.argv[2], follow_symlinks=False)
+if not stat.S_ISREG(path.st_mode) or path.st_uid != os.geteuid() or stat.S_IMODE(path.st_mode) != 0o600 or (fd.st_dev, fd.st_ino) != (path.st_dev, path.st_ino):
+    raise SystemExit(1)' "$deploy_lock_fd" "$path" || return 1
+ flock -x "$deploy_lock_fd"
+}
+acquire_deploy_lock || fail 'cannot acquire deploy lock'
 [[ $# == 1 ]] || fail 'usage: install.sh bundle-directory'
 bundle=$(realpath "$1")
 [[ -d $bundle/quadlet && -f $bundle/images.env ]] || fail 'incomplete host bundle'
@@ -121,6 +134,34 @@ setfacl -m u:trachuan-metrics:r-x,d:u:trachuan-metrics:r-- /srv/trachuan/state/w
 python3 -I "$bundle/updater/publish.py" policy "$bundle/deploy-policy.json" /etc/trachuan/deploy-policy.json
 install -o root -g root -m 0644 "$bundle/logrotate-trachuan" /etc/logrotate.d/trachuan
 bash "$bundle/updater/install-updater.sh" "$bundle/updater" /usr/local/libexec/trachuan
+install_admin_runtime() {
+ local mapped_uid mapped_gid content config helper staged
+ mapped_uid=$(as_user podman unshare cat /proc/self/uid_map | awk '$1 <= 65532 && 65532 < $1 + $3 { n++; value=$2 + 65532 - $1 } END { if (n != 1) exit 1; printf "%.0f", value }')
+ mapped_gid=$(as_user podman unshare cat /proc/self/gid_map | awk '$1 <= 65532 && 65532 < $1 + $3 { n++; value=$2 + 65532 - $1 } END { if (n != 1) exit 1; printf "%.0f", value }')
+ [[ $mapped_uid =~ ^[0-9]+$ && $mapped_gid =~ ^[0-9]+$ ]] || fail 'invalid admin mapped identity'
+ [[ -f $bundle/tmpfiles/trachuan-admin.conf && ! -L $bundle/tmpfiles/trachuan-admin.conf ]] || fail 'invalid admin tmpfiles source'
+ config=/etc/tmpfiles.d/trachuan-admin.conf
+ helper=/usr/local/libexec/trachuan/ingress-hold.py
+ [[ ! -L $config && ! -L /srv/trachuan/state/holds ]] || fail 'unsafe admin runtime path'
+ content=$(<"$bundle/tmpfiles/trachuan-admin.conf")
+ content=${content//@ADMIN_UID@/$mapped_uid}
+ content=${content//@ADMIN_GID@/$mapped_gid}
+ [[ ! $content =~ @[A-Z_]+@ ]] || fail 'unknown admin tmpfiles placeholder'
+ staged=$(mktemp "${config}.XXXXXX")
+ printf '%s\n' "$content" >"$staged"
+ chmod 0644 "$staged"
+ mv -f "$staged" "$config"
+ install -d -m 0755 /srv/trachuan/state/holds
+ python3 -I "$helper" reconcile
+ if semanage fcontext -l -C | awk '$1 == "/run/trachuan-admin(/.*)?" {found=1} END {exit !found}'; then
+  semanage fcontext -m -t container_file_t -r s0 '/run/trachuan-admin(/.*)?'
+ else
+  semanage fcontext -a -t container_file_t -r s0 '/run/trachuan-admin(/.*)?'
+ fi
+ systemd-tmpfiles --create "$config"
+ restorecon -RF /run/trachuan-admin
+}
+install_admin_runtime
 command -v curl >/dev/null || fail 'curl is required to install pinned tools'
 bash "$bundle/updater/install-tools.sh" /usr/local/libexec/trachuan/bin
 for unit in trachuan-deploy.service trachuan-deploy.timer; do
@@ -151,6 +192,27 @@ for config in images.env server.env web.env; do
   install -o trachuan -g trachuan -m 0644 "$bundle/$config" "/srv/trachuan/host/$config"
  fi
 done
+prune_connector() {
+ local host_unit=/srv/trachuan/host/quadlet/trachuan-cloudflared.container
+ local user_unit=/home/trachuan/.config/containers/systemd/trachuan-cloudflared.container
+ local load_state
+ [[ ! -L $bundle/quadlet/trachuan-cloudflared.container ]] || fail 'unsafe connector template'
+ [[ ! -e $bundle/quadlet/trachuan-cloudflared.container ]] || return 0
+ for file in "$host_unit" "$user_unit"; do
+  [[ ! -L $file && ! -d $file ]] || fail 'unsafe connector unit'
+ done
+ if [[ -e $host_unit || -e $user_unit ]]; then
+  load_state=$(as_user systemctl --user show --property=LoadState --value trachuan-cloudflared.service)
+  case $load_state in
+   loaded) as_user systemctl --user stop trachuan-cloudflared.service ;;
+   not-found) ;;
+   *) fail 'invalid connector unit state' ;;
+  esac
+  rm -f "$host_unit" "$user_unit"
+  as_user systemctl --user daemon-reload
+ fi
+}
+prune_connector
 rm -f /srv/trachuan/host/quadlet/trachuan.network /srv/trachuan/host/quadlet/trachuan-db.network \
  /srv/trachuan/host/quadlet/trachuan-postgres.volume \
  /home/trachuan/.config/containers/systemd/trachuan-postgres.volume
