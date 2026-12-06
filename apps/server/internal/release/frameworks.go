@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -59,11 +60,17 @@ func (r *Resolver) openFrameworks(ctx context.Context, name string, entry *cache
 	if err != nil {
 		return err
 	}
-	if engine.Release() != strings.TrimPrefix(name, "frameworks_") {
+	release := engine.Release()
+	if release != strings.TrimPrefix(name, "frameworks_") {
 		return serve.ErrUnavailable
+	}
+	var oid uint32
+	if err := pool.QueryRow(ctx, "SELECT oid FROM pg_database WHERE datname = current_database()").Scan(&oid); err != nil {
+		return fmt.Errorf("read frameworks database identity: %w", err)
 	}
 	r.mu.Lock()
 	entry.frameworks = engine
+	entry.identity = ServingIdentity{Database: name, OID: oid, Release: release, QueryHash: engine.QueryRecipeHash()}
 	r.mu.Unlock()
 	return nil
 }

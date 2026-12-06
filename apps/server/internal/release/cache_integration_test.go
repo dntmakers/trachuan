@@ -99,6 +99,14 @@ func TestResolver_DefaultOpenSharesPoolAndChecksIdentity(t *testing.T) {
 	if search.Engine != read.Engine || search.Release != rel || r.entries[name].pool != pool || pool.Config().MaxConns != 4 {
 		t.Fatal("release or pool not pinned")
 	}
+	var oid uint32
+	if err := pool.QueryRow(ctx, "SELECT oid FROM pg_database WHERE datname = current_database()").Scan(&oid); err != nil {
+		t.Fatal(err)
+	}
+	metadata := search.Engine.Release()
+	if got := r.entries[name].identity; got != (ServingIdentity{Database: name, OID: oid, Release: metadata.Rel, QueryHash: metadata.DenseRecipe.QueryHash}) {
+		t.Fatalf("captured identity=%+v", got)
+	}
 	read.Done()
 	search.Done()
 	r.Close()

@@ -16,20 +16,25 @@ import (
 )
 
 type cacheEntry struct {
-	opening      bool
-	openErr      error
-	openingDone  chan struct{}
-	retired      bool
-	leases       int
-	country      string
-	name         string
-	stopCounters chan struct{}
-	countersDone chan struct{}
-	engine       *retrieval.Engine
-	frameworks   *serve.Engine
-	pool         *pgxpool.Pool
-	closePool    func()
-	closeOnce    sync.Once
+	opening       bool
+	revalidating  bool
+	openErr       error
+	openingDone   chan struct{}
+	retired       bool
+	leases        int
+	country       string
+	name          string
+	stopCounters  chan struct{}
+	countersDone  chan struct{}
+	engine        *retrieval.Engine
+	frameworks    *serve.Engine
+	identity      ServingIdentity
+	validationErr error
+	generation    uint64
+	validatePool  func(context.Context) error
+	pool          *pgxpool.Pool
+	closePool     func()
+	closeOnce     sync.Once
 }
 
 func (entry *cacheEntry) close(engine *retrieval.Engine) {
@@ -59,7 +64,7 @@ func (r *Resolver) load(ctx context.Context, country, name string) (*cacheEntry,
 	}
 	entry := r.entries[name]
 	if entry == nil {
-		entry = &cacheEntry{country: country, name: strings.TrimPrefix(name, r.prefix(country))}
+		entry = &cacheEntry{country: country, name: strings.TrimPrefix(name, r.prefix(country)), generation: r.generation}
 		r.entries[name] = entry
 	}
 	if r.Frameworks != nil && entry.openErr != nil {
@@ -67,9 +72,11 @@ func (r *Resolver) load(ctx context.Context, country, name string) (*cacheEntry,
 		r.mu.Unlock()
 		return nil, err
 	}
+	generation := r.generation
 	engine := entry.engine
 	hadEngine := engine != nil || entry.frameworks != nil
 	entry.opening = true
+	entry.revalidating = hadEngine
 	entry.openingDone = make(chan struct{})
 	r.mu.Unlock()
 	status := "failed"
@@ -77,27 +84,34 @@ func (r *Resolver) load(ctx context.Context, country, name string) (*cacheEntry,
 		defer func() { r.Logger.Info("frameworks release", "release", entry.name, "status", status) }()
 	}
 	var err error
+	validationSucceeded := !hadEngine
 	if hadEngine {
-		if entry.pool != nil {
+		if entry.validatePool != nil {
+			err = entry.validatePool(ctx)
+			validationSucceeded = err == nil
+		} else if entry.pool != nil {
 			err = entry.pool.Ping(ctx)
+			validationSucceeded = err == nil
 		}
 	} else {
 		engine, err = r.open(ctx, name, entry)
 	}
 	if err == nil {
 		err = ctx.Err()
+		validationSucceeded = validationSucceeded && err == nil
 	}
 	if err == nil && engine == nil && entry.frameworks == nil {
 		err = errors.New("opener returned no engine")
 	}
 	r.mu.Lock()
 	entry.opening = false
+	entry.revalidating = false
 	close(entry.openingDone)
 	entry.openingDone = nil
 	if engine != nil {
 		entry.engine = engine
 	}
-	if r.closed || entry.retired || r.entries[name] != entry || r.active[country] != name {
+	if r.closed || entry.retired || r.entries[name] != entry || r.active[country] != name || r.generation != generation || entry.generation != generation {
 		entry.retired = true
 		if entry.engine != nil {
 			entry.engine.Retire()
@@ -109,6 +123,9 @@ func (r *Resolver) load(ctx context.Context, country, name string) (*cacheEntry,
 		return nil, ErrExpired
 	}
 	if err != nil {
+		if hadEngine {
+			entry.validationErr = err
+		}
 		if r.Frameworks != nil {
 			entry.openErr = err
 			entry.retired = true
@@ -134,6 +151,9 @@ func (r *Resolver) load(ctx context.Context, country, name string) (*cacheEntry,
 			return nil, ErrExpired
 		}
 		return nil, fmt.Errorf("open corpus engine: %w", err)
+	}
+	if validationSucceeded {
+		entry.validationErr = nil
 	}
 	entry.engine = engine
 	if engine != nil {
@@ -216,6 +236,13 @@ func (r *Resolver) open(ctx context.Context, name string, entry *cacheEntry) (*r
 	if metadata.Country != entry.country || "corpus_"+metadata.Country+"_"+metadata.Rel != name {
 		return engine, errors.New("corpus release identity differs from database name")
 	}
+	var oid uint32
+	if err := entry.pool.QueryRow(ctx, "SELECT oid FROM pg_database WHERE datname = current_database()").Scan(&oid); err != nil {
+		return engine, fmt.Errorf("read corpus database identity: %w", err)
+	}
+	r.mu.Lock()
+	entry.identity = ServingIdentity{Database: name, OID: oid, Release: metadata.Rel, QueryHash: metadata.DenseRecipe.QueryHash}
+	r.mu.Unlock()
 	return engine, nil
 }
 
