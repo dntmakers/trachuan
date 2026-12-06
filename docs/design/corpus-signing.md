@@ -28,12 +28,17 @@ fields that may change. A first signing keeps the checks below. The pins rest on
 who may dispatch: someone with repository write access and the upload key
 chooses them, and only the job's own checks remain. `scripts/corpus-upload.sh`
 is the only upload entry: it holds the local lock and the empty-prefix check.
-The first-signing job:
+The
+[manifest-only branch](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
+must be reachable without storage, report or observation validators before the
+[new first-sign profile](gap-observation-contract.md#compatibility-and-rollout)
+is enabled. Signed-field equality alone does not prove that reachability. The
+first-signing job:
 
-1. HEADs every object before downloading: dump at most 16 GiB, each JSON file at
-   most 16 MiB, the two [JSON Lines evidence files](release-evidence.md#upload)
-   at most 1 GiB, and `MANIFEST.sha256` at most 1 MiB. Their total must be below
-   the runner's current free disk minus 2 GiB. Each download requests a
+1. HEADs each selected object before downloading under the
+   [release proof limits](budgets.md#release-proof-inputs), including the
+   knowledge report selected by the verified build profile. Their total must fit
+   the runner's free-disk reserve. Each download requests a
    [byte range](https://docs.aws.amazon.com/cli/latest/reference/s3api/get-object.html)
    of exactly `bytes=0-<HEAD size minus 1>`, with `--if-match` set to HEAD's
    ETag, and must have that size. The GET response must repeat HEAD's ETag and
@@ -51,8 +56,14 @@ The first-signing job:
    `recipes` to equal the recipes in `release.json`.
 4. Repeats the previous-report checks of upload and applies the
    [selected report checks](release-evidence.md#upload-and-signing) and the
-   [gate](release-evidence.md#gate), writes canonical JSON and signs it with
-   `cosign sign-blob --bundle`, keyless, like the image manifest.
+   [gate](release-evidence.md#gate). Opted-in runs select their observation
+   inputs from the verified build profile, authenticate the report through its
+   manifest line, and apply the
+   [detector/consumer matrix](gap-observation-contract.md#consumer-verification-and-trust).
+   Only `knowledge_stale` is replayed from delivered observations. Fetch the
+   predecessor findings by its signed hash for lineage checks. Write canonical
+   JSON and sign it with `cosign sign-blob --bundle`, keyless, like the image
+   manifest.
 5. Pushes `manifest.json` and `manifest.sigstore.json` to
    `ghcr.io/dntmakers/trachuan-corpus-release`, tagged `<cc>-<rel>` and
    `<cc>-production`.

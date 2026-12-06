@@ -15,59 +15,24 @@ means no migration; an unknown name, mode or kind fails start and resume. No
 command can switch a started run's mode. This is a write-path recipe change, not
 a server-checked retrieval recipe or corpus schema change.
 
-The migrated detector keeps its name and stage-item subject. Add
-`stage_item: [stage, item_key]` to the findings subject validator. Its
-discriminator remains the exact gap detail, `<entry id>:<reason>`. Semantics 2
-fingerprints the canonical tuple of stage, item key, kind, detail, the canonical
-referenced knowledge entry and the validator's observed dependency state. Hash
-only that entry, excluding unrelated entries and review decisions. The
-dependency state canonically encodes every dependency field of every document
-and provision the entry names, regardless of which stale check fails first.
-Include document identity, normalized number, text source, completeness and
-baseline status; each named provision's own-text and heading hashes, ordered
-ancestor anchors/heading hashes and ambiguity state; and the contract version.
-Use explicit absence markers for every unavailable object and dependent field.
-Read remaining present objects even when another document or anchor is absent. A
-read error is an error, never an absence marker. A repeated first stale reason
-with any changed dependency therefore opens a new occurrence.
+The migrated detector keeps its name and stage-item subject. The
+[frozen observation contract](gap-observation-contract.md) owns its semantics-2
+identity, canonical entry and dependency state, complete collector, report shape
+and manifest-proven absence rules. A repeated stale reason with changed later
+dependencies opens a new occurrence. Missing, extra, duplicate or unbound
+observations fail `detector_incomplete`.
 
-`internal/knowledge/check.go:claim` currently returns on a number mismatch
-before `compare` reads provision text. Add one complete observation collector
-under `internal/knowledge` that reads through the same build transaction,
-independently of verdict short-circuiting. The existing first-reason order
-stays. Persist it with each stale record in the build's `knowledge-report.json`;
-bind its encoding in the opted-in build recipe. Evidence reads these frozen
-bytes, never reruns the validator against a mutable release. Match the complete
-set of stale report records to the exact `build` gap rows, including target and
-detail. Duplicate, missing, extra or unbound records fail `detector_incomplete`.
-Do not hash timestamps or the whole build artifact into individual fingerprints.
-
-The detector is complete only after a verified done build and valid complete
-knowledge report. A manifest-proven absence of both `knowledge.yaml` and its
-report means no entries and a complete empty observation. One present without
-the other, or an unreadable report, is an error. A predecessor stage-item
-subject is gone when this complete observation has no corresponding finding; an
-unavailable observation fails this detector instead of inventing an empty set.
-For a successful observation, `observed` counts distinct stage-item subjects in
-the union of all current law knowledge report records and this detector's
-predecessor findings, including subjects with no stale entry now.
-`not_observable` and `excluded` are zero. Missing documents/provisions are
-observable absence states; an incomplete scan fails rather than reporting
-partial counts. No new carried `knowledge_stale` finding is produced by this
-complete scan. Other detectors keep their existing carry rules.
-
-When generic evidence computation carries a finding, refresh its severity from
-the current detector specification before applying decisions or release gates.
-Never retain observe-mode severity in an enforce run. A missing current
-specification is incomplete evidence. Preserve key, fingerprint, semantics and
-`first_rel` so this refresh does not manufacture a new occurrence.
+That contract also owns complete-scan coverage and carried-finding validation.
+This migration produces no carried `knowledge_stale` finding; other detectors
+retain their coverage rules. Their carried severity comes from the current
+specification before decisions and gates, without changing occurrence identity.
 
 In observe mode the detector has severity `review`; legacy acceptance still
 gates publication. In enforce mode it has severity `blocking`; only exact
-`review_decision` matches accept its fired or carried findings. The observation
-and fingerprint semantics are identical in both modes, so the mode switch does
-not reset `first_rel`. Changed input, semantics, disappearance and return follow
-the existing occurrence rules. No gap acceptance is inferred at evidence time.
+`review_decision` matches accept its current findings. The observation and
+fingerprint semantics are identical in both modes, so the mode switch does not
+reset `first_rel`. Changed input, semantics, disappearance and return follow the
+existing occurrence rules. No gap acceptance is inferred at evidence time.
 
 Use one `GapAcceptancePolicy` function keyed by the frozen snapshot for
 `run.AcceptGaps`, `run.Publishable` and `cli.readReleaseRun`:
@@ -88,39 +53,19 @@ signer into waiving a rule it does not understand.
 
 ## Frozen evidence and release validation
 
-Use findings schema 3 for opted-in runs. Keep the schema 2 reader for historical
-releases. Schema 3 adds `gap_policy` with the named migration modes and a
-`stage_gaps` array. Each sorted row has `stage`, `item_key`, `kind`, `detail`
-and `finding_key`; `finding_key` is null for unmigrated rows. It covers every
-non-evidence-stage gap from the inventory used by the selected evaluation. Bind
-that inventory's bytes and the migration policy in the evidence input hash. Copy
-it into the evidence artifact and verify it again at `Resolve` and release-row.
-Do not omit a row because it was accepted. Preserve the existing 16 MiB findings
-bound; exceeding it fails, never truncates.
+Use findings schema 3 for opted-in runs and the historical schema 2 reader for
+older evidence. The
+[frozen inventory and export contract](gap-observation-contract.md#frozen-inventory-findings-and-export)
+owns the eval snapshot, schema-3 bindings, three-field `run` group and raw
+versus effective gap count invariant. Keep literal raw counts visible;
+publication uses the shared policy gate, never an invented SQL acceptance.
 
-`release.json.run` gains `gap_policy` and `effective_unaccepted_gaps` together
-for schema 3. `gap_policy` must equal findings' policy and the run's frozen
-snapshot. `effective_unaccepted_gaps` counts only unmet legacy acceptances;
-blocking findings are a separate mandatory gate. Keep `unaccepted_gaps` for
-operator diagnostics. Go and Python both require the count invariant
-`unaccepted_gaps = effective_unaccepted_gaps + enforce_migrated_rows`, where
-`enforce_migrated_rows` is the number of distinct `stage_gaps` rows whose kind
-is enforce-migrated. Observe mode has no enforce rows and requires both counts
-zero at publication. Carried findings are not raw gap rows and do not enter this
-sum. Require nonnegative integer counts and reject duplicate inventory rows. The
-run is complete only when the invariant and both gates pass, in addition to
-existing item, pause and evaluation rules.
-
-Update `deploy/github/corpus_manifest.py` and `corpus_evidence.py` together. For
-schema 3, validate the closed policy, expected detector entry and mode's
-severity, complete migrated row-to-finding coverage and finding identity, then
-require zero effective legacy gaps and no open blocking findings. Findings may
-be carried without a current gap; those still gate. Schema 2 allows neither new
-run field and still requires zero raw gaps. A schema 3 policy cannot omit its
-expected detector or claim observe while reporting enforce-mode counters. No
-reader accepts a half-present policy pair. Go and Python share synthetic
-accept/refuse fixtures. The signed findings hash binds the new fields; the
-signed manifest and host activation format need no new field.
+Update producer, `Resolve`, release-row, upload and signing together under the
+[consumer verification matrix](gap-observation-contract.md#consumer-verification-and-trust).
+Only this migrated detector is recomputed from delivered observations; do not
+claim to replay other detectors without their inputs. Go and Python share
+synthetic accept/refuse fixtures. The signed findings and build hashes bind the
+new proof; signed manifest and host activation formats need no new field.
 
 ## Convert existing acceptances
 
@@ -157,15 +102,21 @@ Automatic conversion is evidence preparation, not a new human judgment.
 
 ## Delivery and rollback
 
+Before enabling a first-sign profile, land
+[manifest-only re-signing and its reachability proofs](corpus-release-recovery.md#re-sign-reachability-proofs).
+Reader and producer support may land disabled while that dependency is pending.
+
 1. M slice, observation: own `internal/knowledge/`,
    `apps/corpus/internal/detector/`, `apps/corpus/internal/stage/build/`,
-   `stage/evidence/`, `stage/releasechange/`, snapshot creation and tests. Add
-   the named policy, frozen stale observations and schema 3 serialization; new
-   runs initially use observe. No enforcement without the next slice.
+   `stage/eval/`, `stage/evidence/`, `stage/releasechange/`, snapshot creation
+   and tests. Add the public frozen profile, complete stale observations, eval
+   gap inventory and schema 3 serialization. Enable only after all readers and
+   transport are ready; new runs initially use observe.
 2. M slice, gates and conversion: own `apps/corpus/internal/run/`,
    `apps/corpus/internal/cli/`, `apps/corpus/sql/`, generated store output if
-   needed, `deploy/github/corpus_manifest.py`, `corpus_evidence.py`, their
-   fixtures and release runbook. Land both validator versions before producing a
+   needed, `deploy/github/corpus_manifest.py`, `corpus_evidence.py`,
+   `corpus_storage.py`, `corpus_upload.py`, their fixtures and release runbook.
+   Land both validator versions and authenticated report transport before a
    first-sign schema 3 release. Implement the shared gate and export command.
 3. S data slice: publish and activate an observe release under the legacy gap
    gate. Only after production is settled on it, convert accepted rows, review
@@ -185,9 +136,11 @@ new-run default until the cutover PR. After cutover, every new first-sign
 release must carry enforce mode; only previously signed releases retain
 historical validation. Missing policy, an omitted migration or a newly
 back-dated observe run cannot bypass the boundary. Re-signing preserves signed
-bytes. Record the fixed release boundary in the runbook, not a floating
-current-time condition. Additional kinds need their own named migration, frozen
-input contract and conversion proof. There is no wildcard migration.
+bytes. Record the
+[fixed release boundary](../runbooks/corpus-gap-migration.md#enforce-boundary),
+not a floating current-time condition. Additional kinds need their own named
+migration, frozen input contract and conversion proof. There is no wildcard
+migration.
 
 Tests prove repeatability across row order, the same detail with changed entry
 or observed dependency, multiple stale entries on one document, removed entries,
@@ -205,8 +158,9 @@ historical schema 2 fixtures.
 Run touched unit tests, PostgreSQL acceptance/release-row tests, the Go/Python
 fixture suite, `python3 -m unittest discover -s deploy/github -p '*test.py'`,
 `make test-proof` and `make pre-push` for implementation. No source or model
-network call is needed. Storage adds one small observation digest per stale
-entry and one inventory row per gap, within the existing sidecar bound.
+network call is needed. Storage includes canonical stale entries and complete
+observations, plus the local gap inventory; apply the
+[proof limits and cost](gap-observation-contract.md#limits-and-cost).
 
 Rollback serves a previously signed release through the normal release path;
 never downgrade an enforce run or manufacture `accepted_at`. If worker rollback

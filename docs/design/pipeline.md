@@ -151,9 +151,10 @@ explicit source-resume command. Neither is an acceptable coverage gap.
   the shared commit fence and requires stage commit package tests. Items ending
   as a gap or failure without output commit without an artifact.
 - Gaps are rows with a kind. `corpus accept-gaps <cc> <rel> --kind <kind>`
-  accepts every gap of that kind and records the owner's note. `release` is
-  refused while any expected item is `pending` or `failed` or any gap is
-  unaccepted.
+  accepts legacy-policy gaps of that kind and records the owner's note. A named
+  [gap migration](gap-finding-migration.md#named-migration-and-gate) can require
+  exact review decisions instead. Publication requires complete expected items,
+  that frozen policy and the evidence gate, while raw gap diagnostics remain.
 - Checkpoints: at every stage boundary the workflow runs a `Checkpoint` activity
   that dumps the workshop database with one `pg_dump` (one consistent snapshot
   across runs) and then copies new artifact directories, which are immutable and
@@ -184,7 +185,7 @@ explicit source-resume command. Neither is an acceptable coverage gap.
 | `build`    | Frozen upstream artifact inventory                      | Local corpus database and verified custom dump                        | [Build contract](index.md); shared schema, dense/BM25 counts, empty taxonomy, provisional threshold                                                                         |
 | `eval`     | Verified build, fixtures and identity map               | Reports, exact/ANN arm caches and previous diff                       | [Eval contract](evaluation.md); floor failure is reported, incomplete scoring fails the stage                                                                               |
 | `evidence` | Build, selected report, knowledge, predecessor evidence | One artifact with findings and release evidence                       | [Evidence contract](knowledge-loop.md#detectors); a detector that cannot complete fails the stage                                                                           |
-| `release`  | evaluated database                                      | Uploaded dump and signed [corpus release](corpus-release.md) manifest | refused unless every expected item is done or a gap, every gap is accepted, and eval passed                                                                                 |
+| `release`  | evaluated database                                      | Uploaded dump and signed [corpus release](corpus-release.md) manifest | complete items, [frozen gap policy](gap-finding-migration.md#named-migration-and-gate), evidence gate and passing eval                                                      |
 
 The index baseline appends `chunk`, `embed`, `build`, `eval` to the existing
 registry and frozen run snapshot, and the

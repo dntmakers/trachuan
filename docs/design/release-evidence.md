@@ -10,20 +10,20 @@ binds, and never changes, the build artifact and the evaluation report.
 
 ## Conventions
 
-- Every SHA-256 in the three files is the string `sha256:` followed by 64
-  lower-case hexadecimal characters.
+- Hashes use `sha256:` and 64 lowercase hex; embedded `gap_policy` follows the
+  [frozen profile](gap-observation-contract.md#authority-and-frozen-profile).
 - A provision's text hash is over the UTF-8 bytes of its `text` column exactly
   as stored: no normalization, not its subtree. An empty text hashes the empty
   byte string. A reader of the dump can recompute every hash and get the same
   value.
-- `identity.jsonl` and `changes.jsonl` hold one JSON object per line, at most 1
-  MiB each. The first line holds the schema version and the bindings. Later
-  lines are sorted by record type and then by document key, anchor, or a
-  relation's identity: the bytes of its line before the `change` member, or
-  before `count` where there is no `change`; both come last, so the order is
-  read from the file itself and needs no serializer. Equal inputs give equal
-  bytes. A relation's identity is its kind, method and two ends; equal rows
-  compare as a count. Taxonomy codes are sorted by code.
+- `identity.jsonl` and `changes.jsonl` hold one JSON object per line under the
+  [release proof limits](budgets.md#release-proof-inputs). The first line holds
+  the schema version and bindings. Later lines are sorted by record type and
+  then by document key, anchor, or a relation's identity: the bytes of its line
+  before the `change` member, or before `count` where there is no `change`; both
+  come last, so the order is read from the file itself and needs no serializer.
+  Equal inputs give equal bytes. A relation's identity is its kind, method and
+  two ends; equal rows compare as a count. Taxonomy codes are sorted by code.
 - An anchor with no `~k` component is derived from the kinds and tokens on the
   provision's path ([text structure](text-structure.md)). A `~k` suffix numbers
   repeated anchors in tree order and is not stable across releases. A provision
@@ -62,8 +62,10 @@ evaluation. Its item is done only when the report matches the decision:
 fails the item, also when an existing artifact is reused. The `report.json` of
 that item is the **selected report**: `evidence` reads it and it is the file a
 release uploads. `corpus eval` stays a diagnostic and its report cannot publish.
-This change alters no recipe from `discover` to `eval`; the server checks only
-the schema, query, lexical and retrieval recipes.
+The selected-report rule itself alters no recipe from `discover` to `eval`. The
+[gap observation profile](gap-observation-contract.md#frozen-inventory-findings-and-export)
+separately changes build and eval recipes to freeze its proof. The server checks
+only the schema, query, lexical and retrieval recipes.
 
 The `evidence` stage ships with this rule. For a run with a decision it is the
 last stage: only its completion makes the run `evaluated`, `--until eval` pauses
@@ -133,6 +135,14 @@ of subjects observed, not observable and excluded, with an entry for every
 cross-signal detector of the stage's recipe; every finding with key,
 fingerprint, semantics number, `first_rel`, severity, status and `carried`; and
 the keys that are new, gone and carried.
+
+Historical findings use schema 2. Opted-in migration uses schema 3 under the
+[frozen observation contract](gap-observation-contract.md#frozen-inventory-findings-and-export).
+It owns the extra policy/inventory fields and bindings, authenticated producer
+inputs, and
+[consumer verification limits](gap-observation-contract.md#consumer-verification-and-trust).
+A signer replays the migrated detector only; other detectors' underlying firing
+and coverage remain authenticated producer assertions.
 
 ## `identity.jsonl`
 
@@ -236,10 +246,9 @@ the [decision fields](#upload-and-signing) uploads `findings.json`,
 `evidence: {findings_sha256, identity_sha256, changes_sha256}`, each 64
 lower-case hexadecimal characters.
 
-`findings.json` has the 16 MiB limit of the other JSON files. `identity.jsonl`
-and `changes.jsonl` may reach 1 GiB each and are hashed and validated line by
-line while streaming, because a release holds hundreds of thousands of
-provisions.
+Apply the [release proof limits](budgets.md#release-proof-inputs). Hash and
+validate identity and changes line by line while streaming, because a release
+holds hundreds of thousands of provisions.
 
 The host updater accepts the optional `evidence` field and does not read the
 files. An older updater refuses the manifest at verification, before it binds
@@ -253,18 +262,25 @@ appear together or not at all. Both require the three file hashes, compared
 without the `sha256:` prefix, to equal the `run` fields of `release.json`, and
 the predecessor's `rel`, findings hash and identity hash to equal the `evidence`
 of its verified manifest, or `none` when that manifest has none. A proposed
-manifest-only re-sign keeps the already signed evidence hashes.
+[manifest-only re-sign](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
+keeps the signed hashes without bucket objects or current detector validation.
+It is a
+[required dependency](gap-observation-contract.md#compatibility-and-rollout)
+before enabling the new first-sign profile. Opted-in upload also transfers the
+[manifest-bound knowledge report](gap-observation-contract.md#build-report-and-delivery);
+the run's policy/count/inventory group is separate from the five decision
+fields.
 
 ## Gate
 
-| Condition                                                                                                                    | Result                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| every existing rule of corpus release: items complete, every gap accepted, evaluation gates                                  | unchanged                                                                                                                                    |
-| a sidecar missing, or a binding that does not match the dump, the build artifact, the report or the report's `previous_diff` | refuse                                                                                                                                       |
-| a detector not complete                                                                                                      | refuse                                                                                                                                       |
-| an `open` finding whose detector is `blocking` in `findings.json`, or has no entry there, fired or carried                   | refuse                                                                                                                                       |
-| `open` findings of `review` and `info` detectors                                                                             | allowed, counted                                                                                                                             |
-| first release with evidence                                                                                                  | allowed: the predecessor's identity is recorded, its findings are empty and `changes.jsonl` is `baseline`; every existing rule still applies |
+| Condition                                                                                                                                               | Result                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| every existing rule of corpus release: items complete, the [gap acceptance policy](gap-finding-migration.md#named-migration-and-gate), evaluation gates | unchanged                                                                                                                                    |
+| a sidecar missing, or a binding that does not match the dump, the build artifact, the report or the report's `previous_diff`                            | refuse                                                                                                                                       |
+| a detector incomplete; or schema 3 with a missing expected specification or any finding lacking one                                                     | refuse                                                                                                                                       |
+| an `open` finding whose detector is `blocking` in `findings.json`, or has no entry there, fired or carried                                              | refuse                                                                                                                                       |
+| `open` findings of `review` and `info` detectors                                                                                                        | allowed, counted                                                                                                                             |
+| first release with evidence                                                                                                                             | allowed: the predecessor's identity is recorded, its findings are empty and `changes.jsonl` is `baseline`; every existing rule still applies |
 
 The sidecar rows apply exactly to a release whose `release.json` carries the
 decision fields. Above the [cutoff](#runs-before-this-rule) a release without
