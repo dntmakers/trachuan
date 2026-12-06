@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,16 +16,14 @@ import (
 )
 
 func (s Store) PublishBoundedValidated(ctx context.Context, stage, inputHash, recipeHash string, maxManifestBytes int64, memberLimits map[string]int64, write func(string) error, validate func(string, string) error) (result Result, err error) {
-	if ctx == nil || write == nil || validate == nil || maxManifestBytes < 0 || maxManifestBytes == math.MaxInt64 || len(memberLimits) == 0 {
+	if ctx == nil || write == nil || validate == nil || !validBoundedLimit(maxManifestBytes) || len(memberLimits) == 0 {
 		return Result{}, fmt.Errorf("invalid bounded publication input")
 	}
 	if err = validKey(stage, inputHash, recipeHash); err != nil {
 		return Result{}, err
 	}
-	for name, limit := range memberLimits {
-		if limit < 0 || limit == math.MaxInt64 || !filepath.IsLocal(name) || filepath.Clean(name) != name || name == "." || name == manifestName || strings.ContainsAny(name, "\n\r") {
-			return Result{}, fmt.Errorf("invalid artifact member or limit %q", name)
-		}
+	if err = validMemberLimits(memberLimits); err != nil {
+		return Result{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
@@ -94,12 +91,9 @@ func (s Store) PublishBoundedValidated(ctx context.Context, stage, inputHash, re
 	path := s.Abs(rel)
 	_, err = os.Lstat(path)
 	if err == nil {
-		winner, readErr := boundedArtifactHash(ctx, path, maxManifestBytes)
-		if readErr != nil {
-			return Result{}, fmt.Errorf("read existing artifact: %w", readErr)
-		}
-		if err = boundedExactArtifact(ctx, path, winner, maxManifestBytes, memberLimits); err != nil {
-			return Result{}, fmt.Errorf("verify existing artifact: %w", err)
+		winner, verifyErr := boundedExistingArtifact(ctx, path, maxManifestBytes, memberLimits)
+		if verifyErr != nil {
+			return Result{}, fmt.Errorf("verify existing artifact: %w", verifyErr)
 		}
 		if err = validate(path, winner); err != nil {
 			return Result{}, fmt.Errorf("validate existing artifact: %w", err)
@@ -190,69 +184,56 @@ func boundedCandidateManifest(ctx context.Context, dir string, manifestLimit int
 }
 
 func boundedCandidateHash(ctx context.Context, dir, name string, limit int64) (digest string, err error) {
-	parent, err := capsuleOpenDir(ctx, filepath.Join(dir, filepath.Dir(name)))
+	parent, err := extentOpenDir(ctx, filepath.Join(dir, filepath.Dir(name)))
 	if err != nil {
 		return "", err
 	}
 	defer func() { err = errors.Join(err, unix.Close(parent)) }()
-	fd, err := unix.Openat(parent, filepath.Base(name), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	f, size, err := extentOpenRegular(parent, filepath.Base(name))
 	if err != nil {
 		return "", err
 	}
-	f := os.NewFile(uintptr(fd), name)
 	defer func() { err = errors.Join(err, f.Close()) }()
-	var stat unix.Stat_t
-	if err = unix.Fstat(fd, &stat); err != nil {
-		return "", err
-	}
-	if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Size < 0 || stat.Size > limit {
-		return "", fmt.Errorf("invalid member type or size")
+	if size > limit {
+		return "", fmt.Errorf("invalid member size")
 	}
 	h := sha256.New()
-	count, err := io.Copy(h, &boundedContextReader{ctx: ctx, r: io.LimitReader(f, stat.Size+1)})
+	count, err := io.Copy(h, &extentContextReader{ctx: ctx, r: io.LimitReader(f, size+1)})
 	if err != nil {
 		return "", err
 	}
-	if err = ctx.Err(); err != nil {
+	var final unix.Stat_t
+	if err = unix.Fstat(int(f.Fd()), &final); err != nil {
 		return "", err
 	}
-	if count != stat.Size {
+	if count != size || final.Size != size {
 		return "", fmt.Errorf("candidate member extent changed")
 	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
+	return fmt.Sprintf("%x", h.Sum(nil)), ctx.Err()
 }
 
-func boundedArtifactHash(ctx context.Context, dir string, limit int64) (string, error) {
-	fd, err := capsuleOpenDir(ctx, dir)
-	if err != nil {
-		return "", err
-	}
-	data, readErr := readBoundedDescriptor(ctx, fd, manifestName, limit)
-	if closeErr := unix.Close(fd); readErr != nil || closeErr != nil {
-		return "", errors.Join(readErr, closeErr)
-	}
-	if err = ctx.Err(); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
-}
-
-func boundedExactArtifact(ctx context.Context, dir, hash string, manifestLimit int64, limits map[string]int64) error {
-	fd, err := capsuleOpenDir(ctx, dir)
+func boundedExactArtifact(ctx context.Context, dir, hash string, manifestLimit int64, limits map[string]int64) (err error) {
+	fd, err := extentOpenDir(ctx, dir)
 	if err != nil {
 		return err
 	}
-	entries, readErr := readBoundedManifest(ctx, fd, hash, manifestLimit, true)
-	if closeErr := unix.Close(fd); readErr != nil || closeErr != nil {
-		return errors.Join(readErr, closeErr)
+	defer func() { err = errors.Join(err, unix.Close(fd)) }()
+	return verifyBoundedFD(ctx, fd, hash, manifestLimit, limits, true, nil, recheckNone)
+}
+
+func boundedExistingArtifact(ctx context.Context, dir string, manifestLimit int64, limits map[string]int64) (hash string, err error) {
+	fd, err := extentOpenDir(ctx, dir)
+	if err != nil {
+		return "", err
 	}
-	if len(entries) != len(limits) {
-		return fmt.Errorf("artifact member set differs")
+	defer func() { err = errors.Join(err, unix.Close(fd)) }()
+	raw, err := extentReadManifest(ctx, fd, manifestLimit)
+	if err != nil {
+		return "", err
 	}
-	for name := range limits {
-		if _, ok := entries[filepath.ToSlash(name)]; !ok {
-			return fmt.Errorf("missing artifact member %s", name)
-		}
+	hash = fmt.Sprintf("%x", sha256.Sum256(raw))
+	if err = verifyBoundedFD(ctx, fd, hash, manifestLimit, limits, true, nil, recheckNone); err != nil {
+		return "", err
 	}
-	return VerifyArtifactBounded(ctx, dir, hash, manifestLimit, limits)
+	return hash, nil
 }

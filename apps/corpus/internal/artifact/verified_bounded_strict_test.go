@@ -13,10 +13,8 @@ import (
 )
 
 func TestReadVerifiedMemberBoundedStrict_ValidManifest(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := extentTempDir(t)
+	var err error
 	data := []byte("selected")
 	if err = os.WriteFile(filepath.Join(root, "item"), data, 0600); err != nil {
 		t.Fatal(err)
@@ -40,10 +38,8 @@ func TestReadVerifiedMemberBoundedStrict_ValidManifest(t *testing.T) {
 func TestReadVerifiedMemberBoundedStrict_RejectsInvalidUnselectedEntries(t *testing.T) {
 	for _, name := range []string{"uppercase digest", "parent traversal", "noncanonical path", "absolute path", "reserved manifest"} {
 		t.Run(name, func(t *testing.T) {
-			root, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
+			root := extentTempDir(t)
+			var err error
 			data := []byte("selected")
 			if err = os.WriteFile(filepath.Join(root, "item"), data, 0600); err != nil {
 				t.Fatal(err)

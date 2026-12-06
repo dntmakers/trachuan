@@ -34,7 +34,11 @@ func StreamVerifiedMemberExtent(ctx context.Context, dir, name, manifestHash str
 	return streamVerifiedExtent(ctx, dir, name, manifestHash, maxManifestBytes, -1, consume)
 }
 
-func streamVerifiedExtent(ctx context.Context, dir, name, manifestHash string, manifestLimit, memberLimit int64, consume func(io.Reader) error) (listed bool, digest string, err error) {
+func streamVerifiedExtent(ctx context.Context, dir, name, manifestHash string, manifestLimit, memberLimit int64, consume func(io.Reader) error) (bool, string, error) {
+	return streamVerifiedExtentChecked(ctx, dir, name, manifestHash, manifestLimit, memberLimit, nil, consume)
+}
+
+func streamVerifiedExtentChecked(ctx context.Context, dir, name, manifestHash string, manifestLimit, memberLimit int64, check func([]byte, map[string]string) error, consume func(io.Reader) error) (listed bool, digest string, err error) {
 	if ctx == nil || consume == nil || manifestLimit < -1 || manifestLimit == math.MaxInt64 || !filepath.IsLocal(name) || name == "." || filepath.Clean(name) == manifestName || strings.ContainsAny(name, "\n\r") {
 		return false, "", fmt.Errorf("invalid artifact input")
 	}
@@ -66,6 +70,11 @@ func streamVerifiedExtent(ctx context.Context, dir, name, manifestHash string, m
 	entries, err := parseManifest(manifest)
 	if err != nil {
 		return false, "", err
+	}
+	if check != nil {
+		if err = check(manifest, entries); err != nil {
+			return false, "", err
+		}
 	}
 	expected, listed := entries[filepath.ToSlash(name)]
 	parts := strings.Split(filepath.Clean(name), string(filepath.Separator))

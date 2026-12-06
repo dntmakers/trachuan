@@ -12,11 +12,7 @@ import (
 
 func boundedPublicationTestStore(t *testing.T) Store {
 	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Store{Root: root}
+	return Store{Root: extentTempDir(t)}
 }
 
 func TestPublishBoundedValidated_RejectsInvalidWinner(t *testing.T) {

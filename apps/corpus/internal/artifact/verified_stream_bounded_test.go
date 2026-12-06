@@ -12,7 +12,7 @@ import (
 )
 
 func TestStreamVerifiedMemberBounded(t *testing.T) {
-	dir := t.TempDir()
+	dir := extentTempDir(t)
 	data := make([]byte, 512*1024)
 	for i := range data {
 		data[i] = byte(i)

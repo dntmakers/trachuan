@@ -50,7 +50,7 @@ func TestVerifyArtifactBounded(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := extentTempDir(t)
 			contents := map[string]string{"dump": "data", "build.json": "json"}
 			var lines []string
 			for name, body := range contents {

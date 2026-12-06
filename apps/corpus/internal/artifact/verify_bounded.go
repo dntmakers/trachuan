@@ -2,122 +2,117 @@ package artifact
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
+type recheckMode int
+
+const (
+	recheckNone recheckMode = iota
+	recheckStructure
+	recheckContent
+)
+
 func VerifyArtifactBounded(ctx context.Context, dir, manifestHash string, maxManifestBytes int64, memberLimits map[string]int64) (err error) {
-	if maxManifestBytes < 0 || maxManifestBytes == math.MaxInt64 {
-		return fmt.Errorf("invalid manifest limit")
+	if ctx == nil || !validBoundedLimit(maxManifestBytes) {
+		return fmt.Errorf("invalid bounded verification input")
 	}
-	for name, limit := range memberLimits {
-		if limit < 0 || limit == math.MaxInt64 || !filepath.IsLocal(name) || filepath.Clean(name) != name || name == "." || name == manifestName || strings.ContainsAny(name, "\n\r") {
-			return fmt.Errorf("invalid artifact member or limit %q", name)
-		}
-	}
-	if err = ctx.Err(); err != nil {
+	if err = validMemberLimits(memberLimits); err != nil {
 		return err
 	}
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := extentOpenDir(ctx, dir)
 	if err != nil {
 		return fmt.Errorf("open artifact directory: %w", err)
 	}
 	defer func() { err = errors.Join(err, unix.Close(fd)) }()
-	entries, err := readBoundedManifest(ctx, fd, manifestHash, maxManifestBytes, true)
+	return verifyBoundedFD(ctx, fd, manifestHash, maxManifestBytes, memberLimits, false, nil, recheckNone)
+}
+
+func verifyBoundedFD(ctx context.Context, fd int, manifestHash string, manifestLimit int64, limits map[string]int64, exact bool, consume func(string, string, io.Reader) error, recheck recheckMode) error {
+	entries, err := boundedManifest(ctx, fd, manifestHash, manifestLimit, limits, exact)
 	if err != nil {
 		return err
 	}
-	for name := range entries {
-		if _, ok := memberLimits[name]; !ok {
-			return fmt.Errorf("unexpected manifest member %q", name)
-		}
-	}
-	seen := make(map[string]bool, len(entries))
-	if err = verifyBoundedDirectory(ctx, fd, "", entries, memberLimits, seen, true, nil); err != nil {
+	walk := newMemberWalk(entries, "", boundedContentVisit(ctx, limits, consume))
+	if err = walk.run(ctx, fd, ""); err != nil {
 		return err
 	}
-	if len(seen) != len(entries) {
-		return fmt.Errorf("artifact has missing members")
+	if err = walk.complete(); err != nil {
+		return err
+	}
+	if recheck != recheckNone {
+		if _, err = boundedManifest(ctx, fd, manifestHash, manifestLimit, limits, exact); err != nil {
+			return fmt.Errorf("recheck manifest: %w", err)
+		}
+		next := boundedStructureVisit(limits)
+		if recheck == recheckContent {
+			next = boundedContentVisit(ctx, limits, nil)
+		}
+		walk = newMemberWalk(entries, "", next)
+		if err = walk.run(ctx, fd, ""); err != nil {
+			return fmt.Errorf("recheck artifact members: %w", err)
+		}
+		if err = walk.complete(); err != nil {
+			return fmt.Errorf("recheck artifact members: %w", err)
+		}
 	}
 	return ctx.Err()
 }
 
-func verifyBoundedDirectory(ctx context.Context, dirfd int, prefix string, entries map[string]string, limits map[string]int64, seen map[string]bool, verifyContent bool, consume func(string, string, io.Reader) error) (err error) {
-	dup, err := unix.Openat(dirfd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+func boundedManifest(ctx context.Context, fd int, manifestHash string, manifestLimit int64, limits map[string]int64, exact bool) (map[string]string, error) {
+	raw, err := extentReadManifest(ctx, fd, manifestLimit)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	dir := os.NewFile(uintptr(dup), prefix)
-	defer func() { err = errors.Join(err, dir.Close()) }()
-	for {
-		if err = ctx.Err(); err != nil {
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != manifestHash {
+		return nil, ErrManifestHashMismatch
+	}
+	entries, err := parseManifest(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err = strictManifestCheck(raw, entries); err != nil {
+		return nil, err
+	}
+	for name := range entries {
+		if _, ok := limits[name]; !ok {
+			return nil, fmt.Errorf("unexpected manifest member %q", name)
+		}
+	}
+	if exact {
+		for name := range limits {
+			if _, ok := entries[name]; !ok {
+				return nil, fmt.Errorf("missing artifact member %s", name)
+			}
+		}
+	}
+	return entries, nil
+}
+
+func boundedContentVisit(ctx context.Context, limits map[string]int64, consume func(string, string, io.Reader) error) func(int, string, string, string) error {
+	return func(dirfd int, name, path, digest string) error {
+		read := func(r io.Reader) error { _, err := io.Copy(io.Discard, r); return err }
+		if consume != nil {
+			read = requireFullConsumption(func(r io.Reader) error { return consume(path, digest, r) })
+		}
+		return extentReadMember(ctx, dirfd, name, digest, limits[path], read)
+	}
+}
+
+func boundedStructureVisit(limits map[string]int64) func(int, string, string, string) error {
+	return func(dirfd int, name, path, _ string) error {
+		f, size, err := extentOpenRegular(dirfd, name)
+		if err != nil {
 			return err
 		}
-		names, readErr := dir.Readdirnames(128)
-		for _, name := range names {
-			path := prefix + name
-			if path == manifestName {
-				continue
-			}
-			var stat unix.Stat_t
-			if err = unix.Fstatat(dirfd, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-				return fmt.Errorf("inspect %s: %w", path, err)
-			}
-			if stat.Mode&unix.S_IFMT == unix.S_IFDIR {
-				childPrefix := path + "/"
-				allowed := false
-				for member := range entries {
-					if strings.HasPrefix(member, childPrefix) {
-						allowed = true
-						break
-					}
-				}
-				if !allowed {
-					return fmt.Errorf("unexpected artifact directory %q", path)
-				}
-				child, openErr := unix.Openat(dirfd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-				if openErr != nil {
-					return fmt.Errorf("open directory %s: %w", path, openErr)
-				}
-				childErr := verifyBoundedDirectory(ctx, child, childPrefix, entries, limits, seen, verifyContent, consume)
-				if joined := errors.Join(childErr, unix.Close(child)); joined != nil {
-					return joined
-				}
-				continue
-			}
-			digest, ok := entries[path]
-			if !ok {
-				return fmt.Errorf("%w: %s", ErrUnlistedMember, path)
-			}
-			if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Size < 0 || stat.Size > limits[path] {
-				return fmt.Errorf("artifact member %s has invalid type or size", path)
-			}
-			if verifyContent {
-				read := func(r io.Reader) error {
-					if consume != nil {
-						return consume(path, digest, r)
-					}
-					_, copyErr := io.Copy(io.Discard, r)
-					return copyErr
-				}
-				if err = capsuleRead(ctx, dirfd, name, limits[path], digest, read); err != nil {
-					return fmt.Errorf("verify %s: %w", path, err)
-				}
-			}
-			seen[path] = true
+		if size > limits[path] {
+			err = fmt.Errorf("member exceeds limit")
 		}
-		if readErr == io.EOF {
-			return nil
-		}
-		if readErr != nil {
-			return fmt.Errorf("read artifact directory: %w", readErr)
-		}
+		return errors.Join(err, f.Close())
 	}
 }

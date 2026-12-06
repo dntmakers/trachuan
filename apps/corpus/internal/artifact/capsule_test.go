@@ -17,10 +17,7 @@ import (
 
 func capsuleFixture(t *testing.T, sidecars bool) (string, string, map[string]string) {
 	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := extentTempDir(t)
 	data := map[string]string{"report.json": "report", "manifest.json": "manifest", "manifest.sigstore.json": "bundle"}
 	if sidecars {
 		data["findings.json"] = "findings"
@@ -62,15 +59,15 @@ func TestVerifyCapsule_DirectoryPath(t *testing.T) {
 	}
 }
 
-func TestCapsuleOpenDir_RelativeAndParent(t *testing.T) {
-	fd, err := capsuleOpenDir(context.Background(), ".")
+func TestExtentOpenDir_RelativeAndParent(t *testing.T) {
+	fd, err := extentOpenDir(context.Background(), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Close(fd); err != nil {
 		t.Fatal(err)
 	}
-	if fd, err := capsuleOpenDir(context.Background(), "../"); err == nil {
+	if fd, err := extentOpenDir(context.Background(), "../"); err == nil {
 		_ = unix.Close(fd)
 		t.Fatal("accepted parent component")
 	}
@@ -101,9 +98,9 @@ func TestVerifyCapsule_RetainsDirectoryAcrossRename(t *testing.T) {
 	}
 }
 
-func TestCapsuleRead_ActualLimit(t *testing.T) {
+func TestExtentReadMember_CapsuleLimit(t *testing.T) {
 	dir, _, pins := capsuleFixture(t, false)
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := extentOpenDir(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +113,7 @@ func TestCapsuleRead_ActualLimit(t *testing.T) {
 		limit int64
 		fail  bool
 	}{{6, false}, {5, true}} {
-		err := capsuleRead(context.Background(), fd, "report.json", tc.limit, pins["report.json"], func(r io.Reader) error { _, copyErr := io.Copy(io.Discard, r); return copyErr })
+		err := extentReadMember(context.Background(), fd, "report.json", pins["report.json"], tc.limit, func(r io.Reader) error { _, copyErr := io.Copy(io.Discard, r); return copyErr })
 		if (err != nil) != tc.fail {
 			t.Fatalf("limit %d: error = %v", tc.limit, err)
 		}
