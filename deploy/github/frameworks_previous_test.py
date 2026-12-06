@@ -53,6 +53,30 @@ class FrameworksPreviousTest(unittest.TestCase):
         return self.module.require_active(dict(previous=previous), downstream_previous, self.path / 'work',
                                           self.client, 'dannyota/trachuan')
 
+    def test_active_uses_injected_frameworks_verifier(self):
+        self.publish()
+        seen = []
+
+        def verifier(manifest, bundle, repository, workflow, ref, commit):
+            seen.append((manifest.read_bytes(), workflow))
+
+        with patch('corpus_registry.verify', side_effect=AssertionError('live verifier used')):
+            self.module.require_active(dict(previous=self.named), self.downstream_previous, self.path / 'work',
+                                       self.client, 'dannyota/trachuan', verifier=verifier)
+        self.assertEqual(seen, [(canonical(self.earlier_manifest), 'frameworks-release.yml')])
+
+    def test_signed_predecessor_uses_injected_verifier(self):
+        self.publish('frameworks-' + PREVIOUS)
+        seen = []
+
+        def verifier(manifest, bundle, repository, workflow, ref, commit):
+            seen.append((manifest.read_bytes(), workflow))
+
+        with patch('corpus_registry.verify', side_effect=AssertionError('live verifier used')):
+            self.module.require_signed(dict(previous=self.named), self.downstream_previous, self.path / 'work',
+                                       'dannyota/trachuan', verifier=verifier)
+        self.assertEqual(seen, [(canonical(self.earlier_manifest), 'frameworks-release.yml')])
+
     def test_first_release_needs_null_previous_and_no_fetch(self):
         self.active(None)
         self.assertEqual(self.requests, [])

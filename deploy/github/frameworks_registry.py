@@ -23,27 +23,27 @@ def resolve(repository, tag):
     raise ValueError('registry lookup failed: ' + tag)
 
 
-def production(repository, directory):
+def production(repository, directory, verifier=None):
     digest = resolve(repository, PRODUCTION)
     if digest is None:
         return None
-    return signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW)
+    return signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW, verifier)
 
 
-def tagged_release(repository, rel, directory):
+def tagged_release(repository, rel, directory, verifier=None):
     release_id(rel)
     tag = 'frameworks-' + rel
     digest = resolve(repository, tag)
     if digest is None:
         return None
-    obj = signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW)
+    obj = signed_artifact(channel(repository), digest, directory, read_manifest, WORKFLOW, verifier)
     if obj['rel'] != rel:
         raise ValueError('signed frameworks manifest differs from its tag: ' + tag)
     return obj
 
 
-def release(repository, rel, directory):
-    obj = tagged_release(repository, rel, directory)
+def release(repository, rel, directory, verifier=None):
+    obj = tagged_release(repository, rel, directory, verifier=verifier)
     if obj is None:
         raise ValueError('signed frameworks manifest missing: frameworks-' + rel)
     return obj

@@ -52,6 +52,8 @@ def s3_command(endpoint):
 
 def upload(rel, base, paths, facts, endpoint, repository):
     require_listed(repository)
+    from local_verifier import local_verifier
+    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'frameworks')
     os.umask(0o077)
     with private_directory(base) as directory:
         confine(directory)
@@ -62,7 +64,8 @@ def upload(rel, base, paths, facts, endpoint, repository):
             return aws_call(command, args)
 
         require_empty_prefix(command, BUCKET, f'frameworks/{rel}/')
-        require_active(facts.report, facts.downstream_previous, directory / 'previous', client, repository)
+        require_active(facts.report, facts.downstream_previous, directory / 'previous', client, repository,
+                       verifier=verifier)
         receipts = {object_key(rel, name): upload_file(path, object_key(rel, name), client, bucket=BUCKET,
                                                        expected=facts.files[name])
                     for name, path in paths.items()}

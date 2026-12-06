@@ -59,7 +59,9 @@ def executable_bytes(path):
             os.close(directory)
 
 
-def local_verifier(binary):
+def local_verifier(binary, kind):
+    if kind not in ('law', 'frameworks'):
+        raise ValueError('invalid local verifier kind')
     path = Path(binary)
     identity, digest, _ = executable_bytes(path)
 
@@ -73,7 +75,8 @@ def local_verifier(binary):
             snapshot = Path(temporary) / 'corpus'
             snapshot.write_bytes(executable)
             snapshot.chmod(0o700)
-            result = subprocess.run([str(snapshot), 'release-input', 'verify', obj['country'], obj['rel'],
+            release_kind = obj['country'] if kind == 'law' else 'frameworks'
+            result = subprocess.run([str(snapshot), 'release-input', 'verify', release_kind, obj['rel'],
                                      '--manifest', str(manifest), '--bundle', str(bundle)],
                                     stdout=output, stderr=subprocess.DEVNULL, check=False)
             if result.returncode != 0:

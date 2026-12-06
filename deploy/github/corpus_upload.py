@@ -221,9 +221,9 @@ def verify_receipts(receipts, client, bucket='trachuan-releases'):
 
 
 def upload(country, rel, directory, report, repository):
-    from local_verifier import local_verifier
-    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''))
     require_listed(repository)
+    from local_verifier import local_verifier
+    verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'law')
     identity(country, rel)
     command = ['aws', '--profile', 'trachuan-release-upload', '--endpoint-url',
                os.environ['OCI_S3_ENDPOINT'], '--no-cli-pager', 's3api']

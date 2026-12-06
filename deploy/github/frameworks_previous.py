@@ -10,9 +10,9 @@ def manifest_sha256(obj):
     return hashlib.sha256(canonical(obj)).hexdigest()
 
 
-def require_active(report, downstream_previous, directory, client, repository):
+def require_active(report, downstream_previous, directory, client, repository, verifier=None):
     named = report['previous']
-    current = production(repository, directory / 'manifest')
+    current = production(repository, directory / 'manifest', verifier=verifier)
     if current is None:
         if named is not None or downstream_previous is not None:
             raise ValueError('report names a previous release but none is published')
@@ -34,7 +34,7 @@ def require_active(report, downstream_previous, directory, client, repository):
         raise ValueError('previous report SHA-256 differs from report')
 
 
-def require_signed(report, downstream_previous, directory, repository, check_manifest_sha256=True):
+def require_signed(report, downstream_previous, directory, repository, check_manifest_sha256=True, verifier=None):
     named = report['previous']
     if named is None:
         if downstream_previous is not None:
@@ -42,7 +42,7 @@ def require_signed(report, downstream_previous, directory, repository, check_man
         return
     if downstream_previous is None:
         raise ValueError('missing downstream previous reference')
-    signed = release(repository, named['rel'], directory)
+    signed = release(repository, named['rel'], directory, verifier=verifier)
     if signed['report']['sha256'] != named['report_sha256']:
         raise ValueError('previous report SHA-256 differs from its signed manifest')
     if downstream_previous['rel'] != signed['rel']:
