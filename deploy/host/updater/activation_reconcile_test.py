@@ -367,9 +367,47 @@ class ProtectedNamesTest(Fixture):
         self.assertEqual(self.records.names(self.catalog),
                          {ACTIVE, OLD, NEXT, fw, 'frameworks_20990101', 'frameworks_20990103'})
 
-    def test_a_missing_other_file_counts_as_empty(self):
+    def test_a_missing_other_file_with_nothing_of_that_kind_in_the_catalog_counts_as_empty(self):
         self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT})
         self.assertFalse(self.records.other.path.exists())
+
+    def test_a_missing_other_file_protects_every_activator_database_of_that_kind(self):
+        names = ['frameworks_20990101', 'frameworks_20990102', 'frameworks_20990103']
+        self.catalog.update({name: owned(70 + index) for index, name in enumerate(names)})
+        self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT, *names})
+
+    def test_a_missing_other_file_protects_an_open_operation_target_and_failed_or_expired_databases(self):
+        target, failed, expired = 'frameworks_20990103', 'frameworks_20990104', 'frameworks_20990101'
+        self.accepted(('9' * 64, 'pending'), ('8' * 64, 'failed'), key='frameworks')
+        self.catalog.update({target: owned(73), failed: owned(74), expired: owned(71)})
+        self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT, target, failed, expired})
+
+    def test_a_missing_other_file_protects_other_kind_names_whatever_their_owner(self):
+        foreign, invalid = 'frameworks_20990101', 'frameworks_not_a_release'
+        self.catalog.update({foreign: dict(oid=60, owner='postgres'), invalid: owned(61),
+                             'unrelated': owned(62), 'postgres': dict(oid=1, owner='postgres')})
+        self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT, foreign})
+
+    def test_a_missing_other_file_is_neither_written_nor_alerted(self):
+        self.catalog['frameworks_20990101'] = owned(70)
+        self.records.names(self.catalog)
+        self.assertIsNone(self.records.other.data)
+        self.assertFalse(self.records.other.path.exists())
+        self.assertEqual(self.records.own.data['alerts'], {})
+        self.assertEqual(self.notes, [])
+
+    def test_a_missing_other_file_with_a_corrupt_manifest_still_protects_without_waiting(self):
+        fw = 'frameworks_20990102'
+        digest = self.manifest(fw, kind=FRAMEWORKS)
+        (self.root / FRAMEWORKS.artifacts / digest / 'manifest.json').write_bytes(b'{')
+        self.accepted((digest, 'active'), ('7' * 64, 'retained'), key='frameworks')
+        self.catalog[fw] = owned(70)
+        self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT, fw})
+
+    def test_an_existing_other_file_is_used_as_is(self):
+        self.catalog['frameworks_20990101'] = owned(70)
+        self.frameworks_file({})
+        self.assertEqual(self.records.names(self.catalog), {ACTIVE, OLD, NEXT})
 
     def test_an_unreadable_other_file_is_rebuilt_before_it_protects(self):
         fw = 'frameworks_20990102'

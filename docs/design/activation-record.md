@@ -101,7 +101,11 @@ New retirement times come from the proposed
 [confirmed-event rule](corpus-release-host-recovery.md#retirement-identities-and-confirmed-clocks).
 In `verify` mode the updater reconciles the file and raises [alerts](#alerts)
 but starts, resumes, adopts and finishes nothing. Reconcile both kinds before
-any drop; a missing file for the other kind never means empty protection.
+any drop; a missing file for the other kind never means empty protection. The
+missing file is replaced for the decision by the catalog: every database whose
+name follows the other kind's rule, whatever its owner, is protected as an
+unbound name. Nothing is written and no manifest is consulted, so the decision
+never waits on the other kind's phase.
 
 Losing all of `/var/lib/trachuan-deploy` is the
 [lost-state case](pull-deployment-bootstrap.md#bootstrap): nothing changes until
