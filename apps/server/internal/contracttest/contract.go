@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"gopkg.in/yaml.v3"
@@ -37,6 +38,8 @@ type Contract struct {
 	Components struct {
 		Schemas map[string]map[string]any `yaml:"schemas"`
 	} `yaml:"components"`
+	cacheMu sync.Mutex
+	schemas map[string]*jsonschema.Resolved
 }
 
 // Load reads the contract from the repository containing the calling package.
@@ -72,19 +75,51 @@ func (c *Contract) validate(schema map[string]any, value any) error {
 	if err != nil {
 		return fmt.Errorf("encode schema: %w", err)
 	}
-	raw = []byte(strings.ReplaceAll(string(raw), "#/components/schemas/", "#/$defs/"))
-	var doc jsonschema.Schema
-	if err = json.Unmarshal(raw, &doc); err != nil {
-		return fmt.Errorf("decode schema: %w", err)
-	}
-	resolved, err := doc.Resolve(nil)
+	key := strings.ReplaceAll(string(raw), "#/components/schemas/", "#/$defs/")
+	resolved, err := c.resolve(key)
 	if err != nil {
-		return fmt.Errorf("resolve schema: %w", err)
+		return err
 	}
 	if err = resolved.Validate(value); err != nil {
 		return fmt.Errorf("validate schema: %w", err)
 	}
 	return c.validateFormats(schema, value)
+}
+
+func (c *Contract) resolve(key string) (*jsonschema.Resolved, error) {
+	c.cacheMu.Lock()
+	defer c.cacheMu.Unlock()
+	if cached := c.schemas[key]; cached != nil {
+		return cached, nil
+	}
+	var doc jsonschema.Schema
+	if err := json.Unmarshal([]byte(key), &doc); err != nil {
+		return nil, fmt.Errorf("decode schema: %w", err)
+	}
+	resolved, err := doc.Resolve(nil)
+	if err != nil {
+		return nil, fmt.Errorf("resolve schema: %w", err)
+	}
+	if len(c.schemas) < c.cacheLimit() {
+		if c.schemas == nil {
+			c.schemas = make(map[string]*jsonschema.Resolved)
+		}
+		c.schemas[key] = resolved
+	}
+	return resolved, nil
+}
+
+func (c *Contract) cacheLimit() int {
+	limit := max(2, len(c.Components.Schemas))
+	for _, methods := range c.Paths {
+		for _, op := range methods {
+			limit += len(op.RequestBody.Content)
+			for _, response := range op.Responses {
+				limit += len(response.Content)
+			}
+		}
+	}
+	return limit
 }
 
 func decodeJSON(raw []byte) (any, error) {

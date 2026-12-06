@@ -79,6 +79,110 @@ func TestCoverage_RejectsUndocumentedAndInvalidResponses(t *testing.T) {
 	}
 }
 
+func TestCoverage_WarmCacheKeepsOperationSchemasSeparate(t *testing.T) {
+	c := &Contract{Paths: map[string]map[string]operation{}}
+	for _, name := range []string{"alpha", "beta"} {
+		schema := map[string]any{
+			"type": "object", "required": []any{name},
+			"properties":           map[string]any{name: map[string]any{"type": "string"}},
+			"additionalProperties": false,
+		}
+		c.Paths["/"+name] = map[string]operation{"get": {Responses: map[string]response{
+			"200": {Content: map[string]media{"application/json": {Schema: schema}}},
+		}}}
+	}
+	cov := NewCoverage(c, []string{"/alpha", "/beta"})
+	for _, tc := range []struct {
+		path, body string
+		valid      bool
+	}{
+		{"/alpha", `{"alpha":"ok"}`, true},
+		{"/beta", `{"beta":"ok"}`, true},
+		{"/alpha", `{"alpha":1}`, false},
+		{"/beta", `{"alpha":"ok"}`, false},
+		{"/alpha", `{"beta":"ok"}`, false},
+	} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.WriteString(tc.body)
+		if err := cov.observe("GET", tc.path, w); (err == nil) != tc.valid {
+			t.Errorf("%s %s: valid=%v error=%v", tc.path, tc.body, tc.valid, err)
+		}
+	}
+}
+
+func TestSchema_ColdAndWarmDefinitions(t *testing.T) {
+	ref := map[string]any{"$ref": "#/components/schemas/Value"}
+	first, second := &Contract{}, &Contract{}
+	first.Components.Schemas = map[string]map[string]any{"Value": {"type": "string"}}
+	second.Components.Schemas = map[string]map[string]any{"Value": {"type": "integer"}}
+	for _, tc := range []struct {
+		name     string
+		contract *Contract
+		value    any
+		valid    bool
+	}{
+		{"string accepted", first, "value", true},
+		{"string rejects number", first, int64(1), false},
+		{"integer accepted", second, int64(1), true},
+		{"integer rejects string", second, "value", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.contract.schemas = nil
+			for range 2 {
+				if err := tc.contract.validate(ref, tc.value); (err == nil) != tc.valid {
+					t.Errorf("valid=%v error=%v", tc.valid, err)
+				}
+			}
+		})
+	}
+	first.Components.Schemas["Value"] = map[string]any{"type": "integer"}
+	for range 2 {
+		if err := first.validate(ref, int64(1)); err != nil {
+			t.Errorf("changed definition rejected: %v", err)
+		}
+		if err := first.validate(ref, "value"); err == nil {
+			t.Error("changed definition accepted a string")
+		}
+	}
+}
+
+func TestSchema_CacheBoundAndResolveErrors(t *testing.T) {
+	c := &Contract{}
+	broken := map[string]any{"$ref": "#/components/schemas/Missing"}
+	for range 2 {
+		if err := c.validate(broken, "value"); err == nil {
+			t.Fatal("missing definition accepted")
+		}
+		if len(c.schemas) != 0 {
+			t.Fatal("resolve error cached")
+		}
+	}
+	for _, kind := range []string{"string", "integer", "boolean"} {
+		_ = c.validate(map[string]any{"type": kind}, "value")
+	}
+	if len(c.schemas) != c.cacheLimit() {
+		t.Fatalf("cache size %d, limit %d", len(c.schemas), c.cacheLimit())
+	}
+}
+
+func BenchmarkCoverage_Response(b *testing.B) {
+	c, err := Load()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cov := NewCoverage(c, []string{"/api/v1/status"})
+	w := httptest.NewRecorder()
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.WriteString(`{"release":"r","documents":1,"provisions":1,"nodes":1}`)
+	b.ResetTimer()
+	for b.Loop() {
+		if err := cov.observe("GET", "/api/v1/status", w); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestSchema_DateFormats(t *testing.T) {
 	c, err := Load()
 	if err != nil {
