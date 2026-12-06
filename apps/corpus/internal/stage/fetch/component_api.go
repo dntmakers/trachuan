@@ -56,7 +56,7 @@ func VerifyComponentArtifact(ctx context.Context, request ComponentAdmissionRequ
 		if request.Document == nil || request.Selection == nil {
 			return fmt.Errorf("verified fetch input required")
 		}
-		bodyBytes, readErr := artifact.ReadVerifiedFile(request.Dir, "body.json", request.ManifestSHA256, 256<<20)
+		bodyBytes, readErr := artifact.ReadVerifiedFile(request.Dir, "body.json", request.ManifestSHA256, ComponentMemberLimit)
 		if readErr != nil {
 			return fmt.Errorf("verify body member: %w", readErr)
 		}
