@@ -44,6 +44,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [PDF text layer](pdf-text.md)                                                          | When extract reads a PDF's own text instead of OCR: gate, measured counts, extractor                             |
 | [OCR store](ocr-store.md)                                                              | Stored OCR text and cross-check records, the banhmi import and how extract reads them                            |
 | [OCR cross-check](ocr-check.md)                                                        | How a hosted model checks stored OCR text against its PDF, verdicts, batches and spend limits                    |
+| [OCR batch capture replay](ocr-check-replay.md)                                        | Proposed shared verified captures, restart discovery, ordered Get application and rollout                        |
 | [OCR cross-check version 3](ocr-check-v3.md)                                           | JPEG pages at 200 dpi, direct requests, version 4 at 150 dpi                                                     |
 | [OCR cross-check version 5](ocr-check-v5.md)                                           | Proposed: empty items allowed, coverage field, placeholder items named                                           |
 | [fresh OCR requests](ocr-vision.md)                                                    | Google Cloud Vision requests for PDFs the OCR store lacks: page images, limits, command                          |
