@@ -2,7 +2,7 @@ import json
 import unittest
 
 from updater.deploy_activation_record import stamp
-from updater.deploy_io import canonical
+from updater.deploy_io import CommandError, canonical
 from updater.deploy_release_target import LockBusy, LockLost, LockUnavailable, Unreachable, Waiting
 from updater.world_test import FrameworksCase, LawCase, NOW
 
@@ -10,7 +10,7 @@ from updater.world_test import FrameworksCase, LawCase, NOW
 DAY = 86400
 CATALOG_SESSIONS = ('catalog', 'exists', 'owned', 'connections', 'clear_leftovers', 'drop_database',
                     'other_superuser', 'check_extensions', 'create')
-TARGET_SESSIONS = ('inspect', 'restore', 'validate', 'smoke', 'verify_target', 'check_lock')
+TARGET_SESSIONS = ('inspect', 'restore', 'validate', 'smoke', 'verify_target', 'check_lock', 'projection')
 
 
 class Helpers:
@@ -90,10 +90,57 @@ class SessionFaults(Helpers):
             self.assertGreater(self.every_fault(CATALOG_SESSIONS, Unreachable('activator session unavailable'),
                                                 prepare), 5)
 
+    def test_a_target_session_that_cannot_connect_at_any_point_aborts_nothing(self):
+        for prepare in (self.new_activation, self.retained_activation):
+            self.assertGreater(self.every_fault(TARGET_SESSIONS, Unreachable('activator session unavailable'),
+                                                prepare), 5)
+
     def test_a_lock_session_lost_at_any_point_aborts_nothing(self):
         for prepare in (self.new_activation, self.retained_activation):
             self.assertGreater(self.every_fault(CATALOG_SESSIONS + TARGET_SESSIONS,
                                                 LockLost('activation advisory lock lost'), prepare), 5)
+
+
+class SwapStatementFaults(Helpers):
+    def swapping(self, error):
+        oid = self.db.add(self.name)
+        self.open_operation('swapping', oid)
+        def projection(row):
+            raise error
+        self.db.projection = projection
+
+    def test_a_target_statement_that_lost_its_connection_aborts_the_operation(self):
+        self.swapping(CommandError('command failed', returncode=2, detail='psql: exit 2'))
+        self.assertFalse(self.run_phase())
+        self.assertEqual(self.result()['status'], 'failed')
+        self.assertEqual(self.status(), 'failed')
+        self.assertIn(self.digest, self.state.failed(self.kind.key))
+        self.assertIn('aborted', [row['step'] for row in self.db.rows])
+        self.assertIsNone(self.stored()['operation'])
+        self.assertEqual(self.db.swaps, [])
+
+    def test_a_target_that_is_unreachable_or_not_ready_only_waits(self):
+        for error, message in ((Unreachable('activator session unavailable'), 'activator session unavailable'),
+                               (ValueError('activation target database identity changed'), self.kind.label + ' swap not ready'),
+                               (CommandError('command failed', returncode=3, detail='psql: exit 3'),
+                                self.kind.label + ' swap not ready')):
+            with self.subTest(error=error):
+                self.setUp()
+                self.swapping(error)
+                self.assertTrue(self.run_phase())
+                self.assertEqual((self.result()['status'], self.result()['message']), ('waiting', message))
+                self.assertEqual(self.stored()['operation']['step'], 'swapping')
+                self.assertNotIn('aborted', [row['step'] for row in self.db.rows])
+                self.assertNotIn(self.digest, self.state.failed(self.kind.key))
+
+    def test_an_interrupted_statement_never_aborts(self):
+        error = CommandError('command failed', returncode=2, detail='psql: exit 2')
+        error.__cause__ = InterruptedError('updater interrupted')
+        self.swapping(error)
+        self.assertFalse(self.run_phase())
+        self.assertTrue(self.phase.interrupted)
+        self.assertEqual(self.stored()['operation']['step'], 'swapping')
+        self.assertNotIn('aborted', [row['step'] for row in self.db.rows])
 
 
 class LockOutcomes(Helpers):
@@ -332,6 +379,9 @@ for mixin in (SessionFaults, LockOutcomes, ModeAlerts, JournalCatchUp, AbortIden
               PruneIdentity):
     for label, case in (('Law', LawCase), ('Frameworks', FrameworksCase)):
         globals()[label + mixin.__name__] = concrete(label + mixin.__name__, mixin, case, unittest.TestCase)
+
+
+LawSwapStatementFaults = concrete('LawSwapStatementFaults', SwapStatementFaults, LawCase, unittest.TestCase)
 
 
 if __name__ == '__main__':

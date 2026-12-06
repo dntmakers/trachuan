@@ -64,12 +64,33 @@ class Database:
 
     def unlocked(self, text, database='postgres', options=sql.CATALOG_PATH):
         name = self.target(database, 'postgres')
+        if name != 'postgres':
+            self.reach(name, options)
         try:
             return self.host.restore_psql(self.kind.name, name, text, options)
         except CommandError as error:
             if name == 'postgres' and error.returncode == 2 and not interrupted(error):
                 raise target.Unreachable(self.role.name + ' session unavailable') from error
             raise
+
+    def refusal(self, name, options):
+        try:
+            self.host.restore_psql(self.kind.name, name, 'SELECT 1;', options)
+        except CommandError as error:
+            if interrupted(error):
+                raise
+            return error
+        return None
+
+    def reach(self, name, options):
+        refused = self.refusal(name, options)
+        if refused is None:
+            return
+        if refused.returncode == 2:
+            probe = self.refusal('postgres', options)
+            if probe is not None and probe.returncode == 2:
+                raise target.Unreachable(self.role.name + ' session unavailable') from refused
+        raise refused
 
     def admin(self, database, statements, options=sql.CATALOG_PATH):
         self.check_lock()

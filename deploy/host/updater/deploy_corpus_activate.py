@@ -177,15 +177,20 @@ class Activation:
             retire = (operation['expected'], None)
         row = self.row(operation, manifest)
         self.db.check_lock()
-        try:
-            statement = self.kind.activation(self.db, row, retire)
-        except (ValueError, CommandError) as error:
-            if interrupted(error):
-                raise
-            raise Waiting(self.kind.label + ' swap not ready') from error
+        statement = self.attempt(manifest, self.swap_statement, retire)
         self.attempt(manifest, self.db.check_shared)
         self.tables.swap(statement, row)
         self.record.activate()
+
+    def swap_statement(self, row, retire):
+        try:
+            return self.kind.activation(self.db, row, retire)
+        except (ValueError, CommandError) as error:
+            if interrupted(error):
+                raise
+            if isinstance(error, CommandError) and error.returncode == 2:
+                raise
+            raise Waiting(self.kind.label + ' swap not ready') from error
 
     def known_oid(self, operation, name):
         if operation is not None:

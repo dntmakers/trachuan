@@ -87,8 +87,14 @@ still held by a leftover `activator` session only makes it wait. A refused or
 lost `activator` session to `postgres` or `auth` also waits; a failed session to
 the target database or a failed `pg_restore` aborts, because a signed dump can
 limit connections to its own database and would otherwise stall the phase
-forever. A failed step records only the program and its exit code as the cause
-in `release.json`, the same form as
+forever. One case waits instead. Before each target statement the phase runs a
+connect check against the target in its own session; when that check cannot
+connect and a probe of `postgres` with the same role cannot connect either, the
+whole server is unavailable and the phase waits, with the statement not sent. A
+statement that was sent and then loses its session (psql exit 2) always aborts,
+so one that crashes the server is never sent again; the swap step keeps waiting
+only on its not-ready conditions. A failed step records only the program and its
+exit code as the cause in `release.json`, the same form as
 [frameworks](frameworks-release-restore.md#smoke), never its stderr, which a
 signed dump controls. Its table, sequence and schema rights are revoked as well,
 so an honest missed path fails at once, but `auth_owner` can grant them back and
