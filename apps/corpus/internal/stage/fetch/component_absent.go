@@ -10,11 +10,11 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
-func admitAbsentComponent(request componentAdmissionRequest, entries []source.DOCXAppendix, registryHash, bodyRecipe, parserRecipe string) (*componentAdmissionResult, error) {
+func admitAbsentComponent(request componentAdmissionRequest, entries []source.DOCXAppendix, registryHash, bodyRecipe, parserRecipe, contract string) (*componentAdmissionResult, error) {
 	if request.absence.Key != request.key || request.key == "" || request.document != nil || request.fetchHash != "" || request.selection != nil || len(request.appendixEvidence) != 0 {
 		return nil, fmt.Errorf("inconsistent absent fetch assertion")
 	}
-	if request.inputHash != stage.RecipeHash("extract-components-absent-input", "1", request.key, registryHash) {
+	if request.inputHash != stage.ComponentAbsentInputHash(request.key, registryHash) {
 		return nil, fmt.Errorf("absent input hash mismatch")
 	}
 	var registrations []source.DOCXAppendix
@@ -26,13 +26,23 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 	if len(registrations) == 0 {
 		return nil, fmt.Errorf("absent key has no registrations")
 	}
-	members, err := readComponentMembers(request.dir, request.manifestHash)
+	members, err := readComponentMembersContext(request.ctx, request.dir, request.manifestHash)
 	if err != nil {
 		return nil, err
 	}
-	text, err := bodyObject(members.text, "text_source", "text_complete", "detector_inputs", "components")
+	names := []string{"text_source", "text_complete", "detector_inputs", "components"}
+	if contract == "docx-appendices/2" {
+		names = append(names, "selected_text_source")
+	}
+	text, err := bodyObject(members.text, names...)
 	if err != nil {
 		return nil, err
+	}
+	if contract == "docx-appendices/2" {
+		var selected string
+		if bodyRequired(text, "selected_text_source", &selected) != nil || selected != "none" {
+			return nil, fmt.Errorf("invalid absent selected source")
+		}
 	}
 	var sourceName string
 	var complete bool
@@ -91,7 +101,7 @@ func admitAbsentComponent(request componentAdmissionRequest, entries []source.DO
 	if err = validateAbsentAppendices(components["appendices"], members.report, registrations, parserRecipe); err != nil {
 		return nil, err
 	}
-	return &componentAdmissionResult{diagnostic: true}, nil
+	return &componentAdmissionResult{diagnostic: true, members: members}, nil
 }
 
 func validateAbsentAppendices(data, report []byte, registrations []source.DOCXAppendix, parserRecipe string) error {

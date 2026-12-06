@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -48,15 +49,25 @@ type componentTextPayload struct {
 	Flagged      *int32                `json:"flagged,omitempty"`
 }
 
-func componentTextFields(data []byte, source string) (map[string]json.RawMessage, error) {
+func componentTextFields(data []byte, source string, revisionTwo ...bool) (map[string]json.RawMessage, error) {
 	fields, err := detectorObjectMode(data, true)
 	if err != nil {
 		return nil, err
+	}
+	if len(revisionTwo) != 0 && revisionTwo[0] {
+		var selected string
+		if bodyRequired(fields, "selected_text_source", &selected) != nil || selected != source {
+			return nil, fmt.Errorf("selected source mismatch")
+		}
 	}
 	payload := make(map[string]json.RawMessage)
 	for name, value := range fields {
 		switch name {
 		case "text_source", "text_complete", "detector_inputs", "components":
+		case "selected_text_source":
+			if len(revisionTwo) == 0 || !revisionTwo[0] {
+				return nil, fmt.Errorf("unexpected selected source")
+			}
 		default:
 			payload[name] = value
 		}
@@ -149,7 +160,7 @@ func validateComponentSelection(fields map[string]json.RawMessage, document *Doc
 	return nil
 }
 
-func validateSelectedBodyMember(body []byte, selection verifiedComponentSelection) error {
+func validateSelectedBodyMember(body []byte, selection verifiedComponentSelection, request componentAdmissionRequest, revisionTwo bool) error {
 	role := ""
 	switch selection.Source {
 	case "html_transcription":
@@ -161,19 +172,33 @@ func validateSelectedBodyMember(body []byte, selection verifiedComponentSelectio
 	}
 	var record struct {
 		Inputs struct {
-			Members []struct {
-				Role          string  `json:"role"`
-				SourceName    string  `json:"source_name"`
-				ContentSHA256 *string `json:"content_sha256"`
-			} `json:"members"`
+			Members []json.RawMessage `json:"members"`
 		} `json:"inputs"`
 	}
 	if err := json.Unmarshal(body, &record); err != nil {
 		return err
 	}
-	for _, member := range record.Inputs.Members {
-		if member.Role == role && member.SourceName == selection.FileName && member.ContentSHA256 != nil && *member.ContentSHA256 == selection.FileSHA256 {
+	for _, raw := range record.Inputs.Members {
+		var member struct {
+			Role          string  `json:"role"`
+			SourceName    string  `json:"source_name"`
+			ContentSHA256 *string `json:"content_sha256"`
+		}
+		if err := json.Unmarshal(raw, &member); err != nil {
+			return err
+		}
+		if member.Role != role || member.SourceName != selection.FileName {
+			continue
+		}
+		if member.ContentSHA256 != nil && *member.ContentSHA256 == selection.FileSHA256 {
 			return nil
+		}
+		if revisionTwo && role == "transcription" && member.ContentSHA256 == nil {
+			ctx := request.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			return verifyOversizeTranscriptionContext(ctx, raw, selection, request.document, request.fetchDir, request.fetchHash)
 		}
 	}
 	return fmt.Errorf("selected body member mismatch")

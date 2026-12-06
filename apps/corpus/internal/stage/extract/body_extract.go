@@ -24,6 +24,10 @@ type bodyExtract struct {
 }
 
 func (r bodyExtract) validate(detector []byte) error {
+	return r.validateForSource(detector, r.TextSource)
+}
+
+func (r bodyExtract) validateForSource(detector []byte, selectedSource string) error {
 	parts := strings.Split(r.Key, ":")
 	if r.Version != 1 || !validSelectionHash(r.RecipeSHA256) || len(parts) != 3 || parts[0] != "vn" || (parts[1] != "vbpl" && parts[1] != "chinhphu") || parts[2] == "" || r.Inputs.Members == nil || r.Inputs.Candidates == nil || r.Provisions == nil || r.Locators == nil || r.Gaps == nil {
 		return fmt.Errorf("invalid body extract")
@@ -36,7 +40,7 @@ func (r bodyExtract) validate(detector []byte) error {
 	default:
 		return fmt.Errorf("invalid body source")
 	}
-	if _, err := fetch.DecodeDetectorInputsV1(detector, r.TextSource); err != nil {
+	if _, err := fetch.DecodeDetectorInputsV1(detector, selectedSource); err != nil {
 		return fmt.Errorf("invalid detector inputs: %w", err)
 	}
 	if r.DetectorInputs.OCRCheck.State == "checked" {

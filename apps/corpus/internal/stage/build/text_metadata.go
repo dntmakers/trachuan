@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
 func readTextMetadata(dir string) (string, map[string]string, error) {
@@ -45,8 +47,7 @@ func textComplete(n int, key string, gaps []InventoryGap) bool {
 		if g.Stage != "extract" || g.ItemKey != key {
 			continue
 		}
-		switch g.Kind {
-		case "tree_headings_only", "tree_headings_partial", "tree_text_partial", "structure_uncertain", "table_text", "image_content", "ocr_flagged", "ocr_rejected", "ocr_label_flagged", "needs_ocr", "text_limit", "no_text", "text_number_mismatch":
+		if stage.BodyGapIncomplete(g.Kind) {
 			return false
 		}
 	}

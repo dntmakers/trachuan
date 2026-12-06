@@ -81,6 +81,10 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 	if int(item.Generation) > c.Generation || (int(item.Generation) == c.Generation && int(item.Attempt) > c.Attempt) {
 		return false, nil
 	}
+	check, err := checkComponentCommit(ctx, q, c)
+	if err != nil {
+		return false, err
+	}
 	if int(item.Generation) == c.Generation && int(item.Attempt) == c.Attempt && (item.State == "done" || item.State == "gap" || item.State == "failed") {
 		same, compareErr := sameResult(ctx, q, c, item)
 		if compareErr != nil {
@@ -89,7 +93,21 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 		if !same {
 			return false, fmt.Errorf("conflicting terminal item replay")
 		}
+		if check.inactive {
+			sameGaps, gapErr := sameItemGaps(ctx, q, c)
+			if gapErr != nil {
+				return false, gapErr
+			}
+			if !sameGaps {
+				return false, fmt.Errorf("conflicting terminal item gaps")
+			}
+		}
 		return false, nil
+	}
+	if check.authority != nil {
+		if err = check.authority(ctx); err != nil {
+			return false, err
+		}
 	}
 	if c.Stage != "fetch" && len(c.Observations) != 0 {
 		return false, fmt.Errorf("observations on non-fetch item")
@@ -172,6 +190,15 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 			Source: optionalString(gap.Source), Origin: optionalString(string(gap.Origin)), Cause: optionalString(string(gap.Cause)), Endpoint: optionalString(gap.Endpoint), HttpStatus: status, EvidenceRef: optionalString(gap.EvidenceRef),
 		}); gapErr != nil {
 			return false, fmt.Errorf("insert gap: %w", gapErr)
+		}
+	}
+	if check.inactive {
+		sameGaps, gapErr := sameItemGaps(ctx, q, c)
+		if gapErr != nil {
+			return false, gapErr
+		}
+		if !sameGaps {
+			return false, fmt.Errorf("inactive diagnostic gap conflict")
 		}
 	}
 	rows, err := q.UpdateRunItemFenced(ctx, store.UpdateRunItemFencedParams{

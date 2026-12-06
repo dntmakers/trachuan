@@ -9,6 +9,23 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
+func TestRecipe_ComponentV2Distinct(t *testing.T) {
+	s := New()
+	registryHash := fmt.Sprintf("%x", sha256.Sum256([]byte("[]")))
+	snapshot := stage.Snapshot{ExtractRecordContract: stage.ExtractRecordComponentsV2, DOCXAppendices: &stage.DOCXAppendixDeclaration{RegistryYAML: "[]", RegistrySHA256: registryHash, BodyRecipeSHA256: s.BodyRecipeHashV2(), ParserRecipeSHA256: strings.Repeat("b", 64)}}
+	if got := s.BodyRecipeHashV2(); got != "6734d742c82587dc7a470926a563e3ee013dde0da6aa7c2ebe64a521821b0ccf" {
+		t.Fatalf("v2 body recipe=%s", got)
+	}
+	got := s.Recipe(snapshot)
+	if got == "" || s.BodyRecipeHashV2() == s.BodyRecipeHash() {
+		t.Fatal("v2 recipe is missing or aliases v1")
+	}
+	snapshot.DOCXAppendices.BodyRecipeSHA256 = s.BodyRecipeHash()
+	if s.Recipe(snapshot) != "" {
+		t.Fatal("v2 accepted v1 body recipe")
+	}
+}
+
 func TestRecipe_LegacyPins(t *testing.T) {
 	for _, tc := range []struct{ contract, digest string }{
 		{stage.ExtractRecordLegacy, "88fbe0aa91d42f5161ea30f946522a9a9defcda24b6b444f89a0dec01b596abf"},

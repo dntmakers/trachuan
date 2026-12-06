@@ -53,7 +53,7 @@ func openCheckRun(ctx context.Context, cc, rel string) (*checkRun, error) {
 }
 func (e *checkRun) checkDocuments(ctx context.Context, checker string, allEntries bool) ([]ocrcheck.Document, error) {
 	q := store.New(e.db)
-	active, err := membership.FinalActiveKeys(ctx, q, e.run)
+	active, err := membership.FinalActiveKeys(ctx, q, e.run.ID, e.run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}

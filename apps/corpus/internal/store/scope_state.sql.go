@@ -115,6 +115,22 @@ func (q *Queries) GetRunScope(ctx context.Context, runID int64) (RunScope, error
 	return i, err
 }
 
+const getRunScopeHashes = `-- name: GetRunScopeHashes :one
+SELECT final_hash, fetch_close_input_hash FROM run_scope WHERE run_id = $1
+`
+
+type GetRunScopeHashesRow struct {
+	FinalHash           *string
+	FetchCloseInputHash *string
+}
+
+func (q *Queries) GetRunScopeHashes(ctx context.Context, runID int64) (GetRunScopeHashesRow, error) {
+	row := q.db.QueryRow(ctx, getRunScopeHashes, runID)
+	var i GetRunScopeHashesRow
+	err := row.Scan(&i.FinalHash, &i.FetchCloseInputHash)
+	return i, err
+}
+
 const getRunSourceForShare = `-- name: GetRunSourceForShare :one
 SELECT run_id, source, state, pause_reason, evidence_ref, paused_at, cleared_at FROM run_source WHERE run_id = $1 AND source = $2 FOR SHARE
 `

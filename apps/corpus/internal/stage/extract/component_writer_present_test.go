@@ -41,7 +41,7 @@ func TestComponentWriter_PresentRegistered(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bundle, "detail.json"), []byte(`{"data":{"id":"1","docNum":"1"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: componentTestDir(t)}
 	fetched, err := artifacts.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(bundle)) })
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestComponentWriter_PresentRegistered(t *testing.T) {
 	env := stage.Env{DB: processFixtureDB(t, fetched), Artifacts: artifacts}
 	run := stage.Run{ID: 1, Snapshot: snapshot}
 	expected := artifact.Result{Path: filepath.Join("extract", item.InputHash+"-"+snapshot.Recipes["extract"]), InputHash: item.InputHash}
-	req, err := s.prepareComponentAdmission(ctx, env, run, item, expected)
+	req, err := s.prepareComponentAdmissionV1(ctx, env, run, item, expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,12 +160,33 @@ func TestComponentWriter_PresentRegistered(t *testing.T) {
 	staleItem := stage.Item{Key: body.Key, InputHash: stage.RecipeHash("extract-components-input", "1", fetched.SHA256, staleSnapshot.DOCXAppendices.RegistrySHA256)}
 	staleRun := stage.Run{ID: 1, Snapshot: staleSnapshot}
 	staleExpected := artifact.Result{Path: filepath.Join("extract", staleItem.InputHash+"-"+staleSnapshot.Recipes["extract"]), InputHash: staleItem.InputHash}
-	staleRequest, err := s.prepareComponentAdmission(ctx, env, staleRun, staleItem, staleExpected)
+	staleRequest, err := s.prepareComponentAdmissionV1(ctx, env, staleRun, staleItem, staleExpected)
 	if err != nil {
 		t.Fatal(err)
 	}
 	publishComponentFixtureInStore(t, staleMembers, staleRequest, artifacts, s, env, staleRun, staleItem)
 	testComponentWriterUnreadable(t, s, bundle, body, bodyText, bodyHash)
+	manifestPath := filepath.Join(fetched.Path, "MANIFEST.sha256")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oversized := append(manifest, []byte(strings.Repeat("\n", int(fetch.ComponentFetchManifestLimit)))...)
+	if err = os.WriteFile(manifestPath, oversized, 0600); err != nil {
+		t.Fatal(err)
+	}
+	v2 := componentWriterSnapshot(t, s, "[]")
+	v2.ExtractRecordContract = stage.ExtractRecordComponentsV2
+	v2.DOCXAppendices.BodyRecipeSHA256 = s.BodyRecipeHashV2()
+	v2.Recipes["extract"] = s.Recipe(v2)
+	oversizedHash := fmt.Sprintf("%x", sha256.Sum256(oversized))
+	invalidManifest, manifestErr := s.serializePresentComponents(ctx, v2, body, bodyText, fetched.Path, oversizedHash)
+	if manifestErr == nil || !strings.Contains(manifestErr.Error(), "manifest exceeds limit") || len(invalidManifest.Text)+len(invalidManifest.Body)+len(invalidManifest.Provisions)+len(invalidManifest.Report) != 0 {
+		t.Fatalf("oversized fetch manifest: %v", manifestErr)
+	}
+	if err = os.WriteFile(manifestPath, manifest, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.WriteFile(filepath.Join(fetched.Path, "files", fileHash), []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +201,7 @@ func testComponentWriterUnreadable(t *testing.T, s *Stage, bundle string, body b
 	ctx := context.Background()
 	data := []byte("synthetic invalid DOCX")
 	fileHash := fmt.Sprintf("%x", sha256.Sum256(data))
-	copyDir := t.TempDir()
+	copyDir := componentTestDir(t)
 	if err := os.CopyFS(copyDir, os.DirFS(bundle)); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +212,7 @@ func testComponentWriterUnreadable(t *testing.T, s *Stage, bundle string, body b
 	if err := os.WriteFile(filepath.Join(copyDir, "files.json"), []byte(files), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTestDir(t)}
 	fetched, err := store.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(copyDir)) })
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +242,7 @@ func testComponentWriterUnreadable(t *testing.T, s *Stage, bundle string, body b
 	env := stage.Env{DB: processFixtureDB(t, fetched), Artifacts: store}
 	run := stage.Run{ID: 1, Snapshot: snapshot}
 	expected := artifact.Result{Path: filepath.Join("extract", item.InputHash+"-"+snapshot.Recipes["extract"]), InputHash: item.InputHash}
-	req, err := s.prepareComponentAdmission(ctx, env, run, item, expected)
+	req, err := s.prepareComponentAdmissionV1(ctx, env, run, item, expected)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,9 +2,6 @@ package fetch
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,24 +79,14 @@ func (s *Stage) Finalize(ctx context.Context, env stage.Env, tx pgx.Tx, r stage.
 	if err != nil {
 		return stage.Finalization{}, fmt.Errorf("list fetch items: %w", err)
 	}
-	type inputItem struct {
-		Key    string  `json:"key"`
-		State  string  `json:"state"`
-		SHA256 *string `json:"artifact_sha256"`
-	}
-	inputs := make([]inputItem, 0, len(items))
+	inputs := make([]membership.FetchCloseItem, 0, len(items))
 	for _, item := range items {
-		inputs = append(inputs, inputItem{item.ItemKey, item.State, item.Sha256})
+		inputs = append(inputs, membership.FetchCloseItem{Key: item.ItemKey, State: item.State, SHA256: item.Sha256})
 	}
-	data, err := json.Marshal(struct {
-		ExpandedHash string      `json:"expanded_hash"`
-		Items        []inputItem `json:"items"`
-	}{snapshot.Hash, inputs})
+	hash, err := membership.FetchCloseInputHash(snapshot.Hash, inputs)
 	if err != nil {
-		return stage.Finalization{}, fmt.Errorf("encode fetch close input: %w", err)
+		return stage.Finalization{}, err
 	}
-	sum := sha256.Sum256(data)
-	hash := hex.EncodeToString(sum[:])
 	scope, err := q.GetRunScope(ctx, r.ID)
 	if err != nil {
 		return stage.Finalization{}, fmt.Errorf("read fetch scope: %w", err)

@@ -81,6 +81,29 @@ func serveProcessFixture(conn net.Conn, fetch artifact.Result, row *store.GetRun
 				}})
 				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(fetch.Path), []byte(fetch.SHA256)}})
 				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+			case strings.HasPrefix(message.String, "-- name: ListComponentFetchInventory :many"):
+				backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+					{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("state"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("artifact_id"), DataTypeOID: pgtype.Int8OID, DataTypeSize: 8, TypeModifier: -1},
+					{Name: []byte("item_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("item_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("artifact_stage"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("artifact_item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("artifact_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("artifact_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("path"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+					{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				}})
+				if fetch.SHA256 != "" {
+					inputHash := fetch.InputHash
+					if inputHash == "" {
+						inputHash = strings.Repeat("a", 64)
+					}
+					recipe := strings.Repeat("b", 64)
+					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte("done"), []byte("1"), []byte(inputHash), []byte(recipe), []byte("fetch"), []byte("vn:vbpl:1"), []byte(inputHash), []byte(recipe), []byte(fetch.Path), []byte(fetch.SHA256)}})
+				}
+				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 			case strings.HasPrefix(message.String, "-- name: ListExtractInputs :many"):
 				backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
 					{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},

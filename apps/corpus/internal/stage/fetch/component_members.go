@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,13 @@ type componentMembers struct {
 }
 
 func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
+	return readComponentMembersContext(context.Background(), dir, manifestHash)
+}
+
+func readComponentMembersContext(ctx context.Context, dir, manifestHash string) (componentMembers, error) {
+	if err := ctx.Err(); err != nil {
+		return componentMembers{}, err
+	}
 	var result componentMembers
 	for _, member := range []struct {
 		name string
@@ -28,7 +36,10 @@ func readComponentMembers(dir, manifestHash string) (componentMembers, error) {
 		{"provisions.json", '[', &result.provisions},
 		{"report.json", '[', &result.report},
 	} {
-		data, err := artifact.ReadVerifiedFile(dir, member.name, manifestHash, ComponentMemberLimit)
+		listed, _, data, err := artifact.ReadVerifiedMemberBounded(ctx, dir, member.name, manifestHash, -1, ComponentMemberLimit)
+		if err == nil && !listed {
+			err = fmt.Errorf("missing member")
+		}
 		if err != nil {
 			return componentMembers{}, fmt.Errorf("read %s: %w", member.name, err)
 		}

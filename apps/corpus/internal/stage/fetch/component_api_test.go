@@ -58,7 +58,7 @@ func TestComponentAdmission_PublishValidated(t *testing.T) {
 		req.Dir, req.ManifestSHA256 = dir, manifest
 		return VerifyComponentArtifact(context.Background(), req)
 	}
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTempDir(t)}
 	first, err := store.PublishValidated(context.Background(), "extract", r.inputHash, r.itemRecipe, write, validate)
 	if err != nil || first.Adopted {
 		t.Fatalf("initial publication: %+v %v", first, err)
@@ -75,7 +75,7 @@ func TestComponentAdmission_PublishValidated(t *testing.T) {
 		t.Fatalf("prior artifact lost: %v", err)
 	}
 	selection.Source = "source_tree"
-	other := artifact.Store{Root: t.TempDir()}
+	other := artifact.Store{Root: componentTempDir(t)}
 	badWrite := func(dir string) error {
 		if writeErr := write(dir); writeErr != nil {
 			return writeErr
@@ -96,7 +96,7 @@ func TestComponentAdmission_PublishValidated(t *testing.T) {
 
 func TestVerifyComponentArtifact_MissingNameIsNotHashEvidence(t *testing.T) {
 	r, members := presentFailedFixture(t, "unavailable")
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTempDir(t)}
 	fetchArt, err := store.PublishContent(context.Background(), "fetch", strings.Repeat("c", 64), func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(`{"missing":["unrelated.docx"],"too_large":[]}`), 0600)
 	})

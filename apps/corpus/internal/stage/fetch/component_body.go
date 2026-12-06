@@ -32,7 +32,7 @@ type componentBody struct {
 	DetectorInputs DetectorInputsV1         `json:"-"`
 }
 
-func decodeComponentBody(data []byte, key, recipe, digest string) (componentBody, error) {
+func decodeComponentBody(data []byte, key, recipe, digest string, selected ...string) (componentBody, error) {
 	var result componentBody
 	if !detectorHash(digest) || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
 		return result, fmt.Errorf("body hash mismatch")
@@ -69,7 +69,11 @@ func decodeComponentBody(data []byte, key, recipe, digest string) (componentBody
 	if err = bodyRequired(fields, "text_complete", &result.TextComplete); err != nil {
 		return componentBody{}, err
 	}
-	if result.DetectorInputs, err = DecodeDetectorInputsV1(fields["detector_inputs"], result.TextSource); err != nil {
+	detectorSource := result.TextSource
+	if len(selected) != 0 {
+		detectorSource = selected[0]
+	}
+	if result.DetectorInputs, err = DecodeDetectorInputsV1(fields["detector_inputs"], detectorSource); err != nil {
 		return componentBody{}, fmt.Errorf("body detector: %w", err)
 	}
 	if err = validateComponentBodyInputs(fields["inputs"], result.DetectorInputs); err != nil {

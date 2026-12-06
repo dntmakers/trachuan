@@ -12,7 +12,7 @@ func ExtractContract(snapshot Snapshot, verifiedRecipe string) (string, error) {
 		if snapshot.DOCXAppendices != nil {
 			return "", fmt.Errorf("unexpected component declaration")
 		}
-	case ExtractRecordComponents:
+	case ExtractRecordComponents, ExtractRecordComponentsV2:
 		if err := ValidateComponentDeclaration(snapshot.DOCXAppendices); err != nil {
 			return "", err
 		}

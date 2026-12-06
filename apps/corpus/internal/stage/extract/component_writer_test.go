@@ -16,6 +16,46 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/fetch"
 )
 
+func TestComponentWriter_V2SelectedTextKeepsV1PayloadBytes(t *testing.T) {
+	detector := detectorInputsV1{Version: 1, OCRCheck: fetch.OCRCheckObservation{State: "not_selected"}, TreeTranscription: fetch.TreeTranscriptionV1{State: "no_pair"}}
+	selected := selection{source: "html_transcription"}
+	record := &textRecord{TextSource: selected.source, FileName: "1_content.html", SHA256: strings.Repeat("a", 64)}
+	want, err := marshalV1TextRecordWithInputs(record, selected, detector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := marshalComponentSelectedText(record, selected, detector)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("got=%s want=%s err=%v", got, want, err)
+	}
+}
+
+func TestComponentWriter_V2SelectedEmpty(t *testing.T) {
+	s := New()
+	snapshot := componentWriterSnapshot(t, s, "[]")
+	snapshot.ExtractRecordContract = stage.ExtractRecordComponentsV2
+	snapshot.DOCXAppendices.BodyRecipeSHA256 = s.BodyRecipeHashV2()
+	snapshot.Recipes["extract"] = s.Recipe(snapshot)
+	detector := detectorInputsV1{Version: 1, OCRCheck: fetch.OCRCheckObservation{State: "not_selected"}, TreeTranscription: fetch.TreeTranscriptionV1{State: "no_pair"}}
+	body := bodyExtract{Version: 1, Key: "vn:vbpl:1", RecipeSHA256: s.BodyRecipeHashV2(), Inputs: bodyInputs{Members: []bodyInputMember{}, Candidates: []bodyInputMember{}}, TextSource: "none", Provisions: []provision{}, Locators: map[string]string{}, Gaps: []stage.Gap{{Kind: "no_tree"}}, DetectorInputs: detector}
+	record := &textRecord{TextSource: "html_transcription", FileName: "1_content.html", SHA256: strings.Repeat("a", 64)}
+	bodyText, err := marshalV1TextRecordWithInputs(record, selection{source: "html_transcription"}, detector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := s.serializeComponentBody(snapshot, body, bodyText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text struct {
+		Selected string `json:"selected_text_source"`
+		Source   string `json:"text_source"`
+	}
+	if err = json.Unmarshal(members.Text, &text); err != nil || text.Selected != "html_transcription" || text.Source != "none" {
+		t.Fatalf("text=%s err=%v", members.Text, err)
+	}
+}
+
 func TestComponentWriter_BodyOnlyAdmission(t *testing.T) {
 	s := New()
 	snapshot := componentWriterSnapshot(t, s, "[]")
@@ -151,10 +191,19 @@ func componentWriterSnapshot(t *testing.T, s *Stage, registry string) stage.Snap
 	return snapshot
 }
 
+func componentTestDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func publishComponentFixture(t *testing.T, members componentArtifact, req fetch.ComponentAdmissionRequest) {
 	t.Helper()
 	ctx := context.Background()
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTestDir(t)}
 	write := func(dir string) error {
 		for name, data := range map[string][]byte{"text.json": members.Text, "body.json": members.Body, "provisions.json": members.Provisions, "report.json": members.Report} {
 			if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {

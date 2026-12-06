@@ -30,11 +30,25 @@ func prepareComponentBase(snapshot stage.Snapshot, body bodyExtract, bodyText []
 	if body.RecipeSHA256 != snapshot.DOCXAppendices.BodyRecipeSHA256 || (body.TextSource == "none") != (len(body.Provisions) == 0) || (body.TextSource == "none" && body.TextComplete) {
 		return nil, fmt.Errorf("invalid body identity or source")
 	}
+	bodyText, err := boundedComponentJSON(json.RawMessage(bodyText), limit, false)
+	if err != nil {
+		return nil, err
+	}
+	var rawText map[string]json.RawMessage
+	if err = json.Unmarshal(bodyText, &rawText); err != nil || rawText == nil {
+		return nil, fmt.Errorf("invalid body text")
+	}
+	selectedSource := body.TextSource
+	if snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		if json.Unmarshal(rawText["text_source"], &selectedSource) != nil || selectedSource == "" || (len(body.Provisions) > 0 && selectedSource != body.TextSource) || (selectedSource == "none" && len(body.Provisions) > 0) {
+			return nil, fmt.Errorf("invalid selected body source")
+		}
+	}
 	detectorBytes, err := boundedComponentJSON(body.DetectorInputs, limit, true)
 	if err != nil {
 		return nil, err
 	}
-	if err = body.validate(detectorBytes); err != nil {
+	if err = body.validateForSource(detectorBytes, selectedSource); err != nil {
 		return nil, err
 	}
 	bodyBytes, err := boundedComponentJSON(body, limit, true)
@@ -42,19 +56,11 @@ func prepareComponentBase(snapshot stage.Snapshot, body bodyExtract, bodyText []
 		return nil, err
 	}
 	bodyHash := fmt.Sprintf("%x", sha256.Sum256(bodyBytes))
-	bodyText, err = boundedComponentJSON(json.RawMessage(bodyText), limit, false)
-	if err != nil {
-		return nil, err
-	}
-	observed, err := fetch.DecodeDetectorTextV1(bodyText, body.TextSource)
+	observed, err := fetch.DecodeDetectorTextV1(bodyText, selectedSource)
 	if err != nil || !reflect.DeepEqual(observed, body.DetectorInputs) {
 		return nil, fmt.Errorf("body text observation mismatch")
 	}
-	var rawText map[string]json.RawMessage
-	if err = json.Unmarshal(bodyText, &rawText); err != nil || rawText == nil {
-		return nil, fmt.Errorf("invalid body text")
-	}
-	for _, name := range []string{"components", "text_complete"} {
+	for _, name := range []string{"components", "text_complete", "selected_text_source"} {
 		if _, exists := rawText[name]; exists {
 			return nil, fmt.Errorf("unexpected component text field")
 		}
@@ -62,6 +68,10 @@ func prepareComponentBase(snapshot stage.Snapshot, body bodyExtract, bodyText []
 	text := make(map[string]any, len(rawText)+2)
 	for name, value := range rawText {
 		text[name] = value
+	}
+	if snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		text["selected_text_source"] = selectedSource
+		text["text_source"] = body.TextSource
 	}
 	kinds := make(map[string]bool)
 	for _, gap := range body.Gaps {

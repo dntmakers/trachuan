@@ -85,6 +85,58 @@ func (q *Queries) InsertGap(ctx context.Context, arg InsertGapParams) error {
 	return err
 }
 
+const listItemGaps = `-- name: ListItemGaps :many
+SELECT kind, detail, source, origin, cause, endpoint, http_status, evidence_ref
+FROM gap WHERE run_id = $1 AND stage = $2 AND item_key = $3
+ORDER BY kind COLLATE "C", detail COLLATE "C"
+`
+
+type ListItemGapsParams struct {
+	RunID   int64
+	Stage   string
+	ItemKey string
+}
+
+type ListItemGapsRow struct {
+	Kind        string
+	Detail      string
+	Source      *string
+	Origin      *string
+	Cause       *string
+	Endpoint    *string
+	HttpStatus  pgtype.Int4
+	EvidenceRef *string
+}
+
+func (q *Queries) ListItemGaps(ctx context.Context, arg ListItemGapsParams) ([]ListItemGapsRow, error) {
+	rows, err := q.db.Query(ctx, listItemGaps, arg.RunID, arg.Stage, arg.ItemKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemGapsRow
+	for rows.Next() {
+		var i ListItemGapsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Detail,
+			&i.Source,
+			&i.Origin,
+			&i.Cause,
+			&i.Endpoint,
+			&i.HttpStatus,
+			&i.EvidenceRef,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRunGaps = `-- name: ListRunGaps :many
 SELECT gap.id, gap.run_id, gap.stage, gap.item_key, gap.kind, gap.detail, gap.accepted_at, gap.note, gap.created_at, gap.source, gap.origin, gap.cause, gap.endpoint, gap.http_status, gap.evidence_ref FROM gap JOIN run ON run.id = gap.run_id
 WHERE run.country = $1 AND run.rel = $2 ORDER BY gap.stage, gap.item_key, gap.kind, gap.detail

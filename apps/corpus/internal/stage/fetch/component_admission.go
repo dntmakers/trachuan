@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -14,11 +15,14 @@ import (
 
 type componentAdmissionRequest struct {
 	dir, manifestHash, key, snapshot string
+	fetchDir                         string
+	ctx                              context.Context
 	itemRecipe, fetchHash, inputHash string
 	document                         *Document
 	selection                        *verifiedComponentSelection
 	absence                          *verifiedFetchAbsence
 	appendixEvidence                 []verifiedAppendixEvidence
+	emptyProof                       *ComponentEmptyProof
 }
 
 type verifiedAppendixEvidence struct {
@@ -37,6 +41,7 @@ type verifiedFetchAbsence struct{ Key string }
 
 type componentAdmissionResult struct {
 	body       *componentBody
+	members    componentMembers
 	diagnostic bool
 }
 
@@ -46,6 +51,15 @@ type verifiedComponentSelection struct {
 }
 
 func admitComponent(request componentAdmissionRequest) (*componentAdmissionResult, error) {
+	return admitComponentWire(request, func(text map[string]json.RawMessage, gaps json.RawMessage) error {
+		return verifyComponentEmptyProof(text, gaps, request.emptyProof)
+	})
+}
+
+func admitComponentWire(request componentAdmissionRequest, verifyEmpty func(map[string]json.RawMessage, json.RawMessage) error) (*componentAdmissionResult, error) {
+	if request.ctx == nil {
+		request.ctx = context.Background()
+	}
 	if err := validateComponentJSON([]byte(request.snapshot), '{'); err != nil {
 		return nil, fmt.Errorf("invalid frozen snapshot: %w", err)
 	}
@@ -55,7 +69,7 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	}
 	var contract string
 	var recipes map[string]string
-	if bodyRequired(snapshot, "extract_record_contract", &contract) != nil || contract != "docx-appendices/1" || bodyRequired(snapshot, "Recipes", &recipes) != nil || !detectorHash(recipes["extract"]) || request.itemRecipe != recipes["extract"] {
+	if bodyRequired(snapshot, "extract_record_contract", &contract) != nil || (contract != "docx-appendices/1" && contract != "docx-appendices/2") || bodyRequired(snapshot, "Recipes", &recipes) != nil || !detectorHash(recipes["extract"]) || request.itemRecipe != recipes["extract"] {
 		return nil, fmt.Errorf("unbound component declaration")
 	}
 	decl, err := bodyObject(snapshot["docx_appendices"], "registry_yaml", "registry_sha256", "body_recipe_sha256", "parser_recipe_sha256")
@@ -76,19 +90,19 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 		return nil, fmt.Errorf("invalid frozen registry: %w", err)
 	}
 	if request.absence != nil {
-		return admitAbsentComponent(request, entries, registryHash, bodyRecipe, parserRecipe)
+		return admitAbsentComponent(request, entries, registryHash, bodyRecipe, parserRecipe, contract)
 	}
 	if request.document == nil || request.document.Key != request.key || !detectorHash(request.fetchHash) {
 		return nil, fmt.Errorf("present fetch input required")
 	}
-	members, err := readComponentMembers(request.dir, request.manifestHash)
+	members, err := readComponentMembersContext(request.ctx, request.dir, request.manifestHash)
 	if err != nil {
 		return nil, err
 	}
 	if request.selection == nil || !detectorHash(request.selection.InputHash) {
 		return nil, fmt.Errorf("verified selection required")
 	}
-	text, err := componentTextFields(members.text, request.selection.Source)
+	text, err := componentTextFields(members.text, request.selection.Source, contract == "docx-appendices/2")
 	if err != nil {
 		return nil, fmt.Errorf("component text: %w", err)
 	}
@@ -104,6 +118,7 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	if err != nil {
 		return nil, err
 	}
+	delete(lineageFields, "selected_text_source")
 	lineageFields["text_source"] = sourceBytes
 	lineageBytes, err := json.Marshal(lineageFields)
 	if err != nil {
@@ -116,7 +131,7 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	if err = validateComponentSelection(text, request.document, *request.selection); err != nil {
 		return nil, err
 	}
-	if stage.RecipeHash("extract-components-input", "1", request.selection.InputHash, registryHash) != request.inputHash {
+	if stage.ComponentPresentInputHash(request.selection.InputHash, registryHash) != request.inputHash {
 		return nil, fmt.Errorf("component input mismatch")
 	}
 	components, err := bodyObject(text["components"], "body", "appendices", "provisions")
@@ -140,24 +155,32 @@ func admitComponent(request componentAdmissionRequest) (*componentAdmissionResul
 	if err != nil || !detectorHash(request.selection.BodyInputsSHA256) || fmt.Sprintf("%x", sha256.Sum256(bodyFields["inputs"])) != request.selection.BodyInputsSHA256 {
 		return nil, fmt.Errorf("body inputs differ from frozen selection")
 	}
-	body, err := decodeComponentBody(members.body, request.key, bodyRecipe, bodyDigest)
+	body, err := decodeComponentBody(members.body, request.key, bodyRecipe, bodyDigest, request.selection.Source)
 	if err != nil {
 		return nil, err
 	}
-	if bodyRecipe != metaRecipe || body.TextSource != metaSource || body.TextSource != textSource || body.TextComplete != metaComplete {
+	if bodyRecipe != metaRecipe || body.TextSource != metaSource || body.TextComplete != metaComplete {
 		return nil, fmt.Errorf("body metadata mismatch")
 	}
-	if err = validateSelectedBodyMember(members.body, *request.selection); err != nil {
+	if body.TextSource != textSource {
+		if contract != "docx-appendices/2" || body.TextSource != "none" || textSource == "none" {
+			return nil, fmt.Errorf("body selection mismatch")
+		}
+		if err = verifyEmpty(text, bodyFields["gaps"]); err != nil {
+			return nil, err
+		}
+	}
+	if err = validateSelectedBodyMember(members.body, *request.selection, request, contract == "docx-appendices/2"); err != nil {
 		return nil, err
 	}
-	observed, err = DecodeDetectorInputsV1(text["detector_inputs"], body.TextSource)
+	observed, err = DecodeDetectorInputsV1(text["detector_inputs"], request.selection.Source)
 	if err != nil || !reflect.DeepEqual(observed, body.DetectorInputs) {
 		return nil, fmt.Errorf("body detector mismatch")
 	}
 	if err = verifyPresentAppendices(request, entries, parserRecipe, bodyDigest, aggregateSource, complete, members, components, body, gapKinds); err != nil {
 		return nil, err
 	}
-	return &componentAdmissionResult{body: &body}, nil
+	return &componentAdmissionResult{body: &body, members: members}, nil
 }
 
 func checkBodyMemberConsistency(m componentMembers, metadata json.RawMessage, body componentBody, gapKinds []string) error {

@@ -37,7 +37,7 @@ func TestComponentReuse_RegisteredParserAuthority(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bundle, "detail.json"), []byte(`{"data":{"id":"1","docNum":"1"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: componentTestDir(t)}
 	fetched, err := artifacts.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(bundle)) })
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestComponentReuse_RegisteredParserAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := artifact.Store{Root: t.TempDir()}
+	other := artifact.Store{Root: componentTestDir(t)}
 	badArt, err := other.Publish(ctx, "extract", item.InputHash, recipe, func(dir string) error {
 		for name, data := range map[string][]byte{"body.json": bodyBytes, "text.json": textBytes, "provisions.json": badRowBytes, "report.json": []byte("[]")} {
 			if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {
@@ -145,7 +145,7 @@ func TestComponentReuse_RegisteredParserAuthority(t *testing.T) {
 	if err = s.VerifyReuse(ctx, badEnv, run, item, badArt); err == nil {
 		t.Fatal("accepted reordered parser units")
 	}
-	request, err := s.prepareComponentAdmission(ctx, badEnv, run, item, badArt)
+	request, err := s.prepareComponentAdmissionV1(ctx, badEnv, run, item, badArt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func testUnreadableComponentReuse(t *testing.T, s *Stage, bundle string, bodyByt
 	ctx := context.Background()
 	data := []byte("invalid synthetic DOCX")
 	fileHash := fmt.Sprintf("%x", sha256.Sum256(data))
-	copyDir := t.TempDir()
+	copyDir := componentTestDir(t)
 	if err := os.CopyFS(copyDir, os.DirFS(bundle)); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func testUnreadableComponentReuse(t *testing.T, s *Stage, bundle string, bodyByt
 	if err := os.WriteFile(filepath.Join(copyDir, "files.json"), []byte(files), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: componentTestDir(t)}
 	fetched, err := artifacts.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(copyDir)) })
 	if err != nil {
 		t.Fatal(err)

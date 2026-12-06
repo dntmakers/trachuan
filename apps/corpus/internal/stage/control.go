@@ -38,6 +38,10 @@ type MarkInput struct {
 
 func PlanStage(ctx context.Context, env Env, st Stage, in StageInput, compiled map[string]string) (PlanResult, error) {
 	var result PlanResult
+	prepared, err := prepareStagePlan(ctx, env, st, in, compiled)
+	if err != nil {
+		return result, err
+	}
 	tx, err := env.DB.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin stage plan: %w", err)
@@ -58,13 +62,8 @@ func PlanStage(ctx context.Context, env Env, st Stage, in StageInput, compiled m
 	if decodeErr := json.Unmarshal(row.Snapshot, &snapshot); decodeErr != nil {
 		return result, fmt.Errorf("decode run snapshot: %w", decodeErr)
 	}
-	if err = checkRecipe(snapshot, in.Stage, st.Recipe(snapshot)); err != nil {
+	if err = verifyPlanRecipes(snapshot, st, in, compiled); err != nil {
 		return result, err
-	}
-	for name, recipe := range compiled {
-		if frozen, ok := snapshot.Recipes[name]; ok && frozen != recipe {
-			return result, &RecipeError{Stage: name}
-		}
 	}
 	run := Run{ID: row.ID, Country: row.Country, Rel: row.Rel, Generation: int(row.Generation), Snapshot: snapshot}
 	failed, err := preflight(ctx, env, tx, st, run)
@@ -78,9 +77,12 @@ func PlanStage(ctx context.Context, env Env, st Stage, in StageInput, compiled m
 		return result, nil
 	}
 	var items []Item
-	if planner, ok := st.(transactionalPlanner); ok {
+	switch planner := st.(type) {
+	case preparedPlanner:
+		items, err = planner.PlanPrepared(ctx, env, tx, run, prepared)
+	case transactionalPlanner:
 		items, err = planner.PlanInTransaction(ctx, env, tx, run)
-	} else {
+	default:
 		items, err = st.Plan(ctx, env, run)
 	}
 	if err != nil {
@@ -113,8 +115,15 @@ func PlanStage(ctx context.Context, env Env, st Stage, in StageInput, compiled m
 			value := string(data)
 			message = &value
 		}
-		if insertErr := q.InsertPlannedItem(ctx, store.InsertPlannedItemParams{RunID: in.RunID, Stage: in.Stage, ItemKey: item.Key, InputHash: inputHash, RecipeHash: &recipe, Batch: int32(i / 100), Message: message}); insertErr != nil {
+		action, scope, fetchSHA := optionalString(item.ComponentAction), optionalString(item.ComponentScope), optionalString(item.ComponentFetch)
+		if insertErr := q.InsertPlannedItem(ctx, store.InsertPlannedItemParams{RunID: in.RunID, Stage: in.Stage, ItemKey: item.Key, InputHash: inputHash, RecipeHash: &recipe, Batch: int32(i / 100), Message: message, ComponentAction: action, ComponentScopeHash: scope, ComponentFetchSha256: fetchSHA}); insertErr != nil {
 			return result, fmt.Errorf("insert planned item %q: %w", item.Key, insertErr)
+		}
+		if snapshot.ExtractRecordContract == ExtractRecordComponentsV2 && in.Stage == "extract" {
+			planned, planErr := q.GetComponentPlannedIdentity(ctx, store.GetComponentPlannedIdentityParams{RunID: in.RunID, ItemKey: item.Key})
+			if planErr != nil || action == nil || planned.ComponentAction == nil || *planned.ComponentAction != *action || planned.InputHash == nil || inputHash == nil || *planned.InputHash != *inputHash || planned.RecipeHash == nil || *planned.RecipeHash != recipe || !sameString(planned.ComponentScopeHash, scope) || !sameString(planned.ComponentFetchSha256, fetchSHA) {
+				return result, fmt.Errorf("component planned identity changed for %q", item.Key)
+			}
 		}
 		if in.Stage == "build" {
 			if err = verifyBuildItem(ctx, q, in.RunID, item); err != nil {

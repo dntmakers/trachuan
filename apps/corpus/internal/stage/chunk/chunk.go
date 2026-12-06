@@ -12,6 +12,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/fetch"
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 type Stage struct{}
@@ -26,13 +27,43 @@ func inputHash(key, fetch, extract string) string {
 	return stage.RecipeHash("chunk-input", "1", key, fetch, extract)
 }
 
-func (*Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
+func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		tx, err := env.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+		if err != nil {
+			return nil, fmt.Errorf("begin chunk planning: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		items, err := s.PlanInTransaction(ctx, env, tx, run)
+		if err != nil {
+			return nil, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("commit chunk planning: %w", err)
+		}
+		return items, nil
+	}
 	q := store.New(env.DB)
-	active, err := membership.FinalActiveKeys(ctx, q, run)
+	active, err := membership.FinalActiveKeys(ctx, q, run.ID, run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := q.ListChunkInputs(ctx, run.ID)
+	return planChunk(ctx, q, run.ID, active)
+}
+
+func (s *Stage) PlanInTransaction(ctx context.Context, env stage.Env, tx pgx.Tx, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.ExtractRecordContract != stage.ExtractRecordComponents && run.Snapshot.ExtractRecordContract != stage.ExtractRecordComponentsV2 {
+		return s.Plan(ctx, env, run)
+	}
+	authority, err := fetch.ComponentServingAuthorityInTransaction(ctx, tx, run)
+	if err != nil {
+		return nil, err
+	}
+	return planChunk(ctx, store.New(tx), run.ID, authority.Active)
+}
+
+func planChunk(ctx context.Context, q *store.Queries, runID int64, active map[string]bool) ([]stage.Item, error) {
+	inputs, err := q.ListChunkInputs(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("list chunk inputs: %w", err)
 	}
@@ -70,6 +101,11 @@ func decode(path string, value any) error {
 func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item stage.Item) (stage.Output, error) {
 	in, err := store.New(env.DB).GetChunkInput(ctx, store.GetChunkInputParams{RunID: run.ID, ItemKey: item.Key})
 	if err != nil {
+		if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+			if pendingErr := fetch.ComponentFetchPending(ctx, env, run, item.Key); pendingErr != nil {
+				return stage.Output{}, pendingErr
+			}
+		}
 		return stage.Output{}, fmt.Errorf("load chunk input: %w", err)
 	}
 	if in.FetchKey != item.Key || in.ExtractKey != item.Key {
@@ -78,16 +114,36 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if inputHash(item.Key, in.FetchSha256, in.ExtractSha256) != item.InputHash {
 		return stage.Output{}, fmt.Errorf("chunk input changed for %q", item.Key)
 	}
-	for _, x := range []struct{ path, hash string }{{in.FetchPath, in.FetchSha256}, {in.ExtractPath, in.ExtractSha256}} {
-		if err = verifyInput(env, x.path, x.hash); err != nil {
-			return stage.Output{}, err
+	var file File
+	var coverage Coverage
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		committed, verifyErr := fetch.ReadCommittedComponent(ctx, env, run, item.Key, in.ExtractSha256)
+		if verifyErr != nil {
+			return stage.Output{}, fmt.Errorf("chunk committed extract: %w", verifyErr)
 		}
+		if committed.Diagnostic || committed.Document == nil {
+			return stage.Output{}, fmt.Errorf("chunk cannot serve absent component for %q", item.Key)
+		}
+		if committed.FetchSHA256 != in.FetchSha256 {
+			return stage.Output{}, fmt.Errorf("chunk committed fetch changed for %q", item.Key)
+		}
+		var nodes []Node
+		if err = json.Unmarshal(committed.Provisions, &nodes); err != nil {
+			return stage.Output{}, fmt.Errorf("decode committed provisions: %w", err)
+		}
+		doc := committed.Document
+		file, coverage, err = Split(nodes, Meta{Key: item.Key, Number: doc.Number, Title: doc.Title, DocType: doc.DocType, EffFrom: doc.EffFrom, IssueDate: doc.IssueDate}, Recipe2())
+	} else {
+		for _, x := range []struct{ path, hash string }{{in.FetchPath, in.FetchSha256}, {in.ExtractPath, in.ExtractSha256}} {
+			if err = verifyInput(env, x.path, x.hash); err != nil {
+				return stage.Output{}, err
+			}
+		}
+		if err = checkExtractLineageForSnapshot(env.Artifacts.Abs(in.ExtractPath), in.FetchSha256, in.ExtractInputHash, run.Snapshot, in.ExtractRecipeHash); err != nil {
+			return stage.Output{}, fmt.Errorf("chunk input lineage: %w", err)
+		}
+		file, coverage, err = chunkInputs(env.Artifacts.Abs(in.FetchPath), env.Artifacts.Abs(in.ExtractPath), item.Key)
 	}
-	if err = checkExtractLineageForSnapshot(env.Artifacts.Abs(in.ExtractPath), in.FetchSha256, in.ExtractInputHash, run.Snapshot, in.ExtractRecipeHash); err != nil {
-		return stage.Output{}, fmt.Errorf("chunk input lineage: %w", err)
-	}
-
-	file, coverage, err := chunkInputs(env.Artifacts.Abs(in.FetchPath), env.Artifacts.Abs(in.ExtractPath), item.Key)
 	if err != nil {
 		return stage.Output{}, err
 	}

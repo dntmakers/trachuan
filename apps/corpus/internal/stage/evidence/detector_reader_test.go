@@ -108,7 +108,7 @@ func TestDetectorReaderVerifiedArtifact(t *testing.T) {
 	f := detectorReaderSetup(t, testDetectorText)
 	f.publishBuild(t)
 	got, err := f.read(t)
-	if err != nil || len(got) != 1 || !got[0].Observable || got[0].Document.Key != f.doc.Key || got[0].Detector == nil || got[0].Detector.Version != 1 || got[0].Detector.OCRCheck.State != "not_selected" || got[0].Detector.TreeTranscription.State != "no_pair" {
+	if err != nil || len(got) != 1 || !got[0].Observable || got[0].SelectedSource != "source_tree" || got[0].Document.Key != f.doc.Key || got[0].Detector == nil || got[0].Detector.Version != 1 || got[0].Detector.OCRCheck.State != "not_selected" || got[0].Detector.TreeTranscription.State != "no_pair" {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 }

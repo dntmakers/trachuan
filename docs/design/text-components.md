@@ -57,16 +57,19 @@ The `inputs` object always contains `members`, `candidates`, `ocr`, `waiver` and
 with `role`, `source_name`, `fields` and `content_sha256`. `fields` is a
 canonical JSON object containing exactly the fields of the source record read by
 body selection. `content_sha256` is the verified member bytes hash for a tree,
-read transcription or PDF used for OCR, otherwise null. Metadata has a null
-`content_sha256`; its fields hold exactly the `Document` values selection read.
-Never hash complete `files.json`, `metadata.json` or `detail.json` files. Order
-entries by role (`metadata`, `tree`, `transcription`, `pdf`, `unsupported`),
-then by `source_name` in byte order; refuse a duplicate role and source name.
-Candidates contain the body-source inventory when it decides selection,
-including every PDF and relevant unsupported format; DOCX entries are excluded.
-Fetch document decoding and validation are admission, outside the trace; bind
-their code version in the body recipe. After admission, `fields` binds the
-`Document` values actually read by selection, including derived values.
+read transcription or PDF used for OCR, otherwise null. The
+[oversized selected HTML rule](text-component-body-dispatch.md#oversized-selected-html)
+retains null for a selected member extraction did not read while verifying its
+name, digest and declared/actual size. Metadata has a null `content_sha256`; its
+fields hold exactly the `Document` values selection read. Never hash complete
+`files.json`, `metadata.json` or `detail.json` files. Order entries by role
+(`metadata`, `tree`, `transcription`, `pdf`, `unsupported`), then by
+`source_name` in byte order; refuse a duplicate role and source name. Candidates
+contain the body-source inventory when it decides selection, including every PDF
+and relevant unsupported format; DOCX entries are excluded. Fetch document
+decoding and validation are admission, outside the trace; bind their code
+version in the body recipe. After admission, `fields` binds the `Document`
+values actually read by selection, including derived values.
 
 `ocr` is null when no unique completed OCR check was selected, including when
 OCR was consulted but its check was absent or unavailable. Otherwise it is a
@@ -88,21 +91,24 @@ not the original or combined extract artifact's manifest hash.
 
 ## Frozen declaration
 
-[Component admission](text-component-admission.md) owns the trusted snapshot
-declaration, present/absent fetch input digests and complete artifact checks.
-Every producer and consumer uses that contract before publication, reuse or
-adoption.
+[Component admission](text-component-admission.md) owns the trusted declaration
+and shared wire checks, with distinct producer proof and committed-reader entry
+points. [Membership](text-component-membership.md) owns eligible items, input
+identities and artifact-free diagnostics; registration never grants presence.
 
 ## Components and storage
 
 The trusted `docx-appendices/1` record requires `text_source`, `text_complete`,
-`detector_inputs` and `components` in every `text.json`. The first two are the
-aggregate source string and completeness bool; `detector_inputs` retains its
-existing v1 shape and body meaning. Existing source-specific record fields keep
-their names and types and describe the body, including its `gap`, OCR identities
-and waiver. Decode those observations and lineage against the body source,
-including when the aggregate source is `mixed`. `components` is a non-null
-closed object with exactly these three keys:
+`selected_text_source`, `detector_inputs` and `components` in every `text.json`.
+The first two are the aggregate source string and completeness bool;
+`detector_inputs` retains its existing v1 shape. Source-specific fields keep
+their names and types and describe the selected body input, including its `gap`,
+OCR identities and waiver. The
+[selected/emitted source contract](text-component-body-dispatch.md#selected-and-emitted-sources)
+owns `selected_text_source`, payload/observation validation and proof of empty
+output. Component body source describes emitted nodes, including when selection
+emits none or the aggregate source is `mixed`. `components` is a non-null closed
+object with exactly these three keys:
 
 - `body` is a non-null closed object with required string `text_source`, bool
   `text_complete`, digest strings `recipe_sha256` and `extract_sha256`, and
@@ -186,14 +192,16 @@ document; use body values only where admitting or interpreting body provisions.
 - `internal/knowledge/{reader,sql_reader,check}.go` admit a named body provision
   using body completeness and source. An appendix uses its own component's
   completeness and actual provision source, never body completeness.
-- `stage/evidence/cross_release.go` loads body source/completeness from the
-  schema-aware component projection. `cross_waived.go:detectWaived` uses that
-  OCR source and body gap kinds, and reads its waiver from the
+- `stage/evidence/cross_release.go` loads emitted body source/completeness from
+  the schema-aware projection. Detector source gates instead use verified
+  `selected_text_source` from the
   [dump-bound extract members](text-component-admission.md#evidence-after-admission).
-  The current non-OCR shortcut marks a `mixed` document observed without firing;
-  `findings.go:compute` would mark its previous finding gone. Body admission
-  prevents that false closure. Keep the existing committed-extract hash in the
-  fingerprint; a changed artifact can still reopen the occurrence.
+  `cross_waived.go:detectWaived` uses that selected OCR source, body gap kinds
+  and the verified waiver, including selected OCR that emitted no nodes. The
+  current non-OCR shortcut marks a `mixed` document observed without firing;
+  `findings.go:compute` would falsely close its previous finding. Keep the
+  existing committed-extract hash in the fingerprint; changed artifact bytes can
+  still reopen the occurrence.
 - `stage/build/{summary.go,summary_load.go,heading_scan_omissions.go,summary_gaps.go}`
   gate existing body headings using body source and body structural gaps.
   Classify all three new appendix gap kinds without an unclassified-gap error,
@@ -233,13 +241,15 @@ digests remain unchanged.
 
 Follow [release-floor ordering](release-floor.md#contract-rollout) after schema
 10 is active. Ship readers for the declaration, members, component fields and
-schema 11 while writers retain schema-10 formats. The floor-setting image also
-retains old formats; confirm a floor excluding every incompatible reader. A
-later enabling release turns on new snapshot fields, members,
-`docx-appendices/1` extract writers and schema-11 build writers together, before
-producing the first schema-11 baseline. An explicit empty registry (`[]`)
-permits a body-only baseline before the first registration. Then publish schema
-11 under the
+schema 11 while writers retain schema-10 formats. This baseline includes the
+[revised artifact readers](text-component-body-dispatch.md#revised-reader-floor);
+an earlier component or schema-11 database reader is insufficient. The
+floor-setting image also retains old formats; confirm a floor excluding every
+incompatible reader. A later enabling release turns on new snapshot fields,
+members, `docx-appendices/1` extract writers and schema-11 build writers
+together, before producing the first schema-11 baseline. An explicit empty
+registry (`[]`) permits a body-only baseline before the first registration. Then
+publish schema 11 under the
 [compatibility rollout](corpus-text-compatibility.md#release-and-proof). Never
 require a schema-11 baseline as a precondition for its own writers.
 

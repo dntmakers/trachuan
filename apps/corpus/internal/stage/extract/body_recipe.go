@@ -18,6 +18,12 @@ func (s *Stage) bodyRecipe() bodyRecipe {
 
 func (s *Stage) BodyRecipeHash() string { return s.bodyRecipe().hash() }
 
+func (s *Stage) BodyRecipeHashV2() string {
+	recipe := s.bodyRecipe()
+	recipe.Record = "extract-body-record/2"
+	return recipe.hash()
+}
+
 func (r bodyRecipe) hash() string {
 	parts := []string{r.Tree, r.HTML, r.Paragraphs, r.Headings, r.Mismatch, r.OCR, r.Fetch}
 	parts = append(parts, r.Engines...)

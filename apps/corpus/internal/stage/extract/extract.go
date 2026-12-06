@@ -53,8 +53,12 @@ func (s *Stage) WithWaivers(w Waivers) *Stage { s.waivers = w; return s }
 func (*Stage) Name() string { return "extract" }
 
 func (s *Stage) Recipe(snapshot stage.Snapshot) string {
-	if snapshot.ExtractRecordContract == stage.ExtractRecordComponents {
-		if stage.ValidateComponentDeclaration(snapshot.DOCXAppendices) != nil || snapshot.DOCXAppendices.BodyRecipeSHA256 != s.BodyRecipeHash() {
+	if snapshot.ExtractRecordContract == stage.ExtractRecordComponents || snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		bodyRecipe := s.BodyRecipeHash()
+		if snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+			bodyRecipe = s.BodyRecipeHashV2()
+		}
+		if stage.ValidateComponentDeclaration(snapshot.DOCXAppendices) != nil || snapshot.DOCXAppendices.BodyRecipeSHA256 != bodyRecipe {
 			return ""
 		}
 	} else if validateExtractContract(snapshot.ExtractRecordContract) != nil || snapshot.DOCXAppendices != nil {
@@ -68,9 +72,9 @@ func (s *Stage) Recipe(snapshot stage.Snapshot) string {
 	switch snapshot.ExtractRecordContract {
 	case stage.ExtractRecordV1:
 		parts = append(parts, stage.ExtractRecordV1)
-	case stage.ExtractRecordComponents:
+	case stage.ExtractRecordComponents, stage.ExtractRecordComponentsV2:
 		d := snapshot.DOCXAppendices
-		parts = append(parts, stage.ExtractRecordComponents, d.RegistrySHA256, d.BodyRecipeSHA256, d.ParserRecipeSHA256)
+		parts = append(parts, snapshot.ExtractRecordContract, d.RegistrySHA256, d.BodyRecipeSHA256, d.ParserRecipeSHA256)
 	}
 	return stage.RecipeHash("extract", "tree/1", parts...)
 }
@@ -85,12 +89,15 @@ func validateExtractContract(contract string) error {
 }
 
 func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		return s.planComponentTransaction(ctx, env, run)
+	}
 	if err := validateExtractContract(run.Snapshot.ExtractRecordContract); err != nil {
 		return nil, err
 	}
 	v1 := run.Snapshot.ExtractRecordContract == stage.ExtractRecordV1
 	q := store.New(env.DB)
-	active, err := membership.FinalActiveKeys(ctx, q, run)
+	active, err := membership.FinalActiveKeys(ctx, q, run.ID, run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +168,9 @@ func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage
 }
 
 func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item stage.Item) (stage.Output, error) {
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		return s.processComponents(ctx, env, run, item)
+	}
 	if err := validateExtractContract(run.Snapshot.ExtractRecordContract); err != nil {
 		return stage.Output{}, err
 	}
@@ -227,52 +237,9 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 			return stage.Output{}, fmt.Errorf("derive detector inputs: %w", err)
 		}
 	}
-	var rows []provision
-	var gaps []stage.Gap
-	var record *textRecord
-	switch selected.source {
-	case "source_tree":
-		rows, gaps, err = extractTree(ctx, nodes)
-		if err != nil {
-			return stage.Output{}, fmt.Errorf("extract tree: %w", err)
-		}
-		if selected.gap != "" {
-			gaps = append(gaps, stage.Gap{Kind: selected.gap, Detail: selected.reason})
-		}
-		if selected.extraGap != "" {
-			gaps = append(gaps, stage.Gap{Kind: selected.extraGap, Detail: selected.extraReason})
-		}
-	case "html_transcription":
-		if selected.tooLarge {
-			rows = []provision{}
-			gaps = []stage.Gap{{Kind: "text_limit", Detail: "file exceeds 50000000 bytes"}, {Kind: "no_tree"}}
-			record = &textRecord{TextSource: selected.source, FileName: selected.name, SHA256: selected.hash}
-		} else {
-			rows, gaps, record = parseTranscription(selected.data, selected.name, selected.hash)
-		}
-	case "ocr":
-		if s.ocr == nil {
-			return stage.Output{}, fmt.Errorf("OCR store is not configured")
-		}
-		data := ocrData
-		if !v1 {
-			var readErr error
-			data, readErr = s.ocr.ReadText(selected.entry.Text)
-			if readErr != nil {
-				return stage.Output{}, fmt.Errorf("read OCR text: %w", readErr)
-			}
-		}
-		rows, gaps, record = parseOCR(selected, data)
-	default:
-		rows = []provision{}
-		gaps = []stage.Gap{{Kind: "no_tree"}, {Kind: selected.gap, Detail: selected.reason}}
-		record = &textRecord{TextSource: "none", Gap: selected.gap}
-	}
-
-	gaps = annotateWaiver(s.waivers.find(item.Key), selected, record, gaps)
-
-	if record != nil {
-		record.Tree = selected.tree
+	rows, gaps, record, err := s.renderSelection(ctx, item.Key, selected, nodes, ocrData, v1)
+	if err != nil {
+		return stage.Output{}, err
 	}
 
 	art, err := env.Artifacts.Publish(ctx, s.Name(), item.InputHash, s.Recipe(run.Snapshot), func(dir string) error {

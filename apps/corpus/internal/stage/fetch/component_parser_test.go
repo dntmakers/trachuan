@@ -20,7 +20,7 @@ import (
 func TestAppendixParserEvidence_UnreadableAndCancelled(t *testing.T) {
 	data := []byte("not a DOCX archive")
 	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTempDir(t)}
 	art, err := store.PublishContent(context.Background(), "fetch", strings.Repeat("a", 64), func(dir string) error {
 		if err := os.Mkdir(filepath.Join(dir, "files"), 0700); err != nil {
 			return err
@@ -35,6 +35,9 @@ func TestAppendixParserEvidence_UnreadableAndCancelled(t *testing.T) {
 	if err != nil || proof.State != "unreadable" || len(proof.Units) != 0 {
 		t.Fatalf("proof=%+v err=%v", proof, err)
 	}
+	if _, err = parseAppendixEvidence(context.Background(), store.Abs(art.Path), art.SHA256, registration, docx.ParserRecipeSHA256, 1, 0); err == nil {
+		t.Fatal("accepted manifest above configured limit")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err = parseAppendixEvidence(ctx, store.Abs(art.Path), art.SHA256, registration, docx.ParserRecipeSHA256, 1); !errors.Is(err, context.Canceled) {
@@ -45,7 +48,7 @@ func TestAppendixParserEvidence_UnreadableAndCancelled(t *testing.T) {
 func TestAppendixParserEvidence_VerifiedBytes(t *testing.T) {
 	data := syntheticDOCX(t)
 	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	store := artifact.Store{Root: t.TempDir()}
+	store := artifact.Store{Root: componentTempDir(t)}
 	art, err := store.PublishContent(context.Background(), "fetch", strings.Repeat("a", 64), func(dir string) error {
 		if err := os.Mkdir(filepath.Join(dir, "files"), 0700); err != nil {
 			return err

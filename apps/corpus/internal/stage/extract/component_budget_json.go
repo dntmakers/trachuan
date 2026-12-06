@@ -209,7 +209,7 @@ func componentJSONFields(v reflect.Value) ([]componentJSONField, error) {
 	var fields []componentJSONField
 	for i := 0; i < v.NumField(); i++ {
 		f := v.Type().Field(i)
-		if f.PkgPath != "" {
+		if f.PkgPath != "" && !f.Anonymous {
 			continue
 		}
 		name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
