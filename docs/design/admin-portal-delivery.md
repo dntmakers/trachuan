@@ -182,10 +182,12 @@ it prints one stdout line,
 stderr. The control API takes JSON and answers 204, or 400 for an unknown value:
 `POST /assertion` `{"mode":"valid|missing|invalid|unknown_kid|expired"}`,
 `POST /keys` `{"action":"rotate|unavailable|available"}`, `POST /holds`
-`{"state":"clear|held"}`, `POST /seed` with synthetic allowlist rows, and
-`POST /reset`, which restores every control and clears data and issued form
-tokens. SIGTERM or SIGINT stops both listeners, removes the socket and state,
-drops the role and exits 0.
+`{"state":"clear|held"}` and `POST /seed` with synthetic allowlist rows.
+`POST /restore` with `{}` applies the restore fence to the fixture database.
+`POST /clock` advances fixture time by `advance_seconds`, an integer from 1
+to 3600. `POST /reset` restores the clock and other controls and clears seeded
+data and issued form tokens. SIGTERM or SIGINT stops both listeners, removes the
+socket and state, drops the role and exits 0.
 
 The orchestration slice builds/starts/stops this fixture and bridge with owned
 ports, exports `E2E_ADMIN_URL`, waits for readiness and cleans every process and

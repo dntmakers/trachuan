@@ -20,15 +20,20 @@ type entry struct {
 type controlBackend interface {
 	seed(context.Context, []entry) error
 	reset(context.Context) error
+	restore(context.Context) error
 }
 type controls struct {
 	keys    *keys
 	backend controlBackend
 	holds   string
 	reset   func(context.Context) error
+	restore func(context.Context) error
+	clock   *fixtureClock
 }
 
-func newControls(k *keys, b controlBackend) *controls { return &controls{keys: k, backend: b} }
+func newControls(k *keys, b controlBackend) *controls {
+	return &controls{keys: k, backend: b, clock: newFixtureClock()}
+}
 func decode(r *http.Request, dst any) error {
 	d := json.NewDecoder(io.LimitReader(r.Body, 65537))
 	d.DisallowUnknownFields()
@@ -111,6 +116,24 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			err = c.backend.seed(r.Context(), body.Entries)
 		}
+	case "/clock":
+		var body struct {
+			AdvanceSeconds int64 `json:"advance_seconds"`
+		}
+		if decode(r, &body) != nil || c.clock == nil {
+			err = errors.New("invalid clock")
+		} else {
+			err = c.clock.advance(body.AdvanceSeconds)
+		}
+	case "/restore":
+		var body struct{}
+		if decode(r, &body) != nil || c.backend == nil {
+			err = errors.New("invalid restore")
+		} else if c.restore != nil {
+			err = c.restore(r.Context())
+		} else {
+			err = c.backend.restore(r.Context())
+		}
 	case "/reset":
 		var body struct{}
 		if decode(r, &body) != nil || c.backend == nil {
@@ -120,6 +143,9 @@ func (c *controls) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = c.reset(r.Context())
 			} else {
 				err = c.backend.reset(r.Context())
+				if err == nil && c.clock != nil {
+					c.clock.reset()
+				}
 			}
 			if err == nil && c.keys != nil {
 				err = c.keys.setMode("valid")

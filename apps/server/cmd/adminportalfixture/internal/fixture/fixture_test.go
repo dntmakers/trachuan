@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfig_RejectsNonLoopback(t *testing.T) {
@@ -63,15 +64,71 @@ func TestControl_RejectsUnknownValues(t *testing.T) {
 }
 
 type fakeBackend struct {
-	entries []entry
-	resets  int
+	entries  []entry
+	resets   int
+	restores int
 }
 
 func (b *fakeBackend) seed(_ context.Context, entries []entry) error {
 	b.entries = append(b.entries, entries...)
 	return nil
 }
-func (b *fakeBackend) reset(context.Context) error { b.entries = nil; b.resets++; return nil }
+func (b *fakeBackend) reset(context.Context) error   { b.entries = nil; b.resets++; return nil }
+func (b *fakeBackend) restore(context.Context) error { b.restores++; return nil }
+
+func TestClock_AdvanceAndReset(t *testing.T) {
+	wall := time.Unix(123456, 0)
+	clock := &fixtureClock{wall: func() time.Time { return wall }}
+	if err := clock.advance(301); err != nil {
+		t.Fatal(err)
+	}
+	if got := clock.now(); !got.Equal(wall.Add(301 * time.Second)) {
+		t.Fatalf("advanced time=%v", got)
+	}
+	clock.reset()
+	if got := clock.now(); !got.Equal(wall) {
+		t.Fatalf("reset time=%v", got)
+	}
+}
+
+func TestControl_RestoreAndClock(t *testing.T) {
+	backend := &fakeBackend{}
+	control := newControls(nil, backend)
+	wall := time.Unix(123456, 0)
+	control.clock = &fixtureClock{wall: func() time.Time { return wall }}
+	for _, tc := range []struct {
+		path, body string
+		status     int
+	}{
+		{"/restore", `{}`, 204},
+		{"/restore", `{"unexpected":true}`, 400},
+		{"/clock", `{"advance_seconds":1}`, 204},
+		{"/clock", `{"advance_seconds":3600}`, 204},
+		{"/clock", `{"advance_seconds":0}`, 400},
+		{"/clock", `{"advance_seconds":-1}`, 400},
+		{"/clock", `{"advance_seconds":3601}`, 400},
+		{"/clock", `{"advance_seconds":1.5}`, 400},
+		{"/clock", `{}`, 400},
+		{"/clock", `{"advance_seconds":1,"extra":1}`, 400},
+	} {
+		w := httptest.NewRecorder()
+		control.ServeHTTP(w, httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body)))
+		if w.Code != tc.status {
+			t.Errorf("%s %s: got %d want %d", tc.path, tc.body, w.Code, tc.status)
+		}
+	}
+	if backend.restores != 1 {
+		t.Fatalf("restore calls=%d", backend.restores)
+	}
+	if got := control.clock.now(); !got.Equal(wall.Add(3601 * time.Second)) {
+		t.Fatalf("clock=%v", got)
+	}
+	reset := httptest.NewRecorder()
+	control.ServeHTTP(reset, httptest.NewRequest(http.MethodPost, "/reset", strings.NewReader("{}")))
+	if reset.Code != http.StatusNoContent || !control.clock.now().Equal(wall) {
+		t.Fatal("reset did not restore wall clock")
+	}
+}
 
 func TestControl_ValidActions(t *testing.T) {
 	k, err := newKeys()
