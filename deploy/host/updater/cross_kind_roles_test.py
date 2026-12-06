@@ -14,6 +14,8 @@ from updater.deploy_release_target import Waiting
 from updater.deploy_roles import Roles
 from updater.frameworks_steps_test import StepsFixture
 from updater.frameworks_verify_test import rules
+from updater.test_user_support import fake_runner
+from updater.user_command_test import installed, PREFIX
 
 
 SPLIT_SECRET = 'PGPASSWORD=$(cat /run/secrets/frameworks_activator_db_password)'
@@ -23,7 +25,7 @@ def lock_args(db):
     process = mock.Mock()
     selector = mock.MagicMock()
     selector.__enter__.return_value.select.return_value = [(None, None)]
-    with mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
+    with installed(), mock.patch('updater.deploy_corpus_lock.subprocess.Popen', return_value=process) as start, \
             mock.patch('updater.deploy_corpus_lock.selectors.DefaultSelector', return_value=selector), \
             mock.patch('updater.deploy_corpus_lock.os.read', return_value=b't|4242\n'):
         with AdvisoryLock(db):
@@ -105,6 +107,7 @@ class SplitCreateFixture(SplitFrameworksFixture):
         self.responses['drop-private'] = b''
         original = self.host.runner
 
+        @fake_runner
         def runner(args, **kwargs):
             text = (kwargs.get('input') or b'').decode()
             for marker, name in PRIVATE:
@@ -248,6 +251,7 @@ class SplitDiscardTest(SplitCreateFixture, unittest.TestCase):
 class SplitLockTest(SplitFrameworksFixture, unittest.TestCase):
     def test_split_lock_is_held_by_a_tagged_auth_owner_session(self):
         args = lock_args(self.db)
+        self.assertEqual(args[:len(PREFIX) + 1], PREFIX + ['/usr/bin/podman'])
         joined = ' '.join(args)
         self.assertIn('PGPASSWORD=$(cat /run/secrets/auth_db_password)', joined)
         self.assertEqual(args[args.index('-U') + 1], 'auth_owner')
@@ -258,6 +262,7 @@ class SplitLockTest(SplitFrameworksFixture, unittest.TestCase):
     def test_legacy_lock_is_unchanged(self):
         self.host.roles = Roles('legacy')
         args = lock_args(Database(self.host, rules(), FRAMEWORKS))
+        self.assertEqual(args[:len(PREFIX) + 1], PREFIX + ['/usr/bin/podman'])
         self.assertEqual(args[args.index('-U') + 1], 'activator')
         self.assertIn('PGPASSWORD=$(cat /run/secrets/activator_db_password)', ' '.join(args))
         self.assertFalse(any(arg.startswith('PGAPPNAME=') for arg in args))
