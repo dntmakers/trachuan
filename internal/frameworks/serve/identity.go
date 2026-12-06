@@ -17,3 +17,7 @@ func (e *Engine) FrameworkCodes() []string {
 	slices.Sort(codes)
 	return slices.Compact(codes)
 }
+
+func (e *Engine) QueryRecipeHash() string {
+	return e.dense.Query.Hash()
+}
