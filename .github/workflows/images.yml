@@ -212,7 +212,8 @@ jobs:
           git archive --format=tar "$GITHUB_SHA" deploy/host | gzip -n > "$RELEASE_DIR/host-bundle.tar.gz"
           git show "$GITHUB_SHA:deploy/host/images.env" > "$RELEASE_DIR/images.env"
           python3 deploy/github/manifest.py --bundle "$RELEASE_DIR/host-bundle.tar.gz" \
-            --images-env "$RELEASE_DIR/images.env" --output "$RELEASE_DIR/manifest.json"
+            --images-env "$RELEASE_DIR/images.env" --policy deploy/host/deploy-policy.json \
+            --output "$RELEASE_DIR/manifest.json"
       - name: Install signing and registry tools
         run: bash deploy/github/install-tools.sh
       - name: Sign, verify and publish release

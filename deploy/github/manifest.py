@@ -3,8 +3,9 @@ from datetime import date
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import tarfile
 
 from repositories import package, require_listed, workflow
 
@@ -30,6 +31,59 @@ def caddy_from_env(text):
         raise ValueError('expected one CADDY_IMAGE')
     require_match(r'docker\.io/library/caddy@sha256:[0-9a-f]{64}', values[0], 'caddy')
     return values[0]
+
+
+UPSTREAM = {'caddy': 'docker.io/library/caddy', 'cloudflared': 'docker.io/cloudflare/cloudflared'}
+
+
+def validate_upstream(upstream, policy):
+    if (not isinstance(policy, dict) or set(policy) not in ({'caddy'}, set(UPSTREAM))
+            or any(policy[name] != UPSTREAM[name] for name in policy)):
+        raise ValueError('invalid upstream policy')
+    if (not isinstance(upstream, dict) or set(upstream) not in ({'caddy'}, set(UPSTREAM))
+            or not set(upstream) <= set(policy)):
+        raise ValueError('invalid upstream')
+    for name, value in upstream.items():
+        require_match(re.escape(policy[name]) + r'@sha256:[0-9a-f]{64}', value, name)
+    return upstream
+
+
+def upstream_from_env(text, policy):
+    upstream = {}
+    for name in UPSTREAM:
+        prefix = name.upper() + '_IMAGE='
+        values = [line.removeprefix(prefix) for line in text.splitlines() if line.startswith(prefix)]
+        if len(values) > 1:
+            raise ValueError(f'duplicate {name} image')
+        if values:
+            upstream[name] = values[0]
+    return validate_upstream(upstream, policy)
+
+
+def check_bundle_upstream(path, upstream):
+    seen = set()
+    connector = False
+    with tarfile.open(path, 'r:gz') as archive:
+        for member in archive:
+            raw = member.name
+            parts = PurePosixPath(raw).parts
+            normalized = '/'.join(parts)
+            if (raw.startswith('/') or '\\' in raw or any(part in ('', '.', '..') for part in raw.split('/'))
+                    or normalized in seen):
+                raise ValueError('unsafe bundle path')
+            seen.add(normalized)
+            if not (member.isdir() or member.isfile()):
+                raise ValueError('unsafe bundle member')
+            if parts in (('deploy',), ('deploy', 'host')) and member.isdir():
+                continue
+            if parts[:2] != ('deploy', 'host') or len(parts) < 3:
+                raise ValueError('unsafe bundle root')
+            if normalized == 'deploy/host/quadlet/trachuan-cloudflared.container':
+                if not member.isfile():
+                    raise ValueError('invalid connector unit')
+                connector = True
+    if connector != ('cloudflared' in upstream):
+        raise ValueError('connector unit and upstream disagree')
 
 
 def validate_v2(obj):
@@ -87,9 +141,7 @@ def validate_release(obj):
         raise ValueError('expected four images')
     for name in names:
         require_match(re.escape(package(repository, name)) + r'@sha256:[0-9a-f]{64}', obj['images'][name], name)
-    if not isinstance(obj['upstream'], dict) or set(obj['upstream']) != {'caddy'}:
-        raise ValueError('invalid upstream')
-    caddy_from_env('CADDY_IMAGE=' + str(obj['upstream']['caddy']))
+    validate_upstream(obj['upstream'], UPSTREAM)
     bundle = obj['host_bundle']
     if not isinstance(bundle, dict) or set(bundle) != {'sha256', 'size'}:
         raise ValueError('invalid host_bundle')
@@ -98,7 +150,7 @@ def validate_release(obj):
     return obj
 
 
-def release(repository, commit, ref, sequence, images, caddy, bundle):
+def release(repository, commit, ref, sequence, images, caddy, bundle, upstream=None):
     if set(images) != {'server', 'web', 'queryembed', 'postgres'}:
         raise ValueError('expected four images')
     for name, digest in images.items():
@@ -107,7 +159,7 @@ def release(repository, commit, ref, sequence, images, caddy, bundle):
                commit=commit, ref=ref, release=ref.removeprefix('refs/tags/'), sequence=sequence,
                target='production', images={name: package(repository, name) + '@' + digest
                                             for name, digest in images.items()},
-               upstream={'caddy': caddy},
+               upstream={'caddy': caddy} if upstream is None else upstream,
                host_bundle={'sha256': hashlib.sha256(bundle).hexdigest(), 'size': len(bundle)},
                corpus_release=None, rollback_target=None)
     return canonical(validate_release(obj))
@@ -137,12 +189,15 @@ def main():
     parser.add_argument('--bundle', required=True, type=Path)
     parser.add_argument('--images-env', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--policy', required=True, type=Path)
     args = parser.parse_args()
+    upstream = upstream_from_env(args.images_env.read_text(), json.loads(args.policy.read_bytes())['upstream'])
+    check_bundle_upstream(args.bundle, upstream)
     args.output.write_bytes(release(
         repository=workflow(), commit=os.environ['GITHUB_SHA'], ref=os.environ['GITHUB_REF'],
         sequence=int(os.environ['GITHUB_RUN_NUMBER']),
         images={name: os.environ[name.upper()] for name in ('server', 'web', 'queryembed', 'postgres')},
-        caddy=caddy_from_env(args.images_env.read_text()), bundle=args.bundle.read_bytes()))
+        caddy=upstream['caddy'], bundle=args.bundle.read_bytes(), upstream=upstream))
 
 
 if __name__ == '__main__':
