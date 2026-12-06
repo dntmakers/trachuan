@@ -168,7 +168,7 @@ class LawGuardTest(LawFixture, unittest.TestCase):
     def test_query_accepts_only_postgres_and_the_release(self):
         for value in ('postgres', LAW_NAME):
             self.calls.clear()
-            self.db.query('SELECT 1;', value)
+            self.db.query('SELECT 2;', value)
             self.assertEqual(self.calls[0][self.calls[0].index('-d') + 1], value)
         self.assert_refused(lambda: self.db.query('SELECT 1;', 'auth'), 'auth')
 

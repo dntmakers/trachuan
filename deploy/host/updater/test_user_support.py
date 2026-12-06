@@ -3,12 +3,26 @@ from functools import wraps
 from .deploy_user import UserCommand
 
 
+CONNECT_CHECK = b'SET standard_conforming_strings=on;\nSELECT 1;'
+
+
 def fake_argv(args):
     return list(args.argv) if isinstance(args, UserCommand) else args
 
 
-def fake_runner(function):
-    @wraps(function)
-    def run(*args, **kwargs):
-        return function(*(fake_argv(value) for value in args), **kwargs)
-    return run
+def is_connect_check(args, kwargs):
+    if 'psql' not in args or '-d' not in args or '-U' not in args or kwargs.get('input') != CONNECT_CHECK:
+        return False
+    return args[args.index('-d') + 1] != 'postgres' and args[args.index('-U') + 1] != 'postgres'
+
+
+def fake_runner(function=None, *, sees_connect_check=False):
+    def decorate(function):
+        @wraps(function)
+        def run(*args, **kwargs):
+            args = tuple(fake_argv(value) for value in args)
+            if not sees_connect_check and any(isinstance(value, list) and is_connect_check(value, kwargs) for value in args):
+                return b'1\n'
+            return function(*args, **kwargs)
+        return run
+    return decorate if function is None else decorate(function)
