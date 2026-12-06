@@ -16,7 +16,7 @@ type taxonomyGraphNode struct {
 	provisionCount int
 }
 
-func taxonomyAncestorIndex(nodes []taxonomyGraphNode) (map[string][]string, error) {
+func taxonomyAllAncestorIndex(nodes []taxonomyGraphNode) (map[string][]string, error) {
 	byID := make(map[int64]taxonomyGraphNode, len(nodes))
 	codes := make(map[string]struct{}, len(nodes))
 	for _, node := range nodes {
@@ -67,9 +67,7 @@ func taxonomyAncestorIndex(nodes []taxonomyGraphNode) (map[string][]string, erro
 		if strings.Join(path, ".") != node.path {
 			return nil, fmt.Errorf("invalid taxonomy path for node %d", node.id)
 		}
-		if node.status == "active" && node.provisionCount > 0 {
-			index[node.code] = ancestors
-		}
+		index[node.code] = ancestors
 	}
 	return index, nil
 }

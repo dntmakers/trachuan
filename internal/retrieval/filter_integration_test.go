@@ -142,7 +142,7 @@ func TestSearch_MovedNodeUsesCurrentFamilyAndRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.taxonomyAncestors, e.taxonomyRefs, err = loadTaxonomyAncestors(ctx, e.db, e.release.SchemaVersion)
+	e, err = Open(ctx, e.db, e.embedder, fixtureOptions())
 	if err != nil {
 		t.Fatal(err)
 	}

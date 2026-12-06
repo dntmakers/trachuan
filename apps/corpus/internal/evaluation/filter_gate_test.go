@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/retrieval"
@@ -74,6 +75,15 @@ func (e *filterFixtureEngine) AnchorNodes(_ context.Context, _ []retrieval.Ancho
 func (e *filterFixtureEngine) Collect(ctx context.Context, p retrieval.Prepared, d retrieval.Depths) (retrieval.Arms, error) {
 	a, err := e.recordedEngine.Collect(ctx, p, d)
 	a.EffectiveNodes = map[int64][]string{1: {"1.1.c1"}}
+	a.NodeAncestors = map[string][]string{"1.1.c1": {"1", "1.1", "1.1.c1"}}
+	for _, codes := range e.nodes {
+		for _, code := range codes {
+			parts := strings.Split(code, ".")
+			if len(parts) >= 2 {
+				a.NodeAncestors[code] = []string{parts[0], parts[0] + "." + parts[1], code}
+			}
+		}
+	}
 	return a, err
 }
 
@@ -138,6 +148,32 @@ func TestFilterGate_CohortsAndQuality(t *testing.T) {
 	}
 }
 
+func TestFilterGate_MovedNodeFamily(t *testing.T) {
+	got, err := deriveFilterCases([][]string{{"1.1.c1"}}, []string{"1.1", "2.3"}, map[string][]string{"1.1.c1": {"2", "2.3", "1.1.c1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []filterSelection{{cohort: "inside", filter: []string{"1.1.c1"}}, {cohort: "outside", filter: []string{"1.1"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v want %+v", got, want)
+	}
+	var codes []string
+	ancestors := map[string][]string{}
+	for i := 1; i <= 21; i++ {
+		code := fmt.Sprintf("1.1.c%d", i)
+		codes = append(codes, code)
+		ancestors[code] = []string{"2", "2.3", code}
+	}
+	got, err = deriveFilterCases([][]string{codes}, []string{"1.1", "2.3"}, ancestors)
+	want = []filterSelection{{cohort: "inside", filter: []string{"2.3"}}, {cohort: "outside", filter: []string{"1.1"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v want %+v error %v", got, want, err)
+	}
+	if _, err = deriveFilterCases([][]string{{"1.1.c1"}}, []string{"1.1", "2.3"}, nil); err == nil {
+		t.Fatal("missing ancestry accepted")
+	}
+}
+
 func TestFilterGate_Derivation(t *testing.T) {
 	sameFamily := make([]string, 21)
 	for i := range sameFamily {
@@ -161,7 +197,20 @@ func TestFilterGate_Derivation(t *testing.T) {
 		{"outside only", [][]string{nil}, []string{"2.1"}, []filterSelection{{cohort: "outside", filter: []string{"2.1"}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := deriveFilterCases(tc.nodes, tc.families)
+			ancestors := map[string][]string{}
+			families := append([]string(nil), tc.families...)
+			for _, codes := range tc.nodes {
+				for _, code := range codes {
+					parts := strings.Split(code, ".")
+					family := parts[0] + "." + parts[1]
+					ancestors[code] = []string{parts[0], family, code}
+					families = append(families, family)
+				}
+			}
+			got, err := deriveFilterCases(tc.nodes, families, ancestors)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %+v want %+v", got, tc.want)
 			}
@@ -188,7 +237,13 @@ func TestFilterGate_FailureAndSkippedCases(t *testing.T) {
 				out = append(out, fmt.Sprintf("%d.1.c1", i))
 			}
 			return out
-		}(), []retrieval.NodeEntry{{Code: "1", Children: []retrieval.NodeEntry{{Code: "1.1"}}}}, "unavailable", "inside", "too_many_families"},
+		}(), func() []retrieval.NodeEntry {
+			var families []retrieval.NodeEntry
+			for i := 1; i <= 21; i++ {
+				families = append(families, retrieval.NodeEntry{Code: fmt.Sprint(i), Children: []retrieval.NodeEntry{{Code: fmt.Sprintf("%d.1", i)}}})
+			}
+			return families
+		}(), "unavailable", "inside", "too_many_families"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			suite := recordedSuite()

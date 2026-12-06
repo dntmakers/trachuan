@@ -12,15 +12,16 @@ import (
 )
 
 type Engine struct {
-	db                *pgxpool.Pool
-	release           Release
-	options           Options
-	embedder          Embedder
-	queryRecipe       embedding.Recipe
-	numberSegments    map[string]struct{}
-	taxonomyAncestors map[string][]string
-	taxonomyRefs      map[string]NodeRef
-	sparse            *sparseLifecycle
+	db                   *pgxpool.Pool
+	release              Release
+	options              Options
+	embedder             Embedder
+	queryRecipe          embedding.Recipe
+	numberSegments       map[string]struct{}
+	taxonomyAncestors    map[string][]string
+	taxonomyAllAncestors map[string][]string
+	taxonomyRefs         map[string]NodeRef
+	sparse               *sparseLifecycle
 }
 
 func (e *Engine) Prepare(ctx context.Context, req Request) (Prepared, error) {

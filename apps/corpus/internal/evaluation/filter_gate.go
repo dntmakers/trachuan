@@ -10,7 +10,6 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-// FilterGate contains the filter ordering checks for both retrieval modes.
 type FilterGate struct {
 	Modes   []Floor                            `json:"modes"`
 	Cohorts map[string]map[string]FilterCohort `json:"cohorts"`
@@ -18,14 +17,12 @@ type FilterGate struct {
 	Reason  string                             `json:"reason,omitempty"`
 }
 
-// FilterCohort counts evaluated and skipped cases.
 type FilterCohort struct {
 	CaseCount int            `json:"case_count"`
 	Passed    int            `json:"passed"`
 	Skipped   map[string]int `json:"skipped"`
 }
 
-// FilterCase records one filtered result without its query.
 type FilterCase struct {
 	CaseID            string         `json:"case_id"`
 	Mode              retrieval.Mode `json:"mode"`
@@ -124,13 +121,6 @@ func newFilterState(ctx context.Context, engine Engine, suite Suite, o Options) 
 	return s, nil
 }
 
-func family(code string) string {
-	parts := strings.Split(code, ".")
-	if len(parts) < 2 {
-		return code
-	}
-	return strings.Join(parts[:2], ".")
-}
 func codeLess(a, b string) bool {
 	aa, bb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := 0; i < len(aa) && i < len(bb); i++ {
@@ -160,7 +150,7 @@ func sortedCodes(values []string) []string {
 	return slices.Compact(out)
 }
 
-func deriveFilterCases(nodes [][]string, families []string) []filterSelection {
+func deriveFilterCases(nodes [][]string, families []string, ancestors map[string][]string) ([]filterSelection, error) {
 	var all []string
 	seeded := 0
 	for _, codes := range nodes {
@@ -170,6 +160,18 @@ func deriveFilterCases(nodes [][]string, families []string) []filterSelection {
 		all = append(all, codes...)
 	}
 	all = sortedCodes(all)
+	familyByCode := make(map[string]string, len(all))
+	for _, code := range all {
+		for _, ancestor := range ancestors[code] {
+			if slices.Contains(families, ancestor) {
+				familyByCode[code] = ancestor
+				break
+			}
+		}
+		if familyByCode[code] == "" {
+			return nil, fmt.Errorf("taxonomy node %q has no served family ancestry", code)
+		}
+	}
 	var out []filterSelection
 	if seeded > 0 {
 		cohort := "partial"
@@ -180,7 +182,7 @@ func deriveFilterCases(nodes [][]string, families []string) []filterSelection {
 		if len(selected) > 20 {
 			var fs []string
 			for _, code := range selected {
-				fs = append(fs, family(code))
+				fs = append(fs, familyByCode[code])
 			}
 			selected = sortedCodes(fs)
 		}
@@ -192,7 +194,7 @@ func deriveFilterCases(nodes [][]string, families []string) []filterSelection {
 	}
 	occupied := map[string]bool{}
 	for _, code := range all {
-		occupied[family(code)] = true
+		occupied[familyByCode[code]] = true
 	}
 	outside := filterSelection{cohort: "outside", skip: "no_outside_family"}
 	for _, code := range sortedCodes(families) {
@@ -202,7 +204,7 @@ func deriveFilterCases(nodes [][]string, families []string) []filterSelection {
 			break
 		}
 	}
-	return append(out, outside)
+	return append(out, outside), nil
 }
 
 func (s *filterState) addCase(c Case, entries map[int]MapEntry, arms retrieval.Arms, recipe retrieval.Recipe, req retrieval.Request) error {
@@ -228,7 +230,11 @@ func (s *filterState) addCase(c Case, entries map[int]MapEntry, arms retrieval.A
 		return fmt.Errorf("shape filter baseline: %w", err)
 	}
 	baseline := append(append([]retrieval.Hit{}, plain.Hits...), plain.NonCurrent...)
-	for _, selection := range deriveFilterCases(nodes, s.families) {
+	selections, err := deriveFilterCases(nodes, s.families, arms.NodeAncestors)
+	if err != nil {
+		return fmt.Errorf("derive filter cases: %w", err)
+	}
+	for _, selection := range selections {
 		row := FilterCase{CaseID: c.ID, Mode: req.Mode, Cohort: selection.cohort, Filter: selection.filter, SkipReason: selection.skip}
 		cohort := s.gate.Cohorts[string(req.Mode)][selection.cohort]
 		cohort.CaseCount++

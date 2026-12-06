@@ -1,7 +1,6 @@
 package retrieval
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -59,8 +58,8 @@ func dateOrder(d Date) int {
 	return d.Year*10000 + int(d.Month)*100 + d.Day
 }
 
-func nodeCodePredicateSQL(code string) string {
-	return fmt.Sprintf("(%s=$4 OR left(%s,length($4)+1)=$4||'.')", code, code)
+func nodeInSubtree(ancestors map[string][]string, code, root string) bool {
+	return slices.Contains(ancestors[code], root)
 }
 
 func matchesFilter(req Request, id Identity, nodes []string, ancestors map[string][]string, doc DocumentEntry) bool {
@@ -81,7 +80,7 @@ func matchesFilter(req Request, id Identity, nodes []string, ancestors map[strin
 	if len(req.Nodes) > 0 {
 		for _, filter := range req.Nodes {
 			for _, code := range nodes {
-				if slices.Contains(ancestors[code], filter) {
+				if nodeInSubtree(ancestors, code, filter) {
 					return true
 				}
 			}
