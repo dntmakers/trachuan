@@ -62,7 +62,6 @@ func unresolvedRevision(r, previous *Report) error {
 
 func applyRevision(r, p *Report, n *NonRegression) {
 	rev := r.revision
-	stated := n.PreviousValue
 	var candidate, prior comparableValue
 	if current, ok := cohortCases(r, "development"); ok {
 		candidate = comparableMetric(current, rev.comparable, n.Mode, n.Name, n.Limit)
@@ -83,14 +82,8 @@ func applyRevision(r, p *Report, n *NonRegression) {
 		n.MRRComparison = &MRRComparison{Previous: prior.value, HighWater: prior.value, Losses: []MRRLoss{}}
 	}
 	switch {
-	case !finite(n.Value) || !finite(candidate.value):
+	case !finite(n.Value) || !finite(candidate.value) || !finite(prior.value):
 		n.Status = "unavailable"
-		return
-	case !finite(prior.value) && finite(stated):
-		n.Status = "unavailable"
-		return
-	case !finite(prior.value):
-		n.Status = "no_previous"
 		return
 	}
 	n.Status = "fail"
