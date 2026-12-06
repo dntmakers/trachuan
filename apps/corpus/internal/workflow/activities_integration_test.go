@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -54,6 +55,41 @@ func TestActivities_SupersededGenerationChangesNothing(t *testing.T) {
 	}
 	if state != "running" || next != "fetch" || count != 0 || checkpoint.calls != 0 {
 		t.Fatalf("state=%s next=%s items=%d checkpoints=%d", state, next, count, checkpoint.calls)
+	}
+}
+
+func TestActivities_OldEvalRecipeRemainsFrozen(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, testdb.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	const old = "bb4abebde528f52cedfe4e579174fbd5613f73e97f44313e3a3196d850d4b441"
+	snapshot := stage.Snapshot{PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}, Recipes: map[string]string{"eval": old}}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err = pool.QueryRow(ctx, `INSERT INTO run (country,rel,state,generation,snapshot,next_stage) VALUES ('vn','20990101','running',1,$1,'eval') RETURNING id`, data).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := Activities{Env: stage.Env{DB: pool}, Registry: Default(Deps{})}
+	_, err = a.PlanStage(ctx, stage.StageInput{RunID: id, Generation: 1, Stage: "eval"})
+	var appErr *temporal.ApplicationError
+	if !errors.As(err, &appErr) || appErr.Type() != "recipe_mismatch" || !appErr.NonRetryable() {
+		t.Fatalf("planning old recipe: %v", err)
+	}
+	var frozen string
+	var count int
+	err = pool.QueryRow(ctx, `SELECT snapshot->'Recipes'->>'eval', (SELECT count(*) FROM run_item WHERE run_id=$1) FROM run WHERE id=$1`, id).Scan(&frozen, &count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frozen != old || count != 0 {
+		t.Fatalf("frozen recipe=%q, planned items=%d", frozen, count)
 	}
 }
 
