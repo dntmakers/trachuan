@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from corpus_fixture_history import FixtureHistory
 from corpus_floors import check_floors
 from corpus_manifest import validate_report
 from corpus_revision_support import (CANDIDATE_REL, CURRENT_CASES, CURRENT_RANKS, PREVIOUS_REL, build_report, encode,
@@ -58,11 +59,12 @@ class PrecisionFloorTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name)
-        self.repositories = 0
+        self.repository = None
 
     def validate(self, candidate, previous=None):
-        self.repositories += 1
-        history = history_for(self.path / str(self.repositories), FIXTURE)
+        if self.repository is None:
+            self.repository = history_for(self.path / 'repository', FIXTURE).root
+        history = FixtureHistory(self.repository)
         validate_report(candidate, 'vn', candidate['rel'], previous_report=previous,
                         release_row=recipe_fixture(candidate['retrieval_recipe'])[0], history=history)
 
