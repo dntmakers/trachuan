@@ -21,10 +21,14 @@ func (waivedDetector) Spec() detector.Detector {
 }
 
 func (waivedDetector) Detect(ctx context.Context, in Inputs) (Observation, error) {
-	return detectWaived(ctx, sqlRelease{in.Release}, in.ArtifactDir)
+	return detectWaivedWithPolicy(ctx, sqlRelease{in.Release}, in.ArtifactDir, in.Run.Snapshot.GapPolicy != nil)
 }
 
 func detectWaived(ctx context.Context, rel releaseData, dirs artifactDirs) (Observation, error) {
+	return detectWaivedWithPolicy(ctx, rel, dirs, false)
+}
+
+func detectWaivedWithPolicy(ctx context.Context, rel releaseData, dirs artifactDirs, optedIn bool) (Observation, error) {
 	gaps, err := rel.ExtractGaps(ctx)
 	if err != nil {
 		return Observation{}, err
@@ -44,7 +48,7 @@ func detectWaived(ctx context.Context, rel releaseData, dirs artifactDirs) (Obse
 			observed[d.Key] = d.TextSource != "none"
 			return nil
 		}
-		check, waived, checkErr := waiverCheck(d, dirs)
+		check, waived, checkErr := waiverCheck(ctx, d, dirs, optedIn)
 		if checkErr != nil {
 			return checkErr
 		}
@@ -76,7 +80,7 @@ func lostInput(gaps map[string]bool) bool {
 	return false
 }
 
-func waiverCheck(d releaseDocument, dirs artifactDirs) (string, bool, error) {
+func waiverCheck(ctx context.Context, d releaseDocument, dirs artifactDirs, optedIn bool) (string, bool, error) {
 	if dirs == nil {
 		return "", false, errors.New("extract artifacts are not available")
 	}
@@ -87,13 +91,22 @@ func waiverCheck(d releaseDocument, dirs artifactDirs) (string, bool, error) {
 	if !ok {
 		return "", false, fmt.Errorf("document %s has no done extract item", d.Key)
 	}
-	sum, err := artifact.Verify(dir)
-	if err != nil || sum != d.ExtractSHA256 {
-		return "", false, fmt.Errorf("extract artifact of %s does not match the release", d.Key)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "text.json"))
-	if err != nil {
-		return "", false, fmt.Errorf("read extract text of %s: %w", d.Key, err)
+	var data []byte
+	if optedIn {
+		var listed bool
+		listed, _, data, err = artifact.ReadVerifiedMemberBounded(ctx, dir, "text.json", d.ExtractSHA256, 1<<20, 256<<20)
+		if err != nil || !listed {
+			return "", false, fmt.Errorf("extract artifact of %s does not match the release", d.Key)
+		}
+	} else {
+		sum, verifyErr := artifact.Verify(dir)
+		if verifyErr != nil || sum != d.ExtractSHA256 {
+			return "", false, fmt.Errorf("extract artifact of %s does not match the release", d.Key)
+		}
+		data, err = os.ReadFile(filepath.Join(dir, "text.json"))
+		if err != nil {
+			return "", false, fmt.Errorf("read extract text of %s: %w", d.Key, err)
+		}
 	}
 	var record struct {
 		Waiver *struct {

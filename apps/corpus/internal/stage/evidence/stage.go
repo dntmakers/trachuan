@@ -29,13 +29,15 @@ type Config struct {
 }
 
 type Stage struct {
-	cfg            Config
-	queries        func(stage.Env) store.Querier
-	lookup         func(context.Context, stage.Env, store.Querier, stage.Run) (artifact.Result, error)
-	release        func(context.Context, stage.Env, stage.Run) (*pgxpool.Pool, func(), error)
-	summary        func(*pgxpool.Pool) summarySource
-	members        func(context.Context, stage.Env, stage.Run) (members, error)
-	detectorReader func() ([]detectorInput, error)
+	cfg                Config
+	queries            func(stage.Env) store.Querier
+	lookup             func(context.Context, stage.Env, store.Querier, stage.Run) (artifact.Result, error)
+	release            func(context.Context, stage.Env, stage.Run) (*pgxpool.Pool, func(), error)
+	summary            func(*pgxpool.Pool) summarySource
+	members            func(context.Context, stage.Env, stage.Run) (members, error)
+	detectorReader     func() ([]detectorInput, error)
+	evalCheck          func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) error
+	schema3AfterMember func(string) error
 }
 
 func New(cfg Config) *Stage { return &Stage{cfg: cfg} }
@@ -52,6 +54,16 @@ func (s *Stage) specs() []detector.Detector {
 }
 
 func (s *Stage) Recipe(snapshot stage.Snapshot) string {
+	if snapshot.GapPolicy != nil {
+		if snapshot.GapPolicy.Validate() != nil || len(snapshot.GapPolicy.Migrations) != 1 {
+			return ""
+		}
+		_, recipe, err := detector.GapProfilePins(snapshot.GapPolicy.Migrations[0].Mode)
+		if err != nil {
+			return ""
+		}
+		return recipe
+	}
 	specs := s.specs()
 	registryHash := evidenceRegistryHash(snapshot)
 	if snapshot.ExtractRecordContract != stage.ExtractRecordV1 {
@@ -124,6 +136,9 @@ func itemFailure(err error) error {
 }
 
 func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item stage.Item) (stage.Output, error) {
+	if err := releasechange.RefuseUnsupportedGapPolicy(run.Snapshot.GapPolicy, 0); err != nil {
+		return stage.Output{}, err
+	}
 	if item.Key != itemKey(run) {
 		return stage.Output{}, errors.New("evidence item identity mismatch")
 	}

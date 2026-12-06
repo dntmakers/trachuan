@@ -86,7 +86,7 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 			if kind == "record" {
 				record.ChangesProjection.SHA256 = strings.Repeat("0", 64)
 			}
-			dir := t.TempDir()
+			dir := realTempDir(t)
 			raw, err := json.Marshal(record)
 			if err != nil {
 				t.Fatal(err)

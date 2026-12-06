@@ -25,7 +25,7 @@ const reportRecords = `- origin: "eval"
 
 func reportsBuildDir(t *testing.T, listed bool, body string) (string, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	manifest := ""
 	if body != "" {
 		if err := os.WriteFile(filepath.Join(dir, reportsFile), []byte(body), 0o600); err != nil {
@@ -45,6 +45,44 @@ func detectIn(t *testing.T, listed bool, body string) (Observation, error) {
 	t.Helper()
 	dir, sum := reportsBuildDir(t, listed, body)
 	return detectReports("vn", dir, sum)
+}
+
+func TestReportDetectorOptInBoundedAndVerified(t *testing.T) {
+	policy := &stage.GapPolicy{}
+	for _, tc := range []struct {
+		name   string
+		body   string
+		tamper bool
+	}{
+		{"valid", reportRecords, false},
+		{"oversized", reportRecords + strings.Repeat("# comment\n", (8<<20)/10+1), false},
+		{"tampered", reportRecords, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, sum := reportsBuildDir(t, true, tc.body)
+			if tc.tamper {
+				if err := os.WriteFile(filepath.Join(dir, reportsFile), []byte(reportRecords+"# changed\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := (reportDetector{}).Detect(context.Background(), Inputs{Run: stage.Run{Country: "vn", Snapshot: stage.Snapshot{GapPolicy: policy}}, BuildDir: dir, BuildSHA256: sum})
+			if (err == nil) != (tc.name == "valid") {
+				t.Fatalf("unexpected result: %v", err)
+			}
+		})
+	}
+}
+
+func TestReportDetectorOptInManifestLimit(t *testing.T) {
+	dir, _ := reportsBuildDir(t, true, reportRecords)
+	manifest := bareSHA256([]byte(reportRecords)) + "  " + reportsFile + "\n" + strings.Repeat("\n", 1<<20)
+	if err := os.WriteFile(filepath.Join(dir, manifestFile), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := (reportDetector{}).Detect(context.Background(), Inputs{Run: stage.Run{Country: "vn", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}, BuildDir: dir, BuildSHA256: bareSHA256([]byte(manifest))})
+	if err == nil {
+		t.Fatal("oversized build manifest accepted")
+	}
 }
 
 func TestReportDetector_OneFindingPerRecord(t *testing.T) {

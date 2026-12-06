@@ -266,7 +266,7 @@ func TestKnowledgePresence_ComesFromTheBuildManifest(t *testing.T) {
 		{"listed file missing", true, func(t *testing.T, _, path string) { removeFile(t, path) }, unverified},
 		{"listed file changed", true, func(t *testing.T, _, path string) { replaceFile(t, path, "# changed\n") }, unverified},
 		{"listed file is a symlink", true, func(t *testing.T, _, path string) {
-			outside := filepath.Join(t.TempDir(), knowledgeFile)
+			outside := filepath.Join(realTempDir(t), knowledgeFile)
 			replaceFile(t, outside, listedBody)
 			removeFile(t, path)
 			symlinkFile(t, outside, path)

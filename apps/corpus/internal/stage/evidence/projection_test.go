@@ -29,7 +29,7 @@ func TestProjectionReadError_InvalidVersusInfrastructure(t *testing.T) {
 }
 
 func TestCheckProjection_RejectsMismatchedRecordBeforeDatabase(t *testing.T) {
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	run := stage.Run{Country: "vn", Rel: "20990101", Snapshot: stage.Snapshot{LockedPredecessor: &stage.LockedPredecessor{ReportSHA256: "none", Release: "none", IdentitySHA256: "none"}}}
 	header, err := build.ProjectionHeader(run)
 	if err != nil {
