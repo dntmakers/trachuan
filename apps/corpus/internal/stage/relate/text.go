@@ -40,7 +40,7 @@ func (r *textReport) addGap(name, detail, node string) {
 	r.GapDetails = append(r.GapDetails, textGap{Name: name, Detail: detail, SourceNodeID: node})
 }
 
-func processText(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, hash string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
+func (s *Stage) processText(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, hash string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
 	input, err := store.New(env.DB).GetRunItemArtifact(ctx, store.GetRunItemArtifactParams{RunID: run.ID, Stage: "extract", ItemKey: item.Key})
 	if err != nil {
 		return nil, nil, fmt.Errorf("load relate extract artifact: %w", err)
@@ -52,10 +52,25 @@ func processText(ctx context.Context, env stage.Env, run stage.Run, item stage.I
 	if err = verifyFetch(dir, hash); err != nil {
 		return nil, nil, fmt.Errorf("verify relate extract: %w", err)
 	}
+	return s.textRelations(dir, rows, issuers)
+}
+
+func (s *Stage) textRelations(dir string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
+	if s.distinctTargets {
+		return textRelationsV6(dir, rows, issuers)
+	}
 	return textRelations(dir, rows, issuers)
 }
 
 func textRelations(dir string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
+	return textRelationsWithResolver(dir, rows, issuers, false)
+}
+
+func textRelationsV6(dir string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
+	return textRelationsWithResolver(dir, rows, issuers, true)
+}
+
+func textRelationsWithResolver(dir string, rows []relation, issuers map[string]string, distinct bool) ([]relation, *textReport, error) {
 	report := newTextReport()
 	var gaps []stage.Gap
 	if err := readJSON(filepath.Join(dir, "report.json"), &gaps); err != nil {
@@ -89,6 +104,18 @@ func textRelations(dir string, rows []relation, issuers map[string]string) ([]re
 			targets[number] = append(targets[number], row)
 		}
 	}
+	resolve := func(number string) (relation, string) {
+		normalize := retrieval.NormalizeNumberV2
+		if distinct {
+			normalize, _ = retrieval.NumberNormalizer(numberVersionV6)
+			return distinctTarget(rows, number, normalize)
+		}
+		linked := targets[normalize(number)]
+		if gap := targetGap(linked); gap != "" {
+			return relation{}, gap
+		}
+		return linked[0], ""
+	}
 	type identity struct{ node, target, anchor, kind string }
 	seen := map[identity]bool{}
 	emitted := []relation{}
@@ -98,29 +125,26 @@ func textRelations(dir string, rows []relation, issuers map[string]string) ([]re
 			report.addGap("relation_text_source_order", article.Text, article.NodeID)
 		case ArticleRead:
 			matches, parseGaps := textrule.ParseUnits(units, issuers, func(number string) string {
-				return targetGap(targets[retrieval.NormalizeNumber(number)])
+				_, gap := resolve(number)
+				return gap
 			})
 			for _, gap := range parseGaps {
 				report.addGap(gap.Name, gap.Detail, article.NodeID)
 			}
 			for _, match := range matches {
 				for _, target := range match.Targets {
-					linked := targets[retrieval.NormalizeNumber(target.Number)]
-					if len(linked) != 1 {
-						name := "relation_text_unlinked_target"
-						if len(linked) > 1 {
-							name = "relation_text_ambiguous_target"
-						}
-						report.addGap(name, target.Number, article.NodeID)
+					linked, gap := resolve(target.Number)
+					if gap != "" {
+						report.addGap(gap, target.Number, article.NodeID)
 						continue
 					}
-					key := identity{article.NodeID, linked[0].TargetVBPLID, target.Anchor, match.Kind}
+					key := identity{article.NodeID, linked.TargetVBPLID, target.Anchor, match.Kind}
 					if seen[key] {
 						continue
 					}
 					seen[key] = true
 					node := article.NodeID
-					emitted = append(emitted, relation{Kind: match.Kind, RawCode: "text", RawLabel: match.VerbPhrase, Method: "text_rule/1", Evidence: match.Sentence, TargetVBPLID: linked[0].TargetVBPLID, TargetNumber: linked[0].TargetNumber, SourceNodeID: &node, TargetAnchor: target.Anchor, IssuerCode: target.IssuerCode, StatedIssueDate: target.StatedIssueDate})
+					emitted = append(emitted, relation{Kind: match.Kind, RawCode: "text", RawLabel: match.VerbPhrase, Method: "text_rule/1", Evidence: match.Sentence, TargetVBPLID: linked.TargetVBPLID, TargetNumber: linked.TargetNumber, SourceNodeID: &node, TargetAnchor: target.Anchor, IssuerCode: target.IssuerCode, StatedIssueDate: target.StatedIssueDate})
 					report.Emitted[match.Kind]++
 				}
 			}

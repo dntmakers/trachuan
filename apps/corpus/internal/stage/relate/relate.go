@@ -22,13 +22,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type Stage struct{}
+type Stage struct{ distinctTargets bool }
 
 func New() *Stage { return &Stage{} }
 
+func NewV6() *Stage { return &Stage{distinctTargets: true} }
+
 func (*Stage) Name() string { return "relate" }
 
-func (*Stage) Recipe(snapshot stage.Snapshot) string {
+func (s *Stage) Recipe(snapshot stage.Snapshot) string {
+	if s.distinctTargets {
+		return s.RecipeV6(snapshot)
+	}
 	list, _ := source.Parse(snapshot.SourceList)
 	return stage.RecipeHash("relate", "vbpl-relations/1", "chinhphu-empty/1", list.RelationCodesHash(), "text_rules:"+textrule.RulesVersion, list.CentralIssuersHash())
 }
@@ -135,7 +140,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 			return stage.Output{}, fmt.Errorf("read relation document: %w", readErr)
 		}
 		if extract != "-" && !document.IsConsolidated {
-			rows, report.Text, err = processText(ctx, env, run, item, extract, rows, list.CentralIssuers)
+			rows, report.Text, err = s.processText(ctx, env, run, item, extract, rows, list.CentralIssuers)
 			if err != nil {
 				return stage.Output{}, err
 			}
