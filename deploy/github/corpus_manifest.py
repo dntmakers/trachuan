@@ -9,7 +9,7 @@ import re
 from manifest import canonical, positive, require_match
 from repositories import require_listed, workflow
 from signing import strict_json, unique_object
-from corpus_build_schema import SUPPORTED_SCHEMA_VERSIONS, verified_schema
+from corpus_build_schema import SUPPORTED_SCHEMA_VERSIONS, validate_gap_contract, verified_knowledge_report, verified_schema
 from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review, validate_heading_review
 from corpus_comparison import check_mrr_fields, finite_values, validate_comparisons, versions
@@ -40,10 +40,12 @@ def identity(country, rel):
     require_match(r'[0-9]{8}_[0-9]+', rel, 'rel')
 
 
-def release_files(row, include_build=False):
+def release_files(row, include_build=False, include_knowledge_report=False):
     names = ('corpus.dump', 'MANIFEST.sha256', 'report.json', 'release.json')
     if row['schema_version'] >= 8 or include_build:
         names += ('build.json',)
+    if include_knowledge_report:
+        names += ('knowledge-report.json',)
     return names + SIDECARS if has_decision(row['run']) else names
 
 
@@ -215,6 +217,14 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     schema, record, build_expected = verified_schema(directory, manifest_lines, row, signed_manifest, decode)
     if build_expected is not None:
         expected['build.json'] = build_expected
+    contract = validate_gap_contract(record) if record is not None else None
+    if contract is not None:
+        report_expected = verified_knowledge_report(directory, manifest_lines, contract, country, rel, decode)
+        if report_expected is not None:
+            expected['knowledge-report.json'] = report_expected
+        refuse_unsupported_gap_policy({'gap_policy': contract['gap_policy']})
+    elif signing and (directory / 'knowledge-report.json').exists():
+        raise ValueError('unsolicited knowledge report')
     evidence = None
     if schema >= 8:
         if record is None:
@@ -360,7 +370,8 @@ def main():
         require_status_country(args.country)
         inputs = validated_inputs(args.country, args.rel, args.directory, args.report)
         if args.list_files:
-            print('\n'.join(release_files(inputs.row, include_build='build.json' in inputs.expected)))
+            print('\n'.join(release_files(inputs.row, include_build='build.json' in inputs.expected,
+                                          include_knowledge_report='knowledge-report.json' in inputs.expected)))
     else:
         if args.list_files:
             parser.error('--list-files requires validate')

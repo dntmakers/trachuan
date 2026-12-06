@@ -39,6 +39,33 @@ class GapPolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'digest'):
             validate_gap_counters(run | dict(stage_gaps_sha256='0' * 64, unaccepted_gaps=10), contract)
 
+    def test_shared_inventory_binding_vectors(self):
+        fixture = Path(__file__).parent / 'testdata/gap-policy'
+        base = json.loads((fixture / 'cases.json').read_bytes())['cases'][0]['findings']
+        for vector in json.loads((fixture / 'inventory-bindings.json').read_bytes()):
+            with self.subTest(name=vector['name']):
+                findings = copy.deepcopy(base)
+                binding = findings['bindings']
+                run = dict(gap_policy=findings['gap_policy'], unaccepted_gaps=0,
+                           effective_unaccepted_gaps=0,
+                           stage_gaps_sha256=binding['stage_gaps_sha256'].removeprefix('sha256:'))
+                if vector['change'] == 'missing_findings':
+                    del binding['stage_gaps_sha256']
+                elif vector['change'] == 'rebound_findings':
+                    binding['stage_gaps_sha256'] = 'sha256:' + '0' * 64
+                elif vector['change'] == 'missing_release':
+                    del run['stage_gaps_sha256']
+                elif vector['change'] == 'rebound_release':
+                    run['stage_gaps_sha256'] = '0' * 64
+                try:
+                    modes = check_gap_policy(findings['gap_policy'])
+                    contract = check_schema3_findings(findings, findings['detectors'], modes)
+                    validate_gap_counters(run, contract)
+                    accepted = True
+                except (KeyError, ValueError):
+                    accepted = False
+                self.assertEqual(accepted, vector['accept'])
+
     def test_empty_policy_rejected(self):
         case = json.loads((Path(__file__).parent / 'testdata/gap-policy/cases.json').read_bytes())['cases'][0]
         policy = case['findings']['gap_policy']

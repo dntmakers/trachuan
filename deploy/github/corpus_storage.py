@@ -23,13 +23,13 @@ def download(country, rel, report_sha256, release_sha256, directory):
         reader = ObjectReader('trachuan-releases', endpoint, temporary)
         limits = {'corpus.dump': 16 * 1024**3, 'MANIFEST.sha256': 1024**2,
                   'report.json': 16 * 1024**2, 'release.json': 16 * 1024**2,
-                  'build.json': 16 * 1024**2} | LIMITS
+                  'build.json': 16 * 1024**2, 'knowledge-report.json': 16 * 1024**2} | LIMITS
         objects = {}
         for name, limit in limits.items():
             try:
                 objects[name] = reader.head(f'{country}/{rel}/{name}', name, limit)
             except subprocess.CalledProcessError as exc:
-                if name == 'build.json' or name in SIDECARS:
+                if name in ('build.json', 'knowledge-report.json') or name in SIDECARS:
                     if re.search(r'\((?:404|NoSuchKey|NotFound)\)', exc.stderr or ''):
                         continue
                     raise ValueError('cannot read object: ' + name) from exc
