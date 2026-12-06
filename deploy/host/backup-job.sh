@@ -74,6 +74,7 @@ fi
 seconds=$1
 shift
 [[ $1 == pgbackrest || $1 == psql ]] || exit 125
+export PGREQUIREAUTH=scram-sha-256
 TRACHUAN_BACKUP_JOB=$token setsid timeout --signal=TERM --kill-after=5s "$seconds" "$@" 9>&- &
 child=$!
 printf '%s\n' "$child" >"$dir/group"
