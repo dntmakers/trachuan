@@ -72,7 +72,7 @@ func (c *Coverage) observe(method, path string, w *httptest.ResponseRecorder) er
 		return fmt.Errorf("undocumented operation %s %s", method, path)
 	}
 	status := strconv.Itoa(w.Code)
-	response, ok := op.Responses[status]
+	selectedResponse, ok := op.Responses[status]
 	if !ok {
 		return fmt.Errorf("undocumented response %s %s %s", method, path, status)
 	}
@@ -89,7 +89,7 @@ func (c *Coverage) observe(method, path string, w *httptest.ResponseRecorder) er
 		return fmt.Errorf("undocumented media %s for %s %s %s", mediaType, method, path, status)
 	}
 	if mediaType != "" {
-		schema := response.Content[mediaType].Schema
+		schema := selectedResponse.Content[mediaType].Schema
 		var value any = w.Body.String()
 		if mediaType == "application/json" {
 			var err error
