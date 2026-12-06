@@ -46,13 +46,21 @@ func Parse(country string, data []byte) (File, error) {
 }
 
 func ParseWithRules(country string, data []byte, version string) (File, error) {
+	return parseWithMode(country, data, version, false)
+}
+
+func ParseOptIn(country string, data []byte) (File, error) {
+	return parseWithMode(country, data, RulesVersion, true)
+}
+
+func parseWithMode(country string, data []byte, version string, optIn bool) (File, error) {
 	if version != RulesVersion && version != RulesVersion2 {
 		return File{}, fmt.Errorf("unknown knowledge rules %q", version)
 	}
 	if !countryPattern.MatchString(country) {
 		return File{}, fmt.Errorf("invalid country %q", country)
 	}
-	p := &parser{country: country}
+	p := &parser{country: country, optIn: optIn}
 	root, err := decodeSequence(data, p)
 	if err != nil || root == nil {
 		return File{}, err

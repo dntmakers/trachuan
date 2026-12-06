@@ -17,22 +17,23 @@ import (
 )
 
 type Commit struct {
-	RunID        int64
-	Stage        string
-	ItemKey      string
-	Generation   int
-	Attempt      int
-	RecipeHash   string
-	Artifact     *artifact.Result
-	ArtifactRows func(context.Context, pgx.Tx, int64) error
-	RunRows      func(context.Context, pgx.Tx) error
-	Gaps         []Gap
-	Sources      []string
-	Observations []FetchObservation
-	Requests     []sourcegate.RequestRecord
-	State        string
-	Message      string
-	SourceRead   bool
+	RunID            int64
+	Stage            string
+	ItemKey          string
+	Generation       int
+	Attempt          int
+	RecipeHash       string
+	Artifact         *artifact.Result
+	ArtifactRows     func(context.Context, pgx.Tx, int64) error
+	RunRows          func(context.Context, pgx.Tx) error
+	LockRunExclusive bool
+	Gaps             []Gap
+	Sources          []string
+	Observations     []FetchObservation
+	Requests         []sourcegate.RequestRecord
+	State            string
+	Message          string
+	SourceRead       bool
 }
 
 func CommitItem(ctx context.Context, pool *pgxpool.Pool, c Commit) (applied bool, err error) {
@@ -52,7 +53,14 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := store.New(tx)
-	generation, err := q.GetRunGenerationForShare(ctx, c.RunID)
+	var generation int32
+	if c.LockRunExclusive {
+		var run store.Run
+		run, err = q.GetControlRunForUpdate(ctx, c.RunID)
+		generation = run.Generation
+	} else {
+		generation, err = q.GetRunGenerationForShare(ctx, c.RunID)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

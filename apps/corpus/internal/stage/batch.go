@@ -120,6 +120,17 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 		if item.Skip != nil {
 			commit.State, commit.Gaps = "gap", []Gap{*item.Skip}
 		} else {
+			if in.Stage == "build" && snapshot.GapPolicy != nil {
+				preflight, ok := st.(interface {
+					PreflightBuildCache(context.Context, Env, Run, Item) error
+				})
+				if !ok {
+					return result, fmt.Errorf("build predecessor preflight unavailable")
+				}
+				if err = preflight.PreflightBuildCache(ctx, env, run, item); err != nil {
+					return result, fmt.Errorf("build predecessor preflight for %q: %w", item.Key, err)
+				}
+			}
 			output, acquired, adoptErr := adoptAcquisition(ctx, env, st, run, item)
 			if adoptErr != nil {
 				return result, fmt.Errorf("adopt acquisition for %q: %w", item.Key, adoptErr)
@@ -189,6 +200,7 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 						commit = itemCommit(commit, err)
 					} else {
 						commit.RunRows = resolution.RunRows
+						commit.LockRunExclusive = resolution.LockRunExclusive
 						commit.Gaps = append(commit.Gaps, resolution.Gaps...)
 					}
 				}

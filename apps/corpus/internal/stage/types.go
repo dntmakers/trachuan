@@ -24,14 +24,18 @@ type Snapshot struct {
 	LockedPredecessor                                *LockedPredecessor `json:"locked_predecessor,omitempty"`
 	ClassificationSetSHA256                          string             `json:"classification_set_sha256,omitempty"`
 	GapPolicy                                        *GapPolicy         `json:"gap_policy,omitempty"`
+	PredecessorProof                                 *PredecessorProof  `json:"predecessor_proof,omitempty"`
 }
 
 func (s *Snapshot) UnmarshalJSON(data []byte) error {
+	if err := checkProofFieldMultiplicity(data); err != nil {
+		return err
+	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	if err := ValidateJSONKeySpellings(fields, "gap_policy", "docx_appendices"); err != nil {
+	if err := ValidateJSONKeySpellings(fields, "gap_policy", "docx_appendices", "predecessor_proof"); err != nil {
 		return err
 	}
 	if value, ok := fields["gap_policy"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
@@ -44,6 +48,9 @@ func (s *Snapshot) UnmarshalJSON(data []byte) error {
 	}
 	if value, ok := fields["docx_appendices"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 		return fmt.Errorf("component declaration is null")
+	}
+	if value, ok := fields["predecessor_proof"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		return fmt.Errorf("predecessor proof is null")
 	}
 	type snapshotAlias Snapshot
 	var decoded snapshotAlias

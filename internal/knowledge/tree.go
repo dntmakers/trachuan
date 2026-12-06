@@ -8,12 +8,16 @@ type tree struct {
 	byAnchor         map[string]*Provision
 	byID             map[int64]*Provision
 	ambiguousAnchors map[string]bool
+	duplicate        bool
 }
 
 func newTree(provisions []Provision) *tree {
 	t := &tree{byAnchor: make(map[string]*Provision, len(provisions)), byID: make(map[int64]*Provision, len(provisions))}
 	for i := range provisions {
 		p := &provisions[i]
+		if t.byAnchor[p.Anchor] != nil || t.byID[p.ID] != nil {
+			t.duplicate = true
+		}
 		t.byAnchor[p.Anchor] = p
 		t.byID[p.ID] = p
 	}

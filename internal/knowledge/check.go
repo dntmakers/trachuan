@@ -29,12 +29,13 @@ const (
 )
 
 type Record struct {
-	ID                string `json:"id"`
-	Kind              string `json:"kind"`
-	TargetKey         string `json:"target_key"`
-	Outcome           string `json:"outcome"`
-	Reason            string `json:"reason,omitempty"`
-	ObservationSHA256 string `json:"-"`
+	ID                string             `json:"id"`
+	Kind              string             `json:"kind"`
+	TargetKey         string             `json:"target_key"`
+	Outcome           string             `json:"outcome"`
+	Reason            string             `json:"reason,omitempty"`
+	ObservationSHA256 string             `json:"-"`
+	Observation       *FrozenObservation `json:"-"`
 }
 
 type Row struct {
@@ -69,12 +70,13 @@ type effectRowKey struct {
 }
 
 type checker struct {
-	reader       Reader
-	documents    map[string]Document
-	baseline     map[string]bool
-	trees        map[int64]*tree
-	effectRows   map[effectRowKey][]string
-	documentRows map[[2]int64][]string
+	reader             Reader
+	documents          map[string]Document
+	baseline           map[string]bool
+	trees              map[int64]*tree
+	effectRows         map[effectRowKey][]string
+	documentRows       map[[2]int64][]string
+	duplicateDocuments bool
 }
 
 type side struct {
@@ -95,6 +97,14 @@ type verdict struct {
 func stale(reason string) verdict { return verdict{outcome: OutcomeStale, reason: reason} }
 
 func Check(ctx context.Context, reader Reader, file File) (Report, error) {
+	return check(ctx, reader, file, false)
+}
+
+func CheckWithObservations(ctx context.Context, reader Reader, file File) (Report, error) {
+	return check(ctx, reader, file, true)
+}
+
+func check(ctx context.Context, reader Reader, file File, frozen bool) (Report, error) {
 	report := Report{Records: []Record{}}
 	if len(file.Claims)+len(file.ValidityClaims) == 0 {
 		return report, nil
@@ -114,6 +124,16 @@ func Check(ctx context.Context, reader Reader, file File) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	if frozen {
+		if checks.duplicateDocuments {
+			return Report{}, fmt.Errorf("duplicate document identity")
+		}
+		for _, c := range file.Claims {
+			if c.Kind != KindEffect && c.Kind != KindRelation {
+				return Report{}, fmt.Errorf("unsupported knowledge claim kind %q", c.Kind)
+			}
+		}
+	}
 	if err = checks.loadRows(ctx, file.Claims); err != nil {
 		return Report{}, err
 	}
@@ -131,6 +151,12 @@ func Check(ctx context.Context, reader Reader, file File) (Report, error) {
 			record.ObservationSHA256, err = observeClaim(ctx, checks, c)
 			if err != nil {
 				return Report{}, fmt.Errorf("observe stale claim %s: %w", c.ID, err)
+			}
+			if frozen {
+				record.Observation, err = collectFrozenObservation(ctx, checks, c)
+				if err != nil {
+					return Report{}, fmt.Errorf("collect stale claim %s: %w", c.ID, err)
+				}
 			}
 		}
 		report.Records = append(report.Records, record)
@@ -187,42 +213,18 @@ func newChecker(ctx context.Context, reader Reader, keys []string) (*checker, er
 		return nil, fmt.Errorf("read knowledge baseline gaps: %w", err)
 	}
 	c := &checker{reader: reader, documents: make(map[string]Document, len(documents)), baseline: make(map[string]bool, len(baseline)), trees: map[int64]*tree{}, effectRows: map[effectRowKey][]string{}, documentRows: map[[2]int64][]string{}}
+	ids := map[int64]bool{}
 	for _, d := range documents {
+		if _, exists := c.documents[d.Key]; exists || ids[d.ID] {
+			c.duplicateDocuments = true
+		}
+		ids[d.ID] = true
 		c.documents[d.Key] = d
 	}
 	for _, key := range baseline {
 		c.baseline[key] = true
 	}
 	return c, nil
-}
-
-func (c *checker) loadRows(ctx context.Context, claims []Claim) error {
-	seen := map[int64]bool{}
-	ids := []int64{}
-	for _, claim := range claims {
-		if d, ok := c.documents[claim.ActingKey]; ok && !seen[d.ID] {
-			seen[d.ID] = true
-			ids = append(ids, d.ID)
-		}
-	}
-	rows, err := c.reader.RelationRows(ctx, ids)
-	if err != nil {
-		return fmt.Errorf("read knowledge relation rows: %w", err)
-	}
-	for _, row := range rows {
-		if row.Method == MethodReviewed {
-			continue
-		}
-		if row.SourceProvisionID != nil && row.TargetNodeID != nil {
-			key := effectRowKey{*row.SourceProvisionID, row.TargetDocumentID, *row.TargetNodeID}
-			c.effectRows[key] = append(c.effectRows[key], row.Kind)
-		}
-		if row.SourceProvisionID == nil && row.TargetProvisionID == nil {
-			key := [2]int64{row.SourceDocumentID, row.TargetDocumentID}
-			c.documentRows[key] = append(c.documentRows[key], row.Kind)
-		}
-	}
-	return nil
 }
 
 func (c *checker) claim(ctx context.Context, claim Claim) (verdict, error) {
