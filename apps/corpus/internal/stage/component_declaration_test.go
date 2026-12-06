@@ -8,6 +8,22 @@ import (
 	"testing"
 )
 
+func TestComponentDeclaration_VersionsRemainDistinct(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	registryHash := fmt.Sprintf("%x", sha256.Sum256([]byte("[]")))
+	for _, contract := range []string{ExtractRecordComponents, ExtractRecordComponentsV2} {
+		raw := `{"Recipes":{"extract":"` + hash + `"},"extract_record_contract":"` + contract + `","docx_appendices":{"registry_yaml":"[]","registry_sha256":"` + registryHash + `","body_recipe_sha256":"` + hash + `","parser_recipe_sha256":"` + hash + `"}}`
+		var snapshot Snapshot
+		if err := json.Unmarshal([]byte(raw), &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ExtractContract(snapshot, hash)
+		if err != nil || got != contract {
+			t.Fatalf("contract=%s got=%s err=%v", contract, got, err)
+		}
+	}
+}
+
 func TestComponentDeclaration_SnapshotRoundTrip(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	registryHash := fmt.Sprintf("%x", sha256.Sum256([]byte("[]\n")))

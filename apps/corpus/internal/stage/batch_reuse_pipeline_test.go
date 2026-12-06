@@ -97,8 +97,8 @@ func serveReuseBatch(conn net.Conn, input, recipe string) error {
 				values = [][]byte{[]byte("1"), []byte("vn"), []byte("20990101"), []byte("1"), []byte("running"), nil, nil, nil, snapshot, nil, []byte(stamp), []byte(stamp), []byte("legacy/1")}
 				oids = []uint32{pgtype.Int8OID, pgtype.TextOID, pgtype.TextOID, pgtype.Int4OID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.JSONBOID, pgtype.TextOID, pgtype.TimestamptzOID, pgtype.TimestamptzOID, pgtype.TextOID}
 			case strings.HasPrefix(msg.String, "-- name: ListPendingBatchItems :many"):
-				values = [][]byte{[]byte("1"), []byte("extract"), []byte("vn:vbpl:1"), []byte(input), []byte(recipe), []byte("pending"), []byte("0"), []byte("1"), []byte("0"), nil, nil, []byte(stamp)}
-				oids = []uint32{pgtype.Int8OID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.Int4OID, pgtype.Int4OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.TextOID, pgtype.TimestamptzOID}
+				values = [][]byte{[]byte("1"), []byte("extract"), []byte("vn:vbpl:1"), []byte(input), []byte(recipe), []byte("pending"), []byte("0"), []byte("1"), []byte("0"), nil, nil, []byte(stamp), nil, nil, nil}
+				oids = []uint32{pgtype.Int8OID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID, pgtype.Int4OID, pgtype.Int4OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.TextOID, pgtype.TimestamptzOID, pgtype.TextOID, pgtype.TextOID, pgtype.TextOID}
 			case strings.HasPrefix(msg.String, "-- name: GetBatchRunState :one"):
 				values = [][]byte{[]byte("running")}
 				oids = []uint32{pgtype.TextOID}

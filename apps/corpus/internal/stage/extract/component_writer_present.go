@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 
-	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/fetch"
 )
@@ -20,14 +19,10 @@ func (s *Stage) serializePresentComponentsLimited(ctx context.Context, snapshot 
 	if err != nil {
 		return componentArtifact{}, err
 	}
-	verifiedHash, _, err := artifact.VerifyWithMembers(fetchDir)
-	if err != nil {
-		return componentArtifact{}, fmt.Errorf("verify fetch: %w", err)
+	if _, err = verifiedComponentFetchMembers(ctx, fetchDir, fetchHash, snapshot.ExtractRecordContract); err != nil {
+		return componentArtifact{}, err
 	}
-	if verifiedHash != fetchHash {
-		return componentArtifact{}, fmt.Errorf("fetch hash mismatch")
-	}
-	document, err := fetch.ReadDocument(fetchDir, body.Key)
+	document, err := fetch.ReadVerifiedDocument(ctx, fetchDir, body.Key, fetchHash, snapshot.ExtractRecordContract)
 	if err != nil {
 		return componentArtifact{}, fmt.Errorf("read verified fetch: %w", err)
 	}
@@ -64,7 +59,11 @@ func (s *Stage) serializePresentComponentsLimited(ctx context.Context, snapshot 
 		}
 		var parsed fetch.VerifiedAppendix
 		if !stale && listed {
-			parsed, err = fetch.ReadVerifiedAppendix(ctx, fetchDir, fetchHash, registration, snapshot.DOCXAppendices.ParserRecipeSHA256)
+			manifestLimit := int64(-1)
+			if snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+				manifestLimit = fetch.ComponentFetchManifestLimit
+			}
+			parsed, err = fetch.ReadVerifiedAppendix(ctx, fetchDir, fetchHash, registration, snapshot.DOCXAppendices.ParserRecipeSHA256, manifestLimit)
 			if err != nil {
 				return componentArtifact{}, err
 			}

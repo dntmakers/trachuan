@@ -27,7 +27,7 @@ func rollbackFixture(t *testing.T) (*sql.DB, *goose.Provider) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.Up(context.Background()); err != nil {
+	if _, err = p.UpTo(context.Background(), 19); err != nil {
 		t.Fatal(err)
 	}
 	return db, p
@@ -120,7 +120,7 @@ func TestRelStorageMigration_ConcurrentWideInsertBlocksRollback(t *testing.T) {
 	if _, err = p.Down(ctx); err != nil {
 		t.Fatalf("downgrade after removing fixture: %v", err)
 	}
-	if _, err = p.Up(ctx); err != nil {
+	if _, err = p.UpTo(ctx, 19); err != nil {
 		t.Fatalf("upgrade after downgrade: %v", err)
 	}
 }

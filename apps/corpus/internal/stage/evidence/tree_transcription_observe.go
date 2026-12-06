@@ -14,6 +14,10 @@ func observeTreeTranscription(inputs []detectorInput) (Observation, error) {
 	seen := make(map[string]bool, len(inputs))
 	for _, input := range inputs {
 		doc := input.Document
+		selected := input.SelectedSource
+		if selected == "" {
+			selected = doc.TextSource
+		}
 		if doc.Key == "" || doc.Source == "" || seen[doc.Key] {
 			return Observation{}, &IncompleteError{Reason: "invalid or duplicate divergence document"}
 		}
@@ -27,7 +31,7 @@ func observeTreeTranscription(inputs []detectorInput) (Observation, error) {
 		}
 		tree := input.Detector.TreeTranscription
 		if doc.Source != "vbpl" {
-			if tree.State != "not_applicable" || tree.TreeTranscriptionDetails != nil || doc.TextSource == "source_tree" {
+			if tree.State != "not_applicable" || tree.TreeTranscriptionDetails != nil || selected == "source_tree" {
 				return Observation{}, &IncompleteError{Reason: fmt.Sprintf("invalid non-VBPL tree observation for %s", doc.Key)}
 			}
 			out.Excluded++
@@ -42,7 +46,7 @@ func observeTreeTranscription(inputs []detectorInput) (Observation, error) {
 			out.NotObservable++
 			continue
 		case "measured":
-			if tree.TreeTranscriptionDetails == nil || tree.TreeChars <= 0 || tree.TranscriptionChars <= 0 || !detectorDigest(tree.TreeTextSHA256) || !detectorDigest(tree.TranscriptionTextSHA256) || !detectorDigest(tree.TranscriptionFileSHA256) || (doc.TextSource != "source_tree" && doc.TextSource != "html_transcription") {
+			if tree.TreeTranscriptionDetails == nil || tree.TreeChars <= 0 || tree.TranscriptionChars <= 0 || !detectorDigest(tree.TreeTextSHA256) || !detectorDigest(tree.TranscriptionTextSHA256) || !detectorDigest(tree.TranscriptionFileSHA256) || (selected != "source_tree" && selected != "html_transcription") {
 				return Observation{}, &IncompleteError{Reason: fmt.Sprintf("invalid measured tree observation for %s", doc.Key)}
 			}
 		default:
@@ -53,7 +57,7 @@ func observeTreeTranscription(inputs []detectorInput) (Observation, error) {
 			continue
 		}
 		complete[doc.Key] = true
-		if doc.TextSource == "html_transcription" {
+		if selected == "html_transcription" {
 			out.Excluded++
 			continue
 		}

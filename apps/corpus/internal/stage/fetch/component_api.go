@@ -23,12 +23,13 @@ type ComponentAdmissionRequest struct {
 	FetchSHA256                                     string
 	FetchDir                                        string
 	Selection                                       *VerifiedComponentSelection
+	EmptyProof                                      *ComponentEmptyProof
 	InventoryAbsent                                 bool
 }
 
 func VerifyComponentArtifact(ctx context.Context, request ComponentAdmissionRequest) error {
 	contract, err := stage.ExtractContract(request.Snapshot, request.ItemRecipe)
-	if err != nil || contract != stage.ExtractRecordComponents {
+	if err != nil || (contract != stage.ExtractRecordComponents && contract != "docx-appendices/2") {
 		return fmt.Errorf("invalid component snapshot")
 	}
 	data, err := json.Marshal(request.Snapshot)
@@ -45,7 +46,7 @@ func VerifyComponentArtifact(ctx context.Context, request ComponentAdmissionRequ
 			relevant = append(relevant, entry)
 		}
 	}
-	internal := componentAdmissionRequest{dir: request.Dir, manifestHash: request.ManifestSHA256, key: request.Key, snapshot: string(data), itemRecipe: request.ItemRecipe, inputHash: request.InputHash, document: request.Document, fetchHash: request.FetchSHA256}
+	internal := componentAdmissionRequest{dir: request.Dir, manifestHash: request.ManifestSHA256, key: request.Key, snapshot: string(data), itemRecipe: request.ItemRecipe, inputHash: request.InputHash, document: request.Document, fetchHash: request.FetchSHA256, fetchDir: request.FetchDir, ctx: ctx, emptyProof: request.EmptyProof}
 	if request.Selection != nil {
 		s := request.Selection
 		internal.selection = &verifiedComponentSelection{Source: s.Source, InputHash: s.InputHash, FileName: s.FileName, FileSHA256: s.FileSHA256, Gap: s.Gap, Detector: s.Detector, BodyInputsSHA256: s.BodyInputsSHA256}
@@ -56,12 +57,15 @@ func VerifyComponentArtifact(ctx context.Context, request ComponentAdmissionRequ
 		if request.Document == nil || request.Selection == nil {
 			return fmt.Errorf("verified fetch input required")
 		}
-		bodyBytes, readErr := artifact.ReadVerifiedFile(request.Dir, "body.json", request.ManifestSHA256, ComponentMemberLimit)
+		listed, _, bodyBytes, readErr := artifact.ReadVerifiedMemberBounded(ctx, request.Dir, "body.json", request.ManifestSHA256, -1, ComponentMemberLimit)
 		if readErr != nil {
 			return fmt.Errorf("verify body member: %w", readErr)
 		}
+		if !listed {
+			return fmt.Errorf("missing body member")
+		}
 		bodyHash := fmt.Sprintf("%x", sha256.Sum256(bodyBytes))
-		body, bodyErr := decodeComponentBody(bodyBytes, request.Key, request.Snapshot.DOCXAppendices.BodyRecipeSHA256, bodyHash)
+		body, bodyErr := decodeComponentBody(bodyBytes, request.Key, request.Snapshot.DOCXAppendices.BodyRecipeSHA256, bodyHash, request.Selection.Source)
 		if bodyErr != nil {
 			return bodyErr
 		}
@@ -83,7 +87,11 @@ func VerifyComponentArtifact(ctx context.Context, request ComponentAdmissionRequ
 			if rootErr != nil {
 				ordinal = 1
 			}
-			proof, parseErr := parseAppendixEvidence(ctx, request.FetchDir, request.FetchSHA256, registration, request.Snapshot.DOCXAppendices.ParserRecipeSHA256, ordinal)
+			manifestLimit := int64(-1)
+			if contract == "docx-appendices/2" {
+				manifestLimit = ComponentFetchManifestLimit
+			}
+			proof, parseErr := parseAppendixEvidence(ctx, request.FetchDir, request.FetchSHA256, registration, request.Snapshot.DOCXAppendices.ParserRecipeSHA256, ordinal, manifestLimit)
 			if parseErr != nil {
 				return parseErr
 			}

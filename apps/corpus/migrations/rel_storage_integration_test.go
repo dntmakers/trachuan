@@ -34,7 +34,7 @@ func TestRelStorageMigration_Compatibility(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	if _, err := provider.UpTo(ctx, 19); err != nil {
 		t.Fatal(err)
 	}
 	var count int

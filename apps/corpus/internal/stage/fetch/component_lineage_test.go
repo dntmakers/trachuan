@@ -50,6 +50,35 @@ func TestComponentAdmission_VerifiedSelection(t *testing.T) {
 	}
 }
 
+func TestComponentAdmission_RevisionTwoPresent(t *testing.T) {
+	for _, source := range []string{"source_tree", "html_transcription", "ocr", "none"} {
+		t.Run(source, func(t *testing.T) {
+			state, verdict, gap := "not_selected", "", ""
+			switch source {
+			case "ocr":
+				state, verdict = "checked", "clean"
+			case "none":
+				state, gap = "unavailable", "needs_ocr"
+			}
+			r := componentLineageFixture(t, source, state, verdict, gap)
+			r.snapshot = strings.Replace(r.snapshot, "docx-appendices/1", "docx-appendices/2", 1)
+			members := make(map[string]string)
+			for _, name := range []string{"text.json", "body.json", "provisions.json", "report.json"} {
+				data, err := os.ReadFile(filepath.Join(r.dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				members[name] = string(data)
+			}
+			members["text.json"] = strings.TrimSuffix(members["text.json"], "}") + `,"selected_text_source":"` + source + `"}`
+			r.dir, r.manifestHash = componentMemberFixture(t, members)
+			if _, err := admitComponent(r); err != nil {
+				t.Fatalf("revision two rejected: %v", err)
+			}
+		})
+	}
+}
+
 func TestComponentAdmission_RejectsSwappedIdentities(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

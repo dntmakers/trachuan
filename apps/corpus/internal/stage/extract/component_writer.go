@@ -40,7 +40,7 @@ type componentNodeMetadata struct {
 
 func (s *Stage) componentRegistrations(snapshot stage.Snapshot) ([]source.DOCXAppendix, error) {
 	contract, err := stage.ExtractContract(snapshot, snapshot.Recipes["extract"])
-	if err != nil || contract != stage.ExtractRecordComponents || s.Recipe(snapshot) != snapshot.Recipes["extract"] || snapshot.DOCXAppendices.ParserRecipeSHA256 != docx.ParserRecipeSHA256 {
+	if err != nil || (contract != stage.ExtractRecordComponents && contract != stage.ExtractRecordComponentsV2) || s.Recipe(snapshot) != snapshot.Recipes["extract"] || snapshot.DOCXAppendices.ParserRecipeSHA256 != docx.ParserRecipeSHA256 {
 		return nil, fmt.Errorf("invalid component snapshot")
 	}
 	return source.ParseDOCXAppendices([]byte(snapshot.DOCXAppendices.RegistryYAML))

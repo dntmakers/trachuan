@@ -15,6 +15,21 @@ import (
 )
 
 func readSecondary(dir string) (secondaryDocument, []secondaryFile, error) {
+	read := func(name string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, name)) }
+	verify := func(name, digest string, size int64) error {
+		b, err := read(name)
+		if err != nil {
+			return err
+		}
+		if hashBytes(b) != digest || (size >= 0 && int64(len(b)) != size) {
+			return fmt.Errorf("content hash or size mismatch")
+		}
+		return nil
+	}
+	return readSecondaryMembers(dir, read, verify)
+}
+
+func readSecondaryMembers(dir string, read func(string) ([]byte, error), verify func(string, string, int64) error) (secondaryDocument, []secondaryFile, error) {
 	var envelope secondaryDocumentEnvelope
 	var files secondaryFiles
 	var metadata secondaryMetadata
@@ -31,7 +46,7 @@ func readSecondary(dir string) (secondaryDocument, []secondaryFile, error) {
 		name string
 		dst  any
 	}{{"document.json", &envelope}, {"files.json", &files}, {"metadata.json", &metadata}} {
-		b, err := os.ReadFile(filepath.Join(dir, entry.name))
+		b, err := read(entry.name)
 		if err != nil {
 			return secondaryDocument{}, nil, fmt.Errorf("read %s: %w", entry.name, err)
 		}
@@ -54,25 +69,17 @@ func readSecondary(dir string) (secondaryDocument, []secondaryFile, error) {
 		if ref.Path != wanted {
 			return d, nil, fmt.Errorf("invalid identity reference")
 		}
-		b, err := os.ReadFile(filepath.Join(dir, ref.Path))
-		if err != nil {
-			return d, nil, fmt.Errorf("read identity evidence: %w", err)
-		}
-		if hashBytes(b) != ref.SHA256 {
-			return d, nil, fmt.Errorf("identity evidence hash mismatch")
+		if err := verify(ref.Path, ref.SHA256, -1); err != nil {
+			return d, nil, fmt.Errorf("identity evidence hash mismatch: %w", err)
 		}
 	}
 	for _, f := range files.Files {
 		_, hashErr := hex.DecodeString(f.SHA256)
-		if f.Source != d.Source || f.URL == nil || (f.Role != "main" && f.Role != "appendix" && f.Role != "scan" && f.Role != "unknown") || len(f.SHA256) != 64 || hashErr != nil || f.Path != "files/"+f.SHA256 || strings.ToLower(f.SHA256) != f.SHA256 {
+		if f.Size < 0 || f.Source != d.Source || f.URL == nil || (f.Role != "main" && f.Role != "appendix" && f.Role != "scan" && f.Role != "unknown") || len(f.SHA256) != 64 || hashErr != nil || f.Path != "files/"+f.SHA256 || strings.ToLower(f.SHA256) != f.SHA256 {
 			return d, nil, fmt.Errorf("invalid secondary file")
 		}
-		b, err := os.ReadFile(filepath.Join(dir, f.Path))
-		if err != nil {
-			return d, nil, fmt.Errorf("read secondary file: %w", err)
-		}
-		if hashBytes(b) != f.SHA256 || int64(len(b)) != f.Size {
-			return d, nil, fmt.Errorf("file hash mismatch")
+		if err := verify(f.Path, f.SHA256, f.Size); err != nil {
+			return d, nil, fmt.Errorf("file hash mismatch: %w", err)
 		}
 	}
 	return d, files.Files, nil

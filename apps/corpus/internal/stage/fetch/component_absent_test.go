@@ -62,6 +62,31 @@ func TestComponentAdmission_VerifiedAbsent(t *testing.T) {
 	}
 }
 
+func TestComponentAdmission_AbsentRevisionTwo(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		contract string
+		selected string
+		valid    bool
+	}{
+		{"revision two", "docx-appendices/2", `,"selected_text_source":"none"`, true},
+		{"revision two missing selection", "docx-appendices/2", "", false},
+		{"revision two wrong selection", "docx-appendices/2", `,"selected_text_source":"ocr"`, false},
+		{"revision one forbids selection", "docx-appendices/1", `,"selected_text_source":"none"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, members := absentComponentFixture(t)
+			r.snapshot = strings.Replace(r.snapshot, "docx-appendices/1", tc.contract, 1)
+			members["text.json"] = strings.TrimSuffix(members["text.json"], "}") + tc.selected + "}"
+			r.dir, r.manifestHash = componentMemberFixture(t, members)
+			got, err := admitComponent(r)
+			if (err == nil) != tc.valid || (err != nil && got != nil) {
+				t.Fatalf("valid=%v result=%v err=%v", tc.valid, got, err)
+			}
+		})
+	}
+}
+
 func TestComponentAdmission_AbsentMultipleRegistrations(t *testing.T) {
 	r, members := absentComponentFixture(t)
 	var snapshot map[string]any

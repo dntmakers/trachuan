@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -10,6 +11,14 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestReadComponentMembers_Canceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := readComponentMembersContext(ctx, "unused", "unused"); err != context.Canceled {
+		t.Fatalf("expected cancellation: %v", err)
+	}
+}
 
 func TestReadComponentMembers_VerifiesAllBytes(t *testing.T) {
 	members := map[string]string{
@@ -98,9 +107,18 @@ func componentTestBodyInputsHash(t *testing.T, body string) string {
 	return fmt.Sprintf("%x", sha256.Sum256(fields["inputs"]))
 }
 
+func componentTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func componentMemberFixture(t *testing.T, members map[string]string) (string, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := componentTempDir(t)
 	var manifest strings.Builder
 	for _, name := range []string{"text.json", "body.json", "provisions.json", "report.json"} {
 		data, ok := members[name]

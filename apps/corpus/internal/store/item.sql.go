@@ -9,6 +9,84 @@ import (
 	"context"
 )
 
+const getComponentFetchItem = `-- name: GetComponentFetchItem :one
+SELECT i.item_key, i.state, i.artifact_id, i.input_hash AS item_input_hash,
+       i.recipe_hash AS item_recipe_hash, a.stage AS artifact_stage,
+       a.item_key AS artifact_item_key, a.input_hash AS artifact_input_hash,
+       a.recipe_hash AS artifact_recipe_hash, a.path, a.sha256
+FROM run_item i LEFT JOIN artifact a ON a.id = i.artifact_id
+WHERE i.run_id = $1 AND i.stage = 'fetch' AND i.item_key = $2
+`
+
+type GetComponentFetchItemParams struct {
+	RunID   int64
+	ItemKey string
+}
+
+type GetComponentFetchItemRow struct {
+	ItemKey            string
+	State              string
+	ArtifactID         *int64
+	ItemInputHash      *string
+	ItemRecipeHash     *string
+	ArtifactStage      *string
+	ArtifactItemKey    *string
+	ArtifactInputHash  *string
+	ArtifactRecipeHash *string
+	Path               *string
+	Sha256             *string
+}
+
+func (q *Queries) GetComponentFetchItem(ctx context.Context, arg GetComponentFetchItemParams) (GetComponentFetchItemRow, error) {
+	row := q.db.QueryRow(ctx, getComponentFetchItem, arg.RunID, arg.ItemKey)
+	var i GetComponentFetchItemRow
+	err := row.Scan(
+		&i.ItemKey,
+		&i.State,
+		&i.ArtifactID,
+		&i.ItemInputHash,
+		&i.ItemRecipeHash,
+		&i.ArtifactStage,
+		&i.ArtifactItemKey,
+		&i.ArtifactInputHash,
+		&i.ArtifactRecipeHash,
+		&i.Path,
+		&i.Sha256,
+	)
+	return i, err
+}
+
+const getComponentPlannedIdentity = `-- name: GetComponentPlannedIdentity :one
+SELECT input_hash, recipe_hash, component_action, component_scope_hash, component_fetch_sha256 FROM run_item
+WHERE run_id = $1 AND stage = 'extract' AND item_key = $2
+`
+
+type GetComponentPlannedIdentityParams struct {
+	RunID   int64
+	ItemKey string
+}
+
+type GetComponentPlannedIdentityRow struct {
+	InputHash            *string
+	RecipeHash           *string
+	ComponentAction      *string
+	ComponentScopeHash   *string
+	ComponentFetchSha256 *string
+}
+
+func (q *Queries) GetComponentPlannedIdentity(ctx context.Context, arg GetComponentPlannedIdentityParams) (GetComponentPlannedIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getComponentPlannedIdentity, arg.RunID, arg.ItemKey)
+	var i GetComponentPlannedIdentityRow
+	err := row.Scan(
+		&i.InputHash,
+		&i.RecipeHash,
+		&i.ComponentAction,
+		&i.ComponentScopeHash,
+		&i.ComponentFetchSha256,
+	)
+	return i, err
+}
+
 const getExtractInput = `-- name: GetExtractInput :one
 SELECT a.path, a.sha256 FROM run_item i JOIN artifact a ON a.id = i.artifact_id
 WHERE i.run_id = $1 AND i.stage = 'fetch' AND i.state = 'done' AND i.item_key = $2
@@ -49,19 +127,22 @@ func (q *Queries) GetPlannedItemInputHash(ctx context.Context, arg GetPlannedIte
 }
 
 const insertPlannedItem = `-- name: InsertPlannedItem :exec
-INSERT INTO run_item (run_id, stage, item_key, input_hash, recipe_hash, state, batch, message)
-VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)
+INSERT INTO run_item (run_id, stage, item_key, input_hash, recipe_hash, state, batch, message, component_action, component_scope_hash, component_fetch_sha256)
+VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10)
 ON CONFLICT (run_id, stage, item_key) DO NOTHING
 `
 
 type InsertPlannedItemParams struct {
-	RunID      int64
-	Stage      string
-	ItemKey    string
-	InputHash  *string
-	RecipeHash *string
-	Batch      int32
-	Message    *string
+	RunID                int64
+	Stage                string
+	ItemKey              string
+	InputHash            *string
+	RecipeHash           *string
+	Batch                int32
+	Message              *string
+	ComponentAction      *string
+	ComponentScopeHash   *string
+	ComponentFetchSha256 *string
 }
 
 func (q *Queries) InsertPlannedItem(ctx context.Context, arg InsertPlannedItemParams) error {
@@ -73,6 +154,9 @@ func (q *Queries) InsertPlannedItem(ctx context.Context, arg InsertPlannedItemPa
 		arg.RecipeHash,
 		arg.Batch,
 		arg.Message,
+		arg.ComponentAction,
+		arg.ComponentScopeHash,
+		arg.ComponentFetchSha256,
 	)
 	return err
 }
@@ -102,6 +186,62 @@ func (q *Queries) InsertRunItem(ctx context.Context, arg InsertRunItemParams) er
 		arg.Batch,
 	)
 	return err
+}
+
+const listComponentFetchInventory = `-- name: ListComponentFetchInventory :many
+SELECT i.item_key, i.state, i.artifact_id, i.input_hash AS item_input_hash,
+       i.recipe_hash AS item_recipe_hash, a.stage AS artifact_stage,
+       a.item_key AS artifact_item_key, a.input_hash AS artifact_input_hash,
+       a.recipe_hash AS artifact_recipe_hash, a.path, a.sha256
+FROM run_item i LEFT JOIN artifact a ON a.id = i.artifact_id
+WHERE i.run_id = $1 AND i.stage = 'fetch'
+ORDER BY i.item_key COLLATE "C"
+`
+
+type ListComponentFetchInventoryRow struct {
+	ItemKey            string
+	State              string
+	ArtifactID         *int64
+	ItemInputHash      *string
+	ItemRecipeHash     *string
+	ArtifactStage      *string
+	ArtifactItemKey    *string
+	ArtifactInputHash  *string
+	ArtifactRecipeHash *string
+	Path               *string
+	Sha256             *string
+}
+
+func (q *Queries) ListComponentFetchInventory(ctx context.Context, runID int64) ([]ListComponentFetchInventoryRow, error) {
+	rows, err := q.db.Query(ctx, listComponentFetchInventory, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListComponentFetchInventoryRow
+	for rows.Next() {
+		var i ListComponentFetchInventoryRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.State,
+			&i.ArtifactID,
+			&i.ItemInputHash,
+			&i.ItemRecipeHash,
+			&i.ArtifactStage,
+			&i.ArtifactItemKey,
+			&i.ArtifactInputHash,
+			&i.ArtifactRecipeHash,
+			&i.Path,
+			&i.Sha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExtractInputs = `-- name: ListExtractInputs :many
@@ -136,7 +276,7 @@ func (q *Queries) ListExtractInputs(ctx context.Context, runID int64) ([]ListExt
 }
 
 const listPendingBatchItems = `-- name: ListPendingBatchItems :many
-SELECT run_id, stage, item_key, input_hash, recipe_hash, state, batch, generation, attempt, artifact_id, message, updated_at FROM run_item
+SELECT run_id, stage, item_key, input_hash, recipe_hash, state, batch, generation, attempt, artifact_id, message, updated_at, component_action, component_scope_hash, component_fetch_sha256 FROM run_item
 WHERE run_id = $1 AND stage = $2 AND batch = $3 AND state = 'pending'
 ORDER BY item_key
 `
@@ -169,6 +309,9 @@ func (q *Queries) ListPendingBatchItems(ctx context.Context, arg ListPendingBatc
 			&i.ArtifactID,
 			&i.Message,
 			&i.UpdatedAt,
+			&i.ComponentAction,
+			&i.ComponentScopeHash,
+			&i.ComponentFetchSha256,
 		); err != nil {
 			return nil, err
 		}

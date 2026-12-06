@@ -255,18 +255,21 @@ type RunFetchObservation struct {
 }
 
 type RunItem struct {
-	RunID      int64
-	Stage      string
-	ItemKey    string
-	InputHash  *string
-	RecipeHash *string
-	State      string
-	Batch      int32
-	Generation int32
-	Attempt    int32
-	ArtifactID *int64
-	Message    *string
-	UpdatedAt  time.Time
+	RunID                int64
+	Stage                string
+	ItemKey              string
+	InputHash            *string
+	RecipeHash           *string
+	State                string
+	Batch                int32
+	Generation           int32
+	Attempt              int32
+	ArtifactID           *int64
+	Message              *string
+	UpdatedAt            time.Time
+	ComponentAction      *string
+	ComponentScopeHash   *string
+	ComponentFetchSha256 *string
 }
 
 type RunMembershipEvidence struct {

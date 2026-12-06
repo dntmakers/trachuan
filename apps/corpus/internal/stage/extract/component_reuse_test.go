@@ -22,7 +22,7 @@ func TestComponentReuse_PresentFrozenObservation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bundle, "tree.json"), []byte(`{"success":true,"data":[]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: componentTestDir(t)}
 	fetched, err := artifacts.PublishContent(ctx, "fetch", strings.Repeat("a", 64), func(dir string) error { return os.CopyFS(dir, os.DirFS(bundle)) })
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestComponentReuse_PresentFrozenObservation(t *testing.T) {
 			if encodeErr != nil {
 				t.Fatal(encodeErr)
 			}
-			other := artifact.Store{Root: t.TempDir()}
+			other := artifact.Store{Root: componentTestDir(t)}
 			forgedArt, publishErr := other.Publish(ctx, "extract", item.InputHash, recipe, func(dir string) error {
 				for name, data := range map[string][]byte{"body.json": forgedBody, "text.json": forgedText, "provisions.json": []byte("[]"), "report.json": []byte("[]")} {
 					if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {
@@ -188,7 +188,7 @@ func TestComponentReuse_AbsentInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	artifacts := artifact.Store{Root: t.TempDir()}
+	artifacts := artifact.Store{Root: componentTestDir(t)}
 	art, err := artifacts.Publish(ctx, "extract", item.InputHash, recipe, func(dir string) error {
 		for name, data := range map[string][]byte{"body.json": bodyBytes, "text.json": textBytes, "provisions.json": []byte("[]"), "report.json": report} {
 			if writeErr := os.WriteFile(filepath.Join(dir, name), data, 0600); writeErr != nil {

@@ -72,13 +72,43 @@ func getExtractHash(ctx context.Context, q *store.Queries, runID int64, key stri
 	return hash, finished, nil
 }
 
-func (*Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
+func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		tx, err := env.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+		if err != nil {
+			return nil, fmt.Errorf("begin relate planning: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		items, err := s.PlanInTransaction(ctx, env, tx, run)
+		if err != nil {
+			return nil, err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("commit relate planning: %w", err)
+		}
+		return items, nil
+	}
 	q := store.New(env.DB)
-	active, err := membership.FinalActiveKeys(ctx, q, run)
+	active, err := membership.FinalActiveKeys(ctx, q, run.ID, run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := q.ListExtractInputs(ctx, run.ID)
+	return planRelations(ctx, q, run.ID, active)
+}
+
+func (s *Stage) PlanInTransaction(ctx context.Context, env stage.Env, tx pgx.Tx, run stage.Run) ([]stage.Item, error) {
+	if run.Snapshot.ExtractRecordContract != stage.ExtractRecordComponents && run.Snapshot.ExtractRecordContract != stage.ExtractRecordComponentsV2 {
+		return s.Plan(ctx, env, run)
+	}
+	authority, err := fetch.ComponentServingAuthorityInTransaction(ctx, tx, run)
+	if err != nil {
+		return nil, err
+	}
+	return planRelations(ctx, store.New(tx), run.ID, authority.Active)
+}
+
+func planRelations(ctx context.Context, q *store.Queries, runID int64, active map[string]bool) ([]stage.Item, error) {
+	inputs, err := q.ListExtractInputs(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("list fetch artifacts: %w", err)
 	}
@@ -87,7 +117,7 @@ func (*Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.I
 		if active != nil && !active[input.ItemKey] {
 			continue
 		}
-		extract, finished, getErr := getExtractHash(ctx, q, run.ID, input.ItemKey)
+		extract, finished, getErr := getExtractHash(ctx, q, runID, input.ItemKey)
 		if getErr != nil {
 			return nil, getErr
 		}
@@ -102,7 +132,22 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	q := store.New(env.DB)
 	input, err := q.GetExtractInput(ctx, store.GetExtractInputParams{RunID: run.ID, ItemKey: item.Key})
 	if err != nil {
+		if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+			if pendingErr := fetch.ComponentFetchPending(ctx, env, run, item.Key); pendingErr != nil {
+				return stage.Output{}, pendingErr
+			}
+		}
 		return stage.Output{}, fmt.Errorf("load fetch artifact: %w", err)
+	}
+	component := run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2
+	if component {
+		current, authorityErr := fetch.ComponentServingItem(ctx, env, run, item.Key)
+		if authorityErr != nil {
+			return stage.Output{}, authorityErr
+		}
+		if current.Action != "present" || current.Input.Sha256 != input.Sha256 || current.Input.Path != input.Path {
+			return stage.Output{}, fmt.Errorf("ineligible relate fetch for %q", item.Key)
+		}
 	}
 	extract, finished, err := getExtractHash(ctx, q, run.ID, item.Key)
 	if err != nil {
@@ -111,19 +156,49 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if !finished || PairInputHash(input.Sha256, extract) != item.InputHash {
 		return stage.Output{}, stage.Retryable(fmt.Errorf("relate input hash changed for %q", item.Key))
 	}
-	if verifyErr := verifyFetch(env.Artifacts.Abs(input.Path), input.Sha256); verifyErr != nil {
-		return stage.Output{}, verifyErr
+	if !component {
+		if verifyErr := verifyFetch(env.Artifacts.Abs(input.Path), input.Sha256); verifyErr != nil {
+			return stage.Output{}, verifyErr
+		}
+	} else {
+		limit := int64(-1)
+		if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+			limit = fetch.ComponentFetchManifestLimit
+		}
+		if _, verifyErr := artifact.VerifyFetchBounded(ctx, env.Artifacts.Abs(input.Path), input.Sha256, limit); verifyErr != nil {
+			return stage.Output{}, fmt.Errorf("verify relate fetch: %w", verifyErr)
+		}
+		if _, verifyErr := fetch.ReadVerifiedDocument(ctx, env.Artifacts.Abs(input.Path), item.Key, input.Sha256, run.Snapshot.ExtractRecordContract); verifyErr != nil {
+			return stage.Output{}, fmt.Errorf("verify relate fetch metadata: %w", verifyErr)
+		}
 	}
 	rows := []relation{}
 	report := relationReport{Unmapped: []string{}}
 	secondary := strings.HasPrefix(item.Key, "vn:chinhphu:")
 	if !secondary {
 		report.Text = newTextReport()
-		detail, readErr := os.ReadFile(filepath.Join(env.Artifacts.Abs(input.Path), "detail.json"))
+		readMember := func(name string) ([]byte, error) {
+			if !component {
+				return os.ReadFile(filepath.Join(env.Artifacts.Abs(input.Path), name))
+			}
+			limit := int64(-1)
+			if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+				limit = fetch.ComponentFetchManifestLimit
+			}
+			listed, _, data, readErr := artifact.ReadVerifiedMemberBounded(ctx, env.Artifacts.Abs(input.Path), name, input.Sha256, limit, fetch.ComponentMemberLimit)
+			if readErr != nil {
+				return nil, readErr
+			}
+			if !listed {
+				return nil, fmt.Errorf("missing fetch member %q", name)
+			}
+			return data, nil
+		}
+		detail, readErr := readMember("detail.json")
 		if readErr != nil {
 			return stage.Output{}, fmt.Errorf("read detail: %w", readErr)
 		}
-		diagram, readErr := os.ReadFile(filepath.Join(env.Artifacts.Abs(input.Path), "diagram.json"))
+		diagram, readErr := readMember("diagram.json")
 		if readErr != nil {
 			return stage.Output{}, fmt.Errorf("read diagram: %w", readErr)
 		}
@@ -135,7 +210,12 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 		if err != nil {
 			return stage.Output{}, fmt.Errorf("extract relations: %w", err)
 		}
-		document, readErr := fetch.ReadDocument(env.Artifacts.Abs(input.Path), item.Key)
+		var document fetch.Document
+		if component {
+			document, readErr = fetch.ReadVerifiedDocument(ctx, env.Artifacts.Abs(input.Path), item.Key, input.Sha256, run.Snapshot.ExtractRecordContract)
+		} else {
+			document, readErr = fetch.ReadDocument(env.Artifacts.Abs(input.Path), item.Key)
+		}
 		if readErr != nil {
 			return stage.Output{}, fmt.Errorf("read relation document: %w", readErr)
 		}

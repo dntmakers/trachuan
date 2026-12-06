@@ -17,7 +17,7 @@ import (
 
 func (e *checkRun) visionDocuments(ctx context.Context, pdf string) ([]ocrvision.Document, error) {
 	q := store.New(e.db)
-	active, err := membership.FinalActiveKeys(ctx, q, e.run)
+	active, err := membership.FinalActiveKeys(ctx, q, e.run.ID, e.run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}

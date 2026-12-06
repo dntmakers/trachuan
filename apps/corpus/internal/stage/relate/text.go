@@ -2,13 +2,16 @@ package relate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/chunk"
+	"danny.vn/trachuan/apps/corpus/internal/stage/fetch"
 	"danny.vn/trachuan/apps/corpus/internal/stage/relate/textrule"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/internal/retrieval"
@@ -48,6 +51,23 @@ func (s *Stage) processText(ctx context.Context, env stage.Env, run stage.Run, i
 	if input.State != "done" || input.Sha256 != hash {
 		return nil, nil, stage.Retryable(fmt.Errorf("relate extract artifact changed for %q", item.Key))
 	}
+	if run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponents || run.Snapshot.ExtractRecordContract == stage.ExtractRecordComponentsV2 {
+		committed, verifyErr := fetch.ReadCommittedComponent(ctx, env, run, item.Key, hash)
+		if verifyErr != nil {
+			return nil, nil, fmt.Errorf("relate committed extract: %w", verifyErr)
+		}
+		if committed.Diagnostic || committed.Document == nil {
+			return nil, nil, fmt.Errorf("relate cannot serve absent component for %q", item.Key)
+		}
+		fetchInput, fetchErr := store.New(env.DB).GetExtractInput(ctx, store.GetExtractInputParams{RunID: run.ID, ItemKey: item.Key})
+		if fetchErr != nil {
+			return nil, nil, fmt.Errorf("load relate committed fetch: %w", fetchErr)
+		}
+		if committed.FetchSHA256 != fetchInput.Sha256 || PairInputHash(committed.FetchSHA256, hash) != item.InputHash {
+			return nil, nil, fmt.Errorf("relate committed fetch changed for %q", item.Key)
+		}
+		return textRelationsFromBytes(committed.Report, committed.Provisions, rows, issuers, s.distinctTargets)
+	}
 	dir := env.Artifacts.Abs(input.Path)
 	if err = verifyFetch(dir, hash); err != nil {
 		return nil, nil, fmt.Errorf("verify relate extract: %w", err)
@@ -63,18 +83,29 @@ func (s *Stage) textRelations(dir string, rows []relation, issuers map[string]st
 }
 
 func textRelations(dir string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
-	return textRelationsWithResolver(dir, rows, issuers, false)
+	return textRelationsWithResolver(dir, nil, nil, rows, issuers, false)
 }
 
 func textRelationsV6(dir string, rows []relation, issuers map[string]string) ([]relation, *textReport, error) {
-	return textRelationsWithResolver(dir, rows, issuers, true)
+	return textRelationsWithResolver(dir, nil, nil, rows, issuers, true)
 }
 
-func textRelationsWithResolver(dir string, rows []relation, issuers map[string]string, distinct bool) ([]relation, *textReport, error) {
+func textRelationsFromBytes(report, provisions []byte, rows []relation, issuers map[string]string, distinct bool) ([]relation, *textReport, error) {
+	return textRelationsWithResolver("", report, provisions, rows, issuers, distinct)
+}
+
+func textRelationsWithResolver(dir string, reportBytes, provisionBytes []byte, rows []relation, issuers map[string]string, distinct bool) ([]relation, *textReport, error) {
 	report := newTextReport()
 	var gaps []stage.Gap
-	if err := readJSON(filepath.Join(dir, "report.json"), &gaps); err != nil {
-		return nil, nil, err
+	if reportBytes == nil {
+		var err error
+		reportBytes, err = os.ReadFile(filepath.Join(dir, "report.json"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("read report: %w", err)
+		}
+	}
+	if err := json.Unmarshal(reportBytes, &gaps); err != nil {
+		return nil, nil, fmt.Errorf("decode report: %w", err)
 	}
 	incomplete := map[string]bool{}
 	blocked := false
@@ -94,8 +125,15 @@ func textRelationsWithResolver(dir string, rows []relation, issuers map[string]s
 		return rows, report, nil
 	}
 	var provisions []chunk.Node
-	if err := readJSON(filepath.Join(dir, "provisions.json"), &provisions); err != nil {
-		return nil, nil, err
+	if provisionBytes == nil {
+		var err error
+		provisionBytes, err = os.ReadFile(filepath.Join(dir, "provisions.json"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("read provisions: %w", err)
+		}
+	}
+	if err := json.Unmarshal(provisionBytes, &provisions); err != nil {
+		return nil, nil, fmt.Errorf("decode provisions: %w", err)
 	}
 	targets := map[string][]relation{}
 	for _, row := range rows {

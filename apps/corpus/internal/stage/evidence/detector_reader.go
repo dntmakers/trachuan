@@ -11,9 +11,10 @@ import (
 )
 
 type detectorInput struct {
-	Document   releaseDocument
-	Observable bool
-	Detector   *fetch.DetectorInputsV1
+	Document       releaseDocument
+	SelectedSource string
+	Observable     bool
+	Detector       *fetch.DetectorInputsV1
 }
 
 func detectorIncomplete(format string, args ...any) error {
@@ -132,7 +133,7 @@ func loadDetectorInputs(ctx context.Context, in Inputs, rel releaseData, extract
 		if (doc.Source == "vbpl" && detector.TreeTranscription.State == "not_applicable") || (doc.Source != "vbpl" && (detector.TreeTranscription.State != "not_applicable" || doc.TextSource == "source_tree")) {
 			return detectorIncomplete("tree observation and document source disagree for %s", doc.Key)
 		}
-		result.Observable, result.Detector = true, &detector
+		result.SelectedSource, result.Observable, result.Detector = source, true, &detector
 		out = append(out, result)
 		return nil
 	})

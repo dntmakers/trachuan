@@ -69,6 +69,15 @@ func TestTreeDivergenceCoverage(t *testing.T) {
 	}
 }
 
+func TestTreeDivergenceSelectedHTMLEmpty(t *testing.T) {
+	input := measuredTreeInput("vn:vbpl:1", "none", 10, 100, true)
+	input.SelectedSource = "html_transcription"
+	obs, err := observeTreeTranscription([]detectorInput{input})
+	if err != nil || obs.Excluded != 1 || obs.Observed != 0 || !obs.ObservedCompletely(docSubject(input.Document.Key)) {
+		t.Fatalf("obs=%+v err=%v", obs, err)
+	}
+}
+
 func TestTreeDivergenceInvalidMeasurementNoPartialResults(t *testing.T) {
 	for _, mutate := range []func(*detectorInput){
 		func(x *detectorInput) { x.Detector.TreeTranscription.TreeChars = 0 },

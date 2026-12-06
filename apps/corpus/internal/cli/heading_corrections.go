@@ -71,7 +71,7 @@ func headingCorrections(ctx context.Context, cc, rel, path string) ([]extract.He
 		return nil, fmt.Errorf("decode run snapshot: %w", err)
 	}
 	run := stage.Run{ID: row.ID, Country: cc, Rel: rel, Snapshot: snapshot}
-	active, err := membership.FinalActiveKeys(ctx, q, run)
+	active, err := membership.FinalActiveKeys(ctx, q, run.ID, run.Snapshot.SourceList)
 	if err != nil {
 		return nil, err
 	}

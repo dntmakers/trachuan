@@ -4,6 +4,9 @@ INSERT INTO run_scope (run_id) VALUES ($1) ON CONFLICT DO NOTHING;
 -- name: GetRunScope :one
 SELECT * FROM run_scope WHERE run_id = $1;
 
+-- name: GetRunScopeHashes :one
+SELECT final_hash, fetch_close_input_hash FROM run_scope WHERE run_id = $1;
+
 -- name: PublishSeeds :execrows
 UPDATE run_scope SET seeds_snapshot = $2, seeds_hash = $3 WHERE run_id = $1 AND (seeds_snapshot IS NULL OR (seeds_snapshot = $2 AND seeds_hash = $3));
 

@@ -36,6 +36,9 @@ func TestTextMetadata_SourceAndComplete(t *testing.T) {
 	if !textComplete(1, "x", nil) {
 		t.Fatal("complete text marked incomplete")
 	}
+	if !textComplete(1, "x", []InventoryGap{{Stage: "fetch", ItemKey: "x", Kind: "table_text"}, {Stage: "extract", ItemKey: "y", Kind: "table_text"}}) {
+		t.Fatal("unrelated gaps blocked text")
+	}
 }
 func TestTextMetadata_LocatorFromRecord(t *testing.T) {
 	dir := t.TempDir()

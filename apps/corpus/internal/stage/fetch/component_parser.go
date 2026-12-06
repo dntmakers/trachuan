@@ -20,7 +20,7 @@ type VerifiedAppendix struct {
 	Complete bool
 }
 
-func ReadVerifiedAppendix(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string) (VerifiedAppendix, error) {
+func ReadVerifiedAppendix(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string, manifestLimit ...int64) (VerifiedAppendix, error) {
 	var proof VerifiedAppendix
 	if parserRecipe != docx.ParserRecipeSHA256 {
 		return proof, fmt.Errorf("unknown DOCX parser recipe")
@@ -28,15 +28,17 @@ func ReadVerifiedAppendix(ctx context.Context, fetchDir, fetchHash string, regis
 	if err := ctx.Err(); err != nil {
 		return proof, err
 	}
+	limit := int64(-1)
+	if len(manifestLimit) > 1 {
+		return proof, fmt.Errorf("multiple manifest limits")
+	}
+	if len(manifestLimit) == 1 {
+		limit = manifestLimit[0]
+	}
 	var data []byte
-	listed, digest, err := artifact.StreamVerifiedMember(fetchDir, filepath.Join("files", registration.FileSHA256), fetchHash, func(reader io.Reader) error {
+	listed, digest, err := artifact.StreamVerifiedMemberExtent(ctx, fetchDir, filepath.Join("files", registration.FileSHA256), fetchHash, limit, func(reader io.Reader) error {
 		var readErr error
-		checked := appendixContextReader{ctx: ctx, reader: reader}
-		data, readErr = io.ReadAll(io.LimitReader(checked, 50_000_001))
-		if readErr != nil {
-			return readErr
-		}
-		_, readErr = io.Copy(io.Discard, checked)
+		data, readErr = io.ReadAll(io.LimitReader(reader, 50_000_001))
 		return readErr
 	})
 	if err != nil {
@@ -67,8 +69,8 @@ func ReadVerifiedAppendix(ctx context.Context, fetchDir, fetchHash string, regis
 	return proof, nil
 }
 
-func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string, rootOrdinal int) (verifiedAppendixEvidence, error) {
-	parsed, err := ReadVerifiedAppendix(ctx, fetchDir, fetchHash, registration, parserRecipe)
+func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, registration source.DOCXAppendix, parserRecipe string, rootOrdinal int, manifestLimit ...int64) (verifiedAppendixEvidence, error) {
+	parsed, err := ReadVerifiedAppendix(ctx, fetchDir, fetchHash, registration, parserRecipe, manifestLimit...)
 	if err != nil {
 		return verifiedAppendixEvidence{}, err
 	}
@@ -80,18 +82,6 @@ func parseAppendixEvidence(ctx context.Context, fetchDir, fetchHash string, regi
 		}
 	}
 	return proof, nil
-}
-
-type appendixContextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r appendixContextReader) Read(data []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.reader.Read(data)
 }
 
 func appendixTextComplete(units []docx.Unit) bool {

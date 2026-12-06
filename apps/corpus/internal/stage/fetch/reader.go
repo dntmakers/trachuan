@@ -1,17 +1,19 @@
 package fetch
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
-// Document is the source-neutral metadata of a verified fetch bundle.
 type Document struct {
 	Key, Number, Title, DocType, Issuer, IssueDate, EffFrom, EffTo string
 	StatusCode, StatusName                                         string
@@ -20,21 +22,117 @@ type Document struct {
 	Files                                                          []DocumentFile
 }
 
-// DocumentFile identifies a file in a fetch bundle.
 type DocumentFile struct {
 	Name, SHA256 string
 	Size         int64
 }
 
-// ReadDocument decodes a fetch bundle according to its document key.
-// The caller verifies the artifact manifest and its path before calling.
 func ReadDocument(dir, key string) (Document, error) {
+	read := func(name string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, name)) }
+	return readDocument(key, read, func() (secondaryDocument, []secondaryFile, error) { return readSecondary(dir) })
+}
+
+const ComponentFetchManifestLimit int64 = 1 << 20
+
+func ReadVerifiedDocument(ctx context.Context, dir, key, manifestHash, contract string) (Document, error) {
+	manifestLimit := int64(-1)
+	switch contract {
+	case stage.ExtractRecordComponents:
+	case stage.ExtractRecordComponentsV2:
+		manifestLimit = ComponentFetchManifestLimit
+	default:
+		return Document{}, fmt.Errorf("invalid extract record contract")
+	}
+	return readVerifiedDocumentLimits(ctx, dir, key, manifestHash, manifestLimit, -1)
+}
+
+func readVerifiedDocumentLimits(ctx context.Context, dir, key, manifestHash string, manifestLimit, metadataLimit int64) (Document, error) {
+	if ctx == nil {
+		return Document{}, fmt.Errorf("missing context")
+	}
+	var incompatible []string
+	if strings.HasPrefix(key, "vn:vbpl:") {
+		incompatible = []string{"document.json", "metadata.json"}
+	} else if strings.HasPrefix(key, "vn:chinhphu:") {
+		incompatible = []string{"detail.json", "tree.json", "diagram.json"}
+	}
+	for _, name := range incompatible {
+		if err := ctx.Err(); err != nil {
+			return Document{}, err
+		}
+		listed, _, err := artifact.StreamVerifiedMemberExtent(ctx, dir, name, manifestHash, manifestLimit, func(io.Reader) error { return fmt.Errorf("mixed fetch formats") })
+		if err != nil {
+			return Document{}, fmt.Errorf("check fetch format: %w", err)
+		}
+		if listed {
+			return Document{}, fmt.Errorf("mixed fetch formats")
+		}
+	}
+	read := func(name string) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		listed, _, data, err := artifact.ReadVerifiedMemberBounded(ctx, dir, name, manifestHash, manifestLimit, metadataLimit)
+		if err != nil {
+			return nil, err
+		}
+		if !listed {
+			return nil, fmt.Errorf("missing metadata: %s", name)
+		}
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		return data, nil
+	}
+	verify := func(name, expected string, size int64) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var count int64
+		listed, digest, err := artifact.StreamVerifiedMemberExtent(ctx, dir, name, manifestHash, manifestLimit, func(r io.Reader) error {
+			source := r
+			if size >= 0 && size < int64(^uint64(0)>>1) {
+				source = io.LimitReader(source, size+1)
+			}
+			var copyErr error
+			count, copyErr = io.Copy(io.Discard, source)
+			if copyErr == nil && size >= 0 && count != size {
+				return fmt.Errorf("member size mismatch: %s", name)
+			}
+			return copyErr
+		})
+		if err != nil {
+			return err
+		}
+		if !listed || digest != expected || (size >= 0 && count != size) {
+			return fmt.Errorf("member digest or size mismatch: %s", name)
+		}
+		return ctx.Err()
+	}
+	doc, err := readDocument(key, read, func() (secondaryDocument, []secondaryFile, error) { return readSecondaryMembers(dir, read, verify) })
+	if err != nil {
+		return Document{}, err
+	}
+	if strings.HasPrefix(key, "vn:vbpl:") {
+		for _, f := range doc.Files {
+			if len(f.SHA256) != 64 || strings.Trim(f.SHA256, "0123456789abcdef") != "" {
+				return Document{}, fmt.Errorf("invalid file descriptor")
+			}
+			if err = verify(filepath.Join("files", f.SHA256), f.SHA256, -1); err != nil {
+				return Document{}, fmt.Errorf("verify file: %w", err)
+			}
+		}
+	}
+	return doc, nil
+}
+
+func readDocument(key string, read func(string) ([]byte, error), secondary func() (secondaryDocument, []secondaryFile, error)) (Document, error) {
 	parts := strings.SplitN(key, ":", 3)
 	if len(parts) != 3 || parts[0] != "vn" || parts[2] == "" {
 		return Document{}, fmt.Errorf("invalid document key")
 	}
 	if parts[1] == "chinhphu" {
-		d, files, err := readSecondary(dir)
+		d, files, err := secondary()
 		if err != nil {
 			return Document{}, fmt.Errorf("read secondary bundle: %w", err)
 		}
@@ -56,7 +154,7 @@ func ReadDocument(dir, key string) (Document, error) {
 		name string
 		dst  any
 	}{{"detail.json", &detail}, {"files.json", &files}} {
-		data, err := os.ReadFile(filepath.Join(dir, entry.name))
+		data, err := read(entry.name)
 		if err != nil {
 			return Document{}, fmt.Errorf("read %s: %w", entry.name, err)
 		}
@@ -78,7 +176,6 @@ func ReadDocument(dir, key string) (Document, error) {
 	return out, nil
 }
 
-// ExtractInputHash binds the fetch manifest and selected text source.
 func ExtractInputHash(fetchHash, source string, details ...string) string {
 	if source == "source_tree" {
 		return fetchHash
@@ -95,8 +192,6 @@ func ExtractInputHash(fetchHash, source string, details ...string) string {
 	return stage.RecipeHash("extract-input", "1", fetchHash, source)
 }
 
-// CheckExtractLineage checks an extract artifact against its verified fetch hash.
-// The caller verifies the extract manifest before calling this function.
 func CheckExtractLineage(dir, fetchHash, inputHash string) error {
 	data, err := os.ReadFile(filepath.Join(dir, "text.json"))
 	if errors.Is(err, os.ErrNotExist) {
