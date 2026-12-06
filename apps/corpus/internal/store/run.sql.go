@@ -52,7 +52,7 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) error {
 }
 
 const getBatchRun = `-- name: GetBatchRun :one
-SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at FROM run WHERE id = $1
+SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at, rel_storage_contract FROM run WHERE id = $1
 `
 
 func (q *Queries) GetBatchRun(ctx context.Context, id int64) (Run, error) {
@@ -71,6 +71,7 @@ func (q *Queries) GetBatchRun(ctx context.Context, id int64) (Run, error) {
 		&i.Message,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RelStorageContract,
 	)
 	return i, err
 }
@@ -87,7 +88,7 @@ func (q *Queries) GetBatchRunState(ctx context.Context, id int64) (string, error
 }
 
 const getControlRunForUpdate = `-- name: GetControlRunForUpdate :one
-SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at FROM run WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at, rel_storage_contract FROM run WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) GetControlRunForUpdate(ctx context.Context, id int64) (Run, error) {
@@ -106,12 +107,13 @@ func (q *Queries) GetControlRunForUpdate(ctx context.Context, id int64) (Run, er
 		&i.Message,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RelStorageContract,
 	)
 	return i, err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at FROM run WHERE country = $1 AND rel = $2
+SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at, rel_storage_contract FROM run WHERE country = $1 AND rel = $2
 `
 
 type GetRunParams struct {
@@ -135,12 +137,13 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (Run, error) {
 		&i.Message,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RelStorageContract,
 	)
 	return i, err
 }
 
 const getRunForUpdate = `-- name: GetRunForUpdate :one
-SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at FROM run WHERE country = $1 AND rel = $2 FOR UPDATE
+SELECT id, country, rel, generation, state, next_stage, until_stage, workflow_id, snapshot, message, created_at, updated_at, rel_storage_contract FROM run WHERE country = $1 AND rel = $2 FOR UPDATE
 `
 
 type GetRunForUpdateParams struct {
@@ -164,6 +167,7 @@ func (q *Queries) GetRunForUpdate(ctx context.Context, arg GetRunForUpdateParams
 		&i.Message,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RelStorageContract,
 	)
 	return i, err
 }
