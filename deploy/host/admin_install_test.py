@@ -94,7 +94,7 @@ class AdminInstallTest(unittest.TestCase):
             self.assertIn('--user 65532:65532', script)
             self.assertIn('--volume /run/trachuan-admin:/run/trachuan-admin:z', script)
 
-    def test_installs_mapped_tmpfiles_and_mirrors_operator_hold(self):
+    def run_admin_runtime(self, existing):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             state = root / 'state'
@@ -116,7 +116,10 @@ class AdminInstallTest(unittest.TestCase):
             log = root / 'calls'
             for name in ('systemd-tmpfiles', 'semanage', 'restorecon'):
                 command = commands / name
-                command.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >>"$CALL_LOG"\n')
+                body = '#!/bin/sh\nprintf "%s\\n" "$0 $*" >>"$CALL_LOG"\n'
+                if name == 'semanage' and existing:
+                    body += 'case "$*" in "fcontext -l -C") printf "%s\\n" "/var/run/trachuan-admin(/.*)?  all files  system_u:object_r:container_file_t:s0";; esac\n'
+                command.write_text(body)
                 command.chmod(0o755)
             command = ('set -euo pipefail\n'
                        'bundle=' + str(HOST) + '\n'
@@ -129,8 +132,30 @@ class AdminInstallTest(unittest.TestCase):
             self.assertIn('0770 265531 365531', content)
             self.assertIn('trachuan-watch', content)
             self.assertEqual((state / 'holds/operator-hold').read_bytes(), b'held\n')
-            self.assertIn('systemd-tmpfiles', log.read_text())
-            self.assertIn('restorecon', log.read_text())
+            return log.read_text().splitlines()
+
+    def semanage_calls(self, calls):
+        return [line for line in calls if '/semanage ' in line and ' -l' not in line]
+
+    def test_installs_mapped_tmpfiles_and_mirrors_operator_hold(self):
+        calls = self.run_admin_runtime(False)
+        self.assertTrue(any('systemd-tmpfiles' in line for line in calls))
+        self.assertTrue(any('restorecon -RF /run/trachuan-admin' in line for line in calls))
+
+    def test_admin_fcontext_uses_var_run_spec_to_register(self):
+        calls = self.run_admin_runtime(False)
+        added = self.semanage_calls(calls)
+        self.assertEqual(len(added), 1)
+        self.assertTrue(added[0].endswith("semanage fcontext -a -t container_file_t -r s0 /var/run/trachuan-admin(/.*)?"), added)
+        for line in calls:
+            if '/semanage ' in line:
+                self.assertNotIn(' /run/', line)
+
+    def test_admin_fcontext_modifies_existing_var_run_rule(self):
+        calls = self.run_admin_runtime(True)
+        changed = self.semanage_calls(calls)
+        self.assertEqual(len(changed), 1)
+        self.assertTrue(changed[0].endswith("semanage fcontext -m -t container_file_t -r s0 /var/run/trachuan-admin(/.*)?"), changed)
 
 
 if __name__ == '__main__':

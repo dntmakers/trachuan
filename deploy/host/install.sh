@@ -153,10 +153,10 @@ install_admin_runtime() {
  mv -f "$staged" "$config"
  install -d -m 0755 /srv/trachuan/state/holds
  python3 -I "$helper" reconcile
- if semanage fcontext -l -C | awk '$1 == "/run/trachuan-admin(/.*)?" {found=1} END {exit !found}'; then
-  semanage fcontext -m -t container_file_t -r s0 '/run/trachuan-admin(/.*)?'
+ if semanage fcontext -l -C | awk '$1 == "/var/run/trachuan-admin(/.*)?" {found=1} END {exit !found}'; then
+  semanage fcontext -m -t container_file_t -r s0 '/var/run/trachuan-admin(/.*)?'
  else
-  semanage fcontext -a -t container_file_t -r s0 '/run/trachuan-admin(/.*)?'
+  semanage fcontext -a -t container_file_t -r s0 '/var/run/trachuan-admin(/.*)?'
  fi
  systemd-tmpfiles --create "$config"
  restorecon -RF /run/trachuan-admin

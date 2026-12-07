@@ -19,11 +19,14 @@ the directory when either unit stops.
 Both server and connector set `User=65532:65532`. Their Podman mounted secrets
 use `uid=65532,gid=65532,mode=0400`; the connector mounts only its own token.
 Socket mode is `0660` and uses that shared mapped GID. Install a persistent
-SELinux fcontext for the directory/descendants as shared `container_file_t:s0`,
-restore it at creation and use shared `:z`, never private `:Z`. Server mounts
-writable; connector mounts read-only unless the pinned-host test proves connect
-requires a writable mount. Keep SELinux enforcing and prove connectivity plus
-denial from Caddy/web.
+SELinux fcontext for the directory/descendants as shared `container_file_t:s0`
+(registered as `/var/run/trachuan-admin(/.*)?`: OL9 policy declares `/run` an
+[equivalent](https://man7.org/linux/man-pages/man8/semanage-fcontext.8.html) of
+`/var/run`, and on OL9.8 `semanage fcontext -a` refuses the `/run/...` spec with
+`conflicts with equivalency rule '/run /var/run'`), restore it at creation and
+use shared `:z`, never private `:Z`. Server mounts writable; connector mounts
+read-only unless the pinned-host test proves connect requires a writable mount.
+Keep SELinux enforcing and prove connectivity plus denial from Caddy/web.
 [Shared labels](https://docs.podman.io/en/latest/markdown/podman-run.1.html)
 
 Before binding, Go takes an exclusive nonblocking listener lock in that
