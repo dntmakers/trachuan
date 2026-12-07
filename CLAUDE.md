@@ -12,7 +12,6 @@
 - Keep briefs, reports and temporary source files in the scratchpad, outside the checkout. Go tools can scan `.go` files under gitignored `work/`. Fix every finding inside the slice's scope before merge, including Go-versus-Python parity gaps in the same validator; only a finding outside the scope, or blocked by a missing decision, missing access or a separate rollout, becomes a line in `docs/plans/backlog.md` that names which.
 - Capture a check's exit status before filtering its log; `make pre-push | tail -1` can hide a failure.
 - Run `make pre-push` before every push and the checks the brief names from `instructions/testing.md` on this MacBook. Run long jobs with `run_in_background`.
-- Discuss with the owner in Vietnamese; write every file in English.
 
 ## Gotchas
 
