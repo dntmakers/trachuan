@@ -17,6 +17,10 @@ ranges, SELinux volume labels and rootless user lingering on the actual host.
 [Oracle's Quadlet guide](https://docs.oracle.com/en/operating-systems/oracle-linux/podman/quadlets.html)
 documents rootless units; use only keys supported by the installed version.
 
+Host scripts under `deploy/host/` run on the Oracle Linux 9 platform `python3`
+(3.9, with `python39-oci-sdk`) and must not use newer language or library
+features; CI runs their tests in a digest-pinned `oraclelinux:9` container.
+
 Keep rootless Podman and `net.ipv4.ip_unprivileged_port_start=80`. Replace gp3
 with
 [Balanced OCI volumes](https://docs.oracle.com/en-us/iaas/Content/Block/Concepts/blockvolumeperformance.htm):
