@@ -12,7 +12,9 @@ from updater.user_command_test import installed
 
 class AdvisoryLockTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(installed())
+        context = installed()
+        context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
 
     def test_lock_uses_activator_session_and_releases_on_error(self):
         db = Database(Host(Paths()), {})

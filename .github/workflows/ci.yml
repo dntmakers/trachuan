@@ -162,6 +162,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - run: docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
+        timeout-minutes: 5
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
       - run: bash deploy/github/actionlint.sh

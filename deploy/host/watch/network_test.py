@@ -51,7 +51,7 @@ class NetworkTest(unittest.TestCase):
             try:
                 operation()
             except Exception as error:
-                text = ''.join(traceback.format_exception(error))
+                text = ''.join(traceback.format_exception(type(error), error, error.__traceback__))
                 self.assertNotIn('FAKE_BOT_TOKEN', str(error))
                 self.assertNotIn('FAKE_CHAT_ID', str(error))
                 self.assertNotIn('RuntimeError: FAKE_BOT_TOKEN FAKE_CHAT_ID', text)

@@ -21,8 +21,7 @@ check() {
   local max=$1 file lines
   while IFS= read -r file; do
     [[ -f "$file" ]] || continue
-    # Generated files follow their generator, not authored size.
-    head -n 5 "$file" | grep -Eq 'Code generated .* DO NOT EDIT|@generated' && continue
+    grep -Eq 'Code generated .* DO NOT EDIT|@generated' < <(head -n 5 "$file") && continue
     lines=$(wc -l <"$file")
     if ((lines > max)); then
       echo "too long: $file has $lines lines (max $max)"
