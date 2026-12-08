@@ -12,6 +12,7 @@
 - Keep briefs, reports and temporary source files in the scratchpad, outside the checkout. Go tools can scan `.go` files under gitignored `work/`. Fix every finding inside the slice's scope before merge, including Go-versus-Python parity gaps in the same validator; only a finding outside the scope, or blocked by a missing decision, missing access or a separate rollout, becomes a line in `docs/plans/backlog.md` that names which.
 - Capture a check's exit status before filtering its log; `make pre-push | tail -1` can hide a failure.
 - Run `make pre-push` before every push and the checks the brief names from `instructions/testing.md` on this MacBook. Run long jobs with `run_in_background`.
+- Local PostgreSQL (`127.0.0.1:25433`) and Temporal (`127.0.0.1:27233`) run only while a task needs them: start with `make services-up` (or `make db-up`), and run `make services-down` when the task ends. Before stopping, check that no other session uses them: `ps -axo command` shows no `postgres: <role> <database>` client backend and no running `*.test`, `scripts/itest.sh` or corpus run. Their data stays on disk.
 
 ## Gotchas
 
