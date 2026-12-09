@@ -94,7 +94,16 @@ directory sync before returning evidence to a reducer. A write or sync failure
 stops application. Read back and verify the published file before first use; any
 applied reference binds its exact file digest. A truncated envelope or a missing
 applied capture is corruption. Unpublished temporary files are not captures and
-never prove completeness.
+never prove completeness. An encoded envelope is at most 64 MiB. The raw
+transport and every capture file read stop at that bound and report overflow in
+bounded memory, so an oversized body never crashes the process and leaves a call
+plainly interrupted. A response whose envelope would exceed the bound is never
+published and never counts as absent evidence. OCR marks the call
+[`interrupted`](ocr-check-replay.md#verified-reads-and-create-application) with
+reason `capture_too_large`. Classification leaves a Create without a receipt, so
+the intent turns `uncertain` and reconciles by listing like a Create with no
+response; an oversized Get is a poll error, and the submission stays `submitted`
+with its receipt. Every reservation stays.
 
 A verified complete 2xx Create may establish a receipt through `VerifyReceipt`.
 Require valid batch identity, processing status and provider creation time at
@@ -107,56 +116,53 @@ bytes for its id stop both callers. Separate captures cannot silently replace a
 conflicting receipt. Get is batch metadata only; `ended` never substitutes for
 complete item results or authorizes settlement.
 
-Historical unversioned envelopes remain readable and immutable. They cannot
-prove transport completeness and cannot newly establish a receipt from their
-body. Existing saved receipts, priced attempts and settlements remain valid
-under their original verification rules. Never backfill `read_complete: true`
-from valid JSON or a current provider response. Missing receipt evidence stays
-reserved until reconciliation. New fields and serializers remain dormant until
-the reader baseline and floor are confirmed, in the order specified by
+Historical unversioned envelopes remain readable and immutable and cannot prove
+transport completeness. Existing saved receipts, priced attempts and settlements
+remain valid under their original verification rules. A historical
+classification Create already binds the intent's request hashes and account
+fingerprint, so when no receipt was saved it still establishes one under
+classification's pre-bridge checks: strict decoding, batch identity, processing
+status, the creation window and conflicts across captures. Such an intent arises
+only when a run stopped after publishing its Create capture and before writing
+`.batch`; it attaches as today, and one that fails those checks stays reserved
+for `corpus submissions --reconcile`. A historical OCR capture carries no
+account identity and never establishes a receipt. Never backfill
+`read_complete: true` from valid JSON or a current provider response. Missing
+receipt evidence stays reserved until reconciliation. New fields and serializers
+remain dormant until the gate is recorded, in the order specified by
 [OCR replay rollout](ocr-check-replay.md#contract-rollout).
 
-Persist the shared writer gate in the workshop's single-row
-`batch_response_contract` table: `format_version`, `reader_baseline_sequence`,
-`confirmed_floor_sequence`, `enabling_release_sequence` and
-`enabling_authorization_sha256`. The bridge leaves it empty. Initial creation
-and recovery require an authenticated enabling authorization retained with the
-operator's release evidence, independently of workshop checkpoints. That signed
-authorization explicitly permits format 2 and names the reviewed reader baseline
-and the later enabling release. Verify it through the trusted release
-verification policy; reader compatibility or a confirmed floor alone never
-authorizes cutover. The enabling release must follow the floor-setting release,
-and the running binary must be that enabling release or a compatible later one.
-
-The enabling transaction records version 2 only after verifying that
-authorization, an authenticated current host-floor read and the pinned operator
-binaries. Writers require the complete gate tuple before choosing version 2.
-Without a gate, old writers remain selected only while no version-2 records
-exist. Version-2 evidence with a missing or inconsistent gate stops ordinary
-admission and recovery, except for authenticated classification gate recovery
-below. The gate cannot raise or replace the host's floor. The reviewed baseline
-covers every `corpus` OCR and classification reader, recovery command,
-checkpoint restore tool, shared batch wrapper and standalone capture probe.
+The shared writer gate is the workshop's single-row `batch_response_contract`
+table. [Batch response enabling](batch-response-enabling.md) owns its columns,
+the signed enabling authorization retained independently of workshop
+checkpoints, the `corpus batch-contract record` command that alone creates or
+restores the row and the store markers, and the check on the binary that runs
+it; [batch response guard](batch-response-guard.md) owns the guarded tables, the
+store markers and the invocation guard. Reader compatibility, a host floor or
+retained evidence never authorizes cutover. Writers require the complete gate
+tuple before choosing version 2. Without a gate, old writers remain selected
+only while no version-2 record or store marker exists. Version-2 evidence with a
+missing or inconsistent gate stops ordinary admission and recovery until the
+record command restores the gate. The reviewed baseline covers every `corpus`
+OCR and classification reader, recovery command, checkpoint restore path, shared
+batch wrapper and any standalone capture probe.
 
 Classification `corpus submissions --rebuild` first inspects retained record
 formats under the workshop and retained-store guards without applying evidence.
 A fully verified old-format store with no gate rebuilds under its historical
-contract, leaves the gate absent and needs no new floor or enabling
-authorization. This remains true in the bridge and floor-setting releases;
-rebuild itself never opts an old-format store into version 2. Unknown versions,
-mixed or malformed records cannot be treated as an old-format store.
+contract, leaves the gate absent and needs no enabling authorization in every
+release; rebuild itself never opts an old-format store into version 2. Unknown
+versions, mixed or malformed records cannot be treated as an old-format store.
 
 If retained version-2 evidence needs a missing gate restored, apply the
-reader-baseline migrations and authenticate the retained enabling authorization
-before reinitializing it. Verify its release identities and baseline against the
-trusted release policy, authenticate a fresh stored-floor read, and verify the
-running binary and recovery tools meet the enabling and reader baselines. Then
-persist the complete gate tuple in one transaction before whole-store
-verification and ledger rebuild. A pre-enabling checkpoint with retained
-version-2 evidence uses this same path. Missing enabling authorization or
-trusted floor evidence stops that recovery. Never infer enabling authority from
-an intent, capture, reader compatibility or floor value, overwrite a conflicting
-gate, lower a baseline, or make a paid call during reinitialization.
+reader-baseline migrations, then run the
+[record command](batch-response-enabling.md#gate-record) with a retained or
+fetched enabling authorization before whole-store verification and ledger
+rebuild. A pre-enabling checkpoint with retained version-2 evidence uses this
+same path. A missing or unverifiable authorization stops that recovery. Never
+infer enabling authority from an intent, capture, reader compatibility or floor
+value, overwrite a conflicting gate, lower a baseline, or make a paid call
+during reinitialization.
 
 Gate recovery restores only contract permission, never an intent, receipt,
 charge or OCR call row. Classification still rebuilds from its complete retained
