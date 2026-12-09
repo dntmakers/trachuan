@@ -432,6 +432,11 @@ func terminateSession(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid
 	if err := pool.QueryRow(ctx, `SELECT pg_terminate_backend($1)`, pid).Scan(&terminated); err != nil || !terminated {
 		t.Fatalf("terminate %v error %v", terminated, err)
 	}
+	waitSessionGone(t, ctx, pool, pid)
+}
+
+func waitSessionGone(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int32) {
+	t.Helper()
 	for {
 		var alive bool
 		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE pid = $1)`, pid).Scan(&alive); err != nil {
@@ -506,5 +511,53 @@ func TestInvocation_CloseAfterTheSessionDiedIsQuiet(t *testing.T) {
 	}
 	if err = inv.CheckProviderCall(ctx, false); contractCode(err) != CodeLockLost {
 		t.Fatalf("provider call after close: %v", err)
+	}
+}
+
+func TestInvocation_CloseReportsAFailedReleaseOnALiveSession(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	f := newGuardFixture(t)
+	inv, err := OpenInvocation(ctx, f.pool, f.roots, InvocationWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = inv.conn.Exec(ctx, `BEGIN`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = inv.conn.Exec(ctx, `SELECT 1 / 0`); err == nil {
+		t.Fatal("division by zero succeeded")
+	}
+	if inv.conn.IsClosed() {
+		t.Fatal("a statement error closed the session")
+	}
+	pid := inv.pid
+	if err = inv.Close(ctx); err == nil {
+		t.Fatal("a release that failed on a live session was reported as done")
+	}
+	if err = inv.Close(ctx); err != nil {
+		t.Fatalf("second close: %v", err)
+	}
+	waitSessionGone(t, ctx, f.pool, pid)
+	if !exclusiveInvocationLock(t, ctx, f.pool) {
+		t.Fatal("the lock outlived its session")
+	}
+}
+
+func TestInvocation_CloseAfterADroppedSocketIsQuiet(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	f := newGuardFixture(t)
+	inv, err := OpenInvocation(ctx, f.pool, f.roots, InvocationWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = inv.conn.PgConn().Conn().Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitSessionGone(t, ctx, f.pool, inv.pid)
+	if err = inv.Close(ctx); err != nil {
+		t.Fatalf("close after the socket dropped: %v", err)
+	}
+	if !exclusiveInvocationLock(t, ctx, f.pool) {
+		t.Fatal("a dropped session kept the lock")
 	}
 }
