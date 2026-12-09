@@ -277,7 +277,6 @@ test("wildcard requires confirmation and only writes on final submit", async ({
       exact: false,
     }),
   ).toBeVisible();
-  await other.close();
   await page.getByRole("checkbox").check();
   const redirect = page.waitForResponse(
     (r) =>
@@ -391,16 +390,13 @@ test("recipient lock, wildcard bypass and stale revoke", async ({ page, request 
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('owner@example.com');
   await expect(page.getByLabel('Phạm vi khung kiểm soát')).toHaveValue('pci-dss');
   await seed(request, [{ email: 'owner@example.com', scope: 'pci-dss' }]);
-  const revokePost = (tab: Page) => tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/allowlist/revoke'));
+  expect((await open(page, '/allowlist/revoke?id=1'))?.status()).toBe(200);
+  const winnerToken = await page.locator('input[name="form_token"]').inputValue();
   expect((await open(page, '/allowlist/revoke?id=1'))?.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Xác nhận thu hồi quyền đọc' })).toBeVisible();
-  const second = await page.context().newPage();
-  expect((await open(second, '/allowlist/revoke?id=1'))?.status()).toBe(200);
-  const revoked = revokePost(second);
-  await second.getByRole('button', { name: 'Thu hồi quyền đọc' }).click();
-  expect((await revoked).status()).toBe(303);
-  await second.close();
-  const stale = revokePost(page);
+  const revoked = await request.post(`${base}/allowlist/revoke`, { headers: { Origin: base! }, form: { id: '1', form_token: winnerToken }, maxRedirects: 0 });
+  expect(revoked.status()).toBe(303);
+  const stale = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/allowlist/revoke'));
   await page.getByRole('button', { name: 'Thu hồi quyền đọc' }).click();
   expect((await stale).status()).toBe(409);
   await expect(page.getByRole('heading', { name: 'Dữ liệu đã thay đổi trước khi thao tác hoàn tất' })).toBeVisible();
