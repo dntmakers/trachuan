@@ -182,6 +182,32 @@ publish, confirm the package is public: an anonymous
 `oras repo tags ghcr.io/dntmakers/trachuan-rollback` must list its tag. Until
 then the host logs `rollback channel unreadable` and withholds rollbacks.
 
+If the journal shows one of these lines, the updater could not store its own
+result or log, and exits 1:
+
+- `deploy: result not written: <reason>: <path>`
+- `deploy: result written but not synced: <reason>: <path>`
+- `deploy: log not written: <reason>: <path>`
+- `deploy: log written but not synced: <reason>: <path>`
+
+The next line is the last result the run tried to write: `failed` at the step of
+the record that was lost, with the cause and then `intended <status>: <message>`
+for what the run meant to record. `intended ok: release activated` means the
+release activated and only its record was lost. When the line contains
+`ingress close failed`, the run could not keep Caddy closed, so follow
+[deploy holds](deploy-holds.md). Read the reason. `No space left on device`,
+`Read-only file system` or `Disk quota exceeded`: free space, remount read-write
+or lift the quota on the filesystem that holds `<path>` (the log lives under
+`/var/log`, apart from `/srv`). `No such file or directory`, `Permission denied`
+or `Is a directory`: the path is missing or unsafe, so reinstall the host bundle
+with `install.sh`. A `result.json` that was not written keeps the previous run's
+content, so the watch shows no new failure; when it can be written, as for a log
+failure or a failed sync, it holds that last line. The next run writes a fresh
+result. None of these lines is a bootstrap case. If the updater also failed on
+its configuration or state, the lines are followed by
+`configuration or state invalid; bootstrap may be required`: fix the disk first,
+then follow that text.
+
 A deploy hold found at `ingress_recovery_v1` enablement and every failure at
 step `holds` (`deploy hold unavailable`, `edge stop failed`,
 `edge stop unproven`, `reopen record unwritable`, `reopen record unremovable`,

@@ -15,7 +15,7 @@ from updater.deploy_host import Host
 from updater.deploy_ingress_deploy_lock import deploy_lock
 from updater.deploy_ingress_edges import hold_present
 from updater.deploy_io import canonical, command, CommandError, Lock
-from updater.deploy_result import Result
+from updater.deploy_result import Result, ResultUnwritable
 from updater.deploy_run import contract_closed
 from updater.deploy_state import State
 from updater.deploy_store import Paths, Store
@@ -132,13 +132,19 @@ def run(paths, dispatch_image, runner=command):
         return 0
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('dispatch_image')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if os.geteuid() != 0:
         sys.exit('deploy proof: run as root')
     try:
         sys.exit(run(Paths(), args.dispatch_image))
+    except ResultUnwritable as failure:
+        sys.exit('deploy proof: ' + str(failure) + '; keep verify mode')
     except Exception:
         sys.exit('deploy proof: failed; keep verify mode')
+
+
+if __name__ == '__main__':
+    main()

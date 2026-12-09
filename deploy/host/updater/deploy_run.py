@@ -12,7 +12,7 @@ from .deploy_host_holds import reconciled
 from .deploy_host import Host
 from .deploy_floor import check_floor
 from .deploy_io import StopRequested, atomic, Busy, command, CommandError, check_stop, decode, interrupted, Lock, read_json_bytes, remove, stop
-from .deploy_result import Result, ResultTooLarge
+from .deploy_result import Result, ResultTooLarge, ResultUnwritable
 from .deploy_registry import Registry
 from .deploy_ready import Reopen, combine, line_of, merged, report_ingress, stays_closed
 from .deploy_run_notes import noop, reason_of
@@ -228,8 +228,9 @@ class Updater:
         if isinstance(error, ResultTooLarge):
             result.publish(result.overflow())
             return 1
+        step = error.step(self.step) if isinstance(error, ResultUnwritable) else self.step
         try:
-            result.write(status or 'failed', self.step, reason, self.hash, self.manifest)
+            result.write(status or 'failed', step, reason, self.hash, self.manifest)
         except ResultTooLarge:
             pass
         return 1

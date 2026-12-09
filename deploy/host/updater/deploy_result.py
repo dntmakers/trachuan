@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .deploy_ingress_closing import reasons
 from .deploy_ingress_edges import closing_lead
-from .deploy_io import atomic, canonical, decode, now, read_json_bytes
+from .deploy_io import NotSynced, atomic, canonical, decode, now, read_json_bytes
 
 
 RESULT_LIMIT = 65536
@@ -81,6 +81,31 @@ class ResultTooLarge(ValueError):
     pass
 
 
+class ResultUnwritable(OSError):
+    def __init__(self, what, path, error, value):
+        super().__init__(error.errno, error.strerror or str(error), str(path))
+        self.what, self.path, self.value = what, Path(path), value
+        self.unsynced = isinstance(error, NotSynced)
+
+    def __str__(self):
+        state = 'written but not synced' if self.unsynced else 'not written'
+        return '%s %s: %s: %s' % (self.what, state, self.strerror, self.path)
+
+    def intended(self):
+        value = self.value or {}
+        step = value.get('step')
+        words = (value['status'] + ' at step ' + step) if value.get('status') and step else (step or 'result')
+        return words + (': ' + str(value['message']) if value.get('message') else '')
+
+    def lost(self):
+        value = self.value or {}
+        head = value.get('status') or value.get('step') or 'result'
+        return '%s; intended %s%s' % (self, head, (': ' + str(value['message'])) if value.get('message') else '')
+
+    def step(self, default):
+        return (self.value or {}).get('step') or default
+
+
 class Result:
     def __init__(self, path, log, clock=now, state=None, host=None):
         self.path, self.log, self.clock = Path(path), Path(log), clock
@@ -136,10 +161,10 @@ class Result:
         if too_large:
             value = self.overflow(value)
             raw = canonical(value) + b'\n'
-        atomic(self.path, raw, 0o640)
+        self.persist('result', self.path, value, lambda: atomic(self.path, raw, 0o640))
         self.written = value
-        self.warn_previous()
         self.append(value)
+        self.warn_previous()
         if too_large:
             raise ResultTooLarge('result too large')
 
@@ -148,12 +173,27 @@ class Result:
 
     def warn_previous(self):
         if self.unreadable_previous:
-            self.append(dict(level='warning', step='result', message='previous result unreadable'))
+            try:
+                self.append(dict(level='warning', step='result', message='previous result unreadable'))
+            except ResultUnwritable:
+                return
             self.unreadable_previous = False
 
     def append(self, value):
+        self.persist('log', self.log, value, lambda: self.write_line(value))
+
+    def write_line(self, value):
         descriptor = os.open(self.log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o640)
         with os.fdopen(descriptor, 'ab') as output:
             output.write(canonical(dict(timestamp=self.clock(), **value)) + b'\n')
             output.flush()
-            os.fsync(output.fileno())
+            try:
+                os.fsync(output.fileno())
+            except OSError as error:
+                raise NotSynced(error.errno, error.strerror, str(self.log)) from error
+
+    def persist(self, what, path, value, action):
+        try:
+            action()
+        except OSError as error:
+            raise ResultUnwritable(what, path, error, value) from error

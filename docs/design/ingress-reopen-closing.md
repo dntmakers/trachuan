@@ -272,3 +272,25 @@ reopens ingress and how a run reports it.
   (the gate checks the deploy and restore holds). To keep Caddy closed, use the
   deploy hold with the timer and its service stopped
   ([deploy runbook](../runbooks/deploy.md#keep-caddy-closed)).
+
+## When a result cannot be written
+
+A write of `result.json` or the log that fails raises `ResultUnwritable`
+carrying that write's own result. Every write call tries once and raises a fresh
+error, and a later write that can succeed lands; no code retries a failed write,
+so a run makes one attempt per write call, whichever `Result` objects share
+`deploy.log`. The log line comes before the previous-result warning, so the last
+failed write is always a result. `main` exits 1 and prints
+`result not written: <reason>: <path>` (or `log not written`,
+`result written but not synced`, `log written but not synced` when the data
+landed and only the sync failed), then the last result the run tried to write,
+with its closing lead, because that lead cannot reach the disk. `failure()`
+records that line as `failed` at the step of the lost record with the cause once
+and `intended <status>: <message>`, so a lost `ok` reads
+`intended ok: release activated`; stderr and `result.json` say the same when it
+can be written. A configuration failure whose result cannot be written prints
+both lines, then the configuration message; a pure write failure never carries
+the configuration message. Only a failed `result not written` keeps the old
+`result.json`, so the watch keeps reading the previous status. The reason is the
+operating system's, for any `OSError`: a missing state directory reads
+`No such file or directory`.

@@ -260,6 +260,9 @@ the ingress failure is written first and later phases append to it. When the
 outcome becomes `open`, the run republishes the underlying result, so
 `result.json` and the exit code agree. The ingress failure is logged once.
 
+A result or log write that fails is reported as in
+[when a result cannot be written](ingress-reopen-closing.md#when-a-result-cannot-be-written).
+
 A run never ends `ok` or `current` with exit 0 while the deploy hold exists,
 unless the journal is `stopped` or another owner holds the closure. The secrets
 result reads `release: <code>` for a failed reopen. A not-due secrets run
