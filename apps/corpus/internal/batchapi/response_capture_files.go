@@ -12,9 +12,25 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const maxCaptureBytes = 64 << 20
+const (
+	maxCaptureBytes     = 64 << 20
+	maxCaptureRequests  = 100_000
+	captureRequestBytes = len(`{"custom_id":""`) + 64 + len(`,"request_hash":""},`) + 64
+	captureFieldReserve = 4 << 10
+	captureReserve      = int64(maxCaptureRequests*captureRequestBytes + captureFieldReserve)
+)
 
 var ErrCaptureTooLarge = errors.New("response capture is too large")
+
+func captureBodyLimit(envelopeLimit int64) int64 { return (envelopeLimit - captureReserve) / 4 * 3 }
+
+func readBounded(r io.Reader, limit int64) ([]byte, bool, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if int64(len(data)) > limit {
+		return nil, true, err
+	}
+	return data, false, err
+}
 
 func publishOnce(root, dir, name string, data []byte, sync func(*os.File) error) (result error) {
 	parent, err := openCaptureDirectory(root, dir, sync)
@@ -79,12 +95,12 @@ func readCaptureFile(root, rel string, limit int64) ([]byte, error) {
 	if err = privateNode(f, unix.S_IFREG); err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	data, overflow, err := readBounded(f, limit)
+	if overflow {
+		return nil, fmt.Errorf("%w: file exceeds %d bytes", ErrCaptureTooLarge, limit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read response capture: %w", err)
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%w: file exceeds %d bytes", ErrCaptureTooLarge, limit)
 	}
 	return data, nil
 }

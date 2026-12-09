@@ -85,7 +85,7 @@ func TestCaptureResponse_ClassifiesMiddlewareOutcomes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			response, callErr := captureResponse(&got)(request, func(*http.Request) (*http.Response, error) { return tc.response, tc.err })
+			response, callErr := captureResponse(&got, captureBodyLimit(maxCaptureBytes))(request, func(*http.Request) (*http.Response, error) { return tc.response, tc.err })
 			if got.ReadErrorClass != tc.class || got.ReadComplete != (tc.class == ReadNone) || got.Status != 200 || got.RequestID != "" || string(got.Body) != tc.body {
 				t.Fatalf("response %+v", got)
 			}
