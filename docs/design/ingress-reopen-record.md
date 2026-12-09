@@ -107,3 +107,11 @@ error reading it. A remembered unsettled reopen skips the start; any skip
 discharges the owed start only when the deploy hold exists, so a hold lost after
 a failed reopen or a transient `unreadable` closure never strands a stopped
 Caddy.
+
+An operator stop includes the ones `client-address-log.sh` makes so that no
+Caddy runs with the client-address proof configuration: after a failed restart
+while Caddy is active or its state cannot be read, and when the proof snippet
+cannot be removed. The script runs as `trachuan`, which cannot write a hold or a
+reopen record, so it writes neither, says so and leaves the start to the
+operator
+([when enable or disable fails](../runbooks/client-address.md#when-enable-or-disable-fails)).

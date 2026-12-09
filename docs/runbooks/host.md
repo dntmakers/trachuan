@@ -235,36 +235,7 @@ preserves Host and Origin. Public `/healthz`, `/readyz` and unrelated
 
 ## Prove the client address
 
-Access logging is disabled by default. As `opc`, run this proof from the same
-IPv4 network as the SSH session. It temporarily enables the snippet, compares
-Caddy's peer with the caller, then disables logging and removes the active and
-all rotated logs, including compressed files, even when the comparison fails:
-
-```sh
-(
-  set -euo pipefail
-  trap 'sudo -iu trachuan /srv/trachuan/host/client-address-log.sh disable || exit 1' EXIT
-  trap 'exit 1' HUP INT TERM
-  sudo -iu trachuan /srv/trachuan/host/client-address-log.sh enable
-  echo 'From the workstation: curl -4 -sS -o /dev/null https://trachuan.vn/__client-address-check'
-  read -r -p 'Press Enter after the request: ' proof_ready </dev/tty
-  caller_ip=${SSH_CONNECTION%% *}
-  seen_ip=$(sudo -iu trachuan podman exec trachuan-caddy \
-    cat /var/log/caddy-proof/client-address-check.json | python3 -c '
-import json, sys
-rows = [json.loads(line) for line in sys.stdin if line.strip()]
-print(rows[-1]["request"]["remote_ip"])
-')
-  test -n "$caller_ip" && test "$seen_ip" = "$caller_ip"
-  echo 'client address proof passed'
-)
-```
-
-The web catch-all returns 404 for this probe. The snippet and logs live in the
-user runtime directory and disappear on reboot. If the shell is killed without
-cleanup, run `client-address-log.sh disable` as `trachuan`. Accept traffic only
-after the comparison and cleanup succeed. Never copy addresses or logs into Git
-or reports.
+Before accepting traffic, run [the client address proof](client-address.md).
 
 [quadlet]: https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
 [secret-create]:
