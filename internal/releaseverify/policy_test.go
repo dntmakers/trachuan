@@ -6,6 +6,22 @@ import (
 	"testing"
 )
 
+func TestPolicy_ConnectorUpstream(t *testing.T) {
+	var m map[string]any
+	if err := json.Unmarshal(embeddedPolicy, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["upstream"] = map[string]any{"caddy": "docker.io/library/caddy", "cloudflared": "docker.io/cloudflare/cloudflared"}
+	m["secrets"] = []any{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret", "auth_admin_portal_db_password", "server_admin_owner_email", "cloudflared_tunnel_token"}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsePolicy(data); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPolicy_ActivationRecordVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

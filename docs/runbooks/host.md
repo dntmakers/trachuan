@@ -172,10 +172,14 @@ Bootstrap waits for the temporary Unix socket; host checks wait for TCP with a
 socket connection. Bootstrap creates `auth`, `auth_owner` and `corpus_reader`
 using mounted passwords. The check first proves authenticated access, then
 proves that passwordless `postgres` connections to `127.0.0.1:5432` and the
-socket fail specifically for lack of a password. Migrations require that check
-before `server migrate` runs. All admin commands below use `postgres-admin.sh`,
-which reads the mounted password into its environment. Do not substitute
-password arguments or trust.
+socket fail specifically for lack of a password. When the `auth_admin_portal`
+role exists and can log in, it also proves the
+[portal HBA rule](../design/admin-portal-secrets.md#live-hba-before-login);
+otherwise its last line ends `portal role absent` or `portal role cannot log in`
+and the rule is not tested. Migrations require that check before
+`server migrate` runs. All admin commands below use `postgres-admin.sh`, which
+reads the mounted password into its environment. Do not substitute password
+arguments or trust.
 
 PostgreSQL data lives on the separate data volume. Never remove it to retry
 initialization. `/readyz` stays 503 until an active corpus passes its recipe
@@ -208,38 +212,7 @@ Follow [release restore](release-restore.md).
 
 ## Deploy a new digest
 
-Check green CI and [image attestations](#build-and-install) on the exact commit.
-Keep the old `images.env` outside Git for recovery. Stop all containers, reload
-units and restart them to apply mounts, limits and env files. Retain the data
-directory and named volumes. Edit `/srv/trachuan/host/images.env`:
-
-```sh
-bash /srv/trachuan/host/render-units.sh /srv/trachuan/host/images.env \
-  /home/trachuan/.config/containers/systemd
-while IFS='=' read -r key image; do
-  case "$key" in *_IMAGE) podman pull "$image" ;; esac
-done </srv/trachuan/host/images.env
-systemctl --user stop trachuan-caddy trachuan-web trachuan-server trachuan-queryembed trachuan-migrate trachuan-postgres
-systemctl --user daemon-reload
-systemctl --user start trachuan-postgres
-podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh /usr/local/bin/wait-postgres.sh
-systemctl --user start trachuan-queryembed trachuan-migrate
-systemctl --user start trachuan-server trachuan-web
-curl --fail http://127.0.0.1:8080/readyz
-DB=$(bash /srv/trachuan/host/auth-psql.sh active-db)
-```
-
-The restart emptied the buffer cache:
-[prewarm](corpus-restore-manual.md#prewarm-a-corpus-database) `$DB`, then start
-Caddy:
-
-```sh
-systemctl --user start trachuan-caddy
-```
-
-Recipe changes also need matching models and corpus while traffic is stopped.
-Database version changes need a separate upgrade. Check schema and recipe
-compatibility before any rollback; an old digest alone is not a safe rollback.
+Follow [deploy a new digest](deploy-digest.md).
 
 ## Health and logs
 

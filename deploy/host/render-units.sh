@@ -8,33 +8,41 @@ user_destination=${3:-$destination}
 templates=${QUADLET_TEMPLATES:-$here/quadlet}
 policy=${DEPLOY_POLICY:-/etc/trachuan/deploy-policy.json}
 fail() { echo "render-units: $*" >&2; exit 1; }
-[[ -f $pins && ! -L $pins ]] || fail 'expected a regular images.env'
-[[ -f $policy && ! -L $policy ]] || fail 'expected a regular deploy policy'
+refuse() { echo "render-units: $*" >&2; exit 65; }
+policy_failed() { [[ $1 != 65 ]] || refuse "$2"; fail "$2"; }
+[[ -f $pins && ! -L $pins ]] || refuse 'expected a regular images.env'
+[[ -f $policy && ! -L $policy ]] || refuse 'expected a regular deploy policy'
 names=$(python3 -I -c 'import json, sys
-policy = json.load(open(sys.argv[1], "rb"))
-for repository in policy["repositories"]:
-    images = policy["images"][repository]
-    print(images["server"], images["web"], images["queryembed"], policy["upstream"]["caddy"], images["postgres"])' "$policy") ||
- fail 'unreadable deploy policy'
-cloudflared_repo=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], "rb"))["upstream"].get("cloudflared", ""))' "$policy") || fail 'unreadable deploy policy'
+try:
+    policy = json.load(open(sys.argv[1], "rb"))
+    for repository in policy["repositories"]:
+        images = policy["images"][repository]
+        print(images["server"], images["web"], images["queryembed"], policy["upstream"]["caddy"], images["postgres"])
+except (ValueError, KeyError, TypeError, AttributeError):
+    raise SystemExit(65)' "$policy") || policy_failed $? 'unreadable deploy policy'
+cloudflared_repo=$(python3 -I -c 'import json, sys
+try:
+    print(json.load(open(sys.argv[1], "rb"))["upstream"].get("cloudflared", ""))
+except (ValueError, KeyError, TypeError, AttributeError):
+    raise SystemExit(65)' "$policy") || policy_failed $? 'unreadable deploy policy'
 for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE CLOUDFLARED_IMAGE; do
  printf -v "$key" '%s' ''
 done
 while IFS= read -r line || [[ -n $line ]]; do
  [[ -n $line && $line != \#* ]] || continue
- [[ $line == *=* ]] || fail 'invalid image assignment'
+ [[ $line == *=* ]] || refuse 'invalid image assignment'
  key=${line%%=*}
  value=${line#*=}
  case $key in
   SERVER_IMAGE|WEB_IMAGE|QUERYEMBED_IMAGE|CADDY_IMAGE|POSTGRES_IMAGE|CLOUDFLARED_IMAGE) ;;
-  *) fail 'unknown image key' ;;
+  *) refuse 'unknown image key' ;;
  esac
- [[ -z ${!key} ]] || fail "duplicate $key"
- [[ ${value#*@} =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid digest reference for $key"
+ [[ -z ${!key} ]] || refuse "duplicate $key"
+ [[ ${value#*@} =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "invalid digest reference for $key"
  printf -v "$key" '%s' "$value"
 done <"$pins"
 for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE; do
- [[ -n ${!key} ]] || fail "missing $key"
+ [[ -n ${!key} ]] || refuse "missing $key"
 done
 listed=false
 while read -r server web queryembed caddy postgres; do
@@ -43,41 +51,41 @@ while read -r server web queryembed caddy postgres; do
   listed=true
  fi
 done <<<"$names"
-[[ $listed == true ]] || fail 'images do not belong to one policy repository'
-[[ ! -L $templates/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared template'
+[[ $listed == true ]] || refuse 'images do not belong to one policy repository'
+[[ ! -L $templates/trachuan-cloudflared.container ]] || refuse 'unsafe cloudflared template'
 if [[ -e $templates/trachuan-cloudflared.container ]]; then
- [[ -f $templates/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared template'
- [[ -n $cloudflared_repo && -n $CLOUDFLARED_IMAGE && ${CLOUDFLARED_IMAGE%@*} == "$cloudflared_repo" ]] || fail 'missing or invalid cloudflared image'
+ [[ -f $templates/trachuan-cloudflared.container ]] || refuse 'unsafe cloudflared template'
+ [[ -n $cloudflared_repo && -n $CLOUDFLARED_IMAGE && ${CLOUDFLARED_IMAGE%@*} == "$cloudflared_repo" ]] || refuse 'missing or invalid cloudflared image'
 else
- [[ -z $CLOUDFLARED_IMAGE ]] || fail 'cloudflared image without unit'
+ [[ -z $CLOUDFLARED_IMAGE ]] || refuse 'cloudflared image without unit'
 fi
 prune_connector=false
 if [[ ! -e $templates/trachuan-cloudflared.container && ( -e $destination/trachuan-cloudflared.container || -L $destination/trachuan-cloudflared.container ) ]]; then
- [[ -f $destination/trachuan-cloudflared.container && ! -L $destination/trachuan-cloudflared.container ]] || fail 'unsafe cloudflared unit'
+ [[ -f $destination/trachuan-cloudflared.container && ! -L $destination/trachuan-cloudflared.container ]] || refuse 'unsafe cloudflared unit'
  prune_connector=true
 fi
 files=() contents=()
 for file in "$templates"/*.container "$templates"/*.volume "$here"/systemd/*.service "$here"/systemd/*.timer; do
- [[ ! -L $file ]] || fail 'unsafe template'
+ [[ ! -L $file ]] || refuse 'unsafe template'
  [[ -e $file ]] || continue
- [[ -f $file ]] || fail 'unsafe template'
+ [[ -f $file ]] || refuse 'unsafe template'
  content=$(cat "$file")
  for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE CLOUDFLARED_IMAGE; do
   content=${content//@$key@/${!key}}
  done
- [[ ! $content =~ @[A-Z_]+@ ]] || fail 'unknown template placeholder'
+ [[ ! $content =~ @[A-Z_]+@ ]] || refuse 'unknown template placeholder'
  case $file in
   *.service|*.timer) target=$user_destination/${file##*/} ;;
   *) target=$destination/${file##*/} ;;
  esac
- [[ ! -L $target && ! -d $target ]] || fail 'unsafe destination file'
+ [[ ! -L $target && ! -d $target ]] || refuse 'unsafe destination file'
  files+=("$target")
  contents+=("$content")
 done
-((${#files[@]} > 0)) || fail 'no templates found'
-[[ ! -L $destination && ! -L $user_destination ]] || fail 'destination must not be a symlink'
+((${#files[@]} > 0)) || refuse 'no templates found'
+[[ ! -L $destination && ! -L $user_destination ]] || refuse 'destination must not be a symlink'
 for obsolete in trachuan.network trachuan-db.network; do
- [[ ! -L $destination/$obsolete && ! -d $destination/$obsolete ]] || fail 'unsafe obsolete network unit'
+ [[ ! -L $destination/$obsolete && ! -d $destination/$obsolete ]] || refuse 'unsafe obsolete network unit'
 done
 mkdir -p "$destination" "$user_destination"
 if [[ $prune_connector == true ]]; then
@@ -123,7 +131,7 @@ for ((index=0; index<${#files[@]}; index++)); do
  target=${files[index]}
  stages+=("") backups+=("") existed+=(false)
  if [[ -e $target ]]; then
-  [[ -f $target && ! -L $target ]] || fail 'unsafe destination file'
+  [[ -f $target && ! -L $target ]] || refuse 'unsafe destination file'
   backups[index]=$(mktemp "$(dirname "$target")/.unit-backup.XXXXXX")
   cp -p "$target" "${backups[index]}"
   existed[index]=true

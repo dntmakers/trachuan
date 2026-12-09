@@ -1,12 +1,30 @@
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import shutil
 
 from .deploy_bundle import bundle
+from .deploy_ingress_support import pinned_releases
 from .deploy_host import pins
 from .deploy_io import atomic, decode, read_json_bytes
+from .deploy_secret_scope import InstalledUnknown, install_interrupted
 from .deploy_verify import verify_manifest
 from .deploy_state import digest
+
+
+class PruneRefused(ValueError):
+    pass
+
+
+def pinned(paths):
+    try:
+        root_fd = os.open(paths.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            return pinned_releases(root_fd, paths.trusted_owner, paths.trusted_group)
+        finally:
+            os.close(root_fd)
+    except (OSError, ValueError) as error:
+        raise PruneRefused('release prune skipped: ingress projection or attempt record unreadable') from error
 
 
 class Paths:
@@ -26,6 +44,11 @@ class Paths:
         self.backup_lock = self.root / 'srv/trachuan/state/backup/backup.lock'
         self.policy = self.root / 'etc/trachuan/deploy-policy.json'
         self.mode = self.root / 'etc/trachuan/deploy-mode'
+        self.holds_state = self.root / 'srv/trachuan/state'
+        self.holds_lock = self.root / 'run/trachuan-holds.lock'
+        self.libexec = self.root / 'usr/local/libexec/trachuan'
+        self.trusted_owner = 0
+        self.trusted_group = 0
 
 
 @dataclass
@@ -61,6 +84,22 @@ class Store:
             raise ValueError('retained manifest hash mismatch')
         return candidate
 
+    def installed(self, state):
+        bundle_hash = state.data['installed_bundle']
+        if bundle_hash is None:
+            if install_interrupted(state.data):
+                raise InstalledUnknown('installed bundle is unknown')
+            raise ValueError('installed bundle is unknown')
+        journal = state.data['journal']
+        hashes = [state.data['active']]
+        if journal is not None:
+            hashes.extend((journal['target'], journal['previous']))
+        for hash_value in dict.fromkeys(hashes):
+            candidate = self.load(hash_value)
+            if bundle_hash == candidate.manifest['host_bundle']['sha256']:
+                return candidate
+        raise ValueError('installed bundle does not match retained manifest')
+
     def unpack(self, candidate):
         directory = self.paths.bundles / candidate.manifest['host_bundle']['sha256']
         directory.mkdir(parents=True, mode=0o755, exist_ok=True)
@@ -74,7 +113,7 @@ class Store:
         return directory
 
     def prune(self, state):
-        keep = {state.data['active'], *state.data['retained']}
+        keep = {state.data['active'], *state.data['retained'], *pinned(self.paths)}
         journal = state.data['journal']
         if journal and journal['status'] in ('started', 'recovering'):
             keep.update((journal['target'], journal['previous']))

@@ -2,6 +2,7 @@ import glob
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,16 +15,28 @@ from updater.frameworks_sql_test import frameworks_row, law_row
 
 MIGRATIONS = Path(__file__).resolve().parents[3] / 'apps' / 'server' / 'migrations'
 
-def find(name):
-    found = shutil.which(name)
-    if found:
-        return found
-    roots = sorted(glob.glob('/usr/lib/postgresql/*/bin') + glob.glob('/opt/homebrew/opt/postgresql@*/bin'),
-                   reverse=True)
-    return next((str(Path(root) / name) for root in roots if (Path(root) / name).exists()), None)
+PROGRAMS = ('initdb', 'pg_ctl', 'postgres', 'psql')
+ROOTS = ('/usr/lib/postgresql/*/bin', '/opt/homebrew/opt/postgresql@*/bin')
 
 
-BINARIES = [find(name) for name in ('initdb', 'pg_ctl', 'postgres', 'psql')]
+def root_version(root):
+    version = Path(root).parent.name.rpartition('@')[2]
+    if not re.fullmatch(r'\d+(\.\d+)*', version):
+        return None
+    return tuple(int(part) for part in version.split('.'))
+
+
+def find_binaries(patterns=ROOTS, path=None):
+    roots = sorted((root for pattern in patterns for root in glob.glob(pattern) if root_version(root)),
+                   key=root_version, reverse=True)
+    initdb = shutil.which('initdb', path=path)
+    if initdb:
+        roots.append(str(Path(initdb).parent))
+    directory = next((Path(root) for root in roots if all((Path(root) / name).exists() for name in PROGRAMS)), None)
+    return [str(directory / name) if directory else None for name in PROGRAMS]
+
+
+BINARIES = find_binaries()
 PREVIOUS = {'law': 'corpus_vn_20990101_1', 'frameworks': 'frameworks_20990101'}
 DIGEST = 'b' * 64
 SNAPSHOT = {
@@ -230,3 +243,47 @@ class FinishRepeatTest(unittest.TestCase):
                 self.assertEqual(second, first)
                 self.assertEqual(first['manifest']['note'], hostile)
                 self.assertEqual(self.snapshot(key), after_first)
+
+
+class FindBinariesTest(unittest.TestCase):
+    def root(self, base, directory, names=PROGRAMS):
+        path = Path(base) / directory
+        path.mkdir(parents=True)
+        for name in names:
+            (path / name).touch(0o755)
+        return path
+
+    def expected(self, root):
+        return [str(root / name) for name in PROGRAMS]
+
+    def test_the_highest_complete_versioned_root_supplies_every_program(self):
+        self.assertEqual(PROGRAMS, ('initdb', 'pg_ctl', 'postgres', 'psql'))
+        with tempfile.TemporaryDirectory(prefix='find-pg-') as base:
+            patterns = (f'{base}/lib/*/bin', f'{base}/opt/postgresql@*/bin')
+            path = str(self.root(base, 'path'))
+            self.root(base, 'lib/9.6/bin')
+            self.root(base, 'lib/16/bin')
+            chosen = self.root(base, 'lib/18/bin')
+            self.root(base, 'lib/19/bin', PROGRAMS[:3])
+            self.root(base, 'lib/devel/bin')
+            self.assertEqual(find_binaries(patterns, path), self.expected(chosen))
+
+    def test_homebrew_kegs_sort_by_integer_major(self):
+        with tempfile.TemporaryDirectory(prefix='find-pg-') as base:
+            patterns = (f'{base}/lib/*/bin', f'{base}/opt/postgresql@*/bin')
+            self.root(base, 'opt/postgresql@9/bin')
+            chosen = self.root(base, 'opt/postgresql@18/bin')
+            self.root(base, 'opt/postgresql@17/bin')
+            self.assertEqual(find_binaries(patterns, None), self.expected(chosen))
+
+    def test_path_is_used_only_when_no_versioned_root_is_complete(self):
+        with tempfile.TemporaryDirectory(prefix='find-pg-') as base:
+            patterns = (f'{base}/lib/*/bin',)
+            self.root(base, 'lib/18/bin', PROGRAMS[1:])
+            path = self.root(base, 'path')
+            self.assertEqual(find_binaries(patterns, str(path)), self.expected(path))
+            (path / 'psql').unlink()
+            self.assertEqual(find_binaries(patterns, str(path)), [None] * 4)
+            wrapper = self.root(base, 'wrapper', ('psql',))
+            self.assertEqual(find_binaries(patterns, str(wrapper)), [None] * 4)
+            self.assertEqual(find_binaries(patterns, str(Path(base) / 'missing')), [None] * 4)

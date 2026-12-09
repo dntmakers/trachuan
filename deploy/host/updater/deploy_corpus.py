@@ -12,6 +12,7 @@ from .deploy_corpus_database import Database
 from .deploy_corpus_kind import LAW
 from .deploy_corpus_result import ReleaseResult
 from .deploy_corpus_sql import JournalRefused, REFUSED, SUPERUSER_REFUSED
+from .deploy_ingress_closing import ReasonError
 from .deploy_io import atomic, canonical, CommandError, StopRequested, decode, interrupted, read_json_bytes
 from .deploy_result import ResultTooLarge
 from .deploy_release_tables import PointerRefused
@@ -32,11 +33,10 @@ class Corpus:
         self.record = self.records.own
         self.engine = Activation(self.db, kind, self.records, lambda digest: state.fail(digest, kind.key))
         self.prepare, self.clock = prepare, clock
-        self.result = ReleaseResult(host.paths, clock, kind.result, self.record.integrity)
+        self.result = ReleaseResult(host.paths, clock, kind.result, self.record.integrity, host)
         self.hash, self.manifest, self.mode, self.step = None, None, None, kind.label
         self.artifacts = host.paths.state / kind.artifacts
-        self.pointer, self.catalog = None, {}
-        self.interrupted = False
+        self.pointer, self.catalog, self.interrupted = None, {}, False
 
     def warn(self, message):
         self.host.note('activation-record', message)
@@ -45,8 +45,8 @@ class Corpus:
         return self.store.load(self.state.data['active']).manifest['images']['server']
 
     def prepare_activation(self):
-        if not self.prepare():
-            raise ValueError('secret replacement pending before ' + self.label + ' activation')
+        if (outcome := self.prepare()) is not True:
+            raise ReasonError(outcome or 'secret replacement pending before ' + self.label + ' activation')
         self.provision()
 
     def provision(self):

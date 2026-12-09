@@ -4,8 +4,13 @@ Exact operating, verification and recovery procedures for the running system.
 
 - [Restore a local corpus checkpoint](corpus-local.md#restore-from-a-checkpoint)
 - [Run the production host](host.md)
+- [Deploy a new image digest](deploy-digest.md)
 - [Plan and apply OCI infrastructure](opentofu.md)
 - [Deploy a release](deploy.md)
+- [Reinstall on a bootstrapped host](reinstall.md)
+- [Read a deploy hold failure](deploy-holds.md)
+- [Read a bootstrap start failure](bootstrap-start.md)
+- [Read a `hold clear deploy` outcome](hold-commands.md)
 - [Restore and select a corpus release](release-restore.md)
 - [Recover a failed first sign](release-first-sign-recovery.md)
 - [Check the home sample](home-sample.md)

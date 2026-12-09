@@ -66,7 +66,9 @@ func parsePolicy(data []byte) (policy, error) {
 			return result, bad
 		}
 	}
-	if !stringSet(m["secrets"], []string{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret"}) {
+	legacySecrets := []string{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret"}
+	expandedSecrets := append(append([]string{}, legacySecrets...), "auth_admin_portal_db_password", "server_admin_owner_email", "cloudflared_tunnel_token")
+	if !stringSet(m["secrets"], legacySecrets) && !stringSet(m["secrets"], expandedSecrets) {
 		return result, bad
 	}
 	raw, ok := m["repositories"].([]any)
@@ -107,8 +109,11 @@ func parsePolicy(data []byte) (policy, error) {
 			}
 		}
 	}
-	upstream, ok := fields(m["upstream"], "caddy", "")
-	if !ok || !matches(upstream["caddy"], `[a-z0-9.-]+/[a-z0-9_./-]+`) {
+	upstream, ok := fields(m["upstream"], "caddy", "cloudflared")
+	if !ok || upstream["caddy"] != "docker.io/library/caddy" {
+		return result, bad
+	}
+	if connector, exists := upstream["cloudflared"]; exists && connector != "docker.io/cloudflare/cloudflared" {
 		return result, bad
 	}
 	for _, name := range []string{"release_repository", "rollback_repository", "corpus_repository"} {

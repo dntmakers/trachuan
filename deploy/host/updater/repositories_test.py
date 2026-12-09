@@ -106,7 +106,7 @@ class PolicyRepositoriesTest(unittest.TestCase):
 
     def test_template_images_env_names_the_last_repository(self):
         value = v.policy(HOST / 'deploy-policy.json')
-        names = dict(value['images'][value['repositories'][-1]], **value['upstream'])
+        names = dict(value['images'][value['repositories'][-1]], caddy=value['upstream']['caddy'])
         pins = dict(line.split('=', 1) for line in (HOST / 'images.env').read_text().splitlines())
         self.assertEqual({key: reference.split('@')[0] for key, reference in pins.items()},
                          {name.upper() + '_IMAGE': repository for name, repository in names.items()})

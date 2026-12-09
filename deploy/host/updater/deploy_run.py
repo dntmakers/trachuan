@@ -2,20 +2,31 @@ import os
 from pathlib import Path
 import tempfile
 
-from .deploy_activate import Activator
+from .deploy_activate import ActivationDeferred, Activator
 from .deploy_bundle import bundle
+from .deploy_bootstrap_recovery import load_previous, plan_state
 from .deploy_contract import Contracts, bootstrap_input, contract_failure
 from .deploy_corpus import Corpus
 from .deploy_corpus_kind import FRAMEWORKS
+from .deploy_host_holds import reconciled
 from .deploy_host import Host
 from .deploy_floor import check_floor
 from .deploy_io import StopRequested, atomic, Busy, command, CommandError, check_stop, decode, interrupted, Lock, read_json_bytes, remove, stop
 from .deploy_result import Result, ResultTooLarge
 from .deploy_registry import Registry
+from .deploy_ready import Reopen, combine, line_of, merged, report_ingress, stays_closed
+from .deploy_run_notes import noop, reason_of
+from .deploy_secret_scope import close_for_failure, contract_closed, public_pending
 from .deploy_secrets import Secrets
-from .deploy_secrets_state import SecretsState
 from .deploy_state import State
-from .deploy_store import Candidate, Paths, Store
+from .deploy_ingress_bootstrap import BootstrapIngress
+from .deploy_ingress_deploy_lock import Busy as DeployBusy, deploy_lock
+from .deploy_ingress_closing import ClosingBlocked, reasons
+from .deploy_ingress_edges import edges_closed
+from .deploy_ingress_failures import describe
+from .deploy_ingress_resume import publish_election, start_election
+from .deploy_mode import read_mode
+from .deploy_store import PruneRefused, Candidate, Paths, Store
 from .deploy_verify import match, policy, positive, Verifier, verify_manifest
 
 
@@ -23,28 +34,7 @@ INTERRUPTED = 'interrupted'
 SUPPORTED_CONTRACTS = frozenset()
 
 
-def hold_ingress(host):
-    suffix = ''
-    try:
-        host.hold()
-    except Exception:
-        suffix += '; ingress hold failed'
-    try:
-        host.cancel_edge()
-        suffix += '; caddy stopped'
-    except Exception:
-        suffix += '; caddy stop failed'
-    return suffix
-
-
-def contract_hold(error, make_host):
-    if not contract_failure(error):
-        return ''
-    try:
-        host = make_host()
-    except Exception:
-        return '; ingress hold failed'
-    return hold_ingress(host)
+LEDGER_REPLAY = None
 
 
 class Updater:
@@ -57,14 +47,13 @@ class Updater:
         self.store = Store(self.paths, self.rules, runner)
         self.contracts = Contracts(self.paths, SUPPORTED_CONTRACTS)
         self.phases = ('secrets', 'images', 'corpus', 'frameworks')
-        self.secrets_failed = False
+        self.secrets_failed, self.blocked = False, None
+        self.reopen = None
+        self.reached = False
         self.step, self.hash, self.manifest = 'starting', None, None
 
     def mode(self):
-        mode = self.paths.mode.read_text().strip()
-        if mode not in ('verify', 'activate'):
-            raise ValueError('invalid deploy mode')
-        return mode
+        return read_mode(self.paths)
 
     def backup_pending(self, result):
         if os.path.lexists(self.paths.backup_lock.with_name('active-job')):
@@ -72,38 +61,19 @@ class Updater:
             return True
         return False
 
-    def noop(self, result, state):
-        journal = state.data['journal'] or {}
-        status = 'current' if self.hash == state.data['active'] else 'skipped'
-        if self.hash in state.data['failed'] or journal.get('status') == 'stopped':
-            status = journal.get('status') if journal.get('status') in ('rolled_back', 'stopped') else 'failed'
-        message = 'manifest already seen'
-        if journal.get('status') == 'stopped' and state.data.get('release_floor'):
-            message += '; ingress stopped with release floor ' + str(state.data['release_floor'])
-        result.write(status, 'noop', message, self.hash, self.manifest)
-
     def secret_pending(self):
-        try:
-            return bool(SecretsState(self.paths.state / 'secrets-state.json').data['pending'])
-        except (OSError, ValueError):
-            for action in (self.host.hold, self.host.cancel_edge):
-                try:
-                    action()
-                except Exception:
-                    pass
-            try:
-                self.host.note('secrets', 'secret state unreadable; recovery withheld')
-            except Exception:
-                pass
-            return True
+        return public_pending(self.paths, self.host, self.rules)
 
     def secrets(self, state, directory, mode, result, force=False, candidate=None):
         self.step = 'secrets'
         phase = Secrets(state, self.host, self.rules)
+        phase.prior = self.reopen
         proceed = phase.run(force=True) if force else phase.run()
-        self.secrets_failed = self.secrets_failed or phase.failed
+        self.secrets_failed, self.blocked = self.secrets_failed or phase.failed, phase.blocked
+        self.reopen = combine(self.reopen, phase.reopen, phase.withheld)
+        result.refresh()
         if not proceed:
-            result.write('failed', 'secrets', 'secret replacement pending')
+            result.write('failed', 'secrets', phase.blocked or 'secret replacement pending')
             return False
         missing = phase.missing(candidate.files) if candidate else None
         if missing is not None:
@@ -123,10 +93,20 @@ class Updater:
             return
         if not self.secrets(state, candidate.directory, mode, result, force=True, candidate=candidate):
             return
-        self.step = 'activate'
-        Activator(state, self.store, self.host).activate(candidate, contracts=self.contracts,
-                                                       selection=selection)
-        result.write('ok', 'complete', 'release activated', candidate.hash, candidate.manifest)
+        self.activate(state, result, 'activate', ('ok', 'complete', 'release activated', candidate.hash, candidate.manifest),
+                      candidate, contracts=self.contracts, selection=selection)
+
+    def activate(self, state, result, step, done, candidate, **options):
+        self.step = step
+        activator = Activator(state, self.store, self.host, public_pending=self.secret_pending)
+        try:
+            activator.activate(candidate, **options)
+        except ActivationDeferred as deferred:
+            self.reopen = combine(self.reopen, None, Reopen('closed', str(deferred), None))
+            result.write('skipped', step, 'activation deferred: ingress closed (' + str(deferred) + ')', done[3], done[4])
+            return
+        self.reopen = None
+        result.write(*done)
 
     def images(self, state, directory, mode, result):
         self.step = 'fetch'
@@ -151,13 +131,13 @@ class Updater:
         elif authorization:
             self.apply_rollback(state, authorization, mode, result)
         else:
-            self.noop(result, state)
+            noop(result, state, self.hash, self.manifest)
 
     def apply_rollback(self, state, authorization, mode, result):
         hash_value, auth = authorization
         record = state.data['accepted']['rollback'].get(str(auth['sequence']))
         if record and record['hash'] == hash_value and record['status'] == 'consumed':
-            self.noop(result, state)
+            noop(result, state, self.hash, self.manifest)
             return
         self.step, self.hash, self.manifest = 'rollback', hash_value, auth
         if mode != 'verify' and not self.secrets(state, None, mode, result, force=True):
@@ -177,10 +157,9 @@ class Updater:
             return
         if not self.secrets(state, candidate.directory, mode, result, force=True, candidate=candidate):
             return
-        self.step = 'rollback'
-        Activator(state, self.store, self.host).activate(candidate, expected_schema=schema, authorization=hash_value,
-                                                       rollback=auth, contracts=self.contracts, selection=selection)
-        result.write('ok', 'rollback', 'authorized rollback activated', hash_value, candidate.manifest)
+        self.activate(state, result, 'rollback', ('ok', 'rollback', 'authorized rollback activated', hash_value, candidate.manifest),
+                      candidate, expected_schema=schema, authorization=hash_value, rollback=auth, contracts=self.contracts,
+                      selection=selection)
 
     def release(self, phase, directory, mode):
         outcome = phase.run(directory, mode)
@@ -190,7 +169,7 @@ class Updater:
         if (state.data['journal'] or {}).get('status') == 'stopped':
             return False
         return self.release(Corpus(state, self.store, self.host, self.rules, self.registry,
-                                   prepare=lambda: self.secrets(state, directory, mode, result, force=True)),
+                                   prepare=lambda: self.secrets(state, directory, mode, result, force=True) or self.blocked),
                             directory, mode)
 
     def frameworks(self, state, directory, mode, result):
@@ -199,7 +178,7 @@ class Updater:
         if (state.data['journal'] or {}).get('status') == 'stopped':
             return False
         return self.release(Corpus(state, self.store, self.host, self.rules, self.registry, kind=FRAMEWORKS,
-                                   prepare=lambda: self.secrets(state, directory, mode, result, force=True)),
+                                   prepare=lambda: self.secrets(state, directory, mode, result, force=True) or self.blocked),
                             directory, mode)
 
     def cleanup(self, result):
@@ -216,33 +195,36 @@ class Updater:
                 pass
             return False
 
-    def failure(self, result, state, error):
-        status = None
-        recovery_message = None
+    def failure(self, result, state, error, notes=()):
+        status = recovery_message = None
+        reopened = False
         stop_seen = interrupted(error) or stop.requested()
-        held = contract_failure(error)
-        if state and not held and not stop_seen and self.step != 'recovery' and not self.secret_pending():
+        held, recovered = contract_failure(error), self.step in ('recovery', 'election', 'configuration')
+        if state and not held and not stop_seen and not recovered:
             try:
-                activator = Activator(state, self.store, self.host)
-                status = activator.recover()
+                activator = Activator(state, self.store, self.host, public_pending=self.secret_pending)
+                activator.after_failed_reopen = self.reopen is not None and self.reopen.kind == 'failed'
+                if activator.journal_open() and not self.secret_pending():
+                    status = activator.recover()
+                    reopened = activator.opened
+                    self.reopen = None if reopened else merged(self.reopen, activator.reopen)
                 if status == 'stopped':
                     recovery_message = activator.recovery_message
             except (OSError, ValueError, CommandError, InterruptedError, StopRequested) as recovery_error:
                 held = contract_failure(recovery_error)
                 stop_seen = interrupted(recovery_error) or stop.requested()
                 status = 'failed'
-        if isinstance(error, ValueError):
-            reason = str(error)
-        elif isinstance(error, CommandError) and error.detail:
-            reason = str(error) + ': ' + error.detail
-        else:
-            reason = 'command failed or run interrupted'
-        if recovery_message:
-            reason += '; ' + recovery_message
-        if held or ((stop_seen or stop.requested()) and self.host.unverified_ingress):
-            reason += hold_ingress(self.host)
-        elif (stop_seen or stop.requested()) and self.host.edge_cancelled:
-            reason += '; caddy stopped'
+        blocked = isinstance(error, ClosingBlocked)
+        reason = reasons(*notes) if blocked else reason_of(error, notes)
+        closing = held or ((stop_seen or stop.requested()) and (self.host.unverified_ingress or self.host.edge_cancelled))
+        if closing:
+            close_for_failure(self.host, held or self.host.unverified_ingress)
+        elif blocked and status != 'rolled_back':
+            reason = reasons(str(error), reason)
+        reason = reasons(reason, recovery_message)
+        if not reason and status == 'rolled_back':
+            reason = 'ingress reopened by the rollback' if reopened else stays_closed(self.reopen)
+        reason = reason or str(error)
         if isinstance(error, ResultTooLarge):
             result.publish(result.overflow())
             return 1
@@ -254,12 +236,14 @@ class Updater:
 
     def run(self):
         self.secrets_failed = False
-        self.host.edge_cancelled = False
+        self.reopen, self.reached = None, False
+        self.host.edge_cancelled, self.host.last_close, self.host.proven, self.host.announce = False, None, False, False
         try:
-            with Lock(self.paths.lock) as deploy_lock, Lock(self.paths.backup_lock, create=False):
-                self.host.deploy_lock_fd = deploy_lock.file.fileno()
+            with deploy_lock(self.paths) as fd, Lock(self.paths.backup_lock, create=False):
+                self.host.deploy_lock_fd = fd
                 try:
-                    result = Result(self.paths.result, self.paths.log)
+                    result = Result(self.paths.result, self.paths.log, host=self.host)
+                    result.ingress = lambda: line_of(self.reopen)
                     try:
                         code = self.locked(result)
                     finally:
@@ -267,26 +251,48 @@ class Updater:
                     return code if cleaned else 1
                 finally:
                     self.host.deploy_lock_fd = None
-        except Busy:
+        except (Busy, DeployBusy):
             return 0
 
     def locked(self, result):
+        code = self.phased(result)
+        return report_ingress(result, self.paths, self.reopen, code, self.reached)
+
+    def phased(self, result):
         state = None
         try:
             state = State(self.paths.state / 'state.json')
             result.state = state
-            mode = self.mode()
+            self.host.installed_candidate = lambda: self.store.installed(state)
             self.step = 'recovery'
-            activator = Activator(state, self.store, self.host)
+            activator = Activator(state, self.store, self.host, public_pending=self.secret_pending)
+            if interrupted_install := activator.interrupted_install():
+                activator.secure_ingress()
+            elif not reconciled(self.host, activator, result, LEDGER_REPLAY):
+                return 1
+            closed, broken = edges_closed(self.host, result)
+            if not closed:
+                return 1
+            self.reopen = Reopen('closed', broken, None) if broken else self.reopen
+            self.step = 'election'
+            publish_election(self.paths, self.contracts, self.host, result)
+            self.step = 'recovery'
             stopped = activator.enforce_stopped()
+            self.contracts.for_run(state)
+            pending = self.secret_pending()
             if self.backup_pending(result):
                 return 0
-            self.contracts.for_run(state)
-            recovered = None if stopped or self.secret_pending() else activator.recover()
+            recovered = None if stopped or pending else activator.recover()
+            self.reopen = merged(self.reopen, activator.reopen)
             if recovered:
                 journal = state.data['journal']
                 result.write(recovered, 'recovery', activator.recovery_message, journal['target'])
                 return 1
+            self.step = 'election'
+            start_election(self.paths, self.host, result, reconciled=not interrupted_install, closed=stopped or pending, outcome=self.reopen)
+            self.step = 'configuration'
+            mode = self.mode()
+            self.reached = True
             failed = False
             with tempfile.TemporaryDirectory(prefix='run-', dir=self.paths.state) as directory:
                 for phase in self.phases:
@@ -305,26 +311,28 @@ class Updater:
 
     def bootstrap(self, hash_value, release_floor=None, contracts=None):
         match('[0-9a-f]{64}', hash_value, 'bootstrap manifest hash')
+        self.host.last_close, self.host.announce = None, False
         try:
-            with Lock(self.paths.lock), Lock(self.paths.backup_lock, create=False):
-                result = Result(self.paths.result, self.paths.log)
+            with deploy_lock(self.paths), Lock(self.paths.backup_lock, create=False):
+                result = Result(self.paths.result, self.paths.log, host=self.host)
                 if not self.cleanup(result):
-                    suffix = ''
                     try:
                         result.state = State(self.paths.state / 'state.json')
                     except (OSError, ValueError) as error:
-                        suffix = contract_hold(error, lambda: self.host)
-                    result.write('failed', 'cleanup', 'frameworks cleanup failed' + suffix)
+                        result.host = contract_closed(error, lambda: self.host) or result.host
+                    result.write('failed', 'cleanup', 'frameworks cleanup failed')
                     return 1
                 return self.bootstrap_locked(hash_value, release_floor, result, contracts)
-        except Busy:
+        except (Busy, DeployBusy):
             return 1
 
     def bootstrap_locked(self, hash_value, release_floor, result, contracts=None):
+        self.step, ingress, state_path = 'bootstrap', None, self.paths.state / 'state.json'
         try:
-            state_path = self.paths.state / 'state.json'
-            previous = State(state_path) if state_path.exists() else None
+            previous = load_previous(self.paths, self.contracts.owner)
             result.state = previous
+            ingress = BootstrapIngress(self.paths)
+            ingress.withdraw()
             if release_floor is not None:
                 positive(release_floor, 'release floor')
             proven = bootstrap_input(contracts) if contracts is not None else None
@@ -334,29 +342,43 @@ class Updater:
             if self.backup_pending(result):
                 return 1
             with tempfile.TemporaryDirectory(prefix='bootstrap-', dir=self.paths.state) as directory:
-                path = self.registry.find(hash_value, Path(directory))
-                candidate = Candidate.read(path, self.rules, self.runner)
-                if candidate.hash != hash_value:
-                    raise ValueError('bootstrap hash mismatch')
-                check_floor(candidate.manifest['sequence'], floor)
-                self.verifier.images(candidate.manifest)
-                selection = self.contracts.bootstrap(candidate, history, known)
-                self.contracts.sync(selection)
-                self.host.confirm(candidate)
-                schema = self.host.schema()
+                with ingress.closing(self.host):
+                    path = self.registry.find(hash_value, Path(directory))
+                    candidate = Candidate.read(path, self.rules, self.runner)
+                    if candidate.hash != hash_value:
+                        raise ValueError('bootstrap hash mismatch')
+                    check_floor(candidate.manifest['sequence'], floor)
+                    self.verifier.images(candidate.manifest)
+                    selection = self.contracts.bootstrap(candidate, history, known)
+                    recorded = previous.data['schemas'].get(candidate.hash, 0) if previous else 0
+                    plan_state(state_path, previous, candidate, selection, floor, recorded)
+                    self.step = 'election'
+                    ingress.check(self.host, selection, candidate, floor)
+                    self.step = 'bootstrap'
+                    self.contracts.sync(selection)
+                    self.step = 'election'
+                    ingress.elect(selection, candidate, floor)
+                    self.step = 'verify'
+                    ingress.start(self.host, result, candidate)
+                    self.host.confirm(candidate, ingress.held is not None)
+                    self.host.installed_candidate = lambda: candidate
+                    plan = plan_state(state_path, previous, candidate, selection, floor, self.host.schema())
+                self.step = 'finalize'
+                ingress.settle()
                 self.store.retain(candidate)
                 atomic(self.paths.mode, b'verify\n', 0o644)
-                state = State.bootstrap(self.paths.state / 'state.json', hash_value,
-                                candidate.manifest['sequence'], schema,
-                                candidate.manifest['host_bundle']['sha256'], release_floor=floor,
-                                contracts=selection.receipt())
-                result.state = state
-                self.store.prune(state)
+                if previous is None or previous.data != plan['state']:
+                    atomic(state_path, plan['bytes'])
+                result.state = state = State(state_path, plan['state'])
+                try:
+                    self.store.prune(state)
+                except PruneRefused as error:
+                    result.append(dict(level='warning', step='prune', message=describe(error)))
                 self.runner(['systemctl', 'enable', '--now', 'trachuan-deploy.timer'])
-                result.write('bootstrapped', 'complete', 'bootstrap verified; mode verify', hash_value, candidate.manifest)
-                return 0
+                result.write(*ingress.outcome(), hash_value, candidate.manifest)
+                return 0 if ingress.held is None else 1
         except (OSError, ValueError, KeyError, TypeError, CommandError, InterruptedError, StopRequested) as error:
-            return self.failure(result, None, error)
+            return self.failure(result, None, error, () if ingress is None else ingress.failures)
 
     def status(self):
         state = State(self.paths.state / 'state.json')

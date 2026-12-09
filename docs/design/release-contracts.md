@@ -64,13 +64,24 @@ bootstrap and corpus settlement wherever the listed data is used.
 | `image_v2`             | Both image readers, model selection/retention and target queryembed recipe description                                                  | Version-2 image publication, `query_model`, immutable model selection and preparation; [model rollout](query-model-distribution.md#retention-failure-and-rollout).                                                                               |
 | `activation_record_v2` | Both policy readers, both kinds' v1/v2 record readers and complete v2 recovery/cleanup                                                  | `activation_record_version:2`, v2 serialization and closed-record migration; [record cutover](corpus-release-host-recovery.md#release-order-and-rollback).                                                                                       |
 | `pair_v1`              | Pair/rollback readers, coordinator, inverse recovery and result readers; every eligible image has the proven ordinary v2 model baseline | Non-null image `corpus_release`, `journal.pair`, pair results and rollback version 2; [pair rollout](corpus-release-changes.md#implementation-and-release-order) and [rollback](paired-activation-recovery.md#authorized-rollback-after-commit). |
+| `ingress_recovery_v1`  | Every hold writer/fallback, ledger/WAL reader, operator CLI, installer, Caddy startup gate, recovery path and result consumer           | Owned conditional clear, current-boot opening and held bootstrap; [owned ingress recovery](ingress-recovery-ownership.md).                                                                                                                       |
 
 Dependencies are closed before selection: `sigstore_root_v1` and
 `serving_bundle_v1` require `serving_state_v1`; `serving_bundle_v1` also
 requires `sigstore_root_v1`. `image_v2` requires `updater_boundary_v1`,
-`sigstore_root_v1` and `serving_bundle_v1`. `pair_v1` requires every other row.
+`sigstore_root_v1` and `serving_bundle_v1`. `pair_v1` requires exactly
+`serving_state_v1`, `sigstore_root_v1`, `updater_boundary_v1`,
+`serving_bundle_v1`, `image_v2` and `activation_record_v2`.
+`ingress_recovery_v1` directly requires `updater_boundary_v1` and
+`serving_bundle_v1`, including their existing transitive requirements.
 `activation_record_v2` may enable independently. These are prerequisites, never
 implicit enables: a missing dependency refuses the requested selection.
+
+Registry additions must not expand `pair_v1` implicitly. Keep its existing six
+code dependencies explicit and add a regression proving a newly registered
+independent contract does not become a pair prerequisite. The ingress capability
+stays dormant until its own proven reader/producer baselines, confirmed stored
+floor and later enabling release; this registry entry assigns no sequence.
 
 The pair's producer baseline is at least the healthy, pair-aware ordinary v2
 image proven with the unchanged recipe. Record its actual sequence only after
@@ -129,13 +140,15 @@ Before first contract use, retain verified artifacts, check the stored floor and
 sync the effective receipt file. Run required early boundary checks before
 secret access. An image operation then snapshots its baseline and atomically
 saves the complete preparing journal with `journal.contracts` and all selected
-snapshots before model preparation, migration or installation. Bootstrap uses
-the same receipt-file barrier before its checks and atomic initial state write.
-Until terminal commit, root `contracts` remains the prior committed receipt or
-is absent. The durable file covers open-journal enables, not only completed
-activations. A file ahead of state with no matching journal holds ingress and
-requires explicit bootstrap; do not start phases or discard the newer receipt. A
-receipt-bearing state/journal with a missing file also stops.
+snapshots before model preparation, migration or installation. Bootstrap runs
+its read-only state-plan and election pre-checks first, which write nothing,
+then uses the same receipt-file barrier before the election, the remaining
+checks and its atomic initial state write. Until terminal commit, root
+`contracts` remains the prior committed receipt or is absent. The durable file
+covers open-journal enables, not only completed activations. A file ahead of
+state with no matching journal holds ingress and requires explicit bootstrap; do
+not start phases or discard the newer receipt. A receipt-bearing state/journal
+with a missing file also stops.
 
 Every save preserves the journal receipt. Recovery rechecks it against retained
 verified target/baseline artifacts and the stored floor, then uses that same

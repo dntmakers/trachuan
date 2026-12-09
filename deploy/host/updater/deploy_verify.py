@@ -88,8 +88,9 @@ def policy(path):
     match(r'ocid1\.vault\.[A-Za-z0-9_.-]+', value['vault_id'], 'vault id')
     match(r'[a-z]+-[a-z]+-[0-9]+', value['region'], 'region')
     secrets = value['secrets']
+    legacy_names = set(names()) - {'auth_admin_portal_db_password', 'server_admin_owner_email', 'cloudflared_tunnel_token'}
     if (not isinstance(secrets, list) or not all(isinstance(name, str) for name in secrets)
-            or sorted(secrets) != sorted(names())):
+            or len(secrets) != len(set(secrets)) or set(secrets) not in (legacy_names, set(names()))):
         raise ValueError('invalid policy secret names')
     if value['sigstore_trust_root'] != 'cosign-v3.1.4':
         raise ValueError('unsupported trust root')
@@ -107,10 +108,10 @@ def policy(path):
             raise ValueError('invalid policy images')
         for image in images.values():
             match(r'ghcr\.io/' + re.escape(repository.split('/')[0]) + r'/[a-z0-9_./-]+', image, 'policy image')
-    if not isinstance(value['upstream'], dict) or set(value['upstream']) != {'caddy'}:
+    upstream = {'caddy': 'docker.io/library/caddy', 'cloudflared': 'docker.io/cloudflare/cloudflared'}
+    if (not isinstance(value['upstream'], dict) or set(value['upstream']) not in ({'caddy'}, set(upstream))
+            or any(value['upstream'][name] != upstream[name] for name in value['upstream'])):
         raise ValueError('invalid policy images')
-    for repository in value['upstream'].values():
-        match(r'[a-z0-9.-]+/[a-z0-9_./-]+', repository, 'policy image')
     for name in ('release_repository', 'rollback_repository', 'corpus_repository'):
         match(r'ghcr\.io/[a-z0-9_./-]+', value[name], name)
     match(r'[a-z0-9]+', value['release_namespace'], 'release namespace')
@@ -176,10 +177,15 @@ def parse_release(data, rules):
         raise ValueError('release does not match ref')
     positive(obj['sequence'], 'sequence')
     for kind, names in (('images', rules['images'][repository]), ('upstream', rules['upstream'])):
-        if not isinstance(obj[kind], dict) or set(obj[kind]) != set(names):
+        actual = obj[kind]
+        if not isinstance(actual, dict):
             raise ValueError('unlisted or missing image')
-        for name, image in names.items():
-            match(re.escape(image) + r'@sha256:[0-9a-f]{64}', obj[kind][name], 'image digest')
+        if kind == 'images' and set(actual) != set(names):
+            raise ValueError('unlisted or missing image')
+        if kind == 'upstream' and (set(actual) not in ({'caddy'}, {'caddy', 'cloudflared'}) or not set(actual) <= set(names)):
+            raise ValueError('unlisted or missing image')
+        for name, value in actual.items():
+            match(re.escape(names[name]) + r'@sha256:[0-9a-f]{64}', value, 'image digest')
     metadata = obj['host_bundle']
     if not isinstance(metadata, dict) or set(metadata) != {'sha256', 'size'}:
         raise ValueError('invalid host bundle fields')

@@ -111,7 +111,7 @@ class AuthPsqlTest(unittest.TestCase):
         self.assertEqual(ACTIVE, AUTH_ACTIVE_DATABASE)
 
     def test_script_is_installed_with_the_bundle(self):
-        listing = re.search(r'for script in (bootstrap\.sh.*?); do', (HOST / 'install.sh').read_text(), re.S)[1]
+        listing = re.search(r'for script in (bootstrap\.sh.*?); do', (HOST / 'install-steps.sh').read_text(), re.S)[1]
         self.assertIn('auth-psql.sh', listing.split())
         self.assertTrue(os.access(SCRIPT, os.X_OK))
 

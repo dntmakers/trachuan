@@ -44,8 +44,9 @@ class UserCallersTest(unittest.TestCase):
 
     def test_installer_user_command_uses_shared_wrapper(self):
         host = Path(__file__).parents[1]
-        source = (host / 'install.sh').read_text()
-        function = source[source.index('as_user() {'):source.index('\nuser_file_program=')]
+        source = (host / 'install-steps.sh').read_text()
+        start = source.index('as_user() {')
+        function = source[start:source.index('\n}\n', start) + 2]
         with tempfile.TemporaryDirectory() as directory:
             shim = Path(directory) / 'python3'
             shim.write_text('#!' + sys.executable + '\n'
@@ -60,7 +61,8 @@ class UserCallersTest(unittest.TestCase):
                             'exec(program)\n')
             shim.chmod(0o755)
             env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'], HTTP_PROXY='synthetic')
-            script = 'bundle=' + shlex.quote(str(host)) + '\n' + function + '\nas_user podman info\n'
+            script = ('bundle=' + shlex.quote(str(host)) + '\nexec {deploy_lock_fd}</dev/null\n' + function +
+                      '\nas_user podman info\n')
             result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), PREFIX + ['/usr/bin/podman', 'info'])

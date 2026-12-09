@@ -3,10 +3,23 @@ import os
 import re
 from pathlib import Path
 
+from .deploy_ingress_closing import reasons
+from .deploy_ingress_edges import closing_lead
 from .deploy_io import atomic, canonical, decode, now, read_json_bytes
 
 
 RESULT_LIMIT = 65536
+SUCCESS = ('ok', 'verified', 'bootstrapped', 'current')
+KEEPS = ('stopped', 'rolled_back')
+
+
+def with_ingress(status, step, message, line):
+    if not line:
+        return status, step, message
+    if status in SUCCESS:
+        return 'failed', 'ingress', line
+    text = message if not message or line in message else reasons(message, line)
+    return (status, step, text or line) if status in KEEPS else ('failed', 'ingress', text or line)
 
 
 def timestamp(value):
@@ -69,9 +82,13 @@ class ResultTooLarge(ValueError):
 
 
 class Result:
-    def __init__(self, path, log, clock=now, state=None):
+    def __init__(self, path, log, clock=now, state=None, host=None):
         self.path, self.log, self.clock = Path(path), Path(log), clock
-        self.state = state
+        self.state, self.host = state, host
+        self.ingress = None
+        self.applied = None
+        self.underlying = None
+        self.written = None
         self.started = clock()
         self.previous = {}
         self.unreadable_previous = False
@@ -83,18 +100,32 @@ class Result:
         except (OSError, ValueError):
             self.unreadable_previous = True
 
+    def led(self, message):
+        return closing_lead(self.host, message or '') if self.host is not None else message
+
     def floor(self):
         return self.state.data.get('release_floor') if self.state else self.previous.get('release_floor')
 
-    def write(self, status, step, message, digest=None, manifest=None):
+    def write(self, status, step, message, digest=None, manifest=None, kind=None):
         manifest = manifest or {}
+        self.underlying = (status, step, message, digest, manifest, kind)
+        self.applied = self.ingress() if self.ingress else None
+        status, step, message = with_ingress(status, step, message, self.applied)
+        message = self.led(message)
         finished = self.clock()
-        success = finished if status in ('ok', 'verified', 'bootstrapped', 'current') else self.previous.get('last_success_at')
+        success = finished if status in SUCCESS else self.previous.get('last_success_at')
         value = dict(status=status, manifest_hash=digest, release=manifest.get('release'),
                      sequence=manifest.get('sequence'), step=step, message=message,
                      release_floor=self.floor(),
                      started_at=self.started, finished_at=finished, last_success_at=success)
+        if kind is not None:
+            value['kind'] = kind
         self.publish(value)
+
+    def refresh(self):
+        line = self.ingress() if self.ingress else None
+        if self.underlying is not None and line != self.applied:
+            self.write(*self.underlying)
 
     def publish(self, value):
         raw = canonical(value) + b'\n'
@@ -106,6 +137,7 @@ class Result:
             value = self.overflow(value)
             raw = canonical(value) + b'\n'
         atomic(self.path, raw, 0o640)
+        self.written = value
         self.warn_previous()
         self.append(value)
         if too_large:

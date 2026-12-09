@@ -9,6 +9,11 @@ pgdata=${PGDATA:?PGDATA must name the PostgreSQL data directory}
 staged=$(mktemp "$pgdata/.pg_hba.XXXXXX")
 trap 'rm -f "$staged"' EXIT
 cat >"$staged" <<'HBA'
+local auth auth_admin_portal scram-sha-256
+host auth auth_admin_portal 127.0.0.1/32 scram-sha-256
+host auth auth_admin_portal ::1/128 scram-sha-256
+local all auth_admin_portal reject
+host all auth_admin_portal all reject
 local all all scram-sha-256
 host all all 127.0.0.1/32 scram-sha-256
 host all all ::1/128 scram-sha-256

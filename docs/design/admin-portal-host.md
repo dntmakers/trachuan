@@ -59,33 +59,57 @@ restore hold remains a host-side operator action from
 [backups](backups.md#restore-ingress-hold); isolated `restore-auth.sh` does not
 create or clear it.
 
-Source `deploy/host/ingress-hold.py` owns idempotent `set_hold`/`clear_hold`.
-`updater/install-updater.sh` installs it root:root `0755` at
-`/usr/local/libexec/trachuan/ingress-hold.py`; root callers execute/import only
-that trusted path, outside the trachuan-owned host bundle directory. Root CLI
-accepts `set operator|restore|deploy`, `clear operator|restore|deploy` and
-`reconcile`; unprivileged callers may use only `check`. Private secret markers
-are managed by reconciliation functions with their pending state.
+The root updater's `deploy_ingress_*` modules own idempotent set/clear. Root
+callers use `trachuan-deploy hold set operator|restore|deploy`,
+`hold clear operator|restore|deploy` and `hold reconcile`; the updater never
+executes or imports helper bytes. `updater/install-updater.sh` installs the
+gate-only `deploy/host/ingress-hold.py` root:root `0755` at
+`/usr/local/libexec/trachuan/ingress-hold.py`, outside the trachuan-owned host
+bundle directory; unprivileged callers use only its gate actions. Private secret
+markers are managed by reconciliation functions with their pending state.
+[Packaging](ingress-recovery-packaging.md) owns the code split and its bridge.
 
 Mutations take root-only `/run/trachuan-holds.lock` only across file operations.
-Set atomically writes/fsyncs marker `held\n` before the canonical hold. Clear
-replaces marker with `clearing\n`, removes/syncs canonical, then unlinks/syncs
-the marker. Repetition completes the same intent. Emergency operations never
-wait for long job locks; no holder of the short lock may then acquire one.
+Set writes/fsyncs both files in the
+[bridge-era order](ingress-recovery-rollout.md#stale-marker-rule): the deploy
+hold writes canonical first in the plain legacy state unless the existing marker
+is `clearing\n`, and marker first otherwise; operator, restore and private holds
+always write the marker first. Each set reads the projection and writes both
+files under one holds-lock hold. A host whose holds directory does not exist yet
+(its last install predates it) sets and clears only the canonical file, as
+`main` did, until install creates the directory; a run that cannot reconcile
+holds records a fixed refusal reason and stays held.
 
-Install/updater reconcile takes deploy lock then holds lock. A canonical hold
-without a marker creates `held`; `held` finishes set, recreating a missing
-canonical hold; only `clearing` authorizes completing clear/unlink. Unknown
-content/inodes fail closed. Private pending state uses this same state machine.
-No network call, restart or job runs under the short lock.
+A deploy-hold set never replaces a live entry that already reads `held\n`, so an
+[enablement claim](ingress-recovery-enablement.md#claim-record-and-witnesses) or
+ledger pin keeps its inode; it creates a missing entry as `held\n` by a
+no-replace link of a synced temporary file.
+
+How a deploy-hold set and clear depend on the ledger, the fallback when the
+locked set cannot run, and the edge stop after every set are in
+[edge closure](ingress-recovery-closure.md#hold-commands). A raw clear replaces
+the marker with `clearing\n`, removes/syncs canonical, then unlinks/syncs the
+marker. Repetition completes the same intent. Emergency operations never wait
+for long job locks; no holder of the short lock may then acquire one.
+
+Install/updater reconcile takes deploy lock then holds lock. For the operator,
+restore and private holds, and for the deploy hold outside the plain legacy
+state, a canonical hold without a marker creates `held`; `held` finishes set,
+recreating a missing canonical hold; only `clearing` authorizes completing
+clear/unlink. In the plain legacy state the deploy hold follows the
+[stale-marker rule](ingress-recovery-rollout.md#stale-marker-rule) instead.
+Unknown content/inodes fail closed. Private pending state uses this same state
+machine. No network call, restart or job runs under the short lock.
 
 Go treats any marker as 503. Connector `[Service] ExecCondition=` executes
-`python3 -I /usr/local/libexec/trachuan/ingress-hold.py check` locklessly as
-`trachuan`, reading only the `0755`/`0644` holds directory, never root locks or
-private updater state. Return 0 when clear, 75 for verified held/clearing and
-255 for missing/unreadable/invalid state. In systemd 252, condition exit 1-254
-skips startup without failure; 255 fails. Quadlet passes Service keys through.
-Prove the generated unit and a held reboot have no restart loop.
+`/usr/bin/python3 -I /usr/local/libexec/trachuan/ingress-hold.py check`
+locklessly as `trachuan`, reading only the `0755`/`0644` holds directory, never
+root locks or private updater state. Return 0 when clear, 75 for verified
+held/clearing and 255 for missing/unreadable/invalid state, as in the
+[gate exit table](ingress-recovery-packaging.md#gate-only-helper). In systemd
+252, condition exit 1-254 skips startup without failure; 255 fails. Quadlet
+passes Service keys through. Prove the generated unit and a held reboot have no
+restart loop.
 [systemd 252](https://www.freedesktop.org/software/systemd/man/252/systemd.service.html#ExecCondition=),
 [Quadlet pass-through](https://docs.podman.io/en/v5.8.2/markdown/podman-systemd.unit.5.html).
 
@@ -151,8 +175,13 @@ require exact running image and container as before.
 
 Use fake files/commands/clocks to interrupt every marker/canonical transition
 and repeat it. Race emergency holds against reconcile with correct lock order; a
-long deploy cannot delay an emergency hold. Cover missing/unreadable state,
-private secret failure continuation, pre-seeded launch hold and scoped ingress.
+long deploy cannot delay an emergency hold. A deploy set keeps a live claim or
+ledger pin's inode and link count 2, replaces nothing under a ledger, and after
+a failed locked set writes canonical `held\n` only when absent, whatever the
+ledger presence, never `deployment held\n`
+([hold commands](ingress-recovery-closure.md#hold-commands)). Cover
+missing/unreadable state, private secret failure continuation, pre-seeded launch
+hold and scoped ingress.
 
 Test held confirmation with absent, removed, stopped and unexpectedly running
 containers; wrong digest/unit/SourcePath; condition status versus main status;

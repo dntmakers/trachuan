@@ -52,12 +52,12 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def with_units(self, sequence):
-        directory = self.paths.state / str(sequence)
+    def with_units(self, sequence, units=UNITS):
+        directory = self.paths.state / ('presence-' + str(sequence))
         directory.mkdir()
         output = io.BytesIO()
         with tarfile.open(fileobj=output, mode='w:gz') as archive:
-            for name, data in {**self.new.files, **UNITS}.items():
+            for name, data in {**self.new.files, **units}.items():
                 entry = tarfile.TarInfo('deploy/host/' + name)
                 entry.size = len(data)
                 archive.addfile(entry, io.BytesIO(data))
@@ -105,7 +105,20 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         self.assertEqual(self.changes(), [])
         self.assertEqual(self.result(), ('failed', 'secrets', MISSING, self.target.hash))
 
+    def signed_current(self):
+        units = {'quadlet/' + path.name: path.read_bytes() for path in self.paths.quadlet.glob('*.container')}
+        self.old = self.with_units(14, units)
+        self.store.retain(self.old)
+        self.state = State.bootstrap(self.state.path, self.old.hash, 14, 7,
+                                     self.old.manifest['host_bundle']['sha256'])
+        images = dict(self.old.manifest['images'], **self.old.manifest['upstream'])
+        for name, data in units.items():
+            for image, value in images.items():
+                data = data.replace(('@' + image.upper() + '_IMAGE@').encode(), value.encode())
+            (self.paths.quadlet / name.split('/')[-1]).write_bytes(data.rstrip(b'\n') + b'\n')
+
     def test_activation_proceeds_once_forced_reconciliation_creates_every_named_secret(self):
+        self.signed_current()
         self.assertEqual(self.app.run(), 0)
         self.assertEqual(State(self.state.path).data['active'], self.target.hash)
         self.assertEqual(self.installed['server_frameworks_key'], self.values['server_frameworks_key'])
@@ -115,6 +128,15 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         self.assertEqual(self.probes(self.secret_calls[created:changed]),
                          ['server_auth_database_url', 'server_frameworks_key', 'smtp_username'])
         self.assertEqual(self.result()[:3], ('ok', 'complete', 'release activated'))
+
+    def test_mismatched_rendered_unit_prevents_secret_replacement(self):
+        self.signed_current()
+        server = self.paths.quadlet / 'trachuan-server.container'
+        server.write_bytes(server.read_bytes() + b'Secret=server_frameworks_key,type=env\n')
+        self.assertEqual(self.app.run(), 1)
+        self.assertNotIn('server_frameworks_key', self.installed)
+        self.assertFalse(any(args[:3] == ['podman', 'secret', 'create'] for args, _, _ in self.secret_calls))
+        self.assertEqual(State(self.state.path).data['active'], self.old.hash)
 
     def test_missing_named_secret_stops_activation_before_any_container_change(self):
         with mock.patch('updater.deploy_run.Secrets.run', return_value=True):
@@ -195,3 +217,41 @@ class SecretPresenceTest(fixture.SecretsFixture, unittest.TestCase):
         self.assertEqual(state.data['accepted']['rollback'], {'1': {'hash': authorization, 'status': 'pending'}})
         self.assertEqual(self.changes(), [])
         self.assertEqual(self.result(), ('failed', 'secrets', MISSING, authorization))
+
+    def interrupted_portal_marker(self, consumed, pending=False):
+        self.trust()
+        self.app.rules['secrets'].extend(('auth_admin_portal_db_password', 'server_admin_owner_email'))
+        self.state.data['installed_bundle'] = None
+        self.state.data['journal'] = dict(target=self.target.hash, previous=self.old.hash, baseline=7, restart_postgres=False,
+                                          status='recovering', step='install', authorization=None)
+        self.state.save()
+        (self.paths.state / 'portal-secrets-state.json').write_text(json.dumps(dict(
+            versions={}, pending={'auth_admin_portal_db_password': 1} if pending else {}, held=False, last_success_at=None)))
+        self.marker('portal').write_bytes(b'held\n')
+        if consumed:
+            server = self.paths.quadlet / 'trachuan-server.container'
+            server.write_text(server.read_text() + '\n[Container]\nSecret=auth_admin_portal_database_url,type=env,target=X\n')
+
+    def run_recovery(self):
+        with mock.patch('updater.deploy_run.Secrets.run', return_value=True), \
+             mock.patch.object(deploy_run.Activator, 'recover', autospec=True, return_value=None) as recover:
+            self.app.run()
+        return recover
+
+    def test_interrupted_install_with_an_unconsumed_portal_marker_lets_recovery_run(self):
+        self.interrupted_portal_marker(False)
+        self.run_recovery().assert_called_once()
+
+    def test_interrupted_install_with_a_pending_consumed_portal_url_withholds_recovery(self):
+        self.interrupted_portal_marker(True, pending=True)
+        self.run_recovery().assert_not_called()
+        self.assertTrue(self.paths.hold.exists())
+
+    def test_interrupted_install_with_only_a_portal_marker_on_a_consumed_url_lets_recovery_run(self):
+        self.interrupted_portal_marker(True)
+        self.run_recovery().assert_called_once()
+
+    def test_interrupted_install_with_a_missing_unit_still_runs_recovery(self):
+        self.interrupted_portal_marker(False)
+        (self.paths.quadlet / 'trachuan-caddy.container').unlink()
+        self.run_recovery().assert_called_once()

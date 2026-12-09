@@ -26,6 +26,7 @@ HealthOnFailure=kill
 LogDriver=journald
 
 [Service]
+ExecCondition=/usr/bin/python3 -I /usr/local/libexec/trachuan/ingress-hold.py caddy
 ExecStartPre=/usr/bin/test ! -e /srv/trachuan/state/deploy-hold
 ExecStartPre=/srv/trachuan/host/client-address-log.sh prepare
 ExecStartPre=/srv/trachuan/host/wait-healthy.sh trachuan-web

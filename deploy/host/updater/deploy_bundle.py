@@ -15,6 +15,8 @@ def bundle(path, manifest):
         raise ValueError('bundle hash mismatch')
     try:
         files = contents(path)
+        if ('quadlet/trachuan-cloudflared.container' in files) != ('cloudflared' in manifest['upstream']):
+            raise ValueError('connector unit and upstream disagree')
         check_floor(manifest['sequence'], bundle_floor(files))
         return files
     except (tarfile.TarError, EOFError, OSError) as error:

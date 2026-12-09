@@ -1,11 +1,17 @@
+import os
 import re
 
-from . import deploy_corpus_sql, deploy_frameworks_sql
+from . import deploy_corpus_sql, deploy_frameworks_sql, deploy_host_admin
 from .deploy_corpus_sql import (AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION, CATALOG_PATH, LOCK_OPTIONS, PREWARM,
                                 PREWARM_SKIPPED, SCHEMA_PATH, database_owner)
-from .deploy_io import atomic, command, CommandError, interrupted, JSON_LIMIT, remove
+from .deploy_host_holds import HostHolds, hold_canonical_absent
+from .deploy_ingress_deploy_lock import ENV as LOCK_ENV
+from .deploy_ingress_edges import EDGES, edge_started, begin_close, hold_failure, note_hold_close, prove_stopped, run_closers
+from .deploy_ingress_files import Missing
+from .deploy_io import atomic, command, CommandError, decode, interrupted, JSON_LIMIT
 from .deploy_result import Result
 from .deploy_roles import AUTH_OWNER, Roles
+from .deploy_secrets_work import sealed
 from .deploy_transfer import program
 from .deploy_user import UserCommand
 from .deploy_verify import pull_image
@@ -42,6 +48,14 @@ def client_database(name, shared=SUPERUSER_SHARED):
 def pins(manifest):
     images = dict(manifest['images'], **manifest['upstream'])
     return ''.join(name.upper() + '_IMAGE=' + image + '\n' for name, image in sorted(images.items())).encode()
+
+
+def inspected_secret(raw):
+    records = decode(raw, 'secret inspection')
+    if (not isinstance(records, list) or len(records) != 1 or not isinstance(records[0], dict)
+            or not isinstance(records[0].get('SecretData'), str)):
+        raise ValueError('invalid Podman secret inspection')
+    return records[0]['SecretData'].encode('utf-8')
 
 
 def secret_arguments(secret, *args):
@@ -91,33 +105,124 @@ class Host:
     def __init__(self, paths, runner=command, roles=None):
         self.paths, self.runner = paths, runner
         self.roles = Roles() if roles is None else roles
-        self.unverified_ingress = False
+        self.unverified_ingress, self.proven = False, False
         self.edge_cancelled = False
+        self.recorded = None
+        self.last_close, self.closes, self.announce = None, 0, False
         self.deploy_lock_fd = None
+        self.installed_candidate = None
 
     def user(self, *args, **kwargs):
         return self.runner(UserCommand(args[0], args[1:]), **kwargs)
 
     def systemctl(self, action, *names):
         if action == 'start' and 'caddy' in names:
-            self.unverified_ingress = True
-            self.edge_cancelled = False
+            edge_started(self)
         result = self.user('systemctl', '--user', action, *['trachuan-' + name + '.service' for name in names])
         if action == 'stop' and 'caddy' in names:
             self.unverified_ingress = False
         return result
 
     def cancel_edge(self):
-        result = self.user('systemctl', '--user', 'stop', 'trachuan-caddy.service', timeout=10, cancel=True)
-        self.unverified_ingress = False
+        units = ('trachuan-caddy.service',) + (('trachuan-cloudflared.service',) if self.connector_rendered() else ())
+        result = self.user('systemctl', '--user', 'stop', *units, timeout=10, cancel=True)
         self.edge_cancelled = True
+        if not self.proven:
+            prove_stopped(self)
         return result
 
+    def hold_helper(self):
+        return self.holds()
+
     def hold(self):
-        atomic(self.paths.hold, b'deployment held\n', 0o644)
+        mode, unwritten = self.recorded or begin_close(self)
+        failure, covered = None, None
+        if mode is not None:
+            try:
+                covered = self.hold_helper().set_hold('deploy')
+            except BaseException as error:
+                failure = error
+        errors = [unwritten, failure]
+        if failure is not None:
+            errors += run_closers([lambda: hold_canonical_absent(self.paths)])
+        stop = run_closers([lambda: prove_stopped(self)])[0]
+        raised = hold_failure(self, errors, failure, mode, stop, unwritten)
+        note_hold_close(self, failure, stop, mode, unwritten)
+        if raised is not None:
+            raise raised
+        return covered
+
+    def hold_for_interrupted_install(self):
+        return deploy_host_admin.hold_for_interrupted_install(self)
+
+    def stop_edges_for_interrupted_install(self):
+        self.proven = False
+        deploy_host_admin.stop_edges_for_interrupted_install(self)
+        self.proven, self.unverified_ingress = True, False
 
     def clear_hold(self):
-        remove(self.paths.hold)
+        try:
+            self.hold_helper().clear_hold('deploy')
+        except Missing:
+            self.hold_helper().clear_canonical()
+
+    def reconcile_holds(self, replay=None):
+        try:
+            self.hold_helper().reconcile(replay)
+        except Missing:
+            return
+
+    def start_connector_if_clear(self):
+        try:
+            if self.connector_rendered() and self.holds().check() == 0:
+                self.start_connector()
+        except (OSError, ValueError, CommandError) as error:
+            if interrupted(error):
+                raise
+            self.note('connector', 'connector start skipped or failed; public ingress continues')
+
+    def holds(self):
+        return HostHolds(self.paths)
+
+    def connector_rendered(self):
+        return any(os.path.lexists(directory / 'trachuan-cloudflared.container')
+                   for directory in (self.paths.quadlet, self.paths.host / 'quadlet'))
+
+    def connector_absent(self):
+        try:
+            self.user('podman', 'container', 'exists', 'trachuan-cloudflared', timeout=30)
+        except CommandError as error:
+            if error.returncode == 1:
+                return
+            raise
+        raise ValueError('connector container present without unit')
+
+    def verify_connector(self, candidate, held):
+        return deploy_host_admin.verify_connector(self, candidate, held)
+
+    def cancel_connector(self):
+        self.user('systemctl', '--user', 'stop', 'trachuan-cloudflared.service', timeout=10, cancel=True)
+
+    def stop_connector(self):
+        self.user('systemctl', '--user', 'stop', 'trachuan-cloudflared.service', timeout=60)
+
+    def start_connector(self):
+        edge_started(self, caddy=False)
+        self.user('systemctl', '--user', 'start', 'trachuan-cloudflared.service', timeout=120)
+        state = self.user('systemctl', '--user', 'show', '--property=ActiveState', '--value',
+                          'trachuan-cloudflared.service', timeout=30)
+        if state.strip() != b'active':
+            raise ValueError('connector did not start')
+
+    def secret_value(self, name):
+        raw = self.user('podman', 'secret', 'inspect', '--showsecret', name, timeout=30, stdout_limit=4 * 1024 * 1024)
+        return sealed('invalid Podman secret inspection', inspected_secret, raw)
+
+    def provision_admin_portal(self, allowed):
+        return deploy_host_admin.provision_admin_portal(self, allowed)
+
+    def operator_held(self):
+        return self.holds().operator_held()
 
     def warning(self, step, message):
         Result(self.paths.result, self.paths.log).append(dict(level='warning', step=step, message=message))
@@ -186,10 +291,16 @@ class Host:
             return True
 
     def install(self, directory):
-        options = {}
-        if self.deploy_lock_fd is not None:
-            options = dict(pass_fds=(self.deploy_lock_fd,), env={'TRACHUAN_DEPLOY_LOCK_FD': str(self.deploy_lock_fd)})
+        options = {} if self.deploy_lock_fd is None else self._inherited_lock()
         self.runner(['bash', str(directory / 'install.sh'), str(directory)], timeout=900, **options)
+
+    def install_closed(self, directory):
+        if self.deploy_lock_fd is None:
+            raise ValueError('closed install requires the inherited deploy lock')
+        self.runner(['bash', str(directory / 'install-closed.sh'), str(directory)], timeout=900, **self._inherited_lock())
+
+    def _inherited_lock(self):
+        return dict(pass_fds=(self.deploy_lock_fd,), env={LOCK_ENV: str(self.deploy_lock_fd)})
 
     def configure(self, candidate):
         atomic(self.paths.host / 'images.env', pins(candidate.manifest), 0o644)
@@ -284,27 +395,5 @@ class Host:
         if edge:
             self.unverified_ingress = False
 
-    def confirm(self, candidate):
-        installed = {}
-        for line in (self.paths.host / 'images.env').read_text().splitlines():
-            if line and not line.startswith('#'):
-                key, value = line.split('=', 1)
-                if key in installed:
-                    raise ValueError('duplicate installed image')
-                installed[key] = value
-        wanted = dict(line.split('=', 1) for line in pins(candidate.manifest).decode().splitlines())
-        if installed != wanted or self.postgres_changed(candidate):
-            raise ValueError('bootstrap images or PostgreSQL unit do not match manifest')
-        for name in ('server.env', 'web.env'):
-            if (self.paths.host / name).read_bytes() != candidate.files[name]:
-                raise ValueError('bootstrap env does not match bundle')
-        images = dict(candidate.manifest['images'], **candidate.manifest['upstream'])
-        for name, reference in images.items():
-            actual = self.user('podman', 'container', 'inspect', '--format', '{{.ImageName}}', 'trachuan-' + name)
-            if actual.decode().strip() != reference:
-                raise ValueError('bootstrap running image mismatch')
-            running = self.user('podman', 'container', 'inspect', '--format', '{{.State.Running}}', 'trachuan-' + name)
-            if running.strip() != b'true':
-                raise ValueError('bootstrap container not running')
-        self.probe()
-        self.probe(edge=True)
+    def confirm(self, candidate, caddy_held=False):
+        return deploy_host_admin.confirm(self, candidate, caddy_held)

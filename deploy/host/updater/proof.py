@@ -12,9 +12,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from updater.deploy_host import Host
+from updater.deploy_ingress_deploy_lock import deploy_lock
+from updater.deploy_ingress_edges import hold_present
 from updater.deploy_io import canonical, command, CommandError, Lock
 from updater.deploy_result import Result
-from updater.deploy_run import contract_hold
+from updater.deploy_run import contract_closed
 from updater.deploy_state import State
 from updater.deploy_store import Paths, Store
 from updater.deploy_verify import envelopes, flags, match, policy, provenance, release, SubjectMismatch, Verifier
@@ -24,7 +26,7 @@ def snapshot(paths):
     result = {}
     files = [paths.host / name for name in ('images.env', 'server.env', 'web.env')]
     for path in [*files, paths.hold]:
-        if path.is_file():
+        if hold_present(paths) if path == paths.hold else path.is_file():
             result[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     for directory in (paths.state, paths.quadlet, paths.user_units, paths.bundles):
         if directory.exists():
@@ -81,12 +83,12 @@ def run(paths, dispatch_image, runner=command):
     if paths.mode.read_text().strip() != 'verify':
         raise ValueError('proof requires verify mode')
     rules = policy(paths.policy)
-    with Lock(paths.lock), Lock(paths.backup_lock, create=False):
+    with deploy_lock(paths), Lock(paths.backup_lock, create=False):
         before = snapshot(paths)
         try:
             state = State(paths.state / 'state.json')
         except ValueError as error:
-            contract_hold(error, lambda: Host(paths, runner))
+            contract_closed(error, lambda: Host(paths, runner))
             raise
         candidate = Store(paths, rules, runner).load(state.data['active'])
         logger = Result(paths.result, paths.log)
