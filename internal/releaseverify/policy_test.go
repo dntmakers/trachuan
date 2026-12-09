@@ -104,3 +104,17 @@ func TestPolicy_RejectsMalformed(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicy_EmbeddedListsRuntimePassword(t *testing.T) {
+	var m map[string]any
+	if err := json.Unmarshal(embeddedPolicy, &m); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, name := range m["secrets"].([]any) {
+		found = found || name == "auth_runtime_db_password"
+	}
+	if !found {
+		t.Fatal("embedded policy omits auth_runtime_db_password")
+	}
+}

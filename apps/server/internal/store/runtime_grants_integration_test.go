@@ -94,6 +94,9 @@ func TestRuntimeGrants_OwnerAppliesManifest(t *testing.T) {
 	if _, err := owner.Exec(ctx, sql); err != nil {
 		t.Fatalf("apply manifest as non-superuser owner: %v", err)
 	}
+	if _, err := owner.Exec(ctx, "GRANT USAGE ON SCHEMA public TO "+grantorIdent); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ name, ownerGrant, grant, revoke string }{
 		{"table", "UPDATE ON public.corpus_release", "UPDATE ON public.corpus_release", "UPDATE ON public.corpus_release"},
 		{"column", "UPDATE (active_db) ON public.corpus_release", "UPDATE (active_db) ON public.corpus_release", "UPDATE (active_db) ON public.corpus_release"},

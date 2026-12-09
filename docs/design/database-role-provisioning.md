@@ -72,14 +72,30 @@ else applies it.
 `Host.migrate()` passes `allow` only when the operator hold is present, because
 the holds directory is not mounted there.
 
-1. **HBA** (`hba`). Reads the signed `admin-portal-pg_hba.conf` on stdin. Equal
-   bytes end the step. Otherwise the portal block (lines 1 to 5) must be
-   unchanged, or the portal role absent or `NOLOGIN`, or the mode `allow`; else
-   it installs nothing and fails. It then checks `SHOW hba_file` against PGDATA,
-   refuses a symlink or another target, installs the file `0600` atomically,
-   runs `pg_ctl reload`, and requires zero `pg_hba_file_rules` errors and rows
-   equal, in order, to rows it derives from the signed bytes on stdin, so the
-   eight-line and thirteen-line files both verify ([view][hba-rules]).
+1. **HBA** (`hba`). Reads the signed `admin-portal-pg_hba.conf` on stdin, checks
+   `SHOW hba_file` against PGDATA and refuses a symlink or another target. If
+   the file differs, the portal block (lines 1 to 5) must be unchanged, or the
+   portal role absent or `NOLOGIN`, or the mode `allow`; else it installs
+   nothing and fails. It then installs the file `0600` atomically. Once the file
+   on disk equals the signed bytes, installed now or already equal, the step
+   always reloads once: it reads `clock_timestamp()`, runs `pg_ctl reload`, and
+   waits, bounded, until `pg_conf_load_time()` is later than that timestamp. If
+   the wait times out and `pg_file_settings` shows an error, it fails with the
+   fixed reason `configuration file error` (a count only, never a setting
+   value), because in PostgreSQL 18 a configuration file error skips setting the
+   reload time although the rules loaded; otherwise it fails with
+   `reload not confirmed`. It then requires zero `pg_hba_file_rules` errors and
+   rows equal, in order, to rows it derives from the signed bytes, so the
+   eight-line and thirteen-line files both verify ([view][hba-rules]). No file
+   time is read or set. The step therefore proves zero file errors, file rows
+   equal to the signed rows, and a configuration reload processed after its own
+   reload request. It cannot prove which rules PostgreSQL enforces: no SQL view
+   shows loaded HBA rules, and `pg_hba_file_rules` re-reads the file. That proof
+   is behavioural: the `login` step's denied probe for the runtime block, which
+   gates `LOGIN` and the URL, and the portal script's cross-database denials. A
+   reload writes no durable state and `Host.migrate()` runs with the server
+   stopped, so every run reloads again, and a crash between the rename and the
+   reload is repaired by the next run.
 2. **Owner URL.** When a rendered unit declares `auth_owner_database_url`, write
    it from the validated Podman `auth_db_password` if its bytes differ.
 3. **Migrate.** `provision_activator`, queryembed and the migrate unit, as
@@ -96,10 +112,15 @@ the holds directory is not mounted there.
    container's mounted `auth_db_password`, `-d auth`, SCRAM required,
    application name `trachuan-updater`, 30-second statement and 5-second lock
    timeouts) runs `auth-runtime-grants.sql` in check mode, a read-only session
-   where `\if` skips the writes. A failed [check](#grant-checks) runs apply mode
-   in one transaction, which repeats every check before commit. Ownership,
-   attribute or schema-set surprises refuse in both modes and need incident
-   review.
+   (`trachuan.grants_mode=check`) where the file skips its writes and prints
+   `current` or `drift`. The file selects the mode with that setting, not `\if`,
+   so the server's integration test can still apply it through pgx. The client
+   passes the mode and `trachuan.grants_drift=off` explicitly, which win over
+   any role or database default; the file refuses an unknown mode and resets the
+   drift answer before its first check. A `drift` [check](#grant-checks) runs
+   apply mode in one transaction, which repeats every check before commit and
+   prints `applied`. Ownership, attribute or schema-set surprises refuse in both
+   modes and need incident review.
 7. **Login** (`login`). New connections as the login to database `postgres` over
    127.0.0.1 and the socket fail with `pg_hba.conf rejects connection`. `LOGIN`
    is set only if `rolcanlogin` is false. A SCRAM login into `auth` with the
@@ -116,7 +137,8 @@ the holds directory is not mounted there.
 On A1 and B, and after a rollback to them, only steps 1 to 4 run. A failure
 fails `Host.migrate()`: an activation fails at step `migrate` and recovery
 reinstalls the previous bundle and runs the same function. Nothing writes when
-every check passes: no `pg_authid` row, ACL, reload or secret.
+every check passes: no `pg_authid` row, ACL, file or secret; only the HBA step
+reloads.
 
 ## Grant checks
 

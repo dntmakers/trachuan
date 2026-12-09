@@ -3,9 +3,12 @@ from .deploy_ingress_edges import ClosingBlocked
 from .deploy_io import CommandError, interrupt_of, interrupted
 from .deploy_result import Result, ResultTooLarge
 from .deploy_secret_scope import close_ingress
+from .deploy_secrets_runtime import InvalidPassword
 
 
 def failure_code(error):
+    if isinstance(error, InvalidPassword):
+        return 'InvalidPasswordForm'
     return error.code if isinstance(error, CommandError) and error.code else 'ReconcileError'
 
 

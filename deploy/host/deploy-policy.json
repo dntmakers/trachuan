@@ -17,7 +17,8 @@
     "backup_s3_key_secret",
     "auth_admin_portal_db_password",
     "server_admin_owner_email",
-    "cloudflared_tunnel_token"
+    "cloudflared_tunnel_token",
+    "auth_runtime_db_password"
   ],
   "repositories": ["dntmakers/trachuan"],
   "release_repository": "ghcr.io/dntmakers/trachuan-release",

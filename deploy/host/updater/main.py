@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from updater.deploy_ingress_launch import start
 LAUNCH = start(sys.argv, Path(__file__).resolve().parent) if __name__ == '__main__' else None
 
-from updater import deploy_ingress_cli
+from updater import deploy_ingress_cli, deploy_logins
 from updater.deploy_contract import contract_failure
 from updater.deploy_ingress_deploy_lock import DeployLockError, deploy_lock
 from updater.deploy_host import Host
@@ -45,11 +45,15 @@ def main(argv=None, version=None):
     bootstrap.add_argument('manifest_sha256')
     bootstrap.add_argument('--release-floor', type=int)
     bootstrap.add_argument('--contracts')
+    logins = subcommands.add_parser('logins').add_subparsers(dest='logins_action', required=True)
+    logins.add_parser('provision')
     deploy_ingress_cli.register(subcommands)
     args = parser.parse_args(argv)
     if args.command in deploy_ingress_cli.COMMANDS:
         return deploy_ingress_cli.run(args, version)
     paths = Paths()
+    if args.command == 'logins':
+        return deploy_logins.run(paths)
     try:
         trusted(paths.policy, 0o644, paths.trusted_owner)
         app = Updater(paths)

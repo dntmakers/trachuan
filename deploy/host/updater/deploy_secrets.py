@@ -13,6 +13,8 @@ from .deploy_ready import Reopen, reopen_ingress
 from .deploy_ingress_edges import ClosingBlocked, hold_maybe
 from .deploy_secret_scope import IngressClosed, classify, closing, consumers, declared, partition_public, pending_names, public_pending
 from .deploy_secrets_close import SecretsClosing, failure_code
+from . import deploy_secrets_runtime
+from .deploy_secrets_runtime import PASSWORDS, RUNTIME, password_form
 from .deploy_secrets_state import raw_pending, SecretsState
 from .deploy_secrets_work import connector_work, portal_work, public_work, sealed, settled, stored_failure
 
@@ -61,6 +63,7 @@ class Secrets(SecretsClosing):
         self.provisioning = False
         self.connector_failed = False
         self.blocked = None
+        self.reason = 'missing'
         self.name = 'vault'
 
     def due(self, force):
@@ -100,6 +103,8 @@ class Secrets(SecretsClosing):
         if len(fields) != 4 or fields[0] != name.encode() or fields[3] or not re.fullmatch(rb'[1-9][0-9]{0,19}', fields[1]):
             raise ValueError('invalid Vault record')
         value = base64.b64decode(fields[2], validate=True)
+        if name in PASSWORDS:
+            password_form(value)
         if not value or len(value) > 512000:
             raise ValueError('invalid Vault value size')
         return int(fields[1]), value
@@ -114,7 +119,11 @@ class Secrets(SecretsClosing):
             return False
 
     def missing(self, files):
-        return next((name for name in named(files) if name not in CONNECTOR and not self.exists(name)), None)
+        self.reason = 'missing'
+        return deploy_secrets_runtime.missing(self, named(files), CONNECTOR)
+
+    def admit(self, files):
+        return deploy_secrets_runtime.admit(self, named(files))
 
     def equal(self, name, value):
         return sealed('invalid Podman secret value', self.host.secret_value, name) == value
@@ -177,7 +186,7 @@ class Secrets(SecretsClosing):
         return '; '.join(failure for failure in failures if failure)
 
     def default_names(self):
-        return set(self.data['pending']) if self.data else set(self.rules['secrets']) - set(PORTAL + CONNECTOR)
+        return set(self.data['pending']) if self.data else set(self.rules['secrets']) - set(PORTAL + CONNECTOR + RUNTIME)
 
     def attempt(self, force):
         self.failed = False
@@ -194,7 +203,7 @@ class Secrets(SecretsClosing):
             if due:
                 if 'REPLACE' in self.rules['vault_id'].upper():
                     raise ValueError('placeholder vault id')
-                bundles = {name: self.fetch(name) for name in self.rules['secrets'] if name not in PORTAL + CONNECTOR}
+                bundles = {name: self.fetch(name) for name in self.rules['secrets'] if name not in PORTAL + CONNECTOR + RUNTIME}
                 try:
                     changed = self.reconcile(bundles)
                 except IngressClosed as error:

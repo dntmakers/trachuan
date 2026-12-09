@@ -101,6 +101,34 @@ class ClosedStartTest(base.BootstrapIngressTest):
                 self.calls.clear()
                 self.assert_skipped(STOPPED if cause is None else 'caddy start skipped: %s; next: trachuan-deploy run' % cause)
 
+    def test_a_rendered_server_unit_that_differs_from_the_candidate_keeps_ingress_held(self):
+        self.rendered_units()
+        server = self.paths.quadlet / 'trachuan-server.container'
+        server.write_text(server.read_text().replace('[Container]\n', '[Container]\nSecret=auth_runtime_database_url,type=env,target=X\n', 1))
+        self.calls.clear()
+        self.assert_skipped('caddy start skipped: rendered units differ from the bootstrap candidate; next: fix it, then rerun bootstrap')
+        self.assertFalse(self._edge_running['caddy'])
+
+    def test_a_missing_rendered_unit_keeps_ingress_held(self):
+        self.rendered_units()
+        (self.paths.quadlet / 'trachuan-server.container').unlink()
+        self.calls.clear()
+        self.assert_skipped('caddy start skipped: rendered units differ from the bootstrap candidate; next: fix it, then rerun bootstrap')
+
+    def test_an_open_journal_or_pending_secret_reports_its_own_reason_before_the_unit_comparison(self):
+        self.rendered_units()
+        server = self.paths.quadlet / 'trachuan-server.container'
+        server.write_text(server.read_text() + '# differs\n')
+        self.journal('started')
+        self.calls.clear()
+        self.assert_skipped('caddy start skipped: deploy journal open; next: trachuan-deploy run')
+
+    def test_a_matching_rendered_set_starts_caddy(self):
+        self.rendered_units()
+        self.calls.clear()
+        self.assertEqual(self.run_bootstrap(), 0, self.message())
+        self.assertEqual(self.commands().count(START), 1)
+
     def test_a_skipped_start_fails_the_bootstrap_even_when_caddy_already_runs(self):
         for label, prepare, message in (
                 ('journal', lambda: self.journal('started'), 'caddy start skipped: deploy journal open; next: trachuan-deploy run'),
@@ -227,7 +255,9 @@ class ClosedStartTest(base.BootstrapIngressTest):
     def test_a_rendered_connector_the_signed_bundle_lacks_fails_the_bootstrap(self):
         self.paths.quadlet.joinpath('trachuan-cloudflared.container').write_text('[Container]\n')
         self.assertEqual(self.run_bootstrap(), 1)
-        self.assertEqual((self.step(), self.message()), ('verify', 'connector does not match signed bundle'))
+        self.assertEqual((self.step(), self.message()),
+                         ('verify', 'caddy start skipped: rendered units differ from the bootstrap candidate; next: fix it, then rerun bootstrap'))
+        self.assertNotIn(START, self.commands())
         self.assertFalse((self.paths.state / 'state.json').exists())
 
 

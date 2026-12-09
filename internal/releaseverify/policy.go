@@ -72,7 +72,8 @@ func parsePolicy(data []byte) (policy, error) {
 	}
 	legacySecrets := []string{"google_client_secret", "smtp_username", "smtp_password", "account_keys", "server_frameworks_key", "postgres_password", "auth_db_password", "corpus_reader_password", "activator_db_password", "backup_s3_key", "backup_s3_key_secret"}
 	expandedSecrets := append(append([]string{}, legacySecrets...), "auth_admin_portal_db_password", "server_admin_owner_email", "cloudflared_tunnel_token")
-	if !stringSet(m["secrets"], legacySecrets) && !stringSet(m["secrets"], expandedSecrets) {
+	runtimeSecrets := append(append([]string{}, expandedSecrets...), "auth_runtime_db_password")
+	if !stringSet(m["secrets"], legacySecrets) && !stringSet(m["secrets"], expandedSecrets) && !stringSet(m["secrets"], runtimeSecrets) {
 		return result, bad
 	}
 	raw, ok := m["repositories"].([]any)

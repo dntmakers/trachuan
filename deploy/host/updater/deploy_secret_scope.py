@@ -6,6 +6,12 @@ from .deploy_io import interrupted
 from .deploy_secrets_state import SecretsState
 
 
+URLS = {'auth_admin_portal_db_password': ('auth_admin_portal_database_url',),
+        'auth_db_password': ('server_auth_database_url', 'auth_owner_database_url'),
+        'auth_runtime_db_password': ('auth_runtime_database_url',),
+        'corpus_reader_password': ('server_corpus_database_url',)}
+
+
 class InstalledUnknown(ValueError):
     pass
 
@@ -93,12 +99,9 @@ def ingress_scope(directory, secrets, candidate=None):
             if actual[name].read_bytes() != template.rstrip(b'\n') + b'\n':
                 raise ValueError('rendered unit differs from signed bundle')
     targets = set(secrets)
-    if 'auth_admin_portal_db_password' in targets:
-        targets.add('auth_admin_portal_database_url')
-    if 'auth_db_password' in targets:
-        targets.add('server_auth_database_url')
-    if 'corpus_reader_password' in targets:
-        targets.add('server_corpus_database_url')
+    for password, urls in URLS.items():
+        if password in secrets:
+            targets.update(urls)
     active = consumers(directory, targets)
     if active - {'cloudflared'}:
         return 'public'

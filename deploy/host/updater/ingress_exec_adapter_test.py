@@ -489,10 +489,20 @@ TEMPLATES = dict(postgres=b'[Container]\nImage=@POSTGRES_IMAGE@\nSecret=postgres
                  caddy=b'[Container]\nImage=@CADDY_IMAGE@\n')
 PORTAL_FILES = {'provision-admin-portal.sh': b'echo provision\n', 'provision-admin-portal.sql': b'SELECT 1;\n',
                 'admin-portal-pg_hba.conf': b'local auth auth_admin_portal scram-sha-256\n'}
+RUNTIME_FILES = {'provision-auth-runtime.sh': b'echo runtime\n', 'provision-auth-runtime.sql': b'SELECT 3;\n',
+                 'auth-runtime-grants.sql': b'SELECT 4;\n'}
+
+
+def runtime(*arguments):
+    return ('podman', 'exec', '-i', '--env', 'PGREQUIREAUTH=scram-sha-256', 'trachuan-postgres',
+            '/usr/local/bin/postgres-admin.sh', 'bash', '-c', 'echo runtime\n', 'provision-auth-runtime', *arguments)
+
+
+HBA_CHECK, DISABLE = runtime('hba', 'check'), runtime('disable')
 STOP_STACK = ('systemctl', '--user', 'stop', 'trachuan-caddy.service', 'trachuan-web.service', 'trachuan-server.service',
               'trachuan-migrate.service', 'trachuan-queryembed.service')
-RESTART = (STOP_STACK, ('systemctl', '--user', 'start', 'trachuan-queryembed.service'),
-           ('systemctl', '--user', 'start', 'trachuan-migrate.service'), show('Result', 'trachuan-migrate.service'),
+RESTART = (STOP_STACK, HBA_CHECK, ('systemctl', '--user', 'start', 'trachuan-queryembed.service'),
+           ('systemctl', '--user', 'start', 'trachuan-migrate.service'), show('Result', 'trachuan-migrate.service'), DISABLE,
            ('systemctl', '--user', 'start', 'trachuan-server.service', 'trachuan-web.service'))
 STOP_CONNECTOR = ('systemctl', '--user', 'stop', 'trachuan-cloudflared.service')
 CONNECTOR_UNIT = b'[Container]\nImage=cf@sha256:7\nSecret=cloudflared_tunnel_token,type=mount\n'
@@ -530,10 +540,13 @@ class SecretFixture(AdapterFixture):
                 rendered = rendered.replace(('@' + image.upper() + '_IMAGE@').encode(), value.encode())
             (self.paths.quadlet / ('trachuan-%s.container' % name)).write_bytes(rendered)
         self.paths.libexec.mkdir(parents=True)
-        for name, data in PORTAL_FILES.items():
+        for name, data in dict(PORTAL_FILES, **RUNTIME_FILES).items():
             (self.paths.libexec / name).write_bytes(data)
             (self.paths.libexec / name).chmod(0o644)
             files[name] = data
+        (self.paths.libexec / 'admin-portal-pg_hba.conf').write_bytes(b'local auth auth_admin_portal scram-sha-256\n')
+        self.answer(HBA_CHECK, b'provision-auth-runtime: hba reloaded\n')
+        self.answer(DISABLE, b'provision-auth-runtime: disable ok\n')
         self.paths.libexec.chmod(0o755)
         self.candidate.files.update(files)
         self.candidate.manifest.update(images=IMAGES, upstream=dict(caddy='c@sha256:6'))
@@ -648,6 +661,18 @@ class SecretApprovalTest(SecretFixture):
             self.assertIs(self.services.secrets_approved('public', *case), False)
         self.assertEqual(self.runner.calls, [fetch(name)] * 2)
 
+    def test_a_password_that_fails_the_form_check_is_never_an_approved_effect(self):
+        name = 'corpus_reader_password'
+        cases = ((snapshot({}), snapshot({}, {name: 5}, held=True), snapshot({name: 5}, last='2026-12-07T00:00:00Z')),
+                 (None, snapshot({}, {name: 5}, held=True), snapshot({name: 5}, last='2026-12-07T00:00:00Z')))
+        for value in (b'line\nbreak', b'carriage\rreturn', b'nul\0byte', b'a' * 1025, b'trailing\n'):
+            with self.subTest(value=value[:10]):
+                self.runner.calls.clear()
+                self.vault(name, 5, value)
+                for case in cases:
+                    self.assertIs(self.services.secrets_approved('public', *case), False)
+                self.assertEqual(self.runner.calls, [fetch(name)] * 2)
+
     def test_a_pending_name_that_left_the_policy_is_dropped_from_pending(self):
         name, gone = 'google_client_secret', 'backup_s3_key'
         before, pending, after = snapshot({name: 1}, {gone: 4}), self.public()[1], self.public()[2]
@@ -694,8 +719,8 @@ class SecretReconcileTest(SecretFixture):
         self.services.reconcile_secrets('public', self.public()[1])
         self.assertEqual(self.runner.calls, [
             fetch('google_client_secret'), ('systemctl', '--user', 'stop', 'trachuan-caddy.service'), create('google_client_secret'),
-            STOP_STACK, ('systemctl', '--user', 'start', 'trachuan-queryembed.service'),
-            ('systemctl', '--user', 'start', 'trachuan-migrate.service'), show('Result', 'trachuan-migrate.service'),
+            STOP_STACK, HBA_CHECK, ('systemctl', '--user', 'start', 'trachuan-queryembed.service'),
+            ('systemctl', '--user', 'start', 'trachuan-migrate.service'), show('Result', 'trachuan-migrate.service'), DISABLE,
             ('systemctl', '--user', 'start', 'trachuan-server.service', 'trachuan-web.service'), PROBE])
         self.assertFalse(any(call[:3] == ('systemctl', '--user', 'start') and 'trachuan-caddy.service' in call
                              for call in self.runner.calls))
@@ -720,6 +745,15 @@ class SecretReconcileTest(SecretFixture):
         self.assertNotIsInstance(caught.exception, UnicodeError)
         self.assertEqual((caught.exception.__cause__, caught.exception.__context__), (None, None))
         self.assertNotIn('reader', repr(caught.exception.args))
+
+    def test_a_password_that_fails_the_form_check_supersedes_before_any_write(self):
+        name = 'corpus_reader_password'
+        self.vault(name, 5, b'line\nbreak')
+        with self.assertRaises(Superseded) as caught:
+            self.services.reconcile_secrets('public', snapshot({}, {name: 5}, held=True))
+        self.assertEqual((caught.exception.__cause__, caught.exception.__context__), (None, None))
+        self.assertNotIn('break', repr(caught.exception.args))
+        self.assertEqual(self.runner.calls, [fetch(name)])
 
     def test_changed_approval_during_reconciliation_supersedes_before_any_write(self):
         self.vault('backup_s3_key', 3)
@@ -845,6 +879,11 @@ class SecretVerifyTest(SecretFixture):
 
     def test_underivable_secret_is_blocked_without_podman_reads(self):
         self.vault('corpus_reader_password', 5, b'\xffreader')
+        self.assertEqual(self.services.verify_secrets('public', self.after('corpus_reader_password', 5)), 'blocked')
+        self.assertEqual(self.runner.calls, [fetch('corpus_reader_password')])
+
+    def test_a_password_that_fails_the_form_check_is_blocked_without_podman_reads(self):
+        self.vault('corpus_reader_password', 5, b'line\nbreak')
         self.assertEqual(self.services.verify_secrets('public', self.after('corpus_reader_password', 5)), 'blocked')
         self.assertEqual(self.runner.calls, [fetch('corpus_reader_password')])
 
