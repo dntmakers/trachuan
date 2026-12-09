@@ -29,24 +29,19 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "corpus-proof-binary-")
+	dir, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "work", "proof"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	binary := filepath.Join(dir, "corpus")
-	cmd := exec.Command("go", "build", "-tags", "faultinject", "-o", binary, "./cmd/corpus")
-	cmd.Dir = "../.."
-	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOSUMDB=off", "GOTOOLCHAIN=path")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err = cmd.Run(); err != nil {
+	binary, release, err := proofBinary(dir, buildCorpus)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		_ = os.RemoveAll(dir)
 		os.Exit(1)
 	}
 	if err = os.Setenv("CORPUS_PROOF_BINARY", binary); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		_ = os.RemoveAll(dir)
+		release()
 		os.Exit(1)
 	}
 	code := m.Run()
@@ -54,7 +49,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "stop Temporal server:", err)
 		code = 1
 	}
-	_ = os.RemoveAll(dir)
+	release()
 	os.Exit(code)
 }
 
