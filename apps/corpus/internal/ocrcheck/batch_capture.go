@@ -9,7 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
+
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 )
+
+const batchCaptureDir = "ocr-check-batch-responses"
 
 type captureKey struct{}
 
@@ -84,7 +89,7 @@ func writeBatchCapture(root string, data []byte) error {
 }
 
 func writeBatchCaptureWith(root string, data []byte, write func(*os.File, []byte) error) (result error) {
-	dir := filepath.Join(root, "ocr-check-batch-responses")
+	dir := filepath.Join(root, batchCaptureDir)
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
@@ -143,4 +148,24 @@ func syncCaptureDir(path string) error {
 		return err
 	}
 	return closeErr
+}
+
+func (d *Database) PublishCreateCapture(ctx context.Context, w ContractWriter, submission, captureID, account string, raw batchapi.RawResponse, now time.Time) (CreateOutcome, error) {
+	catalog, err := d.SubmissionCatalog(ctx, submission)
+	if err != nil {
+		return CreateOutcome{}, err
+	}
+	c := batchapi.CaptureFromResponse(submission, captureID, "create", account, raw)
+	for _, id := range catalog.CustomIDs {
+		c.Requests = append(c.Requests, batchapi.CapturedRequest{CustomID: id})
+	}
+	published, err := batchapi.PublishResponseCapture(d.root, batchCaptureDir, c, batchapi.OCRCaptures)
+	if errors.Is(err, batchapi.ErrCaptureTooLarge) {
+		outcome := CreateOutcome{Disposition: "interrupted", Reason: "capture_too_large"}
+		return outcome, errors.Join(err, d.CloseBatchCall(ctx, w, captureID, "interrupted", "", outcome.Reason))
+	}
+	if err != nil {
+		return CreateOutcome{}, &captureWriteError{err}
+	}
+	return d.ApplyCreateCapture(ctx, w, published, now)
 }

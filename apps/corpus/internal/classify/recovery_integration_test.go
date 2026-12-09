@@ -43,7 +43,7 @@ func TestRebuild_DatabaseAbandonedReplacement(t *testing.T) {
 	ctx := context.Background()
 	db, id, rel := submissionDatabase(t)
 	r, _, client, o := screenFixture(t)
-	r.Repository = &PGRepository{Pool: db}
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	o.RunID, o.Release = id, rel
 	o.Recipe, _ = NewRecipe("claude-sonnet-5-5", o.Recipe.TaxonomyHash)
 	o.Documents = 124
@@ -159,7 +159,7 @@ func TestRebuild_DatabaseAtomicAndBlocksIncompleteAdmission(t *testing.T) {
 	ctx := context.Background()
 	db, id, rel := submissionDatabase(t)
 	r, _, client, o := screenFixture(t)
-	r.Repository = &PGRepository{Pool: db}
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	o.RunID, o.Release = id, rel
 	for i := 0; i < 2; i++ {
 		s := Submission{ID: strings.Repeat(string(rune('a'+i)), 32), RunID: id, Country: "vn", Release: rel, ScreenHash: strings.Repeat(string(rune('a'+i)), 64), Recipe: o.Recipe, Items: []Item{{Key: "vn:vbpl:1", InputTokens: 100}}, State: "preparing", CreatedAt: r.Now(), Budget: "pilot", BudgetMicroUSD: 15000000, ReserveMicroUSD: 1029}

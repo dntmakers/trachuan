@@ -38,6 +38,7 @@ type Querier interface {
 	DeleteUnsupportedRunDocuments(ctx context.Context, runID int64) (int64, error)
 	EnsureRunScope(ctx context.Context, runID int64) error
 	EnsureRunSource(ctx context.Context, arg EnsureRunSourceParams) error
+	FailOCRCheckBatchMember(ctx context.Context, arg FailOCRCheckBatchMemberParams) (int64, error)
 	FinishOCRCheckAttempt(ctx context.Context, arg FinishOCRCheckAttemptParams) (int64, error)
 	GetArtifactID(ctx context.Context, arg GetArtifactIDParams) (int64, error)
 	GetBatchRun(ctx context.Context, id int64) (Run, error)
@@ -116,6 +117,7 @@ type Querier interface {
 	ListMembershipEvidence(ctx context.Context, runID int64) ([]RunMembershipEvidence, error)
 	ListOCRCheckAttemptHistory(ctx context.Context, arg ListOCRCheckAttemptHistoryParams) ([]ListOCRCheckAttemptHistoryRow, error)
 	ListOCRCheckBatchCalls(ctx context.Context, submissionID string) ([]OcrCheckBatchCall, error)
+	ListOCRCheckBatchClaims(ctx context.Context, batchID string) ([]string, error)
 	ListOCRCheckBatchReplays(ctx context.Context) ([]OcrCheckBatchReplay, error)
 	ListOCRCheckSubmissionAttempts(ctx context.Context, submissionID string) ([]OcrCheckAttempt, error)
 	ListOCRChecks(ctx context.Context, arg ListOCRChecksParams) ([]ListOCRChecksRow, error)

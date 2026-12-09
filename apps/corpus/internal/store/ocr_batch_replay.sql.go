@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -43,6 +44,25 @@ type AdvanceOCRCheckBatchSnapshotParams struct {
 
 func (q *Queries) AdvanceOCRCheckBatchSnapshot(ctx context.Context, arg AdvanceOCRCheckBatchSnapshotParams) (int64, error) {
 	result, err := q.db.Exec(ctx, advanceOCRCheckBatchSnapshot, arg.ProcessingStatus, arg.GetSequence, arg.SubmissionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const failOCRCheckBatchMember = `-- name: FailOCRCheckBatchMember :execrows
+UPDATE ocr_check_attempt SET state = 'failed', reason = $2, usage = $3, updated_at = now()
+WHERE id = $1 AND state IN ('preparing', 'uncertain')
+`
+
+type FailOCRCheckBatchMemberParams struct {
+	ID     int64
+	Reason string
+	Usage  json.RawMessage
+}
+
+func (q *Queries) FailOCRCheckBatchMember(ctx context.Context, arg FailOCRCheckBatchMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failOCRCheckBatchMember, arg.ID, arg.Reason, arg.Usage)
 	if err != nil {
 		return 0, err
 	}
@@ -202,6 +222,32 @@ func (q *Queries) ListOCRCheckBatchCalls(ctx context.Context, submissionID strin
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOCRCheckBatchClaims = `-- name: ListOCRCheckBatchClaims :many
+SELECT DISTINCT submission_id FROM ocr_check_attempt WHERE batch_id = $1::text
+UNION
+SELECT submission_id FROM ocr_check_batch_replay WHERE provider_job_id = $1::text OR candidate_job_id = $1::text
+`
+
+func (q *Queries) ListOCRCheckBatchClaims(ctx context.Context, batchID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOCRCheckBatchClaims, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var submission_id string
+		if err := rows.Scan(&submission_id); err != nil {
+			return nil, err
+		}
+		items = append(items, submission_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,10 +14,17 @@ import (
 
 const submissionLedgerLockKey int64 = 861785302
 
+type contractWriter interface {
+	WriteTx(context.Context, batchapi.TxStarter, func(pgx.Tx) error) error
+	ReadTx(context.Context, batchapi.TxStarter, func(pgx.Tx) error) error
+	ReadOnly() bool
+}
+
 type PGRepository struct {
-	Pool *pgxpool.Pool
-	conn *pgxpool.Conn
-	tx   pgx.Tx
+	Pool     *pgxpool.Pool
+	Contract contractWriter
+	conn     *pgxpool.Conn
+	tx       pgx.Tx
 }
 
 func (p *PGRepository) Lock(ctx context.Context) (func(), error) {
@@ -55,22 +63,31 @@ func (p *PGRepository) Admission(ctx context.Context, fn func() error) error {
 	if p.conn == nil || p.tx != nil {
 		return fmt.Errorf("submission ledger lock required for admission")
 	}
-	tx, err := p.conn.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin classification admission: %w", err)
+	if p.Contract == nil {
+		return fmt.Errorf("classification writes require the batch response invocation")
 	}
-	p.tx = tx
-	defer func() {
-		p.tx = nil
-		_ = tx.Rollback(context.Background())
-	}()
-	if err = fn(); err != nil {
-		return err
+	run := p.Contract.WriteTx
+	if p.Contract.ReadOnly() {
+		run = p.Contract.ReadTx
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit classification admission: %w", err)
+	return run(ctx, p.conn, func(tx pgx.Tx) error {
+		p.tx = tx
+		defer func() { p.tx = nil }()
+		return fn()
+	})
+}
+
+func (p *PGRepository) write(ctx context.Context, fn func(*store.Queries) error) error {
+	if p.conn == nil {
+		return fmt.Errorf("submission ledger lock required")
 	}
-	return nil
+	if p.tx != nil {
+		return fn(store.New(p.tx))
+	}
+	if p.Contract == nil {
+		return fmt.Errorf("classification writes require the batch response invocation")
+	}
+	return p.Contract.WriteTx(ctx, p.conn, func(tx pgx.Tx) error { return fn(store.New(tx)) })
 }
 
 func (p *PGRepository) queries() *store.Queries {
@@ -140,37 +157,21 @@ func (p *PGRepository) List(ctx context.Context) ([]Submission, error) {
 }
 
 func (p *PGRepository) Save(ctx context.Context, s Submission) error {
-	if p.conn == nil {
-		return fmt.Errorf("submission ledger lock required")
-	}
-	if len(s.attempts) == 0 || p.tx != nil {
-		return saveSubmission(ctx, p.queries(), s)
-	}
-	return p.Admission(ctx, func() error { return saveSubmission(ctx, p.queries(), s) })
+	return p.write(ctx, func(q *store.Queries) error { return saveSubmission(ctx, q, s) })
 }
 
 func (p *PGRepository) Restore(ctx context.Context, submissions []Submission) error {
-	if p.conn == nil {
-		return fmt.Errorf("submission ledger lock required")
-	}
-	tx, err := p.conn.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin submission reconstruction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	q := store.New(tx)
-	if err = q.DeleteClassificationAttemptIndex(ctx); err != nil {
-		return fmt.Errorf("clear classification attempt index: %w", err)
-	}
-	for _, s := range submissions {
-		if err = saveSubmission(ctx, q, s); err != nil {
-			return err
+	return p.write(ctx, func(q *store.Queries) error {
+		if err := q.DeleteClassificationAttemptIndex(ctx); err != nil {
+			return fmt.Errorf("clear classification attempt index: %w", err)
 		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit submission reconstruction: %w", err)
-	}
-	return nil
+		for _, s := range submissions {
+			if err := saveSubmission(ctx, q, s); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func saveSubmission(ctx context.Context, q *store.Queries, s Submission) error {

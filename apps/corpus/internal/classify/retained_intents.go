@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 )
 
 type retainedStore struct {
@@ -83,6 +85,9 @@ func (r *Runner) readStore() (retainedStore, error) {
 	}
 	present := map[string]bool{}
 	for _, f := range root {
+		if f.Name() == batchapi.StoreMarkerName && f.Type().IsRegular() {
+			continue
+		}
 		if !f.IsDir() || (f.Name() != "submissions" && f.Name() != "results" && f.Name() != "counts" && f.Name() != "evidence") {
 			return store, fmt.Errorf("unrecognized intent store entry %s", filepath.Join(r.IntentDir, f.Name()))
 		}
@@ -136,6 +141,9 @@ func (r *Runner) readStore() (retainedStore, error) {
 	batchOwners := map[string]string{}
 	for id, intent := range store.byID {
 		responses, readErr := readProviderResponses(filepath.Join(r.IntentDir, "evidence", id, "responses"), id)
+		if readErr == nil {
+			readErr = batchapi.RequireEvidenceContract(r.version2(), responses)
+		}
 		if readErr != nil {
 			return store, readErr
 		}
@@ -155,7 +163,7 @@ func (r *Runner) readStore() (retainedStore, error) {
 		}
 		store.successfulCreate[id] = successfulCreate
 		if found {
-			if ownerErr := registerBatchOwner(batchOwners, receipt.ID, id); ownerErr != nil {
+			if ownerErr := batchapi.RegisterBatchOwner(batchOwners, receipt.ID, id); ownerErr != nil {
 				return store, ownerErr
 			}
 			store.receipts[id] = receipt
@@ -165,12 +173,12 @@ func (r *Runner) readStore() (retainedStore, error) {
 			if response.Operation != "create" || response.Status < 200 || response.Status >= 300 {
 				continue
 			}
-			batch, identified, identityErr := observedBatchIdentity(response.Body)
+			batch, identified, identityErr := batchapi.ObservedBatchIdentity(response.Body)
 			if identityErr != nil {
 				return store, identityErr
 			}
 			if identified {
-				if ownerErr := registerBatchOwner(batchOwners, batch, id); ownerErr != nil {
+				if ownerErr := batchapi.RegisterBatchOwner(batchOwners, batch, id); ownerErr != nil {
 					return store, ownerErr
 				}
 			}

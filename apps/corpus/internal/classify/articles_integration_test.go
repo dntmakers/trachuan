@@ -18,7 +18,7 @@ func TestArticles_DatabaseSettlementAndReplay(t *testing.T) {
 	ctx := context.Background()
 	r, _, client, o, families := runArticlesFixture(t)
 	o.RunID, o.Release = runID, rel
-	r.Repository = &PGRepository{Pool: db}
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	client.beforeCreate = func(requests []batchapi.Request) {
 		var id, state string
 		var reserve int64
@@ -40,7 +40,7 @@ func TestArticles_DatabaseSettlementAndReplay(t *testing.T) {
 	if _, err := r.Articles(ctx, o, "labels", articleInputs(1, ""), families, articleNodes()); err != nil {
 		t.Fatal(err)
 	}
-	observer := &PGRepository{Pool: db}
+	observer := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	unlock, err := observer.Lock(ctx)
 	if err != nil {
 		t.Fatal(err)

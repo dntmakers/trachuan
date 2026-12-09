@@ -82,7 +82,7 @@ func runClassifyArticles(ctx context.Context, args []string, stdout, stderr io.W
 	return runClassifyArticlesWith(ctx, args, stdout, stderr, loadClassificationEvidence)
 }
 
-func runClassifyArticlesWith(ctx context.Context, args []string, stdout, stderr io.Writer, load func(context.Context, string, string, taxonomy.Labels) (classificationEvidence, error)) int {
+func runClassifyArticlesWith(ctx context.Context, args []string, stdout, stderr io.Writer, load func(context.Context, string, string, taxonomy.Labels) (classificationEvidence, error)) (code int) {
 	fail := func(code int, err error) int { _, _ = fmt.Fprintln(stderr, err); return code }
 	if len(args) < 2 {
 		return fail(2, fmt.Errorf("usage: corpus classify articles <cc> <rel> --families FILE --select labels:FILE --recipe MODEL --out DIR %s [--max-tokens N] [--step 1|2] [--step-1 FILE] [--dry-run]", classifyBudgetFlags))
@@ -131,11 +131,18 @@ func runClassifyArticlesWith(ctx context.Context, args []string, stdout, stderr 
 	if err != nil {
 		return fail(1, err)
 	}
-	runner, workshop, _, err := openSubmissionRunner(ctx, true)
+	runner, workshop, _, closeRunner, err := openSubmissionRunner(ctx, runnerMode(o.Options.DryRun), true)
 	if err != nil {
 		return fail(1, err)
 	}
-	defer workshop.Close()
+	defer func() {
+		if closeErr := closeRunner(); closeErr != nil {
+			_, _ = fmt.Fprintln(stderr, closeErr)
+			if code == 0 {
+				code = 1
+			}
+		}
+	}()
 	run, err := store.New(workshop).GetRun(ctx, store.GetRunParams{Country: args[0], Rel: args[1]})
 	if err != nil {
 		return fail(1, fmt.Errorf("read article classification run: %w", err))

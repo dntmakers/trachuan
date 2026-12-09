@@ -98,8 +98,9 @@ digest. An incomplete body never establishes a receipt or polling snapshot.
 
 Pass every Create capture, recorded receipt and exact ordered membership to
 shared `batchapi.VerifyReceipt` through the OCR adapter. The shared contract
-owns receipt validity. Fresh and restarted application use the same reducer;
-neither trusts an SDK object that bypassed the stored capture.
+owns receipt validity. The OCR creation window starts at the earliest member's
+`created_at`. Fresh and restarted application use the same reducer; neither
+trusts an SDK object that bypassed the stored capture.
 
 In one database transaction, compare current member states and batch identities,
 attach the receipt to `preparing` and `uncertain` members, preserve
@@ -193,9 +194,10 @@ unbound candidate. A nonterminal snapshot becomes `unusable` with reason
 `binding_pending` and advances only the processed cursor so a later Get can
 observe completion. An ended Get awaits a complete results download with exactly
 the frozen custom ids, no duplicates or unknown ids, and no competing candidate.
-While that proof is incomplete, leave its call pending; restart reuses the
-capture and retries verification without allocating a later Get or releasing
-reserves.
+The binding reducer trusts the result custom ids its caller downloaded and
+compares them with the frozen custom ids. While that proof is incomplete, leave
+its call pending; restart reuses the capture and retries verification without
+allocating a later Get or releasing reserves.
 
 After verification, one transaction records the verified receipt, attaches it
 under the existing member-state rules, clears `binding_pending` and

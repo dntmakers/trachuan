@@ -3,6 +3,8 @@ package classify
 import (
 	"fmt"
 	"time"
+
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 )
 
 func verifyRequestScope(intent Submission, requests []providerRequestEvidence) error {
@@ -22,78 +24,64 @@ func verifyRequestScope(intent Submission, requests []providerRequestEvidence) e
 	return nil
 }
 
-func verifyReceipt(intent Submission, saved *batchRecord, responses []providerResponse) (batchRecord, bool, string, bool, error) {
+func verifyReceipt(intent Submission, saved *batchRecord, responses []batchapi.ResponseCapture) (batchRecord, bool, string, bool, error) {
 	var receipt batchRecord
-	found, ambiguousTime := false, false
-	seenID := ""
-	weakID := ""
-	successfulCreate := false
+	scope := batchapi.ReceiptIntent{IntentID: intent.ID, AccountFingerprint: intent.AccountFingerprint, CreatedAt: intent.CreatedAt}
+	for i, item := range intent.Items {
+		if !item.Local {
+			scope.CustomIDs = append(scope.CustomIDs, customID(intent.ID, i))
+			scope.RequestHashes = append(scope.RequestHashes, item.RequestHash)
+		}
+	}
 	if saved != nil {
 		if !validReceipt(intent, *saved) {
-			return receipt, false, seenID, successfulCreate, fmt.Errorf("invalid retained batch receipt")
+			return receipt, false, "", false, fmt.Errorf("invalid retained batch receipt")
 		}
-		receipt, found, seenID = *saved, true, saved.ID
+		scope.Saved = &batchapi.Receipt{ID: saved.ID, CreatedAt: saved.SubmittedAt}
 	}
-	for _, response := range responses {
-		if response.Operation != "create" {
+	result, err := batchapi.VerifyReceipt(scope, responses)
+	if err != nil {
+		return receipt, false, result.SeenID, result.SuccessfulCreate, err
+	}
+	if saved != nil {
+		return *saved, true, result.SeenID, result.SuccessfulCreate, nil
+	}
+	found := result.Found
+	if found {
+		receipt = receiptRecord(result.Receipt.ID, result.Receipt.CreatedAt)
+	} else {
+		receipt, found = historicalReceipt(scope, responses)
+	}
+	if found && !validReceipt(intent, receipt) {
+		return batchRecord{}, false, result.SeenID, result.SuccessfulCreate, nil
+	}
+	return receipt, found, result.SeenID, result.SuccessfulCreate, nil
+}
+
+func receiptRecord(id string, created time.Time) batchRecord {
+	submitted := created.UTC().Truncate(time.Microsecond)
+	return batchRecord{ID: id, SubmittedAt: submitted, DeadlineAt: submitted.Add(26 * time.Hour)}
+}
+
+func historicalReceipt(scope batchapi.ReceiptIntent, responses []batchapi.ResponseCapture) (batchRecord, bool) {
+	var receipt batchRecord
+	found := false
+	for _, c := range responses {
+		if !c.Historical || c.Operation != "create" || c.Status < 200 || c.Status >= 300 {
 			continue
 		}
-		if response.AccountFingerprint != intent.AccountFingerprint || !validID(intent.AccountFingerprint) {
-			return receipt, false, seenID, successfulCreate, fmt.Errorf("provider create account differs from intent")
-		}
-		if err := verifyRequestScope(intent, response.Requests); err != nil {
-			return receipt, false, seenID, successfulCreate, err
-		}
-		if response.Status < 200 || response.Status >= 300 {
+		if _, identified, err := batchapi.ObservedBatchIdentity(c.Body); err != nil || !identified {
 			continue
 		}
-		successfulCreate = true
-		observed, identified, identityErr := observedBatchIdentity(response.Body)
-		if identityErr != nil {
-			return receipt, false, seenID, successfulCreate, identityErr
-		}
-		if identified {
-			if seenID != "" && seenID != observed {
-				return receipt, false, seenID, successfulCreate, fmt.Errorf("conflicting provider batch identities")
-			}
-			seenID = observed
-		}
-		if !identified {
-			if weakID == "" {
-				weakID = observed
-			}
+		batch, err := batchapi.DecodeBatch(c.Body, true, "")
+		if err != nil || batch.CreatedAt.IsZero() || batch.CreatedAt.Before(scope.CreatedAt.Add(-time.Minute)) {
 			continue
 		}
-		batch, err := decodeProviderBatch(response.Body, true, "")
-		if err != nil || batch.CreatedAt.IsZero() {
-			continue
-		}
-		submitted := batch.CreatedAt.UTC().Truncate(time.Microsecond)
-		candidate := batchRecord{ID: batch.ID, SubmittedAt: submitted, DeadlineAt: submitted.Add(26 * time.Hour)}
-		if !validReceipt(intent, candidate) {
-			continue
-		}
-		if saved != nil || ambiguousTime {
-			continue
-		}
+		candidate := receiptRecord(batch.ID, batch.CreatedAt)
 		if found && !receipt.SubmittedAt.Equal(candidate.SubmittedAt) {
-			receipt = batchRecord{}
-			found = false
-			ambiguousTime = true
-			continue
+			return batchRecord{}, false
 		}
 		receipt, found = candidate, true
 	}
-	if seenID == "" {
-		seenID = weakID
-	}
-	return receipt, found, seenID, successfulCreate, nil
-}
-
-func registerBatchOwner(owners map[string]string, batch, owner string) error {
-	if previous, exists := owners[batch]; exists && previous != owner {
-		return fmt.Errorf("provider batch identity belongs to multiple submissions")
-	}
-	owners[batch] = owner
-	return nil
+	return receipt, found
 }

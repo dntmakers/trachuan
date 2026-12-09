@@ -6,10 +6,11 @@ import (
 	"io"
 	"time"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
 )
 
-func runSubmissions(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runSubmissions(ctx context.Context, args []string, stdout, stderr io.Writer) (code int) {
 	opts, err := options(args, map[string]bool{"--rebuild": false, "--reconcile": true, "--abandon": true})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
@@ -25,12 +26,12 @@ func runSubmissions(ctx context.Context, args []string, stdout, stderr io.Writer
 		_, _ = fmt.Fprintln(stderr, "choose one of --rebuild, --reconcile ID or --abandon ID")
 		return 2
 	}
-	runner, db, _, err := openSubmissionRunner(ctx, opts["--reconcile"] != "" || opts["--abandon"] != "")
+	runner, _, _, closeRunner, err := openSubmissionRunner(ctx, runnerMode(actions == 0), opts["--reconcile"] != "" || opts["--abandon"] != "")
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	defer db.Close()
+	defer closeSubmissionRunner(closeRunner, stderr, &code)
 	switch {
 	case opts["--rebuild"] != "":
 		err = runner.Rebuild(ctx)
@@ -84,21 +85,30 @@ func printSubmissionView(out io.Writer, view classify.SubmissionView) error {
 	return nil
 }
 
-func runSubmissionCancel(ctx context.Context, args []string, stderr io.Writer) int {
+func runSubmissionCancel(ctx context.Context, args []string, stderr io.Writer) (code int) {
 	opts, err := options(args, map[string]bool{"--submission": true, "--out": true})
 	if err != nil || opts["--submission"] == "" || opts["--out"] == "" {
 		_, _ = fmt.Fprintln(stderr, "usage: corpus cancel --submission ID --out DIR")
 		return 2
 	}
-	runner, db, _, err := openSubmissionRunner(ctx, true)
+	runner, _, _, closeRunner, err := openSubmissionRunner(ctx, batchapi.InvocationWrite, true)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	defer db.Close()
+	defer closeSubmissionRunner(closeRunner, stderr, &code)
 	if err = runner.Cancel(ctx, opts["--submission"], opts["--out"]); err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	return 0
+}
+
+func closeSubmissionRunner(closeRunner func() error, stderr io.Writer, code *int) {
+	if err := closeRunner(); err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		if *code == 0 {
+			*code = 1
+		}
+	}
 }
