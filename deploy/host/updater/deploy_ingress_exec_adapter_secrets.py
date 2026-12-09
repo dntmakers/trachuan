@@ -4,6 +4,7 @@ from .deploy_ingress_secret_rules import settled, snapshots, staged
 from .deploy_io import CommandError, interrupted, trusted_input
 from .deploy_secret_scope import ingress_scope
 from .deploy_secrets import derived
+from .deploy_secrets_runtime import InvalidPassword
 from .deploy_secrets_work import PASSWORD, connector_work, portal_work, public_work
 
 
@@ -62,7 +63,10 @@ class SecretAdapter:
             return None
         values = {}
         for name, version in sorted(versions.items()):
-            fetched, values[name] = self.secrets.fetch(name)
+            try:
+                fetched, values[name] = self.secrets.fetch(name)
+            except InvalidPassword:
+                return None
             if fetched != version:
                 return None
         try:

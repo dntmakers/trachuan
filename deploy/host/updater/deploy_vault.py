@@ -10,7 +10,8 @@ def names():
     return ('google_client_secret', 'smtp_username', 'smtp_password', 'account_keys',
             'server_frameworks_key', 'postgres_password', 'auth_db_password',
             'corpus_reader_password', 'activator_db_password', 'backup_s3_key', 'backup_s3_key_secret',
-            'auth_admin_portal_db_password', 'server_admin_owner_email', 'cloudflared_tunnel_token')
+            'auth_admin_portal_db_password', 'server_admin_owner_email', 'cloudflared_tunnel_token',
+            'auth_runtime_db_password')
 
 
 def retired():

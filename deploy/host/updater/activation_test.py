@@ -25,6 +25,9 @@ from updater.verification_test import FIXTURES, FIXTURE_POLICY, archive
 
 BOOT = '00000000-0000-0000-0000-000000000000'
 PROVISIONER = b'#!/usr/bin/env bash\nsynthetic provisioner\n'
+RUNTIME_INPUTS = ('provision-auth-runtime.sh', 'provision-auth-runtime.sql', 'auth-runtime-grants.sql', 'admin-portal-pg_hba.conf')
+RUNTIME_REPLIES = {'hba': b'provision-auth-runtime: hba reloaded\n', 'disable': b'provision-auth-runtime: disable ok\n',
+                   'role': b'provision-auth-runtime: role ok\n', 'login': b'provision-auth-runtime: login ok\n'}
 RECEIPT = dict(version=1, baselines={'serving_state_v1': {'reader_floor': 13, 'producer_floor': 14}},
                enable=['serving_state_v1'])
 
@@ -63,6 +66,9 @@ class ActivationFixture:
         self.open_gate()
         self.paths.holds_lock.parent.mkdir(parents=True, exist_ok=True)
         self.paths.host.joinpath('provision-activator.sh').write_bytes(PROVISIONER)
+        for name in RUNTIME_INPUTS:
+            (self.paths.libexec / name).write_bytes(b'synthetic ' + name.encode() + b'\n')
+            (self.paths.libexec / name).chmod(0o644)
         self.rules = json.loads(json.dumps(FIXTURE_POLICY))
         self.store = Store(self.paths, self.rules, self.runner)
         self.schema = 7
@@ -156,8 +162,12 @@ class ActivationFixture:
             raise CommandError('injected failure')
         if args[:3] == ['python3', '-I', '-c']:
             return command(args, input=input)
+        if 'provision-auth-runtime' in args:
+            return RUNTIME_REPLIES[args[args.index('provision-auth-runtime') + 1]]
         if 'psql' in args:
             text = sql_text(args, input)
+            if input == b'synthetic auth-runtime-grants.sql\n':
+                return b'current\n' if any('trachuan.grants_mode=check' in word for word in args) else b'applied\n'
             if b'max(version_id)' in text:
                 return (str(self.schema) + '\n').encode()
             if b'active_db' in text:

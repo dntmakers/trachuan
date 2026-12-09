@@ -83,17 +83,26 @@ check_inputs() {
   source_file "$file"
  done
  provision=(provision-admin-portal.sh provision-admin-portal.sql admin-portal-pg_hba.conf)
- for file in ingress-hold.py trachuan-deploy proof.sh "${provision[@]}"; do
+ runtime=(provision-auth-runtime.sh provision-auth-runtime.sql auth-runtime-grants.sql)
+ for file in ingress-hold.py trachuan-deploy proof.sh "${provision[@]}" "${runtime[@]}"; do
   file_entry "$target/$file"
  done
  count=0
+ runtime_count=0
  for file in "${provision[@]}"; do
   if [[ -e $bundle/$file || -L $bundle/$file ]]; then
    source_file "$bundle/$file"
    count=$((count + 1))
   fi
  done
+ for file in "${runtime[@]}"; do
+  if [[ -e $bundle/$file || -L $bundle/$file ]]; then
+   source_file "$bundle/$file"
+   runtime_count=$((runtime_count + 1))
+  fi
+ done
  [[ $count == 3 || ( $count == 0 && ! -e $target/provision-admin-portal.sh ) ]]
+ [[ $runtime_count == 3 || ( $runtime_count == 0 && ! -e $target/provision-auth-runtime.sh ) ]]
  export LC_ALL=C
  version=$(cd "$source_dir" && sha256sum __init__.py deploy_*.py main.py proof.py publish.py fixtures/proof-manifest.json | sha256sum | cut -d' ' -f1)
  destination=$target/updaters/$version
@@ -121,6 +130,13 @@ publish_updater() {
  python3 -I "$source_dir/publish.py" executable "$bundle/ingress-hold.py" "$target/ingress-hold.py"
  if [[ $count == 3 ]]; then
   for file in "${provision[@]}"; do
+   kind='file'
+   [[ $file != *.sh ]] || kind=executable
+   python3 -I "$source_dir/publish.py" "$kind" "$bundle/$file" "$target/$file"
+  done
+ fi
+ if [[ $runtime_count == 3 ]]; then
+  for file in "${runtime[@]}"; do
    kind='file'
    [[ $file != *.sh ]] || kind=executable
    python3 -I "$source_dir/publish.py" "$kind" "$bundle/$file" "$target/$file"

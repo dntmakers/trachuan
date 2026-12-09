@@ -88,9 +88,10 @@ def policy(path):
     match(r'ocid1\.vault\.[A-Za-z0-9_.-]+', value['vault_id'], 'vault id')
     match(r'[a-z]+-[a-z]+-[0-9]+', value['region'], 'region')
     secrets = value['secrets']
-    legacy_names = set(names()) - {'auth_admin_portal_db_password', 'server_admin_owner_email', 'cloudflared_tunnel_token'}
+    portal_names = set(names()) - {'auth_runtime_db_password'}
+    legacy_names = portal_names - {'auth_admin_portal_db_password', 'server_admin_owner_email', 'cloudflared_tunnel_token'}
     if (not isinstance(secrets, list) or not all(isinstance(name, str) for name in secrets)
-            or len(secrets) != len(set(secrets)) or set(secrets) not in (legacy_names, set(names()))):
+            or len(secrets) != len(set(secrets)) or set(secrets) not in (legacy_names, portal_names, set(names()))):
         raise ValueError('invalid policy secret names')
     if value['sigstore_trust_root'] != 'cosign-v3.1.4':
         raise ValueError('unsupported trust root')

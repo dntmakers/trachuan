@@ -112,7 +112,7 @@ class VerificationTest(unittest.TestCase):
                     self.assertEqual(len(v.bundle(path, manifest)['release-contracts.json']), size)
 
     def test_policy_requires_exact_secret_names_and_valid_vault_region(self):
-        for change in ({'secrets': self.policy['secrets'][:-1]},
+        for change in ({'secrets': self.policy['secrets'][1:]},
                        {'secrets': self.policy['secrets'] + ['smtp_password']},
                        {'secrets': self.policy['secrets'][:-1] + [None]},
                        {'vault_id': 'ocid1.vault.'}, {'region': 'invalid'}):

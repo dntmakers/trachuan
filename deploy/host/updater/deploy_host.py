@@ -1,7 +1,7 @@
 import os
 import re
 
-from . import deploy_corpus_sql, deploy_frameworks_sql, deploy_host_admin
+from . import deploy_corpus_sql, deploy_frameworks_sql, deploy_host_admin, deploy_host_runtime
 from .deploy_corpus_sql import (AUTH_ACTIVE_DATABASE, AUTH_SCHEMA_VERSION, CATALOG_PATH, LOCK_OPTIONS, PREWARM,
                                 PREWARM_SKIPPED, SCHEMA_PATH, database_owner)
 from .deploy_host_holds import HostHolds, hold_canonical_absent
@@ -374,13 +374,8 @@ class Host:
                   'bash', '-s', '--', '--no-auth-tables', input=script)
         return True
 
-    def migrate(self):
-        self.provision_activator()
-        self.systemctl('start', 'queryembed')
-        self.systemctl('start', 'migrate')
-        result = self.user('systemctl', '--user', 'show', '--property=Result', '--value', 'trachuan-migrate.service')
-        if result.strip() != b'success':
-            raise ValueError('auth migration failed')
+    def migrate(self, report=lambda step: None):
+        deploy_host_runtime.migrate(self, report)
 
     def probe(self, edge=False):
         args = ['curl', '--silent', '--show-error', '--fail', '--output', '/dev/null',

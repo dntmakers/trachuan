@@ -125,6 +125,8 @@ class ProvisionTest(fixture.ActivationFixture, unittest.TestCase):
                 self.runner(args, **kwargs)
                 if args[-3:] == ['test', '-r', missing]:
                     raise CommandError('unreadable mount', returncode=1)
+                if 'provision-auth-runtime' in args:
+                    return fixture.RUNTIME_REPLIES[args[args.index('provision-auth-runtime') + 1]]
                 return b'success\n' if 'show' in args else b''
             self.host.runner = runner
             with self.subTest(missing=missing):

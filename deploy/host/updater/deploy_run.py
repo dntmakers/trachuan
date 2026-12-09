@@ -64,7 +64,7 @@ class Updater:
     def secret_pending(self):
         return public_pending(self.paths, self.host, self.rules)
 
-    def secrets(self, state, directory, mode, result, force=False, candidate=None):
+    def secrets(self, state, directory, mode, result, force=False, candidate=None, forward=False):
         self.step = 'secrets'
         phase = Secrets(state, self.host, self.rules)
         phase.prior = self.reopen
@@ -75,10 +75,12 @@ class Updater:
         if not proceed:
             result.write('failed', 'secrets', phase.blocked or 'secret replacement pending')
             return False
-        missing = phase.missing(candidate.files) if candidate else None
-        if missing is not None:
+        refused = phase.admit(candidate.files) if candidate and forward else None
+        missing = None if refused else phase.missing(candidate.files) if candidate else None
+        if refused or missing is not None:
             self.secrets_failed = True
-            result.write('failed', 'secrets', 'secret missing: ' + missing, self.hash, self.manifest)
+            reason, name = refused or (phase.reason, missing)
+            result.write('failed', 'secrets', 'secret ' + reason + ': ' + name, self.hash, self.manifest)
             return False
         return True
 
@@ -91,7 +93,7 @@ class Updater:
         if mode == 'verify':
             result.write('verified', 'complete', 'release verified; activation disabled', candidate.hash, candidate.manifest)
             return
-        if not self.secrets(state, candidate.directory, mode, result, force=True, candidate=candidate):
+        if not self.secrets(state, candidate.directory, mode, result, force=True, candidate=candidate, forward=True):
             return
         self.activate(state, result, 'activate', ('ok', 'complete', 'release activated', candidate.hash, candidate.manifest),
                       candidate, contracts=self.contracts, selection=selection)

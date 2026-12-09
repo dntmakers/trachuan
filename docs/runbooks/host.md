@@ -126,14 +126,24 @@ db_secret corpus_reader_password corpus_reader '{database}' server_corpus_databa
 unset -f secret db_secret
 ```
 
-Use nonempty passwords without newlines. The updater derives the database URL
-secrets. No token signing key exists. To rotate a database password, the owner
-changes the role with `ALTER ROLE`, then publishes its Vault version. The
-updater recreates consumers; initialization secrets do not change existing
-roles. Rotate `auth_owner` only with no deployment or activation open, and
-publish at once: until the updater reconciles, the host cannot read `auth`, so
-deploys and the corpus and frameworks phases fail, the release alarm can fire,
-and recovery of an interrupted activation ends `stopped`.
+The four passwords that a database URL derives from (`auth_db_password`,
+`corpus_reader_password`, `auth_admin_portal_db_password` and
+`auth_runtime_db_password`) must be 1 to 1024 bytes of UTF-8 without NUL, CR or
+LF. `postgres_password` and `activator_db_password` are not checked. A Vault
+value that fails keeps the current Podman secret, and `deploy/secrets.json`
+reads `<name>: InvalidPasswordForm`: publish a valid Vault version. The timer
+never reads `auth_runtime_db_password`; a release whose units declare
+`auth_runtime_database_url` reads it first, and a bad, unreadable or absent
+value refuses that release at step `secrets` (`secret invalid`, `unreadable` or
+`missing: auth_runtime_db_password` in `deploy/result.json`) until Vault holds a
+valid version. The updater derives the database URL secrets. No token signing
+key exists. To rotate a database password, the owner changes the role with
+`ALTER ROLE`, then publishes its Vault version. The updater recreates consumers;
+initialization secrets do not change existing roles. Rotate `auth_owner` only
+with no deployment or activation open, and publish at once: until the updater
+reconciles, the host cannot read `auth`, so deploys and the corpus and
+frameworks phases fail, the release alarm can fire, and recovery of an
+interrupted activation ends `stopped`.
 
 ## Account key rotation
 

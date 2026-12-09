@@ -2,6 +2,7 @@ from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
+from pathlib import Path
 import unittest
 from unittest import mock
 
@@ -24,6 +25,7 @@ from updater.ingress_projection_test import selection
 from updater.test_user_support import fake_argv
 
 
+QUADLET = Path(__file__).resolve().parents[1] / 'quadlet'
 START = ['systemctl', '--user', 'start', 'trachuan-caddy.service']
 STOP = ['systemctl', '--user', 'stop', 'trachuan-caddy.service']
 RUNNING = ['podman', 'container', 'inspect', '--format', '{{.State.Running}}', 'trachuan-caddy']
@@ -49,8 +51,11 @@ class BootstrapIngressTest(fixture.ActivationFixture, unittest.TestCase):
         self.state.path.unlink()
         self.version = self.install_support()
         self.helper = (self.paths.libexec / 'ingress-hold.py').read_bytes()
-        extra = {'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}}
+        units = {'quadlet/' + path.name: path.read_bytes() for path in QUADLET.glob('*.container')}
+        self.units = units
+        extra = {'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}, **units}
         self.target = self.advertised(20, b'target', extra)
+        self.render(units)
         self.paths.host.joinpath('images.env').write_bytes(pins(self.target.manifest))
         for name in ('server.env', 'web.env'):
             self.paths.host.joinpath(name).write_bytes(self.target.files[name])
@@ -73,6 +78,13 @@ class BootstrapIngressTest(fixture.ActivationFixture, unittest.TestCase):
         self.projection = self.paths.holds_state / 'ingress-capability.json'
         self.app.host.systemctl('stop', 'caddy')
         self.calls.clear()
+
+    def render(self, units):
+        images = dict(self.target.manifest['images'], **self.target.manifest['upstream'])
+        for name, template in units.items():
+            for image, value in images.items():
+                template = template.replace(('@' + image.upper() + '_IMAGE@').encode(), value.encode())
+            (self.paths.quadlet / name[len('quadlet/'):]).write_bytes(template.rstrip(b'\n') + b'\n')
 
     def install_support(self):
         libexec = self.paths.libexec
@@ -331,7 +343,7 @@ class BootstrapIngressTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertFalse(self.paths.hold.exists())
 
     def test_a_decide_refusal_refuses_before_the_receipt_sync(self):
-        other = self.advertising({'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}})
+        other = self.advertising({'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}, **self.units})
         self.projection.write_bytes(projection('blocked', 'e' * 64).raw)
         before = self.projection.read_bytes()
         self.assertEqual(self.app.bootstrap(other.hash, release_floor=14, contracts=self.empty_contracts()), 1)
@@ -465,7 +477,7 @@ class BootstrapIngressTest(fixture.ActivationFixture, unittest.TestCase):
         self.assert_closed()
 
     def test_an_installed_file_the_bundle_check_misses_refuses_before_the_receipt_sync(self):
-        other = self.advertising({'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}})
+        other = self.advertising({'ingress-hold.py': self.helper, **{'updater/' + name: data for name, data in TINY.items()}, **self.units})
         before = self.projection.read_bytes()
         self.assertEqual(self.app.bootstrap(other.hash, release_floor=14, contracts=self.empty_contracts()), 1)
         self.assertEqual((self.step(), self.message()), ('election', 'bootstrap env does not match bundle'))

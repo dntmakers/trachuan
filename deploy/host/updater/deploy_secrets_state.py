@@ -28,7 +28,7 @@ def _check(filename, value):
     try:
         if not isinstance(value, dict) or set(value) != {'versions', 'pending', 'last_success_at', 'held'}:
             raise ValueError('secret state fields')
-        allowed = PARTITIONS.get(filename, set(names()) - set().union(*PARTITIONS.values()))
+        allowed = PARTITIONS.get(filename, set(names()) - set().union(*PARTITIONS.values()) - {'auth_runtime_db_password'})
         for key in ('versions', 'pending'):
             if not isinstance(value[key], dict) or not set(value[key]).issubset(allowed):
                 raise ValueError('secret state names')

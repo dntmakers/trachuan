@@ -17,7 +17,7 @@ from .deploy_ingress_support import HOLDS_WAIT, _load_attempt, selection_digest
 from .deploy_ingress_tree import bundle_matches, valid
 from .deploy_io import CommandError, interrupted
 from .deploy_mode import read_mode
-from .deploy_secret_scope import public_pending
+from .deploy_secret_scope import ingress_scope, public_pending
 from .deploy_verify import policy
 
 
@@ -226,7 +226,13 @@ class BootstrapIngress:
                 return 'public secret pending'
         finally:
             host.installed_candidate = bound
-        return 'deploy hold' if held else None
+        if held:
+            return 'deploy hold'
+        try:
+            ingress_scope(self.paths.quadlet, set(), candidate)
+        except (OSError, ValueError):
+            return 'rendered units differ from the bootstrap candidate'
+        return None
 
     def outcome(self):
         if self.held is not None:
