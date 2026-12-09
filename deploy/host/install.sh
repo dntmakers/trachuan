@@ -123,7 +123,7 @@ python3 -I "$bundle/updater/publish.py" support-check
  done
  setfacl -m u:trachuan-metrics:r-x,d:u:trachuan-metrics:r-- /srv/trachuan/state/watch
  [[ ! -f /srv/trachuan/state/watch/result.json ]] || setfacl -m u:trachuan-metrics:r-- /srv/trachuan/state/watch/result.json
- python3 -I "$bundle/updater/publish.py" policy "$bundle/deploy-policy.json" /etc/trachuan/deploy-policy.json
+ python3 -I "$bundle/updater/publish.py" policy-early "$bundle/deploy-policy.json" /etc/trachuan/deploy-policy.json
  install -o root -g root -m 0644 "$bundle/logrotate-trachuan" /etc/logrotate.d/trachuan
  election_dropin=/etc/systemd/system/user@$uid.service.d
  [[ ! -L /etc/systemd/system/trachuan-ingress-election.service && ! -L $election_dropin && ! -L $election_dropin/trachuan-ingress-election.conf ]] || fail 'symlink in the ingress election unit path'
@@ -135,6 +135,9 @@ python3 -I "$bundle/updater/publish.py" support-check
  bash "$bundle/updater/install-tools.sh" /usr/local/libexec/trachuan/bin
 } {deploy_lock_fd}<&-
 bash "$bundle/updater/install-updater.sh" "$bundle/updater" /usr/local/libexec/trachuan
+{
+ python3 -I "$bundle/updater/publish.py" policy "$bundle/deploy-policy.json" /etc/trachuan/deploy-policy.json
+} {deploy_lock_fd}<&-
 install_admin_runtime() {
  local mapped_uid mapped_gid content config staged
  {

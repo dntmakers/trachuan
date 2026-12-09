@@ -2,7 +2,9 @@ import argparse
 import errno
 import os
 from pathlib import Path
+import re
 import stat
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -15,10 +17,14 @@ from updater.deploy_ingress_receipt import read_receipt
 from updater.deploy_ingress_support import NotRetained, plan, retained_files
 from updater.deploy_ingress_tree import FIXED, FIXTURE, FIXTURES, HELPER, Support, identity
 from updater.deploy_io import atomic
-from updater.deploy_verify import policy
+from updater.deploy_verify import candidate_policy, policy
 
 
 HOLDS_WAIT = 30
+REFUSED = 3
+INSTALLED_CHECK = ('import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\n'
+                   'from updater.deploy_verify import policy\n'
+                   'try:\n    policy(sys.argv[2])\nexcept ValueError:\n    sys.exit(%d)\n' % REFUSED)
 
 
 def sync_directory(path):
@@ -34,6 +40,39 @@ def file(source, target, policy_file=False, mode=0o644):
     if policy_file:
         policy(source)
     atomic(target, source.read_bytes(), mode)
+
+
+def installed_tree(root):
+    pointer = Path(root) / 'usr/local/libexec/trachuan/updater'
+    if not os.path.lexists(pointer):
+        return None
+    versions = Path(os.path.realpath(Path(root) / 'usr/local/libexec/trachuan/updaters'))
+    resolved = Path(os.path.realpath(pointer))
+    if (not pointer.is_symlink() or resolved.name != 'updater' or resolved.parent.parent != versions
+            or re.fullmatch('[0-9a-f]{64}', resolved.parent.name) is None):
+        sys.exit('install: the installed updater pointer is not an updater tree')
+    if not os.path.lexists(resolved):
+        return None
+    if not resolved.is_dir():
+        sys.exit('install: the installed updater pointer is not an updater tree')
+    return resolved.parent
+
+
+def policy_early(source, target, root='/'):
+    source = Path(source)
+    if source.is_symlink() or not source.is_file():
+        sys.exit('install: the candidate policy is not a regular file')
+    installed = installed_tree(root)
+    if installed is None:
+        return 'absent'
+    result = subprocess.run([sys.executable, '-I', '-c', INSTALLED_CHECK, str(installed), str(source)],
+                            stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode == REFUSED:
+        return 'refused'
+    if result.returncode != 0:
+        sys.exit('install: the installed updater could not check the candidate policy')
+    file(source, target, policy_file=True)
+    return 'published'
 
 
 def tree(path):
@@ -97,14 +136,14 @@ def candidate(source):
     return Support(identity(files), files, regular(source.parent, HELPER))
 
 
-def candidate_bundles(root, policy_file):
+def candidate_bundles(root, policy_file, owner=0):
     stores = []
 
     def load(release):
         if not stores:
             from updater.deploy_io import command
             from updater.deploy_store import Paths, Store
-            stores.append(Store(Paths(root), policy(policy_file), command))
+            stores.append(Store(Paths(root), candidate_policy(policy_file, owner), command))
         return retained_files(stores[0], release)
     return load
 
@@ -116,7 +155,7 @@ def support_check(source, root='/', owner=0, group=0, environ=os.environ, load_b
     try:
         with held(root_fd, owner, environ=environ):
             plan(root_fd, support, owner=owner, group=group,
-                 load_bundle=load_bundle or candidate_bundles(Path(root), source.parent / 'deploy-policy.json'),
+                 load_bundle=load_bundle or candidate_bundles(Path(root), source.parent / 'deploy-policy.json', owner),
                  receipt=receipt or (lambda: read_receipt(root_fd, owner)))
     finally:
         os.close(root_fd)
@@ -133,8 +172,8 @@ def check_command(source, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('kind', choices=('policy', 'file', 'executable', 'tree', 'rename', 'directory', 'ingress-withdraw',
-                                         'support-check'))
+    parser.add_argument('kind', choices=('policy', 'policy-early', 'file', 'executable', 'tree', 'rename', 'directory',
+                                         'ingress-withdraw', 'support-check'))
     parser.add_argument('source', type=Path, nargs='?')
     parser.add_argument('target', type=Path, nargs='?')
     args = parser.parse_args()
@@ -150,6 +189,10 @@ def main():
         sync_directory(args.source)
     elif args.kind == 'rename':
         rename(args.source, args.target)
+    elif args.kind == 'policy-early':
+        if policy_early(args.source, args.target) == 'refused':
+            print('install: the installed updater refuses the new policy; it is published after the updater switch',
+                  file=sys.stderr)
     else:
         file(args.source, args.target, policy_file=args.kind == 'policy',
              mode=0o755 if args.kind == 'executable' else 0o644)

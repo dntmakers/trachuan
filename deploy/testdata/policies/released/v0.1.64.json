@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "release_floor": 76,
+  "vault_id": "ocid1.vault.oc1.ap-singapore-1.gzvpqimlaaara.abzwsljrj7hxz2mkqnqxpthkuhxaju36hrry4dpsr4nmmoqukg3ojbrfccwq",
+  "region": "ap-singapore-1",
+  "secrets": [
+    "google_client_secret",
+    "smtp_username",
+    "smtp_password",
+    "account_keys",
+    "server_frameworks_key",
+    "postgres_password",
+    "auth_db_password",
+    "corpus_reader_password",
+    "activator_db_password",
+    "backup_s3_key",
+    "backup_s3_key_secret"
+  ],
+  "repositories": ["dntmakers/trachuan"],
+  "release_repository": "ghcr.io/dntmakers/trachuan-release",
+  "rollback_repository": "ghcr.io/dntmakers/trachuan-rollback",
+  "release_identity": {
+    "dntmakers/trachuan": "^https://github\\.com/dntmakers/trachuan/\\.github/workflows/images\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$"
+  },
+  "build_identity": {
+    "dntmakers/trachuan": "^https://github\\.com/dntmakers/trachuan/\\.github/workflows/images\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$"
+  },
+  "rollback_identity": {
+    "dntmakers/trachuan": "^https://github\\.com/dntmakers/trachuan/\\.github/workflows/rollback\\.yml@refs/heads/main$"
+  },
+  "issuer": "https://token.actions.githubusercontent.com",
+  "workflow_path": ".github/workflows/images.yml",
+  "images": {
+    "dntmakers/trachuan": {
+      "server": "ghcr.io/dntmakers/trachuan-server",
+      "web": "ghcr.io/dntmakers/trachuan-web",
+      "queryembed": "ghcr.io/dntmakers/trachuan-queryembed",
+      "postgres": "ghcr.io/dntmakers/trachuan-postgres"
+    }
+  },
+  "upstream": { "caddy": "docker.io/library/caddy" },
+  "extensions": ["vector", "ltree"],
+  "sigstore_trust_root": "cosign-v3.1.4",
+  "corpus_repository": "ghcr.io/dntmakers/trachuan-corpus-release",
+  "corpus_identity": {
+    "dntmakers/trachuan": "^https://github\\.com/dntmakers/trachuan/\\.github/workflows/corpus-release\\.yml@refs/heads/main$"
+  },
+  "release_namespace": "axj58m4cpgbr",
+  "release_bucket": "trachuan-releases",
+  "frameworks": {
+    "repository": "ghcr.io/dntmakers/trachuan-corpus-release",
+    "identity": {
+      "dntmakers/trachuan": "^https://github\\.com/dntmakers/trachuan/\\.github/workflows/frameworks-release\\.yml@refs/heads/main$"
+    },
+    "namespace": "axj58m4cpgbr",
+    "bucket": "trachuan-frameworks-releases",
+    "min_release_floor": 67
+  }
+}

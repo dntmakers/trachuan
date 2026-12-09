@@ -199,15 +199,16 @@ Packages under `ghcr.io/dannyota` stay as they are. Nothing reads them after C.
 
 - **A fails to verify or activate.** It is an ordinary failed release, and the
   transfer waits.
-- **The host stops between A's policy and A's updater.** `install.sh` writes the
-  policy before it installs the updater, and neither updater reads the other's
-  policy, so a crash or power loss in that second leaves every later run failing
-  at `configuration` while the old images keep serving. Set `bundle` to the
-  previous release's verified bundle directory. Its name is the active
-  manifest's `host_bundle.sha256`; `status` cannot read it while the policy is
-  wrong. Take the deploy lock, then the backup lock, as the updater does, and
-  pass the deploy lock descriptor to `install.sh`, which refuses a busy lock it
-  cannot inherit:
+- **The host stops during A's install.** `install.sh` publishes the policy only
+  where the installed updater accepts it ([install order](install-order.md)), so
+  the next run recovers as for any failed activation. If later runs still fail
+  at `configuration` because the host ran an `install.sh` from before that
+  order, the old images keep serving. Set `bundle` to the previous release's
+  verified bundle directory. Its name is the active manifest's
+  `host_bundle.sha256`; `status` cannot read it while the policy is wrong. Take
+  the deploy lock, then the backup lock, as the updater does, and pass the
+  deploy lock descriptor to `install.sh`, which refuses a busy lock it cannot
+  inherit:
 
   ```sh
   bundle='/srv/trachuan/bundles/<sha256>'
@@ -232,8 +233,8 @@ Packages under `ghcr.io/dannyota` stay as they are. Nothing reads them after C.
   stop without installing. The next updater run after a successful install
   recovers as for any failed activation: it stops Caddy briefly, reinstalls the
   previous release, writes `rolled_back`, and marks A failed. A then ships again
-  under a new patch tag. A one-time window does not justify an old-shape branch
-  in the policy validator.
+  under a new patch tag. The policy validator keeps accepting the previous
+  release's policy.
 
 - **The transfer drops a secret, variable, environment or ruleset.** Re-create
   it before B: the image and corpus workflows read the release bucket with those

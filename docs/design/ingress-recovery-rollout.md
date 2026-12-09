@@ -10,9 +10,9 @@ which legacy hold residue bridge B must close, and the bridge sequence.
 
 `install.sh` runs `trachuan-deploy hold reconcile` after `install-updater.sh`,
 which reads the [stale-marker rule](#stale-marker-rule) facts live, and
-`install-updater.sh` runs `ingress-support` and `elect-ingress`. These three
-commands need no `/etc/trachuan/deploy-mode`, `state.json` or backup lock, so
-they also run on a fresh host before bootstrap.
+`install-updater.sh` runs `ingress-support --policy` (the candidate's) and
+`elect-ingress`. These three commands need no `/etc/trachuan/deploy-mode`,
+`state.json` or backup lock, so they also run on a fresh host before bootstrap.
 
 The [deploy lock](deploy-lock.md) rule covers these commands: the inherited
 descriptor, the holds lock and what each does on busy.
@@ -79,7 +79,8 @@ closed until a later activation. An operator reinstalls a bootstrapped host from
 the [installed bundle](../runbooks/reinstall.md). Failures that are not
 deterministic (I/O, a busy lock) can still fail after the withdrawal, as above.
 `install.sh` runs `install-tools.sh` before `install-updater.sh`, because
-`ingress-support` runs the pinned `cosign`.
+`ingress-support` runs the pinned `cosign`; [install order](install-order.md)
+gives the order of the other inputs.
 
 ## Bootstrap seeding
 

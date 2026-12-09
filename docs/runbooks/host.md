@@ -29,6 +29,10 @@ in Git already holds the public `GOOGLE_CLIENT_ID`. Register Google redirect URI
 sudo bash /tmp/trachuan-host/install.sh /tmp/trachuan-host
 ```
 
+This first install is for a host without `/var/lib/trachuan-deploy/state.json`.
+On a bootstrapped host, reinstall from the [installed bundle](reinstall.md)
+instead.
+
 The installer targets OL9.8 arm64. It uses OL9 BaseOS and AppStream for every
 package, plus `ol9_oci_included` for `python39-oci-sdk` only. It requires
 SELinux enforcing, cgroup v2 and Podman >= 4.4, and verifies generated units. It

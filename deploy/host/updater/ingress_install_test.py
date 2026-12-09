@@ -34,6 +34,9 @@ TOOLS = ('python3', 'install', 'mktemp', 'chmod', 'sha256sum', 'cut', 'mv', 'ln'
 
 
 class InstallOrderTest(InstallerCase):
+    def support(self):
+        return 'deploy ingress-support --policy %s' % (self.source.parent / 'deploy-policy.json')
+
     def test_without_the_inherited_deploy_lock_nothing_runs(self):
         command = ['bash', str(HOST / 'updater/install-updater.sh'), str(self.source), str(self.target)]
         for value in (None, '', '0', '2', '03', '1x'):
@@ -90,11 +93,11 @@ class InstallOrderTest(InstallerCase):
         code, events = self.install()
         self.assertEqual(code, 0)
         self.assertEqual(events, ['publish ingress-withdraw', 'publish tree', 'publish directory', 'publish executable',
-                                  'publish rename', 'publish executable', 'publish executable', 'deploy ingress-support',
+                                  'publish rename', 'publish executable', 'publish executable', self.support(),
                                   'deploy elect-ingress --installer'])
         code, events = self.install()
         self.assertEqual(events[:2], ['publish ingress-withdraw', 'publish executable'])
-        self.assertEqual(events[-2:], ['deploy ingress-support', 'deploy elect-ingress --installer'])
+        self.assertEqual(events[-2:], [self.support(), 'deploy elect-ingress --installer'])
 
     def test_failed_withdrawal_publishes_nothing(self):
         code, events = self.install(fail='ingress-withdraw')
@@ -105,7 +108,7 @@ class InstallOrderTest(InstallerCase):
     def test_support_failure_skips_the_election_and_fails(self):
         code, events = self.install(fail='ingress-support')
         self.assertNotEqual(code, 0)
-        self.assertEqual(events[-1], 'deploy ingress-support')
+        self.assertEqual(events[-1], self.support())
         code, events = self.install(fail='elect-ingress')
         self.assertNotEqual(code, 0)
         self.assertEqual(events[-1], 'deploy elect-ingress --installer')
@@ -154,7 +157,7 @@ class InstallOrderTest(InstallerCase):
     def test_only_the_deploy_commands_receive_the_inherited_lock(self):
         result, seen = self.run_seen()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(seen, ['python3 -I publish.py ingress-withdraw', 'trachuan-deploy ingress-support',
+        self.assertEqual(seen, ['python3 -I publish.py ingress-withdraw', 'trachuan-deploy ingress-support --policy deploy-policy.json',
                                 'trachuan-deploy elect-ingress --installer'])
 
     def test_a_failed_publish_step_cleans_up_without_the_lock(self):
@@ -395,10 +398,10 @@ class SupportCheckTest(HostFixture):
         candidate_policy.write_bytes((HOST / 'deploy-policy.json').read_bytes())
         with mock.patch.object(publish, 'candidate_bundles', return_value=self.load) as bundles:
             publish.support_check(self.source, self.root, self.owner, self.group, environ={})
-        bundles.assert_called_once_with(self.root, candidate_policy)
+        bundles.assert_called_once_with(self.root, candidate_policy, self.owner)
         self.assertEqual(self.loaded, ['a' * 64])
         with mock.patch('updater.deploy_store.Store') as store:
-            load = publish.candidate_bundles(self.root, candidate_policy)
+            load = publish.candidate_bundles(self.root, candidate_policy, self.owner)
             store.assert_not_called()
             store.return_value.directory = self.root / 'artifacts'
             for name in ('a' * 64, 'b' * 64):
@@ -410,6 +413,28 @@ class SupportCheckTest(HostFixture):
         paths, rules, _ = store.call_args[0]
         self.assertEqual((paths.root, rules), (self.root, policy(HOST / 'deploy-policy.json')))
         self.assertEqual([call[0] for call in store.return_value.load.call_args_list], [('a' * 64,), ('b' * 64,)])
+
+    def test_an_untrusted_candidate_policy_refuses_in_the_check_before_any_change(self):
+        candidate = self.source.parent / 'deploy-policy.json'
+        link = self.source.parent / 'linked-policy.json'
+        link.symlink_to(HOST / 'deploy-policy.json')
+        for name, prepare in (('writable', lambda: (candidate.write_bytes((HOST / 'deploy-policy.json').read_bytes()),
+                                                    candidate.chmod(0o666))),
+                              ('link', lambda: (candidate.unlink(missing_ok=True), candidate.symlink_to(link)))):
+            with self.subTest(name=name):
+                candidate.unlink(missing_ok=True)
+                prepare()
+                before = self.snapshot()
+                with self.assertRaisesRegex(ValueError, 'unsafe candidate policy'):
+                    publish.support_check(self.source, self.root, self.owner, self.group, environ={})
+                self.assertEqual(self.snapshot(), before)
+
+    def test_a_fresh_host_never_checks_the_candidate_policy_owner(self):
+        (self.deploy_dir / 'state.json').unlink()
+        candidate = self.source.parent / 'deploy-policy.json'
+        candidate.write_bytes(b'{}')
+        candidate.chmod(0o666)
+        publish.support_check(self.source, self.root, self.owner, self.group, environ={})
 
     def test_cli_refusal_prints_the_install_message(self):
         for error, message in ((NotRetained('no match'), 'install: bundle is not a retained release'),
