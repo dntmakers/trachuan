@@ -255,6 +255,35 @@ func (q *Queries) ListOCRCheckBatchClaims(ctx context.Context, batchID string) (
 	return items, nil
 }
 
+const listOCRCheckBatchIdentities = `-- name: ListOCRCheckBatchIdentities :many
+SELECT DISTINCT submission_id, batch_id::text AS batch_id FROM ocr_check_attempt WHERE batch_id IS NOT NULL ORDER BY submission_id, batch_id
+`
+
+type ListOCRCheckBatchIdentitiesRow struct {
+	SubmissionID string
+	BatchID      string
+}
+
+func (q *Queries) ListOCRCheckBatchIdentities(ctx context.Context) ([]ListOCRCheckBatchIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listOCRCheckBatchIdentities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOCRCheckBatchIdentitiesRow
+	for rows.Next() {
+		var i ListOCRCheckBatchIdentitiesRow
+		if err := rows.Scan(&i.SubmissionID, &i.BatchID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOCRCheckBatchReplays = `-- name: ListOCRCheckBatchReplays :many
 SELECT submission_id, attempt_ids, account_fingerprint, provider_job_id, provider_created_at, create_capture_id, candidate_job_id, processing_status, last_processed_get_sequence, last_applied_get_sequence, binding_pending FROM ocr_check_batch_replay ORDER BY submission_id
 `

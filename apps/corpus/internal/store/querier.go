@@ -118,6 +118,7 @@ type Querier interface {
 	ListOCRCheckAttemptHistory(ctx context.Context, arg ListOCRCheckAttemptHistoryParams) ([]ListOCRCheckAttemptHistoryRow, error)
 	ListOCRCheckBatchCalls(ctx context.Context, submissionID string) ([]OcrCheckBatchCall, error)
 	ListOCRCheckBatchClaims(ctx context.Context, batchID string) ([]string, error)
+	ListOCRCheckBatchIdentities(ctx context.Context) ([]ListOCRCheckBatchIdentitiesRow, error)
 	ListOCRCheckBatchReplays(ctx context.Context) ([]OcrCheckBatchReplay, error)
 	ListOCRCheckSubmissionAttempts(ctx context.Context, submissionID string) ([]OcrCheckAttempt, error)
 	ListOCRChecks(ctx context.Context, arg ListOCRChecksParams) ([]ListOCRChecksRow, error)

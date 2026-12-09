@@ -123,13 +123,15 @@ replacement until reconciliation, even if no receipt can be decoded.
 If the process died before publishing its Create capture, mark the call
 `interrupted` and retain uncertain attempts and their full reservation. A
 published unusable Create is marked `unusable` with its digest and safe reason;
-its attempts remain unresolved. Neither disposition grants another Create.
-Existing age and operator rules still apply where no captured 2xx forbids them.
-A Create whose envelope exceeds the
-[capture bound](batch-submissions.md#response-captures) is `interrupted` with
-reason `capture_too_large`, since `unusable` needs a published file; it blocks
-abandonment and automatic replacement like a captured 2xx, and only candidate
-binding resolves it. A Get over the bound is `interrupted` with that reason too.
+its attempts remain unresolved. A 2xx Create body with contradictory identities
+is `unusable` with reason `ambiguous_identity` and is resolved by `--reconcile`
+binding. Neither disposition grants another Create. Existing age and operator
+rules still apply where no captured 2xx forbids them. A Create whose envelope
+exceeds the [capture bound](batch-submissions.md#response-captures) is
+`interrupted` with reason `capture_too_large`, since `unusable` needs a
+published file; it blocks abandonment and automatic replacement like a captured
+2xx, and only candidate binding resolves it. A Get over the bound is
+`interrupted` with that reason too.
 
 ## Ordered Get application
 
@@ -219,9 +221,12 @@ need no journal backfill.
 On a submission with a replay row, the two-way match between call rows and
 captures covers version-2 captures only. An unversioned Get naming it with the
 batch id recorded on its attempts comes from an older binary's free poll: keep
-it as historical evidence, never apply it, and never let it advance a cursor.
-Any other unversioned capture naming a journaled submission, a Create or a Get
-with another batch id, is mixed-version corruption and stops the invocation.
+it as historical evidence, never apply it, and never let it advance a cursor. An
+unversioned Create on a submission that binding adopted, with no Create call of
+its own, is historical evidence when its custom ids, and its account where it
+carries one, match the frozen membership. Any other unversioned capture naming a
+journaled submission, a Create or a Get with another batch id, is mixed-version
+corruption and stops the invocation.
 
 Files do not rebuild OCR attempts or spending after database loss. Restore the
 matching workshop checkpoint and captures together. Missing intent or call
