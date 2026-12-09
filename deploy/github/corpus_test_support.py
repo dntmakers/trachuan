@@ -8,6 +8,7 @@ import sys
 from unittest.mock import patch
 
 from corpus_manifest import create, non_regression_contract
+from corpus_recipes import LEXICAL_RECIPES
 from corpus_rules import DECISION_FIELDS
 from manifest import canonical
 
@@ -62,11 +63,12 @@ def retrieval_recipe():
         sibling_merge='article-clauses/1', ties='score-id', validity='document-dates/3', version=3)
 
 
-def recipe_fixture(retrieval=None, chunk=None):
+def recipe_fixture(retrieval=None, chunk=None, lexical=None):
     recipes = dict(document={'model': 'synthetic', 'version': 1, 'dimensions': 128},
                    query={'model': 'synthetic', 'version': 1, 'dimensions': 128},
                    chunk={'version': 1} if chunk is None else copy.deepcopy(chunk),
-                   lexical={'version': 1}, retrieval=retrieval_recipe() if retrieval is None else copy.deepcopy(retrieval))
+                   lexical=copy.deepcopy(LEXICAL_RECIPES[0] if lexical is None else lexical),
+                   retrieval=retrieval_recipe() if retrieval is None else copy.deepcopy(retrieval))
     inputs = {name: json.dumps(recipe, separators=(',', ':')) for name, recipe in recipes.items()}
     hashes = {name: digest(value.encode()) for name, value in inputs.items()}
     row = dict(dense_recipe=dict(version=1, model='synthetic', dimensions=128,

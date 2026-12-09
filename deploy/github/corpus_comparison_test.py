@@ -1,6 +1,7 @@
 import copy
 import unittest
 
+from corpus_comparison import same_recipes
 from corpus_manifest import validate_report
 from corpus_test_support import recipe_fixture
 
@@ -295,6 +296,17 @@ class CorpusComparisonTest(unittest.TestCase):
         candidate['non_regression'] = copy.deepcopy(candidate['cohorts']['old_product']['non_regression'])
         with self.assertRaises(ValueError):
             self.validate(candidate, previous)
+
+    def test_tolerance_recipe_equality_refuses_equal_values_of_another_json_type(self):
+        previous, candidate = reports()
+        self.assertTrue(same_recipes(candidate, previous))
+        for name, change in (('version', lambda r: r.update(version=float(r['version']))),
+                             ('default', lambda r: r.update(default_in_force_only=1)),
+                             ('rrf weight', lambda r: r['rrf'].update(dense_weight=float(r['rrf']['dense_weight'])))):
+            changed = copy.deepcopy(candidate)
+            change(changed['retrieval_recipe'])
+            with self.subTest(change=name):
+                self.assertFalse(same_recipes(changed, previous))
 
 
 if __name__ == '__main__':

@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 from collections.abc import Mapping
@@ -16,6 +17,7 @@ from updater.verification_test import FIXTURE_POLICY
 
 
 FIXTURE = Path(__file__).with_name('fixtures') / 'corpus-manifest.json'
+LEXICAL_CASES = Path(__file__).resolve().parents[2] / 'testdata/recipes/lexical.json'
 
 
 def manifest():
@@ -147,6 +149,30 @@ class CorpusVerificationTest(unittest.TestCase):
         self.m['recipes']['retrieval'] = base
         with self.assertRaises(ValueError):
             v.compatible(self.m, dict(report, retrieval_recipes=[dict(base, abstention=dict(base['abstention'], status='other'))]))
+
+    def test_legacy_probe_serves_only_lexical_recipe_1_of_the_shared_cases(self):
+        report = description(self.m)
+        cases = json.loads(LEXICAL_CASES.read_bytes())
+        self.assertTrue(any(case.get('legacy_probe') for case in cases))
+        for case in cases:
+            self.m['recipes']['lexical'] = v.decode_strict(case['recipe'], 'lexical recipe')
+            with self.subTest(case=case['name']):
+                self.assertEqual(v.compatible(self.m, report), case.get('legacy_probe', False))
+
+    def test_recipe_comparison_refuses_equal_values_of_another_json_type(self):
+        report = description(self.m)
+        changes = (('lexical version', lambda r: r['lexical'].update(version=True)),
+                   ('lexical dimensions', lambda r: r['lexical'].update(dimensions=float(r['lexical']['dimensions']))),
+                   ('dense query dimensions', lambda r: r['dense']['query'].update(dimensions=float(r['dense']['query']['dimensions']))),
+                   ('dense query special tokens', lambda r: r['dense']['query'].update(special_tokens=1)),
+                   ('retrieval version', lambda r: r['retrieval'].update(version=float(r['retrieval']['version']))),
+                   ('retrieval default', lambda r: r['retrieval'].update(default_in_force_only=1)))
+        self.assertTrue(v.compatible(copy.deepcopy(self.m), report))
+        for name, change in changes:
+            changed = copy.deepcopy(self.m)
+            change(changed['recipes'])
+            with self.subTest(change=name):
+                self.assertFalse(v.compatible(changed, report))
 
     def test_download_refuses_overflow_truncation_and_hash_mismatch(self):
         for data in (b'synthetic dump extra', b'short', b'x'*14):

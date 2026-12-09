@@ -61,10 +61,13 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	for _, v := range []struct {
 		raw []byte
 		out any
-	}{{dense, &r.DenseRecipe}, {lex, &r.LexicalRecipe}, {retrieval, &r.RetrievalRecipe}, {stats, &r.LexicalStats}} {
+	}{{dense, &r.DenseRecipe}, {retrieval, &r.RetrievalRecipe}, {stats, &r.LexicalStats}} {
 		if json.Unmarshal(v.raw, v.out) != nil {
 			return Release{}, errors.New("invalid release metadata")
 		}
+	}
+	if r.LexicalRecipe, err = lexical.Decode(lex); err != nil {
+		return Release{}, errors.New("invalid release metadata")
 	}
 	return r, nil
 }

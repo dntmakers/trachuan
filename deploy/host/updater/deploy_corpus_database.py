@@ -9,7 +9,7 @@ from .deploy_corpus_kind import LAW
 from .deploy_corpus_lock import AdvisoryLock
 from .deploy_corpus_verify import decode_report, projection, toc
 from .deploy_host import lock_arguments, restore_arguments, restore_client
-from .deploy_io import CommandError, decode, interrupted, JSON_LIMIT
+from .deploy_io import canonical, CommandError, decode, interrupted, JSON_LIMIT
 from .deploy_release_tables import Tables
 
 
@@ -357,7 +357,7 @@ class Database:
     def validate(self, row):
         raw = self.on_target(row, sql.RELEASE_ROW)
         expected = {key: row['manifest'][key] for key in ('country', 'rel', 'schema_version', 'recipes')}
-        if not raw or decode(raw, 'release row') != expected:
+        if not raw or canonical(decode(raw, 'release row')) != canonical(expected):
             raise ValueError('restored release row differs from manifest')
 
     def server(self, image, *args, secret=False, **options):

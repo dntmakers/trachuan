@@ -1,6 +1,7 @@
 package lexical
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -43,8 +44,38 @@ func (r Recipe) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
+func (r Recipe) Supported() bool { return r == Recipe1() || r == Recipe2() }
+
+func Decode(raw []byte) (Recipe, error) {
+	invalid := errors.New("invalid lexical recipe")
+	shape, err := Recipe{}.JSON()
+	var want map[string]json.RawMessage
+	if err != nil || json.Unmarshal(shape, &want) != nil {
+		return Recipe{}, invalid
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if open, openErr := decoder.Token(); openErr != nil || open != json.Delim('{') {
+		return Recipe{}, invalid
+	}
+	seen := make(map[string]bool, len(want))
+	for decoder.More() {
+		token, keyErr := decoder.Token()
+		key, isKey := token.(string)
+		var value json.RawMessage
+		if _, known := want[key]; keyErr != nil || !isKey || !known || seen[key] || decoder.Decode(&value) != nil {
+			return Recipe{}, invalid
+		}
+		seen[key] = true
+	}
+	var r Recipe
+	if len(seen) != len(want) || json.Unmarshal(raw, &r) != nil {
+		return Recipe{}, invalid
+	}
+	return r, nil
+}
+
 func (r Recipe) validate() error {
-	if r != Recipe1() && r != Recipe2() {
+	if !r.Supported() {
 		return errors.New("unsupported lexical recipe")
 	}
 	return nil

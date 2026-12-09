@@ -143,15 +143,15 @@ def compatible(obj, report):
             or not isinstance(report.get('lexical_recipe'), dict)
             or not isinstance(report.get('retrieval_recipes'), list)):
         raise ValueError('invalid corpus release-check output')
-    retrieval = [uncalibrated(recipe) for recipe in report['retrieval_recipes']]
+    retrieval = [canonical(uncalibrated(recipe)) for recipe in report['retrieval_recipes']]
     if obj['schema_version'] not in report['schema_versions']:
         raise ValueError('unsupported corpus schema version')
     recipes = obj['recipes']
     query = recipes['dense']['query_hash']
     return (query == report['dense_query_hash'] == report['running_query']['recipe_hash']
-            and recipes['dense']['query'] == report['running_query'].get('recipe')
-            and recipes['lexical'] == report['lexical_recipe']
-            and uncalibrated(recipes['retrieval']) in retrieval)
+            and canonical(recipes['dense']['query']) == canonical(report['running_query'].get('recipe'))
+            and canonical(recipes['lexical']) == canonical(report['lexical_recipe'])
+            and canonical(uncalibrated(recipes['retrieval'])) in retrieval)
 
 
 def decode_strict(data, what, max_depth=None):

@@ -20,6 +20,7 @@ from corpus_manifest_schema import (decode, extensions, identity, read_manifest,
                                     validate_manifest)
 from corpus_old_product import check_rejection_records
 from corpus_period import check_partition, check_period, check_record_fields, no_historical_policy
+from corpus_recipes import validate_recipes
 from corpus_report_contract import check_comparisons, no_research_override, non_regression_contract
 from corpus_revision import validate_version_three
 from corpus_rules import DECISION_FIELDS, has_decision, older_shape_allowed, require_status_country
@@ -103,34 +104,6 @@ def validate_report(report, country, rel, previous_report=None, release_row=None
             validate_version_three(report, previous_report, history, fixture)
         else:
             validate_comparisons(report, previous_report)
-
-
-def validate_recipes(row, report):
-    dense = row.get('dense_recipe')
-    if not isinstance(dense, dict):
-        raise ValueError('invalid dense recipe')
-    positive(dense.get('dimensions'), 'dense dimensions')
-    if type(dense.get('version')) is not int or dense['version'] != 1 or not isinstance(dense.get('model'), str) or not dense['model']:
-        raise ValueError('invalid dense recipe version or model')
-    objects = dict(query=dense.get('query'), document=dense.get('document'),
-                   chunk=row.get('chunk_recipe'), lexical=row.get('lexical_recipe'),
-                   retrieval=row.get('retrieval_recipe'))
-    if report['version'] >= 2 and canonical(report.get('retrieval_recipe')) != canonical(objects['retrieval']):
-        raise ValueError('report retrieval recipe object differs from release row')
-    inputs, hashes = row.get('recipe_hash_inputs'), report.get('recipes')
-    if not isinstance(inputs, dict) or set(inputs) != set(objects) or not isinstance(hashes, dict) or set(hashes) != set(objects):
-        raise ValueError('missing recipe hash inputs')
-    for name, obj in objects.items():
-        raw = inputs[name]
-        if not isinstance(obj, dict) or not isinstance(raw, str) or canonical(decode(raw)) != canonical(obj):
-            raise ValueError(f'{name} recipe differs from hash input')
-        digest = hashlib.sha256(raw.encode()).hexdigest()
-        if digest != hashes.get(name):
-            raise ValueError(f'{name} recipe differs from report')
-        if name in {'query', 'document'} and dense.get(name + '_hash') != digest:
-            raise ValueError(f'{name} recipe hash differs from release row')
-        if name in {'query', 'document'} and (obj.get('model') != dense['model'] or obj.get('dimensions') != dense['dimensions']):
-            raise ValueError(f'{name} recipe model or dimensions differ from dense recipe')
 
 
 def validate_selected_report(row, report, report_bytes):
