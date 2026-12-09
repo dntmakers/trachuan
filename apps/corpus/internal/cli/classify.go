@@ -69,7 +69,7 @@ func parseScreenOptions(cc, rel string, args []string) (classify.Options, error)
 	return o, nil
 }
 
-func runClassify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runClassify(ctx context.Context, args []string, stdout, stderr io.Writer) (code int) {
 	if len(args) > 0 {
 		switch args[0] {
 		case "articles":
@@ -96,7 +96,7 @@ func runClassify(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	defer target.close()
+	defer closeSubmissionRunner(target.close, stderr, &code)
 	o.RunID = target.runID
 	o.Recipe.TaxonomyHash = target.taxonomyHash
 	o.Selection = target.selection

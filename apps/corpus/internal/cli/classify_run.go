@@ -2,12 +2,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
@@ -23,7 +24,7 @@ type screenTarget struct {
 	documents    []classify.Document
 	families     []classify.Family
 	selection    *classify.DocumentSelection
-	close        func()
+	close        func() error
 }
 
 func resolvedPath(path string) (string, error) {
@@ -52,54 +53,45 @@ func resolvedPath(path string) (string, error) {
 	}
 }
 
-func submissionDirectory(cfg config.Config) (string, error) {
-	path := os.Getenv("CORPUS_SUBMISSIONS_DIR")
-	if path == "" || cfg.CheckpointDir == "" {
-		return "", fmt.Errorf("CORPUS_SUBMISSIONS_DIR and CORPUS_CHECKPOINT_DIR are required")
-	}
-	root, err := resolvedPath(path)
-	if err != nil {
-		return "", err
-	}
-	for _, excluded := range []string{cfg.CheckpointDir, cfg.Artifacts} {
-		parent, resolveErr := resolvedPath(excluded)
-		if resolveErr != nil {
-			return "", resolveErr
-		}
-		rel, relErr := filepath.Rel(parent, root)
-		if relErr != nil {
-			return "", fmt.Errorf("compare submission directory: %w", relErr)
-		}
-		if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
-			return "", fmt.Errorf("CORPUS_SUBMISSIONS_DIR must be outside checkpoints and checkpointed artifacts")
-		}
-	}
-	return root, nil
-}
-
-func openSubmissionRunner(ctx context.Context, provider bool) (*classify.Runner, *pgxpool.Pool, config.Config, error) {
+func openSubmissionRunner(ctx context.Context, mode batchapi.InvocationMode, provider bool) (*classify.Runner, *pgxpool.Pool, config.Config, func() error, error) {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
-		return nil, nil, cfg, err
+		return nil, nil, cfg, nil, err
 	}
-	dir, err := submissionDirectory(cfg)
+	roots, err := batchapi.ResolveStoreRoots(cfg, os.Getenv)
 	if err != nil {
-		return nil, nil, cfg, err
+		return nil, nil, cfg, nil, err
 	}
 	db, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return nil, nil, cfg, fmt.Errorf("invalid workshop database configuration")
+		return nil, nil, cfg, nil, fmt.Errorf("invalid workshop database configuration")
 	}
-	runner := &classify.Runner{Repository: &classify.PGRepository{Pool: db}, IntentDir: dir}
+	inv, err := batchapi.OpenInvocation(ctx, db, roots, mode)
+	if err != nil {
+		db.Close()
+		return nil, nil, cfg, nil, err
+	}
+	closeRunner := func() error {
+		closeErr := inv.Close(ctx)
+		db.Close()
+		return closeErr
+	}
+	runner := &classify.Runner{Repository: &classify.PGRepository{Pool: db, Contract: inv}, Contract: inv, IntentDir: roots.Submissions}
 	if provider {
 		client, clientErr := classify.NewClient()
 		if clientErr != nil {
-			db.Close()
-			return nil, nil, cfg, clientErr
+			return nil, nil, cfg, nil, errors.Join(clientErr, closeRunner())
 		}
-		runner.Client = client
+		runner.Client = classify.GuardedClient{SDK: client, Guard: inv}
 	}
-	return runner, db, cfg, nil
+	return runner, db, cfg, closeRunner, nil
+}
+
+func runnerMode(dryRun bool) batchapi.InvocationMode {
+	if dryRun {
+		return batchapi.InvocationReadOnly
+	}
+	return batchapi.InvocationWrite
 }
 
 func prepareScreen(ctx context.Context, o classify.Options) (screenTarget, error) {
@@ -115,11 +107,11 @@ func prepareScreen(ctx context.Context, o classify.Options) (screenTarget, error
 			return screenTarget{}, fmt.Errorf("labeled set country differs from target release")
 		}
 	}
-	runner, workshop, cfg, err := openSubmissionRunner(ctx, true)
+	runner, workshop, cfg, closeRunner, err := openSubmissionRunner(ctx, runnerMode(o.DryRun), true)
 	if err != nil {
 		return screenTarget{}, err
 	}
-	fail := func(e error) (screenTarget, error) { workshop.Close(); return screenTarget{}, e }
+	fail := func(e error) (screenTarget, error) { return screenTarget{}, errors.Join(e, closeRunner()) }
 	row, err := store.New(workshop).GetRun(ctx, store.GetRunParams{Country: o.Country, Rel: o.Release})
 	if err != nil {
 		return fail(fmt.Errorf("read classification run: %w", err))
@@ -169,5 +161,5 @@ func prepareScreen(ctx context.Context, o classify.Options) (screenTarget, error
 		return failRelease(err)
 	}
 	release.Close()
-	return screenTarget{runner: runner, runID: row.ID, taxonomyHash: taxonomyHash, documents: documents, families: families, selection: selection, close: workshop.Close}, nil
+	return screenTarget{runner: runner, runID: row.ID, taxonomyHash: taxonomyHash, documents: documents, families: families, selection: selection, close: closeRunner}, nil
 }

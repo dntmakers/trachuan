@@ -24,7 +24,7 @@ func TestPilotV4_WorkshopListRejectsLegacyPresence(t *testing.T) {
 	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, testpg.Release(t)).Scan(&runID); err != nil {
 		t.Fatal(err)
 	}
-	repo := &PGRepository{Pool: db}
+	repo := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	unlock, err := repo.Lock(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -24,6 +24,10 @@ func providerField(value string, pattern *regexp.Regexp, missing string) string 
 }
 
 func providerError(err error) error {
+	var contract *batchapi.ContractError
+	if errors.As(err, &contract) && (contract.Code == batchapi.CodeLockLost || contract.Code == batchapi.CodeReadOnly) {
+		return err
+	}
 	var writeErr *captureWriteError
 	if errors.As(err, &writeErr) {
 		return writeErr

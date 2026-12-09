@@ -34,7 +34,7 @@ func TestScreen_DatabaseSettlementAndReplay(t *testing.T) {
 	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, o.Release).Scan(&o.RunID); err != nil {
 		t.Fatal(err)
 	}
-	r.Repository = &PGRepository{Pool: db}
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	f.beforeCreate = func(requests []batchapi.Request) {
 		var id, state string
 		var reserve int64
@@ -104,7 +104,7 @@ func TestRepository_RestoreRequiresMatchingBudgetPair(t *testing.T) {
 	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, testpg.Release(t)).Scan(&runID); err != nil {
 		t.Fatal(err)
 	}
-	repo := &PGRepository{Pool: db}
+	repo := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	unlock, err := repo.Lock(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -147,8 +147,8 @@ func TestRepository_SerializesBudgetAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	first := &PGRepository{Pool: db}
-	second := &PGRepository{Pool: db}
+	first := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
+	second := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	unlock, err := first.Lock(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +215,7 @@ func TestRepository_WorkshopMoneyDriftBlocksCreate(t *testing.T) {
 			ctx := context.Background()
 			db, runID, rel := submissionDatabase(t)
 			r, _, f, o := screenFixture(t)
-			r.Repository = &PGRepository{Pool: db}
+			r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 			o.RunID, o.Release = runID, rel
 			f.ended = field == "cost"
 			var id string
@@ -264,7 +264,7 @@ func TestRepository_ReusesUnlockedLedgerConnectionWithoutRedial(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	first := &PGRepository{Pool: db}
+	first := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	release, err := first.Lock(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +278,7 @@ func TestRepository_ReusesUnlockedLedgerConnectionWithoutRedial(t *testing.T) {
 	)`, submissionLedgerLockKey).Scan(&held); err != nil || held {
 		t.Fatalf("observer could not reuse an unlocked session: opens=%d, held=%t, error=%v", connects.Load(), held, err)
 	}
-	second := &PGRepository{Pool: db}
+	second := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	release, err = second.Lock(context.Background())
 	if err != nil {
 		t.Fatalf("observer could not reuse the unlocked session: opens=%d, %v", connects.Load(), err)

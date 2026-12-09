@@ -67,8 +67,13 @@ type Client interface {
 	StreamResults(context.Context, string, func(batchapi.Result) error) error
 }
 
+type Contract interface {
+	Version2() bool
+}
+
 type Runner struct {
 	Repository Repository
+	Contract   Contract
 	Client     Client
 	IntentDir  string
 	Now        func() time.Time

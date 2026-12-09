@@ -309,7 +309,7 @@ func TestReview_CreateReceiptRequiresBoundScopeAndCreatedAt(t *testing.T) {
 				if err != nil {
 					t.Fatalf("nonidentity timestamp blocked saved receipt: %v", err)
 				}
-				if _, found, _, _, verifyErr := verifyReceipt(s, nil, []providerResponse{modified}); verifyErr != nil || found {
+				if _, found, _, _, verifyErr := verifyReceipt(s, nil, historicalCaptures(s.ID, modified)); verifyErr != nil || found {
 					t.Fatalf("missing creation time established receipt: found=%t error=%v", found, verifyErr)
 				}
 				return

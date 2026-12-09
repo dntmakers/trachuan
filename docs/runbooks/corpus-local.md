@@ -164,6 +164,17 @@ corpus start <cc> <rel>
 Resume records the note and prints the previous pause reason. It does not start
 work. An already active source needs no change.
 
+## Classification commands
+
+`corpus classify` (dry runs included), `corpus submissions` and `corpus cancel`
+need `corpus migrate` applied, absolute disjoint `CORPUS_OCR_STORE` and
+`CORPUS_SUBMISSIONS_DIR`, and an absolute `CORPUS_CHECKPOINT_DIR`; otherwise
+they stop with
+`batch response guard_missing: CORPUS_OCR_STORE must be an absolute path`,
+`batch response guard_missing: store roots must be disjoint` or
+`batch response guard_missing: the batch response guard catalog is incomplete`.
+Dry runs and the plain listing take no workshop lock and write nothing.
+
 ## Restore from a checkpoint
 
 Stop the corpus worker. Choose a completed checkpoint directory under

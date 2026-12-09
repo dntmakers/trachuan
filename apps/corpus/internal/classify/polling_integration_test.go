@@ -86,7 +86,7 @@ func TestScreen_DatabaseCancelDuringPolling(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"stop_reason":"end_turn","content":[{"type":"text","text":"{\"codes\":[\"1.1\"]}"}],"usage":{"input_tokens":100,"output_tokens":10}}`), &client.message); err != nil {
 		t.Fatal(err)
 	}
-	r.Repository = &PGRepository{Pool: db}
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	r.Client = client
 	screenWaiting, screenResume := make(chan struct{}, 1), make(chan struct{})
 	r.Wait = func(ctx context.Context, _ time.Duration) error {
@@ -108,7 +108,7 @@ func TestScreen_DatabaseCancelDuringPolling(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("screen never entered polling")
 	}
-	observer := &PGRepository{Pool: db}
+	observer := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 	unlock, err := observer.Lock(ctx)
 	if err != nil {
 		t.Fatal("listing blocked during screen polling", err)
@@ -118,7 +118,7 @@ func TestScreen_DatabaseCancelDuringPolling(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].State != "submitted" {
 		t.Fatalf("listing rows %+v error %v", rows, err)
 	}
-	stopper := &Runner{Repository: &PGRepository{Pool: db}, Client: client, IntentDir: r.IntentDir, Now: r.Now}
+	stopper := &Runner{Repository: &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}, Client: client, IntentDir: r.IntentDir, Now: r.Now}
 	cancelWaiting, cancelResume := make(chan struct{}, 1), make(chan struct{})
 	stopper.Wait = func(ctx context.Context, _ time.Duration) error {
 		select {

@@ -154,7 +154,7 @@ func TestReview_DiagnosticBodiesDoNotOverrideReceiptOrPoisonStore(t *testing.T) 
 		`{"type":"diagnostic","id":"diagnostic_id"}`,
 	} {
 		response := providerResponse{Operation: "create", AccountFingerprint: s.AccountFingerprint, Status: 200, Requests: refs, Body: []byte(raw)}
-		receipt, found, _, _, err := verifyReceipt(s, &saved, []providerResponse{response})
+		receipt, found, _, _, err := verifyReceipt(s, &saved, historicalCaptures(s.ID, response))
 		if err != nil || !found || receipt.ID != saved.ID {
 			t.Fatalf("diagnostic blocked valid receipt for %s: found=%t error=%v", raw, found, err)
 		}
@@ -172,7 +172,7 @@ func TestReview_ContradictoryBatchIdentitiesStillStopStore(t *testing.T) {
 		`{"id":"batch_owned","id":"batch_other","processing_status":"ended"}`,
 	} {
 		response := providerResponse{Operation: "create", AccountFingerprint: s.AccountFingerprint, Status: 200, Requests: refs, Body: []byte(raw)}
-		if _, _, _, _, err := verifyReceipt(s, &saved, []providerResponse{response}); err == nil {
+		if _, _, _, _, err := verifyReceipt(s, &saved, historicalCaptures(s.ID, response)); err == nil {
 			t.Fatalf("accepted contradictory identity in %s", raw)
 		}
 	}
@@ -186,7 +186,7 @@ func TestReview_UnverifiedTimestampsDoNotPoisonReceiptStore(t *testing.T) {
 		return []byte(`{"id":"batch_owned","processing_status":"in_progress","created_at":"` + at.Format(time.RFC3339) + `"}`)
 	}
 	responses := []providerResponse{{Operation: "create", AccountFingerprint: s.AccountFingerprint, Status: 200, Requests: refs, Body: body(s.CreatedAt)}, {Operation: "create", AccountFingerprint: s.AccountFingerprint, Status: 200, Requests: refs, Body: body(s.CreatedAt.Add(time.Second))}}
-	if _, found, _, _, err := verifyReceipt(s, nil, responses); err != nil || found {
+	if _, found, _, _, err := verifyReceipt(s, nil, historicalCaptures(s.ID, responses...)); err != nil || found {
 		t.Fatalf("conflicting nonidentity metadata must not poison store or establish receipt: found=%t error=%v", found, err)
 	}
 }

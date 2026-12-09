@@ -68,3 +68,12 @@ WHERE capture_id = sqlc.arg(capture_id) AND disposition = 'pending';
 -- name: MarkOCRCheckBatchCallInterrupted :execrows
 UPDATE ocr_check_batch_call SET disposition = 'interrupted', reason = sqlc.arg(reason)
 WHERE capture_id = sqlc.arg(capture_id) AND disposition = 'pending';
+
+-- name: FailOCRCheckBatchMember :execrows
+UPDATE ocr_check_attempt SET state = 'failed', reason = $2, usage = $3, updated_at = now()
+WHERE id = $1 AND state IN ('preparing', 'uncertain');
+
+-- name: ListOCRCheckBatchClaims :many
+SELECT DISTINCT submission_id FROM ocr_check_attempt WHERE batch_id = sqlc.arg(batch_id)::text
+UNION
+SELECT submission_id FROM ocr_check_batch_replay WHERE provider_job_id = sqlc.arg(batch_id)::text OR candidate_job_id = sqlc.arg(batch_id)::text;

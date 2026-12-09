@@ -23,7 +23,7 @@ func TestScreen_DatabasePausedCreatorCannotSubmitAfterReplacement(t *testing.T) 
 			db, id, rel := submissionDatabase(t)
 			r, _, client, o := screenFixture(t)
 			o.RunID, o.Release = id, rel
-			creatorInterleaving(t, r, client, o, func() Repository { return &PGRepository{Pool: db} }, release)
+			creatorInterleaving(t, r, client, o, func() Repository { return &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)} }, release)
 		})
 	}
 }
@@ -75,7 +75,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 			defer cancel()
 			r, _, _, o := screenFixture(t)
 			o.RunID, o.Release = id, rel
-			r.Repository = &PGRepository{Pool: db}
+			r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 			client := &pollingClient{}
 			r.Client = client
 			if err := client.message.UnmarshalJSON([]byte(`{"stop_reason":"end_turn","content":[{"type":"text","text":"{\"codes\":[\"1.1\"]}"}],"usage":{"input_tokens":100,"output_tokens":10}}`)); err != nil {
@@ -104,7 +104,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 				t.Fatal(err)
 			}
 			blocking := &stalledReconcileClient{pollingClient: client, phase: phase, entered: make(chan struct{}), resume: make(chan struct{})}
-			reconcileRepo := &PGRepository{Pool: db}
+			reconcileRepo := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 			reconciler := &Runner{Repository: reconcileRepo, Client: blocking, IntentDir: r.IntentDir, Now: r.Now}
 			reconciled := make(chan error, 1)
 			go func() { reconciled <- reconciler.Reconcile(ctx, stalled.ID, false) }()
@@ -118,7 +118,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 			if reconcileRepo.conn != nil || pool.AcquiredConns() != 0 {
 				t.Fatal("stalled provider call retained a PostgreSQL connection")
 			}
-			observer := &PGRepository{Pool: db}
+			observer := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
 			listCtx, stopListing := context.WithCancel(testwait.Context(t, ctx))
 			unlock, err = observer.Lock(listCtx)
 			if err == nil {
@@ -132,7 +132,7 @@ func TestReconcile_DatabaseCancellationDuringProviderCalls(t *testing.T) {
 			client.mu.Lock()
 			client.ended = true
 			client.mu.Unlock()
-			stopper := &Runner{Repository: &PGRepository{Pool: db}, Client: client, IntentDir: r.IntentDir, Now: r.Now, Wait: func(context.Context, time.Duration) error { return errors.New("unexpected wait") }}
+			stopper := &Runner{Repository: &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}, Client: client, IntentDir: r.IntentDir, Now: r.Now, Wait: func(context.Context, time.Duration) error { return errors.New("unexpected wait") }}
 			if err = stopper.Cancel(ctx, submittedID, filepath.Clean(o.Out)); err != nil {
 				t.Fatal("stalled reconciliation blocked cancellation", err)
 			}
