@@ -13,7 +13,7 @@ import (
 )
 
 func webCursor() cursor {
-	return cursor{V: 1, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, PageCap: 2_000_000, PartSize: 1_000_000, WholeDocument: true}
+	return cursor{V: readTokenVersion, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, PageCap: 2_000_000, PartSize: 1_000_000, WholeDocument: true}
 }
 
 func collectWebPages(t *testing.T, seq readSequence, c cursor) []Unit {
@@ -227,7 +227,7 @@ func TestDocuments_WholeScopeAndCacheStaySeparateFromMCP(t *testing.T) {
 	if err != nil || second.FetchSHA256 != cold.FetchSHA256 || !reflect.DeepEqual(second.Files, cold.Files) || tx.queries != queries {
 		t.Fatal("cached continuation lost hash or queried the database", err)
 	}
-	mcp := cursor{V: 1, Release: c.Release, Item: c.Item}
+	mcp := cursor{V: readTokenVersion, Release: c.Release, Item: c.Item}
 	outlined, _, _, err := e.readItem(t.Context(), tx, mcp, false, ReadCallCap, true)
 	if err != nil || len(outlined.Units) != 1 || outlined.Units[0].Kind != "outline" || outlined.Files == nil || tx.fileQueries != 3 || tx.queries == queries {
 		t.Fatal("MCP reused whole-document cache", err, len(outlined.Units), outlined.Files, tx.fileQueries, tx.queries, queries)
@@ -250,7 +250,7 @@ func TestDocuments_MultipleProvisionsAcrossPages(t *testing.T) {
 		{ID: 2, Identity: Identity{DocumentKey: "vn:1", Anchor: "b"}, Kind: "dieu", Text: " " + source["b"] + " "},
 	}
 	seq := readRange(readSequence{doc: "vn:1", document: &DocumentEntry{Title: "title"}, units: readOutline(nodes), complete: true}, nodes, 0, len(nodes)-1)
-	c := cursor{V: 1, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, PageCap: 1024, PartSize: 512, WholeDocument: true}
+	c := cursor{V: readTokenVersion, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, PageCap: 1024, PartSize: 512, WholeDocument: true}
 	joined := map[string]string{}
 	partCounts := map[string]int{}
 	pages := 0

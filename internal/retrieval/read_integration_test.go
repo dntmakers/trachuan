@@ -368,11 +368,11 @@ func TestRead_TamperedNextIsItemError(t *testing.T) {
 		c    cursor
 		want string
 	}{
-		{cursor{V: 1, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1#p5"}, Unit: 99}, "invalid_next"},
-		{cursor{V: 1, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1#p5"}, Part: 99}, "invalid_next"},
-		{cursor{V: 1, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1", From: "p5"}}, "invalid_next"},
-		{cursor{V: 1, Release: e.release.Rel, Item: ReadItem{Number: "N1", Relations: true}}, "invalid_next"},
-		{cursor{V: 1, Release: "other", Item: ReadItem{Handle: "vn:1"}}, "release_expired"},
+		{cursor{V: readTokenVersion, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1#p5"}, Unit: 99}, "invalid_next"},
+		{cursor{V: readTokenVersion, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1#p5"}, Part: 99}, "invalid_next"},
+		{cursor{V: readTokenVersion, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1", From: "p5"}}, "invalid_next"},
+		{cursor{V: readTokenVersion, Release: e.release.Rel, Item: ReadItem{Number: "N1", Relations: true}}, "invalid_next"},
+		{cursor{V: readTokenVersion, Release: "other", Item: ReadItem{Handle: "vn:1"}}, "release_expired"},
 	} {
 		if r := readItems(t, e, ReadItem{Next: encodeNext(tc.c)}).Items[0]; r.Error != tc.want {
 			t.Fatalf("cursor error %q, want %q", r.Error, tc.want)
@@ -380,6 +380,78 @@ func TestRead_TamperedNextIsItemError(t *testing.T) {
 	}
 	if r := readItems(t, e, ReadItem{Next: "bad"}).Items[0]; r.Error != "invalid_next" {
 		t.Fatal("malformed token accepted")
+	}
+}
+
+func firstProvisionPart(t *testing.T, result ItemResult) Unit {
+	t.Helper()
+	for _, unit := range result.Units {
+		if unit.Kind == "provision" && unit.Anchor == "p9" {
+			return unit
+		}
+	}
+	t.Fatalf("no p9 part: %+v", result)
+	return Unit{}
+}
+
+func TestRead_OldTokenVersionRejectedInEveryMode(t *testing.T) {
+	db, e := readFixture(t)
+	ctx := context.Background()
+	without := readItems(t, e, ReadItem{Handle: "vn:1#p9"}).Items[0]
+	readExec(t, db, `INSERT INTO relation(id,target_document_id,target_provision_id,source_key,target_key,source_number,target_number,kind,raw_code,raw_label,target_node_id,evidence,method,artifact_sha256,ordinal)
+	 SELECT n,1,9,'vn:w'||lpad(n::text,2,'0'),'vn:1','W'||n,'N1','repeals','','','p9','','text_rule/1',repeat('a',64),n FROM generate_series(1,12) n`)
+	with := readItems(t, e, ReadItem{Handle: "vn:1#p9"}).Items[0]
+	plain, warned := firstProvisionPart(t, without), firstProvisionPart(t, with)
+	if without.Next == "" || with.Next == "" || len(warned.Warnings) != 10 || warned.WarningsOmitted != 2 || len(warned.Text) >= len(plain.Text) {
+		t.Fatalf("capped warnings did not move the part boundary: %d / %d text bytes, %d warnings", len(plain.Text), len(warned.Text), len(warned.Warnings))
+	}
+	current, err := decodeNext(with.Next)
+	if err != nil || current.V != readTokenVersion || (current.Unit == 0 && current.Part == 0) {
+		t.Fatalf("long provision continuation = %+v, %v", current, err)
+	}
+	old := current
+	old.V = 1
+	if page := readItems(t, e, ReadItem{Next: encodeNext(old)}).Items[0]; page.Error != "invalid_next" || len(page.Units) != 0 {
+		t.Fatalf("version 1 long provision continuation = %+v", page)
+	}
+	if page := readItems(t, e, ReadItem{Next: with.Next}).Items[0]; page.Error != "" || len(page.Units) == 0 {
+		t.Fatalf("version 2 long provision continuation = %+v", page)
+	}
+	flag := true
+	web := ReadRequest{Release: e.release.Rel, WholeDocument: true, DocumentKey: "vn:1", PageCap: 64_000, PartSize: 32_000}
+	for name, tc := range map[string]struct {
+		item  ReadItem
+		whole bool
+	}{
+		"document":            {item: ReadItem{Handle: "vn:1"}},
+		"number":              {item: ReadItem{Number: "N1"}},
+		"provision":           {item: ReadItem{Handle: "vn:1#p5"}},
+		"range":               {item: ReadItem{Handle: "vn:1", From: "p5", To: "p8"}},
+		"document relations":  {item: ReadItem{Handle: "vn:1", Relations: true}},
+		"provision relations": {item: ReadItem{Handle: "vn:1#p9", Relations: true}},
+		"timeline":            {item: ReadItem{Handle: "vn:1", Timeline: &flag}},
+		"whole document":      {item: ReadItem{Handle: "vn:1"}, whole: true},
+	} {
+		for _, version := range []int{1, readTokenVersion} {
+			c := cursor{V: version, Release: e.release.Rel, Item: tc.item}
+			req := ReadRequest{Release: e.release.Rel}
+			if tc.whole {
+				req = web
+				c.PageCap, c.PartSize, c.WholeDocument = web.PageCap, web.PartSize, true
+			}
+			req.Items = []ReadItem{{Next: encodeNext(c)}}
+			result, readErr := e.Read(ctx, req)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			page := result.Items[0]
+			if version == 1 && (page.Error != "invalid_next" || len(page.Units) != 0 || page.Next != "") {
+				t.Fatalf("%s: version 1 token = %+v", name, page)
+			}
+			if version == readTokenVersion && (page.Error != "" || len(page.Units) == 0) {
+				t.Fatalf("%s: version 2 token = %+v", name, page)
+			}
+		}
 	}
 }
 
@@ -460,7 +532,7 @@ func TestRead_UnitTooLargeIsItemError(t *testing.T) {
 	db, e := readFixture(t)
 	readExec(t, db, `UPDATE provision SET heading=$1 WHERE id=9`, strings.Repeat("h", 20000))
 	item := ReadItem{Handle: "vn:1#p9"}
-	next := encodeNext(cursor{V: 1, Release: e.release.Rel, Item: item})
+	next := encodeNext(cursor{V: readTokenVersion, Release: e.release.Rel, Item: item})
 	result := readItems(t, e, item, ReadItem{Next: next}, ReadItem{Handle: "vn:2"})
 	for _, page := range result.Items[:2] {
 		if page.Error != "unit_too_large" || page.Next != "" || page.Complete || len(page.Units) != 0 {

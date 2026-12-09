@@ -189,7 +189,7 @@ func TestReadCache_NextDecodedFirstAndPagingIdentical(t *testing.T) {
 func TestReadCache_RelationWindowsStayBounded(t *testing.T) {
 	e := &Engine{release: Release{Rel: "20990101", RetrievalRecipe: Recipe2()}, options: Options{Now: time.Now}}
 	tx := &readCacheTx{relationCount: 45}
-	c := cursor{V: 1, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1", Relations: true}}
+	c := cursor{V: readTokenVersion, Release: e.release.Rel, Item: ReadItem{Handle: "vn:1", Relations: true}}
 	cache := &memoryCache{}
 	e.options.Sequences = cache
 	first, _, save, err := e.readItem(context.Background(), tx, c, false, 1, true)

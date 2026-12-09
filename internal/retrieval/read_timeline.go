@@ -36,19 +36,19 @@ const timelineSQL = `WITH events AS (
  SELECT dates.kind, dates.date, dates.rank, ''::text AS actor_key, ''::text AS actor_number,
  NULL::date AS issued, NULL::date AS eff_from, NULL::date AS eff_to, false AS in_release,
  NULL::bigint AS target_provision_id, NULL::text AS target_node_id, ''::text AS method,
- ''::text AS source_key, ''::text AS artifact_sha256, 0 AS ordinal
+ ''::text AS source_key, 0 AS lane, 0 AS ordinal
  FROM document d CROSS JOIN LATERAL (VALUES
  ('issued',d.issue_date,0),('effective_from',d.eff_from,1),('effective_to',d.eff_to,2)
  ) dates(kind,date,rank) WHERE d.id=$1 AND dates.date IS NOT NULL
  UNION ALL
  SELECT r.kind, a.issue_date, 3+array_position($2::text[],r.kind),
  COALESCE(a.key,r.source_key), COALESCE(a.number,r.source_number), a.issue_date,a.eff_from,a.eff_to,
- a.id IS NOT NULL, r.target_provision_id,r.target_node_id,r.method,r.source_key,r.artifact_sha256,r.ordinal
- FROM relation r LEFT JOIN document a ON a.id=r.source_document_id
- WHERE r.target_document_id=$1 AND r.kind=ANY($2::text[])
+ a.id IS NOT NULL, r.target_provision_id,r.target_node_id,r.method,r.source_key,r.lane,r.ordinal
+ FROM (SELECT *,` + relationLaneSQL + ` AS lane FROM relation WHERE target_document_id=$1 AND kind=ANY($2::text[])) r
+ LEFT JOIN document a ON a.id=r.source_document_id
  ) SELECT kind,date,actor_key,actor_number,issued,eff_from,eff_to,in_release,
  target_provision_id,target_node_id,method FROM events
- ORDER BY date ASC NULLS LAST,rank,source_key COLLATE "C",artifact_sha256 COLLATE "C",ordinal
+ ORDER BY date ASC NULLS LAST,rank,source_key COLLATE "C",lane,ordinal
  LIMIT $3 OFFSET $4`
 
 type timelineAncestry struct {
