@@ -40,3 +40,11 @@ One line per item: date, area, finding, source. Plans own their remaining work; 
 - 2026-11-25, release acceptance, check signed-in unaccented search and /vn/changes with the owner's account; blocked on owner identity.
 - 2026-11-14, web, owner decision on a website form for error reports before building it, docs/design/error-reports.md.
 - 2026-12-07, corpus, add the compiled creation policy that selects the gap policy for new runs and lift the release row and signing refusals together; verification, schema 3 evidence and the sealed publisher landed (PRs 836 to 845); blocked on the owner's rollout decision, docs/design/gap-predecessor-publication.md.
+- 2026-12-09, deploy, move activation, rollback and reopen under owned admission before `ingress_recovery_v1` is registered; blocked on a separate rollout, docs/design/ingress-recovery-rollout.md.
+- 2026-12-09, deploy, land the v2 secret replay that ingress recovery depends on; blocked on a separate rollout, docs/design/ingress-recovery-replay.md.
+- 2026-12-09, deploy, rerun the deploy-lock, election and install-path host proofs on a throwaway Oracle Linux 9 host before `ingress_recovery_v1` is registered; the last runs predate the merged commit, PR 858.
+- 2026-12-09, deploy, make `client-address-log.sh` stop Caddy through the closing path so a hold or reopen record persists, deploy/host/client-address-log.sh.
+- 2026-12-09, deploy, align the restore-hold deferral wording in docs/runbooks/backups.md with the hold commands runbook.
+- 2026-12-09, deploy, report an ingress or disk cause when the whole `/srv` filesystem is full; result writes raise and `main` reports the configuration text, deploy/host/updater/main.py.
+- 2026-12-09, deploy tests, close the file left open in deploy/host/updater/ingress_table_test.py.
+- 2026-12-09, corpus, decide how `status_class` follows a manual `eff_to`: 198 documents in `corpus_vn_20261127_2` are current and `in_force` or `partial` with `eff_to` in the past, 192 with a manual correction; this affects the `historical` evaluation rule, docs/design/evaluation-period-cases.md.
