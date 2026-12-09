@@ -148,11 +148,57 @@ func TestCheckDatabase_UsesReadOnlyRoleAndRealSearchAndRead(t *testing.T) {
 		t.Fatalf("reader refused lexical recipe 2: %v", err)
 	}
 	served.Retire()
+	if projection, err = checkSupportedTarget(ctx, readOnly, name, client, expected); err != nil || projection == nil || !projection.Baseline {
+		t.Fatalf("version-2 check of lexical recipe 2: %v", err)
+	}
+	unknown := lexical.Recipe2()
+	unknown.Version = 3
+	if _, err = db.Exec(ctx, `UPDATE release SET lexical_recipe=$1`, marshal(unknown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = checkSupportedTarget(ctx, readOnly, name, client, expected); err == nil || err.Error() != "target lexical recipe is not in the version-2 response" {
+		t.Fatalf("version-2 check of an unknown lexical recipe: %v", err)
+	}
 	if _, err = db.Exec(ctx, `UPDATE release SET lexical_recipe=$1, lexical_stats=$2`, marshal(lexical.Recipe1()), marshal(stats)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = checkTarget(ctx, readOnly, name, client, expected); err != nil {
 		t.Fatalf("legacy check of lexical recipe 1: %v", err)
+	}
+	if _, err = checkSupportedTarget(ctx, readOnly, name, client, expected); err != nil {
+		t.Fatalf("version-2 check of lexical recipe 1: %v", err)
+	}
+	development := func(r retrieval.Recipe) retrieval.Recipe {
+		r.Abstention.Status = retrieval.StatusOldProductDevelopment
+		return r
+	}
+	for _, tc := range []struct {
+		name   string
+		recipe retrieval.Recipe
+		legacy bool
+	}{
+		{"recipe 2", retrieval.Recipe2(), true},
+		{"recipe 3", retrieval.Recipe3(), true},
+		{"recipe 4", retrieval.Recipe4(), true},
+		{"recipe 5", retrieval.Recipe5(), false},
+		{"recipe 4 with the development label", development(retrieval.Recipe4()), false},
+		{"recipe 5 with the development label", development(retrieval.Recipe5()), false},
+	} {
+		policy := tc.recipe
+		policy.Abstention.Threshold, policy.Abstention.CalibrationSHA256 = &threshold, hash
+		if _, err = db.Exec(ctx, `UPDATE release SET retrieval_recipe=$1`, marshal(policy)); err != nil {
+			t.Fatal(err)
+		}
+		_, legacyErr := checkTarget(ctx, readOnly, name, client, expected)
+		if tc.legacy != (legacyErr == nil) || (!tc.legacy && legacyErr.Error() != "target retrieval policy is not in the legacy response") {
+			t.Fatalf("legacy check of %s: %v", tc.name, legacyErr)
+		}
+		if _, err = checkSupportedTarget(ctx, readOnly, name, client, expected); err != nil {
+			t.Fatalf("version-2 check of %s: %v", tc.name, err)
+		}
+	}
+	if _, err = db.Exec(ctx, `UPDATE release SET retrieval_recipe=$1`, marshal(recipe)); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = db.Exec(ctx, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=8`); err != nil {
 		t.Fatal(err)

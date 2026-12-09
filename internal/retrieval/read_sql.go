@@ -11,7 +11,7 @@ import (
 func (e *Engine) readDocument(ctx context.Context, tx pgx.Tx, item ReadItem) (int64, string, DocumentEntry, Document, string, error) {
 	key, _, _ := ParseHandle(item.Handle)
 	if item.Number != "" {
-		rows, err := tx.Query(ctx, `SELECT key FROM document WHERE number_norm=$1 ORDER BY key LIMIT 2`, NormalizeNumber(item.Number))
+		rows, err := tx.Query(ctx, `SELECT key FROM document WHERE number_norm=$1 ORDER BY key LIMIT 2`, e.NormalizeNumber(item.Number))
 		if err != nil {
 			return 0, "", DocumentEntry{}, Document{}, "", databaseFailure("query read number", err)
 		}

@@ -13,13 +13,25 @@ import (
 	"time"
 
 	"danny.vn/trachuan/apps/server/internal/releasecheck"
+	"danny.vn/trachuan/apps/server/migrations"
 	"danny.vn/trachuan/internal/embedding"
 )
 
 func runReleaseCheck(ctx context.Context, args []string, stdout io.Writer) error {
-	kind, database, expected, err := releaseCheckArguments(args)
+	return releaseCheck(ctx, args, os.Stdin, stdout)
+}
+
+func releaseCheck(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	rest, supported, queryStdin, err := releaseCheckModes(args)
 	if err != nil {
 		return err
+	}
+	kind, database, expected, err := releaseCheckArguments(rest)
+	if err != nil {
+		return err
+	}
+	if (supported && kind != "") || (queryStdin && database != "") {
+		return errors.New("invalid release-check arguments")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
@@ -43,6 +55,9 @@ func runReleaseCheck(ctx context.Context, args []string, stdout io.Writer) error
 		}
 		return nil
 	}
+	if supported {
+		return writeSupportedReport(ctx, client, database, expected, queryStdin, stdin, stdout)
+	}
 	report, err := releasecheck.Describe(ctx, client)
 	if err != nil {
 		return fmt.Errorf("describe release compatibility: %w", err)
@@ -57,6 +72,55 @@ func runReleaseCheck(ctx context.Context, args []string, stdout io.Writer) error
 		return fmt.Errorf("write compatibility report: %w", err)
 	}
 	return nil
+}
+
+func writeSupportedReport(ctx context.Context, client *embedding.Client, database string, expected *releasecheck.ProjectionExpected, queryStdin bool, stdin io.Reader, stdout io.Writer) error {
+	var report releasecheck.SupportedReport
+	var err error
+	if queryStdin {
+		var version int64
+		if version, err = migrations.LatestVersion(); err != nil {
+			return err
+		}
+		report, err = releasecheck.DescribeSupportedQuery(ctx, stdin, version)
+	} else {
+		report, err = releasecheck.DescribeSupported(ctx, client)
+	}
+	if err != nil {
+		return fmt.Errorf("describe supported recipes: %w", err)
+	}
+	if database != "" {
+		report.ChangesProjection, err = releasecheck.CheckSupported(ctx, os.Getenv("SERVER_CORPUS_DATABASE_URL"), database, client, expected)
+		if err != nil {
+			return fmt.Errorf("check corpus release: %w", err)
+		}
+	}
+	if err = json.NewEncoder(stdout).Encode(report); err != nil {
+		return fmt.Errorf("write supported recipes report: %w", err)
+	}
+	return nil
+}
+
+func releaseCheckModes(args []string) ([]string, bool, bool, error) {
+	modes := map[string]bool{}
+	var rest []string
+	for len(args) > 0 {
+		switch args[0] {
+		case "--supported-recipes", "--query-recipe-stdin":
+			if modes[args[0]] {
+				return nil, false, false, errors.New("invalid release-check arguments")
+			}
+			modes[args[0]] = true
+			args = args[1:]
+		default:
+			n := min(2, len(args))
+			rest, args = append(rest, args[:n]...), args[n:]
+		}
+	}
+	if modes["--query-recipe-stdin"] && !modes["--supported-recipes"] {
+		return nil, false, false, errors.New("invalid release-check arguments")
+	}
+	return rest, modes["--supported-recipes"], modes["--query-recipe-stdin"], nil
 }
 
 func releaseCheckArguments(args []string) (string, string, *releasecheck.ProjectionExpected, error) {

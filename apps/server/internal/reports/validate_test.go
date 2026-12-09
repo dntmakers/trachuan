@@ -17,8 +17,16 @@ const testKey = "vn:vbpl:03206030-6f7b-11f1-95c5-bd4e620e4897"
 func testNow() time.Time { return time.Date(2026, 11, 11, 15, 0, 0, 0, time.UTC) }
 
 type fakeCorpus struct {
-	err    error
-	number string
+	err       error
+	number    string
+	normalize func(string) string
+}
+
+func (c fakeCorpus) NormalizeNumber(value string) string {
+	if c.normalize != nil {
+		return c.normalize(value)
+	}
+	return retrieval.NormalizeNumber(value)
 }
 
 func (c fakeCorpus) Document(_ context.Context, key string) (Document, bool, error) {
@@ -189,6 +197,20 @@ func TestValidate_Dates(t *testing.T) {
 	}
 }
 
+func TestValidate_NumberUsesTheReleaseNumberRule(t *testing.T) {
+	stored := "50/2024/TT NHNN"
+	for _, value := range []string{"50/2024/TT  NHNN", "50/2024/TT\u00a0NHNN", " 50 / 2024 / tt \u00a0 nhnn "} {
+		in := validInput("broken_citation")
+		in.Suggestion = suggestion(map[string]string{"document_number": value})
+		report, err := Validate(context.Background(), fakeCorpus{number: stored, normalize: retrieval.NormalizeNumberV3}, in, testNow())
+		if err != nil || report.Target != stored || report.Suggestion.DocumentNumber != stored {
+			t.Fatalf("document-number/3 corpus refused %q: %+v %v", value, report, err)
+		}
+		_, err = Validate(context.Background(), fakeCorpus{number: stored}, in, testNow())
+		requireCode(t, err, ErrInvalidRequest)
+	}
+}
+
 func TestValidate_LegacyNumberCitation(t *testing.T) {
 	for _, number := range []string{"196-HĐBT", " 196 - hđbt "} {
 		in := validInput("broken_citation")
@@ -267,7 +289,6 @@ func TestValidate_MissingNumberSegments(t *testing.T) {
 			t.Fatalf("report = %+v, err = %v", report, err)
 		}
 	}
-	// Membership, rather than the missing-document grammar, governs citations.
 	in := validInput("broken_citation")
 	in.Suggestion = suggestion(map[string]string{"document_number": "12345/QD"})
 	if _, err := Validate(context.Background(), fakeCorpus{number: "12345/QD"}, in, testNow()); err != nil {

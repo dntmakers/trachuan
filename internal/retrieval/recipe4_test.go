@@ -12,7 +12,8 @@ func TestRecipe4Supported(t *testing.T) {
 }
 
 func TestRecipeRouting(t *testing.T) {
-	for _, recipe := range []Recipe{Recipe2(), Recipe3(), Recipe4()} {
+	for _, recipe := range SupportedRecipes() {
+		restores := recipe.QueryGate == "vn-restore/1"
 		for _, tc := range []struct {
 			query  string
 			route  queryRoute
@@ -29,13 +30,13 @@ func TestRecipeRouting(t *testing.T) {
 			}
 			v = resolveValidation(v, recipe, false)
 			reason := tc.reason
-			if recipe.Version == 4 && tc.route == routeRestore {
+			if restores && tc.route == routeRestore {
 				reason = ""
 			}
 			if v.Route != tc.route || v.Reason != reason || v.Accepted != (reason == "") {
 				t.Fatalf("recipe %d query %q: %+v", recipe.Version, tc.query, v)
 			}
-			if tc.route == routeUnsupported && recipe.Version == 4 && v.Message != "Vui lòng nhập câu hỏi tiếng Việt hoặc số hiệu văn bản." {
+			if tc.route == routeUnsupported && restores && v.Message != "Vui lòng nhập câu hỏi tiếng Việt hoặc số hiệu văn bản." {
 				t.Fatal(v.Message)
 			}
 		}

@@ -30,7 +30,17 @@ func databaseConfig(template, name string) (*pgxpool.Config, error) {
 	return cfg, nil
 }
 
+type targetCheck func(context.Context, *pgxpool.Pool, string, *embedding.Client, *ProjectionExpected) (*ProjectionReport, error)
+
 func Check(ctx context.Context, template, name string, client *embedding.Client, expected *ProjectionExpected) (*ProjectionReport, error) {
+	return checkWith(ctx, template, name, client, expected, checkTarget)
+}
+
+func CheckSupported(ctx context.Context, template, name string, client *embedding.Client, expected *ProjectionExpected) (*ProjectionReport, error) {
+	return checkWith(ctx, template, name, client, expected, checkSupportedTarget)
+}
+
+func checkWith(ctx context.Context, template, name string, client *embedding.Client, expected *ProjectionExpected, check targetCheck) (*ProjectionReport, error) {
 	cfg, err := databaseConfig(template, name)
 	if err != nil {
 		return nil, err
@@ -43,16 +53,24 @@ func Check(ctx context.Context, template, name string, client *embedding.Client,
 	if err = db.Ping(ctx); err != nil {
 		return nil, errors.New("connect to corpus as corpus_reader failed")
 	}
-	return checkTarget(ctx, db, name, client, expected)
+	return check(ctx, db, name, client, expected)
 }
 
 func checkTarget(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, expected *ProjectionExpected) (*ProjectionReport, error) {
+	return checkAdvertised(ctx, db, name, client, expected, legacyResponse())
+}
+
+func checkSupportedTarget(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, expected *ProjectionExpected) (*ProjectionReport, error) {
+	return checkAdvertised(ctx, db, name, client, expected, supportedResponse())
+}
+
+func checkAdvertised(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, expected *ProjectionExpected, response advertisedRecipes) (*ProjectionReport, error) {
 	r, err := retrieval.ReadRelease(ctx, db)
 	if err != nil {
 		return nil, errors.New("load target release failed")
 	}
-	if r.LexicalRecipe != legacyLexicalRecipe() {
-		return nil, errors.New("target lexical recipe is not in the legacy response")
+	if err = response.admit(r); err != nil {
+		return nil, err
 	}
 	if r.SchemaVersion >= 9 && expected != nil && expected.Release != r.Rel {
 		return nil, errors.New("projection release mismatch")

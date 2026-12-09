@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 type Recipe struct {
@@ -44,7 +45,9 @@ func (r Recipe) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (r Recipe) Supported() bool { return r == Recipe1() || r == Recipe2() }
+func SupportedRecipes() []Recipe { return []Recipe{Recipe1(), Recipe2()} }
+
+func (r Recipe) Supported() bool { return slices.Contains(SupportedRecipes(), r) }
 
 func Decode(raw []byte) (Recipe, error) {
 	invalid := errors.New("invalid lexical recipe")
@@ -62,7 +65,7 @@ func Decode(raw []byte) (Recipe, error) {
 		token, keyErr := decoder.Token()
 		key, isKey := token.(string)
 		var value json.RawMessage
-		if _, known := want[key]; keyErr != nil || !isKey || !known || seen[key] || decoder.Decode(&value) != nil {
+		if _, known := want[key]; keyErr != nil || !isKey || !known || seen[key] || decoder.Decode(&value) != nil || string(value) == "null" {
 			return Recipe{}, invalid
 		}
 		seen[key] = true

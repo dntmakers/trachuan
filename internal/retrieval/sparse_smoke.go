@@ -36,7 +36,7 @@ func (e *Engine) smokePostings(ctx context.Context, tx pgx.Tx, index *sparsePost
 	depth := e.release.RetrievalRecipe.LexicalDepth
 	for _, title := range probes {
 		query, queryErr := lexical.Query(title, e.release.LexicalRecipe)
-		validation, validationErr := ValidateQuery(title)
+		validation, validationErr := validateQuery(title, e.NormalizeNumber)
 		if queryErr != nil || validationErr != nil {
 			return errors.New("invalid postings probe")
 		}

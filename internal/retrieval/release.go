@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DenseRecipe describes the document and query embedding runtimes.
 type DenseRecipe struct {
 	Version      int              `json:"version"`
 	Model        string           `json:"model"`
@@ -25,7 +24,6 @@ type DenseRecipe struct {
 	QueryHash    string           `json:"query_hash"`
 }
 
-// Release holds the metadata pinned to a corpus database.
 type Release struct {
 	Country            string
 	Rel                string
@@ -43,8 +41,6 @@ type Release struct {
 	BuiltAt            time.Time
 }
 
-// ReadRelease reads the singleton metadata and validates its schema and JSON.
-// Open additionally checks recipe compatibility and the query embedder report.
 func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	if db == nil {
 		return Release{}, errors.New("missing database")
@@ -61,10 +57,13 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	for _, v := range []struct {
 		raw []byte
 		out any
-	}{{dense, &r.DenseRecipe}, {retrieval, &r.RetrievalRecipe}, {stats, &r.LexicalStats}} {
+	}{{dense, &r.DenseRecipe}, {stats, &r.LexicalStats}} {
 		if json.Unmarshal(v.raw, v.out) != nil {
 			return Release{}, errors.New("invalid release metadata")
 		}
+	}
+	if r.RetrievalRecipe, err = DecodeRecipe(retrieval); err != nil {
+		return Release{}, errors.New("invalid release metadata")
 	}
 	if r.LexicalRecipe, err = lexical.Decode(lex); err != nil {
 		return Release{}, errors.New("invalid release metadata")

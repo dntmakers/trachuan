@@ -1,6 +1,7 @@
 import json
 import re
 
+from . import deploy_corpus_probe as probe
 from . import deploy_corpus_sql as sql
 from . import deploy_release_catalog as catalog
 from . import deploy_release_target as target
@@ -87,8 +88,8 @@ class Database:
         if refused is None:
             return
         if refused.returncode == 2:
-            probe = self.refusal('postgres', options)
-            if probe is not None and probe.returncode == 2:
+            server = self.refusal('postgres', options)
+            if server is not None and server.returncode == 2:
                 raise target.Unreachable(self.role.name + ' session unavailable') from refused
         raise refused
 
@@ -367,8 +368,10 @@ class Database:
             command += ['--secret', 'server_corpus_database_url,type=env,target=SERVER_CORPUS_DATABASE_URL']
         return deploy_smoke_container.run(self.host, [*command, image, *args], timeout=150, **options)
 
-    def describe(self, image, database=None, manifest=None, **options):
-        args = ['release-check', *self.kind.check]
+    def describe(self, image, database=None, manifest=None, supported=False, **options):
+        if supported and self.kind is not LAW:
+            raise ValueError('frameworks have no version-2 recipe probe')
+        args = ['release-check', *self.kind.check, *(['--supported-recipes'] if supported else [])]
         if database is not None:
             self.sql.database(database)
             args += ['--database', database]
@@ -377,16 +380,18 @@ class Database:
             args += ['--projection-version', str(value['version']), '--projection-sha256', value['sha256'],
                      '--projection-release', manifest['rel'], '--projection-previous', manifest['previous']]
         data = self.server(image, *args, secret=database is not None, stdout_limit=JSON_LIMIT, **options)
+        if supported:
+            return probe.parse(data, 'describe' if database is None else 'database')
         return decode_report(data) if self.kind is LAW else decode(data, 'release check')
 
-    def smoke(self, row, image):
+    def smoke(self, row, image, supported=False):
         self.target(row['database_name'])
         self.check_lock()
         self.check_shared(row)
         self.check_catalog(row, True)
         self.on_target(row, sql.PREWARM)
         self.verify_target(row)
-        report = self.describe(image, row['database_name'], manifest=row['manifest'])
+        report = self.describe(image, row['database_name'], manifest=row['manifest'], supported=supported)
         counts = projection(row['manifest'], report)
         if counts is not None:
             self.host.note('release-changes', json.dumps(counts, sort_keys=True, separators=(',', ':')))

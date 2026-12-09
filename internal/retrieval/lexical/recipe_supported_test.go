@@ -13,6 +13,7 @@ type sharedRecipeCase struct {
 	Name   string `json:"name"`
 	Recipe string `json:"recipe"`
 	Accept bool   `json:"accept"`
+	Decode bool   `json:"decode"`
 }
 
 func sharedRecipeCases(t *testing.T) []sharedRecipeCase {
@@ -37,6 +38,9 @@ func TestDecode_SharedCasesAcceptExactlyRecipesOneAndTwo(t *testing.T) {
 			recipe, err := Decode([]byte(tc.Recipe))
 			if got := err == nil && recipe.Supported(); got != tc.Accept {
 				t.Fatalf("accepted %t (decode error %v), want %t", got, err, tc.Accept)
+			}
+			if (err == nil) != tc.Decode {
+				t.Fatalf("decoded %t (%v), shared case says %t", err == nil, err, tc.Decode)
 			}
 		})
 	}
@@ -112,5 +116,24 @@ func TestDecode_RefusesDuplicateKeys(t *testing.T) {
 	}
 	if _, err = Decode(append(recipe2, ` {}`...)); err == nil {
 		t.Fatal("decoded trailing data")
+	}
+}
+
+func TestSupportedRecipes_IsTheOneListSupportedReads(t *testing.T) {
+	if got := SupportedRecipes(); len(got) != 2 || got[0] != Recipe1() || got[1] != Recipe2() {
+		t.Fatalf("supported recipes %+v, want recipes 1 and 2 in order", got)
+	}
+	for _, tc := range sharedRecipeCases(t) {
+		recipe, err := Decode([]byte(tc.Recipe))
+		if err != nil {
+			continue
+		}
+		listed := false
+		for _, supported := range SupportedRecipes() {
+			listed = listed || supported == recipe
+		}
+		if listed != recipe.Supported() {
+			t.Errorf("%s: listed %t, supported %t", tc.Name, listed, recipe.Supported())
+		}
 	}
 }

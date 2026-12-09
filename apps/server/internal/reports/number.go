@@ -13,7 +13,7 @@ func validateNumber(ctx context.Context, corpus Corpus, kind, value string, now 
 	if !boundedString(value, retrieval.ReadNumberMax) {
 		return "", ErrInvalidRequest
 	}
-	number := retrieval.NormalizeNumber(value)
+	number := corpus.NormalizeNumber(value)
 	if number == "" {
 		return "", ErrInvalidRequest
 	}

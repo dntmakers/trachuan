@@ -4,9 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 )
 
-// ANNRecipe defines approximate search settings.
 type ANNRecipe struct {
 	PoolMin           int    `json:"pool_min"`
 	PoolMultiplier    int    `json:"pool_multiplier"`
@@ -18,7 +18,6 @@ type ANNRecipe struct {
 	Fallback          string `json:"fallback"`
 }
 
-// RRFRecipe defines arm fusion weights.
 type RRFRecipe struct {
 	K                   int     `json:"k"`
 	DenseWeight         float64 `json:"dense_weight"`
@@ -31,7 +30,6 @@ const (
 	StatusOldProductDevelopment = "old-product+development"
 )
 
-// AbstentionRecipe defines the calibrated confidence gate.
 type AbstentionRecipe struct {
 	Statistic         string   `json:"statistic"`
 	Threshold         *float64 `json:"threshold,omitempty"`
@@ -39,7 +37,6 @@ type AbstentionRecipe struct {
 	CalibrationSHA256 string   `json:"calibration_sha256,omitempty"`
 }
 
-// Recipe is the serialized retrieval recipe.
 type Recipe struct {
 	Version                 int              `json:"version"`
 	DenseDepth              int              `json:"dense_depth"`
@@ -67,12 +64,10 @@ type Recipe struct {
 	Abstention              AbstentionRecipe `json:"abstention"`
 }
 
-// Recipe2 returns the uncalibrated release-1 retrieval recipe.
 func Recipe2() Recipe {
 	return Recipe{2, 50, 50, ANNRecipe{400, 24, 1000, "strict_order", "force_custom_plan", 20000, 1, "exact"}, RRFRecipe{60, 1, .5, 1}, "score-id", "vn-number/1", "nearest-khoan", "max", 8, 5, 2, "demoted-order", "off-unverified-alignment", "", "number-routed/1", "document-dates/3", true, "vn-marks/1", "source-spans/1", 14000, 20, 1000, AbstentionRecipe{"first-group-best-member-cosine", nil, StatusProvisionalOldProduct, ""}}
 }
 
-// Recipe3 returns the uncalibrated recipe with sibling clause merging.
 func Recipe3() Recipe {
 	r := Recipe2()
 	r.Version = 3
@@ -87,20 +82,42 @@ func Recipe4() Recipe {
 	return r
 }
 
+func Recipe5() Recipe {
+	r := Recipe4()
+	r.Version = 5
+	r.Routing = "vn-number/2"
+	return r
+}
+
+func SupportedRecipes() []Recipe {
+	bases := []Recipe{Recipe2(), Recipe3(), Recipe4(), Recipe5()}
+	recipes := make([]Recipe, 0, 2*len(bases))
+	for _, base := range bases {
+		for _, status := range []string{StatusOldProductDevelopment, StatusProvisionalOldProduct} {
+			base.Abstention.Status = status
+			recipes = append(recipes, base)
+		}
+	}
+	return recipes
+}
+
 func (r Recipe) Supported() bool {
 	r.Abstention.Threshold = nil
 	r.Abstention.CalibrationSHA256 = ""
-	if r.Abstention.Status != StatusProvisionalOldProduct && r.Abstention.Status != StatusOldProductDevelopment {
-		return false
-	}
-	r.Abstention.Status = StatusProvisionalOldProduct
-	return r == Recipe2() || r == Recipe3() || r == Recipe4()
+	return slices.Contains(SupportedRecipes(), r)
 }
 
-// JSON returns compact fixed-field JSON.
+func (r Recipe) restoresUnmarkedQueries() bool { return r.QueryGate == "vn-restore/1" }
+
+func (r Recipe) numberNormalizer() func(string) string {
+	if r.Routing == "vn-number/2" {
+		return NormalizeNumberV3
+	}
+	return NormalizeNumberV2
+}
+
 func (r Recipe) JSON() ([]byte, error) { return json.Marshal(r) }
 
-// Hash returns the SHA-256 of the recipe JSON.
 func (r Recipe) Hash() string {
 	b, e := r.JSON()
 	if e != nil {

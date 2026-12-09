@@ -25,7 +25,11 @@ func Describe(ctx context.Context, client *embedding.Client) (Report, error) {
 		return Report{}, fmt.Errorf("read running query recipe: %w", err)
 	}
 	return Report{corpusdb.SupportedSchemaVersions(), embedding.QueryRecipe1().Hash(), running,
-		legacyLexicalRecipe(), []retrieval.Recipe{retrieval.Recipe2(), retrieval.Recipe3(), retrieval.Recipe4()}, nil}, nil
+		legacyLexicalRecipe(), legacyRetrievalRecipes(), nil}, nil
 }
 
 func legacyLexicalRecipe() lexical.Recipe { return lexical.Recipe1() }
+
+func legacyRetrievalRecipes() []retrieval.Recipe {
+	return []retrieval.Recipe{retrieval.Recipe2(), retrieval.Recipe3(), retrieval.Recipe4()}
+}

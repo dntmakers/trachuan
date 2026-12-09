@@ -62,6 +62,10 @@ func NormalizeNumberV2(s string) string {
 var referencePattern = regexp.MustCompile(`[0-9]{1,4}[\s\p{Z}]*/[\s\p{Z}]*(?:[0-9]{4}[\s\p{Z}]*/[\s\p{Z}]*)?[\p{Latin}][\p{Latin}0-9]*(?:[\s\p{Z}]*-[\s\p{Z}]*[\p{Latin}0-9]+)*`)
 
 func ParseReferences(q string) ([]string, error) {
+	return parseReferences(q, NormalizeNumber)
+}
+
+func parseReferences(q string, normalize func(string) string) ([]string, error) {
 	if !utf8.ValidString(q) {
 		return nil, errors.New("invalid UTF-8")
 	}
@@ -83,7 +87,7 @@ func ParseReferences(q string) ([]string, error) {
 		if utf8.RuneCountInString(s) > 128 || len(out) >= 8 {
 			return nil, errors.New("document reference limit exceeded")
 		}
-		out = append(out, NormalizeNumber(s))
+		out = append(out, normalize(s))
 	}
 	return out, nil
 }
