@@ -99,8 +99,12 @@ of 2026-11-19 names them, and dev-018's expected number `19/2016 /TT-NHNN` loses
 its stray space in the fixture and the identity map. Compared under the revision
 rule, `vn/20261118_1` would have passed. On the 43 positive gated cases
 recall@20 stays at 80 of 92. MRR@8 falls from 0.750997 to 0.750221, with dev-089
-the only fall. In exact mode `high_water` is 0.754330, carrying the 0.003333 of
-tolerance already used, and the value stays above 0.749330.
+the only fall: the end date on 156/2013/NĐ-CP took its chunks out of the dense
+list, which lifted Điều 4 khoản 2 of 77/VBHN-NHNN, a clause that lists repealed
+decrees and names no amending decree, above the expected hit. The expectation
+stands and the fall is not excused. In exact mode `high_water` is 0.754330,
+carrying the 0.003333 of tolerance already used, and the value stays above
+0.749330.
 
 ## Versions
 
