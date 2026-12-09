@@ -225,3 +225,57 @@ func writeStaged(s *staging, name string, data []byte) error {
 	}
 	return nil
 }
+
+type imageOperations struct {
+	refresh  func(context.Context) error
+	artifact func(context.Context, string) ([]byte, []byte, []byte, error)
+	verify   func(context.Context, string, []byte, []byte, []byte) (*releaseverify.ImageResult, error)
+}
+
+func fetchImage(ctx context.Context, req Request, ops imageOperations) (resultErr error) {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("fetch cancelled: %w", err)
+	}
+	if req.Country != "image" || !releaseverify.ValidImageRelease(req.Release) {
+		return errors.New("invalid release identity")
+	}
+	if req.LocalDump != "" {
+		return errors.New("local dump is not allowed for image releases")
+	}
+	stage, err := newStaging(req.Out)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := stage.close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, closeErr)
+		}
+	}()
+	stage.image = true
+	if err = ops.refresh(ctx); err != nil {
+		return fmt.Errorf("refresh trust: %w", err)
+	}
+	manifest, bundle, hostBundle, err := ops.artifact(ctx, req.Release)
+	if err != nil {
+		return fmt.Errorf("fetch artifact: %w", err)
+	}
+	verified, err := ops.verify(ctx, req.Release, manifest, bundle, hostBundle)
+	if err != nil {
+		return fmt.Errorf("verify artifact: %w", err)
+	}
+	if verified == nil {
+		return errors.New("missing verified manifest")
+	}
+	for _, item := range []struct {
+		name string
+		data []byte
+	}{{"manifest.json", verified.ManifestBytes}, {"manifest.sigstore.json", verified.BundleBytes}, {"host-bundle.tar.gz", verified.HostBundle}} {
+		if err = writeStaged(stage, item.name, item.data); err != nil {
+			return err
+		}
+	}
+	if err = ctx.Err(); err != nil {
+		return fmt.Errorf("fetch cancelled: %w", err)
+	}
+	return stage.publish()
+}

@@ -28,17 +28,17 @@ func Verify(ctx context.Context, kind Kind, country, rel string, manifest, bundl
 	if err != nil {
 		return nil, err
 	}
-	return verifyManaged(ctx, home, kind, country, rel, manifest, bundle, func(dir string) (string, error) {
-		path := os.Getenv("CORPUS_COSIGN")
-		destination := filepath.Join(dir, "cosign")
-		if err := stageCosign(path, destination); err != nil {
-			return "", err
-		}
-		return destination, nil
-	}, runCommand)
+	return verifyManaged(ctx, home, kind, country, rel, manifest, bundle, stagedCosign, runCommand)
+}
+func stagedCosign(dir string) (string, error) {
+	destination := filepath.Join(dir, "cosign")
+	if err := stageCosign(os.Getenv("CORPUS_COSIGN"), destination); err != nil {
+		return "", err
+	}
+	return destination, nil
 }
 func verifyManaged(ctx context.Context, home string, kind Kind, country, rel string, manifest, bundle []byte, executable func(string) (string, error), runner commandRunner) (*Result, error) {
-	if kind != Law && kind != Frameworks {
+	if kind != Law && kind != Frameworks && kind != Image {
 		return nil, ErrUnsupportedKind
 	}
 	m, err := openManaged(home, false)
@@ -51,7 +51,7 @@ func verifyManaged(ctx context.Context, home string, kind Kind, country, rel str
 	}, m.path, executable, runner)
 }
 func verifyBytes(ctx context.Context, kind Kind, country, rel string, manifest, bundle []byte, loadRoot func() ([]byte, error), stagingParent string, executable func(string) (string, error), runner commandRunner) (*Result, error) {
-	if kind != Law && kind != Frameworks {
+	if kind != Law && kind != Frameworks && kind != Image {
 		return nil, ErrUnsupportedKind
 	}
 	if len(manifest) == 0 || len(manifest) > 1024*1024 {
@@ -99,7 +99,11 @@ func verifyBytes(ctx context.Context, kind Kind, country, rel string, manifest, 
 	if kind == Frameworks {
 		p.corpusIdentity = p.frameworksIdentity
 	}
-	args = append(args, certificateFlags(p, repo, commit)...)
+	if kind == Image {
+		args = append(args, imageFlags(p, repo, obj["ref"].(string), commit)...)
+	} else {
+		args = append(args, certificateFlags(p, repo, commit)...)
+	}
 	args = append(args, "-")
 	env := []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=/usr/bin:/bin"}
 	deadline, cancel := context.WithTimeout(ctx, 5*time.Minute)

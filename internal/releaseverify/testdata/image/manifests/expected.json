@@ -1,0 +1,411 @@
+{
+  "byte-order-mark.json": {
+    "accept": false,
+    "class": "json",
+    "host_class": "canonical"
+  },
+  "case-variant-extra-key.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "case-variant-key.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "commit-newline.json": {
+    "accept": false,
+    "class": "commit"
+  },
+  "commit-short.json": {
+    "accept": false,
+    "class": "commit"
+  },
+  "commit-uppercase.json": {
+    "accept": false,
+    "class": "commit"
+  },
+  "duplicate-key.json": {
+    "accept": false,
+    "class": "json",
+    "host_class": "canonical"
+  },
+  "duplicate-nested-key.json": {
+    "accept": false,
+    "class": "json",
+    "host_class": "canonical"
+  },
+  "host-bundle-extra.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "host-bundle-hash.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "host-bundle-missing-size.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "host-bundle-null.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "host-bundle-size-string.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "host-bundle-size-zero.json": {
+    "accept": false,
+    "class": "host_bundle"
+  },
+  "images-digest-suffix.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-extra.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-missing.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-null.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-short-digest.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-swapped.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-tag.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "images-wrong-owner.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "integer-4301-digits.json": {
+    "accept": false,
+    "class": "json"
+  },
+  "invalid-utf8.json": {
+    "accept": false,
+    "class": "json"
+  },
+  "kind-null.json": {
+    "accept": false,
+    "class": "kind"
+  },
+  "missing-field.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "noncanonical-key-escape.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "noncanonical-newline.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "noncanonical-order.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "noncanonical-space.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "noncanonical-v2-pair.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "noncanonical-value-escape.json": {
+    "accept": false,
+    "class": "canonical"
+  },
+  "nonfinite-infinity.json": {
+    "accept": false,
+    "class": "json",
+    "host_class": "sequence"
+  },
+  "nonfinite-nan.json": {
+    "accept": false,
+    "class": "json",
+    "host_class": "sequence"
+  },
+  "not-json.json": {
+    "accept": false,
+    "class": "json"
+  },
+  "not-object.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "ref-branch.json": {
+    "accept": false,
+    "class": "ref"
+  },
+  "ref-newline.json": {
+    "accept": false,
+    "class": "ref"
+  },
+  "ref-non-ascii-digit.json": {
+    "accept": false,
+    "class": "ref"
+  },
+  "ref-prerelease.json": {
+    "accept": false,
+    "class": "ref"
+  },
+  "ref-two-parts.json": {
+    "accept": false,
+    "class": "ref"
+  },
+  "release-lone-surrogate.json": {
+    "accept": false,
+    "class": "release"
+  },
+  "release-mismatch.json": {
+    "accept": false,
+    "class": "release"
+  },
+  "release-number.json": {
+    "accept": false,
+    "class": "release"
+  },
+  "release-without-v.json": {
+    "accept": false,
+    "class": "release"
+  },
+  "repository-number.json": {
+    "accept": false,
+    "class": "repository"
+  },
+  "rollback-target-false.json": {
+    "accept": false,
+    "class": "rollback_target"
+  },
+  "rollback-target-set.json": {
+    "accept": false,
+    "class": "rollback_target"
+  },
+  "sequence-boolean.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "sequence-exponent.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "sequence-float.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "sequence-negative.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "sequence-string.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "sequence-zero.json": {
+    "accept": false,
+    "class": "sequence"
+  },
+  "trailing-data.json": {
+    "accept": false,
+    "class": "json"
+  },
+  "truncated.json": {
+    "accept": false,
+    "class": "json"
+  },
+  "unknown-field.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "unlisted-repository.json": {
+    "accept": false,
+    "class": "repository"
+  },
+  "upstream-connector-only.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "upstream-empty.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "upstream-number.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "upstream-tag.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "upstream-unknown.json": {
+    "accept": false,
+    "class": "images"
+  },
+  "v1-pair.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v1-query-model.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "v2-frameworks-country.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-frameworks-impossible-date.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-frameworks-suffix-0.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-frameworks-suffix-100.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-bad-digest.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-country.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-extra-field.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-impossible-date.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-manifest-hash.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-null.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-year-zero.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-law-zero-suffix.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-missing-model.json": {
+    "accept": false,
+    "class": "fields"
+  },
+  "v2-model-extra.json": {
+    "accept": false,
+    "class": "model"
+  },
+  "v2-model-hash.json": {
+    "accept": false,
+    "class": "model"
+  },
+  "v2-model-null.json": {
+    "accept": false,
+    "class": "model"
+  },
+  "v2-model-size-boolean.json": {
+    "accept": false,
+    "class": "model"
+  },
+  "v2-model-size-zero.json": {
+    "accept": false,
+    "class": "model"
+  },
+  "v2-pair-extra-kind.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-pair-missing-law.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "v2-pair-not-object.json": {
+    "accept": false,
+    "class": "pair"
+  },
+  "valid-leading-zero-tag.json": {
+    "accept": true,
+    "sha256": "d71b6fc9bbdff36be0c7fce512ad37ab4119e805b1fca8a7daa2ed3df342e9ec"
+  },
+  "valid-sequence-4300-digits.json": {
+    "accept": true,
+    "sha256": "dc91844819c7427678b64452965120164f229b03835992c52cb6d2c9220338af"
+  },
+  "valid-v1-connector.json": {
+    "accept": true,
+    "sha256": "0866753bd950e9ec9c0295c16bbbdaaa8bf83283ee079f67efb5e8d5fbe67fa7"
+  },
+  "valid-v1.json": {
+    "accept": true,
+    "sha256": "7376543cdd2fa0f4c90cb4811e9c292b20b6ddf637d351ddd55c9967838dc884"
+  },
+  "valid-v2-frameworks-suffix.json": {
+    "accept": true,
+    "sha256": "c95e396bdcbd304908731b4edaa1c1fa36179860410aeb62b88f3bd2f972489b"
+  },
+  "valid-v2-law.json": {
+    "accept": true,
+    "sha256": "9fd7c72bd934dee7fbfdd191d3d74d76e59ad5af392f8f066e5e570a37cc4387"
+  },
+  "valid-v2-ordinary.json": {
+    "accept": true,
+    "sha256": "3ad67dc05de7832223ce49f69c8982a2a96eb5b361fa9c54afbf8bc1f8b8f9e0"
+  },
+  "valid-v2-pair.json": {
+    "accept": true,
+    "sha256": "b6f0da9d4d6d59928096157c46cc6a80cf4aa823984f0688c33bf9c0a984cc73"
+  },
+  "version-3.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "version-boolean.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "version-float.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "version-missing.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "version-string.json": {
+    "accept": false,
+    "class": "version"
+  },
+  "wrong-kind.json": {
+    "accept": false,
+    "class": "kind"
+  },
+  "wrong-target.json": {
+    "accept": false,
+    "class": "target"
+  }
+}

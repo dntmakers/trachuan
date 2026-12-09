@@ -25,12 +25,10 @@ func Fetch(ctx context.Context, req Request) error {
 			return err
 		}
 	}
-	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
-	if err != nil || account.HomeDir == "" {
-		return errors.New("cannot locate account home")
+	oras, common, err := orasTransport()
+	if err != nil {
+		return err
 	}
-	common := []string{"HOME=" + account.HomeDir, "PATH=/usr/bin:/bin"}
-	oras := transport{path: os.Getenv("CORPUS_ORAS"), kind: "oras", env: common, check: releaseverify.CheckTransportExecutable, run: runCommand}
 	repository := policy.Repository
 	if req.Country == "frameworks" {
 		repository = policy.FrameworksRepository
@@ -63,6 +61,26 @@ func Fetch(ctx context.Context, req Request) error {
 		return stage.removeAWSConfig()
 	}
 	return fetch(ctx, req, ops)
+}
+func FetchImage(ctx context.Context, req Request) error {
+	repository, err := releaseverify.ImageRepository()
+	if err != nil {
+		return err
+	}
+	oras, _, err := orasTransport()
+	if err != nil {
+		return err
+	}
+	reg := registry{oras: oras, repository: repository}
+	return fetchImage(ctx, req, imageOperations{refresh: releaseverify.Refresh, artifact: reg.fetchImage, verify: releaseverify.VerifyImage})
+}
+func orasTransport() (transport, []string, error) {
+	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil || account.HomeDir == "" {
+		return transport{}, nil, errors.New("cannot locate account home")
+	}
+	common := []string{"HOME=" + account.HomeDir, "PATH=/usr/bin:/bin"}
+	return transport{path: os.Getenv("CORPUS_ORAS"), kind: "oras", env: common, check: releaseverify.CheckTransportExecutable, run: runCommand}, common, nil
 }
 func policyEndpoint(namespace, region, configured string) (string, error) {
 	endpoint := fmt.Sprintf("https://%s.compat.objectstorage.%s.oraclecloud.com", namespace, region)

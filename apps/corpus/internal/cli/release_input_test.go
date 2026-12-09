@@ -147,3 +147,20 @@ func TestReleaseInput_FetchUnsettledOutputExitsThree(t *testing.T) {
 		t.Fatalf("plain failure code = %d", code)
 	}
 }
+
+func TestReleaseInput_ImageFetch(t *testing.T) {
+	var got releasefetch.Request
+	call := func(_ context.Context, req releasefetch.Request) error { got = req; return nil }
+	var errout bytes.Buffer
+	if code := runReleaseInputWith(context.Background(), []string{"fetch", "image", "v0.1.1", "--out", "/tmp/out"}, &errout, call); code != 0 || got != (releasefetch.Request{Country: "image", Release: "v0.1.1", Out: "/tmp/out"}) {
+		t.Fatalf("wrong image request: %+v, code %d, %s", got, code, errout.String())
+	}
+	err := fetchReleaseInput(context.Background(), releasefetch.Request{Country: "image", Release: "v0.1.1", Out: "/nonexistent/out", LocalDump: "/nonexistent/dump"})
+	if err == nil || !strings.Contains(err.Error(), "local dump is not allowed for image releases") {
+		t.Fatalf("image fetch did not reach the image path: %v", err)
+	}
+	errout.Reset()
+	if code := runReleaseInputWith(context.Background(), []string{"fetch", "image"}, &errout, call); code != 2 || !strings.Contains(errout.String(), "fetch image <vX.Y.Z> --out <dir>") {
+		t.Fatalf("usage %d: %q", code, errout.String())
+	}
+}

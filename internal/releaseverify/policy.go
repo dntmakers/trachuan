@@ -23,6 +23,10 @@ type policy struct {
 	releaseBucket           string
 	releaseNamespace        string
 	region                  string
+	releaseRepository       string
+	releaseIdentity         map[string]string
+	images                  map[string]map[string]string
+	upstream                map[string]string
 }
 
 func parsePolicy(data []byte) (policy, error) {
@@ -92,6 +96,9 @@ func parsePolicy(data []byte) (policy, error) {
 		if name == "corpus_identity" {
 			result.corpusIdentity = identities
 		}
+		if name == "release_identity" {
+			result.releaseIdentity = identities
+		}
 	}
 	images, ok := m["images"].(map[string]any)
 	if !ok || len(images) != len(result.repositories) {
@@ -108,6 +115,7 @@ func parsePolicy(data []byte) (policy, error) {
 				return result, bad
 			}
 		}
+		result.images = keyedStrings(result.images, repo, block)
 	}
 	upstream, ok := fields(m["upstream"], "caddy", "cloudflared")
 	if !ok || upstream["caddy"] != "docker.io/library/caddy" {
@@ -116,6 +124,7 @@ func parsePolicy(data []byte) (policy, error) {
 	if connector, exists := upstream["cloudflared"]; exists && connector != "docker.io/cloudflare/cloudflared" {
 		return result, bad
 	}
+	result.upstream = stringValues(upstream)
 	for _, name := range []string{"release_repository", "rollback_repository", "corpus_repository"} {
 		if !matches(m[name], `ghcr\.io/[a-z0-9_./-]+`) {
 			return result, bad
@@ -141,6 +150,7 @@ func parsePolicy(data []byte) (policy, error) {
 			}
 		}
 	}
+	result.releaseRepository = m["release_repository"].(string)
 	result.corpusRepository = m["corpus_repository"].(string)
 	result.releaseBucket = m["release_bucket"].(string)
 	result.releaseNamespace = m["release_namespace"].(string)

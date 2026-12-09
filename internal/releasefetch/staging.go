@@ -17,6 +17,7 @@ type staging struct {
 	name, target, path string
 	published          bool
 	pairOnly           bool
+	image              bool
 	removed            bool
 	syncParent         func(*os.File) error
 	withdraw           func(int, string, string) error
@@ -96,7 +97,11 @@ func newStaging(target string) (*staging, error) {
 	return &staging{parent: parent, dir: os.NewFile(uintptr(fd), "staging"), name: stageName, target: name, path: filepath.Join(filepath.Dir(target), stageName), syncParent: (*os.File).Sync, withdraw: renameExclusive, removeEntries: removeStagedEntries, invalidate: unlinkManifest, syncDir: (*os.File).Sync}, nil
 }
 func (s *staging) create(name string) (*os.File, error) {
-	if name != "manifest.json" && name != "manifest.sigstore.json" && name != "corpus.dump" && name != ".aws-config" {
+	artifact := name == "corpus.dump" || name == ".aws-config"
+	if s.image {
+		artifact = name == "host-bundle.tar.gz"
+	}
+	if name != "manifest.json" && name != "manifest.sigstore.json" && !artifact {
 		return nil, errors.New("invalid output name")
 	}
 	fd, err := unix.Openat(int(s.dir.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
@@ -119,7 +124,7 @@ func (s *staging) removeAWSConfig() error {
 	return nil
 }
 func (s *staging) publish() error {
-	if err := checkStagedEntriesForKind(int(s.dir.Fd()), s.pairOnly); err != nil {
+	if err := s.checkEntries(); err != nil {
 		return err
 	}
 	if err := s.dir.Sync(); err != nil {

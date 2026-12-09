@@ -18,7 +18,14 @@ type releaseInputOps struct {
 }
 
 func runReleaseInput(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	return runReleaseInputOps(ctx, args, stdout, stderr, releaseInputOps{releasefetch.Fetch, releaseverify.Verify, releaseverify.Refresh})
+	return runReleaseInputOps(ctx, args, stdout, stderr, releaseInputOps{fetchReleaseInput, releaseverify.Verify, releaseverify.Refresh})
+}
+
+func fetchReleaseInput(ctx context.Context, req releasefetch.Request) error {
+	if req.Country == "image" {
+		return releasefetch.FetchImage(ctx, req)
+	}
+	return releasefetch.Fetch(ctx, req)
 }
 
 func runReleaseInputWith(ctx context.Context, args []string, stderr io.Writer, fetch func(context.Context, releasefetch.Request) error) int {
@@ -27,7 +34,7 @@ func runReleaseInputWith(ctx context.Context, args []string, stderr io.Writer, f
 
 func runReleaseInputOps(ctx context.Context, args []string, stdout, stderr io.Writer, ops releaseInputOps) int {
 	usage := func() int {
-		_, _ = fmt.Fprintln(stderr, "usage: corpus release-input fetch <cc> <rel> --out <dir> [--local-dump <file>] | verify <cc|frameworks> <rel> --manifest <file> --bundle <file> | trust-refresh")
+		_, _ = fmt.Fprintln(stderr, "usage: corpus release-input fetch <cc|frameworks> <rel> --out <dir> [--local-dump <file>] | fetch image <vX.Y.Z> --out <dir> | verify <cc|frameworks> <rel> --manifest <file> --bundle <file> | trust-refresh")
 		return 2
 	}
 	if len(args) == 1 && args[0] == "trust-refresh" {

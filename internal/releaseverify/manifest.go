@@ -19,6 +19,7 @@ type Kind string
 const (
 	Law        Kind = "law"
 	Frameworks Kind = "frameworks"
+	Image      Kind = "image"
 )
 
 var ErrUnsupportedKind = errors.New("unsupported release kind")
@@ -26,6 +27,9 @@ var ErrUnsupportedKind = errors.New("unsupported release kind")
 type Manifest map[string]any
 
 func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error) {
+	if kind == Image {
+		return imageManifestFor(data, country, rel)
+	}
 	if kind != Law && kind != Frameworks {
 		return nil, ErrUnsupportedKind
 	}

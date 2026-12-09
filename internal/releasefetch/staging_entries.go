@@ -20,14 +20,26 @@ func directoryNames(fd int) ([]string, error) {
 	}
 	return names, nil
 }
+func (s *staging) checkEntries() error {
+	if s.image {
+		return checkStagedEntries(int(s.dir.Fd()), "manifest.json", "manifest.sigstore.json", "host-bundle.tar.gz")
+	}
+	return checkStagedEntriesForKind(int(s.dir.Fd()), s.pairOnly)
+}
 func checkStagedEntriesForKind(fd int, pairOnly bool) error {
+	if pairOnly {
+		return checkStagedEntries(fd, "manifest.json", "manifest.sigstore.json")
+	}
+	return checkStagedEntries(fd, "manifest.json", "manifest.sigstore.json", "corpus.dump")
+}
+func checkStagedEntries(fd int, entries ...string) error {
 	names, err := directoryNames(fd)
 	if err != nil {
 		return err
 	}
-	expected := map[string]bool{"manifest.json": true, "manifest.sigstore.json": true, "corpus.dump": true}
-	if pairOnly {
-		delete(expected, "corpus.dump")
+	expected := map[string]bool{}
+	for _, name := range entries {
+		expected[name] = true
 	}
 	if len(names) != len(expected) {
 		return errors.New("unexpected staging entries")
