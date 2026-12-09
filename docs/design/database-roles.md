@@ -39,15 +39,30 @@ auth roles only in `auth`, each restore role in `postgres` and its kind's
 release name pattern, and readers in either release pattern. Require SCRAM, then
 reject each named login before any wider rule. Use the same policy for bootstrap
 and repair. Replace HBA atomically, reload and prove the routes. [Host
-authentication][hba].
+authentication][hba]. Before the split the signed file holds one block per login
+([HBA file](database-role-provisioning.md#hba-file)); the
+[cutover](database-roles-cutover.md) must specify this policy in the same form.
 
 Add the new Vault names to `deploy/oci/iam.tf`, `deploy-policy.json` and
-`deploy_vault.py`. Reconcile each password and percent-encoded URL from the same
-Vault version under the deploy lock. Use short-lived Podman clients with only
-their required secrets. Give archive input only to restore clients. Keep
-passwords out of arguments, output and logs. Publish a reconciled version after
-SQL and clients accept it. Recreate consumers when a Podman secret changes. [OCI
-IAM][oci], [Podman secret replacement][podman].
+`deploy_vault.py`; [provisioning](database-role-provisioning.md) owns how the
+runtime password is fetched without a recorded version. Reconcile each password
+and percent-encoded URL from the same Vault version under the deploy lock. Use
+short-lived Podman clients with only their required secrets. Give archive input
+only to restore clients. Keep passwords out of arguments, output and logs.
+Publish a reconciled version after SQL and clients accept it. Recreate consumers
+when a Podman secret changes; `auth_runtime_db_password` instead rotates at the
+next activation that [provisioning](database-role-provisioning.md) describes.
+[OCI IAM][oci], [Podman secret replacement][podman].
+
+A password from which a URL is derived (`auth_db_password`,
+`corpus_reader_password`, `auth_admin_portal_db_password`,
+`auth_runtime_db_password`) is 1 to 1024 bytes of UTF-8 with no NUL, CR or LF.
+One function in `deploy_secrets.py` checks it after every Vault fetch and before
+any Podman write or URL derivation; a value that fails is a fetch failure, and
+the current Podman secret stays. The URL writer percent-encodes every byte
+outside the unreserved set (`quote(value, safe='')`), so any accepted password
+round-trips. Shell readers that strip trailing newlines therefore see the same
+bytes as the URL.
 
 Every live password-bearing client requires SCRAM. Set
 `require_auth=scram-sha-256` in derived URLs and enforce it in production pgx
@@ -84,21 +99,23 @@ revoke `note`, because the table grant would still apply. [GRANT][grant].
 | Supporting routine            | EXECUTE only on immutable invoker-rights `account_email(text)`, required by both existing email CHECK constraints                                                                                        |
 | Everything else               | None, including account tables, pointers, sequences, `goose_db_version`, DDL, trigger changes and owner routines; readiness uses zero-row portal projections, identity IDs need no direct sequence grant |
 
-`auth_owner` retains both tables and the immutable-event trigger.
-[Portal provisioning](admin-portal-host.md#portal-role-provisioning) ships as
-signed host SQL in release step 2, before credential injection. The server
+`auth_owner` retains both tables and the immutable-event trigger. The server
 injects `auth_runtime_database_url` as `SERVER_AUTH_DATABASE_URL` and
 `auth_admin_portal_database_url` as `SERVER_ADMIN_AUTH_DATABASE_URL` for a
 separate pool of at most four. Migrate and isolated `server admin` use
 `auth_owner_database_url` as `SERVER_AUTH_DATABASE_URL`.
 `apps/server/internal/migrate` verifies the expected owner before applying Goose
 migrations in production. Each future migration that adds a serving query adds
-its grant in the same transaction. Apply the initial grants with idempotent,
-signed host SQL after validating the Goose version. This keeps the schema
-version stable across the cutover and allows the image updater to use its
-existing version check on rollback. Bootstrap runs the same grant check before
-ingress opens. Retire the previously shared `server_auth_database_url` after the
-credential fence.
+its grant in the same transaction, and the signed grant manifest
+`deploy/host/auth-runtime-grants.sql` changes in the same commit, because its
+guard refuses any right it does not list. The schema version stays stable across
+the cutover, so the image updater keeps its version check on rollback.
+[Provisioning](database-role-provisioning.md) creates the runtime login on a
+live host and applies its grants after the migrate unit; bootstrap checks the
+rendered units against its candidate before ingress opens, and readiness proves
+the login. The [rollout](database-roles-rollout.md#url-names) names each URL,
+and the [cutover](database-roles-cutover.md) retires the previously shared
+`server_auth_database_url` after the credential fence.
 
 Keep pointer writes, CLI entitlement administration and `admin restore-fence` on
 `auth_owner`, including `auth-psql.sh`; only portal writes use its role. The
@@ -217,46 +234,9 @@ replacements before loading any dump. [Large objects][large-objects].
 
 ## Maintenance cutover and rollback
 
-Use the existing ingress hold, stop and readiness checks under both locks.
-Schedule a short outage and serve from one process so credential revocation
-keeps its [cache contract](web-api.md#sessions). Defer unrelated rotations.
-
-1. **Image release A, compatibility.** Create the new Vault entries and grant
-   host IAM access. Ship an updater and server that support both role maps,
-   enforce SCRAM and initialize a durable `legacy` marker outside the bundle.
-   Keep the legacy role map. Provision new logins and derived secrets. Apply
-   large object and shared catalog safeguards to new corpus targets. Test A
-   against the split map on a restored test host.
-2. **Image release B, floor.** Set `release_floor` to A's sequence in a
-   compatible bundle. Complete B with the old role map. Verify its active state,
-   stored floor and rejection of older forward, rollback and recovery
-   candidates. The updater commits the floor only after successful apply. Allow
-   only bundles whose updater, migrations, Quadlets and secrets support the new
-   marker and schema. [Release floor](release-floor.md).
-3. **Image release C, cutover.** Require B's committed floor, zero open corpus
-   operations and proof that every served or retained law target meets the large
-   object policy. Stage a new `auth_db_password` version as `PENDING`. Sweep
-   unprotected legacy targets under the drop guard. A protected frameworks
-   target needs owner-approved conversion. Close ingress, stop the server and
-   hold release phases. Record `split` and the exact Vault version durably
-   before changing privileges or passwords. Read state before secret sync and
-   owner sessions, including recovery's schema read.
-4. The operator promotes that version to `CURRENT`. The host has read-only Vault
-   access. On every attempt, including after reboot, fetch the exact version
-   recorded in `split` and independently verify it is `CURRENT`. Missing state
-   or a mismatch holds ingress and stops before owner login. From `postgres`,
-   disable `auth_owner` login, end legacy sessions, recheck catalogs, apply ACLs
-   and set the staged SCRAM password. Re-enable login only after verifying the
-   version still matches. End old restore sessions, remove law `CREATEDB` and
-   `auth` access, and reload HBA. Remove the shared URL, prove new sessions and
-   old password refusal, and pass runtime readiness before reopening ingress.
-   [OCI promotion][promote], [OCI IAM][oci].
-
-Before `split`, recover with the legacy map and the committed floor. After
-`split`, preserve roles, passwords, grants, HBA and release state on rollback to
-A or B. Record completion durably and use the `CURRENT` gate on every incomplete
-cutover retry. Reopen only after split-map readiness passes. Prove both rollback
-paths before publishing the first signed frameworks dump.
+The [runtime login rollout](database-roles-rollout.md) owns the releases that
+move `serve` to `auth_runtime`. The [cutover](database-roles-cutover.md), not
+yet designed, keeps the approved outline and lists what its design must settle.
 
 ## Proofs and approval
 
@@ -281,8 +261,6 @@ set after rehearsal, together with the backup encryption cutover.
 [pg-restore]: https://www.postgresql.org/docs/18/app-pgrestore.html
 [archive]:
   https://github.com/postgres/postgres/blob/REL_18_STABLE/src/bin/pg_dump/pg_backup_archiver.c#L3018-L3029
-[promote]:
-  https://docs.oracle.com/en-us/iaas/Content/secret-management/Tasks/promote-secret-version.htm
 [oci]:
   https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/keypolicyreference.htm
 [podman]: https://docs.podman.io/en/latest/markdown/podman-secret-create.1.html

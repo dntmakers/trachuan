@@ -182,9 +182,12 @@ PostgreSQL owner and issue `pg_ctl reload` before enabling LOGIN. Bootstrap or a
 changed host-side script alone does not repair an already-running cluster.
 
 The signed replacement retains the approved active role map and preserves
-existing client routes. Before broad legacy rules it permits the portal role
-only in auth on local/127.0.0.1/::1 with SCRAM, then rejects that role on every
-other database/address. Verify `pg_hba_file_rules` has no parse errors and the
+existing client routes. From the runtime login's A2 it also carries the
+`auth_runtime` block, which `Host.migrate()` installs at each activation
+([HBA file](database-role-provisioning.md#hba-file)), so this comparison then
+finds equal bytes. Before broad legacy rules it permits the portal role only in
+auth on local/127.0.0.1/::1 with SCRAM, then rejects that role on every other
+database/address. Verify `pg_hba_file_rules` has no parse errors and the
 expected first-match order; that view describes the file, not loaded state.
 Fresh outside-auth probes must be rejected by HBA before password exchange while
 the role is NOLOGIN. Only then enable LOGIN, prove auth success, repeat

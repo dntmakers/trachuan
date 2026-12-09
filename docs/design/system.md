@@ -67,14 +67,18 @@ activates it ([corpus release](corpus-release.md)).
 | `pipeline`       | MacBook   | read and write the local workshop database                                                                                                       | connect to the host                 |
 | `corpus_builder` | MacBook   | create and own local corpus build databases; separate connection                                                                                 | read auth/workshop; connect to host |
 
-`auth` belongs to `auth_owner`, the role the internet-facing server connects as,
-so a compromised server can plant views, triggers and functions there and set
-defaults for every session that enters the database. After bootstrap no
-superuser session connects to `auth`: role and password statements run from
-database `postgres`, and the host reads, writes and grants in `auth` by
-connecting as `auth_owner`, with statement and lock timeouts, so planted code
-runs with the rights the server already has. A value read from `auth` is
-untrusted input and is validated before use, above all a database name.
+`auth` belongs to `auth_owner`, the role the internet-facing server connects as
+until the [runtime login rollout](database-roles-rollout.md) moves it to
+`auth_runtime`, so a compromised server can plant views, triggers and functions
+there and set defaults for every session that enters the database. After
+bootstrap no superuser session connects to `auth`, except the one-time
+catalog-only `postgres` session of the [cutover](database-roles-cutover.md):
+role and password statements run from database `postgres`, and the host reads,
+writes and grants in `auth` by connecting as `auth_owner`, with statement and
+lock timeouts, so planted code runs with the rights the server already has.
+[Provisioning](database-role-provisioning.md) follows this rule for the runtime
+login. A value read from `auth` is untrusted input and is validated before use,
+above all a database name.
 [Activation](corpus-release-activation.md#the-updater-and-auth) follows the same
 rule.
 

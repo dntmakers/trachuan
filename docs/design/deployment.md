@@ -85,13 +85,17 @@ Podman secret it becomes: `google_client_secret`, `smtp_username`,
 with open sign-up: the updater prunes it from its records and no longer fetches
 it. The fetcher derives `server_auth_database_url` and
 `server_corpus_database_url` from the passwords as the
-[host runbook](../runbooks/host.md#create-secrets) does.
+[host runbook](../runbooks/host.md#create-secrets) does; the
+[runtime login's URLs](database-roles-rollout.md#url-names) come from
+`Host.migrate()` instead.
 
 The portal adds `cloudflared_tunnel_token`, `server_admin_owner_email` and
-`auth_admin_portal_db_password`, with its derived URL and grants owned by
-[database roles](database-roles.md#auth-grants). The
-[updater](pull-deployment.md#updater) reconciles secrets at most hourly and
-before every activation, under its locks. Through the host's
+`auth_admin_portal_db_password`; the serving login adds
+`auth_runtime_db_password`, which the public reconciliation skips and
+[provisioning](database-role-provisioning.md#password-admission-and-rotation)
+fetches before an activation; [database roles](database-roles.md#auth-grants)
+owns their grants. The [updater](pull-deployment.md#updater) reconciles secrets
+at most hourly and before every activation, under its locks. Through the host's
 [instance principal](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/callingservicesfrominstances.htm)
 and the installed OCI Python SDK it reads the current
 [secret bundle](https://docs.oracle.com/en-us/iaas/Content/secret-management/Tasks/get-secrets-contents.htm)
@@ -118,9 +122,7 @@ missing connector token is excluded from blocking candidate secret checks.
 Private-only failure leaves `deploy/result.json` non-failed and cannot block a
 repair/removal release. The [secret contract](admin-portal-secrets.md) owns the
 state machine. Database password changes remain owner operations except the
-idempotently provisioned activator/portal roles; portal provisioning installs
-and proves live HBA before LOGIN, delivering its password over stdin without a
-new postgres secret mount.
+provisioned activator, portal and runtime logins.
 
 The host has a swap file, so a process holding a secret in memory could write it
 to disk. `install.sh` sets `kernel.core_pattern=|/bin/false`, so the host writes
@@ -272,29 +274,5 @@ SSR pages are cached so Node does not compete with the embedder.
 
 ## Residency and transition
 
-Keep the account database, volumes, Vault and backup/corpus-release buckets in
-the host region selected in ADR 0006; Oracle
-[identifies that region as Singapore](https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm).
-Public code images and deployment manifests in GHCR contain no account data.
-Keep
-[cross-region object replication](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usingreplication.htm)
-disabled. The privacy notice should retain Singapore and replace AWS with OCI,
-explicitly including account email in backups. This describes application data
-at rest, not a promise that Google login or provider account metadata stays in
-Singapore. Never send application personal data to alerts or CI artifacts.
-
-After independent review confirms the revision: provision/import infrastructure,
-configure secrets and the host pull policy, then prove upload/restore, rollback
-and off-host alarms before any account other than the owner's signs in. DNS
-already points at the host: the first production phase serves only the owner,
-with images pulled by digest over SSH and secrets entered as Podman secrets.
-Pull deployment, Vault secrets and corpus release activation replace both, and
-then the deploy SSH key is removed
-([remote execution](pull-deployment-bootstrap.md#remote-execution)). Reuse the
-measurement instance only after inventory and OpenTofu import; do not destroy it
-to recreate capacity. If AWS data exists, stop writes for a final backup, verify
-the copied objects and restore in OCI, then cut over. Keep old data and
-decryption keys until OCI restore proof and the retention period finish. Do not
-run two auth writers or roll back to a stale auth database after accepting new
-writes; reconcile those writes and apply the existing auth restore epoch rule
-first.
+[Residency and transition](deployment-residency.md) owns where account data
+lives at rest and the move of production onto this design.
