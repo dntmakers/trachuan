@@ -89,9 +89,11 @@ unit) is not needed for the proof; run it only when a later start is refused for
 the unit's start limit. At step `recovery`, the first run of a pending public
 secret reads an outcome that ends `caddy stop unproven` (or `caddy stop failed`
 when the stop command itself failed), led by the failure text and preceded by
-the hold parts when the hold write also failed, never the bare words. The next
-run repeats the proof at step `holds` and fails the same way until both edges
-are proven stopped.
+the hold parts when the hold write also failed; the first run never reads the
+bare words. Each repeat run fails at step `holds` with the bare
+`edge stop unproven`, until both edges are proven stopped. Only a first run
+whose hold write failed is followed by one run that still reads
+`ingress close failed: caddy stop unproven`, before the bare words.
 
 ### `reopen record unwritable`
 

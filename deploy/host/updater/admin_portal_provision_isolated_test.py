@@ -16,20 +16,45 @@ from updater.provision_test import FAKE_PSQL, FAKE_PG_CTL, RULES
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PRODUCTION_MAJOR = 18
 
 
-@unittest.skipUnless(all(BINARIES), 'PostgreSQL programs are not installed')
+def production_postgres_gap(binaries):
+    if not all(binaries):
+        return 'PostgreSQL programs are not installed'
+    try:
+        version = subprocess.run([binaries[0], '--version'], capture_output=True, text=True).stdout
+    except OSError:
+        return 'cannot run initdb'
+    found = re.match(r'initdb \(PostgreSQL\) (\d+)(?:\.|beta|rc|devel)', version)
+    if not found:
+        return 'cannot read the PostgreSQL version'
+    if int(found.group(1)) < PRODUCTION_MAJOR:
+        return f'PostgreSQL {found.group(1)} is older than production {PRODUCTION_MAJOR}'
+    return None
+
+
+def require_production_postgres(binaries, ci):
+    gap = production_postgres_gap(binaries)
+    if gap and ci:
+        raise AssertionError(gap)
+    if gap:
+        raise unittest.SkipTest(gap)
+
+
 class PortalSQLTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        require_production_postgres(BINARIES, os.environ.get('CI'))
         initdb, cls.pg_ctl, _, cls.psql = BINARIES
+        cls.path = f'{Path(cls.pg_ctl).parent}:/opt/homebrew/bin:/usr/bin:/bin'
         cls.work = tempfile.mkdtemp(prefix='portal-sql-', )
         cls.addClassCleanup(shutil.rmtree, cls.work, True)
         cls.data = str(Path(cls.work) / 'data')
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             cls.port = str(sock.getsockname()[1])
-        env = {'PATH': '/opt/homebrew/bin:/usr/bin:/bin', 'LC_ALL': 'C'}
+        env = {'PATH': cls.path, 'LC_ALL': 'C'}
         result = subprocess.run([initdb, '-D', cls.data, '-A', 'trust', '-U', 'postgres'], capture_output=True, env=env)
         if result.returncode:
             raise AssertionError(result.stderr.decode())
@@ -78,7 +103,7 @@ RESET ROLE;''')
         script = (ROOT / 'provision-admin-portal.sh').read_text().replace(
             r'/var/run/postgresql/\.admin-portal-hba\.', re.escape(str(work)) + r'/\.admin-portal-hba\.')
         script = script.replace('/var/run/postgresql', '127.0.0.1').replace('--port 5432', '--port ' + self.port)
-        environment = {'PATH': f'{work}:/opt/homebrew/bin:/usr/bin:/bin', 'PGDATA': self.data, 'LC_ALL': 'C'}
+        environment = {'PATH': f'{work}:{self.path}', 'PGDATA': self.data, 'LC_ALL': 'C'}
         payload = base64.b64encode(b'synthetic-password') + b'\n' + (ROOT / 'provision-admin-portal.sql').read_bytes()
         staged.write_text(hba)
         staged.chmod(0o600)
@@ -167,6 +192,66 @@ RESET ROLE;''')
         self.run_sql('auth', 'REVOKE SELECT ON pg_catalog.pg_authid FROM auth_admin_portal; GRANT SELECT ON pg_catalog.pg_authid TO PUBLIC;')
         denied = self.provision(check=False)
         self.assertNotEqual(denied.returncode, 0)
+
+
+class ProductionPostgresTest(unittest.TestCase):
+    def programs(self, directory, output):
+        initdb = Path(directory) / 'initdb'
+        initdb.write_text(f"#!/bin/sh\necho '{output}'\n")
+        initdb.chmod(0o755)
+        return [str(initdb), 'pg_ctl', 'postgres', 'psql']
+
+    def test_gap_requires_every_program_and_the_production_major(self):
+        self.assertEqual(PRODUCTION_MAJOR, 18)
+        with tempfile.TemporaryDirectory(prefix='portal-major-') as directory:
+            for output, gap in (('initdb (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+1)', None),
+                                ('initdb (PostgreSQL) 18.7 (Homebrew)', None),
+                                ('initdb (PostgreSQL) 19.0', None),
+                                ('initdb (PostgreSQL) 17.12 (Homebrew)', 'PostgreSQL 17 is older than production 18'),
+                                ('initdb (PostgreSQL) 16.11 (Ubuntu 16.11-0ubuntu0.24.04.1)',
+                                 'PostgreSQL 16 is older than production 18'),
+                                ('initdb (PostgreSQL) 9.6.24', 'PostgreSQL 9 is older than production 18'),
+                                ('initdb (PostgreSQL) 19devel', None),
+                                ('initdb (PostgreSQL) 18beta1', None),
+                                ('initdb (PostgreSQL) 18rc1', None),
+                                ('initdb (PostgreSQL) 17beta2', 'PostgreSQL 17 is older than production 18'),
+                                ('initdb (PostgreSQL) 18x', 'cannot read the PostgreSQL version'),
+                                ('initdb (PostgreSQL) 18', 'cannot read the PostgreSQL version'),
+                                ('pg_ctl (PostgreSQL) 18.6', 'cannot read the PostgreSQL version'),
+                                ('', 'cannot read the PostgreSQL version')):
+                with self.subTest(output=output):
+                    self.assertEqual(production_postgres_gap(self.programs(directory, output)), gap)
+            present = self.programs(directory, 'initdb (PostgreSQL) 18.6')
+            for missing in range(4):
+                binaries = list(present)
+                binaries[missing] = None
+                with self.subTest(missing=missing):
+                    self.assertEqual(production_postgres_gap(binaries), 'PostgreSQL programs are not installed')
+            Path(present[0]).chmod(0o644)
+            self.assertEqual(production_postgres_gap(present), 'cannot run initdb')
+            present[0] = str(Path(directory) / 'absent')
+            self.assertEqual(production_postgres_gap(present), 'cannot run initdb')
+
+    def test_ci_fails_where_a_workstation_skips(self):
+        with tempfile.TemporaryDirectory(prefix='portal-major-') as directory:
+            old = self.programs(directory, 'initdb (PostgreSQL) 16.11')
+            with self.assertRaisesRegex(AssertionError, '^PostgreSQL 16 is older than production 18$'):
+                require_production_postgres(old, 'true')
+            with self.assertRaisesRegex(unittest.SkipTest, '^PostgreSQL 16 is older than production 18$'):
+                require_production_postgres(old, None)
+            with self.assertRaisesRegex(AssertionError, '^PostgreSQL programs are not installed$'):
+                require_production_postgres([None] * 4, 'true')
+            with self.assertRaisesRegex(unittest.SkipTest, '^PostgreSQL programs are not installed$'):
+                require_production_postgres([None] * 4, '')
+            broken = self.programs(directory, 'initdb (PostgreSQL) 18.6')
+            Path(broken[0]).chmod(0o644)
+            with self.assertRaisesRegex(AssertionError, '^cannot run initdb$'):
+                require_production_postgres(broken, 'true')
+            with self.assertRaisesRegex(unittest.SkipTest, '^cannot run initdb$'):
+                require_production_postgres(broken, None)
+            current = self.programs(directory, 'initdb (PostgreSQL) 18.6')
+            self.assertIsNone(require_production_postgres(current, 'true'))
+            self.assertIsNone(require_production_postgres(current, None))
 
 
 class PortalWrapperIsolatedTest(unittest.TestCase):

@@ -196,8 +196,6 @@ REGISTRY = {
     ('updater/deploy_ingress_bootstrap.py', 'BootstrapIngress.start', 'tracked'): 'opening',
     ('updater/deploy_ingress_closing.py', 'closers', 'tracked'): ('edge', 'hold'),
     ('updater/deploy_ingress_closing.py', 'closing', 'tracked'): 'closing',
-    ('updater/deploy_ingress_closing.py', 'reasons', 'tracked'): 'closing',
-    ('updater/deploy_ingress_closing.py', 'without_closers', 'tracked'): 'closing',
     ('updater/deploy_ingress_edges.py', 'begin_close', 'tracked'): 'closing',
     ('updater/deploy_ingress_edges.py', 'close_edges', 'tracked'): 'closing',
     ('updater/deploy_ingress_edges.py', 'edges_closed', 'tracked'): ('closing', 'edge'),

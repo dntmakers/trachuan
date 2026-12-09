@@ -11,7 +11,7 @@ from updater import closing_report_test
 from updater.closing_result_test import CrashedFixture
 from updater.deploy_activate import Activator
 from updater.deploy_host_holds import HostHolds
-from updater.deploy_ingress_closing import UNPROVEN, Reason, reasons, without_closers
+from updater.deploy_ingress_closing import HOLD_FAILED as CLOSER_HOLD, MODE_UNREADABLE, UNPROVEN, reasons, without_closers
 from updater.deploy_io import StopRequested
 from updater.deploy_ready import Reopen, line_of, report_ingress
 from updater.deploy_result import Result
@@ -341,11 +341,30 @@ class RepeatedReasonTest(unittest.TestCase):
         self.assertEqual(reasons('state commit failed', 'state commit failed'), 'state commit failed')
         self.assertEqual(reasons(reasons('a', 'b'), 'b', 'c'), 'a; b; c')
 
-    def test_a_marked_part_whose_text_repeats_is_dropped_once(self):
-        doubled = Reason('edge stop unproven; edge stop unproven')
-        doubled.closers = (UNPROVEN,)
-        self.assertEqual(without_closers(doubled), 'edge stop unproven')
+    def test_a_plain_and_a_marked_part_with_the_same_text_leave_one_unmarked_copy(self):
+        for order in (('deploy hold unavailable', CLOSER_HOLD), (CLOSER_HOLD, 'deploy hold unavailable')):
+            with self.subTest(order):
+                merged = reasons(*order)
+                self.assertEqual(str(merged), 'deploy hold unavailable')
+                self.assertEqual(without_closers(merged), 'deploy hold unavailable')
+        self.assertEqual(without_closers(reasons('cause', CLOSER_HOLD)), 'cause')
+
+    def test_a_plain_part_equal_to_one_segment_of_a_closer_does_not_break_it(self):
+        merged = reasons('edges stopped', MODE_UNREADABLE)
+        self.assertEqual(str(merged), 'edges stopped; projection mode unreadable; edges stopped')
+        self.assertEqual(without_closers(merged), 'edges stopped')
+
+    def test_two_parts_that_share_a_tail_both_stay_whole(self):
+        merged = reasons('copy failed; disk full', 'restore failed; disk full')
+        self.assertEqual(str(merged), 'copy failed; disk full; restore failed; disk full')
+        self.assertEqual(without_closers(merged), str(merged))
+
+    def test_a_joined_reason_keeps_its_marks_when_it_is_joined_again(self):
+        merged = reasons(reasons('cause', UNPROVEN), 'cause', 'other')
+        self.assertEqual(str(merged), 'cause; edge stop unproven; other')
+        self.assertEqual(without_closers(merged), 'cause; other')
         self.assertEqual(without_closers(UNPROVEN), '')
+        self.assertEqual(without_closers('plain; text'), 'plain; text')
 
 
 class RepeatedCommitFailureTest(CrashedFixture, unittest.TestCase):

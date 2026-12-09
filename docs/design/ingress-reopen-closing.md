@@ -191,15 +191,20 @@ reopens ingress and how a run reports it.
     which the release result of a `prepare` uses). A marked part is dropped when
     the outcome has words, because the outcome says it, including the stop texts
     of `Closed.stopping()`; with no words it stays, so a close that was the only
-    failure still names its closer. An unmarked part with the same text stays.
-    After a Caddy start `host.last_close` is cleared and there is no closing
-    text; a connector start clears only the proof. A stop-time or contract
-    failure marks `host.announce`, which switches the outcome to the `stop`
-    style: a healthy close appends `; caddy stopped` to the reason. A contract
-    failure whose host cannot be built binds the result to `UnreachableHost`,
-    whose outcome is `ingress hold failed`. A rewrite (`refresh`,
-    `report_ingress`) recomputes the lead from the raw reason, so it never
-    doubles.
+    failure still names its closer. `reasons` joins whole parts, as passed (an
+    argument, or a part of an earlier joined reason with its mark), in
+    first-seen order, and never splits or compares the semicolon-separated
+    pieces inside a part: a part repeated by text collapses to one copy, and
+    when a plain part and a marked part have the same text the one copy is
+    unmarked, so the writer keeps it. Two parts that share a tail both stay
+    whole. After a Caddy start `host.last_close` is cleared and there is no
+    closing text; a connector start clears only the proof. A stop-time or
+    contract failure marks `host.announce`, which switches the outcome to the
+    `stop` style: a healthy close appends `; caddy stopped` to the reason. A
+    contract failure whose host cannot be built binds the result to
+    `UnreachableHost`, whose outcome is `ingress hold failed`. A rewrite
+    (`refresh`, `report_ingress`) recomputes the lead from the raw reason, so it
+    never doubles.
   - The cause is the first non-closing reason of the run (the activation,
     rollback or secrets reason). A rollback whose reopen the gate refused
     records that refusal in the run's reopen outcome. In an activation

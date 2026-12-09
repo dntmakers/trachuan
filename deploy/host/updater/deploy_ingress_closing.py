@@ -10,17 +10,17 @@ class Closer(str):
 
 
 class Reason(str):
-    closers = ()
+    parts = ()
 
 
-def reasons(*parts):
-    kept, segments = [part for part in parts if part], []
-    for segment in (word for part in kept for word in str(part).split('; ')):
-        if segment and segment not in segments:
-            segments.append(segment)
-    text = Reason('; '.join(segments))
-    text.closers = tuple(closer for part in kept for closer in (
-        part.closers if isinstance(part, Reason) else (part,) if isinstance(part, Closer) else ()))
+def reasons(*arguments):
+    parts = {}
+    for argument in filter(None, arguments):
+        for text, marked in argument.parts if isinstance(argument, Reason) else ((str(argument), isinstance(argument, Closer)),):
+            if text:
+                parts[text] = parts.get(text, marked) and marked
+    text = Reason('; '.join(parts))
+    text.parts = tuple(parts.items())
     return text
 
 
@@ -127,14 +127,9 @@ def words(facts, style):
 
 
 def without_closers(reason):
-    parts = str(reason).split('; ')
-    for closer in [reason] if isinstance(reason, Closer) else getattr(reason, 'closers', ()):
-        words = str(closer).split('; ')
-        for index in range(len(parts) - len(words) + 1):
-            if parts[index:index + len(words)] == words:
-                del parts[index:index + len(words)]
-                break
-    return '; '.join(part for part in parts if part)
+    if isinstance(reason, Closer):
+        return ''
+    return '; '.join(text for text, marked in getattr(reason, 'parts', ((str(reason), False),)) if not marked)
 
 
 class UnreachableHost:
