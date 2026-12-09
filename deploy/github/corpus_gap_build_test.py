@@ -110,4 +110,4 @@ class GapBuildTest(unittest.TestCase):
             (path / 'build.json').write_bytes(data)
             lines = [hashlib.sha256(data).hexdigest() + '  build.json']
             with self.assertRaises(ValueError):
-                verified_schema(path, lines, {'schema_version': 9}, None, decode)
+                verified_schema(path, lines, {'schema_version': 9}, decode)

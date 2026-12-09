@@ -57,6 +57,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install AWS CLI
+        if: inputs.release_sha256 != ''
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.40.0.zip
@@ -68,8 +69,9 @@ jobs:
       - name: Install signing and registry tools
         run: bash deploy/github/install-tools.sh
       - name: Require a signed release for an empty release pin
-        run: python3 deploy/github/corpus_pin.py "$COUNTRY" "$REL" "$RELEASE_SHA256"
+        run: python3 deploy/github/corpus_pin.py "$COUNTRY" "$REL" "$RELEASE_SHA256" "$RELEASE_DIR"
       - name: Download corpus objects and build record with size checks
+        if: inputs.release_sha256 != ''
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_READ_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_READ_KEY_SECRET }}
@@ -77,6 +79,7 @@ jobs:
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
         run: python3 deploy/github/corpus_storage.py "$COUNTRY" "$REL" "$REPORT_SHA256" "$RELEASE_SHA256" "$RELEASE_DIR"
       - name: Validate, sign, verify and publish corpus release
+        if: inputs.release_sha256 != ''
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_READ_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_READ_KEY_SECRET }}
@@ -89,3 +92,12 @@ jobs:
           python3 deploy/github/corpus_manifest.py create "$COUNTRY" "$REL" \
             "$RELEASE_DIR" "$RELEASE_DIR/report.json"
           python3 deploy/github/corpus_publish.py "$REPORT_SHA256" "$RELEASE_SHA256" "$RELEASE_DIR"
+      - name: Sign the verified corpus manifest again
+        if: inputs.release_sha256 == ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin
+          trap 'oras logout ghcr.io' EXIT
+          python3 deploy/github/corpus_resign.py "$COUNTRY" "$REL" "$REPORT_SHA256" "$RELEASE_DIR"

@@ -6,9 +6,10 @@ A host timer activates it. Code follows [pull deployment](pull-deployment.md).
 
 The **production release** is the one the verified `<cc>-production` manifest
 names. Request an ordinary lasting rollback by signing the older `rel` within
-its retention window, so the tag follows it. The proposed
-[corpus recovery](corpus-release-recovery.md) covers expired rollback targets,
-manual restores and re-signing without report recomputation.
+its retention window, so the tag follows it.
+[Corpus recovery](corpus-release-recovery.md) owns re-signing without report
+recomputation, which is implemented, and the proposed recovery of expired
+rollback targets and manual restores.
 
 ## Upload
 

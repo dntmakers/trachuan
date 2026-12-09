@@ -104,8 +104,7 @@ before every positive suffix; compare two suffixes first by digit count, then
 lexically when lengths match. Do not convert suffixes to machine integers,
 floats or Python integers. Suffix length is bounded by proof input bytes, not
 int64. Use this one comparison for every proof occurrence and predecessor order;
-unchecked `stage.CompareRel`/`strconv.Atoi` and `corpus_rules.rel_order` do not
-provide this contract.
+unchecked `stage.CompareRel`/`strconv.Atoi` does not provide this contract.
 
 A finding's `first_rel` must not follow its authenticated file's release. The
 predecessor release must precede the current release. A newly fired schema 3

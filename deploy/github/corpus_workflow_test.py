@@ -24,7 +24,8 @@ class CorpusWorkflowTest(unittest.TestCase):
                          'bash deploy/github/install-tools.sh',
                          'python3 deploy/github/corpus_storage.py',
                          'python3 deploy/github/corpus_manifest.py create',
-                         'python3 deploy/github/corpus_publish.py'):
+                         'python3 deploy/github/corpus_publish.py',
+                         'python3 deploy/github/corpus_resign.py'):
             self.assertIn(required, text)
         self.assertIn('.github/workflows/corpus-release.yml:', (ROOT / '.github/actionlint.yaml').read_text())
 
@@ -85,17 +86,31 @@ class CorpusDispatchInputTest(unittest.TestCase):
         self.assertIn('[[ -z $RELEASE_SHA256 || $RELEASE_SHA256 =~ ^[0-9a-f]{64}$ ]]', self.steps[0]['run'])
         self.assertNotIn('${{ inputs', ''.join(step.get('run', '') for step in self.steps))
         self.assertEqual(self.step('Require a signed release')['run'],
-                         'python3 deploy/github/corpus_pin.py "$COUNTRY" "$REL" "$RELEASE_SHA256"')
+                         'python3 deploy/github/corpus_pin.py "$COUNTRY" "$REL" "$RELEASE_SHA256" "$RELEASE_DIR"')
         self.assertEqual(self.step('Download corpus objects')['run'],
                          'python3 deploy/github/corpus_storage.py "$COUNTRY" "$REL" "$REPORT_SHA256" "$RELEASE_SHA256" "$RELEASE_DIR"')
         self.assertIn('python3 deploy/github/corpus_publish.py "$REPORT_SHA256" "$RELEASE_SHA256" "$RELEASE_DIR"',
                       self.step('Validate, sign')['run'])
+        self.assertIn('python3 deploy/github/corpus_resign.py "$COUNTRY" "$REL" "$REPORT_SHA256" "$RELEASE_DIR"',
+                      self.step('Sign the verified corpus manifest again')['run'])
 
     def test_signed_release_check_runs_without_credentials_between_the_tools_and_the_download(self):
         order = [self.steps.index(self.step(name)) for name in ('Install signing', 'Require a signed release', 'Download corpus objects')]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('env', self.step('Require a signed release'))
-        self.assertFalse([step for step in self.steps if 'if' in step or 'continue-on-error' in step])
+        self.assertFalse([step for step in self.steps if 'continue-on-error' in step])
+
+    def test_an_empty_release_pin_runs_only_the_manifest_only_re_sign_without_the_read_key(self):
+        conditions = {step['name']: step['if'] for step in self.steps if 'if' in step}
+        first_sign = "inputs.release_sha256 != ''"
+        self.assertEqual(conditions, {'Install AWS CLI': first_sign,
+                                      'Download corpus objects and build record with size checks': first_sign,
+                                      'Validate, sign, verify and publish corpus release': first_sign,
+                                      'Sign the verified corpus manifest again': "inputs.release_sha256 == ''"})
+        resign = self.step('Sign the verified corpus manifest again')
+        self.assertEqual(self.steps[-1], resign)
+        self.assertEqual(resign['env'], {'GITHUB_TOKEN': '${{ secrets.GITHUB_TOKEN }}', 'ACTOR': '${{ github.actor }}'})
+        self.assertNotRegex(resign['run'], r'AWS_|OCI_|aws |corpus_(manifest|publish|storage|previous)')
 
     def test_no_step_before_publish_runs_registry_tools_with_the_read_key(self):
         publish = self.steps.index(self.step('Validate, sign'))

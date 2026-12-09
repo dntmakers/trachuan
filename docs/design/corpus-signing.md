@@ -20,18 +20,19 @@ with a decision, the report and the three evidence files; the report is pinned
 itself, so a holder of the upload key cannot swap any object between upload and
 signing. Signing a released `rel` again, for a retry or a rollback, passes
 `report.sha256` from that `rel`'s signed manifest and no `release_sha256`. The
-proposed
 [re-signing contract](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
 copies the verified manifest and skips bucket reconstruction and report
 recomputation. That note also owns the explicit recovery inputs and the only
-fields that may change. A first signing keeps the checks below. The pins rest on
-who may dispatch: someone with repository write access and the upload key
-chooses them, and only the job's own checks remain. `scripts/corpus-upload.sh`
-is the only upload entry: it holds the local lock and the empty-prefix check.
-Object publication uses `If-None-Match: *` for create-only writes, verified
-against OCI on 2026-12-06; Oracle does not document this behavior. The
+fields that may change. A first signing needs a release pin, refuses a `rel`
+whose tag exists and keeps the checks below. The pins rest on who may dispatch:
+someone with repository write access and the upload key chooses them, and only
+the job's own checks remain. `scripts/corpus-upload.sh` is the only upload
+entry: it holds the local lock and the empty-prefix check. Object publication
+uses `If-None-Match: *` for create-only writes, verified against OCI on
+2026-12-06; Oracle does not document this behavior. The
 [manifest-only branch](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
-must be reachable without storage, report or observation validators before the
+is reachable without storage, report or observation validators, and its
+reachability proofs must keep passing before the
 [new first-sign profile](gap-observation-contract.md#compatibility-and-rollout)
 is enabled. Signed-field equality alone does not prove that reachability. The
 first-signing job:
@@ -134,8 +135,8 @@ it, and use its schema version. A first signing without `build.json` is refused.
 `release.json` must state the same version, and a version outside the supported
 list is refused. Only then do they choose which files and checks apply, such as
 `heading_evidence` from schema 8 and `changes_projection` from schema 9, so no
-unsigned file can change the schema of a release. The proposed re-sign path
-keeps the verified signed schema and does not read `build.json`.
+unsigned file can change the schema of a release. The re-sign path keeps the
+verified signed schema and does not read `build.json`.
 
 An explicit
 [recovery authorization](corpus-release-recovery.md#explicit-recovery-authorization)

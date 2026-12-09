@@ -9,7 +9,7 @@ import unittest
 
 from corpus_manifest import validate_inputs, validate_manifest
 from unittest.mock import patch
-from corpus_test_support import add_heading_build, digest, remove_build_record, save_fixture, signed_create as create, write_fixture
+from corpus_test_support import add_heading_build, digest, remove_build_record, save_fixture, create_without_warning_check as create, write_fixture
 
 
 class HeadingEvidenceTest(unittest.TestCase):
@@ -42,39 +42,36 @@ class HeadingEvidenceTest(unittest.TestCase):
         save_fixture(self.path, self.row, self.report)
         return record
 
-    def test_pre_eight_first_signing_requires_signed_manifest(self):
+    def test_pre_eight_first_signing_requires_a_build_record(self):
         from corpus_manifest import validated_inputs
         self.row['schema_version'] = 7
         remove_build_record(self.path, self.row, self.report)
-        with patch('corpus_manifest.validate_authorized'), self.assertRaises(ValueError):
+        with patch('corpus_manifest.validate_authorized'), self.assertRaisesRegex(ValueError, 'requires build.json'):
             validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json', signing=True)
 
-    def test_pre_eight_resign_ignores_missing_named_build(self):
+    def test_pre_eight_first_signing_refuses_a_missing_or_invalid_named_build(self):
         from corpus_manifest import validated_inputs
         from corpus_test_support import set_schema_build
         set_schema_build(self.path, self.row, self.report, 7)
+        with patch('corpus_manifest.validate_authorized'):
+            self.assertEqual(validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json',
+                                              signing=True).row['schema_version'], 7)
         (self.path / 'build.json').unlink()
-        with patch('corpus_manifest.validate_authorized'):
-            result = validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json',
-                                      signing=True, signed_manifest={'schema_version': 7})
-            self.assertEqual(result.row['schema_version'], 7)
+        with patch('corpus_manifest.validate_authorized'), self.assertRaises(FileNotFoundError):
+            validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json', signing=True)
         (self.path / 'build.json').write_bytes(b'not a build record')
-        with patch('corpus_manifest.validate_authorized'):
-            result = validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json',
-                                      signing=True, signed_manifest={'schema_version': 7})
-            self.assertEqual(result.row['schema_version'], 7)
+        with patch('corpus_manifest.validate_authorized'), self.assertRaises(ValueError):
+            validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json', signing=True)
 
-    def test_pre_eight_resign_uses_signed_schema(self):
+    def test_pre_eight_first_signing_takes_the_schema_from_the_build_record(self):
         from corpus_manifest import validated_inputs
-        self.row['schema_version'] = 7
-        remove_build_record(self.path, self.row, self.report)
-        with patch('corpus_manifest.validate_authorized'):
-            result = validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json',
-                                      signing=True, signed_manifest={'schema_version': 7})
-            self.assertEqual(result.row['schema_version'], 7)
-            with self.assertRaises(ValueError):
-                validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json',
-                                 signing=True, signed_manifest={'schema_version': 6})
+        from corpus_test_support import set_schema_build
+        set_schema_build(self.path, self.row, self.report, 7)
+        self.row['schema_version'] = 6
+        (self.path / 'release.json').write_text(json.dumps(self.row))
+        with patch('corpus_manifest.validate_authorized'), \
+                self.assertRaisesRegex(ValueError, 'release schema differs from verified schema'):
+            validated_inputs('vn', self.row['rel'], self.path, self.path / 'report.json', signing=True)
 
     def test_schema_nine_build_refuses_spoofed_release_versions(self):
         for version in (7, 8, 10):
@@ -166,12 +163,17 @@ class HeadingEvidenceTest(unittest.TestCase):
                          exclusions_sha256=record['heading_exclusions_sha256']))
         self.assertEqual(validate_manifest(obj), obj)
 
-    def test_schema_seven_does_not_require_or_read_build_record(self):
-        self.row['schema_version'] = 7
-        remove_build_record(self.path, self.row, self.report)
+    def test_schema_seven_reads_the_build_record_without_heading_evidence(self):
+        from corpus_test_support import set_schema_build
+        set_schema_build(self.path, self.row, self.report, 7)
         self.assertNotIn('heading_evidence', self.create())
         (self.path / 'build.json').write_text('invalid JSON')
-        self.assertNotIn('heading_evidence', self.create())
+        with self.assertRaises(ValueError):
+            self.create()
+        self.row['schema_version'] = 7
+        remove_build_record(self.path, self.row, self.report)
+        with self.assertRaisesRegex(ValueError, 'requires build.json'):
+            self.create()
 
     def test_build_record_missing_or_tampered_is_refused(self):
         for fault in ('missing', 'tampered', 'duplicate line', 'wrong hash', 'missing line'):

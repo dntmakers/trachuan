@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import patch
 
 from corpus_manifest import create, non_regression_contract
 from corpus_rules import DECISION_FIELDS
@@ -135,9 +136,8 @@ def write_fixture(path):
     (path / 'corpus.dump').write_bytes(dump)
     (path / 'MANIFEST.sha256').write_bytes(manifest)
     save_fixture(path, row, report)
-    manifest = json.loads(create('dannyota/trachuan', 'a' * 40, 1, 'vn', row['rel'], path, path / 'report.json',
-                                 verified_report_hash=digest((path / 'report.json').read_bytes()),
-                                 signed_manifest={'schema_version': 6}))
+    manifest = json.loads(create_without_warning_check('dannyota/trachuan', 'a' * 40, 1, 'vn', row['rel'], path,
+                                                       path / 'report.json'))
     manifest.pop('evidence', None)
     manifest.update(rel='20990101_1', database='corpus_vn_20990101_1', previous='20981231_1')
     manifest['dump']['object'] = 'vn/20990101_1/corpus.dump'
@@ -146,21 +146,15 @@ def write_fixture(path):
     return row, report
 
 
-def signed_create(repository, commit, sequence, country, rel, directory, report_path, **kwargs):
-    row = json.loads((directory / 'release.json').read_bytes())
-    if '  build.json' not in (directory / 'MANIFEST.sha256').read_text():
-        kwargs.setdefault('signed_manifest', {'schema_version': row['schema_version']})
-    return create(repository, commit, sequence, country, rel, directory, report_path,
-                  verified_report_hash=digest(report_path.read_bytes()), **kwargs)
+def create_without_warning_check(repository, commit, sequence, country, rel, directory, report_path, **kwargs):
+    with patch('corpus_manifest.validate_authorized'):
+        return create(repository, commit, sequence, country, rel, directory, report_path, **kwargs)
 
 
-def signed_inputs(country, rel, directory, report_path, **kwargs):
+def inputs_without_warning_check(country, rel, directory, report_path, **kwargs):
     from corpus_manifest import validated_inputs
-    if '  build.json' not in (directory / 'MANIFEST.sha256').read_text():
-        row = json.loads((directory / 'release.json').read_bytes())
-        kwargs.setdefault('signed_manifest', {'schema_version': row['schema_version']})
-    return validated_inputs(country, rel, directory, report_path, signing=True, commit=None,
-                            verified_report_hash=digest(report_path.read_bytes()), **kwargs)
+    with patch('corpus_manifest.validate_authorized'):
+        return validated_inputs(country, rel, directory, report_path, signing=True, commit='a' * 40, **kwargs)
 
 
 def release_fixture_history(repository):

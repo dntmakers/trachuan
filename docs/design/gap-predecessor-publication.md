@@ -163,11 +163,12 @@ are not a substitute for this immutable handoff. The
 pinned Cosign sign/verify and ORAS descriptor chain with networking disabled; it
 establishes byte transport, not production OIDC/transparency policy.
 
-Use a corpus-first-sign wrapper, not the current all-in-one `signing.sign()`
-sequence that verifies its mutable output path immediately. Keep historical
-image signing and the existing re-sign path unchanged. Reuse the pinned Cosign
-v3.1.4 and existing workflow identity/issuer/source checks; this wrapper changes
-only the corpus byte handoff.
+Use a corpus signing wrapper, not the all-in-one `signing.sign()` sequence that
+verifies its mutable output path immediately. First signing and manifest-only
+re-signing both publish through this wrapper. Image, rollback and frameworks
+signing keep `signing.sign()` unchanged. Reuse the pinned Cosign v3.1.4 and
+existing workflow identity/issuer/source checks; this wrapper changes only the
+corpus byte handoff.
 
 Create a second publisher-owned, initially unsealed memfd for bundle output.
 Invoke `cosign sign-blob` in a publisher-owned private cwd, with only the sealed
@@ -199,9 +200,10 @@ paths if a tool cannot use this handoff.
 
 The manifest and bundle are the same sealed pair throughout sign, verification
 and push. Take the pushed manifest digest from the `oras push --format json`
-output, require the fetched manifest to hash to it, and confirm the published
-OCI layer digests/names equal that pair before advancing the production tag by
-that digest. Recovery after a failed first sign is in
+output, require the fetched manifest to hash to it, confirm the published OCI
+layer digests/names equal that pair, and require the release tag to still name
+that digest before advancing the production tag by that digest. Recovery after a
+failed first sign is in
 [the runbook](../runbooks/release-first-sign-recovery.md). Existing
 production/sequence/source rules still apply. Keep the already-signed re-sign
 branch separate and reachable; do not make historical recovery depend on these

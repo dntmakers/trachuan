@@ -1,36 +1,21 @@
 import argparse
-from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 from corpus_dispatch import dispatch_command
 from corpus_gap_policy import refuse_unsupported_gap_policy
-from corpus_manifest import decode, identity, manifest_fields, validate_manifest
+from corpus_manifest import decode, identity, require_first_signing
 from corpus_registry import existing_release, production
 from corpus_rules import first_signing_allowed, require_status_country
-from corpus_sealed import FINDINGS_LIMIT, read_optional_bounded
+from corpus_sealed import FINDINGS_LIMIT
 from corpus_warning import validate_authorized
-from manifest import canonical
 from repositories import workflow
 
 STATUS_URL = 'https://trachuan.vn/api/v1/public/status'
 STATUS_LIMIT = 1024**2
-RESIGN_MAY_CHANGE = {'commit', 'sequence', 'heading_review'}
-RESIGN_DRIFT_EXIT = 3
-
-
-@dataclass(frozen=True)
-class SignableRelease:
-    current: dict
-    existing: dict | None
-
-    @property
-    def first_sign(self):
-        return self.existing is None
 
 
 def require_compared_with(report, current):
@@ -83,12 +68,7 @@ def require_settled(report, directory, repository, verifier=None):
     return current
 
 
-def changed_fields(signed, rebuilt):
-    return sorted(field for field in signed.keys() | rebuilt.keys() if field not in RESIGN_MAY_CHANGE
-                  and (field not in signed or field not in rebuilt or canonical(rebuilt[field]) != canonical(signed[field])))
-
-
-def signable_release(manifest, report, run, directory, repository, resign=False, findings_bytes=None):
+def signable_release(manifest, report, run, directory, repository, findings_bytes=None):
     refuse_unsupported_gap_policy(run)
     evidence = manifest.get('evidence')
     if (evidence is not None or 'findings_sha256' in run) and findings_bytes is None:
@@ -103,31 +83,17 @@ def signable_release(manifest, report, run, directory, repository, resign=False,
     current = production(repository, country, directory)
     if current is None:
         raise ValueError('no verified production manifest')
-    existing = existing_release(repository, country, rel, directory)
-    if existing is None:
-        if resign:
-            raise ValueError(f'an empty release SHA-256 signs only an already signed {country}-{rel}')
-        if not first_signing_allowed(country, rel, run):
-            raise ValueError('a release without a decision below the cutoff needs a signed manifest')
-        validate_authorized(report, country, commit=manifest['commit'])
-    else:
-        changed = changed_fields(existing, manifest)
-        if changed:
-            raise ValueError('signing again would change signed fields: ' + ', '.join(changed))
+    require_first_signing(existing_release(repository, country, rel, directory), country, rel)
+    if not first_signing_allowed(country, rel, run):
+        raise ValueError('a release without a decision below the cutoff needs a signed manifest')
+    validate_authorized(report, country, commit=manifest['commit'])
     if digest is not None:
         if evidence is not None and evidence.get('findings_sha256') != digest:
             raise ValueError('findings.json differs from signed evidence')
         if 'findings_sha256' in run and run['findings_sha256'] != digest:
             raise ValueError('findings.json differs from release run')
-    if existing is None or existing['sequence'] > current['sequence']:
-        require_compared_with(report, current)
-    return SignableRelease(current=current, existing=existing)
-
-
-def require_signable(manifest, report, run, directory, repository, resign=False):
-    findings = read_optional_bounded(directory.parent / 'findings.json', FINDINGS_LIMIT, 'findings')
-    return signable_release(manifest, report, run, directory, repository, resign=resign,
-                            findings_bytes=findings).current
+    require_compared_with(report, current)
+    return current
 
 
 def signed_release(repository, country, rel, temporary, verifier=None):
@@ -137,27 +103,11 @@ def signed_release(repository, country, rel, temporary, verifier=None):
     return signed
 
 
-def shown(manifest, field):
-    return canonical(manifest[field]).decode() if field in manifest else 'absent'
-
-
-def resign_differences(country, rel, directory, temporary, repository, verifier=None):
-    signed = signed_release(repository, country, rel, temporary, verifier=verifier)
-    local_hash = hashlib.sha256((directory / 'report.json').read_bytes()).hexdigest()
-    if local_hash != signed['report']['sha256']:
-        return signed, [('report_sha256', signed['report']['sha256'], local_hash)]
-    rebuilt = validate_manifest(manifest_fields(repository, signed['commit'], signed['sequence'], country, rel,
-                                                directory, directory / 'report.json',
-                                                verified_report_hash=signed['report']['sha256'], signed_manifest=signed))
-    return signed, [(field, shown(signed, field), shown(rebuilt, field)) for field in changed_fields(signed, rebuilt)]
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=['resign-check'])
     parser.add_argument('country')
     parser.add_argument('rel')
-    parser.add_argument('directory', type=Path, nargs='?')
     parser.add_argument('--repository')
     args = parser.parse_args()
     identity(args.country, args.rel)
@@ -165,18 +115,8 @@ def main():
     from local_verifier import local_verifier
     verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'law')
     with tempfile.TemporaryDirectory() as temporary:
-        if args.directory is None:
-            signed, differences = signed_release(repository, args.country, args.rel, Path(temporary), verifier=verifier), []
-        else:
-            signed, differences = resign_differences(args.country, args.rel, args.directory, Path(temporary),
-                                                     repository, verifier=verifier)
-    for field, old, new in differences:
-        print(f'{field}: signed {old} rebuilt {new}')
-    if args.directory is not None and not differences:
-        print('no signed field would change')
+        signed = signed_release(repository, args.country, args.rel, Path(temporary), verifier=verifier)
     print(' '.join(dispatch_command(repository, args.country, args.rel, signed['report']['sha256'], '')))
-    if differences:
-        sys.exit(RESIGN_DRIFT_EXIT)
 
 
 if __name__ == '__main__':

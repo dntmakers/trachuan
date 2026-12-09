@@ -76,8 +76,8 @@ the run, and `corpus release-row` reports `complete` only with its item done.
 When recipe 4 is enabled for new builds, deploy the report version 5 validators
 before uploading or first signing a new release. Require report version 5 for
 both paths after that cutover. First signing validates previous reports by their
-own version. The proposed re-sign path preserves the original signed report hash
-without running report validators.
+own version. The re-sign path preserves the original signed report hash without
+running report validators.
 
 `corpus release-row` adds `eval_report_sha256`, `previous_report_sha256` (64
 hexadecimal characters, or `none`) and, from the run's verified evidence
@@ -100,7 +100,7 @@ first signing still compares its report and evidence with signed production.
 First signing repeats the manifest comparison before signing or pushing, inside
 the workflow's concurrency group, so a refusal leaves no tag and the second of
 two uploads that froze one previous is refused. An existing signed release uses
-the proposed
+the
 [manifest-only re-sign path](corpus-release-recovery.md#re-sign-from-the-signed-manifest).
 That path owns the mutable envelope fields and production sequence checks; its
 content authorization stays fixed by the first signing. Recover an expired or
@@ -261,7 +261,7 @@ Upload and first signing apply every row of the gate. The five `run` fields
 appear together or not at all. Both require the three file hashes, compared
 without the `sha256:` prefix, to equal the `run` fields of `release.json`, and
 the predecessor's `rel`, findings hash and identity hash to equal the `evidence`
-of its verified manifest, or `none` when that manifest has none. A proposed
+of its verified manifest, or `none` when that manifest has none. A
 [manifest-only re-sign](corpus-release-recovery.md#re-sign-from-the-signed-manifest)
 keeps the signed hashes without bucket objects or current detector validation.
 It is a

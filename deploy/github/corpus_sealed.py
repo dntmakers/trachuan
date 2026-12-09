@@ -116,7 +116,7 @@ def require_linux_sealing():
             or getattr(os, 'MFD_ALLOW_SEALING', None) is None
             or any(getattr(fcntl, name, None) is None for name in _SEAL_ATTRS)
             or not proc_fd_dir_exists()):
-        raise ValueError('Linux sealed descriptors are required for first corpus signing')
+        raise ValueError('Linux sealed descriptors are required for corpus signing')
 
 
 def required_seals():
@@ -356,3 +356,24 @@ def advance_production_tag(target_channel, artifact_digest, country):
     with tempfile.TemporaryDirectory(prefix='corpus-tag-') as temp_root:
         os.chmod(temp_root, 0o700)
         run_bounded(['oras', 'tag', target_channel + '@' + artifact_digest, country + '-production'], cwd=temp_root)
+
+
+def require_tag_digest(target_channel, tag, artifact_digest):
+    with tempfile.TemporaryDirectory(prefix='corpus-tag-') as temp_root:
+        os.chmod(temp_root, 0o700)
+        resolved, _ = run_bounded(['oras', 'resolve', target_channel + ':' + tag], cwd=temp_root)
+    if resolved.decode('utf-8', 'replace').strip() != artifact_digest:
+        raise ValueError('release tag moved after push')
+
+
+def publish_and_promote(manifest_bytes, target_channel, country, rel, repository, ref, commit, sequence,
+                        production_sequence):
+    tag = country + '-' + rel
+    published = publish_sealed(manifest_bytes, target_channel, tag, repository, ref, commit)
+    require_tag_digest(target_channel, tag, published.artifact_digest)
+    if sequence > production_sequence:
+        advance_production_tag(target_channel, published.artifact_digest, country)
+    else:
+        print(f'Production sequence {production_sequence} is not below release sequence {sequence}; '
+              'leaving production unchanged')
+    return published

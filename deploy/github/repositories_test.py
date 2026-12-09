@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from corpus_manifest import create, read_manifest as read_corpus, sha256
-from corpus_test_support import git, signed_create, write_fixture, write_release_fixture
+from corpus_test_support import git, create_without_warning_check, write_fixture, write_release_fixture
 import manifest
 import repositories
 
@@ -140,10 +140,17 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_corpus_publish_is_refused_before_any_write(self):
         publish = importlib.import_module('corpus_publish')
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release') as signable, \
+        with patch('corpus_sealed.publish_sealed') as sealed, patch('corpus_publish.signable_release') as signable, \
                 patch('corpus_publish.read_manifest') as read, patch('publish.subprocess.run') as run:
             self.refused(lambda name: publish.publish('a' * 64, 'b' * 64, self.path, 'refs/heads/main', 'a' * 40, name),
-                         sign, signable, read, run)
+                         sealed, signable, read, run)
+
+    def test_corpus_resign_is_refused_before_any_write(self):
+        resign = importlib.import_module('corpus_resign')
+        with patch('corpus_sealed.publish_sealed') as sealed, patch('corpus_resign.production') as production, \
+                patch('corpus_sealed.run_bounded') as run:
+            self.refused(lambda name: resign.publish_resign(dict(repository=name), 'a' * 40, 9, self.path,
+                                                            'refs/heads/main', name), sealed, production, run)
 
     def test_frameworks_publish_is_refused_before_any_write(self):
         module = importlib.import_module('frameworks_publish')
@@ -320,11 +327,11 @@ class CorpusRepositoryTest(DualPolicyTest):
 
     def test_corpus_manifest_from_each_owner_is_accepted_and_others_refused(self):
         for name in (OLD, NEW):
-            data = signed_create(name, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
+            data = create_without_warning_check(name, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
             with self.subTest(name=name):
                 self.assertEqual(read_corpus(data)['repository'], name)
         with self.assertRaises(ValueError):
-            signed_create('attacker/trachuan', 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
+            create_without_warning_check('attacker/trachuan', 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
 
     def test_earlier_corpus_manifest_is_verified_with_its_own_repository_from_the_workflow_channel(self):
         registry = importlib.import_module('corpus_registry')
@@ -332,7 +339,7 @@ class CorpusRepositoryTest(DualPolicyTest):
                         layers=[dict(digest='sha256:' + 'b' * 64, size=20, annotations={'org.opencontainers.image.title': name})
                                 for name in ('manifest.json', 'manifest.sigstore.json')])
         for workflow, signer in ((OLD, NEW), (NEW, OLD)):
-            data = signed_create(signer, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
+            data = create_without_warning_check(signer, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json')
             responses = [b'{"tags":["vn-production"]}', ('sha256:' + 'c' * 64).encode(), json.dumps(artifact).encode()]
             with self.subTest(workflow=workflow), patch('corpus_registry.command', side_effect=responses) as command, \
                     patch('corpus_registry.fetch_blob', side_effect=[data, b'signature']) as fetch, \
@@ -365,77 +372,84 @@ class CorpusRepositoryTest(DualPolicyTest):
             (self.path / 'manifest.json').write_bytes(manifest_bytes)
         current = json.loads((self.path / 'previous-manifest.json').read_bytes()) | {'sequence': 3}
         expected_channel = 'ghcr.io/dntmakers/trachuan-corpus-release'
-        bundle_bytes = make_bundle(manifest_bytes)
-        oci_raw = make_oci_manifest(manifest_bytes, bundle_bytes, repository=NEW)
-        oci_digest = 'sha256:' + hashlib.sha256(oci_raw).hexdigest()
         commands = []
+        state = {}
 
         def fake_run_bounded(args, *, cwd, pass_fds=(), **kwargs):
             commands.append(list(args))
             if args[:2] == ['cosign', 'sign-blob']:
-                os.write(pass_fds[1], bundle_bytes)
+                state['manifest'] = os.pread(pass_fds[0], 1024 * 1024, 0)
+                state['bundle'] = make_bundle(state['manifest'])
+                os.write(pass_fds[1], state['bundle'])
                 return b'', b''
             if args[:2] in (['cosign', 'verify-blob'], ['oras', 'tag']):
                 return b'', b''
             if args[:2] == ['oras', 'push']:
-                return json.dumps({'digest': oci_digest}).encode(), b''
+                state['oci'] = make_oci_manifest(state['manifest'], state['bundle'], repository=NEW)
+                state['digest'] = 'sha256:' + hashlib.sha256(state['oci']).hexdigest()
+                return json.dumps({'digest': state['digest']}).encode(), b''
             if args[:3] == ['oras', 'manifest', 'fetch']:
-                return oci_raw, b''
+                return state['oci'], b''
+            if args[:2] == ['oras', 'resolve']:
+                return (state['digest'] + '\n').encode(), b''
             raise AssertionError(f'unexpected command: {args}')
 
-        with ExitStack() as stack:
+        def sealed_stack(stack):
             if sys.platform != 'linux':
-                memfd_dir = self.path / 'memfd'
-                memfd_dir.mkdir(mode=0o700)
+                memfd_dir = Path(tempfile.mkdtemp(dir=self.path))
                 for p in FakeLinuxMemfdHarness(memfd_dir).patches():
                     stack.enter_context(p)
-            sign = stack.enter_context(patch('corpus_publish.sign'))
+            stack.enter_context(patch.object(corpus_sealed, 'run_bounded', side_effect=fake_run_bounded))
+
+        def assert_owner_publish(rel_tag):
+            digest = state['digest']
+            verify = next(cmd for cmd in commands if cmd[:2] == ['cosign', 'verify-blob'])
+            self.assertEqual(verify[verify.index('--certificate-identity') + 1],
+                             f'https://github.com/{NEW}/.github/workflows/corpus-release.yml@refs/heads/main')
+            self.assertEqual(verify[verify.index('--certificate-github-workflow-repository') + 1], NEW)
+            push = next(cmd for cmd in commands if cmd[:2] == ['oras', 'push'])
+            self.assertEqual(push[:3], ['oras', 'push', expected_channel + ':' + rel_tag])
+            self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, push)
+            self.assertEqual([cmd[:3] for cmd in commands[-3:]],
+                             [['oras', 'manifest', 'fetch'], ['oras', 'resolve', expected_channel + ':' + rel_tag],
+                              ['oras', 'tag', expected_channel + '@' + digest]])
+            self.assertEqual(commands[-3], ['oras', 'manifest', 'fetch', expected_channel + '@' + digest])
+            self.assertEqual(commands[-1], ['oras', 'tag', expected_channel + '@' + digest, 'vn-production'])
+
+        with ExitStack() as stack:
+            sealed_stack(stack)
             production = stack.enter_context(patch('corpus_production.production', return_value=current))
             existing = stack.enter_context(patch('corpus_production.existing_release', return_value=None))
             stack.enter_context(patch('corpus_production.validate_authorized', side_effect=authorized))
             stack.enter_context(patch('corpus_warning.git', return_value=fixture))
-            stack.enter_context(patch.object(corpus_sealed, 'run_bounded', side_effect=fake_run_bounded))
             published = publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
                                         'refs/heads/main', commit, NEW)
-        self.assertEqual(published.artifact_digest, oci_digest)
+        self.assertEqual(published.artifact_digest, state['digest'])
+        self.assertEqual(state['manifest'], manifest_bytes)
         self.assertEqual((production.call_args.args[0], existing.call_args.args[0]), (NEW, NEW))
-        sign.assert_not_called()
-        verify = next(cmd for cmd in commands if cmd[:2] == ['cosign', 'verify-blob'])
-        self.assertEqual(verify[verify.index('--certificate-identity') + 1],
-                         f'https://github.com/{NEW}/.github/workflows/corpus-release.yml@refs/heads/main')
-        self.assertEqual(verify[verify.index('--certificate-github-workflow-repository') + 1], NEW)
-        push = next(cmd for cmd in commands if cmd[:2] == ['oras', 'push'])
-        self.assertEqual(push[:3], ['oras', 'push', expected_channel + ':vn-20990102_1'])
-        self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, push)
-        self.assertNotIn('resolve', [cmd[1] for cmd in commands])
-        self.assertIn(['oras', 'manifest', 'fetch', expected_channel + '@' + oci_digest], commands)
-        self.assertEqual(commands[-1], ['oras', 'tag', expected_channel + '@' + oci_digest, 'vn-production'])
+        assert_owner_publish('vn-20990102_1')
 
         signed = json.loads(manifest_bytes) | {'sequence': 2}
-        with patch('corpus_publish.sign') as resign_sign, \
-                patch('corpus_publish.publish_sealed') as resign_sealed, \
-                patch('corpus_production.production', return_value=current) as resign_production, \
-                patch('corpus_production.existing_release', return_value=signed) as resign_existing, \
-                patch('publish.subprocess.run') as run:
-            publish.publish(sha256(self.path / 'report.json'), '', self.path, 'refs/heads/main', commit, NEW)
-        self.assertEqual((resign_production.call_args.args[0], resign_existing.call_args.args[0]), (NEW, NEW))
-        resign_sealed.assert_not_called()
-        self.assertEqual(resign_sign.call_args.args[2], NEW)
-        resign_push = run.call_args_list[0].args[0]
-        self.assertEqual(resign_push[:3], ['oras', 'push', expected_channel + ':vn-20990102_1'])
-        self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, resign_push)
-        self.assertEqual(run.call_args_list[1].args[0],
-                         ['oras', 'tag', expected_channel + ':vn-20990102_1', 'vn-production'])
+        resign = importlib.import_module('corpus_resign')
+        commands.clear()
+        with ExitStack() as stack:
+            sealed_stack(stack)
+            resign_production = stack.enter_context(patch('corpus_resign.production', return_value=current))
+            resign.publish_resign(signed, commit, 8, self.path, 'refs/heads/main', NEW)
+        self.assertEqual(resign_production.call_args.args[0], NEW)
+        self.assertEqual(json.loads(state['manifest'])['sequence'], 8)
+        assert_owner_publish('vn-20990102_1')
 
     def test_corpus_publish_refuses_a_manifest_from_another_repository(self):
         publish = importlib.import_module('corpus_publish')
         (self.path / 'manifest.json').write_bytes(
-            signed_create(OLD, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json'))
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.signable_release', return_value={'sequence': 1}) as signable, \
+            create_without_warning_check(OLD, 'a' * 40, 7, 'vn', '20990102_1', self.path, self.path / 'report.json'))
+        with patch('corpus_sealed.publish_sealed') as sealed, \
+                patch('corpus_publish.signable_release', return_value={'sequence': 1}) as signable, \
                 patch('publish.subprocess.run') as run, self.assertRaisesRegex(ValueError, 'workflow source'):
             publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
                             'refs/heads/main', 'a' * 40, NEW)
-        for mock in (sign, signable, run):
+        for mock in (sealed, signable, run):
             mock.assert_not_called()
 
 
@@ -504,13 +518,13 @@ class FrameworksRepositoryTest(DualPolicyTest):
 
 class EntryPointRepositoryTest(unittest.TestCase):
     ENTRIES = (('settings', 'apply', ['settings.py', '--dry-run'], 2),
-               ('corpus_production', 'resign_differences', ['corpus_production.py', 'resign-check', 'vn', '20990102_1', '.'], 4),
+               ('corpus_production', 'signed_release', ['corpus_production.py', 'resign-check', 'vn', '20990102_1'], 0),
                ('corpus_upload', 'upload', ['corpus_upload.py', 'vn', '20990102_1', '.', 'report.json'], 4),
                ('frameworks_upload', 'run', ['frameworks_upload.py', '20990102_1'], 2))
 
     def call(self, module, target, argv, environment):
         entry = importlib.import_module(module)
-        returned = (dict(report=dict(sha256='a' * 64)), []) if target == 'resign_differences' else []
+        returned = dict(report=dict(sha256='a' * 64)) if target == 'signed_release' else []
         with patch.dict(os.environ), patch('sys.argv', argv), patch(module + '.' + target, return_value=returned) as inner, \
                 patch('local_verifier.local_verifier', return_value=lambda *args: None), \
                 patch('frameworks_upload.guarded', side_effect=lambda function: function()), \

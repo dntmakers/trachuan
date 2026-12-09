@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from corpus_manifest import read_manifest
+from corpus_manifest_schema import read_manifest
 from manifest import require_match
 from registry import command, fetch_blob
 from repositories import package
