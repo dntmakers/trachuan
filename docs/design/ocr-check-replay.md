@@ -124,6 +124,11 @@ If the process died before publishing its Create capture, mark the call
 published unusable Create is marked `unusable` with its digest and safe reason;
 its attempts remain unresolved. Neither disposition grants another Create.
 Existing age and operator rules still apply where no captured 2xx forbids them.
+A Create whose envelope exceeds the
+[capture bound](batch-submissions.md#response-captures) is `interrupted` with
+reason `capture_too_large`, since `unusable` needs a published file; it blocks
+abandonment and automatic replacement like a captured 2xx, and only candidate
+binding resolves it. A Get over the bound is `interrupted` with that reason too.
 
 ## Ordered Get application
 
@@ -209,6 +214,13 @@ abandonment; any observed batch id is only a reconciliation hint. Unresolved
 historical submissions use candidate binding; consistent terminal submissions
 need no journal backfill.
 
+On a submission with a replay row, the two-way match between call rows and
+captures covers version-2 captures only. An unversioned Get naming it with the
+batch id recorded on its attempts comes from an older binary's free poll: keep
+it as historical evidence, never apply it, and never let it advance a cursor.
+Any other unversioned capture naming a journaled submission, a Create or a Get
+with another batch id, is mixed-version corruption and stops the invocation.
+
 Files do not rebuild OCR attempts or spending after database loss. Restore the
 matching workshop checkpoint and captures together. Missing intent or call
 allocations stop recovery; timestamps and directory order cannot restore them.
@@ -218,82 +230,22 @@ captures and marks together without automatic pruning.
 
 ## Contract rollout
 
-Follow [release floor](release-floor.md#contract-rollout); the shared response
-contract names the reader baseline and authenticated gate recovery.
+[Batch response guard](batch-response-guard.md#rollout-and-compatibility) owns
+the order; [enabling](batch-response-enabling.md) owns the gate. The bridge
+reads old and version-2 envelopes and the new workshop tables, with dormant
+serializers and replay reducers. Until the gate is recorded, production writes
+the exact old envelopes and uses the old paths; the gate then enables the
+version-2 writer, ordered journal and common live/replay reducer together.
+Install only additive database structures; do not backfill completeness,
+sequences or applied marks.
 
-1. The bridge reads old and version-2 envelopes and the new workshop tables,
-   with dormant serializers and replay reducers. Production still writes the
-   exact old envelopes and uses the old paths. Install only additive database
-   structures; do not backfill completeness, sequences or applied marks.
-2. Raise and confirm the stored image floor at the reviewed bridge baseline,
-   including all recovery targets. Quiesce and pin MacBook corpus commands and
-   restore tools to that baseline; the image floor does not fence operator
-   binaries. The floor-setting release still writes the old formats.
-3. A later enabling release verifies that floor before its first new write.
-   Enable the version-2 writer, ordered journal and common live/replay reducer
-   together with the shared contract tuple. Its mutation guard requires
-   transaction-local `trachuan.batch_response_contract = 2` for every
-   batch-attempt insert or update; old corpus binaries then fail before Create
-   and cannot advance polling state. Missing floor or operator baseline keeps
-   the new writer disabled.
-
-Checkpoint restore rechecks the floor and mutation guard before any command may
+Checkpoint restore rechecks the gate and mutation guard before any command may
 resume. Prove interruptions before file publication, after publication, before
-application commit and after commit; include both bridge and floor-setting
-recovery and the oldest eligible target after enabling. New tables and captures
-must survive recovery together. No corpus schema or checker version changes.
+application commit and after commit; include bridge recovery, the record command
+and the bridge binary after enabling. New tables and captures must survive
+recovery together. No corpus schema or checker version changes.
 
 ## Implementation slices
 
-Paths below are relative to `apps/corpus/internal/` unless stated otherwise; a
-directory prefix scopes only its listed files. Run slices sequentially in number
-order. Each file has one owner, including its test siblings; later slices use
-its interfaces without editing it. Keep each non-test file under 400 lines. All
-new writer paths stay dormant through the bridge. Regenerate sqlc output with
-`make generate`; observe each named test fail before its implementation.
-
-Use synthetic fixtures without paid calls. Run offline tests for `batchapi`,
-`classify`, `ocrcheck` and `cli`, then `make test-integration`,
-`make test-proof` and `make pre-push` before enabling.
-
-1. Transport and decoding, about 250 non-test lines. Own `batchapi/` files
-   `raw_response.go`, `sdk.go` and new `batch_decode.go`. First test: complete
-   JSON followed by a read error reports incomplete transport. Add richer raw
-   methods behind compatible old return adapters and the one shared decoder.
-2. Catalogue, journal and gate storage, about 350 lines excluding generated
-   files. Own `apps/corpus/migrations/00019_ocr_batch_replay.sql`,
-   `apps/corpus/sql/ocr_batch_replay.sql`, generated `store/` files and new
-   `ocrcheck/batch_replay_repository.go`. First test: submission lookup includes
-   another checker's terminal members. Install every guard here, dormant while
-   the contract row is empty; cutover changes that row, not this migration.
-3. Shared capture and receipt helpers, about 350 lines. Own new `batchapi/`
-   files `response_capture.go`, `response_capture_read.go` and `receipt.go`.
-   First test: missing version-2 completeness or conflicting Create ids cannot
-   establish a receipt; complete retained evidence works without a client.
-4. Classification adapters and authenticated gate recovery, about 350 lines. Own
-   `classify/` files `provider_batch.go`, `receipt_verification.go`,
-   `retained_intents.go`, `retained_required.go`, `retained_json.go` and new
-   `provider_contract.go`, plus new `batchapi/response_contract.go`. First test:
-   database loss restores a version-2 gate only with authenticated enabling
-   authorization. Cover old-format rebuild without a new floor, refusal before
-   enabling, conflicting gates and preservation of request hashes and charges.
-5. Create reducer, about 300 lines. Own `ocrcheck/batch_capture.go` and new
-   `ocrcheck/` files `batch_receipt.go` and `batch_replay_create.go`. First
-   test: published Create restores a receipt before stale marking, with no
-   Create call. Cover rejection, all member states and applied-mark rollback.
-6. Get and candidate binding reducers, about 350 lines. Own new `ocrcheck/`
-   files `batch_replay_get.go` and `batch_replay_binding.go`. First test:
-   incomplete version-2 2xx Create reconciles through sequenced Get without
-   another Create. Cover the identical legacy route, frozen accounts, incomplete
-   membership proof, duplicate application and atomic receipt/Get commit.
-7. Guards and discovery, about 250 lines. Own `cli/ocr_check_run.go`,
-   `ocrcheck/lock.go` and new `ocrcheck/batch_capture_scan.go`. First test: an
-   orphan from another checker blocks admission. Cover shared-root exclusion,
-   lock loss and a read-only scan under both guards.
-8. Runtime wiring and cutover, about 350 lines. Own `cli/ocr_check.go` and
-   `ocrcheck/` files `sdk.go`, `batch.go`, `runner.go`, `recovery.go`,
-   `repository.go` and new `batch_replay_contract.go`. First test: restart
-   applies a saved Get once before the next sequence or client construction.
-   Cover dry runs, ended-download restart, old-writer refusal and the rollout
-   interruption matrix. Activate the existing guards by recording the verified
-   contract tuple; do not edit files owned by earlier slices.
+[OCR batch replay slices](ocr-check-replay-slices.md) owns the delivery order,
+file ownership and first tests for this note and the batch response contract.

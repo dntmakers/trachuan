@@ -77,6 +77,11 @@ requires `sigstore_root_v1`. `image_v2` requires `updater_boundary_v1`,
 `activation_record_v2` may enable independently. These are prerequisites, never
 implicit enables: a missing dependency refuses the requested selection.
 
+MacBook workshop formats, which no host process reads, are not registered here.
+[Batch response enabling](batch-response-enabling.md#signed-enabling-authorization)
+keeps them in the separate signed `deploy/host/workshop-contracts.json` with
+this descriptor's shape; the host selects nothing from it and applies no floor.
+
 Registry additions must not expand `pair_v1` implicitly. Keep its existing six
 code dependencies explicit and add a regression proving a newly registered
 independent contract does not become a pair prerequisite. The ingress capability
