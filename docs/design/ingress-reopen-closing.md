@@ -291,6 +291,7 @@ and `intended <status>: <message>`, so a lost `ok` reads
 can be written. A configuration failure whose result cannot be written prints
 both lines, then the configuration message; a pure write failure never carries
 the configuration message. Only a failed `result not written` keeps the old
-`result.json`, so the watch keeps reading the previous status. The reason is the
-operating system's, for any `OSError`: a missing state directory reads
+`result.json`, so the watch keeps reading the previous status until
+[deploy result stale](host-watch.md#signals) fires after an hour. The reason is
+the operating system's, for any `OSError`: a missing state directory reads
 `No such file or directory`.

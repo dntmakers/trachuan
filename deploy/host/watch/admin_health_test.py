@@ -26,7 +26,8 @@ class AdminHealthWatchTest(unittest.TestCase):
         self.host.joinpath('server.env').write_text(config)
         return observations.collect(self.root, activity, lambda *args: (200, {'release': '20990101'}),
                                     lambda path: 20, lambda: 50,
-                                    admin_config=self.host/'server.env', admin_health_path=self.health)
+                                    admin_config=self.host/'server.env', admin_health_path=self.health,
+                                    timer=lambda: 'active', since=lambda: None)
 
     def test_disabled_and_absent_portal_produce_no_health_observation(self):
         self.health.unlink()

@@ -201,10 +201,12 @@ or lift the quota on the filesystem that holds `<path>` (the log lives under
 `/var/log`, apart from `/srv`). `No such file or directory`, `Permission denied`
 or `Is a directory`: the path is missing or unsafe, so reinstall the host bundle
 with `install.sh`. A `result.json` that was not written keeps the previous run's
-content, so the watch shows no new failure; when it can be written, as for a log
-failure or a failed sync, it holds that last line. The next run writes a fresh
-result. None of these lines is a bootstrap case. If the updater also failed on
-its configuration or state, the lines are followed by
+content, so `deploy stopped` and `deploy failing` show no new failure; the watch
+raises [`deploy result stale`](deploy-result-stale.md) once it is over an hour
+old. When it can be written, as for a log failure or a failed sync, it holds
+that last line. The next run writes a fresh result. None of these lines is a
+bootstrap case. If the updater also failed on its configuration or state, the
+lines are followed by
 `configuration or state invalid; bootstrap may be required`: fix the disk first,
 then follow that text.
 

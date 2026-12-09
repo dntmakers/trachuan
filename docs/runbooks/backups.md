@@ -117,7 +117,54 @@ the old key in OCI.
 
 ## Restore production
 
-With traffic stopped, in this order:
+The restore runs under the
+[restore ingress hold](../design/backups-restore-hold.md). The design requires
+the updater to defer every activation, prune and journal recovery while the hold
+exists, but the code today gates only image activation and public secret
+replacement: corpus activation, corpus prune and journal recovery (which can
+stop services and restore PostgreSQL) do not check the hold. So the disabled
+timers and the held backup lock below are what protect the restore; do not skip
+either.
+
+Use two shells. The admin shell runs every `sudo` command and the system units.
+The `trachuan` shell (`sudo -iu trachuan`, with `XDG_RUNTIME_DIR` set as in
+[keep Caddy closed](deploy.md#keep-caddy-closed)) runs every `systemctl --user`
+command and the `podman` commands below. Never run `systemctl --user` in the
+admin shell: it asks the wrong user manager and prints `inactive`, a false idle.
+Do the steps in this order.
+
+1. Stop the schedulers and wait until their services are idle. In the admin
+   shell: `sudo systemctl disable --now trachuan-deploy.timer`, then
+   `systemctl is-active trachuan-deploy.service`. In the `trachuan` shell:
+
+   ```sh
+   systemctl --user disable --now trachuan-backup-full.timer trachuan-backup-diff.timer trachuan-backup-verify.timer trachuan-backup-health.timer trachuan-backup-restore-check.timer
+   systemctl --user is-active trachuan-backup-full.service trachuan-backup-diff.service trachuan-backup-verify.service trachuan-backup-health.service trachuan-backup-restore-check.service
+   ```
+
+   Every service must print `inactive` or `failed`; wait for a running one to
+   finish. A unit started while the lock is held waits for it (health skips) and
+   runs once it is released, so only disabled timers keep backups out.
+
+2. Take the backup lock in a transient unit, so a dropped shell cannot release
+   it. Run `sudo stat -c '%U:%G %a' /srv/trachuan/state/backup/backup.lock`: it
+   must print `trachuan:trachuan 600`. Stop if the file is missing; `install.sh`
+   creates it, so reinstall the host ([reinstall](reinstall.md)). Never let
+   `flock` create it: a file owned by root would stop the backup units, which
+   open it as `trachuan`. Then run
+   `sudo systemd-run --unit=trachuan-restore-lock flock --nonblock --conflict-exit-code 75 /srv/trachuan/state/backup/backup.lock sleep infinity`.
+   If `systemctl is-active trachuan-restore-lock` does not print `active`, a job
+   holds the lock (exit 75): run
+   `sudo systemctl reset-failed trachuan-restore-lock` and go back to step 1.
+   Updater runs that find the lock busy exit 0 at once.
+3. Set the hold:
+   `sudo /usr/local/libexec/trachuan/trachuan-deploy hold set restore` until it
+   exits 0. It stops Caddy and the connector and keeps them closed across
+   reboot; [keep Caddy closed](deploy.md#keep-caddy-closed) explains the rerun
+   rule.
+4. Immediately before the destructive commands, require
+   `systemctl is-active trachuan-restore-lock` to print `active`. Replace the
+   data:
 
 ```sh
 systemctl --user stop trachuan-caddy trachuan-web trachuan-server
@@ -166,8 +213,42 @@ safe: epochs advance again, with no duplicate revocation events. The operator
 must allow entitlements again from the event history. Start `trachuan-server`
 and `trachuan-web`,
 [prewarm](corpus-restore-manual.md#prewarm-a-corpus-database) the active corpus
-database, check `curl --fail http://127.0.0.1:8080/readyz`, and only then start
-Caddy.
+database and check `curl --fail http://127.0.0.1:8080/readyz`. Then finish. In
+the admin shell read the ingress mode first:
+`sudo python3 -I -c 'import json; print(json.load(open("/srv/trachuan/state/ingress-capability.json"))["mode"])'`.
+It is `legacy` or `enabled`; with any other value, or no file, stop and follow
+[deploy holds](deploy-holds.md): Caddy stays closed.
+
+1. Admin shell:
+   `sudo /usr/local/libexec/trachuan/trachuan-deploy hold clear restore`;
+   require exit 0. On failure it prints `deploy: hold failed: <cause>` and exits
+   1, and the hold stays: fix the cause and run it again. The Caddy gate refuses
+   a start while the hold exists, so clear it first.
+2. In `legacy` mode, start Caddy by hand in the `trachuan` shell:
+   `systemctl --user start trachuan-caddy`, then require
+   `systemctl --user is-active trachuan-caddy` to print `active`; a start the
+   gate's `ExecCondition` skips does not fail the unit. In `enabled` mode never
+   start it by hand (the gate skips it with exit 75): the updater run in step 4
+   reopens it.
+3. Admin shell: release the backup lock with
+   `sudo systemctl stop trachuan-restore-lock`.
+4. Enable the timers again, last, because `Persistent=true` backup timers start
+   any missed backups at once and the deploy timer starts an updater run at
+   once. In the admin shell:
+   `sudo systemctl enable --now trachuan-deploy.timer`. In the `trachuan` shell:
+
+   ```sh
+   systemctl --user enable --now trachuan-backup-full.timer trachuan-backup-diff.timer trachuan-backup-verify.timer trachuan-backup-health.timer trachuan-backup-restore-check.timer
+   ```
+
+   In `enabled` mode, wait for the updater run to finish and require
+   `systemctl --user is-active trachuan-caddy` to print `active` in the
+   `trachuan` shell; otherwise read `result.json` and
+   [deploy holds](deploy-holds.md).
+
+The watch signal `deploy result stale` is indeterminate while the deploy timer
+is disabled and measures from the moment it is enabled again, but the "deploy
+not confirmed" email can arrive after about 70 minutes without a successful run.
 
 Before the one-hour RTO is claimed, rehearse this procedure once into a scratch
 directory and port on the host (never the live data directory), time each step,

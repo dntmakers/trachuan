@@ -157,7 +157,7 @@ its socket or archive.
 ## Production restore
 
 Use the [backup runbook](../runbooks/backups.md#restore-production) under the
-[restore ingress hold](#restore-ingress-hold). Stop PostgreSQL and restore the
+[restore ingress hold](backups-restore-hold.md). Stop PostgreSQL and restore the
 chosen backup files with `pgbackrest restore --delta`. Start PostgreSQL so it
 can replay WAL. After the database role cutover, start on the private
 peer-authenticated socket with TCP disabled. Wait until `pg_is_in_recovery()`
@@ -193,36 +193,6 @@ Prewarm the active law database and pass readiness. The operator then clears the
 restore hold and opens Caddy. Record the timed whole-cluster rehearsal before
 claiming the one-hour RTO.
 [Corpus prewarm](../runbooks/corpus-restore-manual.md#prewarm-a-corpus-database).
-
-### Restore ingress hold
-
-Before replacing production data, the restore operator takes the backup lock,
-atomically writes `/srv/trachuan/state/restore-hold`, and syncs the file and
-parent directory to disk. The root-owned hold records the restore attempt and
-lives outside the restored data directory. Stop serving listeners and confirm
-in-flight requests have drained before touching data. Only operator-controlled
-loopback recovery and readiness traffic can run while the hold exists.
-
-Caddy and every other listener that can serve restored data or accept restored
-credentials must check the hold before startup, including after reboot. The
-scheduled updater defers deploy, secret and corpus activations and prune. It
-leaves this hold in place on every path, including rollback and recovery. Only
-the restore operator may run the scoped recovery activation above. The updater's
-`deploy-hold` has a separate lifecycle. Require a release with the restore hold
-guards, and a rollback floor that preserves them, before replacing data. If a
-listener or updater cannot check the hold, it keeps ingress closed. The
-[admin portal](admin-portal.md#ingress-holds) mirrors this canonical hold in
-`/srv/trachuan/state/holds` without changing its owner, path or lifecycle.
-
-Only the restore operator may clear the hold after confirming the fence
-committed for this restore attempt, the release checks passed and loopback
-readiness passed. A failure, interruption or reboot leaves the hold in place. If
-completion is uncertain, rerun the fence and readiness under the hold. On a
-synthetic deployment, reboot immediately after promotion and before the fence
-commits. Attempt a listener start and updater run, and verify a session and
-entitlement restored from before their revocation cannot be served. Complete the
-fence and readiness under the hold, clear it as the operator, and verify ingress
-opens with both still revoked.
 
 ## Size
 

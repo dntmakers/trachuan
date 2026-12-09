@@ -56,8 +56,8 @@ Markers are root `0644`, fixed text with no identity.
 Seed canonical `admin-hold` in release step 1, fsyncing file and parent before
 step 2 is tagged. The compatible installer mirrors it immediately. Production
 restore hold remains a host-side operator action from
-[backups](backups.md#restore-ingress-hold); isolated `restore-auth.sh` does not
-create or clear it.
+[backups](backups-restore-hold.md); isolated `restore-auth.sh` does not create
+or clear it.
 
 The root updater's `deploy_ingress_*` modules own idempotent set/clear. Root
 callers use `trachuan-deploy hold set operator|restore|deploy`,

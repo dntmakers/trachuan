@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import time
 
 from . import network, storage
 
@@ -116,18 +117,36 @@ def memory(path=Path('/proc/meminfo')):
     return available/total*100
 
 
-def deploy_state():
-    result = subprocess.run(['/usr/bin/systemctl', 'is-active', 'trachuan-deploy.service'],
+def unit_state(unit):
+    result = subprocess.run(['/usr/bin/systemctl', 'is-active', unit],
                             capture_output=True, timeout=5, check=False)
     if result.returncode not in (0, 3):
         raise ValueError('deploy activity read failed')
     return result.stdout.decode().strip()
 
 
+def deploy_state():
+    return unit_state('trachuan-deploy.service')
+
+
+def timer_state():
+    return unit_state('trachuan-deploy.timer')
+
+
+def timer_since():
+    result = subprocess.run(['/usr/bin/systemctl', 'show', '-p', 'ActiveEnterTimestampMonotonic', '--value',
+                             'trachuan-deploy.timer'], capture_output=True, timeout=5, check=False)
+    if result.returncode != 0:
+        raise ValueError('deploy activity read failed')
+    text = result.stdout.decode().strip()
+    return int(text) if text.isascii() and text.isdigit() and int(text) > 0 else None
+
+
 def collect(root=Path('/srv/trachuan/state'), activity=deploy_state,
             get=network.local, disk=filesystem, mem=memory,
             admin_config=Path('/srv/trachuan/host/server.env'),
-            admin_health_path=Path('/run/trachuan-admin/health.json')):
+            admin_health_path=Path('/run/trachuan-admin/health.json'), timer=timer_state,
+            since=timer_since, monotonic=time.monotonic):
     data = {name: result(root / 'deploy' / file, kind) for name, file, kind in
             (('deploy', 'result.json', 'deploy'), ('release', 'release.json', 'release'),
              ('frameworks', 'release-frameworks.json', 'release'), ('secrets', 'secrets.json', 'secrets'))}
@@ -135,6 +154,13 @@ def collect(root=Path('/srv/trachuan/state'), activity=deploy_state,
                        for job in ('full', 'diff', 'verify', 'health', 'restore-check')}
     data['ready'] = None
     deploying = activity() in ('active', 'activating')
+    data['deploying'] = deploying
+    data['deploy_timer'] = timer() == 'active'
+    data['deploy_timer_age'] = None
+    if data['deploy_timer']:
+        entered = since()
+        age = None if entered is None else monotonic()-entered/10**6
+        data['deploy_timer_age'] = age if age is not None and age >= 0 else None
     if not deploying:
         try:
             data['ready'] = get('/readyz', 5)[0]

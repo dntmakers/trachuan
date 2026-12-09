@@ -21,6 +21,9 @@ def details(key):
     return {
         'site': ('site not ready', 'Action: check the server and deploy result.', 'readyz', 'deploy.md'),
         'deploy_stopped': ('deploy stopped', 'Action: recover the stopped deployment.', 'deploy', 'deploy.md'),
+        'deploy_result_stale': ('deploy result stale',
+                                'Action: read journalctl -u trachuan-deploy.service, then check for a running backup or restore.',
+                                'deploy', 'deploy-result-stale.md'),
         'deploy_failed': ('deploy failing', 'System: the updater retries every 5 min.', 'deploy', 'deploy.md'),
         'release_failed': ('corpus release failing', 'System: release activation retries every 5 min.', 'release', 'deploy.md'),
         'release_waiting': ('corpus release waiting', 'Action: check corpus schema support.', 'release', 'deploy.md'),

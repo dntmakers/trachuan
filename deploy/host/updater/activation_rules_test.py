@@ -638,7 +638,7 @@ class Alerts(Base):
         path = self.paths.result.with_name(self.kind.result + '.json')
         key = 'frameworks' if self.kind is FRAMEWORKS else 'release'
         data = dict(deploy=None, release=None, frameworks=None, secrets=None, backups={}, ready=None, corpus=None,
-                    disk={}, memory=None)
+                    disk={}, memory=None, deploy_timer=False, deploying=False, deploy_timer_age=None)
         data[key] = observations.result(path, 'release')
         signals.observe(self.signals, data, now)
         return self.signals['signals'][key + '_integrity']

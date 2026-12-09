@@ -38,21 +38,22 @@ An indeterminate observation (a missing result, `running`, `skipped`, a check
 skipped during a deploy) keeps the current state and does not advance or reset
 the window.
 
-| Signal                     | Fires when                                                                                                              | Clears when                                               | Mark |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---- |
-| site not ready             | `GET http://127.0.0.1:8080/readyz` is not 200 within 5 s on 3 consecutive observations spanning 3 min                   | one 200                                                   | 🔴   |
-| admin not ready            | With `SERVER_ADMIN_ENABLED=true`, admin health is failed, missing or stale on 3 consecutive observations spanning 3 min | one fresh `ok` observation                                | 🟠   |
-| deploy stopped             | deploy `result.json` status `stopped`                                                                                   | status `ok` or `current`                                  | 🔴   |
-| backup failed              | a backup job result (`full`, `diff`, `verify`, `health`, `restore-check`) is `failed` or `unknown`                      | that job is `ok` with `last_success_at` after the failure | 🔴   |
-| backup old                 | the newest `full` or `diff` `last_success_at` is over 26 h old                                                          | a newer success brings it under 26 h                      | 🔴   |
-| deploy failing             | 3 consecutive completed updater attempts (distinct `started_at`) are `failed` or `rolled_back`, over 15 min             | status `ok` or `current`                                  | 🟠   |
-| corpus release failing     | consecutive completed attempts in `release.json` are `failed` for 30 min                                                | status `ok`, `current` or `verified`                      | 🟠   |
-| corpus release waiting     | `release.json` `waiting_since` is over 24 h old                                                                         | status `ok`, `current` or `verified`                      | 🟠   |
-| frameworks release failing | as corpus release failing, in `release-frameworks.json`                                                                 | status `ok`, `current` or `verified`                      | 🟠   |
-| frameworks release waiting | as corpus release waiting, in `release-frameworks.json`                                                                 | status `ok`, `current` or `verified`                      | 🟠   |
-| secrets failing or stale   | `secrets.json` attempts are `failed` for 30 min, or `last_success_at` is over 2 h old                                   | `ok` or `current` with `last_success_at` under 2 h old    | 🟠   |
-| filesystem                 | `/` or `/srv/trachuan/data` used over 70% on every observation for 15 min                                               | used under 65%                                            | 🟠   |
-| memory                     | `MemAvailable` under 10% of `MemTotal` in `/proc/meminfo` on every observation for 15 min                               | `MemAvailable` over 15%                                   | 🟠   |
+| Signal                     | Fires when                                                                                                                                                                                        | Clears when                                               | Mark |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---- |
+| site not ready             | `GET http://127.0.0.1:8080/readyz` is not 200 within 5 s on 3 consecutive observations spanning 3 min                                                                                             | one 200                                                   | 🔴   |
+| admin not ready            | With `SERVER_ADMIN_ENABLED=true`, admin health is failed, missing or stale on 3 consecutive observations spanning 3 min                                                                           | one fresh `ok` observation                                | 🟠   |
+| deploy stopped             | deploy `result.json` status `stopped`                                                                                                                                                             | status `ok` or `current`                                  | 🔴   |
+| backup failed              | a backup job result (`full`, `diff`, `verify`, `health`, `restore-check`) is `failed` or `unknown`                                                                                                | that job is `ok` with `last_success_at` after the failure | 🔴   |
+| backup old                 | the newest `full` or `diff` `last_success_at` is over 26 h old                                                                                                                                    | a newer success brings it under 26 h                      | 🔴   |
+| deploy failing             | 3 consecutive completed updater attempts (distinct `started_at`) are `failed` or `rolled_back`, over 15 min                                                                                       | status `ok` or `current`                                  | 🟠   |
+| deploy result stale        | `trachuan-deploy.timer` is active and the deploy result's age is over 1 h, or `finished_at` is in the future, on 3 observations spanning 15 min; worst case about 2 h 16 min after the last write | `finished_at` under 1 h old                               | 🟠   |
+| corpus release failing     | consecutive completed attempts in `release.json` are `failed` for 30 min                                                                                                                          | status `ok`, `current` or `verified`                      | 🟠   |
+| corpus release waiting     | `release.json` `waiting_since` is over 24 h old                                                                                                                                                   | status `ok`, `current` or `verified`                      | 🟠   |
+| frameworks release failing | as corpus release failing, in `release-frameworks.json`                                                                                                                                           | status `ok`, `current` or `verified`                      | 🟠   |
+| frameworks release waiting | as corpus release waiting, in `release-frameworks.json`                                                                                                                                           | status `ok`, `current` or `verified`                      | 🟠   |
+| secrets failing or stale   | `secrets.json` attempts are `failed` for 30 min, or `last_success_at` is over 2 h old                                                                                                             | `ok` or `current` with `last_success_at` under 2 h old    | 🟠   |
+| filesystem                 | `/` or `/srv/trachuan/data` used over 70% on every observation for 15 min                                                                                                                         | used under 65%                                            | 🟠   |
+| memory                     | `MemAvailable` under 10% of `MemTotal` in `/proc/meminfo` on every observation for 15 min                                                                                                         | `MemAvailable` over 15%                                   | 🟠   |
 
 The readiness check is skipped while
 `systemctl is-active trachuan-deploy.service` reports `active` or `activating`:
@@ -61,6 +62,65 @@ an activation stops and restarts services, and the updater unit's own
 outage during a deploy. Deploy failing tells the owner after three failed
 attempts instead of the OCI alarm's 30 minutes; one or two failed attempts, such
 as a sigstore timeout during a deploy, never alert.
+
+Deploy result stale catches an updater that keeps running but cannot record its
+result, for example after `result not written` when `/srv` is full
+([when a result cannot be written](ingress-reopen-closing.md#when-a-result-cannot-be-written)):
+`deploy stopped` and `deploy failing` then keep reading the previous status. It
+reads `finished_at` of `deploy/result.json`. The bound is 1 h, twelve timer
+periods. The signal is good only when `finished_at` itself is under 1 h old. A
+result older than that is aged from the later of `finished_at` and the moment
+`trachuan-deploy.timer` last became active (`ActiveEnterTimestampMonotonic` from
+`systemctl show`, microseconds on `CLOCK_MONOTONIC`, which resets at boot and on
+`enable --now`). While that age is under 1 h the observation is indeterminate: a
+first long activation after a restore, a hold or an outage is not counted from
+before the pause, and a timer restart alone never clears a firing alert. A zero,
+empty or unparsable value is treated as unknown and the age is that of
+`finished_at` alone. Every excuse below applies to that age. Each legitimate
+silence is handled as follows:
+
+- **What a run writes.** One `Result.write` per run, at the images step (`ok`,
+  `verified`, or the no-op: `current` for the active manifest, otherwise
+  `skipped` or the failure status) or at the first failure. The corpus and
+  frameworks phases after it write `release.json` and `release-frameworks.json`,
+  not this file, so a corpus run of up to the unit's 60 min limit leaves the
+  result up to about 65 min old. Hence a running service
+  (`trachuan-deploy.service` `active` or `activating`) is indeterminate while
+  the age is under 2 h (bound plus the run limit), and bad beyond that. After a
+  run longer than 5 min the timer starts the next at once, so hung runs are back
+  to back and fire about 2 h 16 min after the last write (2 h, then the window).
+- **Locks.** A run that finds the deploy lock or the backup lock busy exits 0
+  without a result. A busy backup lock is the long case: a backup result
+  `running` with `started_at` under its own unit's `TimeoutStartSec` ago (full
+  and verify 14,430 s, diff 7,230 s, restore-check 1,230 s, health 330 s; a full
+  backup measured 8.5 min, see [backups](backups.md#schedules-and-results)) is
+  indeterminate, which also covers the catch-up backups that `Persistent=true`
+  timers start at boot after an outage of over an hour. A job left `running` by
+  a crash masks the signal for at most its unit's limit. A restore holds the
+  backup lock and runs with the deploy timer disabled
+  ([restore](../runbooks/backups.md#restore-production)), so it is indeterminate
+  through the timer rule. A briefly busy deploy lock (a `hold clear deploy`, an
+  install) is absorbed by the 15 min window.
+- **Window.** Bad needs 3 observations spanning 15 min (three timer periods):
+  after a backup or a long run the next run writes within one period plus the
+  images step. Indeterminate observations keep the state and never reset it, so
+  runs of any length cannot restart the window; with runs of 290 s the window
+  can take until the 2 h ceiling, so the worst case is the same 2 h 16 min. A
+  result absent or without `finished_at` is aged from the timer's active time
+  like a stale one, because a first activation writes its result only at its
+  end; with no timer time it is bad for 1 h of observations.
+- **Timer.** Not `active` is indeterminate: a stop for a deploy hold, a restore
+  or before the first activation looks the same as a timer disabled by mistake,
+  so the latter is silent on Telegram and only the OCI alarm "deploy not
+  confirmed" ([host alarms](budgets-host.md#host-alarms)) covers it.
+- **True positives.** `result not written`, `unsafe deploy lock`, a removed
+  `/etc/trachuan/deploy-mode` (the service condition skips every run) and a hung
+  run all leave the result unchanged and fire; the
+  [runbook](../runbooks/deploy-result-stale.md) maps each to its section.
+
+The OCI alarms "deploy not confirmed" (last success over an hour old) and
+"deploy result absent" (no success ever recorded) already email a result that
+stopped advancing, so this signal adds no metric or alarm.
 
 Two notices are events, not failures:
 
@@ -156,7 +216,10 @@ for each event, the identity observed and the identity last told; send times for
 the rate limit; and a Telegram retry deadline. It is replaced atomically. A
 missing or invalid state file starts fresh: the first run sets each told event
 identity to the observed one without a message, and a failure already present is
-told after its own window.
+told after its own window. An older watch rejects a state file that holds a
+signal key it does not know, so a rollback of the watch resets the state once:
+failures already present are told again after their windows and events are
+re-baselined without a message.
 
 Due messages:
 
@@ -222,5 +285,10 @@ delivery; the first run; the rate limit and its ordering; the retry deadline and
 run success while messages stay due; a crash before and after the state write;
 HTML escaping, the 160 character cap and the 4,096 character limit; ICT and UTC
 rendering across midnight; Vault failure; `watch_stale` for each result case;
-and that no log line, state file, result or raised error contains the token or
-chat id.
+deploy result stale for a fresh, stale, future, absent and finish-less result,
+the timer active and inactive, runs of 20 to 290 s every 5 min against
+observations every minute, back-to-back hung runs, a timer resumed or a host
+booted before a long first activation, each backup job's own limit against the
+unit files, and every signal key round-tripping through the state check and
+rendering a message; and that no log line, state file, result or raised error
+contains the token or chat id.

@@ -13,7 +13,8 @@ def record(status, started=NOW, success=None, **values):
 
 def sample():
     return dict(deploy=None, release=None, frameworks=None, secrets=None,
-                backups={}, ready=None, corpus=None, disk={}, memory=None)
+                backups={}, ready=None, corpus=None, disk={}, memory=None,
+                deploy_timer=False, deploying=False, deploy_timer_age=None)
 
 
 class SignalsTest(unittest.TestCase):

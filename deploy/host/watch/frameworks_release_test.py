@@ -17,7 +17,8 @@ class FrameworksReleaseWatchTest(unittest.TestCase):
             config.write_text('')
             def collect():
                 return observations.collect(root, lambda: 'active', lambda *args: (503, {}),
-                                            lambda path: 20, lambda: 50, admin_config=config)
+                                            lambda path: 20, lambda: 50, admin_config=config,
+                                            timer=lambda: 'active', since=lambda: None)
             self.assertIsNone(collect()['frameworks'])
             path = root / 'deploy/release-frameworks.json'
             path.write_text(json.dumps(dict(status='waiting', started_at='2026-11-17T01:00:00Z',
