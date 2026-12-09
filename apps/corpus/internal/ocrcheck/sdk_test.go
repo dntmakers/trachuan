@@ -9,6 +9,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,8 +22,19 @@ import (
 type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type recordingGuard struct {
+	calls []bool
+	err   error
+}
+
+func (g *recordingGuard) CheckProviderCall(_ context.Context, tokenCount bool) error {
+	g.calls = append(g.calls, tokenCount)
+	return g.err
+}
+
 func sdkForTest(f transportFunc) *SDKClient {
-	return &SDKClient{client: anthropic.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey("fake-key-never-log"), option.WithMaxRetries(0), option.WithHTTPClient(&http.Client{Transport: f}))}
+	return &SDKClient{guard: &recordingGuard{}, client: anthropic.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey("fake-key-never-log"), option.WithMaxRetries(0), option.WithHTTPClient(&http.Client{Transport: f}))}
 }
 func sdkResponse(status int, contentType, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{contentType}, "Request-Id": []string{"req_test"}}, Body: io.NopCloser(strings.NewReader(body))}
@@ -221,7 +234,7 @@ func TestSDK_ProductionClientNeverRetries(t *testing.T) {
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
 	for _, status := range []int{429, 529} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
-			client, err := NewSDKClient()
+			client, err := NewSDKClient(&recordingGuard{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,5 +251,82 @@ func TestSDK_ProductionClientNeverRetries(t *testing.T) {
 				t.Fatalf("retryable status %d made %d requests", status, calls)
 			}
 		})
+	}
+}
+
+func TestSDK_EveryCallChecksTheGuardFirst(t *testing.T) {
+	refused := errors.New("synthetic guard refusal")
+	for _, tc := range []struct {
+		name       string
+		tokenCount bool
+		call       func(context.Context, *SDKClient) error
+	}{
+		{"count tokens", true, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.CountTokens(ctx, Request{Model: "claude-sonnet-5-5", Effort: "medium"})
+			return err
+		}},
+		{"direct", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.Direct(ctx, Request{Model: "claude-sonnet-5-5", Effort: "medium"})
+			return err
+		}},
+		{"create batch", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.CreateBatch(ctx, []Request{{Model: "claude-sonnet-5-5", Effort: "medium", CustomID: "synthetic-1"}})
+			return err
+		}},
+		{"get batch", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.GetBatch(withBatchCapture(ctx, captureRootFrom(ctx), "synthetic", "batch_test"), "batch_test")
+			return err
+		}},
+		{"batch results", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.BatchResults(ctx, "batch_test")
+			return err
+		}},
+		{"list batches", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.ListBatches(ctx, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC))
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := 0
+			client := sdkForTest(func(*http.Request) (*http.Response, error) {
+				sent++
+				return sdkResponse(500, "application/json", `{}`), nil
+			})
+			guard := &recordingGuard{err: refused}
+			client.guard = guard
+			root := t.TempDir()
+			ctx := withBatchCapture(context.Background(), root, "synthetic", "")
+			if err := tc.call(ctx, client); !errors.Is(err, refused) {
+				t.Fatalf("error %v, want the guard refusal unchanged", err)
+			}
+			if sent != 0 || len(guard.calls) != 1 || guard.calls[0] != tc.tokenCount {
+				t.Fatalf("requests %d, guard calls %v", sent, guard.calls)
+			}
+			if _, err := os.Stat(filepath.Join(root, batchCaptureDir)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a refused call wrote a capture: %v", err)
+			}
+		})
+	}
+}
+
+func captureRootFrom(ctx context.Context) string {
+	capture, _ := ctx.Value(captureKey{}).(batchCapture)
+	return capture.Root
+}
+
+func TestSDK_UnguardedClientRefusesEveryCall(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "fake-key-never-log")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
+	if _, err := NewSDKClient(nil); err == nil {
+		t.Fatal("a provider client was built without the invocation guard")
+	}
+	sent := 0
+	client := sdkForTest(func(*http.Request) (*http.Response, error) {
+		sent++
+		return sdkResponse(500, "application/json", `{}`), nil
+	})
+	client.guard = nil
+	if _, err := client.CountTokens(context.Background(), Request{Model: "claude-sonnet-5-5", Effort: "medium"}); err == nil || sent != 0 {
+		t.Fatalf("unguarded call: error %v, requests %d", err, sent)
 	}
 }

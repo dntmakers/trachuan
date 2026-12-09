@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/ocrstore"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
@@ -358,4 +360,108 @@ func TestCheck_DatabaseResumedBatchStoresProviderType(t *testing.T) {
 	if usage.APIErrorType != "invalid_request_error" || usage.RequestID != "req_test" || summary.Documents[0].Outcome != "api_error:invalid_request_error" {
 		t.Fatalf("usage=%+v summary=%+v", usage, summary)
 	}
+}
+
+func recordDirectGate(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT set_config('trachuan.batch_response_contract', '2', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO batch_response_contract (format_version, reader_baseline_sequence, enabling_release_sequence, enabling_commit, enabling_authorization_sha256, recorded_at) VALUES (2, 101, 105, repeat('a', 40), repeat('b', 64), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func everyAttemptWrite(ctx context.Context, d *Database, f replayFixture, submission string, attempts []Attempt) map[string]error {
+	_, begin := d.Begin(ctx, replayIntents(f.texts), "checker", "direct", "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", replayNow())
+	return map[string]error{
+		"begin":                begin,
+		"submitted":            d.Submitted(ctx, submission, "batch_synthetic"),
+		"uncertain":            d.Uncertain(ctx, submission),
+		"uncertain with error": d.UncertainWithError(ctx, attempts, Usage{ErrorClass: "other"}),
+		"abandon":              d.Abandon(ctx, submission),
+		"finish":               d.Finish(ctx, attempts[0], f.texts[0], Usage{Final: true}, nil, "api_error"),
+	}
+}
+
+func TestDatabase_GuardedWritesGoThroughTheInvocation(t *testing.T) {
+	f := newReplayFixture(t, 1)
+	ctx := context.Background()
+	submission := "abababababababababababababababab"
+	legacy := NewDatabase(f.pool, f.roots.OCR)
+	attempts, err := legacy.Begin(ctx, replayIntents(f.texts), "checker", "direct", submission, replayNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := batchapi.OpenInvocation(ctx, f.pool, f.roots, batchapi.InvocationReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range everyAttemptWrite(ctx, NewGuardedDatabase(f.pool, f.roots.OCR, readOnly), f, submission, attempts) {
+		var contract *batchapi.ContractError
+		if !errors.As(err, &contract) || contract.Code != batchapi.CodeReadOnly {
+			t.Fatalf("read-only %s: %v", name, err)
+		}
+	}
+	recordDirectGate(t, f.pool)
+	for name, err := range everyAttemptWrite(ctx, NewGuardedDatabase(f.pool, f.roots.OCR, f.w), f, submission, attempts) {
+		var contract *batchapi.ContractError
+		if !errors.As(err, &contract) || contract.Code != batchapi.CodeGateChanged {
+			t.Fatalf("stale selection %s: %v", name, err)
+		}
+	}
+	refused(t, "legacy writer", legacy.Uncertain(ctx, submission), "batch response writer_stale")
+	if got := countRows(t, f.pool, `SELECT count(*) FROM ocr_check_attempt WHERE state = 'preparing'`); got != 1 {
+		t.Fatalf("refused writes changed attempts: %d preparing", got)
+	}
+	for _, root := range []string{f.roots.OCR, f.roots.Submissions} {
+		if err = batchapi.PublishStoreMarker(root, 101, replayPrivateFile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gated := NewGuardedDatabase(f.pool, f.roots.OCR, f.invocation(t))
+	if err = gated.Uncertain(ctx, submission); err != nil {
+		t.Fatalf("version-2 writer refused: %v", err)
+	}
+	if err = gated.Abandon(ctx, submission); err != nil {
+		t.Fatalf("version-2 writer refused: %v", err)
+	}
+	if got := countRows(t, f.pool, `SELECT count(*) FROM ocr_check_attempt WHERE state = 'abandoned'`); got != 1 {
+		t.Fatalf("guarded writes did not commit: %d abandoned", got)
+	}
+}
+
+func TestRunner_OldWriterRefusedBeforeAnyCreate(t *testing.T) {
+	r, db, c, docs := databaseFixture(t)
+	recordDirectGate(t, db)
+	o := options()
+	o.Batch = true
+	err := run(t, r, docs, o)
+	if err == nil || !strings.Contains(err.Error(), "batch response writer_stale") {
+		t.Fatalf("old writer under a gate: %v", err)
+	}
+	if c.BatchCalls != 0 {
+		t.Fatalf("old writer reached Create %d times", c.BatchCalls)
+	}
+	if attempts := countRows(t, db, `SELECT count(*) FROM ocr_check_attempt`); attempts != 0 {
+		t.Fatalf("old writer recorded %d attempts", attempts)
+	}
+}
+
+func countRows(t *testing.T, pool *pgxpool.Pool, query string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

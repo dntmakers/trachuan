@@ -10,7 +10,10 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
+	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func parseCheckOptions(args []string, review bool) (ocrcheck.Options, error) {
@@ -87,7 +90,16 @@ func parseCheckOptions(args []string, review bool) (ocrcheck.Options, error) {
 	return o, nil
 }
 
+type checkDependencies struct {
+	renderer ocrcheck.Renderer
+	jpeg     ocrcheck.JPEGRenderer
+}
+
 func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return checkDependencies{}.run(ctx, args, stdout, stderr)
+}
+
+func (deps checkDependencies) run(ctx context.Context, args []string, stdout, stderr io.Writer) (code int) {
 	if len(args) < 2 {
 		_, _ = fmt.Fprintln(stderr, "usage: corpus ocr check <cc> <rel> --max-usd USD [--model MODEL] [--effort EFFORT] [--check-version 2|3|4] [--limit-docs N] [--entries ID[,ID...]] [--in-flight N] [--batch] [--dry-run] [--reconcile] [--retry-failed] [--abandon SUBMISSION_ID]")
 		return 2
@@ -110,21 +122,26 @@ func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 		defer unlock()
 	}
-	env, err := openCheckRun(ctx, args[0], args[1])
+	env, inv, err := openCheckInvocation(ctx, args[0], args[1], runnerMode(o.DryRun))
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	defer env.db.Close()
+	defer closeSubmissionRunner(func() error { return closeCheckInvocation(ctx, inv, env.db) }, stderr, &code)
+	if inv.Version2() {
+		_, _ = fmt.Fprintln(stderr, "batch response format 2 is selected; this corpus binary writes OCR batch evidence only in the old format")
+		return 1
+	}
 	var client ocrcheck.Client
 	if o.Abandon == "" {
-		client, err = ocrcheck.NewSDKClient()
-		if err != nil {
-			_, _ = fmt.Fprintln(stderr, err)
+		sdk, clientErr := ocrcheck.NewSDKClient(inv)
+		if clientErr != nil {
+			_, _ = fmt.Fprintln(stderr, clientErr)
 			return 1
 		}
+		client = sdk
 	}
-	runner := ocrcheck.Runner{Client: client, Repository: ocrcheck.NewDatabase(env.db, env.root), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
+	runner := ocrcheck.Runner{Client: client, Renderer: deps.renderer, JPEGRenderer: deps.jpeg, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, inv), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
 		return env.checkDocuments(ctx, o.CheckerID(), o.CheckVersion >= 3)
 	}}
 	summary, err := runner.Run(ctx, nil, o)
@@ -138,6 +155,37 @@ func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 1
 	}
 	return 0
+}
+
+func openCheckInvocation(ctx context.Context, cc, rel string, mode batchapi.InvocationMode) (*checkRun, *batchapi.Invocation, error) {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return nil, nil, err
+	}
+	roots, err := batchapi.ResolveStoreRoots(cfg, os.Getenv)
+	if err != nil {
+		return nil, nil, err
+	}
+	env, err := openCheckRun(ctx, cc, rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	inv, err := batchapi.OpenInvocation(ctx, env.db, roots, mode)
+	if err != nil {
+		env.db.Close()
+		return nil, nil, err
+	}
+	return env, inv, nil
+}
+
+type invocationCloser interface {
+	Close(context.Context) error
+}
+
+func closeCheckInvocation(ctx context.Context, inv invocationCloser, db *pgxpool.Pool) error {
+	err := inv.Close(ctx)
+	db.Close()
+	return err
 }
 
 func printCheckDocuments(out io.Writer, documents []ocrcheck.DocumentSummary) {

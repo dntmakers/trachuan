@@ -3,6 +3,7 @@
 Exact operating, verification and recovery procedures for the running system.
 
 - [Restore a local corpus checkpoint](corpus-local.md#restore-from-a-checkpoint)
+- [Run local OCR and OCR checks](corpus-ocr.md)
 - [Run the production host](host.md)
 - [Prove the client address](client-address.md)
 - [Deploy a new image digest](deploy-digest.md)

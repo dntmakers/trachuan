@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/ocrstore"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
@@ -184,6 +185,10 @@ func errorReason(err error) string {
 func safeError(err error) error {
 	if err == nil {
 		return &APIError{Reason: "api_error"}
+	}
+	var contract *batchapi.ContractError
+	if errors.As(err, &contract) && (contract.Code == batchapi.CodeLockLost || contract.Code == batchapi.CodeReadOnly) {
+		return err
 	}
 	var e *APIError
 	if errors.As(err, &e) {

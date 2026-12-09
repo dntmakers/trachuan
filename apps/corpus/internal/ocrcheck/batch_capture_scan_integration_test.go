@@ -199,11 +199,7 @@ func TestScanCaptures_ReadOnlyUnderBothGuards(t *testing.T) {
 	if _, err = f.d.LockWorkshop(ctx); err == nil {
 		t.Fatal("a second command took the workshop OCR lock")
 	}
-	var pid int32
-	if err = f.pool.QueryRow(ctx, `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = ($1::bigint & 4294967295)::oid AND granted LIMIT 1`, workshopLockKey).Scan(&pid); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
+	if _, err = f.pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, lock.pid); err != nil {
 		t.Fatal(err)
 	}
 	for lock.Alive(ctx) == nil {

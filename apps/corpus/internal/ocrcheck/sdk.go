@@ -20,16 +20,38 @@ import (
 	"golang.org/x/net/http2"
 )
 
-type SDKClient struct{ client anthropic.Client }
+type ProviderGuard interface {
+	CheckProviderCall(context.Context, bool) error
+}
 
-func NewSDKClient() (*SDKClient, error) {
+type SDKClient struct {
+	client anthropic.Client
+	guard  ProviderGuard
+}
+
+var errUnguarded = errors.New("OCR provider calls require the batch response invocation")
+
+func NewSDKClient(guard ProviderGuard) (*SDKClient, error) {
+	if guard == nil {
+		return nil, errUnguarded
+	}
 	if value, ok := os.LookupEnv("ANTHROPIC_API_KEY"); !ok || value == "" {
 		return nil, fmt.Errorf("ANTHROPIC_API_KEY is required")
 	}
-	return &SDKClient{client: anthropic.NewClient(option.WithMaxRetries(0), option.WithRequestTimeout(10*time.Minute))}, nil
+	return &SDKClient{client: anthropic.NewClient(option.WithMaxRetries(0), option.WithRequestTimeout(10*time.Minute)), guard: guard}, nil
+}
+
+func (s *SDKClient) check(ctx context.Context, tokenCount bool) error {
+	if s.guard == nil {
+		return errUnguarded
+	}
+	return s.guard.CheckProviderCall(ctx, tokenCount)
 }
 
 func (s *SDKClient) CountTokens(ctx context.Context, r Request) (int64, error) {
+	if err := s.check(ctx, true); err != nil {
+		return 0, err
+	}
 	v, err := (batchapi.SDK{Client: s.client}).CountTokens(ctx, messageParams(r))
 	if err != nil {
 		return 0, sanitizeSDKError(err)
@@ -38,6 +60,9 @@ func (s *SDKClient) CountTokens(ctx context.Context, r Request) (int64, error) {
 }
 
 func (s *SDKClient) Direct(ctx context.Context, r Request) (Response, error) {
+	if err := s.check(ctx, false); err != nil {
+		return Response{}, err
+	}
 	events := 0
 	stream := s.client.Messages.NewStreaming(ctx, messageParams(r), option.WithMiddleware(func(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 		resp, err := next(req)
@@ -91,6 +116,9 @@ func batchRequest(r Request) anthropic.MessageBatchNewParamsRequest {
 }
 
 func (s *SDKClient) CreateBatch(ctx context.Context, requests []Request) (Batch, error) {
+	if err := s.check(ctx, false); err != nil {
+		return Batch{}, err
+	}
 	if err := validateCaptureContext(ctx, ""); err != nil {
 		return Batch{}, err
 	}
@@ -112,6 +140,9 @@ func (s *SDKClient) CreateBatch(ctx context.Context, requests []Request) (Batch,
 }
 
 func (s *SDKClient) GetBatch(ctx context.Context, id string) (Batch, error) {
+	if err := s.check(ctx, false); err != nil {
+		return Batch{}, err
+	}
 	if err := validateCaptureContext(ctx, id); err != nil {
 		return Batch{}, err
 	}
@@ -139,6 +170,9 @@ func decodeCapturedBatch(raw []byte, status int, callErr error, requireStatus bo
 }
 
 func (s *SDKClient) BatchResults(ctx context.Context, id string) ([]BatchResult, error) {
+	if err := s.check(ctx, false); err != nil {
+		return nil, err
+	}
 	values, err := (batchapi.SDK{Client: s.client}).Results(ctx, id)
 	if err != nil {
 		return nil, sanitizeSDKError(err)
@@ -158,6 +192,9 @@ func (s *SDKClient) BatchResults(ctx context.Context, id string) ([]BatchResult,
 }
 
 func (s *SDKClient) ListBatches(ctx context.Context, after, before time.Time) ([]Batch, error) {
+	if err := s.check(ctx, false); err != nil {
+		return nil, err
+	}
 	values, err := (batchapi.SDK{Client: s.client}).List(ctx, after, before)
 	if err != nil {
 		return nil, sanitizeSDKError(err)
