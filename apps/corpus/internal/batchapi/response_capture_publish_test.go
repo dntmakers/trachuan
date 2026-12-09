@@ -76,7 +76,7 @@ func TestPublishResponseCapture_RefusesOversizedEnvelopeBeforeWriting(t *testing
 	if !errors.Is(err, ErrCaptureTooLarge) || data != nil || !strings.Contains(err.Error(), "1024") {
 		t.Fatalf("encoded %d bytes error %v", len(data), err)
 	}
-	if _, err = encodeResponseCapture(c, OCRCaptures, 4096); err != nil {
+	if _, err = encodeResponseCapture(c, OCRCaptures, maxCaptureBytes); err != nil {
 		t.Fatalf("envelope under the limit refused: %v", err)
 	}
 	if _, err = os.Lstat(filepath.Join(root, captureDir)); !errors.Is(err, os.ErrNotExist) {

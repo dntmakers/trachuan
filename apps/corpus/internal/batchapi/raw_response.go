@@ -26,6 +26,7 @@ type RawResponse struct {
 	RequestID      string
 	ReadComplete   bool
 	ReadErrorClass string
+	BodyTooLarge   bool
 }
 
 func (s SDK) CreateRaw(ctx context.Context, requests []Request) ([]byte, int, error) {
@@ -45,14 +46,14 @@ func (s SDK) CreateResponse(ctx context.Context, requests []Request) (RawRespons
 		return raw, err
 	}
 	var discard []byte
-	_, err = s.Client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{}, option.WithRequestBody("application/json", body), option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw)))
+	_, err = s.Client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{}, option.WithRequestBody("application/json", body), option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw, captureBodyLimit(maxCaptureBytes))))
 	return raw, err
 }
 
 func (s SDK) GetResponse(ctx context.Context, id string) (RawResponse, error) {
 	raw := RawResponse{ReadErrorClass: ReadTransportError}
 	var discard []byte
-	_, err := s.Client.Messages.Batches.Get(ctx, id, anthropic.MessageBatchGetParams{}, option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw)))
+	_, err := s.Client.Messages.Batches.Get(ctx, id, anthropic.MessageBatchGetParams{}, option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw, captureBodyLimit(maxCaptureBytes))))
 	return raw, err
 }
 
@@ -79,7 +80,7 @@ func createBody(requests []Request) ([]byte, error) {
 	return append(body, `]}`...), nil
 }
 
-func captureResponse(raw *RawResponse) option.Middleware {
+func captureResponse(raw *RawResponse, limit int64) option.Middleware {
 	return func(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 		response, err := next(req)
 		*raw = RawResponse{ReadErrorClass: ReadTransportError}
@@ -97,17 +98,28 @@ func captureResponse(raw *RawResponse) option.Middleware {
 			}
 			return response, err
 		}
-		body, readErr := io.ReadAll(response.Body)
+		body, overflow, readErr := readBounded(response.Body, limit)
 		_ = response.Body.Close()
-		raw.Body = append(raw.Body, body...)
-		response.Body = io.NopCloser(bytes.NewReader(body))
+		response.Body = http.NoBody
 		switch {
+		case overflow:
+			raw.BodyTooLarge = true
+			if err == nil {
+				raw.ReadErrorClass = ReadError
+			}
+			return response, errors.Join(fmt.Errorf("%w: provider response body exceeds %d bytes", ErrCaptureTooLarge, limit), err, readErr)
 		case err != nil:
 		case readErr != nil:
 			raw.ReadErrorClass = ReadError
 			err = fmt.Errorf("read provider response body: %w", readErr)
 		default:
 			raw.ReadComplete, raw.ReadErrorClass = true, ReadNone
+		}
+		if body != nil {
+			raw.Body = body
+		}
+		if raw.Status < 200 || raw.Status >= 300 {
+			response.Body = io.NopCloser(bytes.NewReader(raw.Body))
 		}
 		return response, err
 	}

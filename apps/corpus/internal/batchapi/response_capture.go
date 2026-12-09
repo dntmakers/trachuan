@@ -40,6 +40,7 @@ type ResponseCapture struct {
 	Requests           []CapturedRequest
 	ProviderJobID      string
 	GetSequence        int64
+	BodyTooLarge       bool
 }
 
 type captureEnvelope struct {
@@ -95,7 +96,7 @@ func (p CaptureProfile) validate(c ResponseCapture) error {
 		}
 		return p.validateRequests(c.Requests)
 	case "get":
-		if c.Requests != nil || c.ProviderJobID == "" || (p == OCRCaptures) != (c.GetSequence > 0) || c.GetSequence < 0 {
+		if c.Requests != nil || !validRequestID(c.ProviderJobID) || (p == OCRCaptures) != (c.GetSequence > 0) || c.GetSequence < 0 {
 			return fmt.Errorf("invalid Get capture fields")
 		}
 		return nil
@@ -104,8 +105,8 @@ func (p CaptureProfile) validate(c ResponseCapture) error {
 }
 
 func (p CaptureProfile) validateRequests(requests []CapturedRequest) error {
-	if len(requests) == 0 {
-		return fmt.Errorf("create capture has no requests")
+	if len(requests) == 0 || len(requests) > maxCaptureRequests {
+		return fmt.Errorf("create capture request count is outside the provider limit")
 	}
 	seen := map[string]bool{}
 	for _, r := range requests {
@@ -117,9 +118,12 @@ func (p CaptureProfile) validateRequests(requests []CapturedRequest) error {
 	return nil
 }
 
-func encodeResponseCapture(c ResponseCapture, p CaptureProfile, limit int) ([]byte, error) {
+func encodeResponseCapture(c ResponseCapture, p CaptureProfile, limit int64) ([]byte, error) {
 	if c.Historical {
 		return nil, fmt.Errorf("historical captures are never written")
+	}
+	if bound := captureBodyLimit(limit); c.BodyTooLarge || int64(len(c.Body)) > bound {
+		return nil, fmt.Errorf("%w: capture %s body exceeds %d bytes for a %d byte envelope", ErrCaptureTooLarge, c.CaptureID, bound, limit)
 	}
 	if err := p.validate(c); err != nil {
 		return nil, err
@@ -128,7 +132,7 @@ func encodeResponseCapture(c ResponseCapture, p CaptureProfile, limit int) ([]by
 	if err != nil {
 		return nil, fmt.Errorf("encode response capture: %w", err)
 	}
-	if len(data) > limit {
+	if int64(len(data)) > limit {
 		return nil, fmt.Errorf("%w: capture %s envelope is %d bytes, limit %d", ErrCaptureTooLarge, c.CaptureID, len(data), limit)
 	}
 	return data, nil
