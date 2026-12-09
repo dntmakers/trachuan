@@ -73,6 +73,10 @@ manifest, host policy, activation, rollback and proofs are in
 the
 [trust commit boundary](sigstore-trust.md#verification-after-a-trust-commit).
 
+[Install order](install-order.md) gives the order in which `install.sh`
+publishes host inputs around the updater, so an interrupted install still
+recovers.
+
 ## Secrets
 
 Use regional OCI Vault secrets in vault `trachuan-vault` with the

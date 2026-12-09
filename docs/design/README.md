@@ -93,6 +93,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [ingress recovery packaging](ingress-recovery-packaging.md)                            | Root code in updater modules, gate-only helper, support digests, install order, closed installer and bridge               |
 | [ingress recovery install and rollout](ingress-recovery-rollout.md)                    | Install-time seeding, bootstrap paths, legacy hold residue and bridge sequence                                            |
 | [deploy lock](deploy-lock.md)                                                          | Deploy and holds lock rules, inherited descriptor, busy and unsafe lock behaviour                                         |
+| [install order](install-order.md)                                                      | Order of host inputs around the updater in `install.sh`, and the previous-release compatibility each side needs           |
 | [ingress recovery cutover crash windows](ingress-recovery-cutover.md)                  | Barrier resume and crash outcome per durable step of bridge install, v1 enablement and bootstrap                          |
 | [ingress recovery enablement claim](ingress-recovery-enablement.md)                    | Durable claim for the deploy-hold enablement sets, step 1 order, crash cuts and single-use consumption                    |
 | [ingress recovery executor](ingress-recovery-executor.md)                              | File effect aliases, outcomes when live state disagrees with a valid intent, and the host adapter boundary                |

@@ -197,6 +197,37 @@ class RealStoreTest(CliFixture):
         self.assertEqual(self.verified, [active])
         self.assertTrue(self.projection.exists())
 
+    def candidate_policy(self, data=None, mode=0o644):
+        path = self.root / 'bundle-policy.json'
+        path.write_bytes(deploy_io.canonical(FIXTURE_POLICY) if data is None else data)
+        path.chmod(mode)
+        return path
+
+    def test_support_verifies_under_the_policy_the_flag_names_not_the_installed_one(self):
+        active = retain(self.deploy_dir / 'artifacts', 21, bundle())
+        self.write_state(active=active)
+        self.policy.write_bytes(b'{}')
+        self.assertEqual(self.invoke('ingress-support')[0], 1)
+        self.assertEqual(self.invoke('ingress-support', '--policy', str(self.candidate_policy())), (0, ''))
+        self.assertEqual(self.verified, [active])
+
+    def test_support_refuses_a_flag_policy_that_does_not_validate_or_is_unsafe(self):
+        active = retain(self.deploy_dir / 'artifacts', 21, bundle())
+        self.write_state(active=active)
+        link = self.root / 'link.json'
+        link.symlink_to(self.candidate_policy())
+        for name, path in (('invalid', self.candidate_policy(b'{}')), ('writable', self.candidate_policy(mode=0o666)),
+                           ('link', link), ('relative', Path('bundle-policy.json')), ('missing', self.root / 'absent.json')):
+            with self.subTest(name=name):
+                self.assertEqual(self.invoke('ingress-support', '--policy', str(path))[0], 1)
+        self.assertEqual(self.verified, [])
+        self.assertFalse(self.projection.exists())
+
+    def test_the_policy_flag_belongs_only_to_ingress_support(self):
+        for argv in (('elect-ingress', '--policy', '/x'), ('hold', 'reconcile', '--policy', '/x')):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                self.invoke(*argv)
+
     def test_the_store_trusts_only_a_policy_its_owner_wrote(self):
         store, rules = cli._store(self.root, self.owner, self.group, deploy_io.command)
         self.assertEqual((store.paths.trusted_owner, store.paths.trusted_group), (self.owner, self.group))

@@ -33,11 +33,13 @@ class Context:
     executor: Callable
 
 
-def _store(root, owner, group, runner):
+def _store(root, owner, group, runner, candidate=None):
     from .deploy_store import Paths, Store
-    from .deploy_verify import policy
+    from .deploy_verify import candidate_policy, policy
     paths = Paths(root)
     paths.trusted_owner, paths.trusted_group = owner, group
+    if candidate is not None:
+        return Store(paths, candidate_policy(candidate, owner), runner), None
     info = paths.policy.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or stat.S_IMODE(info.st_mode) != 0o644:
         raise ValueError('unsafe updater configuration permissions')
@@ -45,9 +47,9 @@ def _store(root, owner, group, runner):
     return Store(paths, rules, runner), rules
 
 
-def _bundles(root, owner, group):
+def _bundles(root, owner, group, candidate=None):
     from .deploy_io import command
-    store = _store(root, owner, group, command)[0]
+    store = _store(root, owner, group, command, candidate)[0]
     return lambda release: retained_files(store, release)
 
 
@@ -94,7 +96,7 @@ def register(subcommands):
     for action in ('set', 'clear'):
         actions.add_parser(action).add_argument('name', choices=tuple(CANONICAL))
     actions.add_parser('reconcile')
-    subcommands.add_parser('ingress-support')
+    subcommands.add_parser('ingress-support').add_argument('--policy', type=Path)
     subcommands.add_parser('elect-ingress').add_argument('--installer', action='store_true')
 
 
@@ -113,12 +115,13 @@ def _hold(ctx, root_fd, args):
     return 0
 
 
-def _support(ctx, root_fd, version):
+def _support(ctx, root_fd, version, candidate=None):
     loaders = []
 
     def load(release):
         if not loaders:
-            loaders.append(ctx.load_bundle(ctx.root, ctx.owner, ctx.group))
+            extra = () if candidate is None else (candidate,)
+            loaders.append(ctx.load_bundle(ctx.root, ctx.owner, ctx.group, *extra))
         return loaders[0](release)
     refresh(root_fd, ctx.root, version, owner=ctx.owner, group=ctx.group, environ=ctx.environ, load_bundle=load,
             receipt=ctx.receipt(root_fd, ctx.owner))
@@ -144,7 +147,7 @@ def run(args, version):
             if args.command == 'hold':
                 return _hold(ctx, root_fd, args)
             if args.command == 'ingress-support':
-                return _support(ctx, root_fd, version)
+                return _support(ctx, root_fd, version, args.policy)
             return _elect(ctx, root_fd, version, args.installer)
         finally:
             os.close(root_fd)

@@ -166,6 +166,6 @@ PY
 unlocked check_inputs "$@"
 python3 -I "$source_dir/publish.py" ingress-withdraw
 unlocked publish_updater
-"$target/trachuan-deploy" ingress-support
+"$target/trachuan-deploy" ingress-support --policy "$bundle/deploy-policy.json"
 "$target/trachuan-deploy" elect-ingress --installer
 unlocked retire_updaters

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import stat
 import subprocess
 
 from .deploy_vault import names
@@ -122,6 +123,14 @@ def policy(path):
     if 'frameworks' in value:
         frameworks_policy(value)
     return value
+
+
+def candidate_policy(path, owner):
+    path = Path(path)
+    info = path.lstat() if path.is_absolute() else None
+    if info is None or not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o022:
+        raise ValueError('unsafe candidate policy')
+    return policy(path)
 
 
 def validate_v2(obj, rules):

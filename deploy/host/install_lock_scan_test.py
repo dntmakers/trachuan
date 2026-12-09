@@ -317,7 +317,8 @@ class LockScanTest(unittest.TestCase):
     def test_the_updater_installer_closes_the_lock_for_every_command_that_does_not_take_it(self):
         self.assertEqual(updater_commands_with_the_lock(), [
             'unlocked check_inputs "$@"', 'python3 -I "$source_dir/publish.py" ingress-withdraw', 'unlocked publish_updater',
-            '"$target/trachuan-deploy" ingress-support', '"$target/trachuan-deploy" elect-ingress --installer',
+            '"$target/trachuan-deploy" ingress-support --policy "$bundle/deploy-policy.json"',
+            '"$target/trachuan-deploy" elect-ingress --installer',
             'unlocked retire_updaters', 'finish', 'unlocked cleanup', 'exit "$status"'])
         for name in ('install-steps.sh',):
             Script((HOST / name).read_text())

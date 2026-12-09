@@ -8,7 +8,11 @@ the unpacked bundle of the active release. Before it changes the host,
 `trachuan-deploy ingress-support` would refuse: one that matches no retained
 release it may bind, or any other deterministic refusal
 ([install-time commands](../design/ingress-recovery-rollout.md#install-time-commands)).
-Read its directory name from `state.json` as root:
+The bundle's `deploy-policy.json` must be root-owned and not group- or
+world-writable, as in the unpacked bundle under `/srv/trachuan/bundles`; the
+support check refuses a copy owned by another account, such as one in an `opc`
+home or `/tmp`, before it changes anything. Read the directory name from
+`state.json` as root:
 
 ```sh
 b=$(sudo python3 -I -c 'import json; print(json.load(open("/var/lib/trachuan-deploy/state.json"))["installed_bundle"])')

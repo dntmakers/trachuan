@@ -35,7 +35,8 @@ class ToolInstallTest(unittest.TestCase):
             run_locked(['bash', str(HOST / 'updater/install-updater.sh'), str(source), str(work / 'libexec')],
                            env=dict(os.environ, INGRESS_LOG=str(log)), check=True, capture_output=True)
             deploys = [line for line in log.read_text().splitlines() if line.startswith('deploy ')]
-            self.assertEqual(deploys, ['deploy ingress-support', 'deploy elect-ingress --installer'])
+            self.assertEqual(deploys, ['deploy ingress-support --policy %s' % (source.parent / 'deploy-policy.json'),
+                                       'deploy elect-ingress --installer'])
             script = (HOST / 'updater/install-updater.sh').read_text()
             self.assertEqual(script.count('elect-ingress'), 1)
 
