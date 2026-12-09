@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCheck_RequiresSpendBeforeOpeningDatabase(t *testing.T) {
@@ -80,5 +82,27 @@ func TestCheck_EntriesOption(t *testing.T) {
 		if _, err := parseCheckOptions([]string{"--max-usd", "1", "--entries", value}, false); err == nil {
 			t.Fatalf("accepted entries %q", value)
 		}
+	}
+}
+
+type failingInvocation struct{ closed bool }
+
+func (f *failingInvocation) Close(context.Context) error {
+	f.closed = true
+	return errors.New("release invocation lock: synthetic failure")
+}
+
+func TestCheck_InvocationCloseErrorsReachTheExitStatus(t *testing.T) {
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, "postgres://synthetic@127.0.0.1:1/none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := &failingInvocation{}
+	var stderr bytes.Buffer
+	code := 0
+	closeSubmissionRunner(func() error { return closeCheckInvocation(ctx, inv, db) }, &stderr, &code)
+	if !inv.closed || code != 1 || !strings.Contains(stderr.String(), "synthetic failure") {
+		t.Fatalf("closed=%v exit=%d stderr=%q", inv.closed, code, stderr.String())
 	}
 }

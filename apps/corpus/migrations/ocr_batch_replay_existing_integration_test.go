@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
@@ -84,7 +85,16 @@ func TestOCRBatchReplayMigration_ExistingRowsKeepTheirWriters(t *testing.T) {
 		return entry
 	}
 	submission := func(n int) string { return fmt.Sprintf("%032x", n) }
-	d := ocrcheck.NewDatabase(pool, t.TempDir())
+	inv, err := batchapi.OpenInvocation(ctx, pool, batchapi.StoreRoots{OCR: t.TempDir(), Submissions: t.TempDir()}, batchapi.InvocationWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := inv.Close(context.Background()); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	d := ocrcheck.NewGuardedDatabase(pool, t.TempDir(), inv)
 	now := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i, mode := range []string{"batch", "direct"} {
 		if _, err = d.Begin(ctx, []ocrcheck.Intent{{Entry: text(15 + i), Usage: ocrcheck.Usage{ReservationMicroUSD: 10}}}, "checker", mode, submission(20+i), now); err != nil {

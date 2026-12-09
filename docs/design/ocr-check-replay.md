@@ -131,7 +131,9 @@ exceeds the [capture bound](batch-submissions.md#response-captures) is
 `interrupted` with reason `capture_too_large`, since `unusable` needs a
 published file; it blocks abandonment and automatic replacement like a captured
 2xx, and only candidate binding resolves it. A Get over the bound is
-`interrupted` with that reason too.
+`interrupted` with that reason too. Replay re-reads each pending capture with
+`batchapi.ReadResponseCapture` and refuses it when its digest differs from the
+digest the discovery scan recorded.
 
 ## Ordered Get application
 
@@ -183,12 +185,17 @@ checker's model, validator, documents or summary counters.
 
 `--reconcile` uses one binding reducer for every unresolved submission,
 including legacy submitted batches and version-2 Creates with unusable or
-missing captures. It never creates another batch. Choose a candidate from a
-recorded id, a capture hint or provider discovery; persist `candidate_job_id`
-with `binding_pending`. Keep frozen membership and every existing account
-fingerprint unchanged. Only a legacy submission with no recorded account may pin
-the candidate key once under explicit reconciliation. A different key or
-competing candidate stops binding.
+missing captures. It never creates another batch. Binding runs only in a
+version-2 invocation. After enabling, an ordinary run that meets an older
+submitted batch with no replay row blocks all new work until `--reconcile`, as
+an uncertain submission does. Each version-2 transaction that attaches a batch
+id, the binding claim check and the Create reducer's member attachment, first
+takes one transaction-level advisory lock keyed on that batch id. Choose a
+candidate from a recorded id, a capture hint or provider discovery; persist
+`candidate_job_id` with `binding_pending`. Keep frozen membership and every
+existing account fingerprint unchanged. Only a legacy submission with no
+recorded account may pin the candidate key once under explicit reconciliation. A
+different key or competing candidate stops binding.
 
 After closing the Create slot and draining earlier Get slots, capture each
 candidate Get through the same ordered journal. Only reconciliation may poll an
@@ -249,8 +256,11 @@ sequences or applied marks.
 Checkpoint restore rechecks the gate and mutation guard before any command may
 resume. Prove interruptions before file publication, after publication, before
 application commit and after commit; include bridge recovery, the record command
-and the bridge binary after enabling. New tables and captures must survive
-recovery together. No corpus schema or checker version changes.
+and the bridge binary after enabling. Recovery with an empty gate refuses
+version-2 evidence. The proofs also cover the current binary against a gate a
+test records directly; the record command proves its own interruptions. New
+tables and captures must survive recovery together. No corpus schema or checker
+version changes.
 
 ## Implementation slices
 

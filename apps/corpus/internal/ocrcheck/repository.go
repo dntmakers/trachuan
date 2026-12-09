@@ -14,11 +14,23 @@ import (
 )
 
 type Database struct {
-	pool *pgxpool.Pool
-	root string
+	pool     *pgxpool.Pool
+	root     string
+	contract ContractWriter
 }
 
-func NewDatabase(pool *pgxpool.Pool, root string) *Database { return &Database{pool: pool, root: root} }
+func NewGuardedDatabase(pool *pgxpool.Pool, root string, w ContractWriter) *Database {
+	return &Database{pool: pool, root: root, contract: w}
+}
+
+var errUnguardedWrite = errors.New("OCR check writes require the batch response invocation")
+
+func (d *Database) write(ctx context.Context, fn func(pgx.Tx) error) error {
+	if d.contract == nil {
+		return errUnguardedWrite
+	}
+	return d.contract.WriteTx(ctx, d.pool, fn)
+}
 
 func (d *Database) captureRoot() string { return d.root }
 
@@ -109,31 +121,30 @@ func (d *Database) RetryState(ctx context.Context, id int64, checker string) (in
 }
 
 func (d *Database) Begin(ctx context.Context, intents []Intent, checker, mode, submission string, now time.Time) ([]Attempt, error) {
-	tx, err := d.pool.Begin(ctx)
+	var attempts []Attempt
+	err := d.write(ctx, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		attempts = make([]Attempt, 0, len(intents))
+		for _, intent := range intents {
+			entry := intent.Entry
+			id, insertErr := q.InsertOCRCheckAttempt(ctx, store.InsertOCRCheckAttemptParams{OcrTextID: entry.ID, CheckerID: checker, Mode: mode, SubmissionID: submission})
+			if insertErr != nil {
+				return fmt.Errorf("insert OCR intent: %w", insertErr)
+			}
+			usage, encodeErr := json.Marshal(intent.Usage)
+			if encodeErr != nil {
+				return fmt.Errorf("encode OCR reservation: %w", encodeErr)
+			}
+			n, updateErr := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: id, State: "preparing", Usage: usage})
+			if updateErr = changed(n, updateErr); updateErr != nil {
+				return updateErr
+			}
+			attempts = append(attempts, Attempt{ID: id, EntryID: entry.ID, Checker: checker, Mode: mode, SubmissionID: submission, State: "preparing", CreatedAt: now, Usage: intent.Usage})
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("begin OCR intent: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := store.New(tx)
-	attempts := make([]Attempt, 0, len(intents))
-	for _, intent := range intents {
-		entry := intent.Entry
-		id, insertErr := q.InsertOCRCheckAttempt(ctx, store.InsertOCRCheckAttemptParams{OcrTextID: entry.ID, CheckerID: checker, Mode: mode, SubmissionID: submission})
-		if insertErr != nil {
-			return nil, fmt.Errorf("insert OCR intent: %w", insertErr)
-		}
-		usage, encodeErr := json.Marshal(intent.Usage)
-		if encodeErr != nil {
-			return nil, fmt.Errorf("encode OCR reservation: %w", encodeErr)
-		}
-		n, updateErr := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: id, State: "preparing", Usage: usage})
-		if updateErr = changed(n, updateErr); updateErr != nil {
-			return nil, updateErr
-		}
-		attempts = append(attempts, Attempt{ID: id, EntryID: entry.ID, Checker: checker, Mode: mode, SubmissionID: submission, State: "preparing", CreatedAt: now, Usage: intent.Usage})
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit OCR intent: %w", err)
+		return nil, err
 	}
 	return attempts, nil
 }
@@ -143,83 +154,79 @@ func (d *Database) Submitted(ctx context.Context, submission, batch string) erro
 	if batch != "" {
 		id = &batch
 	}
-	n, err := store.New(d.pool).MarkOCRCheckAttemptsSubmitted(ctx, store.MarkOCRCheckAttemptsSubmittedParams{SubmissionID: submission, BatchID: id})
-	return changed(n, err)
+	return d.write(ctx, func(tx pgx.Tx) error {
+		n, err := store.New(tx).MarkOCRCheckAttemptsSubmitted(ctx, store.MarkOCRCheckAttemptsSubmittedParams{SubmissionID: submission, BatchID: id})
+		return changed(n, err)
+	})
 }
 
 func (d *Database) Uncertain(ctx context.Context, submission string) error {
-	n, err := store.New(d.pool).MarkOCRCheckAttemptsUncertain(ctx, store.MarkOCRCheckAttemptsUncertainParams{SubmissionID: &submission, Reason: "api_error"})
-	return changed(n, err)
+	return d.write(ctx, func(tx pgx.Tx) error {
+		n, err := store.New(tx).MarkOCRCheckAttemptsUncertain(ctx, store.MarkOCRCheckAttemptsUncertainParams{SubmissionID: &submission, Reason: "api_error"})
+		return changed(n, err)
+	})
 }
 
 func (d *Database) UncertainWithError(ctx context.Context, attempts []Attempt, metadata Usage) error {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin uncertain OCR batch: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := store.New(tx)
-	for _, a := range attempts {
-		u := a.Usage
-		u.ErrorClass, u.ErrorType, u.APIErrorType = metadata.ErrorClass, metadata.ErrorType, metadata.APIErrorType
-		data, encodeErr := json.Marshal(u)
-		if encodeErr != nil {
-			return fmt.Errorf("encode uncertain OCR usage: %w", encodeErr)
+	return d.write(ctx, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		for _, a := range attempts {
+			u := a.Usage
+			u.ErrorClass, u.ErrorType, u.APIErrorType = metadata.ErrorClass, metadata.ErrorType, metadata.APIErrorType
+			data, encodeErr := json.Marshal(u)
+			if encodeErr != nil {
+				return fmt.Errorf("encode uncertain OCR usage: %w", encodeErr)
+			}
+			n, updateErr := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: a.ID, State: "uncertain", Reason: "api_error", Usage: data})
+			if updateErr = changed(n, updateErr); updateErr != nil {
+				return updateErr
+			}
 		}
-		n, updateErr := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: a.ID, State: "uncertain", Reason: "api_error", Usage: data})
-		if updateErr = changed(n, updateErr); updateErr != nil {
-			return updateErr
-		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit uncertain OCR batch: %w", err)
-	}
-	return nil
+		return nil
+	})
 }
 
 func (d *Database) Abandon(ctx context.Context, submission string) error {
-	n, err := store.New(d.pool).AbandonOCRCheckAttempts(ctx, submission)
-	return changed(n, err)
+	return d.write(ctx, func(tx pgx.Tx) error {
+		n, err := store.New(tx).AbandonOCRCheckAttempts(ctx, submission)
+		return changed(n, err)
+	})
 }
 
 func (d *Database) Finish(ctx context.Context, a Attempt, entry store.OcrText, u Usage, result *ocrstore.CheckResult, reason string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin OCR result: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
 	state := "failed"
 	if !u.Final && u.ReservationMicroUSD > 0 {
 		state = "uncertain"
 	}
+	var data []byte
 	if result != nil {
 		if !u.Final {
 			return fmt.Errorf("completed check requires final usage")
 		}
-		data, encodeErr := json.Marshal(result)
-		if encodeErr != nil {
-			return fmt.Errorf("encode OCR result: %w", encodeErr)
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			return fmt.Errorf("encode OCR result: %w", err)
 		}
-		if _, err = ocrstore.Open(d.root, tx).PutCheck(ctx, entry, a.Checker, data, int32(len(result.Items)), true); err != nil {
-			return err
-		}
+		data = encoded
 		state = "complete"
 	}
-	data, err := json.Marshal(u)
+	usage, err := json.Marshal(u)
 	if err != nil {
 		return fmt.Errorf("encode OCR usage: %w", err)
 	}
-	n, err := store.New(tx).FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: a.ID, State: state, Reason: reason, Usage: data})
-	if err = changed(n, err); err != nil {
-		return err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit OCR result: %w", err)
-	}
-	return nil
+	return d.write(ctx, func(tx pgx.Tx) error {
+		if result != nil {
+			if _, putErr := ocrstore.Open(d.root, tx).PutCheck(ctx, entry, a.Checker, data, int32(len(result.Items)), true); putErr != nil {
+				return putErr
+			}
+		}
+		n, updateErr := store.New(tx).FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: a.ID, State: state, Reason: reason, Usage: usage})
+		return changed(n, updateErr)
+	})
 }
+
 func changed(n int64, err error) error {
 	if err != nil {
 		return fmt.Errorf("update OCR attempt: %w", err)
