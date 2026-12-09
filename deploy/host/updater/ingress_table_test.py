@@ -211,7 +211,8 @@ def shared_sources(env):
 
 class TableShapeTest(unittest.TestCase):
     def test_unknown_proof_or_checks_value_fails_at_import(self):
-        text = open(table.__file__).read()
+        with open(table.__file__) as source:
+            text = source.read()
         self.assertTrue(all(row['proof'] in table.PROOFS for row in table.EVENTS.values()))
         for old, new in (("proof='present', checks='JournalTransferChecks'", "proof='verified', checks='JournalTransferChecks'"),
                          ("checks='JournalTransferChecks'", "checks='JournalChecks'")):

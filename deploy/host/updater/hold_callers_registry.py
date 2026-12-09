@@ -236,8 +236,10 @@ READ_ONLY_TEXT = {
     ('quadlet/trachuan-caddy.container', 'ExecStartPre=/usr/bin/test ! -e /srv/trachuan/state/deploy-hold'),
 }
 EDGE_STOP_LINES = {
+    ('client-address-log.sh', "failed='caddy restart failed'"),
+    ('client-address-log.sh', 'if systemctl --user stop trachuan-caddy.service; then'),
     ('client-address-log.sh', 'if ! systemctl --user restart trachuan-caddy.service; then'),
-    ('client-address-log.sh', 'systemctl --user stop trachuan-caddy.service || true'),
+    ('client-address-log.sh', 'elif ! systemctl --user restart trachuan-caddy.service; then'),
     ('install-steps.sh', '[[ $check == true || -e $bundle/quadlet/trachuan-cloudflared.container ]] || rm -f '
                          '/srv/trachuan/host/quadlet/trachuan-cloudflared.container'),
     ('install.sh', 'loaded) as_user systemctl --user stop trachuan-cloudflared.service ;;'),
