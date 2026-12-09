@@ -8,6 +8,7 @@ from corpus_watermark import carried_high_water
 TOLERANCE = .005
 SCORERS = {1: ('agent-eval/1', 'agent-eval/2', 'agent-eval/3', 'agent-eval/4'), 2: ('agent-eval/5',), 3: ('agent-eval/6',), 4: ('agent-eval/6',), 5: ('agent-eval/6',)}
 REVISION_FIELDS = ('revision', 'numerator', 'denominator', 'previous_numerator', 'previous_denominator')
+ABSTENTION_STATUSES = ('provisional-old-product', 'old-product+development')
 FIXTURES = {'old_product': ('Legacy', 'OldProduct'), 'development': ('Development',)}
 
 
@@ -19,6 +20,8 @@ def versions(report):
     if report['version'] >= 2 and (not isinstance(report.get('retrieval_recipe'), dict) or not isinstance(report['retrieval_recipe'].get('abstention'), dict)):
         raise ValueError(f"version {report['version']} requires the full retrieval recipe")
     if report['version'] >= 2:
+        if report['retrieval_recipe']['abstention'].get('status') not in ABSTENTION_STATUSES:
+            raise ValueError('unsupported abstention status')
         recipe_version = report['retrieval_recipe'].get('version')
         if type(recipe_version) is not int or recipe_version not in (2, 3, 4) or (report['version'] == 5) != (recipe_version == 4):
             raise ValueError('report version and retrieval recipe version differ')

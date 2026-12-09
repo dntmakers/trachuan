@@ -121,6 +121,33 @@ class CorpusVerificationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.compatible(self.m, dict(report, schema_versions=[1]))
 
+    def test_abstention_statuses_match_the_go_reader(self):
+        report = description(self.m)
+        base = report['retrieval_recipes'][0]
+        combined = lambda recipe: dict(recipe, abstention=dict(recipe['abstention'], status='old-product+development'))
+        for status, accepted in (('provisional-old-product', True), ('old-product+development', True),
+                                 ('', False), ('other', False), ('PROVISIONAL-OLD-PRODUCT', False),
+                                 ('Old-Product+Development', False), (' old-product+development', False),
+                                 ('old-product+development\n', False), ('old-product development', False), (None, False)):
+            recipe = dict(base, abstention=dict(base['abstention'], status=status))
+            with self.subTest(status=status):
+                if accepted:
+                    self.assertEqual(v.uncalibrated(recipe)['abstention']['status'], status)
+                else:
+                    with self.assertRaises(ValueError):
+                        v.uncalibrated(recipe)
+        with self.assertRaises(ValueError):
+            v.uncalibrated(dict(base, abstention={k: x for k, x in base['abstention'].items() if k != 'status'}))
+        self.m['recipes']['retrieval'] = combined(base)
+        self.assertFalse(v.compatible(self.m, report))
+        self.assertTrue(v.compatible(self.m, dict(report, retrieval_recipes=[base, combined(base)])))
+        self.m['recipes']['retrieval'] = dict(base, abstention=dict(base['abstention'], status='other'))
+        with self.assertRaises(ValueError):
+            v.compatible(self.m, report)
+        self.m['recipes']['retrieval'] = base
+        with self.assertRaises(ValueError):
+            v.compatible(self.m, dict(report, retrieval_recipes=[dict(base, abstention=dict(base['abstention'], status='other'))]))
+
     def test_download_refuses_overflow_truncation_and_hash_mismatch(self):
         for data in (b'synthetic dump extra', b'short', b'x'*14):
             with self.subTest(data=data), tempfile.TemporaryDirectory() as directory:
