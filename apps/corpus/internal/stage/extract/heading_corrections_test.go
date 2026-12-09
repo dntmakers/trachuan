@@ -15,10 +15,10 @@ func TestHeadingCorrections_CrossDocumentVerbatimEvidence(t *testing.T) {
 	f := recordedHeadingFixture(t)
 	dir := transcriptionBundle(t, string(f.Tree), f.HTML)
 	entries := []source.Correction{
-		{Key: "vn:vbpl:2145", Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-2/khoan-1", Quote: "Quyết định này có hiệu lực thi hành"}},
-		{Key: "vn:vbpl:2", Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-2/khoan-1", Quote: "hiệu lực  thi hành"}},
-		{Key: "vn:vbpl:3", Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-3", Quote: "Quyết định"}},
-		{Key: "vn:vbpl:4", Evidence: source.CorrectionEvidence{Anchor: "dieu-2", Quote: "Quyết định"}},
+		{Key: "vn:vbpl:2145", Hold: true, Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-2/khoan-1", Quote: "Quyết định này có hiệu lực thi hành"}},
+		{Key: "vn:vbpl:2", Hold: true, Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-2/khoan-1", Quote: "hiệu lực  thi hành"}},
+		{Key: "vn:vbpl:3", Hold: true, Evidence: source.CorrectionEvidence{Key: "vn:vbpl:1", Anchor: "dieu-3", Quote: "Quyết định"}},
+		{Key: "vn:vbpl:4", Hold: true, Evidence: source.CorrectionEvidence{Anchor: "dieu-2", Quote: "Quyết định"}},
 	}
 	checks, err := CheckHeadingCorrections(context.Background(), entries, map[string]string{"vn:vbpl:1": dir})
 	if err != nil {
@@ -70,9 +70,32 @@ func TestHeadingCorrections_RecordedCrossDocumentCorrection(t *testing.T) {
 }
 
 func TestHeadingCorrections_ExternalEvidenceSkipsSelection(t *testing.T) {
-	entry := source.Correction{Key: "vn:vbpl:1", Evidence: source.CorrectionEvidence{URL: "https://example.org/evidence", Quote: "external evidence"}}
+	entry := source.Correction{Key: "vn:vbpl:1", Hold: true, Evidence: source.CorrectionEvidence{URL: "https://example.org/evidence", Quote: "external evidence"}}
 	checks, err := CheckHeadingCorrections(context.Background(), []source.Correction{entry}, map[string]string{entry.Key: t.TempDir()})
 	if err != nil || len(checks) != 0 {
 		t.Fatalf("checks=%+v err=%v", checks, err)
+	}
+}
+
+func TestHeadingCorrections_SequenceEvidenceChecksEverySource(t *testing.T) {
+	f := recordedHeadingFixture(t)
+	dir := transcriptionBundle(t, string(f.Tree), f.HTML)
+	from, to := "2099-01-01", "2099-02-01"
+	eligible := false
+	entry := source.Correction{Key: "vn:vbpl:2145", Set: source.CorrectionSet{EffFrom: &from, EffTo: &to}, Eligible: &eligible, Evidence: source.CorrectionEvidence{Sequence: []source.CorrectionEvidenceGroup{
+		{Fields: []string{"eff_to"}, Key: "vn:vbpl:1", Anchor: "dieu-3", Quote: "Quyết định"},
+		{Fields: []string{"eligible"}, URL: "https://example.org/evidence", Quote: "external evidence"},
+		{Fields: []string{"eff_from"}, Key: "vn:vbpl:1", Anchor: "dieu-2/khoan-1", Quote: "Quyết định này có hiệu lực thi hành"},
+	}}}
+	checks, err := CheckHeadingCorrections(context.Background(), []source.Correction{entry}, map[string]string{"vn:vbpl:1": dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks) != 2 || checks[0].Anchor != "dieu-2/khoan-1" || !checks[0].QuoteFound || checks[1].Anchor != "dieu-3" || checks[1].QuoteFound || checks[1].Key != entry.Key || checks[1].EvidenceKey != "vn:vbpl:1" {
+		t.Fatalf("checks=%+v", checks)
+	}
+	entry.Evidence.Sequence = entry.Evidence.Sequence[:2]
+	if _, err = CheckHeadingCorrections(context.Background(), []source.Correction{entry}, map[string]string{"vn:vbpl:1": dir}); err == nil {
+		t.Fatal("checked a correction with an uncovered action")
 	}
 }

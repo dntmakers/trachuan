@@ -16,6 +16,7 @@ type validityEngine struct {
 	keys        []string
 	relations   []validityRelation
 	corrections map[string]source.Correction
+	evidence    map[string][]source.CorrectionEvidenceGroup
 	operative   map[string]string
 	outputs     map[string]validityOutputDocument
 	reviews     []validityReview
@@ -27,7 +28,11 @@ func runValidity(docs []validityDocument, relations []validityRelation, correcti
 	if _, err := time.Parse("2006-01-02", asOf); err != nil {
 		return validityResult{}, fmt.Errorf("invalid build date: %w", err)
 	}
-	e := validityEngine{docs: map[string]validityDocument{}, corrections: corrections, operative: map[string]string{}, outputs: map[string]validityOutputDocument{}, asOf: asOf, counts: validityCounts{basis: map[string]int{}, review: map[string]int{}}}
+	evidence, evidenceErr := correctionEvidence(corrections)
+	if evidenceErr != nil {
+		return validityResult{}, evidenceErr
+	}
+	e := validityEngine{docs: map[string]validityDocument{}, corrections: corrections, evidence: evidence, operative: map[string]string{}, outputs: map[string]validityOutputDocument{}, asOf: asOf, counts: validityCounts{basis: map[string]int{}, review: map[string]int{}}}
 	for _, d := range docs {
 		if d.key == "" {
 			return validityResult{}, fmt.Errorf("empty validity document key")

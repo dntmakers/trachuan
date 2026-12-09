@@ -19,6 +19,7 @@ func frozenRecipes() []frozenRecipe {
 	return []frozenRecipe{
 		{8, "46fd4c494fb4774456d05dadad3c3da03c5df4deadaee59674b4e22725ade66c", "validity/4"},
 		{9, "f719664266c01b01a4dad1c4fe16993fedf93463c47a66116c5fa72e754118f8", "validity/4"},
+		{9, "f719664266c01b01a4dad1c4fe16993fedf93463c47a66116c5fa72e754118f8", "validity/5"},
 	}
 }
 

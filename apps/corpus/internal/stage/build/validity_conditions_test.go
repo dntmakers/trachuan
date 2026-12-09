@@ -79,7 +79,7 @@ func TestValidity_ManualStartPrecedesRuleA(t *testing.T) {
 	d.sourceClass = "not_yet"
 	d.article = testArticle("1/2/2020", "")
 	manual := "2020-03-01"
-	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": {Set: source.CorrectionSet{EffFrom: &manual}}})
+	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Set: source.CorrectionSet{EffFrom: &manual}})})
 	if dateValue(v.documents["a"].values.From) != manual || v.counts.ruleA != 0 {
 		t.Fatal(v)
 	}
@@ -165,7 +165,7 @@ func TestCorrections_HoldAlsoSuppressesCommencement(t *testing.T) {
 	d.statusCode = "CCHL"
 	d.sourceClass = "not_yet"
 	d.article = testArticle("1/2/2020", "")
-	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": {Hold: true}})
+	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Hold: true})})
 	if v.documents["a"].values.Class != "not_yet" {
 		t.Fatal(v)
 	}
@@ -173,7 +173,7 @@ func TestCorrections_HoldAlsoSuppressesCommencement(t *testing.T) {
 func TestValidity_ManualCanSetConflict(t *testing.T) {
 	d := testDoc("a", "1/2020/NĐ-CP", "2020-01-01", "2020-01-01")
 	eligible := false
-	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": {Eligible: &eligible}})
+	v := runTest(t, []validityDocument{d}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Eligible: &eligible})})
 	if !v.documents["a"].values.Conflict {
 		t.Fatal(v)
 	}
@@ -218,7 +218,7 @@ func TestReview_HeldTargetListsSkippedEvent(t *testing.T) {
 	a := testDoc("a", "1/2020/NĐ-CP", "2020-01-01", "2020-01-01")
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
 	b.article = testArticle("1/2/2021", replacement(a.number, "1/1/2020"))
-	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": {Hold: true}})
+	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Hold: true})})
 	if !hasReview(v, "rule_b_skipped") {
 		t.Fatal(v.reviews)
 	}
@@ -292,7 +292,7 @@ func TestRuleB_RecordsRelationAgreement(t *testing.T) {
 func TestReview_HoldDoesNotHideCurrentRepeal(t *testing.T) {
 	a := testDoc("a", "1/2020/NĐ-CP", "2020-01-01", "2020-01-01")
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
-	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "repeals", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": {Hold: true}})
+	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "repeals", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": evidenced(source.Correction{Hold: true})})
 	if !hasReview(v, "repeals_current") {
 		t.Fatal(v.reviews)
 	}
@@ -304,7 +304,7 @@ func TestCorrections_MatchingAutomaticFieldDoesNotConflict(t *testing.T) {
 	b.article = testArticle("1/2/2021", replacement(a.number, "1/1/2020"))
 	end := "2021-02-01"
 	status := "expired"
-	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": {Set: source.CorrectionSet{EffTo: &end, StatusClass: &status}}})
+	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Set: source.CorrectionSet{EffTo: &end, StatusClass: &status}})})
 	if hasReview(v, "correction_conflict") {
 		t.Fatal(v.reviews)
 	}
@@ -353,7 +353,7 @@ func TestReview_HoldDoesNotHidePartialTarget(t *testing.T) {
 	a := testDoc("a", "1/2020/NĐ-CP", "2020-01-01", "2020-01-01")
 	a.sourceClass = "partial"
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
-	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": {Hold: true}})
+	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": evidenced(source.Correction{Hold: true})})
 	if !hasReview(v, "partial_target") {
 		t.Fatal(v.reviews)
 	}
@@ -379,7 +379,7 @@ func TestRuleC_EndedActorMakesNoConflict(t *testing.T) {
 	}
 	b.to = ""
 	end := "2026-11-10"
-	correction := map[string]source.Correction{"b": {Set: source.CorrectionSet{EffTo: &end}}}
+	correction := map[string]source.Correction{"b": evidenced(source.Correction{Set: source.CorrectionSet{EffTo: &end}})}
 	if v := runTest(t, []validityDocument{a, b}, rel, correction); v.documents["a"].values.Conflict {
 		t.Fatal(v.documents)
 	}

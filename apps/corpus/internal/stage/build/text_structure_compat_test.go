@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/source"
@@ -41,7 +42,12 @@ func TestParsedStructure_RecordedArticleEvidenceUnchanged(t *testing.T) {
 					t.Fatalf("article identity or evidence changed at %s", p.Anchor)
 				}
 				key, number, anchor := "vn:vbpl:1", "1/2020/TT-NHNN", p.Anchor
-				correction := source.Correction{Key: key, Number: number, Hold: true, Reason: "reviewed text", Evidence: source.CorrectionEvidence{Anchor: anchor, Quote: p.Text}, Reviewed: "2026-11-12"}
+				quote := p.Text
+				for len(quote) > 4096 {
+					_, size := utf8.DecodeLastRuneInString(quote)
+					quote = quote[:len(quote)-size]
+				}
+				correction := source.Correction{Key: key, Number: number, Hold: true, Reason: "reviewed text", Evidence: source.CorrectionEvidence{Anchor: anchor, Quote: quote}, Reviewed: "2026-11-12"}
 				if _, err = validateCorrections([]source.Correction{correction}, map[string]correctionDocument{key: {number: number, provisions: map[string]string{anchor: p.Text}}}); err != nil {
 					t.Fatal(err)
 				}

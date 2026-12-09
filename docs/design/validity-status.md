@@ -208,9 +208,9 @@ is wrong or the corpus changed: a document that is not in final membership, a
 document missing for any other gap, a number mismatch, an anchor that the
 evidence document no longer has, and a quote that is absent from its provision.
 
-The proposed [multiple-source evidence](correction-evidence.md) extension lets
-one entry support different fields with different sources, applying the whole
-entry atomically and retaining one history record per value-bearing source.
+The [multiple-source evidence](correction-evidence.md) form lets one entry
+support different fields with different sources, applying the whole entry
+atomically and retaining one history record per value-bearing source.
 
 ## Review queue and evidence
 
@@ -250,11 +250,13 @@ the relation cap.
 - [Build normalization](normalization.md): the consolidated derivation is
   unchanged and still counts only source-supplied `in_force` or `partial`
   targets; derived and corrected targets do not count in this release.
-  `validity_rules_version` joins the build recipe (`validity/4` from the build
-  that reads commencement from signing; a release built under `validity/3` keeps
-  its recipe and evidence) and the corrections file hash joins the build input;
-  the shared `normalizer_version` is not bumped, because chunk recipes depend on
-  it, so a frozen run is never rebuilt under new rules.
+  `validity_rules_version` joins the build recipe (`validity/4` reads
+  commencement from signing; `validity/5` adds
+  [multiple-source evidence](correction-evidence.md#implementation-and-proof)
+  with one manual history record per value-bearing source; a release built under
+  an older version keeps its recipe and evidence) and the corrections file hash
+  joins the build input; the shared `normalizer_version` is not bumped, because
+  chunk recipes depend on it, so a frozen run is never rebuilt under new rules.
 - [Retrieval](retrieval-validity.md#validity-and-evidence): eligibility adds
   "not `validity_conflict`"; the `validity` policy version is bumped; `Validity`
   carries the evidence record.

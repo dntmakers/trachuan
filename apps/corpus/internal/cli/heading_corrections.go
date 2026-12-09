@@ -81,11 +81,15 @@ func headingCorrections(ctx context.Context, cc, rel, path string) ([]extract.He
 	}
 	wanted := make(map[string]bool)
 	for _, entry := range entries {
-		key := entry.Evidence.Key
-		if key == "" {
-			key = entry.Key
+		groups, normalizeErr := source.NormalizeCorrectionEvidence(entry)
+		if normalizeErr != nil {
+			return nil, fmt.Errorf("correction %q: %w", entry.Key, normalizeErr)
 		}
-		wanted[key] = true
+		for _, group := range groups {
+			if key := group.DocumentKey(entry.Key); key != "" {
+				wanted[key] = true
+			}
+		}
 	}
 	artifacts := artifact.Store{Root: cfg.Artifacts}
 	bundles := make(map[string]string)

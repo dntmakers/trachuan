@@ -1,10 +1,9 @@
 # Multiple evidence sources for one validity correction
 
-Proposed extension to
-[manual validity corrections](validity-status.md#manual-corrections). Keep one
-entry per target document. Permit evidence for its commencement and expiry to
-come from different documents, and retain the existing corpus and served
-decision shapes.
+Extension to
+[manual validity corrections](validity-status.md#manual-corrections). One entry
+per target document; evidence for its commencement and expiry may come from
+different documents, and the corpus and served decision shapes are unchanged.
 
 ## Input
 
@@ -28,7 +27,7 @@ with `fields: [eff_from]` and a second with `fields: [eff_to]`. The existing
 commencement source for `21/2024/TT-BTTTT` stays attached to `eff_from`; the
 reviewed quote from `48/2026/TT-BCA`, Điều 2 khoản 2, attaches to `eff_to`. The
 latter's exact corpus key, anchor, quote and date must be verified against a
-named release before the data edit; this draft does not assert that evidence has
+named release before the data edit; this note does not assert that evidence has
 been checked.
 
 Use the existing two location forms. In-corpus evidence has `anchor`, optional
@@ -61,9 +60,8 @@ Keep the canonical JSON bytes for a legacy mapping exactly unchanged in
 array of ordered objects `fields`, `key`, `anchor`, `url`, `quote`, omitting
 empty optional locations by the legacy rule. Semantically equivalent sequence
 orders produce the same hash. Converting a legacy entry to sequence form may
-change its hash deliberately; unchanged legacy entries do not change merely
-because this reader shipped. Bump validity rules to `validity/5` and the build
-recipe before any new data uses the sequence.
+change its hash deliberately; unchanged legacy entries keep their bytes under
+this reader.
 
 Give the tagged evidence type deterministic `MarshalJSON` and `UnmarshalJSON`
 methods. A legacy value encodes as its existing object with ordered keys `key`,
@@ -76,29 +74,40 @@ quote admission remain in the correction validator, so partial legacy proposals
 still round-trip as today. Use the same codec in `canonicalCorrection` and
 `reviewArtifactEntry.Proposed`.
 
-`validity_artifact.go:encodeValidityReview` currently marshals canonical
-corrections and decodes them back into the canonical type; it must support both
-variants. `verifyValidityReview` currently checks only version and non-null
-entries, not proposed evidence internals. Test the complete encode, typed
-decode, re-encode and artifact-verification path without assuming that envelope
-check alone proves the new evidence shape.
+`validity_artifact.go:encodeValidityReview` marshals canonical corrections and
+decodes them back into the canonical type, so it carries both variants.
+`verifyValidityReview` checks only version and non-null entries, not proposed
+evidence internals. Test the complete encode, typed decode, re-encode and
+artifact-verification path without assuming that envelope check alone proves the
+new evidence shape.
 
 `validateCorrections` checks the target and every normalized source, followed by
 the final combined interval. `CheckCorrections`, build loading, the corrections
 CLI and canonicalization use that normalized result. Load the union of every
 referenced key once. A source-unavailable placeholder must not manufacture a
 successful quote check: report it explicitly as unavailable and verify every
-other present source before deciding the entry's outcome.
+other present source before deciding the entry's outcome. The
+`corpus heading-corrections` command checks each in-corpus source against the
+run's switched transcriptions and loads only the fetch bundles that an in-corpus
+source names, so an entry whose evidence is all external loads no bundle, not
+even its target's.
 
 ## Atomic application and history
 
-All source groups are required. If a referenced in-corpus document is absent
-because of the exact existing source-unavailable exception, apply none of the
-entry, emit `correction_evidence_unavailable` for each missing source and mark a
-present target `validity_conflict`. A missing target has no row to change. Every
-other missing document, stale anchor, bad quote, number mismatch or invalid
-final interval is a build error. An unavailable first source cannot hide a bad
-second quote. A remaining valid source never applies half the entry.
+All source groups are required, and an entry applies whole or not at all. If a
+referenced in-corpus document is absent because of the exact existing
+source-unavailable exception, the build applies none of the entry and still
+checks every present source. It emits one `correction_evidence_unavailable` gap
+and review line per missing document, even when several sources cite that
+document, because a gap is unique per entry and document. A present target is
+marked `validity_conflict` with one `correction_unverified` history record whose
+actor is the first missing document in normalized order. When the target itself
+is unavailable there is no row to change: the build emits only the target's gap,
+and every other source must still be present and verify, or be absent under the
+same exception. Every other missing document, stale anchor, bad quote, number
+mismatch, entry whose own `eff_to` precedes its own `eff_from`, or invalid final
+interval is a build error. An unavailable first source cannot hide a bad second
+quote. A remaining valid source never applies half the entry.
 
 Once every source verifies, compute the entry's final values and diagnostics
 with the existing precedence. Supply the complete verified correction to the
@@ -124,14 +133,18 @@ no trailing hold no-op. External groups use `external:<url>` and an empty
 extract hash and each gets a `correction_external` review item. Emit
 redundant/conflict diagnostics once per complete correction.
 
-Retain the current maximum decision-history length, including automatic and
-source records. Check the complete proposed history before database writes and
-fail explicitly on overflow; never drop a quote, combine unrelated evidence or
-apply only the first group to fit. The existing transaction publishes the final
-document values and all history rows together. Retrieval already returns the
-ordered decision list, so both evidence sources reach readers without a corpus
-schema change or a new field on every hit. A consumer must use the final history
-record for the final values, as it does today.
+The decision-history limit of 8 records in
+[validity corrections](validity-status.md#review-queue-and-evidence) counts the
+per-source records with the automatic and source ones. The build checks each
+document's complete history before any database write; a document whose history
+would pass 8, such as one with four rule C conflicts and four value groups,
+fails the build with an error naming it, and the corpus transaction writes
+nothing. It never drops a quote, combines unrelated evidence or applies only the
+groups that fit. The existing transaction publishes the final document values
+and all history rows together. Retrieval already returns the ordered decision
+list, so both evidence sources reach readers without a corpus schema change or a
+new field on every hit. A consumer must use the final history record for the
+final values, as it does today.
 
 ## Implementation and proof
 
@@ -161,11 +174,15 @@ JSON through `encodeValidityReview`, typed decode and `verifyValidityReview`,
 including external evidence and partial legacy proposals. Reject duplicate JSON
 keys and an extra tagged wrapper.
 
-Land the dual-form reader, full validator, history writer and `validity/5`
-before a data PR converts the named correction. A new build and evaluation
-suffice; fetch/extract/chunk inputs do not change. The new recipe must use a new
-release id when the frozen run no longer matches. No network, model or extra
-embedding work is added; validation cost scales with the bounded evidence count.
+Only a binary with the dual-form reader, the full validator, the history writer
+and `validity/5` builds data that holds sequence entries. A new build and
+evaluation suffice; fetch, extract and chunk inputs do not change. The build
+recipe names `validity/5`, so a run frozen under an older recipe no longer
+matches and needs a new release id. A schema 8 recipe keeps `validity/4`, and
+the frozen recipe list verifies schema 8 and 9 artifacts built under
+`validity/4` beside schema 9 artifacts built under `validity/5`. No network,
+model or extra embedding work is added; validation cost scales with the bounded
+evidence count.
 
 Rollback activates the previous complete release. Rebuilding with an older
 binary requires reverting sequence entries to supported data first; never feed a

@@ -8,8 +8,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/source"
 )
 
-// HeadingCorrectionCheck reports whether a switching evidence document retains
-// a manual correction's exact quote at its anchor.
 type HeadingCorrectionCheck struct {
 	Key         string `json:"key"`
 	EvidenceKey string `json:"evidence_key"`
@@ -17,8 +15,6 @@ type HeadingCorrectionCheck struct {
 	QuoteFound  bool   `json:"quote_found"`
 }
 
-// CheckHeadingCorrections checks corrections against the run's fetch bundles.
-// Documents absent from bundles do not belong to this run.
 func CheckHeadingCorrections(ctx context.Context, entries []source.Correction, bundles map[string]string) ([]HeadingCorrectionCheck, error) {
 	checks := make([]HeadingCorrectionCheck, 0)
 	type evidenceText struct {
@@ -27,42 +23,45 @@ func CheckHeadingCorrections(ctx context.Context, entries []source.Correction, b
 	}
 	cached := make(map[string]evidenceText)
 	for _, entry := range entries {
-		if entry.Evidence.URL != "" {
-			continue
+		groups, err := source.NormalizeCorrectionEvidence(entry)
+		if err != nil {
+			return nil, fmt.Errorf("correction %q: %w", entry.Key, err)
 		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		key := entry.Evidence.Key
-		if key == "" {
-			key = entry.Key
-		}
-		dir, found := bundles[key]
-		if !found {
-			continue
-		}
-		evidence, loaded := cached[key]
-		if !loaded {
-			selected, _, err := choose(ctx, dir, key)
-			if err != nil {
-				return nil, fmt.Errorf("select correction evidence %q: %w", key, err)
+		for _, group := range groups {
+			key := group.DocumentKey(entry.Key)
+			if key == "" {
+				continue
 			}
-			evidence.anchors = make(map[string]string)
-			evidence.switched = selected.tree != nil && selected.tree.SetAside
-			if evidence.switched {
-				_, _, record := parseTranscription(selected.data, selected.name, selected.hash)
-				for _, p := range record.Provisions {
-					evidence.anchors[p.Anchor] = p.Text
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			dir, found := bundles[key]
+			if !found {
+				continue
+			}
+			evidence, loaded := cached[key]
+			if !loaded {
+				selected, _, chooseErr := choose(ctx, dir, key)
+				if chooseErr != nil {
+					return nil, fmt.Errorf("select correction evidence %q: %w", key, chooseErr)
 				}
+				evidence.anchors = make(map[string]string)
+				evidence.switched = selected.tree != nil && selected.tree.SetAside
+				if evidence.switched {
+					_, _, record := parseTranscription(selected.data, selected.name, selected.hash)
+					for _, p := range record.Provisions {
+						evidence.anchors[p.Anchor] = p.Text
+					}
+				}
+				cached[key] = evidence
 			}
-			cached[key] = evidence
+			if !evidence.switched {
+				continue
+			}
+			text, found := evidence.anchors[group.Anchor]
+			quoteFound := found && strings.TrimSpace(group.Quote) != "" && strings.Contains(text, group.Quote)
+			checks = append(checks, HeadingCorrectionCheck{Key: entry.Key, EvidenceKey: key, Anchor: group.Anchor, QuoteFound: quoteFound})
 		}
-		if !evidence.switched {
-			continue
-		}
-		text, found := evidence.anchors[entry.Evidence.Anchor]
-		quoteFound := found && strings.TrimSpace(entry.Evidence.Quote) != "" && strings.Contains(text, entry.Evidence.Quote)
-		checks = append(checks, HeadingCorrectionCheck{Key: entry.Key, EvidenceKey: key, Anchor: entry.Evidence.Anchor, QuoteFound: quoteFound})
 	}
 	return checks, nil
 }

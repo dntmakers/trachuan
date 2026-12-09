@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/source"
@@ -10,13 +11,7 @@ import (
 )
 
 func CheckCorrections(ctx context.Context, db *pgxpool.Pool, entries []source.Correction) ([]error, error) {
-	keys := make([]string, 0, len(entries)*2)
-	for _, entry := range entries {
-		keys = append(keys, entry.Key)
-		if entry.Evidence.Key != "" {
-			keys = append(keys, entry.Evidence.Key)
-		}
-	}
+	keys := correctionKeys(entries)
 	docs := map[string]correctionDocument{}
 	rows, err := db.Query(ctx, `SELECT key, number, eff_from, eff_to FROM document WHERE key = ANY($1)`, keys)
 	if err != nil {
@@ -57,4 +52,27 @@ func CheckCorrections(ctx context.Context, db *pgxpool.Pool, entries []source.Co
 		return nil, fmt.Errorf("read correction provisions: %w", err)
 	}
 	return checkCorrections(entries, docs), nil
+}
+
+func correctionKeys(entries []source.Correction) []string {
+	seen := make(map[string]bool, len(entries))
+	keys := make([]string, 0, len(entries))
+	add := func(key string) {
+		if key != "" && !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	for _, entry := range entries {
+		add(entry.Key)
+		groups, err := source.NormalizeCorrectionEvidence(entry)
+		if err != nil {
+			continue
+		}
+		for _, group := range groups {
+			add(group.DocumentKey(entry.Key))
+		}
+	}
+	sort.Strings(keys)
+	return keys
 }
