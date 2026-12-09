@@ -36,6 +36,16 @@ var knowledgeCodes = map[string]source.StatusCode{"HHL1P": {Class: "partial", Cu
 
 func knowledgeDocuments(t *testing.T, f *loadFixture, textRelation bool) {
 	t.Helper()
+	var rows []relationRow
+	if textRelation {
+		node, anchor := "article", "dieu-9"
+		rows = append(rows, relationRow{Ordinal: 0, Kind: "suspends", Method: "text_rule/1", RawCode: "text", TargetID: "1", TargetNumber: knowledgeNumber, SourceNode: &node, TargetNode: &anchor})
+	}
+	knowledgeDocumentsWith(t, f, rows)
+}
+
+func knowledgeDocumentsWith(t *testing.T, f *loadFixture, rows []relationRow) {
+	t.Helper()
 	target := addValidityFixture(t, f, "1", knowledgeNumber, "HHL1P", "2020-01-01", "2020-01-01", "")
 	chapter := "chuong-1"
 	f.addArtifact(t, "extract", "vn:vbpl:1", map[string]any{"provisions.json": []chunk.Node{
@@ -46,11 +56,10 @@ func knowledgeDocuments(t *testing.T, f *loadFixture, textRelation bool) {
 	}, "report.json": []any{}}, target)
 	acting := addValidityFixture(t, f, "2", "2/2021/NĐ-CP", "CHL", "2021-01-01", "2021-02-01", "")
 	f.addArtifact(t, "extract", "vn:vbpl:2", map[string]any{"provisions.json": []chunk.Node{{NodeID: "article", Kind: "dieu", Label: "Điều 1", Heading: "Hiệu lực thi hành", Ordinal: 1, Path: "dieu-1", Text: knowledgeActing}}, "report.json": []any{}}, acting)
-	if !textRelation {
+	if len(rows) == 0 {
 		return
 	}
-	node, anchor := "article", "dieu-9"
-	f.addArtifact(t, "relate", "vn:vbpl:2", map[string]any{"relations.json": []relationRow{{Ordinal: 0, Kind: "suspends", Method: "text_rule/1", RawCode: "text", TargetID: "1", TargetNumber: knowledgeNumber, SourceNode: &node, TargetNode: &anchor}}}, f.relateInput(t, "vn:vbpl:2", acting))
+	f.addArtifact(t, "relate", "vn:vbpl:2", map[string]any{"relations.json": rows}, f.relateInput(t, "vn:vbpl:2", acting))
 }
 
 func knowledgeProvisionYAML(indent, number, text, heading string, ancestors ...string) string {
@@ -329,12 +338,18 @@ func TestBuild_NoKnowledgeFilesWithoutEntries(t *testing.T) {
 
 func readKnowledgeTimeline(t *testing.T, f *loadFixture, counts Counts, handle string) []retrieval.Unit {
 	t.Helper()
+	flag := true
+	return readKnowledgeChain(t, knowledgeEngine(t, f, counts), f.run.Rel, retrieval.ReadItem{Handle: handle, Timeline: &flag})
+}
+
+func knowledgeEngine(t *testing.T, f *loadFixture, counts Counts) *retrieval.Engine {
+	t.Helper()
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, f.corpus.Config().ConnString())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	now, err := time.Parse("2006-01-02", f.asOf())
 	if err != nil {
 		t.Fatal(err)
@@ -360,25 +375,28 @@ func readKnowledgeTimeline(t *testing.T, f *loadFixture, counts Counts, handle s
 	if err != nil {
 		t.Fatal(err)
 	}
-	flag := true
-	item := retrieval.ReadItem{Handle: handle, Timeline: &flag}
+	return engine
+}
+
+func readKnowledgeChain(t *testing.T, engine *retrieval.Engine, rel string, item retrieval.ReadItem) []retrieval.Unit {
+	t.Helper()
+	start := item
 	var units []retrieval.Unit
 	for {
-		res, readErr := engine.Read(ctx, retrieval.ReadRequest{Release: f.run.Rel, Items: []retrieval.ReadItem{item}})
+		res, readErr := engine.Read(context.Background(), retrieval.ReadRequest{Release: rel, Items: []retrieval.ReadItem{item}})
 		if readErr != nil || len(res.Items) != 1 || res.Items[0].Error != "" {
-			t.Fatalf("read timeline %s: %+v, %v", handle, res, readErr)
+			t.Fatalf("read %+v: %+v, %v", start, res, readErr)
 		}
 		page := res.Items[0]
 		units = append(units, page.Units...)
 		if page.Next == "" {
 			if !page.Complete {
-				t.Fatalf("incomplete timeline %s: %+v", handle, page)
+				t.Fatalf("incomplete read %+v: %+v", start, page)
 			}
-			break
+			return units
 		}
 		item = retrieval.ReadItem{Next: page.Next}
 	}
-	return units
 }
 
 func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
@@ -444,4 +462,119 @@ func TestLoad_ControlLawLinksLeaveLawResultsUnchanged(t *testing.T) {
 			}
 		})
 	}
+}
+
+type knowledgeOrderOutput struct {
+	timeline []string
+	warnings []retrieval.Warning
+}
+
+func readKnowledgeOrder(t *testing.T, f *loadFixture, counts Counts, quote string) knowledgeOrderOutput {
+	t.Helper()
+	engine := knowledgeEngine(t, f, counts)
+	flag := true
+	var out knowledgeOrderOutput
+	for _, unit := range readKnowledgeChain(t, engine, f.run.Rel, retrieval.ReadItem{Handle: "vn:vbpl:1", Timeline: &flag}) {
+		if e := unit.Event; e.Actor != nil {
+			if e.Target == nil || e.Target.Anchor == nil {
+				t.Fatalf("event without a provision target: %+v", e)
+			}
+			out.timeline = append(out.timeline, e.Kind+" "+e.Actor.Key+" "+*e.Target.Anchor)
+		}
+	}
+	for _, unit := range readKnowledgeChain(t, engine, f.run.Rel, retrieval.ReadItem{Handle: "vn:vbpl:1#chuong-1"}) {
+		if unit.Anchor == "chuong-1" && unit.Kind == "provision" {
+			out.warnings = append(out.warnings, unit.Warnings...)
+			if unit.WarningsOmitted != 0 {
+				t.Fatalf("omitted warnings: %+v", unit)
+			}
+			break
+		}
+	}
+	evidence := map[string]int{}
+	for _, unit := range readKnowledgeChain(t, engine, f.run.Rel, retrieval.ReadItem{Handle: "vn:vbpl:1#chuong-1", Relations: true}) {
+		if r := unit.Relation; r != nil && r.Dir == "in" && r.Key == "vn:vbpl:2" {
+			if !r.EvidenceComplete {
+				t.Fatalf("relation evidence incomplete: %+v", r)
+			}
+			evidence[r.Evidence]++
+		}
+	}
+	if want := map[string]int{quote: 2, "Bãi bỏ Điều 10.": 1}; !reflect.DeepEqual(evidence, want) {
+		t.Fatalf("relation read evidence = %v, want %v", evidence, want)
+	}
+	return out
+}
+
+func TestLoad_KnowledgeOrderIgnoresFileHash(t *testing.T) {
+	ctx := context.Background()
+	node, anchor := "article", "dieu-10"
+	automatic := relationRow{Ordinal: 1, Kind: "repeals", Method: "text_rule/1", RawCode: "text", Evidence: "Bãi bỏ Điều 10.", TargetID: "1", TargetNumber: knowledgeNumber, SourceNode: &node, TargetNode: &anchor}
+	law := func(quote string) string {
+		return knowledgeEffectYAML("effect-a", "dieu-8", "repeals", quote, "Điều 8 đích.", "Tám") + knowledgeEffectYAML("effect-b", "dieu-9", "repeals", quote, "Điều 9 đích.", "Chín")
+	}
+	unrelated := strings.NewReplacer(`"decision-mau"`, `"decision-aaa"`, "1111", "3333", "2222", "4444").Replace(knowledgeDecision)
+	shortQuote := "Bãi bỏ Điều 8"
+	want := knowledgeOrderOutput{timeline: []string{"repeals vn:vbpl:2 dieu-8", "repeals vn:vbpl:2 dieu-9", "repeals vn:vbpl:2 dieu-10"}}
+	var baseline *knowledgeOrderOutput
+	var automaticHash string
+	sides := map[bool]bool{}
+	build := func(t *testing.T, content, quote string, shift int) {
+		f := fixture(t)
+		knowledgeDocumentsWith(t, f, []relationRow{automatic})
+		input := knowledgeInputFile(t, content)
+		counts, err := knowledgeLoad(t, f, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, record := range counts.knowledge.Records {
+			if record.Kind == knowledge.KindEffect && record.Outcome != knowledge.OutcomeApplied {
+				t.Fatalf("records = %+v", counts.knowledge.Records)
+			}
+		}
+		if err = f.corpus.QueryRow(ctx, `SELECT artifact_sha256 FROM relation WHERE method='text_rule/1' AND ordinal=1`).Scan(&automaticHash); err != nil {
+			t.Fatal(err)
+		}
+		var ordinals string
+		if err = f.corpus.QueryRow(ctx, `SELECT string_agg(target_node_id||':'||ordinal,',' ORDER BY ordinal) FROM relation WHERE method='reviewed'`).Scan(&ordinals); err != nil || ordinals != fmt.Sprintf("dieu-8:%d,dieu-9:%d", 1+shift, 2+shift) {
+			t.Fatalf("reviewed ordinals = %q, %v", ordinals, err)
+		}
+		sides[input.hash < automaticHash] = true
+		got := readKnowledgeOrder(t, f, counts, quote)
+		if baseline == nil {
+			if !reflect.DeepEqual(got.timeline, want.timeline) || len(got.warnings) != 3 || got.warnings[0].Target != "vn:vbpl:1#dieu-8" || got.warnings[1].Target != "vn:vbpl:1#dieu-9" || got.warnings[2].Target != "vn:vbpl:1#dieu-10" {
+				t.Fatalf("order = %q %+v, want reviewed dieu-8, dieu-9, then automatic dieu-10", got.timeline, got.warnings)
+			}
+			baseline = &got
+			return
+		}
+		if !reflect.DeepEqual(got, *baseline) {
+			t.Fatalf("order changed: %q %+v, want %q %+v", got.timeline, got.warnings, baseline.timeline, baseline.warnings)
+		}
+	}
+	base := knowledgeDecision + law(knowledgeQuote)
+	for _, tc := range []struct {
+		name, content, quote string
+		shift                int
+	}{
+		{"base", base, knowledgeQuote, 0},
+		{"changed quote", knowledgeDecision + law(shortQuote), shortQuote, 0},
+		{"unrelated entry before", unrelated + base, knowledgeQuote, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) { build(t, tc.content, tc.quote, tc.shift) })
+	}
+	if sides[true] && sides[false] {
+		return
+	}
+	for n := range 64 {
+		content := fmt.Sprintf("# file hash probe %d\n", n) + base
+		if probe := knowledgeInputFile(t, content); !sides[probe.hash < automaticHash] {
+			t.Run("file hash on the other side", func(t *testing.T) { build(t, content, knowledgeQuote, 0) })
+			if !sides[true] || !sides[false] {
+				t.Fatal("knowledge file hashes stayed on one side of the relate artifact hash")
+			}
+			return
+		}
+	}
+	t.Fatal("no knowledge file hash on the other side of the relate artifact hash")
 }

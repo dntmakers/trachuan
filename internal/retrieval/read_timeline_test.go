@@ -63,7 +63,7 @@ func TestReadTimeline_PageBoundaries(t *testing.T) {
 	unit := Unit{Kind: "timeline", Event: &TimelineEvent{Kind: "issued"}}
 	seq := readSequence{doc: "vn:1", units: []Unit{unit, unit, unit}, complete: true}
 	cap := readSize(unit)
-	c := cursor{V: 1, Release: "20990101", Item: ReadItem{Handle: "vn:1", Timeline: &flag}, PageCap: cap, PartSize: cap}
+	c := cursor{V: readTokenVersion, Release: "20990101", Item: ReadItem{Handle: "vn:1", Timeline: &flag}, PageCap: cap, PartSize: cap}
 	first, size, err := readPage(seq, c, cap, true)
 	if err != nil || size != cap || len(first.Units) != 1 || first.Next == "" || first.Complete {
 		t.Fatalf("first page = %+v, size %d, error %v", first, size, err)

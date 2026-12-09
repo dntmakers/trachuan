@@ -47,6 +47,112 @@ func TestReadTimeline_Continuation(t *testing.T) {
 	}
 }
 
+func timelineLabels(units []Unit) []string {
+	labels := make([]string, 0, len(units))
+	for _, unit := range units {
+		label := unit.Event.Kind
+		if unit.Event.Actor != nil {
+			label += " " + unit.Event.Actor.Key + " " + unit.Event.Actor.Number
+		}
+		labels = append(labels, label)
+	}
+	return labels
+}
+
+func readTimelineChain(t *testing.T, engine *Engine) ([]Unit, int) {
+	t.Helper()
+	flag := true
+	page := readItems(t, engine, ReadItem{Handle: "vn:1", Timeline: &flag}).Items[0]
+	units := append([]Unit(nil), page.Units...)
+	pages := 1
+	for page.Next != "" {
+		page = readItems(t, engine, ReadItem{Handle: "vn:2"}, ReadItem{Next: page.Next}).Items[1]
+		if page.Error != "" {
+			t.Fatalf("continuation error = %s", page.Error)
+		}
+		units = append(units, page.Units...)
+		pages++
+	}
+	if !page.Complete {
+		t.Fatalf("last page = %+v", page)
+	}
+	return units, pages
+}
+
+func TestReadTimeline_StableOrderKeys(t *testing.T) {
+	db, engine := readFixture(t)
+	readExec(t, db, `UPDATE document SET issue_date='2019-01-01',eff_to='2030-01-01' WHERE id=1`)
+	readExec(t, db, `UPDATE document SET issue_date='2021-01-01' WHERE id=2`)
+	readExec(t, db, `UPDATE document SET issue_date='2020-01-01' WHERE id=3`)
+	rows := []struct {
+		source            any
+		key, number, kind string
+		method, digit     string
+		target, node      any
+		ordinal           int
+		rebuiltDigit      string
+	}{
+		{2, "vn:2", "N2", "repeals", "text_rule/1", "1", 1, "p1", 1, "e"},
+		{3, "vn:3", "N3", "consolidates", "vbpl_diagram", "2", 2, "p2", 1, "d"},
+		{2, "vn:2", "N2", "replaces", "reviewed", "f", 3, "p3", 0, "0"},
+		{nil, "vn:Z", "Z7", "repeals", "text_rule/1", "3", nil, nil, 7, "c"},
+		{nil, "vn:a", "A1", "repeals", "reviewed", "0", nil, nil, 1, "f"},
+		{nil, "vn:Z", "Z9", "repeals", "reviewed,vbpl_diagram", "f", nil, nil, 9, "0"},
+		{nil, "vn:Z", "Z10", "repeals", "text_rule/1,vbpl_references", "1", nil, nil, 10, "e"},
+		{nil, "vn:Z", "Z10", "repeals", "text_rule/1,vbpl_references", "2", nil, nil, 8, "d"},
+		{nil, "vn:A", "A2", "amends_supplements", "text_rule/1", "0", nil, nil, 0, "f"},
+	}
+	insert := func(firstID, step int, rebuilt bool) {
+		for i, r := range rows {
+			digit := r.digit
+			if rebuilt {
+				digit = r.rebuiltDigit
+			}
+			readExec(t, db, `INSERT INTO relation(id,source_document_id,target_document_id,target_provision_id,source_key,target_key,source_number,target_number,kind,raw_code,raw_label,target_node_id,evidence,method,artifact_sha256,ordinal) VALUES($1,$2,1,$3,$4,'vn:1',$5,'N1',$6,'','',$7,'',$8,$9,$10)`, firstID+step*i, r.source, r.target, r.key, r.number, r.kind, r.node, r.method, strings.Repeat(digit, 64), r.ordinal)
+		}
+	}
+	want := []string{"issued", "effective_from", "consolidates vn:3 N3", "repeals vn:2 N2", "replaces vn:2 N2", "effective_to", "repeals vn:Z Z9", "repeals vn:Z Z7", "repeals vn:Z Z10", "repeals vn:Z Z10", "repeals vn:a A1", "amends_supplements vn:A A2"}
+	insert(1, 1, false)
+	first, _ := readTimelineChain(t, engine)
+	if got := timelineLabels(first); !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeline order = %q, want %q", got, want)
+	}
+	if first[2].Event.Target.Anchor == nil || *first[2].Event.Target.Anchor != "p2" || first[3].Event.Target.Anchor == nil || *first[3].Event.Target.Anchor != "p1" || first[4].Event.Target.Anchor == nil || *first[4].Event.Target.Anchor != "p3" {
+		t.Fatalf("dated events = %+v %+v %+v", first[2].Event.Target, first[3].Event.Target, first[4].Event.Target)
+	}
+	again, _ := readTimelineChain(t, engine)
+	readExec(t, db, `DELETE FROM relation`)
+	insert(500, -1, true)
+	rebuilt, _ := readTimelineChain(t, engine)
+	if !reflect.DeepEqual(first, again) || !reflect.DeepEqual(first, rebuilt) {
+		t.Fatalf("timeline changed: %q / %q / %q", timelineLabels(first), timelineLabels(again), timelineLabels(rebuilt))
+	}
+}
+
+func TestReadTimeline_ReviewedTieAcrossPagesIgnoresKnowledgeHash(t *testing.T) {
+	db, engine := readFixture(t)
+	want := []string{"effective_from"}
+	for lane := range 2 {
+		for ordinal := range 15 {
+			want = append(want, fmt.Sprintf("repeals vn:tie L%d-%02d", lane, ordinal))
+		}
+	}
+	for i, tc := range []struct {
+		knowledgeDigit string
+		firstID, step  int
+	}{{"0", 1, 1}, {"f", 1000, -1}} {
+		readExec(t, db, `DELETE FROM relation`)
+		readExec(t, db, `INSERT INTO relation(id,source_document_id,target_document_id,source_key,target_key,source_number,target_number,kind,raw_code,raw_label,evidence,method,artifact_sha256,ordinal)
+		 SELECT $1::bigint+$2::bigint*n,NULL,1,'vn:tie','vn:1','L'||(n%2)||'-'||lpad((n/2)::text,2,'0'),'N1','repeals','','','',
+		 CASE n%2 WHEN 0 THEN 'reviewed' ELSE 'text_rule/1' END,CASE n%2 WHEN 0 THEN repeat($3,64) ELSE repeat('8',64) END,n/2
+		 FROM generate_series(0,29) n`, tc.firstID, tc.step, tc.knowledgeDigit)
+		units, pages := readTimelineChain(t, engine)
+		if got := timelineLabels(units); pages < 2 || !reflect.DeepEqual(got, want) {
+			t.Fatalf("knowledge hash %d: %d pages, order = %q, want %q", i, pages, got, want)
+		}
+	}
+}
+
 func TestReadTimeline_Events(t *testing.T) {
 	db, engine := readFixture(t)
 	readExec(t, db, `UPDATE document SET issue_date='2020-01-01',eff_from='2020-01-01',eff_to='2021-01-01' WHERE id=1`)

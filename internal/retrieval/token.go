@@ -99,6 +99,8 @@ type cursor struct {
 	WholeDocument bool `json:",omitempty"`
 }
 
+const readTokenVersion = 2
+
 var errInvalidNext = errors.New("invalid next token")
 
 func encodeNext(c cursor) string {
@@ -120,7 +122,7 @@ func decodeNext(s string) (cursor, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return cursor{}, errInvalidNext
 	}
-	if c.PageCap < 0 || c.PartSize < 0 || c.partSize() > c.pageCap() || c.V != 1 || c.Unit < 0 || c.Part < 0 || c.Item.Next != "" || (c.Item.Handle != "" && c.Item.Number != "") {
+	if c.PageCap < 0 || c.PartSize < 0 || c.partSize() > c.pageCap() || c.V != readTokenVersion || c.Unit < 0 || c.Part < 0 || c.Item.Next != "" || (c.Item.Handle != "" && c.Item.Number != "") {
 		return cursor{}, errInvalidNext
 	}
 	return c, nil

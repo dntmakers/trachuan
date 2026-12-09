@@ -75,7 +75,7 @@ func readTextItems(value string) map[string]ReadItem {
 }
 
 func readTestNext(item ReadItem) string {
-	c := cursor{V: 1, Release: "20991110_1", Item: item}
+	c := cursor{V: readTokenVersion, Release: "20991110_1", Item: item}
 	data, _ := json.Marshal(c)
 	// Marshal replaces invalid UTF-8. Restore the hostile byte in crafted tokens.
 	data = []byte(strings.NewReplacer(`\ufffd`, "\xff", "\ufffd", "\xff").Replace(string(data)))
@@ -230,7 +230,7 @@ func TestReadOwnText_ContainedChildOnce(t *testing.T) {
 
 func TestReadPage_EmptyOutlineCountsDocument(t *testing.T) {
 	seq := readSequence{document: &DocumentEntry{Title: strings.Repeat("x", 100)}, complete: true}
-	c := cursor{V: 1, Release: "release", Item: ReadItem{Handle: "vn:1"}}
+	c := cursor{V: readTokenVersion, Release: "release", Item: ReadItem{Handle: "vn:1"}}
 	deferred, cost, err := readPage(seq, c, 1, false)
 	if err != nil || deferred.NotRead != "call_cap" || deferred.Next == "" || deferred.Document != nil || cost != 0 {
 		t.Fatal("document bypassed call cap")
@@ -255,7 +255,7 @@ func TestReadParts_OnlySplitFieldIsCut(t *testing.T) {
 				original.Relation = &ListedRelation{Pointer: Pointer{Number: "number", InRelease: true}, RawLabel: "raw label", Evidence: source, EvidenceComplete: true}
 			}
 			seq := readSequence{units: []Unit{original}, complete: true}
-			c := cursor{V: 1, Release: "release", Item: ReadItem{Handle: "vn:1#p1"}}
+			c := cursor{V: readTokenVersion, Release: "release", Item: ReadItem{Handle: "vn:1#p1"}}
 			var joined strings.Builder
 			count := 0
 			for page := 0; page < 20; page++ {
@@ -327,7 +327,7 @@ func TestReadParts_NoEncodedRuneFitsIsUnitTooLarge(t *testing.T) {
 func assertUnitTooLarge(t *testing.T, u Unit) {
 	t.Helper()
 	seq := readSequence{units: []Unit{u}, complete: true}
-	result, cost, err := readPage(seq, cursor{V: 1, Release: "release", Item: ReadItem{Handle: "vn:1"}}, ReadCallCap, true)
+	result, cost, err := readPage(seq, cursor{V: readTokenVersion, Release: "release", Item: ReadItem{Handle: "vn:1"}}, ReadCallCap, true)
 	if err != nil || result.Error != "unit_too_large" || result.Complete || result.Next != "" || result.NotRead != "" || len(result.Units) != 0 || cost != 0 {
 		t.Fatalf("expected terminal unit error: error=%q, units=%d, complete=%t, next=%t, not_read=%q, cost=%d, err=%v", result.Error, len(result.Units), result.Complete, result.Next != "", result.NotRead, cost, err)
 	}
@@ -335,7 +335,7 @@ func assertUnitTooLarge(t *testing.T, u Unit) {
 
 func TestReadPage_ContinuationSequenceSameAcrossBudgets(t *testing.T) {
 	seq := readSequence{units: []Unit{{Kind: "provision", Text: strings.Repeat("a", 100000)}}, complete: true}
-	start := cursor{V: 1, Release: "release", Item: ReadItem{Handle: "vn:1#p1"}, Part: 1}
+	start := cursor{V: readTokenVersion, Release: "release", Item: ReadItem{Handle: "vn:1#p1"}, Part: 1}
 	collect := func(budget int) ([]Unit, int) {
 		t.Helper()
 		c := start
@@ -431,7 +431,7 @@ func TestReadPage_WhitespaceCacheEvictionPreservesChains(t *testing.T) {
 		if mode != "miss" {
 			seq.parts = cache
 		}
-		c := cursor{V: 1, Release: "20990101", Item: ReadItem{Handle: "vn:1"}, PageCap: 900, PartSize: 450}
+		c := cursor{V: readTokenVersion, Release: "20990101", Item: ReadItem{Handle: "vn:1"}, PageCap: 900, PartSize: 450}
 		var pages []ItemResult
 		for i := 0; i < 40; i++ {
 			if mode == "evicted" {

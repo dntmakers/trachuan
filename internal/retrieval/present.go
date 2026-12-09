@@ -70,7 +70,7 @@ func present(resp Response, docs map[string]DocumentEntry, d Detail) SearchResul
 				score := h.Score
 				p.Score = &score
 				if !h.Complete {
-					p.Next = encodeNext(cursor{V: 1, Release: resp.Release, Item: ReadItem{Handle: p.Handle}})
+					p.Next = encodeNext(cursor{V: readTokenVersion, Release: resp.Release, Item: ReadItem{Handle: p.Handle}})
 				}
 			} else {
 				p.Snippet, p.Complete = Snippet(h, SnippetCap)

@@ -137,7 +137,7 @@ func readCursor(item ReadItem, release string) (cursor, string) {
 	if !validReadItem(item) {
 		return cursor{}, "invalid_item"
 	}
-	c := cursor{V: 1, Release: release, Item: item}
+	c := cursor{V: readTokenVersion, Release: release, Item: item}
 	if item.Next != "" {
 		var err error
 		c, err = decodeNext(item.Next)

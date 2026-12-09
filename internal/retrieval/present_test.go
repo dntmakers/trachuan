@@ -59,8 +59,16 @@ func TestPresent_FullHitFields(t *testing.T) {
 		t.Fatalf("hit: %+v", got)
 	}
 	c, err := decodeNext(got.Next)
-	if err != nil || c.V != 1 || c.Release != "release" || c.Item != (ReadItem{Handle: "vn:1#a"}) || c.Unit != 0 || c.Part != 0 {
+	if err != nil || c.V != readTokenVersion || c.Release != "release" || c.Item != (ReadItem{Handle: "vn:1#a"}) || c.Unit != 0 || c.Part != 0 {
 		t.Fatalf("cursor: %+v, %v", c, err)
+	}
+	if read, code := readCursor(ReadItem{Next: got.Next}, "release"); code != "" || read != c {
+		t.Fatalf("full-search continuation not accepted by read: %+v, %q", read, code)
+	}
+	old := c
+	old.V = 1
+	if _, code := readCursor(ReadItem{Next: encodeNext(old)}, "release"); code != "invalid_next" {
+		t.Fatalf("version 1 full-search continuation = %q, want invalid_next", code)
 	}
 	b, err := json.Marshal(got)
 	if err != nil {

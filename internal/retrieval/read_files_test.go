@@ -23,7 +23,7 @@ func TestReadPageSourceFiles(t *testing.T) {
 
 func TestReadPageSourceFileContinuation(t *testing.T) {
 	seq := readSequence{doc: "vn:1", document: &DocumentEntry{Title: "Law"}, files: []SourceFile{{Name: "file", Hash: strings.Repeat("a", 64), Role: "main"}}, units: []Unit{{Kind: "outline", Heading: "one"}, {Kind: "outline", Heading: "two"}}, complete: true}
-	c := cursor{V: 1, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, Unit: 1}
+	c := cursor{V: readTokenVersion, Release: "20991110_1", Item: ReadItem{Handle: "vn:1"}, Unit: 1}
 	item, _, err := readPage(seq, c, ReadCallCap, true)
 	raw, marshalErr := json.Marshal(item)
 	if err != nil || marshalErr != nil || strings.Contains(string(raw), `"files`) {

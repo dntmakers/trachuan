@@ -179,7 +179,7 @@ func TestDatabaseRows_ClassifiedAndSanitized(t *testing.T) {
 
 func TestRead_NextFromNonActiveReleaseFailsBeforeDatabase(t *testing.T) {
 	e := &Engine{release: Release{Rel: "20991111"}}
-	token := encodeNext(cursor{V: 1, Release: "20991110", Item: ReadItem{Handle: "vn:test#a"}})
+	token := encodeNext(cursor{V: readTokenVersion, Release: "20991110", Item: ReadItem{Handle: "vn:test#a"}})
 	result, err := e.Read(context.Background(), ReadRequest{Release: "20991111", Items: []ReadItem{{Next: token}}})
 	if err != nil || result.Release != "20991111" || len(result.Items) != 1 || result.Items[0].Error != "release_expired" {
 		t.Fatalf("expired continuation: %+v %v", result, err)

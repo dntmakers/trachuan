@@ -59,6 +59,9 @@ func openEngine(ctx context.Context, db *pgxpool.Pool, embedder Embedder, r Rele
 	if err = validateDenseRecipe(r.DenseRecipe, running, typmod); err != nil {
 		return nil, err
 	}
+	if err = validateRelationOrder(ctx, db); err != nil {
+		return nil, err
+	}
 	ancestors, allAncestors, refs, err := loadTaxonomyAncestors(ctx, db, r.SchemaVersion)
 	if err != nil {
 		return nil, err

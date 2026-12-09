@@ -160,7 +160,7 @@ type reportLookupTrace struct {
 }
 
 func (trace *reportLookupTrace) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.HasPrefix(data.SQL, "SELECT number FROM document") || strings.HasPrefix(data.SQL, "SELECT EXISTS") || strings.HasPrefix(data.SQL, "SELECT DISTINCT segment") {
+	if strings.HasPrefix(data.SQL, "SELECT number FROM document") || strings.HasPrefix(data.SQL, "SELECT EXISTS(SELECT 1 FROM provision p JOIN document d") || strings.HasPrefix(data.SQL, "SELECT EXISTS(SELECT 1 FROM document WHERE number_norm") || strings.HasPrefix(data.SQL, "SELECT DISTINCT segment") {
 		trace.queries++
 		var timeout, readonly string
 		if err := conn.QueryRow(ctx, `SELECT current_setting('statement_timeout'),current_setting('transaction_read_only')`).Scan(&timeout, &readonly); err != nil {

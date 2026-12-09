@@ -4,6 +4,7 @@ package retrieval
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -70,6 +71,75 @@ func TestWarnings_ReviewedMatchesText(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, want %+v", method, got, want)
+		}
+	}
+}
+
+func TestWarnings_ReviewedTieIgnoresKnowledgeHash(t *testing.T) {
+	db, engine, _ := fixture(t)
+	ctx := context.Background()
+	want := []string{"R00"}
+	for ordinal := range 9 {
+		want = append(want, fmt.Sprintf("A%02d", ordinal))
+	}
+	numbers := func(warnings []Warning, omitted int) []string {
+		got := make([]string, 0, len(warnings)+1)
+		for _, w := range warnings {
+			got = append(got, w.Number)
+		}
+		return append(got, fmt.Sprint("omitted ", omitted))
+	}
+	want = append(want, "omitted 2")
+	for _, digit := range []string{"0", "f"} {
+		if _, err := db.Exec(ctx, `DELETE FROM relation`); err != nil {
+			t.Fatal(err)
+		}
+		_, err := db.Exec(ctx, `INSERT INTO relation(id,source_document_id,target_document_id,source_provision_id,target_provision_id,source_key,target_key,source_number,target_number,kind,raw_code,raw_label,target_node_id,evidence,method,artifact_sha256,ordinal)
+		 SELECT n+1,2,1,21,12,'vn:2','vn:1','A'||lpad(n::text,2,'0'),'n','repeals','','','p12','automatic','text_rule/1',repeat('8',64),n FROM generate_series(0,10) n
+		 UNION ALL SELECT 100,2,1,21,12,'vn:2','vn:1','R00','n','repeals','','','p12','reviewed','reviewed',repeat($1,64),0`, digit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sets, err := loadWarnings(ctx, tx, []int64{11, 12, 13})
+		_ = tx.Rollback(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []int64{11, 12, 13} {
+			if got := numbers(sets[id].warnings, sets[id].omitted); !reflect.DeepEqual(got, want) {
+				t.Fatalf("knowledge hash %s unit %d warnings = %q, want %q", digit, id, got, want)
+			}
+		}
+		for _, unit := range readItems(t, engine, ReadItem{Handle: "vn:1#p12"}).Items[0].Units {
+			if unit.Anchor == "p12" {
+				if got := numbers(unit.Warnings, unit.WarningsOmitted); !reflect.DeepEqual(got, want) {
+					t.Fatalf("knowledge hash %s read warnings = %q, want %q", digit, got, want)
+				}
+			}
+		}
+		response, err := engine.Search(ctx, Request{Query: "ngân hàng khoản", Mode: "exact", Arms: "lexical", Limit: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		presented, err := engine.Present(ctx, response, DetailFull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, hit := range presented.Hits {
+			if hit.Handle == "vn:1#p12" {
+				found = true
+				if got := numbers(hit.Warnings, hit.WarningsOmitted); !reflect.DeepEqual(got, want) {
+					t.Fatalf("knowledge hash %s hit warnings = %q, want %q", digit, got, want)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("knowledge hash %s: hit vn:1#p12 missing", digit)
 		}
 	}
 }
