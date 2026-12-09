@@ -22,6 +22,7 @@ STATE = 'serving_state_v1'
 ROOT = 'sigstore_root_v1'
 RECORD = 'activation_record_v2'
 BASE = {'reader_floor': 101, 'producer_floor': 102}
+START_CADDY = ['systemctl', '--user', 'start', 'trachuan-caddy.service']
 GATED = {STATE: ('serving_bundles',), RECORD: ('activation_record_version',)}
 
 
@@ -482,11 +483,12 @@ class ContractRunTest(ActivationFixture, unittest.TestCase):
     def message(self):
         return json.loads(self.paths.result.read_bytes())['message']
 
-    def host_files(self):
-        self.app.registry.find.return_value = self.old.directory
-        self.paths.host.joinpath('images.env').write_bytes(pins(self.old.manifest))
+    def host_files(self, candidate=None):
+        candidate = candidate or self.old
+        self.app.registry.find.return_value = candidate.directory
+        self.paths.host.joinpath('images.env').write_bytes(pins(candidate.manifest))
         for name in ('server.env', 'web.env'):
-            self.paths.host.joinpath(name).write_bytes(self.old.files[name])
+            self.paths.host.joinpath(name).write_bytes(candidate.files[name])
 
     def test_committed_receipt_survives_targets_without_advertisement(self):
         self.assertEqual(self.app.run(), 0)
@@ -523,7 +525,15 @@ class ContractRunTest(ActivationFixture, unittest.TestCase):
         self.assertEqual((data['active'], data['journal']['status'], data['contracts']),
                          (self.old.hash, 'rolled_back', RECEIPT))
 
-    def test_receipt_written_before_journal_holds_ingress_until_bootstrap(self):
+    def assert_held_refusal(self, before):
+        self.assertEqual(self.message(), 'bootstrap container not running')
+        self.assertTrue(self.paths.hold.exists())
+        self.assertTrue((self.paths.holds_state / 'holds' / 'deploy-hold').exists())
+        self.assertEqual(self.state.path.read_bytes() if self.state.path.exists() else None, before)
+        self.assertEqual(self.app.contracts.read(), RECEIPT)
+        self.assertNotIn(START_CADDY, [args for args, _ in self.calls])
+
+    def test_receipt_written_before_journal_stays_held_through_legacy_bootstrap(self):
         sync = self.app.contracts.sync
         def interrupted(selection):
             sync(selection)
@@ -539,26 +549,52 @@ class ContractRunTest(ActivationFixture, unittest.TestCase):
         self.app.registry.fetch.assert_not_called()
         self.assertEqual(self.state.path.read_bytes(), before)
         self.host_files()
-        self.assertEqual(self.app.bootstrap(self.old.hash), 0)
-        self.assertEqual(self.stored()['contracts'], RECEIPT)
-        self.assertEqual(self.app.contracts.read(), RECEIPT)
-        self.assertEqual(self.app.run(), 0)
+        self.calls.clear()
+        self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+        self.assert_held_refusal(before)
+        self.assertEqual(self.app.run(), 1)
+        self.assertIn('contract receipt disagrees', self.message())
+        self.assertTrue(self.paths.hold.exists())
+        self.assertEqual(self.state.path.read_bytes(), before)
+
+    def test_bootstrap_keeps_hold_and_never_starts_caddy_without_verified_evidence(self):
+        for failure in ('receipt', 'floor', 'identity', 'stopped'):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.host_files()
+                self.app.host.hold()
+                self.app.host.systemctl('stop', 'caddy')
+                before = self.state.path.read_bytes()
+                if failure == 'identity':
+                    self.paths.host.joinpath('images.env').write_bytes(b'SERVER_IMAGE=wrong\n')
+                contracts = self.contracts_input({'invalid': True}) if failure == 'receipt' else None
+                self.calls.clear()
+                self.assertEqual(self.app.bootstrap(self.old.hash, release_floor=15 if failure == 'floor' else 14,
+                                                    contracts=contracts), 1)
+                expected = {'receipt': 'contract', 'floor': 'floor',
+                            'identity': 'bootstrap images', 'stopped': 'bootstrap container not running'}
+                self.assertIn(expected[failure], self.message())
+                self.assertTrue(self.paths.hold.exists())
+                self.assertTrue((self.paths.holds_state / 'holds' / 'deploy-hold').exists())
+                self.assertEqual(self.state.path.read_bytes(), before)
+                self.assertFalse(any(args[:3] == ['systemctl', '--user', 'start'] and
+                                     'trachuan-caddy.service' in args for args, _ in self.calls))
 
     def test_bootstrap_with_committed_receipt_but_lost_receipt_file_requires_input_and_holds(self):
         self.assertEqual(self.app.run(), 0)
         (self.paths.state / 'contracts.json').unlink()
         before = self.state.path.read_bytes()
-        self.host_files()
+        self.host_files(self.enabling)
         self.calls.clear()
-        self.assertEqual(self.app.bootstrap(self.old.hash), 1)
+        self.assertEqual(self.app.bootstrap(self.enabling.hash), 1)
         self.assertIn('requires --contracts', self.message())
         self.assertTrue(self.paths.hold.exists())
         self.assertIn(['systemctl', '--user', 'stop', 'trachuan-caddy.service'], [args for args, _ in self.calls])
         self.assertEqual(self.state.path.read_bytes(), before)
         self.assertFalse((self.paths.state / 'contracts.json').exists())
-        self.assertEqual(self.app.bootstrap(self.old.hash, contracts=self.contracts_input(RECEIPT)), 0)
-        self.assertEqual(self.stored()['contracts'], RECEIPT)
-        self.assertEqual(self.app.contracts.read(), RECEIPT)
+        self.calls.clear()
+        self.assertEqual(self.app.bootstrap(self.enabling.hash, contracts=self.contracts_input(RECEIPT)), 1)
+        self.assert_held_refusal(before)
 
     def test_bootstrap_holds_when_persisted_history_exceeds_stored_floor_or_support(self):
         def lower_floor():
@@ -605,10 +641,29 @@ class ContractRunTest(ActivationFixture, unittest.TestCase):
         self.assertEqual(self.app.bootstrap(self.old.hash, contracts=self.contracts_input(RECEIPT)), 1)
         self.assertIn('missing release floor', self.message())
         self.assertFalse(self.state.path.exists())
-        self.assertEqual(self.app.bootstrap(self.old.hash, release_floor=14, contracts=self.contracts_input(RECEIPT)), 0)
+        self.calls.clear()
+        self.assertEqual(self.app.bootstrap(self.old.hash, release_floor=14, contracts=self.contracts_input(RECEIPT)), 1)
+        self.assert_held_refusal(None)
+
+    def test_lost_state_without_a_hold_rebuilds_from_covering_input_and_floor(self):
+        self.assertEqual(self.app.run(), 0)
+        self.assertFalse(self.paths.hold.exists())
+        self.state.path.unlink()
+        self.app.registry.find.return_value = self.enabling.directory
+        self.paths.host.joinpath('images.env').write_bytes(pins(self.enabling.manifest))
+        for name in ('server.env', 'web.env'):
+            self.paths.host.joinpath(name).write_bytes(self.enabling.files[name])
+        for floor, contracts, message in ((14, None, 'contract history unknown'), (None, RECEIPT, 'missing release floor')):
+            with self.subTest(message=message):
+                path = self.contracts_input(contracts) if contracts is not None else None
+                self.assertEqual(self.app.bootstrap(self.enabling.hash, release_floor=floor, contracts=path), 1)
+                self.assertIn(message, self.message())
+                self.assertFalse(self.state.path.exists() or self.paths.hold.exists())
+        self.assertEqual(self.app.bootstrap(self.enabling.hash, release_floor=14, contracts=self.contracts_input(RECEIPT)), 0)
         data = self.stored()
         self.assertEqual((data['active'], data['contracts'], data['journal'], data['release_floor']),
-                         (self.old.hash, RECEIPT, None, 14))
+                         (self.enabling.hash, RECEIPT, None, 14))
+        self.assertFalse(self.paths.hold.exists())
 
 
 if __name__ == '__main__':

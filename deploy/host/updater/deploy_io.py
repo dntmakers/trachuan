@@ -6,13 +6,13 @@ import os
 import re
 from pathlib import Path
 import subprocess
-import sys
-import signal
 import selectors
+import stat
 import time
 import tempfile
 
 from .deploy_user import check_cancel, Unavailable, UserCommand, wrap
+from .deploy_process import terminate
 
 
 JSON_LIMIT = 1024 * 1024
@@ -250,33 +250,6 @@ def bounded_output(process, limit, timeout, input=None, check=check_stop, deadli
     return bytes(output), bytes(errors)
 
 
-def terminate(process):
-    if process.returncode is not None:
-        return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    deadline = time.monotonic() + 0.2
-    exited = False
-    while time.monotonic() < deadline:
-        if os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None:
-            exited = True
-            break
-        time.sleep(min(0.02, max(0, deadline - time.monotonic())))
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        if not (exited and sys.platform == 'darwin'):
-            raise
-    try:
-        process.wait(timeout=0.2)
-    except subprocess.TimeoutExpired as error:
-        raise CommandError('process did not exit', detail='process did not exit') from error
-
-
 def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None, input_file=None, safe=None, cancel=False,
             deadline=None, pass_fds=(), env=None):
     if input is not None and input_file is not None:
@@ -358,11 +331,37 @@ def command(args, input=None, timeout=300, stdout_limit=None, error_prefix=None,
     return output
 
 
-def interrupted(error):
-    seen = set()
-    while error is not None and id(error) not in seen:
-        if isinstance(error, (InterruptedError, StopRequested)):
-            return True
+def caused_by(error, kinds):
+    seen, pending = set(), [error]
+    while pending:
+        error = pending.pop()
+        if error is None or id(error) in seen:
+            continue
+        if isinstance(error, kinds):
+            return error
         seen.add(id(error))
-        error = error.__cause__ or error.__context__
-    return False
+        pending += [error.__context__, error.__cause__]
+    return None
+
+
+def interrupt_of(error):
+    return caused_by(error, (InterruptedError, StopRequested))
+
+
+def interrupted(error):
+    return interrupt_of(error) is not None
+
+
+def trusted_input(paths, name, limit=1024 * 1024):
+    directory = paths.libexec.lstat()
+    if not stat.S_ISDIR(directory.st_mode) or directory.st_uid != paths.trusted_owner or directory.st_mode & 0o022:
+        raise ValueError('untrusted host input directory')
+    descriptor = os.open(paths.libexec / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != paths.trusted_owner or info.st_mode & 0o022:
+            raise ValueError('untrusted host input')
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError('host input too large')
+    return data

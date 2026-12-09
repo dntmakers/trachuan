@@ -122,6 +122,30 @@ class VerificationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     v.policy(path)
 
+    def test_connector_policy_manifest_and_signed_bundle_agree(self):
+        policy = copy.deepcopy(self.policy)
+        policy['upstream']['cloudflared'] = 'docker.io/cloudflare/cloudflared'
+        path = self.path / 'policy.json'
+        path.write_bytes(canonical(policy))
+        v.policy(path)
+        v.release(canonical(self.manifest), policy)
+        connector = 'docker.io/cloudflare/cloudflared@sha256:' + 'a' * 64
+        manifest = dict(self.manifest, upstream=dict(self.manifest['upstream'], cloudflared=connector))
+        v.release(canonical(manifest), policy)
+        for unit, has_connector in ((False, False), (True, True), (False, True), (True, False)):
+            extra = {'quadlet/trachuan-cloudflared.container': b'unit'} if unit else {}
+            data = archive(extra=extra)
+            bundle_path = self.path / 'bundle.tar.gz'
+            bundle_path.write_bytes(data)
+            candidate = dict(manifest if has_connector else self.manifest,
+                             host_bundle={'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)})
+            with self.subTest(unit=unit, connector=has_connector):
+                if unit == has_connector:
+                    v.bundle(bundle_path, candidate)
+                else:
+                    with self.assertRaises(ValueError):
+                        v.bundle(bundle_path, candidate)
+
     def test_real_fixture_is_canonical_and_signature_bundle_is_parsed(self):
         self.assertEqual(v.release((FIXTURES / 'manifest.json').read_bytes(), self.policy), self.manifest)
         bundle = json.loads((FIXTURES / 'manifest.sigstore.json').read_bytes())

@@ -14,6 +14,42 @@ Public units are postgres, migrate, queryembed, server, web and caddy;
 cloudflared is not public. Unknown/unreadable private state cannot escalate its
 scope.
 
+During an interrupted install (`installed_bundle` null with journal `started` or
+`recovering`) the installed candidate is unknown until `Activator.recover`
+reinstalls, so every secret classification (`Updater.secret_pending`,
+`Secrets.scope`, `Secrets.secure_ingress`) reads the rendered declarations
+without the signed-bundle comparison. If that read also fails, a portal or
+connector partition is not public: the interrupted-install branch has already
+held deploy and stopped both edges, and recovery's own `clear_hold` classifies
+again once `installed_bundle` is restored. If that classification is public
+after the rollback install, recovery keeps the deploy hold, skips the Caddy
+start, edge probe and connector start, and commits `rolled_back`; the next
+`Secrets.run` settles the pending record and its end-of-run readiness check
+reopens ingress. A stop request during any secret classification cancels the
+edges and sets the hold before it propagates. `Secrets.portal` keeps
+`portal-secret-hold` until its commit; a marker with no pending record is
+private.
+
+The public partition stays `public` on any failure. Without this rule a portal
+pending record would withhold recovery forever, and recovery is the only step
+that restores the candidate. Every other null `installed_bundle` is an error
+that fails closed (public scope). While the journal is `started`, `recovering`
+or `stopped`, the secrets phase never clears the deploy hold or starts Caddy;
+recovery's own `clear_hold` does. A pending public record that no rendered unit
+consumes classifies `none` and does not withhold recovery.
+
+## Who reopens ingress
+
+[Ingress reopen](ingress-reopen.md) owns the deploy hold, the readiness rule,
+the gate check and the run result. The secrets-side rules are these. Reconcile
+and the portal commit their pending records and never reopen themselves, so a
+crash after a commit and before the reopen converges on the next run. Mid-work
+recreate sets the hold and restarts the consumers; it never reopens. The saved
+`held` boolean is not a release input. A portal marker without a pending record
+is private. `Activator.activate` refuses to start while the journal is `started`
+or `recovering` ("open activation journal; recovery required"), so a settled
+secret cannot let a newer release overwrite an interrupted activation.
+
 An unconsumed `auth_admin_portal_db_password`, its derived
 `auth_admin_portal_database_url`, and `server_admin_owner_email` are
 portal-only. They set `portal-secret-hold` and cannot close Caddy while no
@@ -34,19 +70,33 @@ even when initial provisioning fails or state cannot be decoded.
 
 Keep ordinary public records in `/var/lib/trachuan-deploy/secrets-state.json`,
 portal credential records in `portal-secrets-state.json`, and the tunnel token
-in `connector-secrets-state.json`. Each has bounded `versions`, `pending`,
-`held` and `last_success_at`, with strict secret membership. Portal storage
+in `connector-secrets-state.json`. Legacy partitions have bounded `versions`,
+`pending`, `held` and `last_success_at`, with strict secret membership. Where
+selected, the existing
+[version-2 identity contract](backups-encryption-runtime.md#reconciled-secret-state)
+binds OCID and version in pending/reconciled state and recovery evidence;
+ingress recovery does not select or invent that format. Portal storage
 membership stays stable when the URL becomes consumed; the classifier decides
 ingress and restart effects separately. Legacy records remain decodable. Private
 pending records never make the global updater infer a public hold without a
 public consumer. Mixed work runs each scope independently.
 
-`ingress-hold.py` applies the shared `held`/`clearing` state machine to private
-markers and pending intent. Set the marker first, record pending version before
-replacement, then update Podman. A crash before recording intent stays held
-until a valid version is fetched and recorded. Commit the reconciled versions;
-clear writes `clearing` before removing pending state and unlinks the marker
-last under both locks. Marker-only state never silently authorizes admission.
+[Owned ingress recovery](ingress-recovery-ownership.md) defines the proposed
+single-ledger commit-to-open operation, exact deploy-hold capability,
+current-boot startup gate and compatibility rollout. An empty pending map or
+saved `held` boolean cannot authorize clearing a hold that another writer
+created or reasserted. Candidate admission also rechecks portal pending versions
+and proves provisioning before the first public consumer receives the URL/email.
+
+The root updater's `deploy_ingress_*` modules apply the shared `held`/`clearing`
+state machine to private markers and pending intent; the gate-only
+`ingress-hold.py` never writes them
+([packaging](ingress-recovery-packaging.md#root-mutations-live-in-the-updater)).
+Set the marker first, record pending version before replacement, then update
+Podman. A crash before recording intent stays held until a valid version is
+fetched and recorded. Commit the reconciled versions; clear writes `clearing`
+before removing pending state and unlinks the marker last under both locks.
+Marker-only state never silently authorizes admission.
 
 For connector-only work, stop only cloudflared, replace its mounted token and
 verify its installed unit/image. Another hold keeps it stopped; do not defeat a
@@ -70,9 +120,21 @@ partition, with fixed scope/reason and no values. Public phases continue to a
 repair/removal release. With no independent public failure, `deploy/result.json`
 keeps the public outcome (`ok`, `current`, `verified` or `skipped`) and the
 updater exits successfully; do not turn a private `secrets_failed` into
-`deploy_failed`. Existing public failures/stopped journals remain failures.
-Admin health and the secret alarm report private availability without a false
-deploy alarm.
+`deploy_failed`. Existing public failures/stopped journals remain failures. A
+Vault read failure outside the private partitions records `failed` with kind
+`vault` in `deploy/secrets.json` and makes the run exit 1, while
+`deploy/result.json` keeps the outcome of the phases that ran; the secret alarm
+reads `secrets.json`. A public rotation that the gate withholds still runs the
+private partitions and the reopen. `deploy/secrets.json` then reads `failed`
+when a private failure, an updater-broken gate reason
+(`rotation withheld: updater state: <reason>`) or a kept public pending record
+(`secret replacement pending`) remains, and `skipped` for an owner-held reason
+alone. While that pending record keeps Caddy closed, `Secrets.run` returns
+`proceed=false`, due or not due, and the run fails at step `secrets`
+(`secret replacement pending`, exit 1). A broken reason fails the run at step
+`ingress` (exit 1). A private failure or an owner-held reason alone keeps
+exit 0. Admin health and the secret alarm report private availability without a
+false deploy alarm.
 
 Update `deploy_secrets_state.py`, `deploy_secrets.py` and `deploy_run.py`
 together. Cancellation permits exact bounded connector/combined-edge stop
@@ -129,6 +191,15 @@ the role is NOLOGIN. Only then enable LOGIN, prove auth success, repeat
 cross-database denials and check PUBLIC TEMP, note, account-table, Goose and
 direct-sequence denials. No new URL is injected before those proofs. Failure
 keeps portal held and the new role NOLOGIN.
+
+The migrate pre-check `check-postgres-auth.sh` requires the HBA rejection of
+`auth_admin_portal` outside `auth` only while that role exists with LOGIN, read
+as `postgres` from `pg_roles`; an absent or NOLOGIN role skips that probe, and
+any other answer fails the check. A cluster initialized before this policy keeps
+its old HBA until provisioning installs it, and provisioning needs the portal
+password and the new updater, which run only after the first activation of the
+release that ships them. Requiring the rejection unconditionally would fail that
+activation's `migrate` step and roll it back on every attempt.
 [HBA reload and first-match rules](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html),
 [HBA inspection](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html).
 

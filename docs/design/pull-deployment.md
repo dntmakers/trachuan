@@ -242,6 +242,14 @@ journals `rolled_back`. Otherwise Caddy stays stopped and the journal reads
 recorded; a higher sequence is still accepted. A fetch or verification failure
 changes nothing on the host.
 
+`serving_target(s)` of a deployment-state snapshot `s` is `s.journal.target`
+while `s.journal.status` is `started`, `s.journal.previous` while it is
+`recovering` or `stopped`, and `s.active` otherwise. Ingress budget rules
+compare it across transfers; the anti-replay rules above (a failed target joins
+the failed hashes, a fix-forward needs a newly accepted higher sequence, a
+rollback consumes a newly accepted authorization) keep A to B to A from
+resetting a budget.
+
 The updater writes `/srv/trachuan/state/deploy-hold` (root 0644) before every
 image activation and on recovery/failure, keeps it for a `stopped` journal and
 stops both edges again on each run. It clears deploy hold only after loopback

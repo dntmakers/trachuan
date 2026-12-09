@@ -51,7 +51,7 @@ class InstallerTest(unittest.TestCase):
         timer.read(HOST / 'systemd/trachuan-watch.timer')
         self.assertEqual(timer['Timer']['OnCalendar'], 'minutely')
         self.assertEqual(timer['Timer']['Persistent'], 'false')
-        script = (HOST / 'install.sh').read_text()
+        script = (HOST / 'install.sh').read_text() + (HOST / 'install-steps.sh').read_text()
         for value in ('useradd --system --no-create-home --shell /sbin/nologin trachuan-watch',
                       'trachuan-watch.timer', 'trachuan-watch:r--', 'trachuan-watch:--x',
                       '/srv/trachuan/state/watch', '/var/log/trachuan/watch',
@@ -87,7 +87,7 @@ class InstallerTest(unittest.TestCase):
         script = (HOST / 'install.sh').read_text()
         line = "printf '%s\\n' 'net.ipv4.ip_unprivileged_port_start=80' 'kernel.core_pattern=|/bin/false' >/etc/sysctl.d/90-trachuan.conf"
         self.assertEqual(script.count('/etc/sysctl.d/90-trachuan.conf'), 2)
-        self.assertIn(line + "\nsysctl -p /etc/sysctl.d/90-trachuan.conf >/dev/null\n", script)
+        self.assertIn(line + "\n sysctl -p /etc/sysctl.d/90-trachuan.conf >/dev/null\n", script)
 
     def test_every_service_and_container_unit_disables_core_dumps(self):
         paths = sorted(HOST.glob('systemd/*.service')) + sorted(HOST.glob('quadlet/*.container'))
@@ -121,7 +121,7 @@ class InstallerTest(unittest.TestCase):
 
     def test_release_results_and_logs_of_both_kinds_are_readable_and_rotated(self):
         source = (HOST / "install.sh").read_text()
-        loops = [m for m in re.finditer(r"for file in ([^;]+); do\n(.*?)\ndone", source, re.S)
+        loops = [m for m in re.finditer(r"for file in ([^;]+); do\n(.*?)\n *done", source, re.S)
                  if '/srv/trachuan/state/deploy/$file' in m.group(2)]
         self.assertEqual(len(loops), 1)
         self.assertLessEqual({"release.json", "release-frameworks.json"}, set(shlex.split(loops[0].group(1))))
@@ -135,7 +135,7 @@ class InstallerTest(unittest.TestCase):
 
     def test_restore_directory_is_provisioned_before_rootless_use(self):
         source = (HOST / "install.sh").read_text()
-        loop = re.search(r"for dir in ([^;]+); do\n(.*?)\ndone", source, re.S)
+        loop = re.search(r"for dir in ([^;]+); do\n(.*?)\n *done", source, re.S)
         self.assertIn("/srv/trachuan/data/restore-check", shlex.split(loop.group(1)))
         self.assertIn('install -d -o trachuan -g trachuan -m 0700 "$dir"', loop.group(2))
 
@@ -182,7 +182,7 @@ class ListenerTest(unittest.TestCase):
             work = Path(work)
             policy = json.loads((HOST / 'deploy-policy.json').read_bytes())
             repositories = {name.upper(): image for name, image in
-                            dict(policy['images'][policy['repositories'][-1]], **policy['upstream']).items()}
+                            dict(policy['images'][policy['repositories'][-1]], caddy=policy['upstream']['caddy']).items()}
             pins = work / "images.env"
             pins.write_text("".join(
                 f"{name}_IMAGE={repo}@sha256:{'1' * 64}\n"

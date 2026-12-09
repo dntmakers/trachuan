@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from updater import deploy_ingress_codec as codec
 from updater import deploy_state as state_module
 
 from updater import deploy_activate as a
@@ -16,11 +17,13 @@ from updater.deploy_io import CommandError, canonical, command
 from updater.deploy_state import State
 from updater.deploy_verify import policy
 from updater.deploy_host import Host
-from updater.test_user_support import fake_argv
+from updater.test_user_support import fake_argv, honour_stop
 from updater.deploy_store import Candidate, Paths, Store
+from updater.ingress_projection_test import selection
 from updater.verification_test import FIXTURES, FIXTURE_POLICY, archive
 
 
+BOOT = '00000000-0000-0000-0000-000000000000'
 PROVISIONER = b'#!/usr/bin/env bash\nsynthetic provisioner\n'
 RECEIPT = dict(version=1, baselines={'serving_state_v1': {'reader_floor': 13, 'producer_floor': 14}},
                enable=['serving_state_v1'])
@@ -39,18 +42,32 @@ def sql_text(args, input=None):
 
 
 class ActivationFixture:
+    real_gate = False
+
     def setUp(self):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.paths = Paths(Path(self.work.name))
         for path in (self.paths.state, self.paths.host, self.paths.quadlet, self.paths.user_units,
-                     self.paths.bundles, self.paths.result.parent, self.paths.log.parent):
+                     self.paths.bundles, self.paths.libexec, self.paths.result.parent, self.paths.log.parent):
             path.mkdir(parents=True, exist_ok=True)
+        self.paths.trusted_owner = os.getuid()
+        self.paths.trusted_group = self.paths.root.stat().st_gid
+        self.paths.libexec.chmod(0o755)
+        helper = self.paths.libexec / 'ingress-hold.py'
+        helper.write_bytes((Path(__file__).parents[1] / 'ingress-hold.py').read_bytes())
+        helper.chmod(0o755)
+        markers = self.paths.holds_state / 'holds'
+        markers.mkdir(parents=True, exist_ok=True)
+        markers.chmod(0o755)
+        self.open_gate()
+        self.paths.holds_lock.parent.mkdir(parents=True, exist_ok=True)
         self.paths.host.joinpath('provision-activator.sh').write_bytes(PROVISIONER)
         self.rules = json.loads(json.dumps(FIXTURE_POLICY))
         self.store = Store(self.paths, self.rules, self.runner)
         self.schema = 7
         self.calls = []
+        self.unit_override = {}
         self.crash_step = None
         self.error_step = None
         self.live_override = {}
@@ -63,7 +80,39 @@ class ActivationFixture:
         self.store.retain(self.new)
         self.paths.postgres_unit.write_bytes(b'Image=' + self.old.manifest['images']['postgres'].encode() + b'\n')
         self.host = Host(self.paths, self.runner)
+        self.host.installed_candidate = lambda: self.store.installed(self.state)
         self.engine = a.Activator(self.state, self.store, self.host)
+
+    def open_gate(self):
+        root = self.paths.root
+        helper = hashlib.sha256((self.paths.libexec / 'ingress-hold.py').read_bytes()).hexdigest()
+        projection = self.paths.holds_state / 'ingress-capability.json'
+        projection.write_bytes(selection(helper=helper).raw)
+        projection.chmod(0o644)
+        if self.real_gate:
+            boot = root / 'proc/sys/kernel/random'
+            boot.mkdir(parents=True, exist_ok=True)
+            (boot / 'boot_id').write_text(BOOT + '\n')
+            self.elect_boot()
+        else:
+            for target, value in (('updater.deploy_ingress_edges.election_current', True),
+                                  ('updater.deploy_ingress_owed.owe_start', None),
+                                  ('updater.deploy_ingress_owed.discharge_start', None)):
+                patch = mock.patch(target, return_value=value)
+                patch.start()
+                self.addCleanup(patch.stop)
+
+    def elect_boot(self, mode='legacy'):
+        root = self.paths.root
+        projection = self.paths.holds_state / 'ingress-capability.json'
+        runtime = root / 'run/trachuan-ingress'
+        runtime.mkdir(parents=True, exist_ok=True)
+        for path in (root / 'run', runtime):
+            path.chmod(0o755)
+        election = codec.build('BootElection', dict(version=1, boot=BOOT.replace('-', ''), mode=mode,
+                                                    projection=hashlib.sha256(projection.read_bytes()).hexdigest()))
+        (runtime / 'election.json').write_bytes(election.raw)
+        (runtime / 'election.json').chmod(0o644)
 
     def empty_contracts(self):
         return self.contracts_input(dict(version=1, baselines={}, enable=[]))
@@ -94,6 +143,7 @@ class ActivationFixture:
         return Candidate.read(directory, self.rules, self.runner)
 
     def runner(self, args, input=None, **kwargs):
+        honour_stop(args, dict(kwargs, input=input))
         args = fake_argv(args)
         self.calls.append((args, input))
         journal = json.loads((self.paths.state / 'state.json').read_bytes()).get('journal') if (self.paths.state / 'state.json').exists() else None
@@ -116,6 +166,56 @@ class ActivationFixture:
                 return b'activator\n'
         if args[:1] == ['curl']:
             return b'200'
+        if getattr(self, '_edge_root', None) != self.paths.root:
+            self._edge_root = self.paths.root
+            self._edge_running = {'caddy': True, 'cloudflared': True}
+        present = {'caddy': True, 'cloudflared': any(
+            os.path.lexists(directory / 'trachuan-cloudflared.container')
+            for directory in (self.paths.quadlet, self.paths.host / 'quadlet'))}
+        if args[:3] in (['systemctl', '--user', 'stop'], ['systemctl', '--user', 'start']):
+            for name in present:
+                if 'trachuan-' + name + '.service' in args and present[name]:
+                    self._edge_running[name] = args[2] == 'start'
+        if args[:3] == ['systemctl', '--user', 'show'] and args[-1] in (
+                'trachuan-caddy.service', 'trachuan-cloudflared.service') and any(
+                    item.startswith('--property=') for item in args):
+            name = args[-1][len('trachuan-'):-len('.service')]
+            prop = next(item for item in args if item.startswith('--property='))
+            if prop == '--property=LoadState':
+                return b'loaded\n' if present[name] else b'not-found\n'
+            if present[name] and prop == '--property=ActiveState':
+                return b'active\n' if self._edge_running[name] else b'inactive\n'
+            if present[name] and prop == '--property=MainPID':
+                return b'123\n' if self._edge_running[name] else b'0\n'
+            raise ValueError('unexpected edge unit property')
+        units = {'/org/freedesktop/systemd1/unit/trachuan_2dcaddy_2eservice': 'caddy',
+                 '/org/freedesktop/systemd1/unit/trachuan_2dcloudflared_2eservice': 'cloudflared'}
+        if args[:5] == ['busctl', '--user', '--json=short', 'get-property', 'org.freedesktop.systemd1'] and args[5] in units:
+            name, prop = units[args[5]], args[7]
+            loaded = {'SourcePath': ('s', str(self.paths.quadlet / ('trachuan-' + name + '.container'))),
+                      'NeedDaemonReload': ('b', False), 'DropInPaths': ('as', []), 'ControlPID': ('u', 0)}
+            if present[name] and prop in loaded:
+                kind, data = loaded[prop]
+                return canonical({'type': kind, 'data': getattr(self, 'unit_override', {}).get(prop, data)})
+            if prop == 'LoadState':
+                return canonical({'type': 's', 'data': 'loaded' if present[name] else 'not-found'})
+            if present[name] and prop == 'ActiveState':
+                return canonical({'type': 's', 'data': 'active' if self._edge_running[name] else 'inactive'})
+            if present[name] and prop == 'MainPID':
+                return canonical({'type': 'u', 'data': 123 if self._edge_running[name] else 0})
+            raise ValueError('unexpected edge unit property')
+        if args[:3] == ['podman', 'container', 'exists'] and args[-1] in (
+                'trachuan-caddy', 'trachuan-cloudflared'):
+            name = args[-1][len('trachuan-'):]
+            if not present[name] or not self._edge_running[name]:
+                raise CommandError('container absent', returncode=1)
+            return b''
+        if args[:3] == ['podman', 'container', 'inspect'] and args[-1] in ('trachuan-caddy', 'trachuan-cloudflared'):
+            name = args[-1][len('trachuan-'):]
+            if not present[name] or not self._edge_running[name]:
+                raise CommandError('no such container', returncode=125)
+            if '{{.State.Running}}' in args:
+                return b'true\n'
         if 'show' in args:
             return b'success\n'
         if 'image' in args and 'inspect' in args:
@@ -201,8 +301,9 @@ class ActivationTest(ActivationFixture, unittest.TestCase):
                 self.host.hold()
                 self.calls.clear()
                 with mock.patch('updater.deploy_activate.sync_dir', side_effect=OSError('sync unavailable')):
-                    with self.assertRaisesRegex(OSError, 'sync unavailable'):
-                        self.engine.recover()
+                    self.assertIsNone(self.engine.recover())
+                self.assertEqual(self.engine.reopen.kind, 'failed')
+                self.assertIsInstance(self.engine.reopen.error, OSError)
                 self.assertTrue(self.paths.hold.exists())
                 self.assertFalse(any(args == ['systemctl', '--user', 'start', 'trachuan-caddy.service']
                                      for args, _ in self.calls))
@@ -230,20 +331,67 @@ class ActivationTest(ActivationFixture, unittest.TestCase):
         self.assertTrue(started)
         self.assertFalse(self.paths.hold.exists())
 
-    def test_resume_rejects_nonterminal_state_before_ingress(self):
+    def test_resume_does_nothing_while_the_journal_is_open(self):
+        self.crash_step = 'migrate'
+        with self.assertRaises(Crash):
+            self.engine.activate(self.new)
+        self.host.hold()
         self.calls.clear()
-        with self.assertRaisesRegex(ValueError, 'terminal'):
-            self.engine.resume_ingress()
-        self.assertFalse(any(args == ['systemctl', '--user', 'start', 'trachuan-caddy.service']
-                             for args, _ in self.calls))
+        self.assertEqual(self.engine.resume_ingress().kind, 'idle')
+        self.assertTrue(self.paths.hold.exists())
+        self.assertEqual(self.calls, [])
+
+    def test_resume_without_a_hold_does_nothing(self):
+        self.engine.activate(self.new)
+        self.calls.clear()
+        self.assertEqual(self.engine.resume_ingress().kind, 'idle')
+        self.assertEqual(self.calls, [])
+
+    def test_resume_leaves_the_hold_when_a_secret_is_pending(self):
+        self.engine.activate(self.new)
+        self.host.hold()
+        self.calls.clear()
+        engine = a.Activator(self.state, self.store, self.host, public_pending=lambda: True)
+        self.assertEqual(engine.resume_ingress().kind, 'pending')
+        self.assertTrue(self.paths.hold.exists())
+        self.assertFalse(any(args == ['systemctl', '--user', 'start', 'trachuan-caddy.service'] for args, _ in self.calls))
+
+    def test_recovery_reopens_a_hold_when_the_journal_is_absent(self):
+        self.state.data['journal'] = None
+        self.state.save()
+        self.host.hold()
+        self.calls.clear()
+        self.assertIsNone(self.engine.recover())
+        self.assertFalse(self.paths.hold.exists())
+        self.assertTrue(any(args == ['systemctl', '--user', 'start', 'trachuan-caddy.service'] for args, _ in self.calls))
+
+    def test_activation_refuses_an_open_journal_before_any_write(self):
+        for status in ('started', 'recovering'):
+            with self.subTest(status):
+                self.setUp()
+                self.crash_step = 'migrate'
+                with self.assertRaises(Crash):
+                    self.engine.activate(self.new)
+                self.state.data['journal']['status'] = status
+                self.state.save()
+                later = self.candidate(16, b'later')
+                self.state.accept('image', later.hash, 16)
+                before = self.state.path.read_bytes()
+                self.calls.clear()
+                with self.assertRaisesRegex(ValueError, 'open activation journal; recovery required'):
+                    self.engine.activate(later)
+                self.assertEqual(self.state.path.read_bytes(), before)
+                self.assertEqual(self.calls, [])
 
     def test_resume_failure_stops_caddy_when_hold_write_fails(self):
         self.engine.activate(self.new)
+        self.host.hold()
         with mock.patch.object(self.host, 'probe', side_effect=[None, ValueError('edge failed')]), \
                 mock.patch.object(self.host, 'hold', side_effect=OSError('hold unavailable')), \
                 mock.patch.object(self.host, 'cancel_edge') as cancel:
-            with self.assertRaises(ValueError):
-                self.engine.resume_ingress()
+            outcome = self.engine.resume_ingress()
+        self.assertEqual(outcome.kind, 'failed')
+        self.assertIn('ingress may be open unverified', outcome.reason)
         cancel.assert_called_once()
 
     def test_preflight_rejects_oversized_final_commit_before_service_change(self):
@@ -350,7 +498,8 @@ class ActivationTest(ActivationFixture, unittest.TestCase):
                 self.calls.clear()
                 engine = a.Activator(state, self.store, self.host)
                 self.assertEqual(engine.recover(), 'rolled_back')
-                self.assertEqual(self.calls[0][0], ['systemctl', '--user', 'stop', 'trachuan-caddy.service'])
+                self.assertEqual(next(args for args, _ in self.calls if args[0] != 'busctl'),
+                                 ['systemctl', '--user', 'stop', 'trachuan-caddy.service'])
                 self.assertEqual(state.data['active'], self.old.hash)
                 self.assertIn(self.new.hash, State(state.path).data['failed'])
                 self.assertEqual(state.data['journal']['baseline'], 7)

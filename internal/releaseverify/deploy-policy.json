@@ -14,7 +14,10 @@
     "corpus_reader_password",
     "activator_db_password",
     "backup_s3_key",
-    "backup_s3_key_secret"
+    "backup_s3_key_secret",
+    "auth_admin_portal_db_password",
+    "server_admin_owner_email",
+    "cloudflared_tunnel_token"
   ],
   "repositories": ["dntmakers/trachuan"],
   "release_repository": "ghcr.io/dntmakers/trachuan-release",
@@ -38,7 +41,7 @@
       "postgres": "ghcr.io/dntmakers/trachuan-postgres"
     }
   },
-  "upstream": { "caddy": "docker.io/library/caddy" },
+  "upstream": { "caddy": "docker.io/library/caddy", "cloudflared": "docker.io/cloudflare/cloudflared" },
   "extensions": ["vector", "ltree"],
   "sigstore_trust_root": "cosign-v3.1.4",
   "corpus_repository": "ghcr.io/dntmakers/trachuan-corpus-release",

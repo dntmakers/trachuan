@@ -5,9 +5,9 @@ from .deploy_result import Result, overflow_receipt
 
 
 class ReleaseResult(Result):
-    def __init__(self, paths, clock, name='release', integrity=list):
+    def __init__(self, paths, clock, name='release', integrity=list, host=None):
         super().__init__(paths.result.with_name(name + '.json'), paths.log.with_name(name + '.log'),
-                         lambda: datetime.fromtimestamp(clock(), timezone.utc).isoformat().replace('+00:00', 'Z'))
+                         lambda: datetime.fromtimestamp(clock(), timezone.utc).isoformat().replace('+00:00', 'Z'), host=host)
         self.integrity = integrity
 
     def overflow(self, value=None):
@@ -25,7 +25,7 @@ class ReleaseResult(Result):
             waiting_hash = digest
         elif status in ('ok', 'current', 'verified'):
             waiting, waiting_hash = None, None
-        value = dict(status=status, step=step, message=message, manifest_hash=digest,
+        value = dict(status=status, step=step, message=self.led(message), manifest_hash=digest,
                      release=manifest.get('rel'), rel=manifest.get('rel'), mode=mode,
                      sequence=manifest.get('sequence'), extensions=manifest.get('extensions'),
                      started_at=self.started, finished_at=finished,

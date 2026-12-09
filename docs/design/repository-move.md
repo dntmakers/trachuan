@@ -205,21 +205,27 @@ Packages under `ghcr.io/dannyota` stay as they are. Nothing reads them after C.
   at `configuration` while the old images keep serving. Set `bundle` to the
   previous release's verified bundle directory. Its name is the active
   manifest's `host_bundle.sha256`; `status` cannot read it while the policy is
-  wrong. Take the deploy lock, then the backup lock, as the updater does:
+  wrong. Take the deploy lock, then the backup lock, as the updater does, and
+  pass the deploy lock descriptor to `install.sh`, which refuses a busy lock it
+  cannot inherit:
 
   ```sh
   bundle='/srv/trachuan/bundles/<sha256>'
   sudo test -f /srv/trachuan/state/backup/backup.lock &&
-    sudo flock -n -o /run/trachuan-deploy.lock \
-      flock -n -o /srv/trachuan/state/backup/backup.lock \
-      bash -eu -c '
-        marker=/srv/trachuan/state/backup/active-job
-        if [[ -e "$marker" || -L "$marker" ]]; then
-          printf "Backup cancellation unconfirmed; wait.\n" >&2
-          exit 1
-        fi
-        bash "$1/install.sh" "$1"
-      ' bash "$bundle"
+    sudo bash -eu -c '
+      test -e /run/trachuan-deploy.lock ||
+        install -o root -g root -m 0600 /dev/null /run/trachuan-deploy.lock
+      exec 9</run/trachuan-deploy.lock
+      flock -n 9
+      exec 8</srv/trachuan/state/backup/backup.lock
+      flock -n 8
+      marker=/srv/trachuan/state/backup/active-job
+      if [[ -e "$marker" || -L "$marker" ]]; then
+        printf "Backup cancellation unconfirmed; wait.\n" >&2
+        exit 1
+      fi
+      TRACHUAN_DEPLOY_LOCK_FD=9 bash "$1/install.sh" "$1" 8<&-
+    ' bash "$bundle"
   ```
 
   If the backup lock is missing, either lock is busy, or `active-job` exists,

@@ -100,7 +100,7 @@ In step 5, enable the signed `server.env` setting under hold. Publish route and
 clear only operator hold for controlled Access/browser and read-only acceptance:
 
 ```sh
-sudo python3 -I /usr/local/libexec/trachuan/ingress-hold.py clear operator
+sudo /usr/local/libexec/trachuan/trachuan-deploy hold clear operator
 sudo -iu trachuan
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 systemctl --user start trachuan-cloudflared.service
@@ -122,7 +122,7 @@ Set the root-owned hold before closing the edge route, then stop connector from
 the trachuan user manager:
 
 ```sh
-sudo python3 -I /usr/local/libexec/trachuan/ingress-hold.py set operator
+sudo /usr/local/libexec/trachuan/trachuan-deploy hold set operator
 sudo -iu trachuan
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 systemctl --user stop trachuan-cloudflared.service
@@ -138,6 +138,7 @@ reopening; follow
 For manual HBA repair, stream the current signed host copy as documented in
 [host repair](host.md#repair-an-initialized-cluster). Never execute the
 potentially stale `/usr/local/bin/repair-postgres-auth.sh` bind mount.
-Production restore hold is a host-side operator action using the trusted helper
-and [restore procedure](../design/backups.md#restore-ingress-hold); isolated
-monthly `restore-auth.sh` remains unchanged.
+Production restore hold is a host-side operator action using
+`trachuan-deploy hold set|clear restore` and
+[restore procedure](../design/backups.md#restore-ingress-hold); isolated monthly
+`restore-auth.sh` remains unchanged.

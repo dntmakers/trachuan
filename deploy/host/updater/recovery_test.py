@@ -2,14 +2,16 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import unittest
 from unittest import mock
 
 from updater.activation_test import ActivationFixture, Crash
-from updater.test_user_support import fake_argv
+from updater.test_user_support import fake_argv, fake_runner
 from updater.deploy_user import UserCommand
+from updater.deploy_ingress_closing import ClosingBlocked
 from updater.deploy_io import CommandError, StopRequested, canonical, stop
 from updater.deploy_state import State
 from updater.deploy_verify import pull_image
@@ -57,19 +59,17 @@ class TransferTest(ActivationFixture, unittest.TestCase):
         self.assertIn((self.paths.postgres_unit, wanted), self.transfers)
 
     def test_bundle_installer_streams_every_user_directory_template(self):
-        installer = Path(__file__).parents[1] / 'install.sh'
-        source = installer.read_text()
+        steps = Path(__file__).parents[1] / 'install-steps.sh'
+        source = steps.read_text()
         directory = self.store.unpack(self.old)
         (directory / 'systemd').mkdir()
         (directory / 'systemd/trachuan-backup.service').write_bytes(b'[Service]\n')
         for name in ('systemd', 'quadlet'):
             (self.paths.host / name).mkdir()
-        helper = installer.parent / 'updater/deploy_transfer.py'
+        helper = steps.parent / 'updater/deploy_transfer.py'
         (directory / 'updater').mkdir()
         (directory / 'updater/deploy_transfer.py').write_bytes(helper.read_bytes())
-        command = source[source.index('for template in "$bundle"/systemd/*; do'):]
-        command = command[:command.index('if ! semanage')]
-        command = command.replace('/srv/trachuan/host/', str(self.paths.host) + '/')
+        source = source.replace('/srv/trachuan/host/', str(self.paths.host) + '/')
         user = self.paths.root / 'user-runner.py'
         user.write_text('import pathlib, subprocess, sys\n'
                         'args = sys.argv[1:]\n'
@@ -77,11 +77,11 @@ class TransferTest(ActivationFixture, unittest.TestCase):
                         'assert not any(arg.startswith(private) for arg in args[1:])\n'
                         'assert args[1:4] == ["python3", "-I", "-c"]\n'
                         'raise SystemExit(subprocess.run(args[1:]).returncode)\n')
-        prelude = ('set -euo pipefail\n'
+        prelude = ('set -euo pipefail\n' + source +
                    'bundle=' + shlex.quote(str(directory)) + '\n'
-                   'user_file_program=$(<"$bundle/updater/deploy_transfer.py")\n'
+                   'fail() { exit 1; }\n'
                    'as_user() { ' + shlex.join([sys.executable, str(user), str(directory)]) + ' "$@"; }\n')
-        result = subprocess.run(['bash', '-c', prelude + command], capture_output=True)
+        result = subprocess.run(['bash', '-c', prelude + 'install_host_templates\n'], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ('systemd', 'quadlet'):
             for template in (directory / name).iterdir():
@@ -282,8 +282,7 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.addCleanup(stop.clear)
         runner = self.app.host.runner
         def run(args, **kwargs):
-            args = fake_argv(args)
-            if args[-1] == 'https://trachuan.vn/':
+            if fake_argv(args)[-1] == 'https://trachuan.vn/':
                 stop.request()
                 raise StopRequested('stop')
             return runner(args, **kwargs)
@@ -292,11 +291,10 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
     def assert_edge_cancelled(self):
         stops = [args for args, _ in self.calls if args == ['systemctl', '--user', 'stop', 'trachuan-caddy.service']]
         self.assertTrue(stops)
-        self.assertEqual(self.calls[-1][0], ['systemctl', '--user', 'stop', 'trachuan-caddy.service'])
         self.assertTrue(self.paths.hold.exists())
         result = json.loads(self.paths.result.read_bytes())
         self.assertEqual(result['status'], 'failed')
-        self.assertIn('caddy stopped', result['message'])
+        self.assertIn('caddy stop unproven', result['message'])
 
     def test_stop_on_activation_edge_probe_stops_caddy(self):
         self.edge_stop()
@@ -304,12 +302,43 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
         self.assert_edge_cancelled()
         self.assertEqual(State(self.state.path).data['journal']['status'], 'started')
 
+    def counting_after_a_stop_request(self):
+        inner, after = self.app.host.runner, []
+
+        def counting(args, **kwargs):
+            if stop.requested() and fake_argv(args)[:3] == ['systemctl', '--user', 'stop']:
+                after.append(kwargs.get('cancel'))
+            return inner(args, **kwargs)
+        self.app.host.runner = counting
+        return after
+
+    def test_a_stop_request_during_the_recovery_reopen_closes_once(self):
+        self.crash_step = 'migrate'
+        with self.assertRaises(Crash):
+            self.engine.activate(self.new)
+        self.edge_stop()
+        after = self.counting_after_a_stop_request()
+        self.assertEqual(self.app.run(), 1)
+        self.assertEqual(after, [True])
+        self.assertEqual(json.loads(self.paths.result.read_bytes())['message'].count('caddy stop'), 1)
+
+    def test_a_stop_request_during_the_edge_probe_closes_once_and_words_the_result_from_that_close(self):
+        self.edge_stop()
+        after = self.counting_after_a_stop_request()
+        self.assertEqual(self.app.run(), 1)
+        self.assertEqual(after, [True])
+        result = json.loads(self.paths.result.read_bytes())
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(result['message'].count('caddy stop'), 1)
+        self.assertIn('caddy stop unproven', result['message'])
+
     def test_failed_edge_cancel_is_reported(self):
         self.edge_stop()
-        runner = self.app.host.runner
+        runner, probed = self.app.host.runner, []
         def run(args, **kwargs):
-            args = fake_argv(args)
-            if kwargs.get('cancel'):
+            if fake_argv(args)[-1] == 'https://trachuan.vn/':
+                probed.append(fake_argv(args))
+            if kwargs.get('cancel') and probed:
                 raise CommandError('stop failed')
             return runner(args, **kwargs)
         self.app.host.runner = run
@@ -411,10 +440,92 @@ class HousekeepingTest(ActivationFixture, unittest.TestCase):
                 raise CommandError('synthetic caddy failure')
             return self.runner(args, **kwargs)
         self.host.runner = runner
-        with self.assertRaises(CommandError):
-            self.engine.recover()
+        self.assertIsNone(self.engine.recover())
+        self.assertIsInstance(self.engine.reopen.error, CommandError)
         self.assertTrue(self.paths.hold.exists())
         self.assertEqual(self.state.path.read_bytes(), before)
+
+
+class InterruptedInstallHoldTest(ActivationFixture, unittest.TestCase):
+    def test_unknown_installed_bundle_closes_edges_before_recovery(self):
+        self.state.data['installed_bundle'] = None
+        self.state.data['journal'] = {'status': 'recovering'}
+        events = []
+        with mock.patch.object(self.host, 'hold_for_interrupted_install',
+                               side_effect=lambda: events.append('hold'), create=True), \
+             mock.patch.object(self.host, 'stop_edges_for_interrupted_install',
+                               side_effect=lambda: events.append('stop') or setattr(self.host, 'proven', True), create=True):
+            self.engine.secure_ingress()
+        self.assertEqual(events, ['hold', 'stop'])
+
+    def test_failed_interrupted_install_hold_still_stops_edges(self):
+        self.state.data['installed_bundle'] = None
+        self.state.data['journal'] = {'status': 'started'}
+        with mock.patch.object(self.host, 'hold_for_interrupted_install',
+                               side_effect=OSError('unavailable'), create=True), \
+             mock.patch.object(self.host, 'stop_edges_for_interrupted_install', create=True) as stop_edge:
+            with self.assertRaises(ClosingBlocked) as caught:
+                self.engine.secure_ingress()
+        self.assertIsInstance(caught.exception.__cause__, OSError)
+        stop_edge.assert_called_once()
+
+
+class ConnectorRecoveryTest(ActivationFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.paths.trusted_owner = os.getuid()
+        self.paths.trusted_group = self.paths.root.stat().st_gid
+        self.paths.libexec.mkdir(parents=True, exist_ok=True)
+        self.paths.libexec.chmod(0o755)
+        shutil.copyfile(Path(__file__).parents[1] / 'ingress-hold.py', self.paths.libexec / 'ingress-hold.py')
+        (self.paths.libexec / 'ingress-hold.py').chmod(0o755)
+        self.markers = self.paths.holds_state / 'holds'
+        self.markers.mkdir(parents=True, exist_ok=True)
+        self.markers.chmod(0o755)
+        self.paths.holds_lock.parent.mkdir(parents=True, exist_ok=True)
+        self.paths.quadlet.joinpath('trachuan-cloudflared.container').write_text('[Container]\n')
+        self.crash_step = 'migrate'
+        with self.assertRaises(Crash):
+            self.engine.activate(self.new)
+        self.recorded = []
+
+        @fake_runner
+        def runner(args, **kwargs):
+            self.recorded.append((args, (self.markers / 'deploy-hold').exists(), self.paths.hold.exists()))
+            if args[-2:] == ['--value', 'trachuan-cloudflared.service']:
+                return b'active\n'
+            return self.runner(args, **kwargs)
+        self.host.runner = runner
+
+    def test_recovery_marks_hold_and_closes_both_edges_before_rollback(self):
+        self.paths.hold.unlink(missing_ok=True)
+        self.assertEqual(self.engine.recover(), 'rolled_back')
+        self.assertEqual(self.recorded[0][1:], (True, True))
+        stops = [args for args, _, _ in self.recorded if args[:3] == ['systemctl', '--user', 'stop']]
+        self.assertEqual(stops[:3], [['systemctl', '--user', 'stop', 'trachuan-caddy.service'],
+                                     ['systemctl', '--user', 'stop', 'trachuan-cloudflared.service'],
+                                     ['systemctl', '--user', 'stop', 'trachuan-caddy.service', 'trachuan-cloudflared.service']])
+        starts = [args for args, _, _ in self.recorded if args[:3] == ['systemctl', '--user', 'start']]
+        self.assertEqual(starts[-1], ['systemctl', '--user', 'start', 'trachuan-cloudflared.service'])
+        self.assertFalse(self.paths.hold.exists())
+        self.assertFalse((self.markers / 'deploy-hold').exists())
+
+    def test_restore_hold_keeps_connector_stopped_after_rollback(self):
+        (self.paths.holds_state / 'restore-hold').write_bytes(b'held\n')
+        (self.markers / 'restore-hold').write_bytes(b'held\n')
+        (self.markers / 'restore-hold').chmod(0o644)
+        self.assertEqual(self.engine.recover(), 'rolled_back')
+        self.assertFalse(any(args[:3] == ['systemctl', '--user', 'start'] and 'trachuan-cloudflared.service' in args
+                             for args, _, _ in self.recorded))
+        self.assertTrue((self.markers / 'restore-hold').exists())
+
+    def test_stopped_recovery_keeps_marker_and_canonical_hold(self):
+        self.schema = 8
+        self.assertEqual(self.engine.recover(), 'stopped')
+        self.assertEqual((self.markers / 'deploy-hold').read_bytes(), b'held\n')
+        self.assertTrue(self.paths.hold.exists())
+        self.assertFalse(any(args[:3] == ['systemctl', '--user', 'start'] and 'trachuan-cloudflared.service' in args
+                             for args, _, _ in self.recorded))
 
 
 if __name__ == '__main__':

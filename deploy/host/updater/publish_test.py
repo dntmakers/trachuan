@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from updater import publish
+from updater.deploy_ingress_tree import FIXED
 
 
 class PublishTest(unittest.TestCase):
@@ -43,6 +44,54 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(events, ['file', 'rename', 'directory'])
             self.assertEqual(target.read_bytes(), source.read_bytes())
             self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+
+
+class CandidateTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.work = Path(temporary.name)
+        self.source = self.work / 'bundle/updater'
+        (self.source / 'fixtures').mkdir(parents=True)
+        for name in (*FIXED, 'deploy_run.py', 'fixtures/proof-manifest.json', '../ingress-hold.py'):
+            (self.source / name).write_bytes(name.encode())
+
+    def refused(self, label):
+        with self.subTest(label=label), self.assertRaisesRegex(ValueError, 'not a regular file'):
+            publish.candidate(self.source)
+
+    def test_the_shipped_support_set_holds_no_test_module(self):
+        support = publish.candidate(Path(publish.__file__).resolve().parent)
+        self.assertEqual([name for name in support.files if name.endswith('_test.py')], [])
+        self.assertIn('deploy_run.py', support.files)
+
+    def test_reads_the_bundle_files(self):
+        support = publish.candidate(self.source)
+        self.assertEqual(support.files['deploy_run.py'], b'deploy_run.py')
+        self.assertEqual(support.files['fixtures/proof-manifest.json'], b'fixtures/proof-manifest.json')
+
+    def test_refuses_a_symlink_or_a_non_regular_file(self):
+        outside = self.work / 'outside'
+        outside.mkdir()
+        for name in ('main.py', 'deploy_run.py', 'fixtures/proof-manifest.json', '../ingress-hold.py'):
+            path = self.source / name
+            original = path.read_bytes()
+            (outside / 'copy').write_bytes(original)
+            path.unlink()
+            path.symlink_to(outside / 'copy')
+            self.refused('symlink ' + name)
+            path.unlink()
+            path.mkdir()
+            self.refused('directory ' + name)
+            path.rmdir()
+            os.mkfifo(path)
+            self.refused('fifo ' + name)
+            path.unlink()
+            path.write_bytes(original)
+        fixtures = self.source / 'fixtures'
+        fixtures.rename(outside / 'fixtures')
+        fixtures.symlink_to(outside / 'fixtures')
+        self.refused('symlinked fixtures directory')
 
 
 if __name__ == '__main__':

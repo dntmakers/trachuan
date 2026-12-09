@@ -95,6 +95,11 @@ def check_cancel(command, timeout, input=None, input_file=None):
     listing = (len(argv) == 8 and argv[:5] == CONTAINER_LIST and argv[6:] == ('--format', '{{.ID}}')
                and re.fullmatch(r'label=trachuan\.updater(?:=[0-9a-f]{32})?', argv[5]))
     removal = len(argv) == 6 and argv[:5] == CONTAINER_REMOVE and re.fullmatch(r'[0-9a-f]{64}', argv[5])
-    caddy = argv == CADDY_STOP and type(timeout) in (int, float) and timeout == CADDY_STOP_SECONDS
-    if input is not None or input_file is not None or not (caddy or (bounded and (listing or removal))):
+    edge_stops = (CADDY_STOP, ('systemctl', '--user', 'stop', 'trachuan-cloudflared.service'),
+                  ('systemctl', '--user', 'stop', 'trachuan-caddy.service', 'trachuan-cloudflared.service'))
+    caddy = argv in edge_stops and type(timeout) in (int, float) and timeout == CADDY_STOP_SECONDS
+    stage = (len(argv) == 8 and argv[:7] == ('podman', 'exec', 'trachuan-postgres',
+             '/usr/local/bin/postgres-admin.sh', 'rm', '-f', '--') and
+             re.fullmatch(r'/var/run/postgresql/\.admin-portal-hba\.[0-9a-f]{32}', argv[7]))
+    if input is not None or input_file is not None or not (caddy or (bounded and (listing or removal or stage))):
         raise ValueError('invalid cancellation command')

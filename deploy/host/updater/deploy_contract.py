@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 from types import MappingProxyType
 
-from .deploy_io import atomic, canonical, decode
+from .deploy_io import atomic, canonical, caused_by, decode
 
 
 DESCRIPTOR = 'release-contracts.json'
@@ -31,13 +31,7 @@ class ContractError(ValueError):
 
 
 def contract_failure(error):
-    seen = set()
-    while error is not None and id(error) not in seen:
-        if isinstance(error, ContractError):
-            return True
-        seen.add(id(error))
-        error = error.__cause__ or error.__context__
-    return False
+    return caused_by(error, ContractError) is not None
 
 
 def unique(pairs):

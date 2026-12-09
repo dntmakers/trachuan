@@ -92,6 +92,7 @@ class FrameworksPhaseTest(fixture.ActivationFixture, unittest.TestCase):
     def test_busy_run_leaves_staging_alone(self):
         staging, _ = self.staged()
         with self.paths.lock.open('a') as lock:
+            self.paths.lock.chmod(0o600)
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.assertEqual(self.app().run(), 0)
         self.assertTrue(staging.exists())
@@ -100,6 +101,7 @@ class FrameworksPhaseTest(fixture.ActivationFixture, unittest.TestCase):
         staging, law = self.staged()
         app = self.app()
         with self.paths.lock.open('a') as lock:
+            self.paths.lock.chmod(0o600)
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.assertEqual(app.bootstrap(self.old.hash), 1)
             self.assertTrue((staging / 'frameworks.dump').exists())

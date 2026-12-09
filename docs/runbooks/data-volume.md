@@ -65,7 +65,9 @@ As `opc`, copy the stopped cluster as root. Set `OLD` to the inspected path and
 confirm it is the named volume's mountpoint before copying. The block stops at
 the first failed check: the data mount, a leftover `postmaster.pid`, a non-empty
 target, the copy, or any regular file whose path or size differs. The `:U` mount
-option re-owns the copy when PostgreSQL starts.
+option re-owns the copy when PostgreSQL starts. On a host with
+`/var/lib/trachuan-deploy/state.json`, replace the `install.sh` line with the
+[reinstall](reinstall.md) commands.
 
 ```sh
 OLD=/path/from/volume-inspect
@@ -89,7 +91,7 @@ again, then start in the deploy order:
 sudo -iu trachuan
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 bash /srv/trachuan/host/render-units.sh /srv/trachuan/host/images.env \
-  /home/trachuan/.config/containers/systemd
+  /home/trachuan/.config/containers/systemd /home/trachuan/.config/systemd/user
 systemctl --user daemon-reload
 systemctl --user start trachuan-postgres
 podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh /usr/local/bin/wait-postgres.sh

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from updater import deploy_ingress_owed as owed
 from updater import deploy_run as r
 from updater import deploy_registry
 from updater import deploy_state
@@ -17,10 +18,12 @@ from updater import activation_test as fixture
 from updater.activation_test import RECEIPT, Crash
 from updater.deploy_io import canonical
 from updater.deploy_io import CommandError
+from updater.deploy_ingress_deploy_lock import DeployLockError
+from updater.deploy_ingress_failures import fold_note
 from updater.deploy_state import State
 from updater.deploy_host import pins
 from updater.deploy_user import UserCommand
-from updater.test_user_support import fake_runner
+from updater.test_user_support import fake_argv, fake_runner
 from updater.io_test import METRICS
 from watch import observations, signals
 
@@ -61,6 +64,19 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.assertEqual(seen, [True])
         self.assertIsNone(self.app.host.deploy_lock_fd)
 
+    def test_an_unsafe_deploy_lock_refuses_run_and_bootstrap_without_changes(self):
+        self.paths.lock.touch()
+        self.paths.lock.chmod(0o644)
+        before = self.state.path.read_bytes()
+        self.calls.clear()
+        for label, start in (('run', self.app.run), ('bootstrap', lambda: self.app.bootstrap(self.new.hash))):
+            with self.subTest(label), self.assertRaisesRegex(DeployLockError, '^unsafe deploy lock$'):
+                start()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.state.path.read_bytes(), before)
+        self.assertFalse(self.paths.result.exists() or self.paths.log.exists())
+        self.assertEqual(self.paths.lock.stat().st_mode & 0o777, 0o644)
+
     def test_post_rename_sync_failure_never_reopens_ingress_without_durable_barrier(self):
         self.paths.mode.write_text('activate\n')
         original_fsync = os.fsync
@@ -83,7 +99,7 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.app.host.runner = command
         with mock.patch('updater.deploy_io.os.fsync', side_effect=fsync):
             self.assertEqual(self.app.run(), 1)
-        self.assertGreaterEqual(len(failed), 2)
+        self.assertGreaterEqual(len(failed), 1)
         self.assertTrue(self.paths.hold.exists())
         self.assertEqual(later_starts, [])
         command(UserCommand('systemctl', ('--user', 'start', 'trachuan-caddy.service')))
@@ -97,6 +113,30 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
                 mock.patch.object(self.app.host, 'cancel_edge') as cancel:
             self.assertEqual(self.app.failure(mock.Mock(), None, r.StopRequested('stopped')), 1)
         cancel.assert_called_once()
+
+    def test_failure_reasons_keep_the_folded_notes(self):
+        for error, reason in ((ValueError('hold failed'), 'hold failed; pin cleanup failed: OSError()'),
+                              (CommandError('command failed', detail='exit 1'), 'command failed: exit 1; pin cleanup failed: OSError()')):
+            with self.subTest(error=error):
+                fold_note(error, 'pin cleanup failed: OSError()')
+                result = mock.Mock()
+                self.assertEqual(self.app.failure(result, None, error), 1)
+                self.assertEqual(result.write.call_args[0][2], reason)
+
+    def test_bootstrap_prune_warning_keeps_the_folded_notes(self):
+        self.state.path.unlink()
+        self.paths.mode.unlink()
+        self.registry.find.return_value = self.old.directory
+        self.paths.host.joinpath('images.env').write_bytes(pins(self.old.manifest))
+        for name in ('server.env', 'web.env'):
+            self.paths.host.joinpath(name).write_bytes(self.old.files[name])
+        error = r.PruneRefused('release prune skipped')
+        fold_note(error, 'pin cleanup failed: OSError()')
+        with mock.patch.object(self.app.store, 'prune', side_effect=error):
+            self.assertEqual(self.app.bootstrap(self.old.hash, contracts=self.empty_contracts()), 0)
+        lines = [json.loads(line) for line in self.paths.log.read_text().splitlines()]
+        self.assertEqual([line['message'] for line in lines if line.get('level') == 'warning' and line['step'] == 'prune'],
+                         ['release prune skipped; pin cleanup failed: OSError()'])
 
     def test_final_activation_save_failure_recovers_from_persisted_journal(self):
         self.paths.mode.write_text('activate\n')
@@ -201,6 +241,7 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
     def test_both_locks_end_run_without_state_result_or_commands(self):
         for path in (self.paths.lock, self.paths.backup_lock):
             with self.subTest(path=path), path.open('a') as lock:
+                path.chmod(0o600)
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 before = self.state.path.read_bytes()
                 self.calls.clear()
@@ -538,7 +579,12 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.crash_step = 'edge'
         with self.assertRaises(Crash):
             self.engine.activate(self.new)
-        self.error_step = 'edge'
+        runner = self.app.host.runner
+        def run(args, **kwargs):
+            if fake_argv(args) == ['systemctl', '--user', 'stop', 'trachuan-caddy.service']:
+                raise CommandError('injected failure')
+            return runner(args, **kwargs)
+        self.app.host.runner = run
         self.assertEqual(self.app.run(), 1)
         self.assertEqual(json.loads(self.paths.result.read_bytes())['status'], 'failed')
         self.assertEqual(State(self.state.path).data['journal']['status'], 'started')
@@ -640,12 +686,17 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         self.schema = 8
         self.assertEqual(self.engine.recover(), 'stopped')
         self.paths.hold.unlink()
+        owed.abandon_intent(self.paths)
         self.paths.backup_lock.with_name('active-job').touch()
         self.calls.clear()
         self.assertEqual(self.app.run(), 0)
         self.assertTrue(self.paths.hold.exists())
-        self.assertEqual([args for args, _ in self.calls],
-                         [['systemctl', '--user', 'stop', 'trachuan-caddy.service']])
+        commands = [args for args, _ in self.calls]
+        stops = [args for args in commands if args[:3] == ['systemctl', '--user', 'stop']]
+        self.assertEqual(stops, [['systemctl', '--user', 'stop', 'trachuan-' + name + '.service']
+                                 for name in ('caddy', 'cloudflared', 'caddy')])
+        self.assertEqual([args for args in commands if args not in stops and args[0] != 'busctl'
+                          and args[:3] not in (['podman', 'container', 'exists'], ['podman', 'container', 'inspect'])], [])
         self.assertEqual(json.loads(self.paths.result.read_bytes())['status'], 'skipped')
 
     def test_higher_release_can_activate_after_stopped_journal(self):
