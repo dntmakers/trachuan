@@ -21,8 +21,9 @@ const (
 	CodeLockLost      = "lock_lost"
 	CodeReadOnly      = "read_only"
 
-	invocationLockKey int64 = -8039503068947233327
-	contractSetting         = "trachuan.batch_response_contract"
+	invocationLockKey        int64 = -8039503068947233327
+	invocationReleaseTimeout       = 10 * time.Second
+	contractSetting                = "trachuan.batch_response_contract"
 )
 
 type ContractError struct{ Code string }
@@ -150,10 +151,24 @@ func (i *Invocation) Close(ctx context.Context) error {
 	}
 	conn := i.conn
 	i.conn = nil
-	if err := conn.Close(ctx); err != nil {
-		return fmt.Errorf("close invocation lock connection: %w", err)
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), invocationReleaseTimeout)
+	defer cancel()
+	var released bool
+	err := conn.QueryRow(releaseCtx, `SELECT pg_advisory_unlock_shared($1)`, invocationLockKey).Scan(&released)
+	closeErr := conn.Close(releaseCtx)
+	switch {
+	case err == nil && !released:
+		return errors.Join(fmt.Errorf("release invocation lock: the session did not hold it"), closeErr)
+	case err == nil:
+		if closeErr != nil {
+			return fmt.Errorf("close invocation lock connection: %w", closeErr)
+		}
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("release invocation lock: %w", err)
+	default:
+		return nil
 	}
-	return nil
 }
 
 func (i *Invocation) CheckProviderCall(ctx context.Context, tokenCount bool) error {

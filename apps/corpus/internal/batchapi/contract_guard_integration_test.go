@@ -327,10 +327,7 @@ func TestInvocation_LockLostRefusesCallsAndWrites(t *testing.T) {
 	if err = inv.CheckProviderCall(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	var terminated bool
-	if err = f.pool.QueryRow(ctx, `SELECT pg_terminate_backend($1)`, inv.pid).Scan(&terminated); err != nil || !terminated {
-		t.Fatalf("terminate %v error %v", terminated, err)
-	}
+	terminateSession(t, ctx, f.pool, inv.pid)
 	if err = inv.CheckProviderCall(ctx, false); contractCode(err) != CodeLockLost {
 		t.Fatalf("provider call after lost lock: %v", err)
 	}
@@ -426,5 +423,88 @@ func TestInvocation_ConcurrentWorkersShareTheLockConnection(t *testing.T) {
 		if err != nil {
 			t.Fatal(fmt.Errorf("concurrent liveness check: %w", err))
 		}
+	}
+}
+
+func terminateSession(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int32) {
+	t.Helper()
+	var terminated bool
+	if err := pool.QueryRow(ctx, `SELECT pg_terminate_backend($1)`, pid).Scan(&terminated); err != nil || !terminated {
+		t.Fatalf("terminate %v error %v", terminated, err)
+	}
+	for {
+		var alive bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE pid = $1)`, pid).Scan(&alive); err != nil {
+			t.Fatal(err)
+		}
+		if !alive {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		default:
+		}
+	}
+}
+
+func TestInvocation_CloseReleasesTheLockBeforeReturning(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	f := newGuardFixture(t)
+	for range 50 {
+		var workers []*Invocation
+		for range 4 {
+			inv, err := OpenInvocation(ctx, f.pool, f.roots, InvocationWrite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			workers = append(workers, inv)
+		}
+		for _, inv := range workers {
+			if err := inv.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !exclusiveInvocationLock(t, ctx, f.pool) {
+			t.Fatal("the lock outlived Close")
+		}
+	}
+}
+
+func TestInvocation_CloseReleasesWithACancelledContext(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	f := newGuardFixture(t)
+	inv, err := OpenInvocation(ctx, f.pool, f.roots, InvocationWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err = inv.Close(cancelled); err != nil {
+		t.Fatalf("close with a cancelled context: %v", err)
+	}
+	if !exclusiveInvocationLock(t, ctx, f.pool) {
+		t.Fatal("a cancelled close kept the lock")
+	}
+}
+
+func TestInvocation_CloseAfterTheSessionDiedIsQuiet(t *testing.T) {
+	ctx := testwait.Context(t, context.Background())
+	f := newGuardFixture(t)
+	inv, err := OpenInvocation(ctx, f.pool, f.roots, InvocationWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminateSession(t, ctx, f.pool, inv.pid)
+	for range 2 {
+		if err = inv.Close(ctx); err != nil {
+			t.Fatalf("close after the session died: %v", err)
+		}
+	}
+	if !exclusiveInvocationLock(t, ctx, f.pool) {
+		t.Fatal("a dead session kept the lock")
+	}
+	if err = inv.CheckProviderCall(ctx, false); contractCode(err) != CodeLockLost {
+		t.Fatalf("provider call after close: %v", err)
 	}
 }
