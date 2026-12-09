@@ -14,6 +14,26 @@ func TestCalibration_RejectsThresholdMismatch(t *testing.T) {
 	}
 }
 
+func TestCalibration_CalibratedStatusMustMatchTheArtifact(t *testing.T) {
+	for _, tc := range []struct {
+		name, recipeStatus, artifactStatus string
+		want                               bool
+	}{
+		{"calibrated agrees", "old-product+development", "old-product+development", true},
+		{"calibrated artifact provisional", "old-product+development", "provisional-old-product", false},
+		{"calibrated artifact missing", "old-product+development", "", false},
+		{"retained provisional with provisional artifact", "provisional-old-product", "provisional-old-product", true},
+		{"retained provisional with combined artifact", "provisional-old-product", "old-product+development", true},
+		{"retained provisional without artifact status", "provisional-old-product", "", true},
+	} {
+		calibration := []byte(fmt.Sprintf(`{"status":%q,"threshold":0.2}`, tc.artifactStatus))
+		recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.2,"status":%q,"calibration_sha256":"%x"}}`, tc.recipeStatus, sha256.Sum256(calibration)))
+		if err := verifyCalibration(recipe, calibration); (err == nil) != tc.want {
+			t.Errorf("%s: err=%v want accepted=%t", tc.name, err, tc.want)
+		}
+	}
+}
+
 func TestRecord_ValidityCounts(t *testing.T) {
 	counts := map[string]int64{"document": 2}
 	addValidityCounts(counts, validityCounts{basis: map[string]int{"source_status": 1, "derived_from_text": 1}, ruleA: 1, ruleB: 2, ruleC: 3, review: map[string]int{"rule_b_skipped": 4}})

@@ -57,6 +57,7 @@ func (s *Stage) matchRecordRecipe(snapshot stage.Snapshot, raw json.RawMessage, 
 	case 4:
 		policy = retrieval.Recipe4()
 	}
+	policy.Abstention.Status = recipe.Abstention.Status
 	matches := 0
 	for _, candidate := range candidates {
 		if candidate.schema == schemaVersion && s.recipeForSchemaInputs(snapshot, policy, schemaVersion, candidate.schemaHash, candidate.validity) == expected && expected != "" {

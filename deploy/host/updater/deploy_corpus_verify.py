@@ -122,12 +122,16 @@ def verify(directory, rules, runner):
     return hashlib.sha256(data).hexdigest(), obj
 
 
+ABSTENTION_STATUSES = ('provisional-old-product', 'old-product+development')
+
+
 def uncalibrated(recipe):
-    if not isinstance(recipe, dict) or not isinstance(recipe.get('abstention', {}), dict):
+    if (not isinstance(recipe, dict) or not isinstance(recipe.get('abstention'), dict)
+            or recipe['abstention'].get('status') not in ABSTENTION_STATUSES):
         raise ValueError('invalid retrieval recipe')
     obj = copy.deepcopy(recipe)
-    obj.get('abstention', {}).pop('threshold', None)
-    obj.get('abstention', {}).pop('calibration_sha256', None)
+    obj['abstention'].pop('threshold', None)
+    obj['abstention'].pop('calibration_sha256', None)
     return obj
 
 

@@ -24,7 +24,7 @@ class Law:
     artifacts, marker = 'corpus-artifacts', 'corpus-prune.json'
     check, bootstrap = (), False
     unpublished = 'no corpus release published'
-    waiting = 'recipe pair activation is not implemented'
+    waiting = 'corpus recipe not served by the image'
 
     def settings(self, rules):
         return rules['corpus_repository'], rules['release_namespace'], rules['release_bucket']

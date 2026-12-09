@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 type ProjectionDigest struct {
@@ -228,10 +229,12 @@ func verifyCalibration(recipeJSON, calibration []byte) error {
 	var recipe struct {
 		Abstention struct {
 			Threshold         *float64 `json:"threshold"`
+			Status            string   `json:"status"`
 			CalibrationSHA256 string   `json:"calibration_sha256"`
 		} `json:"abstention"`
 	}
 	var result struct {
+		Status    string   `json:"status"`
 		Threshold *float64 `json:"threshold"`
 	}
 	if err := json.Unmarshal(recipeJSON, &recipe); err != nil {
@@ -242,6 +245,9 @@ func verifyCalibration(recipeJSON, calibration []byte) error {
 	}
 	if recipe.Abstention.CalibrationSHA256 != fmt.Sprintf("%x", sha256.Sum256(calibration)) || recipe.Abstention.Threshold == nil || result.Threshold == nil || *recipe.Abstention.Threshold != *result.Threshold {
 		return fmt.Errorf("calibration hash or threshold mismatch")
+	}
+	if recipe.Abstention.Status == retrieval.StatusOldProductDevelopment && result.Status != recipe.Abstention.Status {
+		return fmt.Errorf("calibration status does not match the retrieval recipe")
 	}
 	return nil
 }

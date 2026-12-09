@@ -41,3 +41,31 @@ func TestRecipe4_NewAndRetainedBuilds(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipe4_CalibratedStatusRecordMatchesItsOwnHash(t *testing.T) {
+	s := New(Config{})
+	snapshot := stage.Snapshot{SourceList: []byte(`{}`)}
+	for _, base := range []retrieval.Recipe{retrieval.Recipe2(), retrieval.Recipe3(), retrieval.Recipe4()} {
+		policy := base
+		policy.Abstention.Status = "old-product+development"
+		served := policy
+		threshold := 0.5
+		served.Abstention.Threshold = &threshold
+		served.Abstention.CalibrationSHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+		raw, err := json.Marshal(served)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := s.recipeForSchema(snapshot, policy, 9)
+		if want == s.recipeForSchema(snapshot, base, 9) {
+			t.Fatalf("recipe %d: status does not change the build recipe hash", base.Version)
+		}
+		got, err := s.recordRecipeHash(snapshot, raw, 9, "knowledge/1", want)
+		if err != nil || got != want {
+			t.Fatalf("recipe %d: got %q err %v, want %q", base.Version, got, err, want)
+		}
+		if _, err = s.recordRecipeHash(snapshot, raw, 9, "knowledge/1", s.recipeForSchema(snapshot, base, 9)); err == nil {
+			t.Fatalf("recipe %d: accepted a provisional build hash for a calibrated status record", base.Version)
+		}
+	}
+}

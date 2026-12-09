@@ -57,9 +57,9 @@ func calibrationThreshold(scores []calibrationScore) (float64, []CalibrationCand
 
 func (suite Suite) CalibrationStatus() string {
 	if len(suite.Development) > 0 {
-		return "old-product+development"
+		return retrieval.StatusOldProductDevelopment
 	}
-	return "provisional-old-product"
+	return retrieval.StatusProvisionalOldProduct
 }
 
 func (suite Suite) ValidateCalibration(result Calibration, artifact []byte, draft, final retrieval.Recipe) error {
@@ -118,9 +118,9 @@ func calibrate(ctx context.Context, engine Engine, suite Suite, limit int) (Cali
 	recipe := engine.Release().RetrievalRecipe
 	recipe.Abstention.Threshold = nil
 	recipe.Abstention.CalibrationSHA256 = ""
-	out := Calibration{Status: "provisional-old-product", FixtureHashes: suite.Hashes, RecipeHash: recipe.Hash()}
+	out := Calibration{Status: retrieval.StatusProvisionalOldProduct, FixtureHashes: suite.Hashes, RecipeHash: recipe.Hash()}
 	if len(suite.Development) > 0 {
-		out.Status = "old-product+development"
+		out.Status = retrieval.StatusOldProductDevelopment
 	}
 	rejects := rejectionSet(suite)
 	scores := []calibrationScore{}

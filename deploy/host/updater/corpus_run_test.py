@@ -160,6 +160,16 @@ class CorpusRunTest(LawCase, unittest.TestCase):
         self.phase.download.assert_not_called()
         self.assertFalse(self.db.rows)
 
+    def test_unserved_retrieval_recipe_waits_naming_the_cause(self):
+        recipes = self.db.describe.return_value['retrieval_recipes']
+        self.db.describe.return_value['retrieval_recipes'] = [
+            dict(recipe, abstention=dict(recipe['abstention'], status='old-product+development')) for recipe in recipes]
+        self.assertTrue(self.run_phase())
+        result = self.result()
+        self.assertEqual((result['status'], result['step'], result['message']),
+                         ('waiting', 'compatibility', 'corpus recipe not served by the image'))
+        self.phase.download.assert_not_called()
+
     def test_retained_activation_starts_with_a_sweep(self):
         oid = self.db.add(self.name)
         self.write_record(active=self.active_entry(),

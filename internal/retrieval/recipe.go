@@ -26,6 +26,11 @@ type RRFRecipe struct {
 	RoutedLexicalWeight float64 `json:"routed_lexical_weight"`
 }
 
+const (
+	StatusProvisionalOldProduct = "provisional-old-product"
+	StatusOldProductDevelopment = "old-product+development"
+)
+
 // AbstentionRecipe defines the calibrated confidence gate.
 type AbstentionRecipe struct {
 	Statistic         string   `json:"statistic"`
@@ -64,7 +69,7 @@ type Recipe struct {
 
 // Recipe2 returns the uncalibrated release-1 retrieval recipe.
 func Recipe2() Recipe {
-	return Recipe{2, 50, 50, ANNRecipe{400, 24, 1000, "strict_order", "force_custom_plan", 20000, 1, "exact"}, RRFRecipe{60, 1, .5, 1}, "score-id", "vn-number/1", "nearest-khoan", "max", 8, 5, 2, "demoted-order", "off-unverified-alignment", "", "number-routed/1", "document-dates/3", true, "vn-marks/1", "source-spans/1", 14000, 20, 1000, AbstentionRecipe{"first-group-best-member-cosine", nil, "provisional-old-product", ""}}
+	return Recipe{2, 50, 50, ANNRecipe{400, 24, 1000, "strict_order", "force_custom_plan", 20000, 1, "exact"}, RRFRecipe{60, 1, .5, 1}, "score-id", "vn-number/1", "nearest-khoan", "max", 8, 5, 2, "demoted-order", "off-unverified-alignment", "", "number-routed/1", "document-dates/3", true, "vn-marks/1", "source-spans/1", 14000, 20, 1000, AbstentionRecipe{"first-group-best-member-cosine", nil, StatusProvisionalOldProduct, ""}}
 }
 
 // Recipe3 returns the uncalibrated recipe with sibling clause merging.
@@ -85,6 +90,10 @@ func Recipe4() Recipe {
 func (r Recipe) Supported() bool {
 	r.Abstention.Threshold = nil
 	r.Abstention.CalibrationSHA256 = ""
+	if r.Abstention.Status != StatusProvisionalOldProduct && r.Abstention.Status != StatusOldProductDevelopment {
+		return false
+	}
+	r.Abstention.Status = StatusProvisionalOldProduct
 	return r == Recipe2() || r == Recipe3() || r == Recipe4()
 }
 

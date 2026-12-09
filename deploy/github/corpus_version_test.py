@@ -36,6 +36,23 @@ class VersionThreeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'version 3 requires the full retrieval recipe'):
             versions({key: value for key, value in candidate.items() if key != 'retrieval_recipe'})
 
+    def test_report_abstention_status_is_a_closed_set(self):
+        _, candidate, _, _ = revision_pair()
+        for status, accepted in (('provisional-old-product', True), ('old-product+development', True),
+                                 ('', False), ('other', False), ('PROVISIONAL-OLD-PRODUCT', False),
+                                 ('Old-Product+Development', False), (' old-product+development', False),
+                                 ('old-product+development\n', False), ('old-product development', False), (None, False)):
+            recipe = dict(candidate['retrieval_recipe'], abstention=dict(candidate['retrieval_recipe']['abstention'], status=status))
+            with self.subTest(status=status):
+                if accepted:
+                    versions(candidate | dict(retrieval_recipe=recipe))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'abstention status'):
+                        versions(candidate | dict(retrieval_recipe=recipe))
+        recipe = dict(candidate['retrieval_recipe'], abstention={key: value for key, value in candidate['retrieval_recipe']['abstention'].items() if key != 'status'})
+        with self.assertRaisesRegex(ValueError, 'abstention status'):
+            versions(candidate | dict(retrieval_recipe=recipe))
+
     def test_version_four_fixture_builder_includes_empty_warning_gate(self):
         fixture = encode(CURRENT_CASES)
         report = build_report(4, CANDIDATE_REL, fixture, CURRENT_RANKS)
