@@ -27,7 +27,8 @@ func Server(t *testing.T) *testsuite.DevServer {
 				return
 			}
 		}
-		server, startErr = testsuite.StartDevServer(context.Background(), testsuite.DevServerOptions{CachedDownload: testsuite.CachedDownload{DestDir: cacheDir}, ClientOptions: &client.Options{Namespace: "corpus"}})
+		// Temporal delays each continued run to 1 s after the previous run started (history.workflowIdReuseMinimalInterval, server v1.32.2 common/dynamicconfig/constants.go).
+		server, startErr = testsuite.StartDevServer(context.Background(), testsuite.DevServerOptions{CachedDownload: testsuite.CachedDownload{DestDir: cacheDir}, ClientOptions: &client.Options{Namespace: "corpus"}, ExtraArgs: []string{"--dynamic-config-value", `history.workflowIdReuseMinimalInterval="0s"`}})
 	})
 	if startErr != nil {
 		t.Fatalf("start Temporal server: %v", startErr)

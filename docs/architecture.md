@@ -94,7 +94,7 @@ persistence, started in order by `make services-up`.
 
 `make test` (unit, about 2 s), `make test-integration` (PostgreSQL and a shared
 Temporal dev server per package, about 5 s), `make test-proof` (crash, restart
-and checkpoint recovery proofs, about 20 s), `make pre-push` (static checks). CI
+and checkpoint recovery proofs, about 29 s), `make pre-push` (static checks). CI
 runs them in [its workflow](../.github/workflows/ci.yml). Markdown-only pull
 requests skip Go jobs except for design and runbook changes, as specified in
 [testing](../instructions/testing.md).
