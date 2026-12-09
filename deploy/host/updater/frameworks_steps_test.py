@@ -1,4 +1,5 @@
 from updater.test_user_support import fake_runner
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -377,6 +378,23 @@ class FrameworksRestoreTest(StepsFixture, unittest.TestCase):
             self.restore()
         self.assertIn('pg_restore', self.names())
         self.assertNotIn('apply', self.names())
+
+
+class FrameworksValidateTest(StepsFixture, unittest.TestCase):
+    def test_restored_row_must_match_the_manifest_with_the_same_json_types(self):
+        expected = json.loads(self.responses['validate'])
+        self.steps.validate(self.row)
+        changes = (('schema version', lambda r: r.update(schema_version=float(r['schema_version']))),
+                   ('version count', lambda r: r['counts'].update(versions=float(r['counts']['versions']))),
+                   ('lexical version', lambda r: r['recipes']['lexical'].update(version=True)),
+                   ('lexical dimensions', lambda r: r['recipes']['lexical'].update(dimensions=float(r['recipes']['lexical']['dimensions']))),
+                   ('retrieval version', lambda r: r['recipes']['retrieval'].update(version=float(r['recipes']['retrieval']['version']))))
+        for name, change in changes:
+            restored = copy.deepcopy(expected)
+            change(restored)
+            self.responses['validate'] = json.dumps(restored).encode()
+            with self.subTest(change=name), self.assertRaisesRegex(ValueError, '^restored release row differs from manifest$'):
+                self.steps.validate(self.row)
 
 
 if __name__ == '__main__':

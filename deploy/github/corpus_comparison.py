@@ -3,6 +3,7 @@ import math
 from corpus_cohorts import cohort_counts
 from corpus_report_contract import no_research_override
 from corpus_watermark import carried_high_water
+from manifest import canonical
 
 
 TOLERANCE = .005
@@ -114,7 +115,7 @@ def same_recipes(a, b):
         return False
     def comparable(recipe):
         return recipe | {'abstention': {key: value for key, value in recipe['abstention'].items() if key != 'calibration_sha256'}}
-    return same(comparable(current), comparable(previous))
+    return canonical(comparable(current)) == canonical(comparable(previous))
 
 
 def compatible(a, b):

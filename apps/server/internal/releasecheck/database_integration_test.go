@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/embedding"
@@ -133,6 +134,25 @@ func TestCheckDatabase_UsesReadOnlyRoleAndRealSearchAndRead(t *testing.T) {
 	}
 	if len(transport.calls) != 2 || transport.calls[0] != "/v1/recipe" || transport.calls[1] != "/v1/embed" {
 		t.Fatalf("smoke embedder calls: %v", transport.calls)
+	}
+	recipe2Stats := stats
+	recipe2Stats.Version = 2
+	if _, err = db.Exec(ctx, `UPDATE release SET lexical_recipe=$1, lexical_stats=$2`, marshal(lexical.Recipe2()), marshal(recipe2Stats)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = checkTarget(ctx, readOnly, name, client, expected); err == nil || err.Error() != "target lexical recipe is not in the legacy response" {
+		t.Fatalf("legacy check of lexical recipe 2: %v", err)
+	}
+	served, err := retrieval.Open(ctx, readOnly, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, retrieval.Options{Now: time.Now, Profile: "evaluation"})
+	if err != nil || served.Release().LexicalRecipe != lexical.Recipe2() {
+		t.Fatalf("reader refused lexical recipe 2: %v", err)
+	}
+	served.Retire()
+	if _, err = db.Exec(ctx, `UPDATE release SET lexical_recipe=$1, lexical_stats=$2`, marshal(lexical.Recipe1()), marshal(stats)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = checkTarget(ctx, readOnly, name, client, expected); err != nil {
+		t.Fatalf("legacy check of lexical recipe 1: %v", err)
 	}
 	if _, err = db.Exec(ctx, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=8`); err != nil {
 		t.Fatal(err)

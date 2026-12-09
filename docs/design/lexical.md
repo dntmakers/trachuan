@@ -13,7 +13,9 @@ Recipe JSON fields: `version: 1`, `algorithm: "bm25-vn-fold/1"`,
 `tokenizer: "unicode-letter-digit/1"`, `hash: "fnv1a32"`, `dimensions`, `k1`,
 `b`, `query: "hashed-presence"`, `collision: "sum-document"`. Numeric values
 live in [budgets](budgets.md#indexing). Reject an unknown recipe; never silently
-fall back to a normalizer.
+fall back to a normalizer. Readers accept exactly the recipe 1 and recipe 2
+objects as closed objects: the same keys, JSON types and values, and nothing
+else.
 
 Document input is `content + " " + context_prefix`. Lowercase with Go Unicode
 case mapping, NFD-decompose, discard Unicode Mn marks, replace `đ` with `d`,
@@ -47,8 +49,9 @@ hits. Never prune nonzero entries to fit storage limits.
 `lexical_df(token text PRIMARY KEY, dimension integer, df bigint)` stores the
 complete statistics. Hash UTF-8 token-sorted JSON arrays of `[token,dimension]`
 for vocabulary and `[token,df]` for df, with no whitespace. Collision count is
-distinct terms minus occupied dimensions. Statistics change per corpus;
-`lexical_recipe` changes only when encoding changes.
+distinct terms minus occupied dimensions. `lexical_stats.version` equals the
+lexical recipe version. Statistics change per corpus; `lexical_recipe` changes
+only when encoding changes.
 
 ## Neutral table input
 

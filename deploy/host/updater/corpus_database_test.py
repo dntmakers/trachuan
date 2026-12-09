@@ -1,4 +1,5 @@
 from updater.test_user_support import fake_runner
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -47,6 +48,23 @@ class CorpusDatabaseTest(unittest.TestCase):
         self.response = b'[]'
         with self.assertRaises(ValueError):
             self.db.catalog()
+
+    def test_restored_row_must_match_the_manifest_with_the_same_json_types(self):
+        expected = {key: self.m[key] for key in ('country', 'rel', 'schema_version', 'recipes')}
+        self.response = json.dumps(expected).encode()
+        self.db.validate(self.row)
+        changes = (('schema version', lambda r: r.update(schema_version=float(r['schema_version']))),
+                   ('lexical version', lambda r: r['recipes']['lexical'].update(version=True)),
+                   ('lexical dimensions', lambda r: r['recipes']['lexical'].update(dimensions=float(r['recipes']['lexical']['dimensions']))),
+                   ('dense query special tokens', lambda r: r['recipes']['dense']['query'].update(special_tokens=1)),
+                   ('retrieval version', lambda r: r['recipes']['retrieval'].update(version=float(r['recipes']['retrieval']['version']))),
+                   ('retrieval default', lambda r: r['recipes']['retrieval'].update(default_in_force_only=1)))
+        for name, change in changes:
+            restored = copy.deepcopy(expected)
+            change(restored)
+            self.response = json.dumps(restored).encode()
+            with self.subTest(change=name), self.assertRaisesRegex(ValueError, '^restored release row differs from manifest$'):
+                self.db.validate(self.row)
 
     def test_cas_is_one_transaction_with_journal_and_retirement_of_the_recorded_database(self):
         self.response = json.dumps(dict(self.row, step='activated', state='complete', message='corpus activated',

@@ -51,6 +51,9 @@ func checkTarget(ctx context.Context, db *pgxpool.Pool, name string, client *emb
 	if err != nil {
 		return nil, errors.New("load target release failed")
 	}
+	if r.LexicalRecipe != legacyLexicalRecipe() {
+		return nil, errors.New("target lexical recipe is not in the legacy response")
+	}
 	if r.SchemaVersion >= 9 && expected != nil && expected.Release != r.Rel {
 		return nil, errors.New("projection release mismatch")
 	}

@@ -4,7 +4,7 @@ from . import deploy_corpus_sql as law
 from . import deploy_frameworks_check as check
 from . import deploy_frameworks_sql as sql
 from .deploy_frameworks_schema import objects, toc
-from .deploy_io import decode
+from .deploy_io import canonical, decode
 from .deploy_verify import positive
 
 
@@ -106,7 +106,7 @@ class Steps:
         raw = self.session(sql.release_row(), row)
         expected = dict({key: row['manifest'][key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
                         kind='frameworks')
-        if not raw or decode(raw, 'frameworks release row') != expected:
+        if not raw or canonical(decode(raw, 'frameworks release row')) != canonical(expected):
             raise ValueError('restored release row differs from manifest')
 
     def smoke(self, row, image):
