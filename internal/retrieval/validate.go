@@ -29,12 +29,15 @@ type Validation struct {
 
 func (v Validation) RestorationRoute() bool { return v.Route == routeRestore }
 
-// ValidateQuery applies the deterministic query gate.
 func ValidateQuery(q string) (Validation, error) {
+	return validateQuery(q, NormalizeNumber)
+}
+
+func validateQuery(q string, normalize func(string) string) (Validation, error) {
 	if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 2000 || strings.TrimSpace(q) == "" || strings.ContainsRune(q, 0) {
 		return Validation{}, errors.New("invalid_request")
 	}
-	refs, err := ParseReferences(norm.NFC.String(q))
+	refs, err := parseReferences(norm.NFC.String(q), normalize)
 	if err != nil {
 		return Validation{}, errors.New("invalid_request")
 	}
@@ -79,12 +82,12 @@ func ValidateQuery(q string) (Validation, error) {
 }
 
 func resolveValidation(v Validation, recipe Recipe, legacy bool) Validation {
-	if v.Route == routeRestore && (recipe.Version == 4 || legacy) {
+	if v.Route == routeRestore && (recipe.restoresUnmarkedQueries() || legacy) {
 		v.Accepted = true
 		v.Reason = ""
 		v.Message = ""
 	}
-	if v.Route == routeUnsupported && recipe.Version == 4 {
+	if v.Route == routeUnsupported && recipe.restoresUnmarkedQueries() {
 		v.Message = "Vui lòng nhập câu hỏi tiếng Việt hoặc số hiệu văn bản."
 	}
 	return v

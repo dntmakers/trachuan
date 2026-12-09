@@ -34,9 +34,14 @@ optional `changes_projection` result under its existing inclusion rules. With
 `--query-recipe-stdin`, it is describe-only, forbids database/projection flags,
 and includes required `auth_schema_version` under
 [paired preflight](corpus-release-changes.md#preflight). That mode obtains the
-query fields from the bounded validated stdin description, not a live call.
-Outside that explicit mode, omit `auth_schema_version`. The new flag does not
-alter frameworks output; `--kind frameworks --supported-recipes` is invalid.
+query fields from the bounded validated stdin description, not a live call: the
+closed queryembed `--describe-recipe` object of at most 64 KiB, whose `sha256`
+must equal its recipe's hash, reported as `running_query` with
+`protocol_version:1`. For law, `--query-recipe-stdin` is valid only with
+`--supported-recipes`; this note does not define a frameworks stdin mode, and
+the server refuses `--kind frameworks` with either new flag. Outside that
+explicit mode, omit `auth_schema_version`. The new flag does not alter
+frameworks output; `--kind frameworks --supported-recipes` is invalid.
 Frameworks keep their own advertised contract and compatibility checks.
 
 ## Producers and consumers

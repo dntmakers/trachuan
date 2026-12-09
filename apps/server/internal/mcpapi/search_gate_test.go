@@ -22,7 +22,7 @@ func (r gateResolver) Resolve(context.Context, string, string) (Lease, error) {
 }
 
 func TestLegacyGateEarlyRejection(t *testing.T) {
-	for _, recipe := range []retrieval.Recipe{retrieval.Recipe2(), retrieval.Recipe3(), retrieval.Recipe4()} {
+	for _, recipe := range retrieval.SupportedRecipes() {
 		for _, shape := range []string{"plain", "filter", "cursor"} {
 			e := &gateEngine{fakeEngine: &fakeEngine{}, gate: recipe.QueryGate}
 			cfg := Config{Resolver: gateResolver{e}, Clock: time.Now}
@@ -37,7 +37,7 @@ func TestLegacyGateEarlyRejection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			early := recipe.Version != 4 && shape == "plain"
+			early := recipe.QueryGate != "vn-restore/1" && shape == "plain"
 			if early {
 				if e.calls.Load() != 0 || !got.Abstain || got.Release != "test" || got.Reason != "diacritics_required" || got.Message != "Vui lòng nhập câu hỏi tiếng Việt có dấu hoặc số hiệu văn bản." {
 					t.Fatalf("recipe %d %s: %+v calls %d", recipe.Version, shape, got, e.calls.Load())

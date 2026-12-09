@@ -2,6 +2,7 @@ import re
 import shutil
 
 from . import deploy_corpus_sql, deploy_frameworks_sql
+from . import deploy_corpus_probe as probe
 from . import deploy_corpus_verify as law_verify
 from . import deploy_frameworks_verify as frameworks_verify
 from .deploy_frameworks_steps import Steps
@@ -35,8 +36,8 @@ class Law:
     def verify(self, directory, rules, runner):
         return law_verify.verify(directory, rules, runner)
 
-    def compatible(self, manifest, report):
-        return law_verify.compatible(manifest, report)
+    def compatible(self, manifest, report, supported=False):
+        return (probe.compatible if supported else law_verify.compatible)(manifest, report)
 
     def country(self, manifest):
         return manifest['country']
@@ -84,7 +85,9 @@ class Frameworks:
     def verify(self, directory, rules, runner):
         return frameworks_verify.verify(directory, rules, runner)
 
-    def compatible(self, manifest, report):
+    def compatible(self, manifest, report, supported=False):
+        if supported:
+            raise ValueError('frameworks have no version-2 recipe probe')
         return frameworks_verify.compatible(manifest, report)
 
     def country(self, manifest):

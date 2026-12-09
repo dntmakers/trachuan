@@ -15,12 +15,15 @@ import (
 	"danny.vn/trachuan/apps/server/internal/mcpapi"
 	"danny.vn/trachuan/apps/server/internal/reports"
 	"danny.vn/trachuan/apps/server/internal/websession"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const retryKey = "vn:vbpl:03206030-6f7b-11f1-95c5-bd4e620e4897"
 
 type retryCorpus struct{}
+
+func (retryCorpus) NormalizeNumber(value string) string { return retrieval.NormalizeNumber(value) }
 
 func (retryCorpus) Document(context.Context, string) (reports.Document, bool, error) {
 	return reports.Document{Number: "1/2024/TT"}, true, nil

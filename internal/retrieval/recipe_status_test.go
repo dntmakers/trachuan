@@ -8,7 +8,7 @@ import (
 
 func TestRecipeSupported_BothAbstentionStatuses(t *testing.T) {
 	threshold := 0.5
-	for _, base := range []Recipe{Recipe2(), Recipe3(), Recipe4()} {
+	for _, base := range []Recipe{Recipe2(), Recipe3(), Recipe4(), Recipe5()} {
 		for _, tc := range []struct {
 			status string
 			want   bool

@@ -24,6 +24,10 @@ type Engine struct {
 	sparse               *sparseLifecycle
 }
 
+func (e *Engine) NormalizeNumber(s string) string {
+	return e.release.RetrievalRecipe.numberNormalizer()(s)
+}
+
 func (e *Engine) Prepare(ctx context.Context, req Request) (Prepared, error) {
 	return e.prepare(ctx, req, false)
 }
@@ -49,7 +53,7 @@ func (e *Engine) prepare(ctx context.Context, req Request, legacy bool) (Prepare
 	if err = validateServedFilters(req, e.taxonomyRefs); err != nil {
 		return Prepared{}, err
 	}
-	v, err := ValidateQuery(req.Query)
+	v, err := validateQuery(req.Query, e.NormalizeNumber)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -61,7 +65,7 @@ func (e *Engine) prepare(ctx context.Context, req Request, legacy bool) (Prepare
 	if req.Instant.IsZero() && req.AsOf == nil && e.options.Now != nil {
 		p.collectionDate = e.searchDate(req)
 	}
-	if !legacy && e.release.RetrievalRecipe.Version == 4 && v.Route == routeRestore {
+	if !legacy && e.release.RetrievalRecipe.restoresUnmarkedQueries() && v.Route == routeRestore {
 		p.EffectiveQuery, p.QueryChanged, err = e.restoreQuery(ctx, p)
 		if err != nil {
 			return Prepared{}, err
