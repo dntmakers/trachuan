@@ -9,25 +9,19 @@ import (
 )
 
 type canonicalCorrection struct {
-	Key      string                      `json:"key"`
-	Number   string                      `json:"number"`
-	Set      canonicalCorrectionSet      `json:"set"`
-	Eligible *bool                       `json:"eligible,omitempty"`
-	Hold     bool                        `json:"hold,omitempty"`
-	Reason   string                      `json:"reason"`
-	Evidence canonicalCorrectionEvidence `json:"evidence"`
-	Reviewed string                      `json:"reviewed"`
+	Key      string                    `json:"key"`
+	Number   string                    `json:"number"`
+	Set      canonicalCorrectionSet    `json:"set"`
+	Eligible *bool                     `json:"eligible,omitempty"`
+	Hold     bool                      `json:"hold,omitempty"`
+	Reason   string                    `json:"reason"`
+	Evidence source.CorrectionEvidence `json:"evidence"`
+	Reviewed string                    `json:"reviewed"`
 }
 type canonicalCorrectionSet struct {
 	StatusClass *string `json:"status_class,omitempty"`
 	EffFrom     *string `json:"eff_from,omitempty"`
 	EffTo       *string `json:"eff_to,omitempty"`
-}
-type canonicalCorrectionEvidence struct {
-	Key    string `json:"key,omitempty"`
-	Anchor string `json:"anchor,omitempty"`
-	URL    string `json:"url,omitempty"`
-	Quote  string `json:"quote"`
 }
 
 func canonicalCorrections(entries []source.Correction) ([]byte, error) {
@@ -38,7 +32,7 @@ func canonicalCorrections(entries []source.Correction) ([]byte, error) {
 		if i > 0 && ordered[i-1].Key == e.Key {
 			return nil, fmt.Errorf("correction %q: duplicate key", e.Key)
 		}
-		result = append(result, canonicalCorrection{Key: e.Key, Number: e.Number, Set: canonicalCorrectionSet{e.Set.StatusClass, e.Set.EffFrom, e.Set.EffTo}, Eligible: e.Eligible, Hold: e.Hold, Reason: e.Reason, Evidence: canonicalCorrectionEvidence{Key: e.Evidence.Key, Anchor: e.Evidence.Anchor, URL: e.Evidence.URL, Quote: e.Evidence.Quote}, Reviewed: e.Reviewed})
+		result = append(result, canonicalCorrection{Key: e.Key, Number: e.Number, Set: canonicalCorrectionSet{e.Set.StatusClass, e.Set.EffFrom, e.Set.EffTo}, Eligible: e.Eligible, Hold: e.Hold, Reason: e.Reason, Evidence: e.Evidence, Reviewed: e.Reviewed})
 	}
 	data, err := json.Marshal(result)
 	if err != nil {

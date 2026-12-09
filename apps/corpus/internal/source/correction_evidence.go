@@ -84,6 +84,16 @@ func NormalizeCorrectionEvidence(correction Correction) ([]CorrectionEvidenceGro
 	return groups, nil
 }
 
+func (g CorrectionEvidenceGroup) DocumentKey(target string) string {
+	if g.URL != "" {
+		return ""
+	}
+	if g.Key != "" {
+		return g.Key
+	}
+	return target
+}
+
 func correctionEvidenceActions(correction Correction) []string {
 	actions := make([]string, 0, len(correctionEvidenceFields))
 	if correction.Set.StatusClass != nil {

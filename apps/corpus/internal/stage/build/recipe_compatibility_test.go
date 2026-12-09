@@ -29,8 +29,19 @@ func TestBuildRecipe_Schema8HistoricalGoldens(t *testing.T) {
 func TestBuildRecipe_CurrentSchemaRecipe3Golden(t *testing.T) {
 	snapshot := stage.Snapshot{SourceList: []byte(`{}`)}
 	got := New(Config{}).recipeForRetrieval(snapshot, retrieval.Recipe3())
-	if want := "f3268e9e98885d37a96d8e1f682dbfd6676547c30b551ce30c30d6c1ef7573d7"; got != want {
+	if want := "04e700a86c3a50b3acb7c51fc3652e4f25eab02cf3a685c9440436439a59949c"; got != want {
 		t.Fatalf("recipe 3 build hash: got %s want %s", got, want)
+	}
+}
+
+func TestBuildRecipe_Schema9Validity4Golden(t *testing.T) {
+	schema, err := corpusdb.SchemaSHA256(embedding.DocumentRecipe1().Dimensions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := New(Config{}).recipeForSchemaInputs(stage.Snapshot{SourceList: []byte(`{}`)}, retrieval.Recipe3(), 9, schema, "validity/4")
+	if want := "f3268e9e98885d37a96d8e1f682dbfd6676547c30b551ce30c30d6c1ef7573d7"; got != want {
+		t.Fatalf("validity/4 recipe 3 build hash: got %s want %s", got, want)
 	}
 }
 
@@ -46,11 +57,17 @@ func TestBuildRecipe_FrozenSchema9(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := "f3268e9e98885d37a96d8e1f682dbfd6676547c30b551ce30c30d6c1ef7573d7"
-	candidates := append(frozenRecipes(), frozenRecipe{9, schema, "validity/5"})
-	got, err := s.matchRecordRecipe(snapshot, raw, 9, "knowledge/1", old, candidates)
-	if err != nil || got != old {
-		t.Fatalf("old recipe=%q err=%v", got, err)
+	current := s.recipeForRetrieval(snapshot, retrieval.Recipe3())
+	if current == old {
+		t.Fatal("validity rules did not change the build recipe")
 	}
+	for _, hash := range []string{old, current} {
+		got, matchErr := s.recordRecipeHash(snapshot, raw, 9, "knowledge/1", hash)
+		if matchErr != nil || got != hash {
+			t.Fatalf("recipe %s: got %q err=%v", hash, got, matchErr)
+		}
+	}
+	candidates := frozenRecipes()
 	if _, err = s.matchRecordRecipe(snapshot, raw, 9, "knowledge/2", old, candidates); err == nil {
 		t.Fatal("accepted wrong knowledge rules")
 	}
@@ -69,7 +86,7 @@ func TestBuildRecipe_SupportsRetrievalRecipe2(t *testing.T) {
 	s := New(Config{})
 	snapshot := stage.Snapshot{SourceList: []byte(`{}`)}
 	old := s.recipeForRetrieval(snapshot, retrieval.Recipe2())
-	if old != "5584f21666a015233ced53c6ba764cebd7d579aace489ef26536963bae68fff8" {
+	if old != "cae66bf40b5446b0efaea261e738460073cdda50410d85fd58cea2cffdacdcaf" {
 		t.Fatalf("recipe 2 build hash %s", old)
 	}
 	if !s.acceptsRecipeHash(snapshot, old) || !s.acceptsRecipeHash(snapshot, s.Recipe(snapshot)) || s.acceptsRecipeHash(snapshot, "other") {

@@ -32,6 +32,10 @@ func hasReview(r validityResult, kind string) bool {
 	}
 	return false
 }
+func evidenced(c source.Correction) source.Correction {
+	c.Evidence = source.CorrectionEvidence{Anchor: "dieu-1", Quote: "reviewed evidence"}
+	return c
+}
 func dateValue(s *string) string {
 	if s == nil {
 		return ""
@@ -153,7 +157,7 @@ func TestCorrections_HoldSuppressesRules(t *testing.T) {
 	a := testDoc("a", "1/2020/NĐ-CP", "2020-01-01", "2020-01-01")
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
 	b.article = testArticle("1/2/2021", replacement(a.number, "1/1/2020"))
-	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": {Hold: true}})
+	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": evidenced(source.Correction{Hold: true})})
 	if v.documents["a"].values.To != nil || v.documents["a"].values.Conflict {
 		t.Fatal(v)
 	}
@@ -163,7 +167,7 @@ func TestValidity_EligibleOverridesConflict(t *testing.T) {
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
 	b.article = testArticle("1/2/2021", "")
 	yes := true
-	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": {Eligible: &yes}})
+	v := runTest(t, []validityDocument{a, b}, []validityRelation{{source: "b", target: "a", kind: "replaces", method: "vbpl_diagram", id: 1}}, map[string]source.Correction{"a": evidenced(source.Correction{Eligible: &yes})})
 	if v.documents["a"].values.Conflict {
 		t.Fatal(v)
 	}
@@ -207,7 +211,7 @@ func TestCorrections_UnrelatedAutomaticChangeDoesNotConflict(t *testing.T) {
 	b := testDoc("b", "2/2021/NĐ-CP", "2021-01-01", "2021-02-01")
 	b.article = testArticle("1/2/2021", replacement(a.number, "1/1/2020"))
 	status := "expired"
-	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": {Set: source.CorrectionSet{StatusClass: &status}}})
+	v := runTest(t, []validityDocument{a, b}, nil, map[string]source.Correction{"a": evidenced(source.Correction{Set: source.CorrectionSet{StatusClass: &status}})})
 	if hasReview(v, "correction_conflict") {
 		t.Fatal(v.reviews)
 	}
@@ -265,7 +269,11 @@ func TestValidity_SigningDate(t *testing.T) {
 			actor.dateGap = tc.gap
 			r := validity.Parse("Nghị định", "Điều 1. Hiệu lực thi hành\nNghị định này có hiệu lực từ ngày ký. "+replacement(target.number, "1/1/2020"))
 			actor.article = &r
-			v := runTest(t, []validityDocument{target, actor}, nil, map[string]source.Correction{"b": {Hold: tc.hold}})
+			correction := source.Correction{Hold: tc.hold}
+			if tc.hold {
+				correction = evidenced(correction)
+			}
+			v := runTest(t, []validityDocument{target, actor}, nil, map[string]source.Correction{"b": correction})
 			end := v.documents["a"].values.To
 			if (tc.event && dateValue(end) != "2021-01-01") || (!tc.event && end != nil) || hasReview(v, "date_conflict") != tc.conflict || (v.documents["b"].values.Basis == "derived_from_text") != tc.derived {
 				t.Fatalf("%+v reviews=%+v", v.documents, v.reviews)

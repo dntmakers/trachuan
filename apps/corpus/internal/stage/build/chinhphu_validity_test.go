@@ -45,7 +45,7 @@ func TestValidity_ChinhphuOCRAndCorrections(t *testing.T) {
 			corrections := map[string]source.Correction{}
 			if tc.correction {
 				status, effective := "in_force", tc.rawFrom
-				corrections[tc.key] = source.Correction{Key: tc.key, Number: tc.number, Set: source.CorrectionSet{StatusClass: &status, EffFrom: &effective}, Evidence: source.CorrectionEvidence{Anchor: tc.anchor}}
+				corrections[tc.key] = source.Correction{Key: tc.key, Number: tc.number, Set: source.CorrectionSet{StatusClass: &status, EffFrom: &effective}, Evidence: source.CorrectionEvidence{Anchor: tc.anchor, Quote: text}}
 			}
 			result, err := runValidity([]validityDocument{d}, nil, corrections, tc.asOf)
 			if err != nil {

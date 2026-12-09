@@ -2,6 +2,7 @@ package build
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,63 +16,102 @@ type correctionDocument struct {
 	from, to   *time.Time
 }
 
+type missingCorrectionDocument struct {
+	key, kind string
+}
+
 func validateCorrections(entries []source.Correction, docs map[string]correctionDocument) (map[string]source.Correction, error) {
 	result := make(map[string]source.Correction, len(entries))
 	for _, entry := range entries {
-		doc, ok := docs[entry.Key]
-		if !ok {
-			return nil, fmt.Errorf("correction %q: document absent", entry.Key)
-		}
 		if _, duplicate := result[entry.Key]; duplicate {
 			return nil, fmt.Errorf("correction %q: duplicate key", entry.Key)
 		}
-		if entry.Number == "" || retrieval.NormalizeNumber(entry.Number) != retrieval.NormalizeNumber(doc.number) {
-			return nil, fmt.Errorf("correction %q: number mismatch", entry.Key)
-		}
-		if strings.TrimSpace(entry.Reason) == "" || strings.TrimSpace(entry.Evidence.Quote) == "" {
-			return nil, fmt.Errorf("correction %q: missing reason or quote", entry.Key)
-		}
-		if _, err := time.Parse("2006-01-02", entry.Reviewed); err != nil {
-			return nil, fmt.Errorf("correction %q: invalid review date: %w", entry.Key, err)
-		}
-		if (entry.Evidence.Anchor == "") == (entry.Evidence.URL == "") || (entry.Evidence.Key != "" && entry.Evidence.Anchor == "") {
-			return nil, fmt.Errorf("correction %q: invalid evidence location", entry.Key)
-		}
-		evidenceDoc := doc
-		if entry.Evidence.Key != "" {
-			var found bool
-			evidenceDoc, found = docs[entry.Evidence.Key]
-			if !found {
-				return nil, fmt.Errorf("correction %q: evidence document %q absent", entry.Key, entry.Evidence.Key)
-			}
-		}
-		if entry.Evidence.Anchor != "" {
-			text, found := evidenceDoc.provisions[entry.Evidence.Anchor]
-			if !found || !strings.Contains(text, entry.Evidence.Quote) {
-				return nil, fmt.Errorf("correction %q: evidence not found", entry.Key)
-			}
-		}
-		set := entry.Set
-		if set.StatusClass == nil && set.EffFrom == nil && set.EffTo == nil && entry.Eligible == nil && !entry.Hold {
-			return nil, fmt.Errorf("correction %q: no changes", entry.Key)
-		}
-		if set.StatusClass != nil {
-			switch *set.StatusClass {
-			case "in_force", "partial", "not_yet", "expired", "suspended", "unknown":
-			default:
-				return nil, fmt.Errorf("correction %q: invalid status class", entry.Key)
-			}
-		}
-		for _, value := range []*string{set.EffFrom, set.EffTo} {
-			if value != nil {
-				if _, err := time.Parse("2006-01-02", *value); err != nil {
-					return nil, fmt.Errorf("correction %q: invalid date: %w", entry.Key, err)
-				}
-			}
+		if _, err := verifyCorrection(entry, docs, nil); err != nil {
+			return nil, err
 		}
 		result[entry.Key] = entry
 	}
 	return result, nil
+}
+
+func verifyCorrection(entry source.Correction, docs map[string]correctionDocument, unavailable func(string) string) ([]missingCorrectionDocument, error) {
+	kindOf := func(key string) string {
+		if unavailable == nil {
+			return ""
+		}
+		return unavailable(key)
+	}
+	var missing []missingCorrectionDocument
+	target, present := docs[entry.Key]
+	if !present {
+		kind := kindOf(entry.Key)
+		if kind == "" {
+			return nil, fmt.Errorf("correction %q: document absent", entry.Key)
+		}
+		missing = append(missing, missingCorrectionDocument{entry.Key, kind})
+	}
+	if entry.Number == "" || (present && retrieval.NormalizeNumber(entry.Number) != retrieval.NormalizeNumber(target.number)) {
+		return nil, fmt.Errorf("correction %q: number mismatch", entry.Key)
+	}
+	groups, err := source.NormalizeCorrectionEvidence(entry)
+	if err != nil {
+		return nil, fmt.Errorf("correction %q: %w", entry.Key, err)
+	}
+	if strings.TrimSpace(entry.Reason) == "" {
+		return nil, fmt.Errorf("correction %q: missing reason or quote", entry.Key)
+	}
+	if _, err = time.Parse("2006-01-02", entry.Reviewed); err != nil {
+		return nil, fmt.Errorf("correction %q: invalid review date: %w", entry.Key, err)
+	}
+	for _, group := range groups {
+		if strings.TrimSpace(group.Quote) == "" {
+			return nil, fmt.Errorf("correction %q: missing reason or quote", entry.Key)
+		}
+		key := group.DocumentKey(entry.Key)
+		if key == "" {
+			continue
+		}
+		doc, found := docs[key]
+		if !found {
+			if key == entry.Key {
+				continue
+			}
+			kind := kindOf(key)
+			if kind == "" {
+				return nil, fmt.Errorf("correction %q: evidence document %q absent", entry.Key, key)
+			}
+			if present && !slices.ContainsFunc(missing, func(m missingCorrectionDocument) bool { return m.key == key }) {
+				missing = append(missing, missingCorrectionDocument{key, kind})
+			}
+			continue
+		}
+		text, found := doc.provisions[group.Anchor]
+		if !found || !strings.Contains(text, group.Quote) {
+			return nil, fmt.Errorf("correction %q: evidence not found", entry.Key)
+		}
+	}
+	set := entry.Set
+	if set.StatusClass == nil && set.EffFrom == nil && set.EffTo == nil && entry.Eligible == nil && !entry.Hold {
+		return nil, fmt.Errorf("correction %q: no changes", entry.Key)
+	}
+	if set.StatusClass != nil {
+		switch *set.StatusClass {
+		case "in_force", "partial", "not_yet", "expired", "suspended", "unknown":
+		default:
+			return nil, fmt.Errorf("correction %q: invalid status class", entry.Key)
+		}
+	}
+	for _, value := range []*string{set.EffFrom, set.EffTo} {
+		if value != nil {
+			if _, err = time.Parse("2006-01-02", *value); err != nil {
+				return nil, fmt.Errorf("correction %q: invalid date: %w", entry.Key, err)
+			}
+		}
+	}
+	if err = validateCorrectionInterval(entry.Key, validityValues{From: set.EffFrom, To: set.EffTo}); err != nil {
+		return nil, err
+	}
+	return missing, nil
 }
 
 func checkCorrections(entries []source.Correction, docs map[string]correctionDocument) []error {

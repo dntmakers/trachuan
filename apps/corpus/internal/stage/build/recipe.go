@@ -65,10 +65,11 @@ func (s *Stage) recipeForSchema(snapshot stage.Snapshot, policy retrieval.Recipe
 	if err != nil {
 		return ""
 	}
+	validity := validityRulesVersion
 	if schemaVersion == 8 {
-		schema = "46fd4c494fb4774456d05dadad3c3da03c5df4deadaee59674b4e22725ade66c"
+		schema, validity = "46fd4c494fb4774456d05dadad3c3da03c5df4deadaee59674b4e22725ade66c", "validity/4"
 	}
-	return s.recipeForSchemaInputs(snapshot, policy, schemaVersion, schema, validityRulesVersion)
+	return s.recipeForSchemaInputs(snapshot, policy, schemaVersion, schema, validity)
 }
 
 func (s *Stage) recipeForSchemaInputs(snapshot stage.Snapshot, policy retrieval.Recipe, schemaVersion int, schema, validity string) string {

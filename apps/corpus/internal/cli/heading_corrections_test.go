@@ -68,7 +68,7 @@ func TestHeadingCorrections_ExternalEvidenceOnSwitchingDocument(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entry := source.Correction{Key: "vn:vbpl:1", Evidence: source.CorrectionEvidence{URL: "https://example.org/evidence", Quote: "external evidence"}}
+	entry := source.Correction{Key: "vn:vbpl:1", Hold: true, Evidence: source.CorrectionEvidence{URL: "https://example.org/evidence", Quote: "external evidence"}}
 	checks, err := extract.CheckHeadingCorrections(context.Background(), []source.Correction{entry}, map[string]string{entry.Key: dir})
 	if err != nil {
 		t.Fatal(err)

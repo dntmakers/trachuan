@@ -27,7 +27,7 @@ func TestRecipes_ExistingStagesUnchangedByEvidence(t *testing.T) {
 		"relate":   "6c431204e691cdea5cea35c940583cd8d8663358bf0cd07e92a779da51773fe2",
 		"chunk":    "40c50d47068734972075a0a0a6cd78b1e5dc55fc43bfb4dfce34944049336d82",
 		"embed":    "11496930ffabf11a1ffd3b3f31cf155f616d15ef6272a5ff35373ba917a2338d",
-		"build":    "40477669e688835d0f0b9dc9986f6010d0a9a728ff34ec2bf34efcda86275868",
+		"build":    "62e088c7061019b152b78ccbf82417715a361fd6f8013315380ad39255004202",
 		"eval":     "5d97e7711780d76d3a8eb120604c03502b9b00ce6e3097cfbe386fe06f9b2d40",
 	}
 	snapshot := stage.Snapshot{SourceList: json.RawMessage(`{"country":"vn","vbpl":{"selection_version":1},"status_codes":{}}`), SourceListHash: "source-hash"}

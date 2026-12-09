@@ -152,6 +152,21 @@ func TestParseCorrections_RealInputNormalizes(t *testing.T) {
 	}
 }
 
+func TestCorrectionEvidenceGroup_DocumentKey(t *testing.T) {
+	for _, tc := range []struct {
+		group CorrectionEvidenceGroup
+		want  string
+	}{
+		{CorrectionEvidenceGroup{Anchor: "dieu-1", Quote: "q"}, "target"},
+		{CorrectionEvidenceGroup{Key: "other", Anchor: "dieu-1", Quote: "q"}, "other"},
+		{CorrectionEvidenceGroup{URL: "https://example.org", Quote: "q"}, ""},
+	} {
+		if got := tc.group.DocumentKey("target"); got != tc.want {
+			t.Errorf("%+v: got %q want %q", tc.group, got, tc.want)
+		}
+	}
+}
+
 func TestDecodeCorrections_EnforcesGroupAndQuoteBounds(t *testing.T) {
 	manyGroups := "- key: x\n  number: n\n  evidence:\n"
 	for i := 0; i < 6; i++ {

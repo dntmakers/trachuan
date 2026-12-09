@@ -82,11 +82,14 @@ func (e *validityEngine) apply(events []validityEvent) error {
 		o := e.outputs[key]
 		c, has := e.corrections[key]
 		if has {
-			if c.Evidence.URL != "" {
-				e.review("correction_external", doc, "", "", c.Evidence.URL)
-				r := &e.reviews[len(e.reviews)-1]
-				r.sentences = []string{c.Evidence.Quote}
-				r.proposed = &c
+			groups := e.evidence[key]
+			for _, group := range groups {
+				if group.URL != "" {
+					e.review("correction_external", doc, "", "", group.URL)
+					r := &e.reviews[len(e.reviews)-1]
+					r.sentences = []string{group.Quote}
+					r.proposed = &c
+				}
 			}
 			before := o.values
 			automatic := false
@@ -98,17 +101,7 @@ func (e *validityEngine) apply(events []validityEvent) error {
 			if report != "" {
 				e.review(report, doc, "", "", "")
 			}
-			if c.Set.StatusClass != nil || c.Set.EffFrom != nil || c.Set.EffTo != nil || c.Eligible != nil {
-				artifact := doc.extractHash
-				anchor := c.Evidence.Anchor
-				if c.Evidence.URL != "" {
-					anchor = "external:" + c.Evidence.URL
-					artifact = ""
-				} else if c.Evidence.Key != "" {
-					artifact = e.docs[c.Evidence.Key].extractHash
-				}
-				o.history = append(o.history, validityDecision{layer: "manual", version: validityRulesVersion, before: before, after: after, actor: c.Evidence.Key, anchor: anchor, quote: truncateQuote(c.Evidence.Quote), artifact: artifact})
-			}
+			o.history = append(o.history, e.correctionHistory(doc, before, c, groups)...)
 		}
 		if err := validateCorrectionInterval(key, o.values); err != nil {
 			return err
