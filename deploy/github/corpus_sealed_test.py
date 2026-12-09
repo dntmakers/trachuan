@@ -556,6 +556,58 @@ class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
             self.assertFalse(directory.exists())
 
 
+class PublishAndPromoteTest(unittest.TestCase):
+    DIGEST = 'sha256:' + 'd' * 64
+
+    def promote(self, sequence=8, production_sequence=7, published_error=None, resolved=None):
+        published = corpus_sealed.PublishedArtifact(self.DIGEST, 'e' * 64, 'f' * 64)
+        commands = []
+
+        def fake_run(args, *, cwd, pass_fds=(), **kw):
+            commands.append(list(args))
+            self.assertEqual(stat.S_IMODE(Path(cwd).stat().st_mode), 0o700)
+            if args[:2] == ['oras', 'resolve']:
+                return ((resolved or self.DIGEST) + '\n').encode(), b''
+            if args[:2] == ['oras', 'tag']:
+                return b'', b''
+            raise AssertionError(args)
+
+        with patch.object(corpus_sealed, 'publish_sealed', side_effect=published_error,
+                          return_value=published) as sealed, \
+                patch.object(corpus_sealed, 'run_bounded', side_effect=fake_run), \
+                patch('sys.stdout', io.StringIO()):
+            result = corpus_sealed.publish_and_promote(SAMPLE_MANIFEST, CHANNEL, 'vn', '20990102_1', REPOSITORY, REF,
+                                                       COMMIT, sequence, production_sequence)
+        sealed.assert_called_once_with(SAMPLE_MANIFEST, CHANNEL, TAG, REPOSITORY, REF, COMMIT)
+        return result, commands
+
+    def test_higher_sequence_checks_the_tag_then_moves_production_by_the_pushed_digest(self):
+        result, commands = self.promote()
+        self.assertEqual(result.artifact_digest, self.DIGEST)
+        self.assertEqual(commands, [['oras', 'resolve', CHANNEL + ':' + TAG],
+                                    ['oras', 'tag', CHANNEL + '@' + self.DIGEST, 'vn-production']])
+
+    def test_sequence_not_above_production_leaves_production(self):
+        for sequence in (7, 6):
+            with self.subTest(sequence=sequence):
+                _, commands = self.promote(sequence=sequence)
+                self.assertEqual(commands, [['oras', 'resolve', CHANNEL + ':' + TAG]])
+
+    def test_failed_read_back_stops_before_production_moves(self):
+        commands = []
+        with patch.object(corpus_sealed, 'publish_sealed',
+                          side_effect=ValueError('published OCI manifest digest mismatch')), \
+                patch.object(corpus_sealed, 'run_bounded', side_effect=lambda args, **kw: commands.append(args)), \
+                self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            corpus_sealed.publish_and_promote(SAMPLE_MANIFEST, CHANNEL, 'vn', '20990102_1', REPOSITORY, REF, COMMIT, 8, 7)
+        self.assertEqual(commands, [])
+
+    def test_moved_release_tag_stops_before_production_moves(self):
+        for resolved in ('sha256:' + 'c' * 64, 'sha256:' + 'D' * 64, 'not a digest'):
+            with self.subTest(resolved=resolved), self.assertRaisesRegex(ValueError, 'release tag'):
+                self.promote(resolved=resolved)
+
+
 @unittest.skipUnless(sys.platform == 'linux', 'Linux memfd/fcntl sealing required')
 class LinuxKernelSealedProofTest(unittest.TestCase):
     def setUp(self):

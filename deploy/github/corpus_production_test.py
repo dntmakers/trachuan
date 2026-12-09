@@ -122,11 +122,12 @@ class ProductionTest(unittest.TestCase):
                 patch('corpus_production.validate_authorized',
                       side_effect=lambda report, country, **kwargs: validate_authorized(
                           report, country, root=self.repository, **kwargs)):
-            return corpus_production.require_signable(manifest(rel=REL, sequence=11) | {'commit': self.commit}, candidate, run, self.path, 'dannyota/trachuan')
+            return corpus_production.signable_release(manifest(rel=REL, sequence=11) | {'commit': self.commit}, candidate, run,
+                                                      self.path, 'dannyota/trachuan')
 
     def test_signable_refuses_missing_promised_findings(self):
         with self.assertRaisesRegex(ValueError, 'findings.json required'):
-            corpus_production.require_signable(manifest(rel=REL), report(), {'findings_sha256': 'a' * 64},
+            corpus_production.signable_release(manifest(rel=REL), report(), {'findings_sha256': 'a' * 64},
                                                self.path / 'production', 'dannyota/trachuan')
 
     def test_signable_refuses_policy_and_schema3(self):
@@ -135,10 +136,10 @@ class ProductionTest(unittest.TestCase):
                               ({}, {'SCHEMA': 3}), ({}, {'schema': 2, 'gap_policy': {}}),
                               ({}, {'schema': 2, 'bindings': {'stage_gaps_sha256': 'x'}})):
             with self.subTest(run=run, findings=findings):
-                if findings is not None:
-                    (self.path / 'findings.json').write_text(json.dumps(findings))
+                data = None if findings is None else json.dumps(findings).encode()
                 with self.assertRaisesRegex(ValueError, 'gap policy verification not supported yet'):
-                    corpus_production.require_signable(manifest(rel=REL), report(), run, self.path / 'production', 'dannyota/trachuan')
+                    corpus_production.signable_release(manifest(rel=REL), report(), run, self.path / 'production',
+                                                       'dannyota/trachuan', findings_bytes=data)
 
     def test_first_signing_checks_warning_fixture_at_manifest_commit(self):
         candidate = report() | {'version': 3}
@@ -147,7 +148,8 @@ class ProductionTest(unittest.TestCase):
                 patch('corpus_production.existing_release', return_value=None), \
                 patch('corpus_production.validate_authorized', create=True, side_effect=ValueError('version 4')):
             with self.assertRaisesRegex(ValueError, 'version 4'):
-                corpus_production.require_signable(new, candidate, {'eval_report_sha256': 'e' * 64}, self.path, 'dannyota/trachuan')
+                corpus_production.signable_release(new, candidate, {'eval_report_sha256': 'e' * 64}, self.path,
+                                                   'dannyota/trachuan')
 
     def test_first_signing_rejects_old_fixture_and_version_three(self):
         candidate = report() | {'version': 5, 'fixture_hashes': {'Warnings': hashlib.sha256(b'[]').hexdigest()},
@@ -158,10 +160,10 @@ class ProductionTest(unittest.TestCase):
                 patch('corpus_production.existing_release', return_value=None), \
                 patch('corpus_warning.git', return_value=b'[{}]'):
             with self.assertRaisesRegex(ValueError, 'warning fixture differs'):
-                corpus_production.require_signable(new, candidate, run, self.path, 'dannyota/trachuan')
+                corpus_production.signable_release(new, candidate, run, self.path, 'dannyota/trachuan')
             candidate['version'] = 3
             with self.assertRaisesRegex(ValueError, 'version 5'):
-                corpus_production.require_signable(new, candidate, run, self.path, 'dannyota/trachuan')
+                corpus_production.signable_release(new, candidate, run, self.path, 'dannyota/trachuan')
 
     def test_first_signing_requires_the_comparison(self):
         self.assertEqual(self.signable(report(), manifest())['rel'], PREVIOUS)
@@ -170,40 +172,24 @@ class ProductionTest(unittest.TestCase):
             with self.subTest(candidate=candidate, current=current), self.assertRaises(ValueError):
                 self.signable(candidate, current)
 
-    def test_signed_version_three_can_be_resigned(self):
-        candidate = report() | {'version': 3}
-        signed = manifest(rel=REL, sequence=10) | {'commit': 'a' * 40}
-        current = manifest(rel='20990103_1', sequence=12, report='c' * 64)
-        with patch('corpus_production.production', return_value=current), \
-                patch('corpus_production.existing_release', return_value=signed), \
-                patch('corpus_production.validate_authorized') as validate:
-            self.assertIs(corpus_production.require_signable(signed, candidate, {}, self.path, 'dannyota/trachuan', resign=True), current)
+    def test_an_already_signed_release_is_refused_before_any_report_check(self):
+        for current in (manifest(rel=REL, sequence=10, report='c' * 64), manifest(rel='20990103_1', sequence=12),
+                        manifest(sequence=9)):
+            with self.subTest(current=current), patch('corpus_production.validate_authorized') as validate, \
+                    self.assertRaisesRegex(ValueError, 'vn-20990102_1 is already signed: sign it again with an empty '
+                                                       'release SHA-256'):
+                self.signable(report(), current, existing=manifest(rel=REL, sequence=10))
             validate.assert_not_called()
-
-    def test_retry_of_a_failed_activation_is_exempt(self):
-        current = manifest(rel=REL, sequence=10, report='c' * 64)
-        self.assertIs(self.signable(report(), current, existing=manifest(rel=REL, sequence=10)), current)
-
-    def test_rollback_by_signing_an_older_release_is_exempt(self):
-        current = manifest(rel='20990103_1', sequence=12, report='c' * 64)
-        self.assertIs(self.signable(report(), current, existing=manifest(rel=REL, sequence=10)), current)
-
-    def test_push_without_production_move_is_not_exempt(self):
-        existing = manifest(rel=REL, sequence=10)
-        self.assertEqual(self.signable(report(), manifest(sequence=9), existing=existing)['rel'], PREVIOUS)
-        moved = manifest(rel='20990101_2', sequence=9, report='c' * 64)
-        with self.assertRaises(ValueError):
-            self.signable(report(), moved, existing=existing)
 
     def test_unverified_existing_release_refuses(self):
         with self.assertRaises(ValueError):
             self.signable(report(), manifest(), existing_error=ValueError('signature'))
 
     def test_signing_without_production_refuses(self):
-        with self.assertRaises(ValueError):
-            self.signable(report(), None, existing=manifest(rel=REL, sequence=1))
+        with self.assertRaisesRegex(ValueError, 'no verified production manifest'):
+            self.signable(report(), None)
 
-    def test_signable_release_classifies_first_sign_from_verified_registry_state(self):
+    def test_signable_release_returns_production_from_verified_registry_state(self):
         from corpus_warning import validate_authorized
         candidate = report() | {'version': 5, 'fixture_hashes': {'Warnings': hashlib.sha256(b'[]\n').hexdigest()},
                                 'warning_cases': [], 'not_run': {'warning_cases': 'not_run'}}
@@ -211,22 +197,12 @@ class ProductionTest(unittest.TestCase):
         new = manifest(rel=REL, sequence=11) | {'commit': self.commit}
         current = manifest()
         with patch('corpus_production.production', return_value=current), \
-                patch('corpus_production.existing_release', return_value=None), \
+                patch('corpus_production.existing_release', return_value=None) as existing, \
                 patch('corpus_production.validate_authorized',
                       side_effect=lambda r, c, **kw: validate_authorized(r, c, root=self.repository, **kw)):
-            first = corpus_production.signable_release(new, candidate, run, self.path / 'production',
-                                                       'dannyota/trachuan', findings_bytes=None)
-        self.assertTrue(first.first_sign)
-        self.assertIs(first.current, current)
-        self.assertIsNone(first.existing)
-
-        signed = manifest(rel=REL, sequence=10) | {'commit': 'a' * 40}
-        with patch('corpus_production.production', return_value=current), \
-                patch('corpus_production.existing_release', return_value=signed):
-            resign = corpus_production.signable_release(new, candidate, run, self.path / 'production',
-                                                        'dannyota/trachuan', findings_bytes=None)
-        self.assertFalse(resign.first_sign)
-        self.assertIs(resign.existing, signed)
+            self.assertIs(corpus_production.signable_release(new, candidate, run, self.path / 'production',
+                                                             'dannyota/trachuan', findings_bytes=None), current)
+        self.assertEqual(existing.call_args.args, ('dannyota/trachuan', 'vn', REL, self.path / 'production'))
 
     def test_signable_release_uses_captured_findings_bytes_without_disk_reopen(self):
         from corpus_warning import validate_authorized
@@ -243,7 +219,7 @@ class ProductionTest(unittest.TestCase):
                       side_effect=lambda r, c, **kw: validate_authorized(r, c, root=self.repository, **kw)):
             state = corpus_production.signable_release(new, candidate, run, self.path / 'production',
                                                        'dannyota/trachuan', findings_bytes=captured)
-        self.assertTrue(state.first_sign)
+        self.assertEqual(state['rel'], PREVIOUS)
         with self.assertRaisesRegex(ValueError, 'gap policy verification not supported yet'):
             corpus_production.signable_release(new, candidate, run, self.path / 'production',
                                                'dannyota/trachuan', findings_bytes=b'{"schema":3}')

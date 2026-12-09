@@ -419,21 +419,9 @@ class CorpusUploadTest(unittest.TestCase):
         save_older_shape(self.build, self.row)
         (self.build / 'signed-manifest.json').write_bytes(canonical(signed | changes))
 
-    def test_resign_check_compares_the_verified_manifest_with_the_upload_directory(self):
-        local = support.digest((self.build / 'report.json').read_bytes())
+    def test_resign_check_prints_only_the_dispatch_of_the_verified_manifest(self):
         dispatch = f'gh workflow run corpus-release.yml --repo dannyota/trachuan --ref main -f country=vn -f rel={REL} -f report_sha256='
-        self.signed_manifest()
-        result = self.resign_check()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, f'no signed field would change\n{dispatch}{local}\n')
-        self.signed_manifest(previous='20990101_2')
-        result = self.resign_check()
-        self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertEqual(result.stdout, f'previous: signed "20990101_2" rebuilt "20990101_1"\n{dispatch}{local}\n')
         self.signed_manifest(report=dict(sha256='f' * 64, quality_pass=True))
-        result = self.resign_check()
-        self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], dispatch + 'f' * 64)
         for name in ('corpus.dump', 'release.json', 'report.json'):
             (self.build / name).unlink()
         result = self.resign_check(directory=False)
@@ -441,11 +429,14 @@ class CorpusUploadTest(unittest.TestCase):
         self.assertEqual(result.stdout, dispatch + 'f' * 64 + '\n')
         self.assertFalse(any(call['name'] in {'aws', 'gh', 'curl'} or 'sign-blob' in call['args'] or 'push' in call['args'] or 'tag' in call['args']
                              for call in self.calls()))
+        result = self.resign_check()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, '')
 
     def test_resign_check_refuses_an_unverified_manifest(self):
         self.signed_manifest()
         self.env['FAKE_BAD_SIGNATURE'] = '1'
-        result = self.resign_check()
+        result = self.resign_check(directory=False)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, '')
 

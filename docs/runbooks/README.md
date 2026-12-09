@@ -14,6 +14,7 @@ Exact operating, verification and recovery procedures for the running system.
 - [Read a `hold clear deploy` outcome](hold-commands.md)
 - [Restore and select a corpus release](release-restore.md)
 - [Recover a failed first sign](release-first-sign-recovery.md)
+- [Recover a re-sign refused as ahead of production](release-resign-recovery.md)
 - [Check the home sample](home-sample.md)
 - [Prepare a signed law release input](release-inputs.md)
 - [Release a frameworks corpus](frameworks-release.md)

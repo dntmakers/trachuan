@@ -14,8 +14,7 @@ from object_store import ObjectReader, require_free_space, require_pinned_cli, s
 def download(country, rel, report_sha256, release_sha256, directory):
     identity(country, rel)
     require_match(r'[0-9a-f]{64}', report_sha256, 'report SHA-256')
-    if release_sha256 != '':
-        require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
+    require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
     endpoint = s3_endpoint()
     require_pinned_cli()
     directory.mkdir(parents=True, exist_ok=False)
@@ -45,7 +44,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
             raise ValueError('report differs from the dispatched SHA-256')
         fetch('release.json')
         row_bytes = (directory / 'release.json').read_bytes()
-        if release_sha256 and hashlib.sha256(row_bytes).hexdigest() != release_sha256:
+        if hashlib.sha256(row_bytes).hexdigest() != release_sha256:
             raise ValueError('release.json differs from the dispatched SHA-256')
         row = decode(row_bytes)
         if not isinstance(row, dict) or row.get('country') != country or row.get('rel') != rel:

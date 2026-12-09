@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from corpus_test_support import signed_create as create, write_fixture
+from corpus_test_support import create_without_warning_check as create, write_fixture
 
 
 class CorpusRegistryTest(unittest.TestCase):

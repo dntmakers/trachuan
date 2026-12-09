@@ -2,13 +2,14 @@ import hashlib
 import json
 
 from manifest import require_match
+from corpus_manifest_schema import EVIDENCE_FIELDS
 from corpus_projection import KINDS, VERSION, project
 from corpus_gap_policy import (check_gap_policy, check_schema3_findings, refuse_unsupported_gap_policy,
                                validate_gap_counters)
 
 FINDINGS, IDENTITY, CHANGES = 'findings.json', 'identity.jsonl', 'changes.jsonl'
 SIDECARS = (FINDINGS, IDENTITY, CHANGES)
-RUN_FIELDS = {FINDINGS: 'findings_sha256', IDENTITY: 'identity_sha256', CHANGES: 'changes_sha256'}
+RUN_FIELDS = dict(zip(SIDECARS, EVIDENCE_FIELDS))
 LIMITS = {FINDINGS: 16 * 1024**2, IDENTITY: 1024**3, CHANGES: 1024**3}
 LINE_LIMIT = 1024**2
 FINDINGS_SCHEMA = 2
@@ -295,10 +296,3 @@ def require_predecessor(sidecars, manifest):
     predecessor = sidecars['predecessor']
     if (predecessor['findings_sha256'], predecessor['identity_sha256']) != expected:
         raise ValueError('evidence predecessor differs from the previous signed manifest')
-
-
-def validate_evidence_field(value):
-    if not isinstance(value, dict) or set(value) != set(RUN_FIELDS.values()):
-        raise ValueError('invalid evidence fields')
-    for field, digest in value.items():
-        require_match(r'[0-9a-f]{64}', digest, 'evidence ' + field)

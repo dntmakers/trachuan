@@ -185,40 +185,41 @@ corpus. The signed manifest authorizes release; the report's `release_eligible`
 remains false. Host activation follows
 [corpus release](../design/corpus-release.md#host-activation).
 
-The current signing workflow reconstructs bucket inputs. Before signing or
-pushing, it checks production predecessor equality; a refusal leaves no tag or
-signature. An existing release at or below production's sequence skips only that
-equality check. Re-signing preserves every signed field except `commit`,
-`sequence` and `heading_review`; bucket drift or an added signed field refuses
-it. A release without selected report hashes below `vn/20261118_2` needs an
-existing signed manifest. Re-signing the same release retries failed activation.
+First signing needs a nonempty `release_sha256`. Before signing or pushing, it
+refuses a release whose `<cc>-<rel>` tag already exists and checks production
+predecessor equality; a refusal leaves no tag or signature. A release without
+selected report hashes is first-signed only at the cutoff `vn/20261118_2`; an
+older release of that shape can only be signed again.
 
-[Manifest-only re-signing](../design/corpus-release-recovery.md#re-sign-from-the-signed-manifest)
-is the target after its implementation is deployed and reachability proofs pass.
-Until then, use the current procedure below; missing historical bucket objects
-can block re-signing even when the target database is retained.
-
-When an earlier run pushed the release but failed to move `<cc>-production`, the
-comparison applies to the retry only while production's sequence is below the
-pushed one. Once another release holds production with a higher sequence, the
-pushed release is exempt too: signing it moves the tag, the host refuses it
-because its `previous` is not the active release, and uploads stay blocked.
-Recover by signing the active release again. Every re-sign passes
-`report.sha256` from that release's signed manifest and no `release_sha256`,
-which the job accepts only for a release already signed; `resign-check` verifies
-the manifest and prints the command, with an optional upload-directory drift
-check. A re-sign that fails at "Require a signed release for an empty release
-pin" names a release that was never signed, or a registry that could not be read
-anonymously or verified (an `oras` or `cosign` error there); sign a new release
-first from its upload, with its pins:
+Signing a released `rel` again retries failed activation or requests a rollback.
+It uses
+[manifest-only re-signing](../design/corpus-release-recovery.md#re-sign-from-the-signed-manifest):
+dispatch with that release's signed `report.sha256` and no `release_sha256`. The
+job verifies the signed `<cc>-<rel>` manifest and copies every field except
+`commit`, `sequence` and `heading_review`. It reads no bucket object, report or
+fixture and holds no S3 key, so expired bucket objects do not block it.
+`resign-check` verifies the manifest and prints the dispatch command; it takes
+no upload directory:
 
 ```sh
-python3 deploy/github/corpus_production.py resign-check vn <active rel> [<upload-dir>] --repository "$REPOSITORY"
+python3 deploy/github/corpus_production.py resign-check vn <rel> --repository "$REPOSITORY"
 ```
 
-Then run the printed `gh workflow run corpus-release.yml ...` line. A first sign
-that fails after the push follows
+Then run the printed `gh workflow run corpus-release.yml ...` line. A re-sign
+that fails at "Require a signed release for an empty release pin" names a
+release that was never signed, or a registry that could not be read anonymously
+or verified (an `oras` or `cosign` error there); sign a new release first from
+its upload, with its pins. A first sign that fails after the push follows
 [first-sign recovery](release-first-sign-recovery.md).
+
+When an earlier run pushed a release but failed to move `<cc>-production`, a
+re-sign of it refuses unless its signed `previous` names production, as it does
+after an interrupted first sign. Once another release holds production with a
+higher sequence, the pushed release is no longer ahead: signing it again moves
+the tag, the host refuses it because its `previous` is not the active release,
+and uploads stay blocked. Recover by signing the active release again. A re-sign
+refused as ahead of production follows
+[re-sign recovery](release-resign-recovery.md).
 
 ### First release with a decision
 
@@ -261,22 +262,17 @@ it, and the host reactivates the retained database. A manual swap of
 `corpus_release.active_db` leaves the tag behind, and the next upload refuses
 until the two agree.
 
-Check a rollback target ahead of need. The current helper needs `oras` and
-`cosign`, signs/pushes nothing and accepts an optional upload directory. With
-it, print signed-field drift and exit 3 on differences; `signed absent` means a
-new field would be added. Without it, only verify the signed manifest and print
-the dispatch command:
+Check a rollback target ahead of need. The helper needs `oras` and `cosign`,
+signs and pushes nothing, verifies the signed manifest and prints the dispatch
+command:
 
 ```sh
-python3 deploy/github/corpus_production.py resign-check vn <rel> [<upload-dir>] --repository <owner/name>
+python3 deploy/github/corpus_production.py resign-check vn <rel> --repository <owner/name>
 ```
 
-`no signed field would change` does not prove rollback will sign. The current
-workflow still downloads bucket objects and runs `check_remote` with today's
-comparison rules and the S3 key; `resign-check` does not run that remote check.
-Only after manifest-only re-signing is deployed and proven may it skip those
-inputs. Retained activation still needs compatible code and an intact OID/digest
+The re-sign itself needs GHCR and Sigstore but no bucket object or S3 key.
+Retained activation still needs compatible code and an intact OID/digest
 binding; a fresh restore needs the dump. Signatures, pins, schemas and sequences
-remain checked in either mode.
+remain checked.
 
 After an activation or rollback, [check the home sample](home-sample.md).

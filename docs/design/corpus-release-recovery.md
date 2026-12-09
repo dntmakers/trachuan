@@ -1,9 +1,10 @@
 # Corpus release recovery
 
-Proposed. Recover law production with an explicit signed transition when a
-manual restore or an expired rollback target makes the ordinary predecessor
-check impossible. Re-signing preserves the original content authorization; first
-signing still applies every current release gate.
+Manifest-only re-signing is implemented. Explicit recovery authorization and the
+host transition are proposed: recover law production with an explicit signed
+transition when a manual restore or an expired rollback target makes the
+ordinary predecessor check impossible. Re-signing preserves the original content
+authorization; first signing still applies every current release gate.
 
 [Corpus release](corpus-release.md) owns the ordinary path,
 [activation record](activation-record.md) owns crash recovery and database
@@ -43,20 +44,21 @@ remain mandatory. Immutable-field comparison after reconstructing bucket inputs
 protects content; it does not prove the re-sign workflow can reach its
 publisher.
 
-Remove `corpus_production.resign_differences` and its local reconstruction
-branch. `resign-check <cc> <rel>` only verifies the signed manifest and prints
-the dispatch command. Remove its upload-directory argument, drift output and
-drift exit code; it must not call `manifest_fields`, read local release/report
-files or consult fixture history. First-signing validation stays separate.
+`resign-check <cc> <rel>` only verifies the signed manifest and prints the
+dispatch command. It takes no upload directory, prints no drift and must not
+call `manifest_fields`, read local release/report files or consult fixture
+history. First-signing validation stays separate.
 
 Re-signing needs GHCR and Sigstore, but no S3 objects. Host activation still
 needs the dump for a new restore and still checks current compatibility and
 catalogs. A missing dump cannot be recreated from a signature. Content changes,
 including an evaluation fix, need a new build, report and `rel`.
 
-`corpus_production.require_signable` keeps the existing production sequence rule
-for an ordinary re-sign. If the release tag is ahead of production, require its
-signed `previous` to name production before promoting it. A recovery request
+`corpus_resign.publish_resign` keeps the existing production sequence rule for
+an ordinary re-sign. If the release tag is ahead of production, require its
+signed `previous` to name production before signing; a tag left ahead by a
+failed production move needs
+[re-sign recovery](../runbooks/release-resign-recovery.md). A recovery request
 uses the explicit production pin below instead. Both paths require the new
 sequence to exceed the verified production sequence before moving the tag.
 Dispatch a new workflow run for a new sequence; GitHub keeps `run_number` on a
@@ -163,13 +165,18 @@ a signature authorizes those bytes and `--no-owner` does not sandbox them
 
 ## Implementation and proof
 
-- `deploy/github/corpus_manifest.py`: split `main` and `create` into first
-  signing and a `resign_manifest` path before any storage or report validation.
+- Implemented: an empty release pin selects the re-sign workflow step.
   `corpus_pin.py` saves the checked source pair in the run's private directory;
-  later steps reverify those bytes rather than resolving the release tag again.
-  `corpus_previous.py`, `corpus_storage.py` and the workflow download step run
-  only for first signing. `corpus_publish.publish` accepts a verified source
-  without requiring `report.json` or `release.json` in the re-sign path.
+  `corpus_resign.publish_resign` reverifies those bytes rather than resolving
+  the release tag again, then copies the manifest. Both paths publish through
+  `corpus_sealed.publish_and_promote`: the sealed handoff, a read-back of the
+  pushed artifact, a check that the release tag still names the pushed digest,
+  and a production move by that digest. `corpus_resign.publish_resign` is a
+  separate entry point from `corpus_publish.publish`, which is first-sign only,
+  so the re-sign path imports no storage, report, fixture, comparison or
+  observation module; `corpus_manifest_schema.py` holds the manifest reader both
+  use. `corpus_manifest.py create`, `corpus_previous.py`, `corpus_storage.py`
+  and the workflow download step run only for first signing.
 - `corpus_production.py`, `corpus_dispatch.py`, `corpus_upload.py` and
   `scripts/corpus-upload.sh`: bind the two recovery inputs, implement the helper
   and preserve ordinary settlement checks. Recheck production before signing and
@@ -189,11 +196,14 @@ a signature authorizes those bytes and `--no-owner` does not sandbox them
   report, recipe, sidecar or schema drift must still be impossible. Refuse wrong
   report pins, signatures, identities, production pins, extra recovery keys,
   cross-kind sources and a source equal to the target. Prove that ordinary
-  signing still executes every current gate.
-- Prove that `resign-check` does not reconstruct local inputs, and that
-  `recovery-check` prints the verified production pin for both an already signed
-  target and a fully evaluated first-signing candidate. Use only synthetic 2099
-  releases for host proofs.
+  signing still executes every current gate. Implemented for manifest-only
+  re-signing in `corpus_resign_test.py` and
+  `corpus_resign_reachability_test.py`; the production pin, recovery key and
+  source cases arrive with explicit recovery.
+- Prove that `resign-check` does not reconstruct local inputs (implemented), and
+  that `recovery-check` prints the verified production pin for both an already
+  signed target and a fully evaluated first-signing candidate. Use only
+  synthetic 2099 releases for host proofs.
 
 ## Re-sign reachability proofs
 
@@ -214,6 +224,8 @@ restore. Refuse wrong signatures, country/release/report pins, unsupported
 manifest schemas and invalid sequences. First signing must still execute the
 [consumer contract](gap-observation-contract.md#consumer-verification-and-trust).
 These proofs must pass before enabling the new first-sign profile.
+`corpus_resign_reachability_test.py` holds the signing-side proofs; the host
+activation checks above are not part of it.
 
 ## Rollout and rollback
 

@@ -2,7 +2,7 @@ import hashlib
 import json
 import re
 
-from corpus_fixture_history import REPOSITORY, FixtureHistory, git, unique_object
+from corpus_fixture_history import REPOSITORY, git, unique_object
 from manifest import canonical
 
 
@@ -106,37 +106,20 @@ def validate_warnings(report, cases, country):
 WARNING_PATH = 'apps/corpus/internal/evaluation/testdata/vn/warning-cases.json'
 
 
-def validate_authorized(report, country, *, commit=None, verified_report_hash=None, report_bytes=None, root=REPOSITORY):
-    if (commit is None) == (verified_report_hash is None):
-        raise ValueError('select exactly one warning authorization')
+def validate_authorized(report, country, *, commit, root=REPOSITORY):
+    if not isinstance(commit, str) or not (commit == 'refs/heads/main' or re.fullmatch('[0-9a-f]{40}', commit)):
+        raise ValueError('invalid trusted commit')
     if not isinstance(report, dict):
         raise ValueError('invalid report')
-    report_json = scalar_json(report)
-    if commit is not None and (not isinstance(commit, str) or not (commit == 'refs/heads/main' or re.fullmatch('[0-9a-f]{40}', commit))):
-        raise ValueError('invalid trusted commit')
-    if verified_report_hash is not None:
-        if (not isinstance(verified_report_hash, str) or not re.fullmatch('[0-9a-f]{64}', verified_report_hash) or
-                not isinstance(report_bytes, bytes) or hashlib.sha256(report_bytes).hexdigest() != verified_report_hash):
-            raise ValueError('report differs from verified signed report')
-        try:
-            decoded = json.loads(report_bytes, object_pairs_hook=unique_object)
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError('invalid signed report') from exc
-        if scalar_json(decoded) != report_json:
-            raise ValueError('report differs from verified signed report bytes')
+    scalar_json(report)
     version = report.get('version')
-    if verified_report_hash is not None and type(version) is int and version in (1, 2, 3):
-        return
-    if type(version) is not int or version not in (4, 5) or (commit is not None and version != 5):
+    if type(version) is not int or version != 5:
         raise ValueError('new release requires report version 5')
     hashes = report.get('fixture_hashes')
     digest = hashes.get('Warnings') if isinstance(hashes, dict) else None
     if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
         raise ValueError('missing warning fixture hash')
-    if verified_report_hash is not None:
-        data = FixtureHistory(root, WARNING_PATH).fixture(digest)
-    else:
-        data = git(root, 'show', f'{commit}:{WARNING_PATH}')
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError('warning fixture differs from trusted main')
+    data = git(root, 'show', f'{commit}:{WARNING_PATH}')
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('warning fixture differs from trusted main')
     validate_warnings(report, warning_cases(data, country), country)

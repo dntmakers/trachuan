@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from corpus_evidence import LIMITS, SIDECARS
 from corpus_upload_test import FAKE
-from corpus_test_support import add_heading_build, digest, remove_build_record, save_fixture, save_older_shape, set_schema_build, signed_create as create, write_fixture
+from corpus_test_support import add_heading_build, digest, remove_build_record, save_fixture, save_older_shape, set_schema_build, create_without_warning_check as create, write_fixture
 
 
 class CorpusStorageTest(unittest.TestCase):
@@ -51,6 +51,7 @@ class CorpusStorageTest(unittest.TestCase):
             executable.chmod(0o755)
 
     def sign_remote_release(self):
+        set_schema_build(self.remote, self.row, self.report, 7)
         signed = create('dntmakers/trachuan', 'c' * 40, 7, 'vn', '20990102_1', self.remote, self.remote / 'report.json')
         (self.remote / 'signed-manifest.json').write_bytes(signed)
 
@@ -92,36 +93,36 @@ class CorpusStorageTest(unittest.TestCase):
             shutil.rmtree(output)
 
     def test_malformed_release_hash_never_calls_clients(self):
-        for value in ('short', self.release_sha256().upper(), 'g' * 64, self.release_sha256() + '\n', ' ', None):
+        for value in ('', 'short', self.release_sha256().upper(), 'g' * 64, self.release_sha256() + '\n', ' ', None):
             with self.subTest(value=value), patch.dict(os.environ, self.env, clear=True), \
                     self.assertRaises(ValueError):
                 self.storage.download('vn', '20990102_1', self.report_sha256(), value, self.path / 'malformed')
             self.assertFalse(self.log.exists())
             self.assertFalse((self.path / 'malformed').exists())
 
-    def test_resign_refuses_unreadable_stray_build_object(self):
+    def test_unreadable_stray_build_object_refuses(self):
         set_schema_build(self.remote, self.row, self.report, 7)
         for name, fault in [('oversized', {'FAKE_HEAD_SIZES': json.dumps({'build.json': 16 * 1024**2 + 1})}),
                             ('unreadable', {'FAKE_BAD_SIZE': 'build.json'}),
                             ('denied', {'FAKE_HEAD_DENIED': 'build.json'})]:
             with self.subTest(name=name), patch.dict(os.environ, self.env | fault, clear=True), \
                     self.assertRaisesRegex(ValueError, 'build.json'):
-                self.storage.download('vn', '20990102_1', self.report_sha256(), '', self.path / name)
+                self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / name)
 
-    def test_resign_downloads_legacy_without_named_build_object(self):
+    def test_legacy_without_named_build_object_downloads(self):
         set_schema_build(self.remote, self.row, self.report, 7)
         (self.remote / 'build.json').unlink()
         output = self.path / 'legacy-missing-build'
         with patch.dict(os.environ, self.env, clear=True):
-            self.storage.download('vn', '20990102_1', self.report_sha256(), '', output)
+            self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), output)
         self.assertFalse((output / 'build.json').exists())
         self.assertEqual((output / 'corpus.dump').read_bytes(), (self.remote / 'corpus.dump').read_bytes())
 
-    def test_empty_release_pin_downloads_without_registry_tools(self):
+    def test_download_runs_without_registry_tools(self):
         self.install_registry_fakes()
         with patch.dict(os.environ, self.env, clear=True):
-            self.storage.download('vn', '20990102_1', self.report_sha256(), '', self.path / 'resign')
-        self.assertEqual((self.path / 'resign/corpus.dump').read_bytes(), (self.remote / 'corpus.dump').read_bytes())
+            self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / 'first')
+        self.assertEqual((self.path / 'first/corpus.dump').read_bytes(), (self.remote / 'corpus.dump').read_bytes())
         names = {json.loads(line)['name'] for line in self.log.read_text().splitlines()}
         self.assertEqual(names, {'aws'})
 
@@ -193,6 +194,12 @@ class CorpusStorageTest(unittest.TestCase):
 
     def test_decision_release_missing_evidence_is_refused_by_signing(self):
         from corpus_manifest import validated_inputs
+        set_schema_build(self.remote, self.row, self.report, 7)
+        complete = self.path / 'complete'
+        with patch.dict(os.environ, self.env, clear=True):
+            self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), complete)
+        with patch('corpus_manifest.validate_authorized'):
+            validated_inputs('vn', '20990102_1', complete, complete / 'report.json', signing=True, commit='a' * 40)
         for name in SIDECARS:
             with self.subTest(name=name):
                 data = (self.remote / name).read_bytes()
@@ -202,8 +209,7 @@ class CorpusStorageTest(unittest.TestCase):
                 with patch.dict(os.environ, self.env, clear=True):
                     self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), output)
                 with patch('corpus_manifest.validate_authorized'), self.assertRaises((ValueError, OSError)):
-                    validated_inputs('vn', '20990102_1', output, output / 'report.json', signing=True,
-                                     signed_manifest={'schema_version': 7})
+                    validated_inputs('vn', '20990102_1', output, output / 'report.json', signing=True, commit='a' * 40)
                 (self.remote / name).write_bytes(data)
 
     def test_evidence_limits_are_sixteen_mib_and_one_gib(self):
@@ -398,26 +404,27 @@ class CorpusStorageTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         steps = yaml.safe_load((root / '.github/workflows/corpus-release.yml').read_text())['jobs']['release']['steps']
         publish = next(index for index, step in enumerate(steps) if step.get('name', '').startswith('Validate, sign'))
-        runnable = [step for step in steps[:publish] if 'deploy/github/corpus_' in step.get('run', '')]
-        self.assertEqual([step['name'].split()[0] for step in runnable], ['Require', 'Download'])
+        pin, download = [step for step in steps[:publish] if 'deploy/github/corpus_' in step.get('run', '')]
+        self.assertEqual([pin['name'].split()[0], download['name'].split()[0]], ['Require', 'Download'])
+        self.assertNotIn('if', pin)
+        self.assertEqual(download['if'], "inputs.release_sha256 != ''")
         self.install_registry_fakes()
         env = dict(PATH=self.env['PATH'], FAKE_BUILD=str(self.remote), FAKE_LOG=str(self.log), FAKE_AWS_VERSION='2.40.0',
                    PYTHONDONTWRITEBYTECODE='1', COUNTRY='vn', REL='20990102_1', REPORT_SHA256=self.report_sha256(),
                    RELEASE_SHA256='', RELEASE_DIR=str(self.path / 'unsigned'), GITHUB_REPOSITORY='dntmakers/trachuan')
-        refused = self.run_step(runnable[0], env)
+        refused = self.run_step(pin, env)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn('empty release SHA-256 signs only an already signed vn-20990102_1', refused.stderr)
+        self.assertFalse((self.path / 'unsigned').exists())
         self.sign_remote_release()
-        for step in runnable:
-            result = self.run_step(step, env | dict(RELEASE_DIR=str(self.path / 'resign')))
-            self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.path / 'resign/corpus.dump').read_bytes(), (self.remote / 'corpus.dump').read_bytes())
+        result = self.run_step(pin, env | dict(RELEASE_DIR=str(self.path / 'resign')))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.path / 'resign/resign-source/manifest.json').read_bytes(),
+                         (self.remote / 'signed-manifest.json').read_bytes())
+        self.assertFalse((self.path / 'resign/corpus.dump').exists())
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-        tools = [call for call in calls if call['name'] in ('oras', 'cosign')]
-        self.assertEqual({call['name'] for call in tools}, {'oras', 'cosign'})
-        self.assertEqual([call['cloud'] for call in tools], [[]] * len(tools))
-        self.assertTrue(any('AWS_ACCESS_KEY_ID' in call['cloud'] for call in calls if call['name'] == 'aws'))
-
+        self.assertEqual({call['name'] for call in calls}, {'oras', 'cosign'})
+        self.assertEqual([call['cloud'] for call in calls], [[]] * len(calls))
 
 if __name__ == '__main__':
     unittest.main()

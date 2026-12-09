@@ -62,19 +62,17 @@ class CorpusPublishTest(unittest.TestCase):
         return PublishedArtifact(artifact_digest=digest, manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
                                  bundle_sha256='f' * 64)
 
-    def publish(self, current=None, existing=None, sign_error=None, report_sha256=None, release_sha256=None,
-                sealed_error=None):
-        sealed_side_effect = sealed_error if sealed_error is not None else self.fake_published
-        with patch('corpus_publish.sign', side_effect=sign_error) as sign, \
-                patch('corpus_publish.publish_sealed', side_effect=sealed_side_effect) as sealed, \
-                patch('corpus_publish.advance_production_tag') as advance, \
+    def publish(self, current=None):
+        with patch('corpus_sealed.publish_sealed', side_effect=self.fake_published) as sealed, \
+                patch('corpus_sealed.require_tag_digest'), \
+                patch('corpus_sealed.advance_production_tag') as advance, \
                 patch('corpus_production.production', return_value=current or self.current), \
-                patch('corpus_production.existing_release', return_value=existing), \
+                patch('corpus_production.existing_release', return_value=None), \
                 patch('publish.subprocess.run') as run:
-            self.module.publish(self.report_sha256() if report_sha256 is None else report_sha256,
-                                self.release_sha256() if release_sha256 is None else release_sha256,
-                                self.path, 'refs/heads/main', self.commit, 'dannyota/trachuan')
-        return sign, sealed, advance, run
+            self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main', self.commit,
+                                'dannyota/trachuan')
+        run.assert_not_called()
+        return sealed, advance
 
     def test_policy_gate_requires_findings_matching_signed_evidence(self):
         self.manifest(7)
@@ -85,9 +83,8 @@ class CorpusPublishTest(unittest.TestCase):
         findings.write_bytes(original + b' ')
         self.assert_refused_before_signing()
 
-    def test_policy_and_schema3_never_sign_or_resign(self):
+    def test_policy_and_schema3_never_sign(self):
         self.manifest(7)
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
         for variant in ('policy', 'schema3'):
             with self.subTest(variant=variant):
                 original_row = (self.path / 'release.json').read_bytes()
@@ -101,17 +98,14 @@ class CorpusPublishTest(unittest.TestCase):
                     findings = json.loads(original_findings)
                     findings['schema'] = 3
                     findings_path.write_text(json.dumps(findings))
-                for release_hash in (self.release_sha256(), ''):
-                    self.assert_refused_before_signing(release_sha256=release_hash, existing=dict(return_value=signed))
+                self.assert_refused_before_signing()
                 (self.path / 'release.json').write_bytes(original_row)
                 findings_path.write_bytes(original_findings)
 
     def test_first_sign_uses_sealed_handoff_then_advances_verified_digest(self):
         self.manifest(7)
         expected_bytes = (self.path / 'manifest.json').read_bytes()
-        sign, sealed, advance, run = self.publish()
-        sign.assert_not_called()
-        run.assert_not_called()
+        sealed, advance = self.publish()
         sealed.assert_called_once_with(
             expected_bytes, 'ghcr.io/dannyota/trachuan-corpus-release', 'vn-20990102_1',
             'dannyota/trachuan', 'refs/heads/main', self.commit)
@@ -119,38 +113,19 @@ class CorpusPublishTest(unittest.TestCase):
             'ghcr.io/dannyota/trachuan-corpus-release',
             'sha256:' + hashlib.sha256(expected_bytes).hexdigest(), 'vn')
 
-    def test_resign_preserves_legacy_sign_and_two_layer_push(self):
-        self.manifest(7)
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
-        sign, sealed, advance, run = self.publish(existing=signed, release_sha256='')
-        sealed.assert_not_called()
-        advance.assert_not_called()
-        self.assertEqual(sign.call_args.args[2:], ('dannyota/trachuan', 'corpus-release.yml', 'refs/heads/main', self.commit))
-        push = run.call_args_list[0].args[0]
-        self.assertEqual(push[:3], ['oras', 'push', 'ghcr.io/dannyota/trachuan-corpus-release:vn-20990102_1'])
-        self.assertIn('application/vnd.trachuan.corpus-release.v1', push)
-        self.assertIn('manifest.json:application/json', push)
-        self.assertFalse(any(arg.startswith('host-bundle') for arg in push))
-        self.assertEqual(run.call_args_list[1].args[0],
-                         ['oras', 'tag', 'ghcr.io/dannyota/trachuan-corpus-release:vn-20990102_1', 'vn-production'])
-
     def test_only_higher_sequence_moves_pointer(self):
-        pointer = self.current
-        signed = None
-        for sequence, expected in ((5, 5), (4, 5), (5, 5)):
-            self.manifest(sequence)
-            _, _, advance, run = self.publish(current=pointer, existing=signed)
-            moved = advance.called or any(call.args[0][:2] == ['oras', 'tag'] for call in run.call_args_list)
-            if moved:
-                signed = json.loads((self.path / 'manifest.json').read_bytes())
-                pointer = signed
-            self.assertEqual(pointer['sequence'], expected)
+        for sequence, moved in ((2, False), (3, False), (4, True)):
+            with self.subTest(sequence=sequence):
+                self.manifest(sequence)
+                sealed, advance = self.publish()
+                sealed.assert_called_once()
+                self.assertEqual(advance.called, moved)
 
     def test_failed_sealed_handoff_never_advances_production_tag(self):
         self.manifest(7)
         with self.assertRaisesRegex(ValueError, 'wrong pushed layer'), \
-                patch('corpus_publish.publish_sealed', side_effect=ValueError('wrong pushed layer')), \
-                patch('corpus_publish.advance_production_tag') as advance, \
+                patch('corpus_sealed.publish_sealed', side_effect=ValueError('wrong pushed layer')), \
+                patch('corpus_sealed.advance_production_tag') as advance, \
                 patch('corpus_production.production', return_value=self.current), \
                 patch('corpus_production.existing_release', return_value=None), \
                 patch('publish.subprocess.run') as run:
@@ -159,21 +134,9 @@ class CorpusPublishTest(unittest.TestCase):
         advance.assert_not_called()
         run.assert_not_called()
 
-    def test_failed_resign_signature_never_pushes(self):
-        self.manifest(7)
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
-        with self.assertRaises(ValueError), patch('publish.subprocess.run') as run:
-            with patch('corpus_publish.sign', side_effect=ValueError('signature')), \
-                    patch('corpus_production.production', return_value=self.current), \
-                    patch('corpus_production.existing_release', return_value=signed):
-                self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main', self.commit,
-                                    'dannyota/trachuan')
-        run.assert_not_called()
-
     def assert_refused_before_signing(self, report_sha256=None, release_sha256=None, **patches):
-        with patch('corpus_publish.sign') as sign, \
-                patch('corpus_publish.publish_sealed') as sealed, \
-                patch('corpus_publish.advance_production_tag') as advance, \
+        with patch('corpus_sealed.publish_sealed') as sealed, \
+                patch('corpus_sealed.advance_production_tag') as advance, \
                 patch('publish.subprocess.run') as run, \
                 patch('corpus_production.production', **patches.get('production', dict(return_value=self.current))), \
                 patch('corpus_production.existing_release', **patches.get('existing', dict(return_value=None))):
@@ -181,7 +144,6 @@ class CorpusPublishTest(unittest.TestCase):
                 self.module.publish(self.report_sha256() if report_sha256 is None else report_sha256,
                                     self.release_sha256() if release_sha256 is None else release_sha256,
                                     self.path, 'refs/heads/main', self.commit, 'dannyota/trachuan')
-        sign.assert_not_called()
         sealed.assert_not_called()
         advance.assert_not_called()
         run.assert_not_called()
@@ -219,19 +181,20 @@ class CorpusPublishTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.assert_refused_before_signing(release_sha256=value)
 
-    def test_empty_release_hash_signs_only_an_already_signed_release(self):
+    def test_empty_release_hash_never_signs_here(self):
         self.manifest(7)
-        self.assert_refused_before_signing(release_sha256='')
         signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
-        sign, sealed, _, _ = self.publish(existing=signed, release_sha256='')
-        sign.assert_called_once()
-        sealed.assert_not_called()
+        for existing in (None, signed):
+            with self.subTest(existing=existing):
+                self.assert_refused_before_signing(release_sha256='', existing=dict(return_value=existing))
 
-    def test_resigned_release_cannot_gain_a_field_its_signed_manifest_lacks(self):
+    def test_an_already_signed_release_never_signs_here(self):
         self.manifest(7)
         signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
-        signed.pop('evidence')
-        self.assert_refused_before_signing(release_sha256='', existing=dict(return_value=signed))
+        for current in (self.current, self.current | {'rel': '20990102_1', 'sequence': 6}):
+            with self.subTest(current=current['rel']):
+                self.assert_refused_before_signing(existing=dict(return_value=signed),
+                                                   production=dict(return_value=current))
 
     def test_consistent_swapped_set_is_refused_by_the_dispatched_hash(self):
         dispatched = self.report_sha256()
@@ -242,58 +205,34 @@ class CorpusPublishTest(unittest.TestCase):
         self.publish()
         self.assert_refused_before_signing(report_sha256=dispatched)
 
-    def test_existing_release_at_or_below_production_signs_without_comparison(self):
-        self.manifest(7)
-        moved = self.current | {'rel': '20990102_1', 'sequence': 6}
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 6}
-        sign, sealed, _, run = self.publish(current=moved, existing=signed)
-        sign.assert_called_once()
-        sealed.assert_not_called()
-        self.assertEqual(run.call_args_list[-1].args[0][:2], ['oras', 'tag'])
-
     @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': '20990102_2'})
-    def test_back_dated_release_without_a_signed_manifest_never_signs(self):
-        save_older_shape(self.path, self.row)
+    def test_back_dated_release_without_a_decision_never_gets_a_manifest_or_signature(self):
         self.manifest(7)
+        save_older_shape(self.path, self.row)
+        with self.assertRaisesRegex(ValueError, 'no selected report decision'):
+            self.manifest(7)
         self.assert_refused_before_signing()
-
-    @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': '20990102_2'})
-    def test_older_release_with_a_signed_manifest_signs_again(self):
-        save_older_shape(self.path, self.row)
-        self.manifest(7)
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2}
-        sign, sealed, _, _ = self.publish(existing=signed)
-        sign.assert_called_once()
-        sealed.assert_not_called()
 
     @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': '20990102_1'})
     def test_cutoff_release_signs_for_the_first_time_without_a_decision(self):
         save_older_shape(self.path, self.row)
         self.manifest(7)
-        sign, sealed, _, _ = self.publish()
-        sign.assert_not_called()
+        sealed, _ = self.publish()
         sealed.assert_called_once()
-
-    def test_changed_signed_field_never_signs(self):
-        self.manifest(7)
-        signed = json.loads((self.path / 'manifest.json').read_bytes()) | {'sequence': 2, 'previous': '20990101_2'}
-        self.assert_refused_before_signing(existing=dict(return_value=signed))
 
     def test_wrong_ref_or_commit_prevents_signing(self):
         self.manifest(7)
-        with patch('corpus_publish.sign') as sign, patch('corpus_publish.publish_sealed') as sealed:
+        with patch('corpus_sealed.publish_sealed') as sealed:
             for ref, commit in [('refs/heads/other', self.commit), ('refs/heads/main', 'b' * 40)]:
                 with self.assertRaises(ValueError):
                     self.module.publish(self.report_sha256(), self.release_sha256(), self.path, ref, commit,
                                         'dannyota/trachuan')
-            sign.assert_not_called()
             sealed.assert_not_called()
 
     def test_first_sign_fails_closed_when_linux_sealing_is_unsupported(self):
         self.manifest(7)
         with patch('corpus_sealed.sys.platform', 'darwin'), \
                 patch('corpus_sealed.subprocess.Popen') as popen, \
-                patch('corpus_publish.sign') as sign, \
                 patch('corpus_production.production', return_value=self.current), \
                 patch('corpus_production.existing_release', return_value=None), \
                 patch('publish.subprocess.run') as run:
@@ -301,7 +240,6 @@ class CorpusPublishTest(unittest.TestCase):
                 self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main',
                                     self.commit, 'dannyota/trachuan')
         popen.assert_not_called()
-        sign.assert_not_called()
         run.assert_not_called()
 
     def test_manifest_and_findings_replacement_after_capture_cannot_alter_sealed_bytes(self):
@@ -318,14 +256,24 @@ class CorpusPublishTest(unittest.TestCase):
             seen_manifest.append(manifest_bytes)
             return self.fake_published(manifest_bytes, channel, tag, repository, ref, commit)
 
-        with patch('corpus_publish.publish_sealed', side_effect=capture_sealed), \
-                patch('corpus_publish.advance_production_tag') as advance, \
+        with patch('corpus_sealed.publish_sealed', side_effect=capture_sealed), \
+                patch('corpus_sealed.require_tag_digest'), \
+                patch('corpus_sealed.advance_production_tag') as advance, \
                 patch('corpus_production.production', return_value=self.current), \
                 patch('corpus_production.existing_release', side_effect=mutate_on_registry_check):
             self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main',
                                 self.commit, 'dannyota/trachuan')
         self.assertEqual(seen_manifest, [original_manifest])
         advance.assert_called_once()
+
+    def test_symlinked_findings_are_refused_before_signing(self):
+        self.manifest(7)
+        findings = self.path / 'findings.json'
+        target = self.path / 'elsewhere.json'
+        target.write_bytes(findings.read_bytes())
+        findings.unlink()
+        findings.symlink_to(target)
+        self.assert_refused_before_signing(production=dict(side_effect=AssertionError('production read')))
 
     def test_symlink_and_oversized_manifest_are_refused_before_signing(self):
         self.manifest(7)
@@ -853,17 +801,18 @@ else:
         entries = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         self.assertEqual(entries, [])
 
-    def test_cli_resign_path_remains_separate_and_reachable(self):
-        bin_dir, layout, log = self._setup_synthetic_registry(seed_existing=True)
-        result = self._run_cli(bin_dir, self.report_sha, '')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        entries = [json.loads(line) for line in log.read_text().splitlines()]
-        sign_entry = next(e for e in entries if e['tool'] == 'cosign' and e['cmd'] == 'sign-blob')
-        self.assertFalse(sign_entry['argv'][-1].startswith('/proc/self/fd/'))
-        by_tag = {m['annotations']['org.opencontainers.image.ref.name']: m['digest']
-                  for m in json.loads((layout / 'index.json').read_text())['manifests']}
-        self.assertEqual(by_tag['vn-production'], by_tag[f'vn-{self.rel}'])
-
+    def test_cli_never_signs_an_empty_pin_or_an_already_signed_release(self):
+        for seed_existing, release_sha in ((False, ''), (True, ''), (True, self.release_sha)):
+            with self.subTest(seed_existing=seed_existing, release_sha=release_sha):
+                bin_dir, layout, log = self._setup_synthetic_registry(seed_existing=seed_existing)
+                before = (layout / 'index.json').read_text()
+                result = self._run_cli(bin_dir, self.report_sha, release_sha)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('release SHA-256' if not release_sha else 'is already signed', result.stderr)
+                entries = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+                self.assertFalse([e for e in entries if e['tool'] == 'cosign' and e['cmd'] == 'sign-blob'])
+                self.assertFalse([e for e in entries if e['tool'] == 'oras' and e['argv'][0] in ('push', 'tag')])
+                self.assertEqual((layout / 'index.json').read_text(), before)
 
 if __name__ == '__main__':
     unittest.main()

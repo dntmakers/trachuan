@@ -189,16 +189,16 @@ report, its build/dump bindings and the verified previous report
    release-authorizing `main` commit. Upload uses local `main`, updated before
    upload. Signing uses the workflow's `main` commit. A run evaluated under an
    earlier report version needs a new run for first signing.
-2. Re-signing follows the proposed
+2. Re-signing follows the
    [signed-manifest contract](corpus-release-recovery.md#re-sign-from-the-signed-manifest):
    keep the original report hash without validating its report or looking up
    warning fixtures in `main` history.
-3. For upload and first signing of versions 4 and 5, decode the closed warning
-   schema separately. Require closed record shapes, exact case membership and
-   order, the prescribed surface matrix and the `not_run` rule. Compare each
-   match with the pinned fixture. A search `carrier` must be a provision handle
-   in the target document; the validator does not check its place in the tree. A
-   read `carrier` must be T's handle. Recompute the candidate gate and refuse a
+3. For upload and first signing, decode the closed warning schema separately.
+   Require closed record shapes, exact case membership and order, the prescribed
+   surface matrix and the `not_run` rule. Compare each match with the pinned
+   fixture. A search `carrier` must be a provision handle in the target
+   document; the validator does not check its place in the tree. A read
+   `carrier` must be T's handle. Recompute the candidate gate and refuse a
    missing or failing gate even if `quality_pass` is true. Apply fixture and
    other gate rules by report version
    ([evaluation fixtures](evaluation-fixtures.md#revisions)).

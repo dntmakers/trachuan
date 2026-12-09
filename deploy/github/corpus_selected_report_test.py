@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from corpus_manifest import create, main, validate_inputs, validated_inputs
+from corpus_manifest import create, main, validate_inputs
 from corpus_upload import upload
 from corpus_test_support import digest, git, save_fixture, save_older_shape, write_evidence, write_release_fixture
 
@@ -39,16 +39,6 @@ class SelectedReportTest(unittest.TestCase):
     def sign(self):
         return create('dannyota/trachuan', self.commit, 2, 'vn', REL, self.path, self.path / 'report.json')
 
-    def signed_validate(self):
-        path = self.path / 'report.json'
-        return validated_inputs('vn', REL, self.path, path, signing=True, commit=None,
-                                verified_report_hash=digest(path.read_bytes()))
-
-    def signed_sign(self):
-        path = self.path / 'report.json'
-        return create('dannyota/trachuan', self.commit, 2, 'vn', REL, self.path, path,
-                      verified_report_hash=digest(path.read_bytes()))
-
     def save_run(self, **fields):
         row = copy.deepcopy(self.row)
         row['run'].update(fields)
@@ -60,17 +50,14 @@ class SelectedReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, message):
             self.sign()
 
-    def test_version_four_requires_warning_records_against_historical_fixture(self):
+    def test_version_four_is_refused_for_upload_and_first_signing(self):
         self.report.update(version=4, fixture_hashes={'Warnings': digest(b'[]')})
         self.report.pop('warning_cases')
         save_fixture(self.path, self.row, self.report)
-        with patch('corpus_manifest.validate_report'), \
-                patch('corpus_warning.FixtureHistory') as history:
-            history.return_value.fixture.return_value = b'[]'
-            with self.assertRaisesRegex(ValueError, 'warning cases'):
-                self.signed_validate()
+        with patch('corpus_manifest.validate_report'):
+            self.assert_both_refuse('new release requires report version 5')
 
-    def test_version_four_historical_fixture_and_adversarial_records(self):
+    def test_warning_records_must_match_the_fixture_at_the_trusted_commit(self):
         case = dict(entry_id='effect-example', question='Question?', target='vn:vbpl:1#dieu-5',
                     acting='vn:vbpl:2#dieu-2', relation_kind='repeals')
         match = dict(carrier=case['target'], dir='in', kind='repeals', key='vn:vbpl:2',
@@ -79,13 +66,11 @@ class SelectedReportTest(unittest.TestCase):
                   for mode in ('exact', 'ann') for limit in (8, 20) for detail in ('compact', 'full')]
         fixture = json.dumps([case]).encode()
         record = dict(entry_id=case['entry_id'], outcome='applied', search=search, read=match)
-        self.report.update(version=4, fixture_hashes={'Warnings': digest(fixture)},
+        self.report.update(fixture_hashes=dict(self.report['fixture_hashes'], Warnings=digest(fixture)),
                            warning_cases=[record], not_run={})
-        with patch('corpus_manifest.validate_report'), patch('corpus_warning.FixtureHistory') as history:
-            history.return_value.fixture.return_value = fixture
+        with patch('corpus_warning.git', return_value=fixture):
             save_fixture(self.path, self.row, self.report)
-            self.signed_validate()
-            self.signed_sign()
+            self.sign()
             for change in ('kind', 'key', 'target', 'carrier', 'stale', 'order', 'duplicate', 'missing'):
                 bad = copy.deepcopy(self.report)
                 row = bad['warning_cases'][0]
@@ -101,7 +86,7 @@ class SelectedReportTest(unittest.TestCase):
                     del bad['warning_cases']
                 save_fixture(self.path, self.row, bad)
                 with self.subTest(change=change), self.assertRaises(ValueError):
-                    self.signed_validate()
+                    self.sign()
 
     def test_matching_hashes_pass_upload_and_signing(self):
         self.upload()
@@ -146,11 +131,9 @@ class SelectedReportTest(unittest.TestCase):
         self.sign()
 
     @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': '20990102_2'})
-    def test_older_shape_below_the_cutoff_passes_signing_only(self):
+    def test_older_shape_below_the_cutoff_is_refused(self):
         save_older_shape(self.path, self.row)
-        with self.assertRaises(ValueError):
-            self.upload()
-        self.sign()
+        self.assert_both_refuse('release run has no selected report decision')
 
     @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': REL})
     def test_older_shape_skips_only_the_two_hash_checks(self):
@@ -176,12 +159,12 @@ class SelectedReportTest(unittest.TestCase):
                 main()
 
     @patch.dict('corpus_rules.LEGACY_CUTOFF', {'vn': '20990102_2'})
-    def test_cli_applies_the_signing_rule_to_create_and_the_upload_rule_to_validate(self):
+    def test_cli_applies_the_cutoff_rule_to_create_and_validate(self):
         save_older_shape(self.path, self.row)
-        self.run_cli('create')
-        self.assertTrue((self.path / 'manifest.json').exists())
-        with self.assertRaises(ValueError):
-            self.run_cli('validate')
+        for command in ('create', 'validate'):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, 'no selected report decision'):
+                self.run_cli(command)
+        self.assertFalse((self.path / 'manifest.json').exists())
 
     def test_cli_lists_and_signs_the_evidence_of_a_decision_release(self):
         output = io.StringIO()

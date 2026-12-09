@@ -37,18 +37,13 @@ class ReportFiveTest(unittest.TestCase):
         validate_report(self.current, 'vn', CANDIDATE_REL, previous_report=self.previous,
                         release_row=self.row, history=self.history)
 
-    def test_first_release_requires_five_and_resigning_keeps_four(self):
+    def test_first_signing_requires_version_five(self):
         data = b'[]\n'
         self.current['fixture_hashes']['Warnings'] = digest(data)
         with patch('corpus_warning.git', return_value=data):
             validate_authorized(self.current, 'vn', commit='refs/heads/main')
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, 'new release requires report version 5'):
                 validate_authorized(self.previous, 'vn', commit='refs/heads/main')
-        import json
-        previous_bytes = json.dumps(self.previous).encode()
-        with patch('corpus_warning.FixtureHistory') as history:
-            history.return_value.fixture.return_value = data
-            validate_authorized(self.previous, 'vn', verified_report_hash=digest(previous_bytes), report_bytes=previous_bytes)
 
     def test_version_five_compares_with_version_four(self):
         self.validate()

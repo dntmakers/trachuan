@@ -4,12 +4,13 @@ Follow the [named migration](../design/gap-finding-migration.md) for the law
 corpus. Ordinary upload and activation use
 [release and restore](release-restore.md#release-a-corpus).
 
-Before enabling the first-sign profile, deploy manifest-only re-signing and pass
-its
-[schema-2/observe reachability proofs](../design/corpus-release-recovery.md#re-sign-reachability-proofs).
-Keep that branch usable during rollback without bucket or observation
-validators. Then deploy all readers and report transport before creating
-opted-in runs.
+Manifest-only re-signing and its
+[schema-2/observe reachability proofs](../design/corpus-release-recovery.md#re-sign-reachability-proofs)
+are implemented in `deploy/github/corpus_resign.py` and
+`deploy/github/corpus_resign_reachability_test.py`. Enable the first-sign
+profile only from a `main` where those proofs pass, and keep that branch usable
+during rollback without bucket or observation validators. Then deploy all
+readers and report transport before creating opted-in runs.
 
 Publish and activate an observe release under legacy gap acceptance. Once its
 production manifest, host record and public status agree, convert accepted gaps
