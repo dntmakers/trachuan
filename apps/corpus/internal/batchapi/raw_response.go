@@ -8,25 +8,67 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
+const (
+	ReadNone           = "none"
+	ReadMissingBody    = "missing_body"
+	ReadError          = "read_error"
+	ReadTransportError = "transport_error"
+)
+
+type RawResponse struct {
+	Status         int
+	Body           []byte
+	RequestID      string
+	ReadComplete   bool
+	ReadErrorClass string
+}
+
 func (s SDK) CreateRaw(ctx context.Context, requests []Request) ([]byte, int, error) {
+	r, err := s.CreateResponse(ctx, requests)
+	return r.Body, r.Status, err
+}
+
+func (s SDK) GetRaw(ctx context.Context, id string) ([]byte, int, error) {
+	r, err := s.GetResponse(ctx, id)
+	return r.Body, r.Status, err
+}
+
+func (s SDK) CreateResponse(ctx context.Context, requests []Request) (RawResponse, error) {
+	raw := RawResponse{ReadErrorClass: ReadTransportError}
+	body, err := createBody(requests)
+	if err != nil {
+		return raw, err
+	}
+	var discard []byte
+	_, err = s.Client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{}, option.WithRequestBody("application/json", body), option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw)))
+	return raw, err
+}
+
+func (s SDK) GetResponse(ctx context.Context, id string) (RawResponse, error) {
+	raw := RawResponse{ReadErrorClass: ReadTransportError}
+	var discard []byte
+	_, err := s.Client.Messages.Batches.Get(ctx, id, anthropic.MessageBatchGetParams{}, option.WithResponseBodyInto(&discard), option.WithMaxRetries(0), option.WithMiddleware(captureResponse(&raw)))
+	return raw, err
+}
+
+func createBody(requests []Request) ([]byte, error) {
 	body := []byte(`{"requests":[`)
 	for i := range requests {
 		params, err := requests[i].Encode()
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if i > 0 {
 			body = append(body, ',')
 		}
 		id, err := json.Marshal(requests[i].CustomID)
 		if err != nil {
-			return nil, 0, fmt.Errorf("encode batch custom ID: %w", err)
+			return nil, fmt.Errorf("encode batch custom ID: %w", err)
 		}
 		body = append(body, `{"custom_id":`...)
 		body = append(body, id...)
@@ -34,93 +76,64 @@ func (s SDK) CreateRaw(ctx context.Context, requests []Request) ([]byte, int, er
 		body = append(body, params...)
 		body = append(body, '}')
 	}
-	body = append(body, `]}`...)
-	var raw []byte
-	status := 0
-	var discard []byte
-	_, err := s.Client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{}, option.WithRequestBody("application/json", body), option.WithResponseBodyInto(&discard), option.WithMiddleware(captureRawBody(&raw, &status)))
-	return raw, status, err
+	return append(body, `]}`...), nil
 }
 
-func (s SDK) GetRaw(ctx context.Context, id string) ([]byte, int, error) {
-	var raw []byte
-	status := 0
-	var discard []byte
-	_, err := s.Client.Messages.Batches.Get(ctx, id, anthropic.MessageBatchGetParams{}, option.WithResponseBodyInto(&discard), option.WithMiddleware(captureRawBody(&raw, &status)))
-	return raw, status, err
-}
-
-func captureRawBody(raw *[]byte, status *int) option.Middleware {
+func captureResponse(raw *RawResponse) option.Middleware {
 	return func(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 		response, err := next(req)
+		*raw = RawResponse{ReadErrorClass: ReadTransportError}
 		if response == nil {
 			return nil, err
 		}
-		*status = response.StatusCode
-		*raw = []byte{}
+		raw.Status = response.StatusCode
+		raw.RequestID = responseRequestID(response.Header)
+		raw.Body = []byte{}
 		if response.Body == nil {
+			response.Body = http.NoBody
+			if err == nil {
+				raw.ReadErrorClass = ReadMissingBody
+				err = fmt.Errorf("provider response has no body")
+			}
 			return response, err
 		}
 		body, readErr := io.ReadAll(response.Body)
 		_ = response.Body.Close()
-		*raw = append(*raw, body...)
+		raw.Body = append(raw.Body, body...)
 		response.Body = io.NopCloser(bytes.NewReader(body))
-		if readErr != nil {
-			return response, fmt.Errorf("read provider response body: %w", readErr)
+		switch {
+		case err != nil:
+		case readErr != nil:
+			raw.ReadErrorClass = ReadError
+			err = fmt.Errorf("read provider response body: %w", readErr)
+		default:
+			raw.ReadComplete, raw.ReadErrorClass = true, ReadNone
 		}
 		return response, err
 	}
 }
 
-func DecodeBatch(raw []byte, requireStatus bool, expected string) (anthropic.MessageBatch, error) {
-	return decodeBatchForSDK(raw, requireStatus, expected)
+func responseRequestID(h http.Header) string {
+	values := h.Values("request-id")
+	if len(values) != 1 || !validRequestID(values[0]) {
+		return ""
+	}
+	return values[0]
+}
+
+func validRequestID(id string) bool {
+	if id == "" || len(id) > 128 {
+		return false
+	}
+	for _, c := range []byte(id) {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func GuardProviderError(err error) error { return guardProviderError(err) }
-
-func decodeBatchForSDK(raw []byte, requireStatus bool, expected string) (anthropic.MessageBatch, error) {
-	var batch anthropic.MessageBatch
-	fields, err := DecodeEvidenceObject(raw, "id", "created_at", "processing_status", "request_counts", "type", "error")
-	if err != nil {
-		return batch, fmt.Errorf("invalid provider batch: %w", err)
-	}
-	if value := fields["error"]; len(value) > 0 && string(value) != "null" {
-		return batch, fmt.Errorf("provider response is an error envelope")
-	}
-	if value := fields["type"]; len(value) > 0 && string(value) != "null" {
-		var kind string
-		if value[0] != '"' || json.Unmarshal(value, &kind) != nil || kind != "message_batch" {
-			return batch, fmt.Errorf("invalid provider batch type")
-		}
-	}
-	var id, status string
-	if len(fields["id"]) == 0 || fields["id"][0] != '"' || json.Unmarshal(fields["id"], &id) != nil || id == "" || (expected != "" && id != expected) {
-		return batch, fmt.Errorf("invalid provider batch identity")
-	}
-	if value := fields["processing_status"]; len(value) > 0 && string(value) != "null" {
-		if value[0] != '"' || json.Unmarshal(value, &status) != nil {
-			return batch, fmt.Errorf("invalid provider batch status")
-		}
-	}
-	if requireStatus && status != "ended" && status != "in_progress" && status != "canceling" {
-		return batch, fmt.Errorf("invalid provider batch status")
-	}
-	if value := fields["created_at"]; len(value) > 0 && string(value) != "null" {
-		var created time.Time
-		if json.Unmarshal(value, &created) != nil {
-			return batch, fmt.Errorf("invalid provider batch creation time")
-		}
-	}
-	if value := fields["request_counts"]; value != nil {
-		if _, err = DecodeEvidenceObject(value, "processing", "succeeded", "errored", "canceled", "expired"); err != nil {
-			return batch, err
-		}
-	}
-	if err = json.Unmarshal(raw, &batch); err != nil {
-		return batch, fmt.Errorf("decode provider batch: %w", err)
-	}
-	return batch, nil
-}
 
 func guardProviderError(err error) error {
 	if err == nil {

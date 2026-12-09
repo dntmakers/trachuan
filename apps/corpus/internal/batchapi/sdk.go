@@ -72,7 +72,7 @@ func (s SDK) Create(ctx context.Context, requests []Request) (anthropic.MessageB
 	if status < 200 || status >= 300 {
 		return anthropic.MessageBatch{}, fmt.Errorf("provider create response was not successful")
 	}
-	return decodeBatchForSDK(raw, false, "")
+	return DecodeBatch(raw, false, "")
 }
 
 func (s SDK) Get(ctx context.Context, id string) (anthropic.MessageBatch, error) {
@@ -83,7 +83,7 @@ func (s SDK) Get(ctx context.Context, id string) (anthropic.MessageBatch, error)
 	if status < 200 || status >= 300 {
 		return anthropic.MessageBatch{}, fmt.Errorf("provider get response was not successful")
 	}
-	return decodeBatchForSDK(raw, true, id)
+	return DecodeBatch(raw, true, id)
 }
 
 func (s SDK) StreamResults(ctx context.Context, id string, visit func(Result) error) error {
