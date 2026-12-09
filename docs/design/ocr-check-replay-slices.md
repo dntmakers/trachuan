@@ -15,7 +15,10 @@ its interfaces without editing it. Later slices may append named queries to
 `apps/corpus/sql/ocr_batch_replay.sql` and regenerate `store/`, never changing
 an earlier query. Keep each non-test file under 400 lines. All new writer paths
 stay dormant through the bridge. Regenerate sqlc output with `make generate`;
-observe each named test fail before its implementation.
+observe each named test fail before its implementation. Slice 7 also owns the
+shared session-lock release in `batchapi/contract_guard.go`, the
+`ErrSubmissionNotFound` sentinel in `ocrcheck/batch_replay_repository.go` and
+the `ambiguous_identity` handling in `ocrcheck/batch_replay_create.go`.
 
 Use synthetic fixtures without paid calls. Run offline tests for `batchapi`,
 `classify`, `ocrcheck` and `cli`, then `make test-integration`,

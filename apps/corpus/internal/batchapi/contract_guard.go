@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -23,9 +21,8 @@ const (
 	CodeLockLost      = "lock_lost"
 	CodeReadOnly      = "read_only"
 
-	invocationLockKey        int64 = -8039503068947233327
-	invocationReleaseTimeout       = 10 * time.Second
-	contractSetting                = "trachuan.batch_response_contract"
+	invocationLockKey int64 = -8039503068947233327
+	contractSetting         = "trachuan.batch_response_contract"
 )
 
 type ContractError struct{ Code string }
@@ -153,38 +150,7 @@ func (i *Invocation) Close(ctx context.Context) error {
 	}
 	conn := i.conn
 	i.conn = nil
-	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), invocationReleaseTimeout)
-	defer cancel()
-	var released bool
-	err := conn.QueryRow(releaseCtx, `SELECT pg_advisory_unlock_shared($1)`, invocationLockKey).Scan(&released)
-	gone := err != nil && !errors.Is(err, context.DeadlineExceeded) && sessionGone(conn, err)
-	closeErr := conn.Close(releaseCtx)
-	switch {
-	case gone:
-		return nil
-	case err != nil:
-		return errors.Join(fmt.Errorf("release invocation lock: %w", err), closeErr)
-	case !released:
-		return errors.Join(fmt.Errorf("release invocation lock: the session did not hold it"), closeErr)
-	case closeErr != nil:
-		return fmt.Errorf("close invocation lock connection: %w", closeErr)
-	}
-	return nil
-}
-
-func sessionGone(conn *pgx.Conn, err error) bool {
-	if conn.IsClosed() {
-		return true
-	}
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) {
-		return false
-	}
-	severity := pgErr.SeverityUnlocalized
-	if severity == "" {
-		severity = pgErr.Severity
-	}
-	return severity == "FATAL" || severity == "PANIC" || strings.HasPrefix(pgErr.Code, "08") || pgErr.Code == "57P01" || pgErr.Code == "57P02" || pgErr.Code == "57P03"
+	return ReleaseSessionLock(ctx, conn, `SELECT pg_advisory_unlock_shared($1)`, invocationLockKey, "invocation lock")
 }
 
 func (i *Invocation) CheckProviderCall(ctx context.Context, tokenCount bool) error {

@@ -77,3 +77,6 @@ WHERE id = $1 AND state IN ('preparing', 'uncertain');
 SELECT DISTINCT submission_id FROM ocr_check_attempt WHERE batch_id = sqlc.arg(batch_id)::text
 UNION
 SELECT submission_id FROM ocr_check_batch_replay WHERE provider_job_id = sqlc.arg(batch_id)::text OR candidate_job_id = sqlc.arg(batch_id)::text;
+
+-- name: ListOCRCheckBatchIdentities :many
+SELECT DISTINCT submission_id, batch_id::text AS batch_id FROM ocr_check_attempt WHERE batch_id IS NOT NULL ORDER BY submission_id, batch_id;

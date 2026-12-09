@@ -16,7 +16,6 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/membership"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/sys/unix"
 )
 
 type checkRun struct {
@@ -100,17 +99,4 @@ func (e *checkRun) checkDocuments(ctx context.Context, checker string, allEntrie
 	}
 	return docs, nil
 }
-func lockOCRStore(root string) (func(), error) {
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return nil, fmt.Errorf("create OCR store directory: %w", err)
-	}
-	f, err := os.OpenFile(filepath.Join(root, "check.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return nil, fmt.Errorf("open OCR check lock: %w", err)
-	}
-	if err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("another OCR check command holds this store: %w", err)
-	}
-	return func() { _ = f.Close() }, nil
-}
+func lockOCRStore(root string) (func(), error) { return ocrcheck.LockStore(root, true) }

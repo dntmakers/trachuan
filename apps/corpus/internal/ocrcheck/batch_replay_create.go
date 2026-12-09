@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
@@ -50,6 +51,14 @@ func (d *Database) ApplyCreateCapture(ctx context.Context, w ContractWriter, c b
 		}
 		if err = catalog.matches(r); err != nil {
 			return err
+		}
+		if c.AccountFingerprint != r.AccountFingerprint || !slices.Equal(capturedIDs(c), catalog.CustomIDs) {
+			return fmt.Errorf("OCR Create capture %s differs from its frozen account or membership", c.CaptureID)
+		}
+		if _, _, identityErr := batchapi.ObservedBatchIdentity(c.Body); identityErr != nil && c.Status >= 200 && c.Status < 300 {
+			outcome = CreateOutcome{Disposition: "unusable", Reason: "ambiguous_identity"}
+			n, markErr := q.MarkOCRCheckBatchCallUnusable(ctx, store.MarkOCRCheckBatchCallUnusableParams{CaptureSha256: c.SHA256, Reason: outcome.Reason, CaptureID: c.CaptureID})
+			return journalChanged(n, markErr)
 		}
 		result, err := verifyCreateReceipt(catalog, r, []batchapi.ResponseCapture{c})
 		if err != nil {

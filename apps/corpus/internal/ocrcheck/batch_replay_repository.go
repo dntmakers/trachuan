@@ -44,6 +44,8 @@ type BatchCall struct {
 	Reason        string
 }
 
+var ErrSubmissionNotFound = errors.New("OCR batch submission has no attempts")
+
 type submissionCatalog struct {
 	SubmissionID string
 	Checker      string
@@ -55,7 +57,7 @@ type submissionCatalog struct {
 func newSubmissionCatalog(submission string, members []Attempt) (submissionCatalog, error) {
 	c := submissionCatalog{SubmissionID: submission, Members: members, CustomIDs: make([]string, len(members))}
 	if len(members) == 0 {
-		return c, fmt.Errorf("OCR batch submission %s has no attempts", submission)
+		return c, fmt.Errorf("%w: %s", ErrSubmissionNotFound, submission)
 	}
 	c.Checker = members[0].Checker
 	entries := map[int64]bool{}
