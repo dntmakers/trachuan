@@ -109,11 +109,17 @@ The record command runs steps 1 to 5 offline against the managed root:
    and floors below the manifest's sequence.
 
 Each failure refuses before any write: `authorization_unverified` for a parse,
-Cosign, hash or archive failure; `authorization_not_enabling` for a missing
-descriptor or an absent name; `authorization_order` for unequal floors or floors
-not below the sequence; `authorization_conflict` for a baseline that differs
-from a retained authorization's. A gate row or store marker that disagrees is
-`gate_conflict`, defined below.
+Cosign, hash or archive failure, including a manifest sequence or descriptor
+floor outside the gate's `bigint` range; `authorization_not_enabling` for a
+missing descriptor or an absent name; `authorization_order` for unequal floors
+or floors not below the sequence; `authorization_conflict` for a baseline that
+differs from a retained authorization's. A gate row or store marker that
+disagrees is `gate_conflict`, defined below.
+
+A verified authorization proves only that the release is signed and carries the
+descriptor. It does not show that the host would accept the bundle; the host
+checks required files, placeholders, upstream agreement and the release floor
+when it deploys.
 
 ## Retained authorizations
 

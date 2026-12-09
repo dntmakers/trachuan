@@ -23,7 +23,7 @@ func (g generator) certificate(c claims) (*x509.Certificate, *ecdsa.PrivateKey, 
 	if err != nil {
 		return nil, nil, err
 	}
-	identity, err := url.Parse("https://github.com/dntmakers/trachuan/.github/workflows/" + c.workflow + "@refs/heads/main")
+	identity, err := url.Parse(c.identity)
 	if err != nil {
 		return nil, nil, err
 	}
