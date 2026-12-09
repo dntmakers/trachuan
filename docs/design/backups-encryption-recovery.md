@@ -30,15 +30,15 @@ pgBackRest clears only the stanza archive spool it sees during `restore`.
 
 ## Promote and resume archiving
 
-Follow the [restore ingress hold](backups.md#restore-ingress-hold) for a
-production restore. Keep scratch recovery isolated with `archive_mode=off`. In
-production, use `archive_mode=on` with `archive_command` and `archive_library`
-empty until the writer is ready, so PostgreSQL queues WAL after promotion.
-Prepare a fresh writer repository for recovery from a frozen source. A timeline
-chosen against a frozen archive can conflict with one already in the active
-archive. Preserve old repositories for their timelines. For recovery from the
-current writer, check the promoted timeline against that repository's history
-before resuming writes. Enforce the
+Follow the [restore ingress hold](backups-restore-hold.md) for a production
+restore. Keep scratch recovery isolated with `archive_mode=off`. In production,
+use `archive_mode=on` with `archive_command` and `archive_library` empty until
+the writer is ready, so PostgreSQL queues WAL after promotion. Prepare a fresh
+writer repository for recovery from a frozen source. A timeline chosen against a
+frozen archive can conflict with one already in the active archive. Preserve old
+repositories for their timelines. For recovery from the current writer, check
+the promoted timeline against that repository's history before resuming writes.
+Enforce the
 [forward-only writer mark](backups-encryption.md#cutover-and-retention) when
 changing writers. Enable encrypted archiving and run `check`, then run
 migrations and the restore fence, take the promoted cluster's first full, and

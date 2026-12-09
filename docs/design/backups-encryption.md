@@ -137,10 +137,10 @@ Restore bucket access first. WAL queues on failure. A dual-archive failure can
 abort to A through the recorded overlap transition. After the record commits B
 alone, fix B or move to a new generation. If recovery starts a new timeline from
 a frozen repository or the current writer cannot safely accept any more WAL, use
-the [restore ingress hold](backups.md#restore-ingress-hold) and record the
-approved replacement as the sole writer before enabling archiving. Retire the
-previous writer in the same write, preserve the floor and record the recovery
-boundary or gap.
+the [restore ingress hold](backups-restore-hold.md) and record the approved
+replacement as the sole writer before enabling archiving. Retire the previous
+writer in the same write, preserve the floor and record the recovery boundary or
+gap.
 
 If disk is near full and the owner accepts a PITR gap, hold the updater and
 backup jobs and install an owner-controlled Quadlet override that replaces the

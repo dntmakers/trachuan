@@ -10,6 +10,11 @@ from .signals import fresh
 
 
 MAX_RESULT_BYTES = 65536
+SIGNAL_KEYS = frozenset((
+    'site', 'deploy_stopped', 'deploy_failed', 'deploy_result_stale', 'release_failed', 'release_waiting',
+    'release_integrity', 'frameworks_failed', 'frameworks_waiting', 'frameworks_integrity', 'secrets', 'backup_old',
+    'memory', 'disk:/', 'disk:/srv/trachuan/data', 'admin_not_ready',
+    *('backup_'+job for job in ('full', 'diff', 'verify', 'health', 'restore-check'))))
 
 
 def read(path):
@@ -81,11 +86,8 @@ def valid_state(value):
         return False
     if not isinstance(value['signals'], dict) or not isinstance(value['events'], dict):
         return False
-    keys = {'site', 'deploy_stopped', 'deploy_failed', 'release_failed', 'release_waiting', 'release_integrity',
-            'frameworks_failed', 'frameworks_waiting', 'frameworks_integrity', 'secrets', 'backup_old', 'memory', 'disk:/', 'disk:/srv/trachuan/data', 'admin_not_ready',
-            *('backup_'+job for job in ('full', 'diff', 'verify', 'health', 'restore-check'))}
     for key, item in value['signals'].items():
-        if key not in keys or not isinstance(item, dict):
+        if key not in SIGNAL_KEYS or not isinstance(item, dict):
             return False
         required = {'firing', 'told', 'told_at', 'fired_at', 'since', 'elapsed', 'count',
                     'attempts', 'checked_at', 'previous', 'cleared_at', 'facts'}

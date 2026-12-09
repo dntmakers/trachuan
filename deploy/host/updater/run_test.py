@@ -524,7 +524,8 @@ class RunTest(fixture.ActivationFixture, unittest.TestCase):
         def observe(state, now):
             data = observations.collect(self.paths.result.parent.parent,
                                         activity=lambda: 'active', get=lambda *args: (503, {}),
-                                        disk=lambda path: 20, mem=lambda: 50, admin_config=admin_config)
+                                        disk=lambda path: 20, mem=lambda: 50, admin_config=admin_config,
+                                        timer=lambda: 'active', since=lambda: None)
             signals.observe(state, data, now)
         self.paths.mode.write_text('activate\n')
         self.assertEqual(self.app.run(), 0)

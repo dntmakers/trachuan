@@ -140,5 +140,5 @@ For manual HBA repair, stream the current signed host copy as documented in
 potentially stale `/usr/local/bin/repair-postgres-auth.sh` bind mount.
 Production restore hold is a host-side operator action using
 `trachuan-deploy hold set|clear restore` and
-[restore procedure](../design/backups.md#restore-ingress-hold); isolated monthly
+[restore procedure](../design/backups-restore-hold.md); isolated monthly
 `restore-auth.sh` remains unchanged.

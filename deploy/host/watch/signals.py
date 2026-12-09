@@ -1,3 +1,9 @@
+DEPLOY_RESULT_BOUND = 3600
+DEPLOY_RUN_LIMIT = 3600
+DEPLOY_RESULT_WINDOW = 900
+BACKUP_RUN_LIMITS = {'full': 14430, 'diff': 7230, 'verify': 14430, 'health': 330, 'restore-check': 1230}
+
+
 def fresh():
     return dict(version=1, signals={}, events={}, sends=[], retry_at=0)
 
@@ -71,6 +77,39 @@ def integrity_signal(state, key, release, now):
     update(state, key, 'bad' if codes else 'good', now, facts=','.join(codes))
 
 
+def backup_running(backups, now):
+    for job, result in backups.items():
+        started = None if result is None else result.get('started_at')
+        if started is not None and result['status'] == 'running' and 0 <= now-started <= BACKUP_RUN_LIMITS.get(job, 0):
+            return True
+    return False
+
+
+def deploy_result_signal(state, data, now):
+    deploy = data['deploy']
+    finished = None if deploy is None else deploy.get('finished_at')
+    since = data['deploy_timer_age']
+    window, facts = DEPLOY_RESULT_WINDOW, ''
+    if not data['deploy_timer']:
+        value = None
+    elif finished is not None and finished > now:
+        value, facts = 'bad', 'Deploy result finish time is in the future.'
+    elif finished is not None and now-finished <= DEPLOY_RESULT_BOUND:
+        value = 'good'
+    else:
+        ages = [item for item in (None if finished is None else now-finished, since) if item is not None]
+        age = min(ages) if ages else None
+        if age is None:
+            value, window = 'bad', DEPLOY_RESULT_BOUND
+            facts = 'No deploy result with a finish time is on disk.'
+        else:
+            facts = f'No new deploy result for {int(age)} seconds.'
+            running = data['deploying'] and age <= DEPLOY_RESULT_BOUND+DEPLOY_RUN_LIMIT
+            grace = age <= DEPLOY_RESULT_BOUND or running or backup_running(data['backups'], now)
+            value = None if grace else 'bad'
+    update(state, 'deploy_result_stale', value, now, window, 3, facts=facts)
+
+
 def observe(state, data, now):
     ready = data['ready']
     update(state, 'site', None if ready is None else 'good' if ready == 200 else 'bad',
@@ -81,6 +120,7 @@ def observe(state, data, now):
            now, facts=message(deploy))
     update(state, 'deploy_failed', status_value(deploy, ('failed', 'rolled_back'), ('ok', 'current')),
            now, 900, 3, attempt=(deploy or {}).get('started_at'), facts=message(deploy))
+    deploy_result_signal(state, data, now)
     release_signals(state, 'release', release, now, message)
     integrity_signal(state, 'release_integrity', release, now)
     if data['frameworks'] is None:

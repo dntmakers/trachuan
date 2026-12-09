@@ -171,7 +171,7 @@ class MessagesTest(unittest.TestCase):
 
     def test_all_message_footers_point_to_real_runbooks(self):
         root = Path(__file__).resolve().parents[3]
-        for key in ('site', 'deploy_failed', 'deploy_stopped', 'release_failed', 'release_waiting',
+        for key in ('site', 'deploy_failed', 'deploy_stopped', 'deploy_result_stale', 'release_failed', 'release_waiting',
                     'secrets', 'backup_full', 'backup_old', 'memory', 'disk:/',
                     'release_live', 'corpus_live'):
             item = dict(key=key, kind='failure', priority=0, facts='', since=NOW, count=3, duration=0)

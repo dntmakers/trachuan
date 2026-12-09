@@ -20,6 +20,8 @@ class ObservationTest(unittest.TestCase):
 
     def collect(self, *args, **kwargs):
         kwargs.setdefault('admin_config', self.admin_config)
+        kwargs.setdefault('timer', lambda: 'active')
+        kwargs.setdefault('since', lambda: None)
         return observations.collect(*args, **kwargs)
 
     def test_results_validate_status_timestamps_identity_and_bounded_files(self):
@@ -69,6 +71,67 @@ class ObservationTest(unittest.TestCase):
         (self.root / 'deploy/secrets.json').write_text('{')
         with self.assertRaises(ValueError):
             self.collect(self.root, lambda: 'active', broken, lambda path: 20, lambda: 50)
+
+    def test_collect_reports_the_deploy_timer_and_the_running_service(self):
+        get = lambda *args: (200, {})
+        for timer, service in (('active', 'inactive'), ('inactive', 'inactive'), ('failed', 'active'),
+                               ('active', 'activating')):
+            with self.subTest(timer=timer, service=service):
+                value = self.collect(self.root, lambda: service, get, lambda path: 20, lambda: 50,
+                                     timer=lambda: timer)
+                self.assertEqual(value['deploy_timer'], timer == 'active')
+                self.assertEqual(value['deploying'], service in ('active', 'activating'))
+
+    def test_unit_state_reads_systemctl_and_fails_on_other_exit_codes(self):
+        for code, out, expected in ((0, b'active\n', 'active'), (3, b'inactive\n', 'inactive'),
+                                    (3, b'failed\n', 'failed')):
+            with self.subTest(code=code, out=out), patch.object(observations.subprocess, 'run') as run:
+                run.return_value.returncode, run.return_value.stdout = code, out
+                self.assertEqual(observations.timer_state(), expected)
+                self.assertEqual(run.call_args.args[0],
+                                 ['/usr/bin/systemctl', 'is-active', 'trachuan-deploy.timer'])
+        with patch.object(observations.subprocess, 'run') as run:
+            run.return_value.returncode, run.return_value.stdout = 4, b''
+            with self.assertRaises(ValueError):
+                observations.timer_state()
+        with patch.object(observations.subprocess, 'run', side_effect=OSError('missing')):
+            with self.assertRaises(OSError):
+                observations.timer_state()
+        with patch.object(observations.subprocess, 'run', side_effect=observations.subprocess.TimeoutExpired('systemctl', 5)):
+            for read in (observations.timer_state, observations.deploy_state):
+                with self.assertRaises(observations.subprocess.TimeoutExpired):
+                    read()
+
+    def test_timer_since_reads_the_monotonic_active_enter_time_and_rejects_unusable_values(self):
+        for out, expected in ((b'123456789\n', 123456789), (b'0\n', None), (b'\n', None), (b'', None),
+                              (b'n/a\n', None), (b'-5\n', None), (b'12 34\n', None)):
+            with self.subTest(out=out), patch.object(observations.subprocess, 'run') as run:
+                run.return_value.returncode, run.return_value.stdout = 0, out
+                self.assertEqual(observations.timer_since(), expected)
+                self.assertEqual(run.call_args.args[0], ['/usr/bin/systemctl', 'show', '-p',
+                                                          'ActiveEnterTimestampMonotonic', '--value',
+                                                          'trachuan-deploy.timer'])
+        with patch.object(observations.subprocess, 'run') as run:
+            run.return_value.returncode, run.return_value.stdout = 1, b''
+            with self.assertRaises(ValueError):
+                observations.timer_since()
+
+    def test_collect_measures_the_timer_age_on_the_monotonic_clock(self):
+        get = lambda *args: (200, {})
+        cases = (('active', 1000 * 10**6, 4500.0, 3500.0), ('active', None, 4500.0, None),
+                 ('active', 9000 * 10**6, 4500.0, None), ('inactive', 1000 * 10**6, 4500.0, None))
+        for timer, since, now, expected in cases:
+            with self.subTest(timer=timer, since=since):
+                value = self.collect(self.root, lambda: 'inactive', get, lambda path: 20, lambda: 50,
+                                     timer=lambda: timer, since=lambda: since, monotonic=lambda: now)
+                self.assertEqual(value['deploy_timer_age'], expected)
+
+    def test_deploy_state_still_queries_the_service_unit(self):
+        with patch.object(observations.subprocess, 'run') as run:
+            run.return_value.returncode, run.return_value.stdout = 0, b'active\n'
+            self.assertEqual(observations.deploy_state(), 'active')
+            self.assertEqual(run.call_args.args[0], ['/usr/bin/systemctl', 'is-active', 'trachuan-deploy.service'])
+            self.assertEqual(run.call_args.kwargs['timeout'], 5)
 
     def test_admin_config_defaults_false_and_requires_one_exact_boolean(self):
         path = self.root/'server.env'
