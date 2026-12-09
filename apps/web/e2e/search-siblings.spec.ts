@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 const lead = 'Điều kiện giả lập cho các khoản.'
 const first = 'Khoản đầu chứa nội dung giả lập dài. '.repeat(40)

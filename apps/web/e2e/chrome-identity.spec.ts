@@ -2,11 +2,8 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, testInfo) => { await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) }) })
 
 async function withTopicSite(run: (origin: string) => Promise<void>) {
   const api = createServer((request, response) => {

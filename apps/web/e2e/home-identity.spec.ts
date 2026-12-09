@@ -1,8 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 import { checkActionGeometry, checkControls } from './control-checks'
-
-test.beforeEach(async ({ page }, info) => { await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) }) })
 
 for (const width of [320, 360, 390, 768, 1024, 1366]) {
   for (const colorScheme of ['light', 'dark'] as const) {

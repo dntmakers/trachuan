@@ -1,11 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 
 const token = 'synthetic-link-token'
 const message = 'Sign in, then open the link from your mail again.'
 const account = { id: 1, email: 'test@example.invalid', created_at: '2026-01-01T00:00:00Z', csrf_token: 'csrf', password: false, google: true, totp: false, totp_enrollment: true }
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
+test.beforeEach(async ({ page }) => {
   await page.context().addCookies([{ name: 'lang', value: 'en', url: 'http://127.0.0.1:3031' }])
 })
 async function lookup(page: Page, purpose: string, signedIn = true) {

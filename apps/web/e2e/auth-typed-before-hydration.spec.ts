@@ -1,9 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 import { hydrated } from './hydrated'
 
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
+test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ status: 204 }))
 })
 

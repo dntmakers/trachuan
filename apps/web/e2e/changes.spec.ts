@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 
 const account = { id: 1, email: 'test@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'csrf' }
 const counts = { document_added: 0, document_removed: 0, document_validity: 2, provision_text: 1, document_key: 1 }
@@ -12,10 +11,6 @@ async function signedIn(page: Page) {
   await page.context().addCookies([{ name: 'account-fixture', value: '1', url: 'http://127.0.0.1:3031' }])
   await page.route('**/api/v1/me', route => route.fulfill({ json: account }))
 }
-
-test.beforeEach(async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
-})
 
 test('sources links to the page and signing in returns without fetching changes while signed out', async ({ page }) => {
   const requests: string[] = []

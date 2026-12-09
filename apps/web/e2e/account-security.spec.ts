@@ -1,10 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
-})
 
 const codes = Array(10).fill('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 async function security(page: Page, password = true, totp = false, enrollment = true) {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { withPublicSite } from './public-fixture'
 
 for (const available of [true, false]) {

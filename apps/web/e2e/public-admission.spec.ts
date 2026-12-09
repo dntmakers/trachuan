@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { clientAddress } from './client-address'
 
 test('the 121st request from a client is rejected', async ({ request }, testInfo) => {

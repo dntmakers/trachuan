@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
+import { clientAddress } from './client-address'
 
 for (const language of ['vi', 'en']) {
-  test(`public pages are anonymous and cached in ${language}`, async ({ browser }) => {
-    const context = await browser.newContext({ extraHTTPHeaders: { Cookie: `lang=${language}; __Host-session=private-account` } })
+  test(`public pages are anonymous and cached in ${language}`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ extraHTTPHeaders: { Cookie: `lang=${language}; __Host-session=private-account`, 'X-Forwarded-For': clientAddress(testInfo) } })
     const page = await context.newPage()
     const calls: string[] = []
     page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(new URL(request.url()).pathname) })

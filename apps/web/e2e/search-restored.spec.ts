@@ -1,8 +1,6 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 
-test('edits restored text and submits a new first page', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('edits restored text and submits a new first page', async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'test@example.invalid', csrf_token: 'fixture' } }))
   const bodies: Record<string, unknown>[] = []
   await page.route('**/api/v1/search', route => {

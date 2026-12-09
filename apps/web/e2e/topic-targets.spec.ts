@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { hydrated } from './hydrated'
 import { withPublicSite } from './public-fixture'
 

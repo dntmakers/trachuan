@@ -1,9 +1,7 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 import { hydrated } from './hydrated'
 
-async function switchToEnglish(page: Page, testInfo: TestInfo) {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
+async function switchToEnglish(page: Page) {
   await page.goto('/')
   await hydrated(page)
   const reload = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === '/')
@@ -12,7 +10,7 @@ async function switchToEnglish(page: Page, testInfo: TestInfo) {
   await expect(page.getByRole('button', { name: 'Tiếng Việt' })).toBeVisible()
 }
 
-test('the language switch waits for a late cookie store write and the reload carries it', async ({ page }, testInfo) => {
+test('the language switch waits for a late cookie store write and the reload carries it', async ({ page }) => {
   await page.addInitScript(() => {
     const store = (window as unknown as { cookieStore: { set: (options: unknown) => Promise<void> } }).cookieStore
     const original = store.set.bind(store)
@@ -22,13 +20,13 @@ test('the language switch waits for a late cookie store write and the reload car
       await original(options)
     }
   })
-  await switchToEnglish(page, testInfo)
+  await switchToEnglish(page)
   expect(await page.evaluate(() => sessionStorage.getItem('cookieSets'))).toBe('1')
 })
 
-test('the language switch falls back to document.cookie without a cookie store', async ({ page }, testInfo) => {
+test('the language switch falls back to document.cookie without a cookie store', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'cookieStore', { configurable: true, value: undefined })
   })
-  await switchToEnglish(page, testInfo)
+  await switchToEnglish(page)
 })

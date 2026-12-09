@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 import { fulfillFrameworkFixture } from './framework-route'
 
-test.beforeEach(async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/frameworks**', route => fulfillFrameworkFixture(route, page))
 })
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'wait' }) })
@@ -17,7 +15,7 @@ const control = '/frameworks/fw-alpha/2.1/control?citation=A+%281%29%2F%23%25'
 
 test('redirects a signed-out control visit and sends private headers', async ({ page, context }) => {
   await fixture(context, 'mixed', false)
-  const response = await page.request.get(control, { maxRedirects: 0, headers: { 'X-Forwarded-For': clientAddress(test.info()) } })
+  const response = await page.request.get(control, { maxRedirects: 0 })
   expect(response.status()).toBe(302)
   expect(response.headers()['cache-control']).toContain('no-store')
   expect(response.headers()['x-robots-tag']).toBe('noindex')
@@ -54,7 +52,7 @@ for (const mode of ['reduced', 'mixed', 'full']) {
     if (mode === 'full') await expect(page.getByText('Synthetic publisher body')).toBeVisible()
     else {
       await expect(page.getByText('Nội dung của nhà xuất bản cần được cấp quyền mới đọc được. Tài khoản này chưa được cấp quyền.')).toBeVisible()
-      const html = await (await page.request.get(control, { headers: { 'X-Forwarded-For': clientAddress(test.info()) } })).text()
+      const html = await (await page.request.get(control)).text()
       for (const field of ['title_original', 'Synthetic publisher title', 'Synthetic publisher body', '"body"', '"note"', '"table"', 'snippet']) expect(html).not.toContain(field)
       if (mode === 'reduced') {
         const decoded = ['__NUXT_CSP_DATA__', '__NUXT_CSP_CONFIG__'].map((id) => {
@@ -97,7 +95,6 @@ test('probes each mount and hides the corpus switch after failure', async ({ pag
   await page.locator('select').filter({ hasText: 'Khung kiểm soát' }).selectOption('frameworks')
   await expect(page).toHaveURL(/\/frameworks\/search$/)
   const other = await context.newPage()
-  await other.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(test.info()) })
   await other.route('**/api/v1/frameworks', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }))
   await other.goto('/vn/search')
   await expect(other.locator('select').filter({ hasText: 'Khung kiểm soát' })).toHaveCount(0)

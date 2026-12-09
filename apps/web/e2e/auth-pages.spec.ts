@@ -1,9 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
-})
+import { expect, test, type Page } from './test'
 
 const token = 'synthetic-link-token'
 const failure = (code: string) => ({ error: { code, message: code } })

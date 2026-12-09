@@ -1,9 +1,4 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
-})
+import { expect, test } from './test'
 
 test('keeps the shell and retries the same failed search', async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'test@example.invalid', csrf_token: 'fixture' } }))

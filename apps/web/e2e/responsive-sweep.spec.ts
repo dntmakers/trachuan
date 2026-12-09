@@ -2,9 +2,8 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
-import { clientAddress } from './client-address'
 
 const allowlist: { selector: string, reason: string }[] = [
   { selector: 'input.token-value[readonly]', reason: 'copy-only secret, single line, scrolls inside a readonly input' },
@@ -130,7 +129,6 @@ const states = [
 for (const width of [320, 390, 768, 1280]) for (const language of ['vi', 'en']) for (const state of states) {
   test(`${state.name} ${width}px ${language}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
     await page.context().addCookies([{ name: 'lang', value: language, url: 'http://127.0.0.1:3031' }])
     const visit = async (origin = 'http://127.0.0.1:3031') => {
       if (state.kind === 'public') {

@@ -1,11 +1,9 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 
 const account = { id: 1, email: 'test@example.invalid', created_at: '2026-01-01T00:00:00Z', csrf_token: 'token' }
 const anchor = 'dieu-"]-[x'
 
-test('finds a quoted anchor on a later page and leaves unknown anchors at the top', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('finds a quoted anchor on a later page and leaves unknown anchors at the top', async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ json: account }))
   await page.route('**/api/v1/documents/*', route => {
     const next = new URL(route.request().url()).searchParams.get('next')

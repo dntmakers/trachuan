@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { withStatusSite } from './status-fixture'
 
 test('connect wraps code and displays numbered steps at each width', async ({ page }) => {

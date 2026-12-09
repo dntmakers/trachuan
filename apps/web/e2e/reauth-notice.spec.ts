@@ -1,8 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, testInfo) => { await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) }) })
 
 const googleAccount = { id: 1, email: 'test@example.invalid', created_at: '2026-01-01T00:00:00Z', csrf_token: 'csrf', password: false, google: true, totp: false, totp_enrollment: true }
 const refusal = { error: { code: 'reauth_required', message: 'fixed' } }
