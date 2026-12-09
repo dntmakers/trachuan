@@ -22,6 +22,16 @@ type Artifact struct {
 	WrittenAt  time.Time
 }
 
+type BatchResponseContract struct {
+	Singleton                   bool
+	FormatVersion               int32
+	ReaderBaselineSequence      int64
+	EnablingReleaseSequence     int64
+	EnablingCommit              string
+	EnablingAuthorizationSha256 string
+	RecordedAt                  time.Time
+}
+
 type Chunk struct {
 	ArtifactID        int64
 	Ordinal           int32
@@ -150,6 +160,31 @@ type OcrCheckAttempt struct {
 	Usage        json.RawMessage
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type OcrCheckBatchCall struct {
+	CaptureID     string
+	SubmissionID  string
+	Operation     string
+	GetSequence   *int64
+	Disposition   string
+	CaptureSha256 *string
+	AppliedAt     *time.Time
+	Reason        string
+}
+
+type OcrCheckBatchReplay struct {
+	SubmissionID             string
+	AttemptIds               []int64
+	AccountFingerprint       string
+	ProviderJobID            *string
+	ProviderCreatedAt        *time.Time
+	CreateCaptureID          *string
+	CandidateJobID           *string
+	ProcessingStatus         *string
+	LastProcessedGetSequence int64
+	LastAppliedGetSequence   int64
+	BindingPending           bool
 }
 
 type OcrText struct {
