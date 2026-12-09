@@ -12,6 +12,8 @@ import (
 type Querier interface {
 	AbandonOCRCheckAttempts(ctx context.Context, submissionID string) (int64, error)
 	AcceptRunGaps(ctx context.Context, arg AcceptRunGapsParams) (int64, error)
+	AdvanceOCRCheckBatchProcessed(ctx context.Context, arg AdvanceOCRCheckBatchProcessedParams) (int64, error)
+	AdvanceOCRCheckBatchSnapshot(ctx context.Context, arg AdvanceOCRCheckBatchSnapshotParams) (int64, error)
 	AdvanceRunStage(ctx context.Context, arg AdvanceRunStageParams) error
 	ArtifactPathReferenced(ctx context.Context, arg ArtifactPathReferencedParams) (bool, error)
 	ClearExpanded(ctx context.Context, runID int64) error
@@ -52,6 +54,8 @@ type Querier interface {
 	GetFetchBaseline(ctx context.Context, arg GetFetchBaselineParams) (GetFetchBaselineRow, error)
 	GetFileHash(ctx context.Context, sha256 string) (FileHash, error)
 	GetOCRCheck(ctx context.Context, arg GetOCRCheckParams) (OcrCheck, error)
+	GetOCRCheckBatchCall(ctx context.Context, captureID string) (OcrCheckBatchCall, error)
+	GetOCRCheckBatchReplay(ctx context.Context, submissionID string) ([]OcrCheckBatchReplay, error)
 	GetOCRText(ctx context.Context, arg GetOCRTextParams) (OcrText, error)
 	GetPinnedArtifact(ctx context.Context, arg GetPinnedArtifactParams) (GetPinnedArtifactRow, error)
 	GetPlannedItemInputHash(ctx context.Context, arg GetPlannedItemInputHashParams) (*string, error)
@@ -78,6 +82,8 @@ type Querier interface {
 	InsertMembershipEvidence(ctx context.Context, arg InsertMembershipEvidenceParams) error
 	InsertOCRCheck(ctx context.Context, arg InsertOCRCheckParams) (int64, error)
 	InsertOCRCheckAttempt(ctx context.Context, arg InsertOCRCheckAttemptParams) (int64, error)
+	InsertOCRCheckBatchCall(ctx context.Context, arg InsertOCRCheckBatchCallParams) error
+	InsertOCRCheckBatchReplay(ctx context.Context, arg InsertOCRCheckBatchReplayParams) error
 	InsertOCRText(ctx context.Context, arg InsertOCRTextParams) (int64, error)
 	InsertPlannedItem(ctx context.Context, arg InsertPlannedItemParams) error
 	InsertProvision(ctx context.Context, arg InsertProvisionParams) error
@@ -88,6 +94,7 @@ type Querier interface {
 	InsertRunSourceEvent(ctx context.Context, arg InsertRunSourceEventParams) error
 	InsertSourceRequests(ctx context.Context, arg InsertSourceRequestsParams) error
 	ListAcceptedRemovalGaps(ctx context.Context, runID int64) ([]ListAcceptedRemovalGapsRow, error)
+	ListAllOCRCheckBatchCalls(ctx context.Context) ([]OcrCheckBatchCall, error)
 	ListBlockingRunFailureCodes(ctx context.Context, arg ListBlockingRunFailureCodesParams) ([]string, error)
 	ListChunkInputs(ctx context.Context, runID int64) ([]ListChunkInputsRow, error)
 	ListChunks(ctx context.Context, artifactID int64) ([]Chunk, error)
@@ -108,6 +115,9 @@ type Querier interface {
 	ListLegacyListingSupports(ctx context.Context, runID int64) ([]ListLegacyListingSupportsRow, error)
 	ListMembershipEvidence(ctx context.Context, runID int64) ([]RunMembershipEvidence, error)
 	ListOCRCheckAttemptHistory(ctx context.Context, arg ListOCRCheckAttemptHistoryParams) ([]ListOCRCheckAttemptHistoryRow, error)
+	ListOCRCheckBatchCalls(ctx context.Context, submissionID string) ([]OcrCheckBatchCall, error)
+	ListOCRCheckBatchReplays(ctx context.Context) ([]OcrCheckBatchReplay, error)
+	ListOCRCheckSubmissionAttempts(ctx context.Context, submissionID string) ([]OcrCheckAttempt, error)
 	ListOCRChecks(ctx context.Context, arg ListOCRChecksParams) ([]ListOCRChecksRow, error)
 	ListOCRTextByPDF(ctx context.Context, pdfSha256s []string) ([]OcrText, error)
 	ListOpenOCRCheckAttempts(ctx context.Context, checkerID string) ([]OcrCheckAttempt, error)
@@ -127,15 +137,22 @@ type Querier interface {
 	ListUnacceptedGapCounts(ctx context.Context, runID int64) ([]ListUnacceptedGapCountsRow, error)
 	ListUnavailableDoneVBPLFetch(ctx context.Context, runID int64) ([]string, error)
 	ListVisionSelectionKeys(ctx context.Context, runID int64) ([]string, error)
+	LockOCRCheckBatchCall(ctx context.Context, captureID string) (OcrCheckBatchCall, error)
+	LockOCRCheckBatchReplay(ctx context.Context, submissionID string) (OcrCheckBatchReplay, error)
 	LookupEmbedRows(ctx context.Context, arg LookupEmbedRowsParams) ([]LookupEmbedRowsRow, error)
 	MarkOCRCheckAttemptsSubmitted(ctx context.Context, arg MarkOCRCheckAttemptsSubmittedParams) (int64, error)
 	MarkOCRCheckAttemptsUncertain(ctx context.Context, arg MarkOCRCheckAttemptsUncertainParams) (int64, error)
+	MarkOCRCheckBatchCallApplied(ctx context.Context, arg MarkOCRCheckBatchCallAppliedParams) (int64, error)
+	MarkOCRCheckBatchCallInterrupted(ctx context.Context, arg MarkOCRCheckBatchCallInterruptedParams) (int64, error)
+	MarkOCRCheckBatchCallUnusable(ctx context.Context, arg MarkOCRCheckBatchCallUnusableParams) (int64, error)
 	MarkRunFromStates(ctx context.Context, arg MarkRunFromStatesParams) (int64, error)
 	MatchEmbedArtifact(ctx context.Context, arg MatchEmbedArtifactParams) (bool, error)
+	NextOCRCheckBatchGetSequence(ctx context.Context, submissionID string) (int64, error)
 	PauseRunSource(ctx context.Context, arg PauseRunSourceParams) (int64, error)
 	PublishExpanded(ctx context.Context, arg PublishExpandedParams) (int64, error)
 	PublishFinal(ctx context.Context, arg PublishFinalParams) (int64, error)
 	PublishSeeds(ctx context.Context, arg PublishSeedsParams) (int64, error)
+	RecordOCRCheckBatchReceipt(ctx context.Context, arg RecordOCRCheckBatchReceiptParams) (int64, error)
 	RecoverRun(ctx context.Context, id int64) error
 	RepairEmbedRow(ctx context.Context, arg RepairEmbedRowParams) (int64, error)
 	ResetFailedItems(ctx context.Context, arg ResetFailedItemsParams) error
@@ -146,6 +163,8 @@ type Querier interface {
 	SetFetchCloseInputHash(ctx context.Context, arg SetFetchCloseInputHashParams) (int64, error)
 	SetFetchedFileTime(ctx context.Context, arg SetFetchedFileTimeParams) (int64, error)
 	SetMembershipPredecessor(ctx context.Context, arg SetMembershipPredecessorParams) (int64, error)
+	SetOCRCheckBatchCandidate(ctx context.Context, arg SetOCRCheckBatchCandidateParams) (int64, error)
+	SetOCRCheckBatchCreateCapture(ctx context.Context, arg SetOCRCheckBatchCreateCaptureParams) (int64, error)
 	SetRunMessage(ctx context.Context, arg SetRunMessageParams) error
 	SetRunPredecessorLock(ctx context.Context, arg SetRunPredecessorLockParams) error
 	SetRunState(ctx context.Context, arg SetRunStateParams) error

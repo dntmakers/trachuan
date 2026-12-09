@@ -96,8 +96,9 @@ directly inside the resolved root. The record command writes a private temporary
 file, syncs it, links it into place without replacement and syncs the directory;
 on `EEXIST` it accepts only an existing marker that passes those checks with the
 exact bytes, and refuses `marker_invalid` otherwise. A marker is never removed.
-Slice 4 makes classification's `readStore` admit this regular file at the top of
-the submissions root.
+The ACL check exists only on macOS, so on another system no marker passes it and
+a guarded command refuses once any marker exists. Slice 4 makes classification's
+`readStore` admit this regular file at the top of the submissions root.
 
 ## Invocation guard
 
