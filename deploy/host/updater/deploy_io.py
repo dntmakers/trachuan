@@ -45,6 +45,10 @@ def sync_dir(path):
         os.close(descriptor)
 
 
+class NotSynced(OSError):
+    pass
+
+
 def atomic(path, data, mode=0o600):
     path = Path(path)
     descriptor, name = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
@@ -55,7 +59,10 @@ def atomic(path, data, mode=0o600):
             output.flush()
             os.fsync(output.fileno())
         os.replace(name, path)
-        sync_dir(path.parent)
+        try:
+            sync_dir(path.parent)
+        except OSError as error:
+            raise NotSynced(error.errno, error.strerror, str(path)) from error
     finally:
         Path(name).unlink(missing_ok=True)
 

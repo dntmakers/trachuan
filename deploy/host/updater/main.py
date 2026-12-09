@@ -19,12 +19,18 @@ from updater.deploy_mode import CONFIGURATION, trusted
 from updater.deploy_run import contract_closed, Updater
 from updater.deploy_store import Paths
 from updater.deploy_io import Busy, Lock, stop
-from updater.deploy_result import Result
+from updater.deploy_result import Result, ResultUnwritable
 from updater.deploy_state import State
 
 
 def interrupted(signum, frame):
     stop.request()
+
+
+def unwritable(failure):
+    print('deploy: ' + str(failure), file=sys.stderr)
+    print('deploy: ' + failure.intended(), file=sys.stderr)
+    return 1
 
 
 def main(argv=None, version=None):
@@ -56,6 +62,8 @@ def main(argv=None, version=None):
     except DeployLockError as failure:
         print('deploy: ' + str(failure), file=sys.stderr)
         return 1
+    except ResultUnwritable as failure:
+        return unwritable(failure)
     except (OSError, ValueError, KeyError, TypeError) as failure:
         if args.command == 'status' and contract_failure(failure):
             print('deploy: contract receipt invalid; the next locked deploy run holds ingress', file=sys.stderr)
@@ -69,6 +77,8 @@ def main(argv=None, version=None):
                     except ValueError as error:
                         result.host = contract_closed(error, lambda: Host(paths))
                     result.write('failed', 'configuration', CONFIGURATION)
+            except ResultUnwritable as unwritten:
+                unwritable(unwritten)
             except (OSError, ValueError, Busy):
                 pass
         print('deploy: ' + CONFIGURATION, file=sys.stderr)

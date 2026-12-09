@@ -1,6 +1,7 @@
 from .deploy_io import CommandError
 from .deploy_ingress_closing import ClosingBlocked, reasons
 from .deploy_ingress_failures import describe
+from .deploy_result import ResultUnwritable
 
 
 def noop(result, state, digest, manifest):
@@ -17,7 +18,9 @@ def noop(result, state, digest, manifest):
 def reason_of(error, notes):
     if isinstance(error, ClosingBlocked):
         return reasons(str(error), *notes)
-    if isinstance(error, ValueError):
+    if isinstance(error, ResultUnwritable):
+        reason = error.lost()
+    elif isinstance(error, ValueError):
         reason = describe(error)
     elif isinstance(error, CommandError) and error.detail:
         reason = describe(error, str(error) + ': ' + error.detail)
