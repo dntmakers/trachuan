@@ -1,13 +1,12 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 import { withSummarySite } from './summary-fixture'
 import { forbiddenMarkers, publicSummary } from './summary-data'
 
 for (const credential of ['', 'valid', 'expired', 'forged']) {
-  test(`summary SSR, hydration and navigation stay public with ${credential || 'no cookie'}`, async ({ browser }, testInfo) => {
+  test(`summary SSR, hydration and navigation stay public with ${credential || 'no cookie'}`, async ({ browser }) => {
     await withSummarySite(async (fixtureOrigin, state) => {
       const origin = credential ? fixtureOrigin.replace('127.0.0.1', 'localhost') : fixtureOrigin
-      const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(testInfo) } })
+      const context = await browser.newContext()
       try {
         const page = await context.newPage()
         const violations: string[] = []
@@ -76,18 +75,18 @@ for (const credential of ['', 'valid', 'expired', 'forged']) {
 }
 
 for (const stateName of ['available', 'flag off', 'rollback', 'no active release']) {
-  test(`summary, topic links and sitemap reflect ${stateName}`, async ({ browser, request }, testInfo) => {
+  test(`summary, topic links and sitemap reflect ${stateName}`, async ({ browser, request }) => {
     await withSummarySite(async (origin, state) => {
       state.available = stateName === 'available'
       state.release = stateName === 'no active release' ? null : stateName === 'rollback' ? '20981201_1' : publicSummary.release
-      const context = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(testInfo) } })
+      const context = await browser.newContext()
       try {
         const page = await context.newPage()
         const summary = await page.goto(`${origin}/vn/documents/vn:vbpl:1/summary`)
         expect(summary?.status()).toBe(stateName === 'available' ? 200 : stateName === 'no active release' ? 503 : 404)
         await page.goto(`${origin}/vn/topics/1`)
         if (stateName !== 'no active release') await expect(page.getByRole('link', { name: 'Luật mẫu', exact: true })).toHaveAttribute('href', `/vn/documents/vn:vbpl:1${state.available ? '/summary' : ''}`)
-        const sitemap = await request.get(`${origin}/sitemap.xml`, { headers: { 'X-Forwarded-For': clientAddress(testInfo) } })
+        const sitemap = await request.get(`${origin}/sitemap.xml`)
         expect(sitemap.status()).toBe(stateName === 'no active release' ? 503 : 200)
         expect((await sitemap.text()).includes('<sitemapindex')).toBe(state.available)
       } finally { await context.close() }
@@ -97,9 +96,9 @@ for (const stateName of ['available', 'flag off', 'rollback', 'no active release
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 390, 768, 1024, 1366]) {
-    test(`summary reader layout at ${width}px in ${colorScheme}`, async ({ browser }, testInfo) => {
+    test(`summary reader layout at ${width}px in ${colorScheme}`, async ({ browser }) => {
       await withSummarySite(async (origin, state) => {
-        const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(testInfo) } })
+        const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme })
         try {
           const page = await context.newPage()
           const response = await page.goto(`${origin}/vn/documents/vn:vbpl:1/summary`)

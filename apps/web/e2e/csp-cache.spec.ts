@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 
 
-test('cached and fresh pages hydrate and navigate without CSP violations', async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
+test('cached and fresh pages hydrate and navigate without CSP violations', async ({ page }) => {
   const violations: string[] = []
   page.on('console', message => {
     if (message.text().includes('Content Security Policy')) violations.push(message.text())

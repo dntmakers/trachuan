@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 import { scrollTo } from './reader-scroll'
 
-test('navigates a long reader on desktop and mobile', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'x-forwarded-for': clientAddress(info) })
+test('navigates a long reader on desktop and mobile', async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'synthetic@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))
   const articles = Array.from({ length: 300 }, (_, i) => ({ kind: 'provision', anchor: `dieu-${i + 1}`, label: `Điều ${i + 1}`, heading: `Synthetic ${i + 1}`, text: 'Synthetic text. '.repeat(100) }))
   const outline = articles.map(unit => ({ ...unit, kind: 'outline', text: undefined }))
@@ -32,8 +30,7 @@ test('navigates a long reader on desktop and mobile', async ({ page }, info) => 
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })
 
-test('tracks long articles when scrolling down and back up', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('tracks long articles when scrolling down and back up', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'synthetic@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))
   const outline = [1, 2].map(i => ({ kind: 'outline', anchor: `dieu-${i}`, label: `Điều ${i}` }))
@@ -58,8 +55,7 @@ test('tracks long articles when scrolling down and back up', async ({ page }, in
   await expect(page.locator('.reader-toc-desktop [aria-current="location"]')).toHaveText('Điều 2')
 })
 
-test('keeps a late anchored entry visible in a tall viewport', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('keeps a late anchored entry visible in a tall viewport', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1440 })
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'synthetic@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))
   const outline = Array.from({ length: 300 }, (_, i) => ({ kind: 'outline', anchor: `dieu-${i + 1}`, label: `Điều ${i + 1}` }))
@@ -77,8 +73,7 @@ test('keeps a late anchored entry visible in a tall viewport', async ({ page }, 
   })).toBe(true)
 })
 
-test('tracks large jumps against heading positions and clears at the top', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('tracks large jumps against heading positions and clears at the top', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'synthetic@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))
   const outline = Array.from({ length: 300 }, (_, i) => ({ kind: 'outline', anchor: `dieu-${i + 1}`, label: `Điều ${i + 1}` }))
@@ -106,8 +101,7 @@ test('tracks large jumps against heading positions and clears at the top', async
   await expect(page.locator('.reader-toc-desktop [aria-current="location"]')).toHaveCount(0)
 })
 
-test('tracks direct jumps between the interiors of long articles', async ({ page }, info) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+test('tracks direct jumps between the interiors of long articles', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'synthetic@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))
   const outline = [1, 2, 3].map(i => ({ kind: 'outline', anchor: `dieu-${i}`, label: `Điều ${i}` }))

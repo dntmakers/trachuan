@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { openAccount } from './account-fixture'
 
 const report = { report_id: 1, kind: 'wrong_text', document_key: 'vn:vbpl:1', anchor: 'a1', document_number: '1/2020/QH', target: '', suggestion: {}, state: 'open', created_at: '2026-01-01T00:00:00Z', changed_at: '2026-01-01T00:00:00Z' }

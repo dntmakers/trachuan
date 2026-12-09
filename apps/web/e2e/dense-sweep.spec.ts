@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 import { checkActionGeometry, checkControls } from './control-checks'
 
 async function navigate(page: Page, path: string) {
@@ -27,8 +26,7 @@ const articleHeading = 'Quy định về trách nhiệm phối hợp và tổ ch
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 360, 390, 768, 1024, 1366]) {
-    test(`dense screens at ${width} in ${colorScheme}`, async ({ page }, info) => {
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+    test(`dense screens at ${width} in ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 900 })
       await page.emulateMedia({ colorScheme })
       await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'test@example.invalid', csrf_token: 'fixture' } }))
@@ -147,8 +145,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 390, 1366]) {
-    test(`result toggle and missing source at ${width} in ${colorScheme}`, async ({ page }, info) => {
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+    test(`result toggle and missing source at ${width} in ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme })
       await page.route('**/api/v1/search', route => route.fulfill({ json: { release: '20990101', abstain: false, hits: [{ handle: 'vn:vbpl:1#dieu-1', doc: 'vn:vbpl:1', citation: 'Điều 1', text: 'Fixture text\n'.repeat(12), complete: true }], documents: { 'vn:vbpl:1': { number: '1/2099', title: 'Fixture law', status: { class: 'in_force', current: true }, text_source: 'source_tree', text_complete: true, source_url: 'http://example.invalid/fixture' } } } }))

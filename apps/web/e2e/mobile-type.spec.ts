@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 import { withPublicSite } from './public-fixture'
 import { withSummarySite } from './summary-fixture'
 import { openAccount } from './account-fixture'
@@ -44,10 +43,10 @@ async function check(page: Page, rules: Rule[], index: 1 | 2, label: string) {
 
 for (const [width, index] of widths) {
   test.describe(`type at ${width}px`, () => {
-    test(`public pages ${width}`, async ({ browser }, info) => {
+    test(`public pages ${width}`, async ({ browser }) => {
       test.setTimeout(120000)
       await withPublicSite(true, async (origin) => {
-        const context = await browser.newContext({ viewport: { width, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+        const context = await browser.newContext({ viewport: { width, height: 844 } })
         const page = await context.newPage()
         for (const [path, rules] of [['/', homeRules], ['/sources', pageRules], ['/connect', connectRules], ['/privacy', privacyRules], ['/vn/topics/1', topicRules], ['/login', loginRules]] as const) {
           const response = await page.goto(origin + path)
@@ -58,9 +57,9 @@ for (const [width, index] of widths) {
       })
     })
 
-    test(`document summary ${width}`, async ({ browser }, info) => {
+    test(`document summary ${width}`, async ({ browser }) => {
       await withSummarySite(async (origin) => {
-        const context = await browser.newContext({ viewport: { width, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+        const context = await browser.newContext({ viewport: { width, height: 844 } })
         const page = await context.newPage()
         await page.goto(`${origin}/vn/documents/vn:vbpl:1/summary`)
         await check(page, summaryRules, index, 'summary')
@@ -68,8 +67,7 @@ for (const [width, index] of widths) {
       })
     })
 
-    test(`search and reader ${width}`, async ({ page }, info) => {
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+    test(`search and reader ${width}`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 844 })
       await stubs(page)
       await page.goto('/')
@@ -94,8 +92,7 @@ for (const [width, index] of widths) {
       await check(page, readerRules, index, 'reader')
     })
 
-    test(`account ${width}`, async ({ page }, info) => {
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+    test(`account ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })
       await openAccount(page)
       await check(page, accountRules, index, 'account')
@@ -110,10 +107,10 @@ for (const [width, index] of widths) {
   })
 }
 
-test('no horizontal scroll at 360px', async ({ browser }, info) => {
+test('no horizontal scroll at 360px', async ({ browser }) => {
   test.setTimeout(120000)
   await withPublicSite(true, async (origin) => {
-    const context = await browser.newContext({ viewport: { width: 360, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+    const context = await browser.newContext({ viewport: { width: 360, height: 844 } })
     const page = await context.newPage()
     for (const path of ['/', '/sources', '/connect', '/privacy', '/vn/topics/1', '/login']) {
       await page.goto(origin + path)
@@ -125,10 +122,10 @@ test('no horizontal scroll at 360px', async ({ browser }, info) => {
 })
 
 for (const [width, hero, section, title, law] of [[767, 30, 24, 24, 16], [768, 48, 32, 36, 17]] as const) {
-  test(`breakpoint at ${width}px`, async ({ browser }, info) => {
+  test(`breakpoint at ${width}px`, async ({ browser }) => {
     test.setTimeout(120000)
     await withPublicSite(true, async (origin) => {
-      const context = await browser.newContext({ viewport: { width, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+      const context = await browser.newContext({ viewport: { width, height: 844 } })
       const page = await context.newPage()
       await page.goto(origin + '/')
       await expect(page.locator('.home-hero h1')).toHaveCSS('font-size', `${hero}px`)
@@ -137,7 +134,7 @@ for (const [width, hero, section, title, law] of [[767, 30, 24, 24, 16], [768, 4
       await expect(page.locator('.page-content h1')).toHaveCSS('font-size', `${title}px`)
       await context.close()
     })
-    const page = await browser.newPage({ viewport: { width: 1366, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+    const page = await browser.newPage({ viewport: { width: 1366, height: 844 } })
     await stubs(page)
     await page.goto('/')
     await expect(page.getByRole('link', { name: /account|tài khoản/i })).toBeVisible()
@@ -149,8 +146,8 @@ for (const [width, hero, section, title, law] of [[767, 30, 24, 24, 16], [768, 4
   })
 }
 
-test('touch devices keep inputs at 16px on wide viewports', async ({ browser }, info) => {
-  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+test('touch devices keep inputs at 16px on wide viewports', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
   await stubs(page)
@@ -165,8 +162,8 @@ test('touch devices keep inputs at 16px on wide viewports', async ({ browser }, 
   await context.close()
 })
 
-test('mouse desktops keep the filter date input at 13px', async ({ browser }, info) => {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 844 }, extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(info) } })
+test('mouse desktops keep the filter date input at 13px', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 844 } })
   const page = await context.newPage()
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false)
   await stubs(page)

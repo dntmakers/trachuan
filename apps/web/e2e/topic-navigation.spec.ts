@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 test('returning to topic pages through browser history renders the tree', async ({ page }) => {
   const api = createServer((request, response) => {

@@ -1,12 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
 
 const date = '2026-01-01T00:00:00Z'
 const codes = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ']
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
-})
 async function setup(page: Page, kind: string, failList = false) {
   await openAccount(page)
   let changed = false

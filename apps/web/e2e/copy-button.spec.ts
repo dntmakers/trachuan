@@ -1,12 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { hydrated } from './hydrated'
 
 const widths = [360, 390, 1366]
 
 async function states(page: Page, path: string, width: number) {
   await page.setViewportSize({ width, height: 900 })
+  await page.clock.install()
   await page.goto(path)
   await hydrated(page)
+  await page.clock.pauseAt(Date.now() + 1000)
   await page.evaluate(() => {
     const flag = { fail: false }
     Object.defineProperty(window, '__copyFlag', { value: flag })
@@ -32,6 +34,7 @@ for (const path of ['/', '/connect']) {
       expect(await buttons.count()).toBeGreaterThan(0)
       for (const button of await buttons.all()) {
         await button.scrollIntoViewIfNeeded()
+        const label = (await button.textContent())!.trim()
         const idle = await measure(button)
         expect(idle.gap).toBeLessThanOrEqual(8)
         await button.click()
@@ -39,12 +42,20 @@ for (const path of ['/', '/connect']) {
         const copied = await measure(button)
         expect(copied.gap).toBeLessThanOrEqual(8)
         expect(copied.box).toEqual(idle.box)
+        await page.clock.runFor(1999)
+        await expect(button).toHaveText('Đã sao chép')
+        await page.clock.runFor(1)
+        await expect(button).toHaveText(label)
         await page.evaluate(() => { (window as unknown as { __copyFlag: { fail: boolean } }).__copyFlag.fail = true })
         await button.click()
         await expect(button).toHaveText('Chưa sao chép được')
         const failed = await measure(button)
         expect(failed.gap).toBeLessThanOrEqual(8)
         expect(failed.box).toEqual(idle.box)
+        await page.clock.runFor(1999)
+        await expect(button).toHaveText('Chưa sao chép được')
+        await page.clock.runFor(1)
+        await expect(button).toHaveText(label)
         await page.evaluate(() => { (window as unknown as { __copyFlag: { fail: boolean } }).__copyFlag.fail = false })
       }
     })

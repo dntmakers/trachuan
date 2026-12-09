@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { email, openAccount } from './account-fixture'
 
 test('deletion requires the exact email', async ({ page }) => {

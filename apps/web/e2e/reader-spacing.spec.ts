@@ -1,11 +1,9 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 import { checkControls } from './control-checks'
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 390, 768, 1024, 1366]) {
-    test(`reader spacing at ${width} in ${colorScheme}`, async ({ page }, info) => {
-      await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(info) })
+    test(`reader spacing at ${width} in ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width: 1366, height: 720 })
       await page.emulateMedia({ colorScheme })
       await page.route('**/api/v1/me', route => route.fulfill({ json: { id: 1, email: 'test@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' } }))

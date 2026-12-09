@@ -1,11 +1,6 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
+import { expect, test } from './test'
 
 test.use({ javaScriptEnabled: false })
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
-})
-
 const pages = [
   { path: '/login?next=%2Fvn%2Fchanges', inputs: 2 },
   { path: '/login/factor', inputs: 1 },

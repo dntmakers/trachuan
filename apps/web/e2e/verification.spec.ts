@@ -1,9 +1,4 @@
-import { expect, test } from '@playwright/test'
-import { clientAddress } from './client-address'
-
-test.beforeEach(async ({ page }, testInfo) => {
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientAddress(testInfo) })
-})
+import { expect, test } from './test'
 
 for (const language of ['vi', 'en']) {
   test(`legal pages and support contact in ${language}`, async ({ page, context }) => {
