@@ -55,6 +55,83 @@ file that is not group- or world-writable, so an unsafe copy is refused in
 - **After the updater** (the `trachuan-deploy` units, host scripts, host units
   and templates): the new updater must accept the previous form of each.
 
+## Started by the previous updater
+
+The installed updater, not the candidate's, starts the candidate's `install.sh`:
+as root, `bash <dir>/install.sh <dir>` with `<dir>` the unpacked
+`/srv/trachuan/bundles/<bundle sha256>`, in a new session, with the service
+environment and no inherited descriptors, while it holds the
+[deploy lock](deploy-lock.md) on its own open file description. Updaters up to
+v0.1.66 (sequence 81) pass no `TRACHUAN_DEPLOY_LOCK_FD`; later ones pass that
+description. Without it a fresh `flock -n` on the lock fails as busy.
+
+`install.sh` started without the variable therefore first looks for a parent
+that holds the lock. `updater/parent_lock.py find` reads the parent's
+`/proc/<pid>/fd` and the `lock:` lines of its
+[fdinfo](https://docs.kernel.org/filesystems/proc.html) for a description of the
+lock file with an exclusive `FLOCK`. When it finds one, `borrow` pins the parent
+with `pidfd_open`, checks it is still the parent, copies that same description
+with
+[`pidfd_getfd(2)`](https://man7.org/linux/man-pages/man2/pidfd_getfd.2.html)
+(Linux 5.6), moves the copy above descriptor 2, requires a nonblocking `flock`
+on it to succeed, and re-executes `install.sh` with `TRACHUAN_DEPLOY_LOCK_FD`
+set. Every later step then runs as under a newer updater. A failed borrow exits
+1 before any change, and the updater rolls back. With no holding parent (a
+person running it) nothing changes: `install.sh` takes the lock itself or fails
+on busy.
+
+The copy needs ptrace access mode `PTRACE_MODE_ATTACH_REALCREDS`
+([ptrace(2)](https://man7.org/linux/man-pages/man2/ptrace.2.html)): a caller
+with the target's real, effective and saved user and group IDs passes without
+`CAP_SYS_PTRACE` while the target is dumpable.
+[Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html) `ptrace_scope` 1 or 2
+then also needs `CAP_SYS_PTRACE`, which the root deploy unit has; scope 3
+refuses, and so does SELinux with `deny_ptrace` on. The borrow can be removed
+once `release_floor` is above 81, when no host can run or return to an updater
+without the variable.
+
+## What the previous updater runs after install
+
+After `install.sh` returns, the same old process finishes the activation against
+the new files, so these contracts stay compatible across one release:
+
+- `render-units.sh <images.env> <quadlet dir> <user unit dir>` run as
+  `trachuan`, with the old updater's image pins and the newly published policy.
+- `provision-activator.sh --no-auth-tables` sent to `bash -s` in the PostgreSQL
+  container after a PostgreSQL restart and again before migration.
+- The unit names it stops, restarts and starts, `Result` of the migrate unit,
+  and the loopback and edge probes.
+- Caddy's `ExecCondition`: the new `ingress-hold.py caddy`, run as `trachuan`,
+  admits Caddy after the old updater removes `deploy-hold`, from the legacy
+  election and capability files that `elect-ingress --installer` and
+  `ingress-support` wrote during the install.
+- Its own `state.json`, result files and `secrets-state.json`, which the next
+  timer run, the new updater, reads and settles.
+- Its corpus and frameworks phases. A no-op phase runs `provision-activator.sh`
+  and catalog SQL; only a new or interrupted corpus operation calls the new
+  server's `release-check`, in the legacy form without `--supported-recipes`,
+  whose report the server keeps.
+
+`released_activation_test.py` checks these in a disposable arm64 Linux root
+(`TRACHUAN_DISPOSABLE_HOST=1`, root in a container, run by the CI `activation`
+job): the previous release's own pinned `install.sh` builds the host, its pinned
+updater then activates the current bundle under `UMask=0077`, and the new
+updater makes its next runs. Every script and helper runs for real. Stubs answer
+only for systemd, Podman and PostgreSQL, firewalld, SELinux tools, package
+queries, the data mount, cgroup delegation, the registry, cosign and Vault, and
+each refuses an argument form it does not know. `/etc/os-release` is written as
+Oracle Linux 9.8; the architecture stays real. Both updaters run only their
+secrets and images phases: a corpus or frameworks no-op reads the live catalog,
+pointer and activation tables, which a stub could only invent. That part of the
+contract was checked by reading the pinned code: a no-op phase runs
+`provision-activator.sh` (byte-identical to the previous release's) and catalog
+SQL, and calls `release-check` only for a new or interrupted corpus operation.
+`released_updater_test.py` runs the lock part on every Linux test run. A release
+that changes any contract above, or how its updater starts `install.sh`, pins
+the previous release's `install.sh` and the files it installs under
+`deploy/testdata/updaters/released/<tag>/`
+([deploy runbook](../runbooks/deploy.md#release)).
+
 ## Crash points
 
 "Reads" is whether `Updater.__init__` passes. Each table names its roles: the

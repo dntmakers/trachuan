@@ -69,6 +69,29 @@ class HostSuitePostgresTest(unittest.TestCase):
                     self.assertNotIn('apt-get', job)
                     self.assertNotIn(SUITE, job)
 
+    def test_the_previous_updater_activation_runs_in_its_own_arm64_job_that_ci_requires(self):
+        workflow = jobs('ci.yml')
+        deploy, job, aggregate = workflow['deploy'], workflow['activation'], workflow['ci']
+        suite = [line for line in deploy.splitlines() if 'docker run' in line and SUITE in line]
+        self.assertEqual(len(suite), 1)
+        self.assertIn('--cap-add SYS_PTRACE', suite[0])
+        self.assertNotIn('TRACHUAN_DISPOSABLE_HOST', suite[0])
+        self.assertNotIn('released_activation_test', deploy)
+        image = re.search(r'docker\.io/library/oraclelinux:9@sha256:[0-9a-f]{64}', suite[0]).group(0)
+        self.assertEqual(permissions(job), ['contents: read'])
+        for line in ('    needs: [preflight]', "    if: needs.preflight.outputs.go == 'true'", '    runs-on: ubuntu-24.04-arm',
+                     '    timeout-minutes: 15', '          persist-credentials: false'):
+            self.assertIn('\n' + line + '\n', job)
+        step = ('      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host '
+                '-e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 ' + image +
+                ' python3 -m unittest updater.released_activation_test\n        timeout-minutes: 10\n')
+        self.assertEqual(re.findall(r'(?m)^      - run: ', job), ['      - run: '])
+        self.assertIn(step, job)
+        needs = re.search(r'    needs: \[([^\]]+)\]', aggregate).group(1)
+        self.assertIn('activation', [name.strip() for name in needs.split(',')])
+        self.assertIn('ACTIVATION: ${{ needs.activation.result }}', aggregate)
+        self.assertIn('test "$DEPLOY" = success && test "$ACTIVATION" = success', aggregate)
+        self.assertIn('test "$DEPLOY" = skipped && test "$ACTIVATION" = skipped', aggregate)
 
 if __name__ == '__main__':
     unittest.main()

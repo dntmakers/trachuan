@@ -26,7 +26,11 @@ git push origin v0.1.2
 
 After tagging, copy that commit's `deploy/host/deploy-policy.json` to
 `deploy/testdata/policies/released/<tag>.json` when it differs from the newest
-file there ([install order](../design/install-order.md)).
+file there ([install order](../design/install-order.md)). Before tagging a
+release that changes a contract its previous updater uses, `git archive` that
+tag's non-test `deploy/host` files (its `install.sh` and what it installs) into
+`deploy/testdata/updaters/released/<tag>/`
+([previous updater](../design/install-order.md#what-the-previous-updater-runs-after-install)).
 
 The `Images` run builds, attests, waits for `ci`, signs and publishes
 `ghcr.io/dntmakers/trachuan-release:v0.1.2` and moves `production`. The host

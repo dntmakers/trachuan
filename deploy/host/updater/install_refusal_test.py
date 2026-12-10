@@ -1,4 +1,4 @@
-import fcntl
+import contextlib
 import os
 from pathlib import Path
 import shutil
@@ -56,6 +56,8 @@ def load(release):
 
 publish.check_command(here, root=root, owner=os.getuid(), group=root.stat().st_gid, environ=os.environ, load_bundle=load)
 '''
+HOLDER = ('import fcntl, sys\nlock = open(sys.argv[1])\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint("held", flush=True)\n'
+          'sys.stdin.read()\n')
 COMMANDS = ('mountpoint', 'install', 'useradd', 'usermod', 'systemctl', 'loginctl', 'firewall-cmd', 'sysctl', 'setfacl',
             'semanage', 'restorecon', 'podman', 'dnf', 'chown', 'chmod')
 NOT_RETAINED = 'install: bundle is not a retained release'
@@ -169,15 +171,20 @@ class InstallRefusalTest(HostFixture):
                 os.close(spare)
         self.assertEqual(self.seen.read_text().splitlines(), ['mountpoint duplicate'])
 
-    def test_a_held_deploy_lock_refuses_before_the_support_check(self):
-        self.write_state(active=A)
-        before = snapshot(self.root)
-        with (self.root / 'run/trachuan-deploy.lock').open() as holder:
-            fcntl.flock(holder, fcntl.LOCK_EX)
-            result, calls = self.install({'INSTALL_RETAINED': A})
-        self.assertEqual((result.returncode, result.stderr), (1, 'install: deploy lock busy\n'))
-        self.assertEqual(calls, ['id -u'])
-        self.assertEqual(snapshot(self.root), before)
+    def test_a_lock_held_by_another_process_refuses_before_the_support_check(self):
+        lock = self.root / 'run/trachuan-deploy.lock'
+        for opened in (False, True):
+            with self.subTest(parent_opens_the_lock=opened):
+                self.write_state(active=A)
+                before = snapshot(self.root)
+                with subprocess.Popen([sys.executable, '-I', '-c', HOLDER, str(lock)], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE) as holder:
+                    self.assertEqual(holder.stdout.readline(), b'held\n')
+                    with lock.open() if opened else contextlib.nullcontext():
+                        result, calls = self.install({'INSTALL_RETAINED': A})
+                self.assertEqual((result.returncode, result.stderr), (1, 'install: deploy lock busy\n'))
+                self.assertEqual(calls, ['id -u'])
+                self.assertEqual(snapshot(self.root), before)
 
     def test_install_runs_one_support_check_and_the_updater_none(self):
         script = (HOST / 'install.sh').read_text()
