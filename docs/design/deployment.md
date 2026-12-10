@@ -48,7 +48,7 @@ issuer. Universal SSL is disabled on the zone, since no record is proxied;
 otherwise Cloudflare adds CAA records for its own certificate authorities. The
 one approved exception is `admin.trachuan.vn`, proxied through Cloudflare Access
 and a Tunnel; it changes the zone only when the
-[admin portal](admin-portal.md#release-order-and-rollback) launches.
+[admin portal](admin-portal-release.md) launches.
 
 ## Images and deploy
 
@@ -116,17 +116,19 @@ only by Podman's default file driver under the `trachuan` account
 ([podman secret create](https://docs.podman.io/en/v5.8.2/markdown/podman-secret-create.1.html));
 never in other files, logs, command arguments, images or OpenTofu state. A
 missing or unreadable Vault secret keeps the current Podman secret and records
-`secrets_failed` for its own alarm. One consumer classifier gates every
-`secure_ingress`: only secrets consumed by currently rendered public units may
-hold public ingress or block public recovery. Unconsumed portal credentials and
-connector tokens hold only their private partition, including corrupt/pending
-state. `Secrets.run` returns `proceed=true` while public requirements remain
-usable, including forced image, signed rollback, corpus and frameworks checks. A
-missing connector token is excluded from blocking candidate secret checks.
-Private-only failure leaves `deploy/result.json` non-failed and cannot block a
-repair/removal release. The [secret contract](admin-portal-secrets.md) owns the
-state machine. Database password changes remain owner operations except the
-provisioned activator, portal and runtime logins.
+`secrets_failed` for its own alarm, except the names of a private partition that
+is [not configured](admin-portal-unconfigured.md), which are skipped without a
+failure. One consumer classifier gates every `secure_ingress`: only secrets
+consumed by currently rendered public units may hold public ingress or block
+public recovery. Unconsumed portal credentials and connector tokens hold only
+their private partition, including corrupt/pending state. `Secrets.run` returns
+`proceed=true` while public requirements remain usable, including forced image,
+signed rollback, corpus and frameworks checks. A missing connector token is
+excluded from blocking candidate secret checks. Private-only failure leaves
+`deploy/result.json` non-failed and cannot block a repair/removal release. The
+[secret contract](admin-portal-secrets.md) owns the state machine. Database
+password changes remain owner operations except the provisioned activator,
+portal and runtime logins.
 
 The host has a swap file, so a process holding a secret in memory could write it
 to disk. `install.sh` sets `kernel.core_pattern=|/bin/false`, so the host writes
@@ -260,8 +262,10 @@ check; OCI Monitoring alarms replace CloudWatch:
 Host jobs (deploy, release, secrets, backups) write result JSON under
 `/srv/trachuan/state/`; the metrics timer publishes `deploy_failed`,
 `release_failed`, `secrets_failed` and the backup ages, and each has an alarm.
-Their log files under `/var/log/trachuan/` go to custom log `trachuan-host-jobs`
-in log group `trachuan-logs` through the
+It also publishes the gauge `secrets_unconfigured` per private scope, which no
+alarm reads ([report](admin-portal-unconfigured.md#report)). Their log files
+under `/var/log/trachuan/` go to custom log `trachuan-host-jobs` in log group
+`trachuan-logs` through the
 [Custom Logs Monitoring plugin](https://docs.oracle.com/en-us/iaas/Content/Logging/Concepts/agent_management.htm),
 which reads files from local directories, so results and logs are readable
 without SSH. Log lines carry status, never secret values or account data. The

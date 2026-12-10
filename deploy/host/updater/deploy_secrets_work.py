@@ -39,15 +39,27 @@ def stored_failure(path):
         return None
 
 
+def stored_scopes(path):
+    try:
+        scopes = json.loads(Path(path).read_bytes()).get('unconfigured')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return scopes if isinstance(scopes, list) and all(isinstance(scope, str) for scope in scopes) else None
+
+
+def joined(*parts):
+    return '; '.join(part for part in parts if part)
+
+
 def settled(secrets, failures, changed=False):
-    held = line_of(secrets.withheld)
-    failures = '; '.join(part for part in (failures, held) if part)
+    failures = joined(failures, line_of(secrets.withheld))
     kind = 'withheld' if secrets.withheld is not None else 'private'
+    notes = joined(*(scope + ': not configured' for scope in secrets.unconfigured))
     if failures:
-        return 'failed', failures, kind
+        return 'failed', joined(failures, notes), kind
     if secrets.withheld is not None:
-        return 'skipped', 'rotation withheld: ingress closed (' + secrets.withheld.reason + ')', kind
-    return ('ok' if changed else 'current'), 'Vault secrets reconciled', None
+        return 'skipped', joined('rotation withheld: ingress closed (' + secrets.withheld.reason + ')', notes), kind
+    return ('ok' if changed else 'current'), joined('Vault secrets reconciled', notes), None
 
 
 def targets(work):

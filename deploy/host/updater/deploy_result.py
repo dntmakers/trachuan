@@ -10,6 +10,7 @@ from .deploy_io import NotSynced, atomic, canonical, decode, now, read_json_byte
 
 RESULT_LIMIT = 65536
 SUCCESS = ('ok', 'verified', 'bootstrapped', 'current')
+FINISHED = object()
 KEEPS = ('stopped', 'rolled_back')
 
 
@@ -131,20 +132,25 @@ class Result:
     def floor(self):
         return self.state.data.get('release_floor') if self.state else self.previous.get('release_floor')
 
-    def write(self, status, step, message, digest=None, manifest=None, kind=None):
+    def write(self, status, step, message, digest=None, manifest=None, kind=None, unconfigured=None, success_at=FINISHED):
         manifest = manifest or {}
-        self.underlying = (status, step, message, digest, manifest, kind)
+        self.underlying = (status, step, message, digest, manifest, kind, unconfigured, success_at)
         self.applied = self.ingress() if self.ingress else None
         status, step, message = with_ingress(status, step, message, self.applied)
         message = self.led(message)
         finished = self.clock()
-        success = finished if status in SUCCESS else self.previous.get('last_success_at')
+        if status not in SUCCESS:
+            success = self.previous.get('last_success_at')
+        else:
+            success = finished if success_at is FINISHED else success_at
         value = dict(status=status, manifest_hash=digest, release=manifest.get('release'),
                      sequence=manifest.get('sequence'), step=step, message=message,
                      release_floor=self.floor(),
                      started_at=self.started, finished_at=finished, last_success_at=success)
         if kind is not None:
             value['kind'] = kind
+        if unconfigured is not None:
+            value['unconfigured'] = list(unconfigured)
         self.publish(value)
 
     def refresh(self):

@@ -558,17 +558,19 @@ class PrivateSecretsTest(SecretsFixture, unittest.TestCase):
         self.assertEqual([call.kwargs['held'] for call in verify.call_args_list], [True, False])
         start.assert_called_once()
 
-    def test_a_missing_connector_token_fails_privately_and_keeps_public_running(self):
+    def test_a_missing_connector_token_without_a_trace_is_not_configured_and_keeps_public_running(self):
         self.trust()
         self.rules['secrets'].append('cloudflared_tunnel_token')
         self.values['cloudflared_tunnel_token'] = b'synthetic-token'
         self.versions['cloudflared_tunnel_token'] = 1
         self.vault_error = 'cloudflared_tunnel_token'
         self.assertTrue(self.reconcile.run(force=True))
-        self.assertTrue(self.marker('connector').exists())
+        self.assertFalse(self.marker('connector').exists())
         self.assertEqual(self.public_commands(), [])
         self.assertFalse(self.reconcile.failed)
-        self.assertEqual(self.secrets_status(), 'failed')
+        self.assertEqual(self.secrets_status(), 'current')
+        self.assertIn('connector: not configured', json.loads(
+            self.paths.result.with_name('secrets.json').read_bytes())['message'])
         self.assertIsNone(self.reconcile.missing({'quadlet/trachuan-cloudflared.container':
                                                   b'[Container]\nSecret=cloudflared_tunnel_token,type=mount\n'}))
 

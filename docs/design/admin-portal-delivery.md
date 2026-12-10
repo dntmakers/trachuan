@@ -1,10 +1,10 @@
 # Admin portal: implementation slices
 
-[Release order](admin-portal.md#release-order-and-rollback) controls deployment;
-slices below control file ownership. Each file has one slice owner across all
-release passes, including tests and generated output. Living design/runbook
-updates remain with the coordinator outside worker ownership. All paths below
-are exact checkout-relative paths.
+[Release order](admin-portal-release.md) controls deployment; slices below
+control file ownership. Each file has one slice owner across all release passes,
+including tests and generated output. Living design/runbook updates remain with
+the coordinator outside worker ownership. All paths below are exact
+checkout-relative paths.
 
 The policy slice is the sole lane exception: the coordinator assembles disjoint
 devops and backend briefs and lands each policy update as one commit because the
@@ -23,7 +23,8 @@ Preflight is done in PR 718 (`deploy/cloudflare/admin_portal_check.py` and
 `deploy/cloudflare/admin_portal_check_test.py`); its current CLI requires
 `--access-team`. Vault IAM is done in PR 723 for owner email/tunnel token. Slice
 7 retains the same IAM files for the later named portal DB password grant and
-matching test; prove that grant before step 1 creates the new password secret.
+matching test; prove that grant before release step 4 creates the new password
+secret.
 
 ## Owned files
 
@@ -145,13 +146,17 @@ partition-state decoding before the new updater uses them. Vault resources
 themselves remain owner-managed values; no secret resource is added to
 `deploy/oci/vault.tf`.
 
-Complete compatible code and proofs before release step 2. The policy owner then
-supplies a separate floor-only commit/release for step 3; it contains no
-connector or new Quadlet secrets. Verify the stored floor before the connector
-owner's step-4 release adds server Secret lines and mounts. The configuration
-owner supplies disabled settings with step 4 and the `SERVER_ADMIN_ENABLED=true`
-change in step 5, retaining file ownership across both passes. Only the
-coordinator tags, deploys, records measured limits and writes launch/runbooks.
+Complete compatible code and proofs, including the
+[unconfigured-partition](admin-portal-unconfigured.md) skip, before release step
+2, which lists the private names before their secrets exist. The policy owner
+then supplies a separate floor-only commit/release for step 3; it contains no
+connector or new Quadlet secrets. The operator sets the hold and creates the
+secrets in host step 4. Verify the stored floor and an empty `unconfigured` list
+before the connector owner's step-5 release adds server Secret lines and mounts.
+The configuration owner supplies disabled settings with step 5 and the
+`SERVER_ADMIN_ENABLED=true` change in step 6, retaining file ownership across
+both passes. Only the coordinator tags, deploys, records measured limits and
+writes launch/runbooks.
 
 Before connector enablement, the coordinator supplies the pinned-host probe
 record for pasta transport denial and shared socket labels, and measured memory

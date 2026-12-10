@@ -5,6 +5,12 @@ Approved by the owner on 2026-12-05 under
 not built yet. The owner can list live entitlements, allow and revoke a scope,
 and read the audit history. The [framework access note](frameworks-access.md)
 owns entitlement meaning, the restore rule and the places for licensed material.
+The [release order](admin-portal-release.md) ships the compatible updater, the
+floor, the portal's secrets, the connector release and enablement in six steps,
+with the rollback of each release step; the
+[implementation slices](admin-portal-delivery.md) name disjoint owned paths,
+dependencies, sizes and checks, and [host controls](admin-portal-host.md) own
+the secret-state split, short hold lock, socket lifecycle and held-unit proofs.
 
 ## Approved choices
 
@@ -211,8 +217,9 @@ mount behavior and network isolation remain host acceptance gates.
 The [host hold contract](admin-portal-host.md#hold-files-and-locks) owns
 markers, canonical paths, idempotent operations and the short
 `/run/trachuan-holds.lock`. Go and connector startup fail closed on any marker
-or missing/unreadable marker directory. Seed canonical operator hold in step 1
-and mirror it in step 2, keeping it through step 5. Activation sets deploy hold,
+or missing/unreadable marker directory. Set the operator hold in
+[release step 4](admin-portal-release.md), before the portal's secrets exist,
+and keep it until the controlled opening in step 6. Activation sets deploy hold,
 closes both edges and drains both listeners; readiness clears only deploy hold.
 Connector-only secret failures never touch Caddy or the public hold. For a held
 connector, [Host.confirm](admin-portal-host.md#held-connector-confirmation)
@@ -254,46 +261,3 @@ the route closed, compare its ID with active replicas and reopen only when it is
 the sole replica. Inspect audit history.
 [Token rotation](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/#rotate-a-token)
 [Replicas](https://developers.cloudflare.com/tunnel/configuration/#replicas-and-high-availability)
-
-## Release order and rollback
-
-1. Keep ADR 0006 and [deployment](deployment.md#domain-and-dns) approval and
-   entitled-only serving. Configure Access/tunnel with route closed; apply the
-   reviewed OCI plan. Create `cloudflared_tunnel_token`,
-   `server_admin_owner_email` and portal DB secret; do not provision/inject yet.
-   Write/fsync canonical `/srv/trachuan/state/admin-hold` and its parent before
-   tagging step 2; the [launch runbook](../runbooks/admin-portal.md) owns the
-   command.
-2. Ship the signed compatibility release: only caddy upstream, no new Quadlet
-   `Secret=` lines. Install the root-owned hold helper, mirror the seeded hold
-   and keep it until step 5. Ship role SQL/HBA/PUBLIC restrictions; the new
-   updater provisions idempotently after secret reconciliation, including no-op
-   images. Update `render-units.sh`, `install.sh`, `updater/install-updater.sh`,
-   `deploy_secrets_state.py`, `deploy_secrets.py`, `deploy_run.py`,
-   `deploy_host.py`, `deploy_activate.py`, `deploy/github/manifest.py`,
-   `deploy/host/updater/deploy_verify.py`, `deploy/host/updater/deploy_io.py`,
-   Vault allowlists and Go verification. Prove optional-unit pruning, held
-   confirmation and connector-only failure continuation before the next release.
-3. Publish a separate signed floor release setting `release_floor` to the
-   compatible sequence. Keep portal disabled and no connector/secret
-   declarations; confirm the stored floor is committed before step 4. Rehearse
-   signed rollback and below-floor refusal on isolated state, preserving holds,
-   roles and audit.
-4. Publish the signed connector release with caddy plus pinned cloudflared. Add
-   server Quadlet `Secret=server_admin_owner_email` and
-   `Secret=auth_admin_portal_database_url`, socket/holds mounts and disabled
-   portal settings. Verify role proofs before URL injection; operator hold
-   stays. Connector removal on compatible rollback must prune both unit copies
-   before template expansion. Run `make pre-push`, `make test`,
-   `make test-integration`, `make e2e` and deploy Python checks; require green
-   CI on each exact commit.
-5. Enable with `SERVER_ADMIN_ENABLED=true` in `deploy/host/server.env` under
-   operator hold. Pass plan, memory, TLS, HTTPS redirect, socket, network, JWT,
-   MFA and fixture-browser gates. Publish route; clear hold for controlled
-   Access/browser and read-only acceptance. Failure restores hold and closes
-   route. Prove writes on scratch data and keep corpus releases separate.
-   Disable with hold and route closure; recover via CLI.
-
-The [implementation slices](admin-portal-delivery.md) name disjoint owned paths,
-dependencies, sizes and checks. [Host controls](admin-portal-host.md) own the
-secret-state split, short hold lock, socket lifecycle and held-unit proofs.

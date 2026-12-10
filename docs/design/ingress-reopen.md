@@ -278,8 +278,9 @@ the `secrets.json` result it then writes and the exit code are in
 
 ## Rollout
 
-`deploy-policy.json` lists the portal and connector secret names. The
-[release order](admin-portal.md#release-order-and-rollback) creates them in
-Vault in step 1, before the updater release in step 2 that lists them, so a
-wanted secret absent from Vault and Podman is a real failure and engages its
-partition. No code special-cases an unprovisioned partition.
+`deploy-policy.json` lists the portal and connector secret names. A release may
+list them before the operator creates them: a partition whose names Vault
+reports absent and that leaves no trace on the host is
+[not configured](admin-portal-unconfigured.md) and skipped; once any trace
+exists, a wanted secret absent from Vault and Podman is a real failure and
+engages its partition.

@@ -139,6 +139,33 @@ class DeployMetricsTest(unittest.TestCase):
                 self.assertIn(('secrets_failed', int(status == 'failed'), {'host': 'test-host'}), metrics)
                 self.assertIn(('secrets_last_success_age_seconds', 86400, {'host': 'test-host'}), metrics)
 
+    def test_each_private_scope_has_an_unconfigured_gauge_when_the_list_is_valid(self):
+        now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        host = {'host': 'test-host'}
+        cases = ((['portal', 'connector'], {'portal': 1, 'connector': 1}), (['connector'], {'portal': 0, 'connector': 1}),
+                 ([], {'portal': 0, 'connector': 0}), (None, {}), (['portal', 'gateway'], {'portal': 1, 'connector': 0}),
+                 ('portal', {}), (['portal', 'portal'], {}), ([1], {}), ([{}], {}), ({'portal': 1}, {}))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'secrets.json'
+            for scopes, expected in cases:
+                with self.subTest(scopes=scopes):
+                    value = {'status': 'current', 'last_success_at': '2026-01-01T00:00:00Z'}
+                    if scopes is not None:
+                        value['unconfigured'] = scopes
+                    path.write_text(json.dumps(value))
+                    with mock.patch.object(publisher, 'SECRETS_RESULT', path), \
+                         mock.patch.object(publisher, 'DEPLOY_RESULT', Path(directory) / 'missing'), \
+                         mock.patch.object(publisher, 'BACKUP_DIR', Path(directory)), \
+                         mock.patch.object(publisher, 'filesystem', return_value=(25, 100)):
+                        metrics = publisher.collect('test-host', now)
+                    gauges = {dimensions['scope']: value for name, value, dimensions in metrics
+                              if name == 'secrets_unconfigured'}
+                    self.assertEqual(gauges, expected)
+                    self.assertIn(('heartbeat', 1, host), metrics)
+                    self.assertIn(('secrets_failed', 0, host), metrics)
+                    self.assertIn(('secrets_last_success_age_seconds', 86400, host), metrics)
+                    self.assertIn(('data_mounted', 0, host), metrics)
+
     def test_deploy_result_rejects_symlinks_oversize_and_unknown_status(self):
         now = datetime(2026, 1, 2, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as directory:

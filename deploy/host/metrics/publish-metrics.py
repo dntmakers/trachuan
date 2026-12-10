@@ -17,6 +17,7 @@ FRAMEWORKS_RESULT = Path('/srv/trachuan/state/deploy/release-frameworks.json')
 WATCH_RESULT = Path('/srv/trachuan/state/watch/result.json')
 JOBS = ('full', 'diff', 'verify', 'health', 'restore-check')
 MOUNTS = ('/', '/srv/trachuan/data')
+PRIVATE_SCOPES = ('portal', 'connector')
 MAX_RESULT_BYTES = 65536
 
 
@@ -102,6 +103,14 @@ def release(path, now):
             ('release_integrity', int(bool(integrity)))]
 
 
+def unconfigured(result):
+    scopes = result.get('unconfigured') if isinstance(result, dict) else None
+    if (not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes)
+            or len(set(scopes)) != len(scopes)):
+        return []
+    return [(scope, int(scope in scopes)) for scope in PRIVATE_SCOPES]
+
+
 def watch_stale(path, now):
     try:
         value = read_result(path)
@@ -135,9 +144,11 @@ def collect(host, now):
     for kind, path in (('law', RELEASE_RESULT), ('frameworks', FRAMEWORKS_RESULT)):
         for name, value in release(path, now):
             metrics.append((name, value, {'host': host, 'kind': kind}))
-    for name, value in job_result(SECRETS_RESULT, now, 'secrets',
-                                  ('ok', 'current', 'failed', 'skipped'), ('failed',)):
+    secrets = read_result(SECRETS_RESULT)
+    for name, value in job_metrics(secrets, now, 'secrets', ('ok', 'current', 'failed', 'skipped'), ('failed',)):
         metrics.append((name, value, {'host': host}))
+    for scope, value in unconfigured(secrets):
+        metrics.append(('secrets_unconfigured', value, {'host': host, 'scope': scope}))
     return metrics
 
 

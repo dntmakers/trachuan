@@ -53,11 +53,11 @@ Markers are root `0644`, fixed text with no identity.
 | `portal-secret-hold`    | portal pending secret state        | portal reconciliation only    |
 | `connector-secret-hold` | connector pending secret state     | connector reconciliation only |
 
-Seed canonical `admin-hold` in release step 1, fsyncing file and parent before
-step 2 is tagged. The compatible installer mirrors it immediately. Production
-restore hold remains a host-side operator action from
-[backups](backups-restore-hold.md); isolated `restore-auth.sh` does not create
-or clear it.
+Set the operator hold with `hold set operator` in
+[release step 4](admin-portal-release.md), on a host whose updater installed the
+helper (step 2), before the portal's secrets exist. Production restore hold
+remains a host-side operator action from [backups](backups-restore-hold.md);
+isolated `restore-auth.sh` does not create or clear it.
 
 The root updater's `deploy_ingress_*` modules own idempotent set/clear. Root
 callers use `trachuan-deploy hold set operator|restore|deploy`,
@@ -114,7 +114,7 @@ restart loop.
 [Quadlet pass-through](https://docs.podman.io/en/v5.8.2/markdown/podman-systemd.unit.5.html).
 
 Connector mounts only the socket directory. CSS remains the request-boundary
-exception. Keep operator hold from step 1 until controlled opening in step 5;
+exception. Keep operator hold from step 4 until controlled opening in step 6;
 failed opening restores it, and deploy/rotation cannot clear it.
 `Activator.apply` sets deploy hold before changes, stops both ingresses and
 stops/drains serve. Recovery, rollback and `Host.cancel_edge` close both edges.
@@ -180,8 +180,8 @@ ledger pin's inode and link count 2, replaces nothing under a ledger, and after
 a failed locked set writes canonical `held\n` only when absent, whatever the
 ledger presence, never `deployment held\n`
 ([hold commands](ingress-recovery-closure.md#hold-commands)). Cover
-missing/unreadable state, private secret failure continuation, pre-seeded launch
-hold and scoped ingress.
+missing/unreadable state, private secret failure continuation, a launch hold set
+before the secrets and scoped ingress.
 
 Test held confirmation with absent, removed, stopped and unexpectedly running
 containers; wrong digest/unit/SourcePath; condition status versus main status;

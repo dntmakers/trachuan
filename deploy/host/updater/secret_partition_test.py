@@ -237,9 +237,20 @@ class AbsentSecretTest(PortalFixture, unittest.TestCase):
         self.assertFalse(self.marker('connector').exists())
         self.assertEqual(self.connector_stops(), [])
 
-    def test_a_wanted_portal_secret_absent_from_podman_engages_the_portal_partition(self):
+    def test_a_partial_portal_without_a_trace_fails_without_engaging_the_partition(self):
         self.portal(consumed=False)
         self.render_connector()
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        self.assertEqual(self.secrets_status(), 'failed')
+        self.assertFalse(self.marker('portal').exists())
+        self.assertEqual(self.connector_stops(), [])
+        self.assertFalse(self.paths.hold.exists())
+
+    def test_a_partial_portal_with_a_podman_trace_engages_the_partition(self):
+        self.portal(consumed=False)
+        self.render_connector()
+        self.installed['server_admin_owner_email'] = b'owner@example.test'
         self.vault_error = 'auth_admin_portal_db_password'
         self.assertTrue(self.reconcile.run(force=True))
         self.assertTrue(self.marker('portal').exists())
@@ -440,6 +451,7 @@ class EngageClosersTest(PortalFixture, unittest.TestCase):
     def test_every_closer_runs_and_a_late_interrupt_is_raised_after_a_plain_failure(self):
         self.portal(consumed=False)
         self.render_connector()
+        self.installed['server_admin_owner_email'] = b'owner@example.test'
         self.vault_error = 'auth_admin_portal_db_password'
         with mock.patch('updater.deploy_host.HostHolds.set_private', side_effect=StopRequested('updater interrupted')):
             with self.assertRaises(StopRequested):

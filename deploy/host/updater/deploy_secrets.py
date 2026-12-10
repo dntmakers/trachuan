@@ -13,14 +13,12 @@ from .deploy_ready import Reopen, reopen_ingress
 from .deploy_ingress_edges import ClosingBlocked, hold_maybe
 from .deploy_secret_scope import IngressClosed, classify, closing, consumers, declared, partition_public, pending_names, public_pending
 from .deploy_secrets_close import SecretsClosing, failure_code
+from . import deploy_secrets_partition as partition
+from .deploy_secrets_partition import CONNECTOR, ConnectorFailed, PORTAL
 from . import deploy_secrets_runtime
 from .deploy_secrets_runtime import PASSWORDS, RUNTIME, password_form
 from .deploy_secrets_state import raw_pending, SecretsState
-from .deploy_secrets_work import connector_work, portal_work, public_work, sealed, settled, stored_failure
-
-
-PORTAL = ('auth_admin_portal_db_password', 'server_admin_owner_email')
-CONNECTOR = ('cloudflared_tunnel_token',)
+from .deploy_secrets_work import connector_work, portal_work, public_work, sealed, settled, stored_failure, stored_scopes
 
 
 def named(files):
@@ -41,12 +39,6 @@ def derived(name, value):
     return {target: ('postgres://' + role + ':' + password + '@127.0.0.1:5432/' + database + options).encode()}
 
 
-class ConnectorFailed(Exception):
-    def __init__(self, cause):
-        super().__init__(str(cause))
-        self.cause = cause
-
-
 class Secrets(SecretsClosing):
     def __init__(self, state, host, rules, clock=time.time):
         self.state, self.host, self.rules, self.clock = state, host, rules, clock
@@ -65,6 +57,7 @@ class Secrets(SecretsClosing):
         self.blocked = None
         self.reason = 'missing'
         self.name = 'vault'
+        self.probing, self.unconfigured, self.reconciled = True, [], set()
 
     def due(self, force):
         last = self.data['last_success_at']
@@ -120,7 +113,10 @@ class Secrets(SecretsClosing):
 
     def missing(self, files):
         self.reason = 'missing'
-        return deploy_secrets_runtime.missing(self, named(files), CONNECTOR)
+        found = deploy_secrets_runtime.missing(self, named(files), CONNECTOR)
+        if found is None:
+            partition.claim(self.host, files, self.reconciled)
+        return found
 
     def admit(self, files):
         return deploy_secrets_runtime.admit(self, named(files))
@@ -194,12 +190,15 @@ class Secrets(SecretsClosing):
         self.withheld = None
         self.changed = False
         self.blocked = None
+        self.unconfigured, self.reconciled = [], set()
         result = Result(self.host.paths.result.with_name('secrets.json'), self.host.paths.log, host=self.host)
         try:
             if self.storage is None:
                 self.name = 'state'
                 raise ValueError('invalid secret state')
             due, changed = self.due(force), False
+            stored, listed = stored_failure(result.path), stored_scopes(result.path)
+            self.probing = due or stored == 'private' or (listed is None and stored != 'vault')
             if due:
                 if 'REPLACE' in self.rules['vault_id'].upper():
                     raise ValueError('placeholder vault id')
@@ -209,9 +208,10 @@ class Secrets(SecretsClosing):
                 except IngressClosed as error:
                     changed, self.withheld = False, Reopen('withheld', str(error), None)
             status, message, kind, held = self.conclude(changed)
-            stored = stored_failure(result.path) if not due else None
-            if due or (status in ('failed', 'skipped') and stored != 'vault') or (status == 'current' and stored == 'private'):
-                result.write(status, 'secrets', message, kind=kind)
+            if due or (status in ('failed', 'skipped') and stored != 'vault') or (
+                    status == 'current' and (stored == 'private' or (stored != 'vault' and listed != self.unconfigured))):
+                result.write(status, 'secrets', message, kind=kind, unconfigured=list(self.unconfigured),
+                             success_at=self.data['last_success_at'])
             return not self.failed and not held
         except ResultTooLarge:
             self.pending_public()
@@ -266,44 +266,9 @@ class Secrets(SecretsClosing):
 
     def private(self):
         try:
-            return self.private_scopes()
+            return partition.scopes(self)
         finally:
             self.provisioning = False
-
-    def private_scopes(self):
-        failures = []
-        self.connector_failed = False
-        for scope, names, method in (('portal', PORTAL, self.portal), ('connector', CONNECTOR, self.connector)):
-            wanted = [name for name in self.rules['secrets'] if name in names]
-            if not wanted or (scope == 'connector' and self.connector_failed):
-                continue
-            self.name, self.provisioning = 'state', False
-            try:
-                method(wanted)
-            except ConnectorFailed as failure:
-                if interrupted(failure.cause):
-                    raise failure.cause
-                self.connector_failed = True
-                failures.append('connector: connector: ' + failure_code(failure.cause))
-            except IngressClosed as error:
-                self.withheld = Reopen('withheld', str(error), None)
-            except ClosingBlocked:
-                raise
-            except (OSError, ValueError, TypeError, CommandError, InterruptedError, StopRequested) as error:
-                public, engaged = self.partition_state(scope, wanted)
-                late = self.engage(scope) if engaged else None
-                if public:
-                    self.failed = True
-                    try:
-                        self.closing_after(scope + ': ' + self.failure_text(error), self.secure_ingress, wanted)
-                    except ClosingBlocked:
-                        if late is not None or interrupted(error):
-                            raise late or error
-                        raise
-                if late is not None or interrupted(error):
-                    raise late or error
-                failures.append(scope + ': ' + self.failure_text(error))
-        return '; '.join(failures)
 
     def commit(self, holds, marker, storage, work):
         data = storage.data
@@ -358,9 +323,12 @@ class Secrets(SecretsClosing):
             self.host.start_connector()
             self.host.verify_connector(candidate, held=False)
 
-    def portal(self, wanted):
+    def fetched(self, wanted, bundles):
+        return {name: self.fetch(name) for name in wanted} if bundles is None else bundles
+
+    def portal(self, wanted, bundles=None):
         storage = SecretsState(self.host.paths.state / 'portal-secrets-state.json')
-        bundles = {name: self.fetch(name) for name in wanted}
+        bundles = self.fetched(wanted, bundles)
         work = self.plan(bundles, storage.data)
         holds = self.host.holds()
         public, candidate, signed = portal_work(
@@ -374,11 +342,11 @@ class Secrets(SecretsClosing):
                 late = closing(lambda: holds.set_private('connector-secret', lambda: None), self.host.cancel_connector)
                 raise (late or ConnectorFailed(error)) from error
 
-    def connector(self, wanted):
+    def connector(self, wanted, bundles=None):
         storage = SecretsState(self.host.paths.state / 'connector-secrets-state.json')
         holds = self.host.holds()
         rendered = self.host.connector_rendered()
-        bundles = {name: self.fetch(name) for name in wanted}
+        bundles = self.fetched(wanted, bundles)
         work = self.plan(bundles, storage.data)
         try:
             candidate, signed = connector_work(
