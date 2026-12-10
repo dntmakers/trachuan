@@ -16,6 +16,10 @@ runtime() {
   --set ON_ERROR_STOP=1 --host 127.0.0.1 --port 5432 --username auth_runtime --dbname auth "$@"
 }
 staged=
+blocking_errors=$(cat <<'SQL'
+SELECT pg_catalog.count(*) FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL AND error <> 'setting could not be applied' AND error NOT LIKE 'parameter "%" cannot be changed without restarting the server'
+SQL
+)
 reload_attempts=100
 denial_attempts=50
 cleanup() {
@@ -66,7 +70,7 @@ confirm_reload() {
   [[ $(admin --dbname postgres --command "SELECT coalesce(pg_catalog.pg_conf_load_time() OPERATOR(pg_catalog.>) '$before'::pg_catalog.timestamptz, false)") != t ]] || return 0
   sleep 0.1
  done
- count=$(admin --dbname postgres --command 'SELECT pg_catalog.count(*) FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL')
+ count=$(admin --dbname postgres --command "$blocking_errors")
  if [[ $count =~ ^[1-9][0-9]*$ ]]; then
   echo 'provision-auth-runtime: configuration file error' >&2
   exit 76

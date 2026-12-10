@@ -38,7 +38,8 @@ operator hold exist. The host today has the initdb or image default or the
 three-line repaired file, so the replacement removes any `host all all all` rule
 and any replication line, then reloads PostgreSQL. The conditions below must
 hold from tagging A1 until that first replacement. Read them on the host with
-`podman exec trachuan-postgres /usr/local/bin/postgres-admin.sh psql -X -A -t -h 127.0.0.1 -U postgres -d postgres -c '<query>'`:
+`podman exec -i trachuan-postgres /usr/local/bin/postgres-admin.sh psql -X -A -t -h 127.0.0.1 -U postgres -d postgres`,
+passing each query on standard input (`<<'SQL'`), because some contain quotes:
 
 - `SHOW hba_file;` names `$PGDATA/pg_hba.conf`.
 - `SELECT * FROM pg_hba_file_rules;` lists no error row and no rule that a
@@ -47,8 +48,45 @@ hold from tagging A1 until that first replacement. Read them on the host with
   returns only `127.0.0.1` and `::1`. This is a point-in-time snapshot and
   cannot show a client that connects only occasionally, so also confirm from the
   host's own inventory that none exists.
-- `SELECT count(*) FROM pg_file_settings WHERE error IS NOT NULL;` returns 0, so
-  a configuration file error cannot block the reload.
+- `SELECT pg_catalog.count(*) FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL AND error <> 'setting could not be applied' AND error NOT LIKE 'parameter "%" cannot be changed without restarting the server'`
+  returns 0, so no configuration file error can stop the reload from being
+  confirmed. It counts only the rows that make PostgreSQL skip the file; the
+  [HBA step](database-role-provisioning.md#steps-in-hostmigrate) owns the
+  classification. Do not count every `pg_file_settings` error row.
+  `SELECT name, error FROM pg_file_settings WHERE error IS NOT NULL ORDER BY name;`
+  is expected to list exactly `listen_addresses`, `max_connections` and
+  `shared_buffers`, each with `setting could not be applied`: the image's initdb
+  `postgresql.conf` holds its own values for them, while the `-c` flags in
+  `Exec=` of `deploy/host/quadlet/trachuan-postgres.container` set others, and
+  the command line outranks the file. Those rows do not block the step. Each
+  reload logs one `cannot be changed without restarting the server` line per
+  setting and
+  `configuration file "..." contains errors; unaffected changes were applied`.
+  The HBA step reloads on every `Host.migrate()`, so these lines repeat on every
+  activation and recreate while the file disagrees with the command line. After
+  the first reload `pg_settings.pending_restart` is true for the same three
+  settings until the next restart.
+- Reload proof, the only action in this list that is not read-only. It turns the
+  one remaining unknown, the host's own PostgreSQL build, into a fact before
+  tagging. Run these in order, each on its own:
+  1. `SELECT pg_catalog.pg_conf_load_time();`, and note the value. Save the
+     output of `SELECT name, setting FROM pg_settings ORDER BY name;`.
+  2. `SELECT name FROM pg_file_settings WHERE error IS NOT NULL ORDER BY name;`
+     and note the names.
+  3. `SELECT pg_catalog.pg_reload_conf();` prints `t`.
+  4. After a few seconds, `SELECT pg_catalog.pg_conf_load_time();` is later than
+     the value from 1.
+  5. `SELECT name FROM pg_settings WHERE pending_restart ORDER BY name;` lists
+     exactly the names from 2.
+  6. The `name, setting` query from 1 prints the same rows as before the reload.
+
+  If the load time does not advance, do not tag A1: repair the file the blocking
+  query names. The reload should change no effective setting, because the
+  command line outranks the file; step 6 checks that, and it covers
+  `postgresql.conf`, `postgresql.auto.conf` and any included file edited since
+  the server started. If step 6 differs, do not tag A1 until the difference is
+  explained. The reload also loads the HBA file on disk, which the bullets above
+  checked.
 
 ### Pre-tag checks
 

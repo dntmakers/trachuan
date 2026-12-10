@@ -25,6 +25,9 @@ RUNTIME_BLOCK = ('local auth auth_runtime scram-sha-256\n'
                  'host all auth_runtime all reject\n')
 HBA13 = ''.join(HBA8.splitlines(True)[:5]) + RUNTIME_BLOCK + ''.join(HBA8.splitlines(True)[5:])
 ADMIN, OWNER, RUNTIME = 'synthetic-admin-password', 'synthetic-owner-password', 'synthetic-runtime-password'
+ROLLOUT = (HOST.parents[1] / 'docs' / 'design' / 'database-roles-rollout.md').read_text()
+BLOCKING = re.search(r"^blocking_errors=\$\(cat <<'SQL'\n([^\n]*)\nSQL\n\)$", SCRIPT, re.M)
+UNAPPLIABLE = ['listen_addresses', 'max_connections', 'shared_buffers']
 
 
 def line(password):
@@ -52,8 +55,12 @@ class RuntimePostgres(unittest.TestCase):
         pwfile.write_text(ADMIN + '\n')
         subprocess.run([initdb, '-D', cls.data, '-A', 'scram-sha-256', '-U', 'postgres', '-E', 'UTF8', '--pwfile', str(pwfile)],
                        check=True, capture_output=True, env={'PATH': str(cls.bin) + ':/usr/bin:/bin', 'LC_ALL': 'C'})
+        with (Path(cls.data) / 'postgresql.conf').open('a') as conf:
+            conf.write("\nlisten_addresses = '*'\nmax_connections = 100\nshared_buffers = 128MB\nmax_locks_per_transaction = 65\n")
         cls.env = {'PATH': str(cls.tools) + os.pathsep + str(cls.bin) + ':/usr/bin:/bin', 'LC_ALL': 'C'}
-        subprocess.run([cls.pg_ctl, '-D', cls.data, '-o', f"-c listen_addresses=127.0.0.1 -c unix_socket_directories={cls.work} -p {cls.port}",
+        cls.preloaded = bool(list(Path(subprocess.run([str(cls.bin / 'pg_config'), '--pkglibdir'], capture_output=True, text=True, env=cls.env).stdout.strip() or '/nonexistent').glob('pg_stat_statements.*')))
+        preload = ' -c shared_preload_libraries=pg_stat_statements' if cls.preloaded else ''
+        subprocess.run([cls.pg_ctl, '-D', cls.data, '-o', f"-c listen_addresses=127.0.0.1 -c max_connections=50 -c shared_buffers=64MB{preload} -c unix_socket_directories={cls.work} -p {cls.port}",
                         '-w', 'start', '-l', str(Path(cls.work) / 'log')], check=True, capture_output=True, env=cls.env)
         cls.addClassCleanup(cls.stop)
         cls.initial_hba = (Path(cls.data) / 'pg_hba.conf').read_bytes()
@@ -133,11 +140,22 @@ class HbaTest(RuntimePostgres):
         return self.sql('postgres', 'SELECT 1', user='auth_runtime', password='synthetic-wrong', check=False).stderr
 
     def patched(self, old, new, *arguments, stdin):
-        script = self.script.replace(old, new)
-        self.assertNotEqual(script, self.script)
+        return self.edited(((old, new),), *arguments, stdin=stdin)
+
+    def edited(self, edits, *arguments, stdin):
+        script = self.script
+        for old, new in edits:
+            self.assertIn(old, script)
+            script = script.replace(old, new)
         env = dict(self.env, PGDATA=self.data, PGPASSWORD=ADMIN)
         return subprocess.run(['bash', '-c', script, 'provision-auth-runtime', *arguments], input=stdin.encode(),
                               capture_output=True, env=env)
+
+    def blocking(self):
+        return self.value(BLOCKING.group(1))
+
+    def error_rows(self):
+        return self.value("SELECT coalesce(string_agg(coalesce(name, '<none>') || ':' || error, ',' ORDER BY seqno), '') FROM pg_file_settings WHERE error IS NOT NULL")
 
     def identity(self):
         info = (Path(self.data) / 'pg_hba.conf').stat()
@@ -187,29 +205,95 @@ class HbaTest(RuntimePostgres):
         self.assertEqual(run.returncode, 1)
         self.assertIn(b'reload not confirmed', run.stderr)
 
-    def broken_configuration(self):
+    def configured(self, text):
+        return self.configured_text((Path(self.data) / 'postgresql.conf').read_text() + '\n' + text + '\n')
+
+    def configured_text(self, text):
         conf = Path(self.data) / 'postgresql.conf'
         kept = conf.read_bytes()
-        (Path(self.data) / 'broken.conf').write_text('this is not a setting\n')
-        conf.write_bytes(kept + b"\ninclude_if_exists = 'broken.conf'\n")
+        conf.write_bytes(text.encode())
         def restore():
             conf.write_bytes(kept)
-            (Path(self.data) / 'broken.conf').unlink()
+            before = self.value('SELECT pg_catalog.clock_timestamp()')
             self.reload()
             for _ in range(100):
-                if self.value("SELECT count(*) FROM pg_file_settings WHERE error IS NOT NULL") == '0':
+                if self.value(f"SELECT coalesce(pg_catalog.pg_conf_load_time() > '{before}'::timestamptz, false)") == 't':
                     break
         self.addCleanup(restore)
-        self.assertEqual(self.value('SELECT count(*) FROM pg_file_settings WHERE error IS NOT NULL'), '1')
+        return restore
 
-    def test_a_configuration_file_error_is_named_when_the_reload_cannot_be_confirmed(self):
-        self.broken_configuration()
-        for text in (HBA8, HBA8):
-            run = self.hba(text, check=False)
-            self.assertEqual(run.returncode, 76)
-            self.assertEqual(run.stderr, b'provision-auth-runtime: configuration file error\n')
-            self.assertEqual(run.stdout, b'')
-            self.assertNotIn(b'broken', run.stderr)
+    def test_the_host_shape_has_exactly_the_three_settings_that_cannot_be_applied_and_no_blocking_error(self):
+        self.assertEqual(self.error_rows(), ','.join(name + ':setting could not be applied' for name in UNAPPLIABLE))
+        self.assertEqual(self.value("SELECT count(*) FROM pg_file_settings WHERE error IS NOT NULL AND NOT applied"), '3')
+        self.assertEqual(self.blocking(), '0')
+
+    def test_the_reload_is_confirmed_on_the_host_shape(self):
+        loaded = self.load_time()
+        self.assertEqual(self.hba(HBA13).stdout, b'provision-auth-runtime: hba installed\n')
+        self.assertNotEqual(self.load_time(), loaded)
+        self.assertIn('pg_hba.conf rejects connection', self.runtime_route())
+        self.assertEqual(self.error_rows(), ','.join(name + ':setting could not be applied' for name in UNAPPLIABLE))
+
+    def test_a_preloaded_library_prefix_with_an_invalid_name_does_not_stop_the_confirmation(self):
+        if not self.preloaded:
+            self.skipTest('pg_stat_statements is not installed')
+        self.configured('pg_stat_statements.bogus = 1')
+        self.assertIn('pg_stat_statements.bogus:setting could not be applied', self.error_rows())
+        self.assertEqual(self.blocking(), '0')
+        loaded = self.load_time()
+        self.assertEqual(self.hba(HBA13).stdout, b'provision-auth-runtime: hba installed\n')
+        self.assertNotEqual(self.load_time(), loaded)
+        self.assertIn('pg_hba.conf rejects connection', self.runtime_route())
+
+    def test_a_removed_postmaster_setting_does_not_stop_the_confirmation(self):
+        conf = Path(self.data) / 'postgresql.conf'
+        self.configured_text(conf.read_text().replace('max_locks_per_transaction = 65\n', ''))
+        removed = 'parameter "max_locks_per_transaction" cannot be changed without restarting the server'
+        self.assertIn('<none>:' + removed, self.error_rows())
+        self.assertEqual(self.blocking(), '0')
+        loaded = self.load_time()
+        self.assertEqual(self.hba(HBA13).stdout, b'provision-auth-runtime: hba installed\n')
+        self.assertNotEqual(self.load_time(), loaded)
+        self.assertIn('pg_hba.conf rejects connection', self.runtime_route())
+        self.assertIn('<none>:' + removed, self.error_rows())
+
+    def test_settings_that_cannot_be_applied_never_read_as_a_configuration_file_error(self):
+        run = self.edited((("pg_ctl reload -D \"$pgdata\" >/dev/null || fail 'reload failed'", 'true'),
+                           ('reload_attempts=100', 'reload_attempts=3')), 'hba', 'check', stdin=HBA8)
+        self.assertEqual(self.blocking(), '0')
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(run.stderr, b'provision-auth-runtime: reload not confirmed\n')
+
+    def test_a_bad_value_for_a_reloadable_setting_does_not_stop_the_confirmation(self):
+        self.configured("log_min_messages = 'bogus'")
+        self.assertEqual(self.blocking(), '0')
+        loaded = self.load_time()
+        self.assertEqual(self.hba(HBA13).stdout, b'provision-auth-runtime: hba installed\n')
+        self.assertNotEqual(self.load_time(), loaded)
+        self.assertIn('pg_hba.conf rejects connection', self.runtime_route())
+
+    def test_each_blocking_class_is_named_while_the_server_still_loads_the_hba_rules(self):
+        self.assertNotIn('pg_hba.conf rejects connection', self.runtime_route())
+        for text in ('this is not a setting', 'no_such_param = 1', "include 'missing.conf'", 'My-Ext.bad.name.x = 1'):
+            with self.subTest(text=text):
+                self.setUp()
+                restore = self.configured(text)
+                self.assertEqual(self.blocking(), '1')
+                loaded = self.load_time()
+                for mode in ('check', 'check'):
+                    run = self.hba(HBA13, mode, check=False)
+                    self.assertEqual(run.returncode, 76)
+                    self.assertEqual(run.stderr, b'provision-auth-runtime: configuration file error\n')
+                    self.assertEqual(run.stdout, b'')
+                    for word in (b'missing', b'no_such', b'bad.name', b'not a setting'):
+                        self.assertNotIn(word, run.stderr)
+                self.assertEqual(self.load_time(), loaded)
+                self.assertIn('pg_hba.conf rejects connection', self.runtime_route())
+                restore()
+
+    def test_the_pre_tag_query_in_the_rollout_note_is_the_scripts_diagnosis_query(self):
+        self.assertIsNotNone(BLOCKING)
+        self.assertEqual(ROLLOUT.count(BLOCKING.group(1)), 1)
 
     def test_equal_bytes_whose_rules_do_not_match_the_signed_file_fail_closed(self):
         self.hba(HBA8)
@@ -250,6 +334,17 @@ class HbaTest(RuntimePostgres):
             with self.subTest(size=len(text)):
                 self.assertNotEqual(self.hba(text, check=False).returncode, 0)
                 self.assertEqual(self.live(), before)
+
+
+class FirstReloadTest(RuntimePostgres):
+    def setUp(self):
+        pass
+
+    def test_pending_restart_is_empty_until_the_first_reload_and_names_the_three_settings_after_the_step(self):
+        pending = "SELECT coalesce(string_agg(name, ',' ORDER BY name), '') FROM pg_settings WHERE pending_restart"
+        self.assertEqual(self.value(pending), '')
+        self.assertEqual(self.hba(HBA8).stdout, b'provision-auth-runtime: hba installed\n')
+        self.assertEqual(self.value(pending), ','.join(UNAPPLIABLE))
 
 
 class SharedHbaTest(RuntimePostgres):
