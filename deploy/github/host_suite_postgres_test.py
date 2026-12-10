@@ -82,9 +82,15 @@ class HostSuitePostgresTest(unittest.TestCase):
         for line in ('    needs: [preflight]', "    if: needs.preflight.outputs.go == 'true'", '    runs-on: ubuntu-24.04-arm',
                      '    timeout-minutes: 15', '          persist-credentials: false'):
             self.assertIn('\n' + line + '\n', job)
-        step = ('      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host '
-                '-e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 ' + image +
-                ' python3 -m unittest updater.released_activation_test\n        timeout-minutes: 10\n')
+        step = ('      - run: |\n'
+                '          releases=$(python3 -I deploy/host/updater/released_pins.py)\n'
+                '          test -n "$releases"\n'
+                '          for release in $releases; do\n'
+                '            docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host '
+                '-e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 -e TRACHUAN_PREVIOUS_RELEASE="$release" ' +
+                image + ' python3 -m unittest updater.released_activation_test\n'
+                '          done\n'
+                '        timeout-minutes: 10\n')
         self.assertEqual(re.findall(r'(?m)^      - run: ', job), ['      - run: '])
         self.assertIn(step, job)
         needs = re.search(r'    needs: \[([^\]]+)\]', aggregate).group(1)

@@ -1,3 +1,19 @@
+IMAGE_HBA = b'''# TYPE  DATABASE        USER            ADDRESS                 METHOD
+
+# "local" is for Unix domain socket connections only
+local   all             all                                     scram-sha-256
+# IPv4 local connections:
+host    all             all             127.0.0.1/32            scram-sha-256
+# IPv6 local connections:
+host    all             all             ::1/128                 scram-sha-256
+# Allow replication connections from localhost, by a user with the
+# replication privilege.
+local   replication     all                                     scram-sha-256
+host    replication     all             127.0.0.1/32            scram-sha-256
+host    replication     all             ::1/128                 scram-sha-256
+
+host all all all scram-sha-256
+'''
 STUB = r'''#!/usr/bin/python3 -I
 import base64
 import fcntl
@@ -11,6 +27,8 @@ import subprocess
 import sys
 
 BASE = '/var/tmp/trachuan-stub'
+RUNTIME = ['exec', '-i', '--env', 'PGREQUIREAUTH=scram-sha-256', 'trachuan-postgres', '/usr/local/bin/postgres-admin.sh',
+           'bash', '-c']
 FORMS = {
     'loginctl': (r'enable-linger trachuan',),
     'firewall-cmd': (r'--permanent --query-service=https?', r'--permanent --query-port=443/udp', r'--reload',
@@ -24,7 +42,6 @@ FORMS = {
     'semanage': (r'fcontext -l -C',
                  r'fcontext -a -t container_file_t( -r s0)? (/var/run/trachuan-admin|/srv/trachuan|/etc/pgbackrest)\(/\.\*\)\?'),
 }
-RUNNING = ('trachuan-postgres', 'trachuan-server', 'trachuan-web', 'trachuan-caddy', 'trachuan-queryembed')
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
 stdin = b''
 
@@ -39,6 +56,7 @@ def log(kind, value):
 
 def done(status=0, out=''):
     log('calls', dict(command=name, args=args, uid=os.getuid(), status=status,
+                      lock=os.environ.get('TRACHUAN_DEPLOY_LOCK_FD'),
                       stdin=hashlib.sha256(stdin).hexdigest() if stdin else None))
     sys.stdout.write(out)
     sys.exit(status)
@@ -137,6 +155,32 @@ def sql():
     return stdin.decode(errors='replace')
 
 
+def installed(name):
+    with open('/usr/local/libexec/trachuan/' + name, 'rb') as handle:
+        return handle.read()
+
+
+def runtime():
+    if args[len(RUNTIME):len(RUNTIME) + 2] != [installed('provision-auth-runtime.sh').decode(), 'provision-auth-runtime']:
+        done(97)
+    command = args[len(RUNTIME) + 2:]
+    answer = None
+    if (command in (['hba', 'check'], ['hba', 'allow']) and stdin == installed('admin-portal-pg_hba.conf')
+            and os.path.isfile(BASE + '/pg_hba.conf')):
+        with open(BASE + '/pg_hba.conf', 'r+b') as handle:
+            answer = 'hba ' + ('reloaded' if handle.read() == stdin else 'installed')
+            handle.seek(0)
+            handle.truncate()
+            handle.write(stdin)
+    elif command == ['disable'] and not stdin:
+        answer = command[0] + ' ok'
+    if answer is None:
+        done(97)
+    log('runtime', dict(command=command, answer='provision-auth-runtime: ' + answer,
+                        observed=[path for path in config()['observed'] if os.path.lexists(path)]))
+    done(0, 'provision-auth-runtime: ' + answer + '\n')
+
+
 def podman():
     if args == ['--version']:
         done(0, 'podman version 4.9.4\n')
@@ -148,14 +192,16 @@ def podman():
         secret()
     if args[:2] == ['image', 'exists'] or args[:1] == ['pull']:
         done()
-    if args[:2] == ['container', 'exists']:
-        done(0 if args[-1] in RUNNING else 1)
+    if args[:2] == ['container', 'exists'] and len(args) == 3:
+        done(0 if units().get(args[2] + '.service') == 'active' else 1)
     if args[:2] == ['image', 'inspect']:
         done(0, json.dumps([dict(RepoDigests=[args[-1]])]))
     if args[:1] == ['ps']:
         done(0, '')
     if args[:1] != ['exec']:
         done(97)
+    if args[:len(RUNTIME)] == RUNTIME and args[len(RUNTIME) + 1:len(RUNTIME) + 2] == ['provision-auth-runtime']:
+        runtime()
     if 'test' in args and '-r' in args:
         done()
     if 'bash' in args and '-s' in args:
@@ -173,17 +219,21 @@ def podman():
 
 
 def busctl():
-    if args[:3] != ['--user', '--json=short', 'get-property'] or len(args) != 7:
+    if (args[:4] != ['--user', '--json=short', 'get-property', 'org.freedesktop.systemd1'] or len(args) != 7
+            or not args[4].startswith('/org/freedesktop/systemd1/unit/')):
         done(97)
     escaped = args[4].rsplit('/', 1)[1]
     unit = re.sub('_([0-9a-f]{2})', lambda match: chr(int(match.group(1), 16)), escaped)
     known = not unit.startswith('trachuan-cloudflared')
     active = units().get(unit) == 'active'
-    value = {'LoadState': 'loaded' if known else 'not-found', 'ActiveState': 'active' if active else 'inactive',
-             'SubState': 'running' if active else 'dead'}.get(args[6])
+    value = {('org.freedesktop.systemd1.Unit', 'LoadState'): ('s', 'loaded' if known else 'not-found'),
+             ('org.freedesktop.systemd1.Unit', 'ActiveState'): ('s', 'active' if active else 'inactive'),
+             ('org.freedesktop.systemd1.Unit', 'SubState'): ('s', 'running' if active else 'dead'),
+             ('org.freedesktop.systemd1.Service', 'MainPID'): ('u', 4242 if active else 0),
+             ('org.freedesktop.systemd1.Service', 'ControlPID'): ('u', 0)}.get((args[5], args[6]))
     if value is None:
         done(97)
-    done(0, json.dumps(dict(type='s', data=value)) + '\n')
+    done(0, json.dumps(dict(type=value[0], data=value[1])) + '\n')
 
 
 def config():
@@ -203,7 +253,8 @@ def oras():
     if args[:2] == ['blob', 'fetch']:
         layer = served['layers'][args[-1].split('@', 1)[1]]
         with open(BASE + '/registry/' + layer, 'rb') as handle:
-            log('calls', dict(command=name, args=args, uid=os.getuid(), status=0, stdin=None))
+            log('calls', dict(command=name, args=args, uid=os.getuid(), status=0, stdin=None,
+                              lock=os.environ.get('TRACHUAN_DEPLOY_LOCK_FD')))
             sys.stdout.buffer.write(handle.read())
             sys.exit(0)
     if args[:2] == ['repo', 'tags']:

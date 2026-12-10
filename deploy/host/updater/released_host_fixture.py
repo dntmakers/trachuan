@@ -5,11 +5,12 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from .released_host_stub import OCI, STUB
+from .released_host_stub import IMAGE_HBA, OCI, STUB
 
 
 HOST = Path(__file__).resolve().parents[1]
 STUBS = Path('/var/tmp/trachuan-stub')
+RUNNING = ('trachuan-postgres', 'trachuan-server', 'trachuan-web', 'trachuan-caddy', 'trachuan-queryembed')
 TOOLS = ('systemctl', 'loginctl', 'podman', 'firewall-cmd', 'sysctl', 'semanage', 'restorecon', 'getenforce', 'rpm',
          'dnf', 'mountpoint', 'curl', 'busctl')
 ROOTS = ('/etc/trachuan', '/etc/systemd/system', '/etc/tmpfiles.d', '/etc/pgbackrest', '/etc/logrotate.d', '/etc/sysctl.d',
@@ -44,13 +45,15 @@ READERS = (
 def install_stubs():
     STUBS.mkdir(mode=0o777, exist_ok=True)
     STUBS.chmod(0o777)
-    for kind in ('calls', 'conditions', 'unmatched', 'errors', 'vault'):
+    for kind in ('calls', 'conditions', 'unmatched', 'errors', 'vault', 'runtime'):
         path = STUBS / (kind + '.jsonl')
         path.write_text('')
         path.chmod(0o666)
     for store in ('units', 'secrets'):
         (STUBS / (store + '.json')).write_text('{}')
         (STUBS / (store + '.json')).chmod(0o666)
+    (STUBS / 'pg_hba.conf').write_bytes(IMAGE_HBA)
+    (STUBS / 'pg_hba.conf').chmod(0o666)
     for tool in TOOLS:
         path = Path('/usr/local/bin') / tool
         path.write_text(STUB)
@@ -65,7 +68,7 @@ def install_stubs():
 
 
 
-def serve(artifact, manifest, vault, existing):
+def serve(artifact, manifest, vault, existing, observed=()):
     registry = STUBS / 'registry'
     registry.mkdir(exist_ok=True)
     layers, served = [], {}
@@ -82,7 +85,7 @@ def serve(artifact, manifest, vault, existing):
     policy = json.loads(Path('/etc/trachuan/deploy-policy.json').read_text())
     value = dict(registry=dict(repository=policy['release_repository'], digest='sha256:' + hashlib.sha256(raw).hexdigest(),
                                layers=served),
-                 release={key: manifest[key] for key in ('repository', 'ref', 'commit')})
+                 release={key: manifest[key] for key in ('repository', 'ref', 'commit')}, observed=list(observed))
     (STUBS / 'config.json').write_text(json.dumps(value))
     (STUBS / 'vault.json').write_text(json.dumps(vault))
     (STUBS / 'secrets.json').write_text(json.dumps(existing))
@@ -90,6 +93,10 @@ def serve(artifact, manifest, vault, existing):
                                capture_output=True, text=True, check=True).stdout.strip())
     (site / 'oci').mkdir(parents=True, exist_ok=True)
     (site / 'oci/__init__.py').write_text(OCI)
+
+
+def running(units):
+    (STUBS / 'units.json').write_text(json.dumps({unit + '.service': 'active' for unit in units}))
 
 
 def calls(kind='calls'):

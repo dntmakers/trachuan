@@ -75,6 +75,14 @@ def newer_policy(directory):
     return path
 
 
+def unchanged_policy(directory):
+    value = json.loads(FIXTURE.read_text())
+    value['release_floor'] = value.get('release_floor', 0) + 1
+    path = Path(directory) / 'unchanged-policy.json'
+    path.write_text(json.dumps(value))
+    return path
+
+
 class World:
     def __init__(self, test, installed=None, disk=None, strict=True):
         self.test = test
@@ -128,16 +136,30 @@ class PolicyEarlyTest(unittest.TestCase):
         output = subprocess.run([sys.executable, '-I', '-c', program, str(tree)], capture_output=True, check=True).stdout
         self.assertEqual(json.loads(output), list(released_names()))
         self.assertEqual(set(released_names()), set(json.loads(FIXTURE.read_text())['secrets']))
-        self.assertFalse(World(self, 'previous', MAIN_POLICY, strict=False).readable())
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertFalse(World(self, 'previous', newer_policy(directory), strict=False).readable())
+
+    def test_forward_from_the_newest_release_publishes_an_unchanged_shape_before_the_switch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            unchanged = unchanged_policy(directory)
+            world = World(self, 'previous', FIXTURE)
+            self.assertEqual(world.early(unchanged), 'published')
+            self.assertEqual(world.target.read_bytes(), unchanged.read_bytes())
+            world.switch('current')
+            world.require_readable()
+            world.final(unchanged, 'current')
+            self.assertEqual(world.target.read_bytes(), unchanged.read_bytes())
 
     def test_forward_from_a_release_that_refuses_the_new_policy_skips_the_early_publish(self):
-        world = World(self, 'previous', FIXTURE)
-        self.assertEqual(world.early(MAIN_POLICY), 'refused')
-        self.assertEqual(world.target.read_bytes(), FIXTURE.read_bytes())
-        world.switch('current')
-        world.require_readable()
-        world.final(MAIN_POLICY, 'current')
-        self.assertEqual(world.target.read_bytes(), MAIN_POLICY.read_bytes())
+        with tempfile.TemporaryDirectory() as directory:
+            newer = newer_policy(directory)
+            world = World(self, 'previous', FIXTURE)
+            self.assertEqual(world.early(newer), 'refused')
+            self.assertEqual(world.target.read_bytes(), FIXTURE.read_bytes())
+            world.switch('newer')
+            world.require_readable()
+            world.final(newer, 'newer')
+            self.assertEqual(world.target.read_bytes(), newer.read_bytes())
 
     def test_forward_with_an_unchanged_shape_publishes_before_the_switch(self):
         for disk in (FIXTURE, MAIN_POLICY):
@@ -169,7 +191,7 @@ class PolicyEarlyTest(unittest.TestCase):
             world.require_readable()
             world.final(MAIN_POLICY, 'current')
 
-    def test_rollback_to_the_old_order_release_publishes_its_policy_before_its_updater(self):
+    def test_rollback_to_the_newest_release_publishes_its_policy_before_its_updater(self):
         world = World(self, 'current', MAIN_POLICY)
         shutil.copy(FIXTURE, world.target)
         world.require_readable()
@@ -177,8 +199,9 @@ class PolicyEarlyTest(unittest.TestCase):
         world.require_readable()
 
     def test_the_harness_detects_a_policy_the_installed_updater_refuses(self):
-        world = World(self, 'previous', MAIN_POLICY, strict=False)
-        self.assertFalse(world.readable())
+        with tempfile.TemporaryDirectory() as directory:
+            world = World(self, 'previous', newer_policy(directory), strict=False)
+            self.assertFalse(world.readable())
 
     def test_a_fresh_host_skips_the_early_publish(self):
         world = World(self)
