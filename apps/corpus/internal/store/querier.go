@@ -141,6 +141,7 @@ type Querier interface {
 	ListUnavailableDoneVBPLFetch(ctx context.Context, runID int64) ([]string, error)
 	ListVisionSelectionKeys(ctx context.Context, runID int64) ([]string, error)
 	LockOCRCheckBatchCall(ctx context.Context, captureID string) (OcrCheckBatchCall, error)
+	LockOCRCheckBatchIdentity(ctx context.Context, batchID string) error
 	LockOCRCheckBatchReplay(ctx context.Context, submissionID string) (OcrCheckBatchReplay, error)
 	LookupEmbedRows(ctx context.Context, arg LookupEmbedRowsParams) ([]LookupEmbedRowsRow, error)
 	MarkOCRCheckAttemptsSubmitted(ctx context.Context, arg MarkOCRCheckAttemptsSubmittedParams) (int64, error)
@@ -151,6 +152,7 @@ type Querier interface {
 	MarkRunFromStates(ctx context.Context, arg MarkRunFromStatesParams) (int64, error)
 	MatchEmbedArtifact(ctx context.Context, arg MatchEmbedArtifactParams) (bool, error)
 	NextOCRCheckBatchGetSequence(ctx context.Context, submissionID string) (int64, error)
+	OCRCheckBatchJournalExists(ctx context.Context) (bool, error)
 	PauseRunSource(ctx context.Context, arg PauseRunSourceParams) (int64, error)
 	PublishExpanded(ctx context.Context, arg PublishExpandedParams) (int64, error)
 	PublishFinal(ctx context.Context, arg PublishFinalParams) (int64, error)

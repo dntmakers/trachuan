@@ -80,3 +80,9 @@ SELECT submission_id FROM ocr_check_batch_replay WHERE provider_job_id = sqlc.ar
 
 -- name: ListOCRCheckBatchIdentities :many
 SELECT DISTINCT submission_id, batch_id::text AS batch_id FROM ocr_check_attempt WHERE batch_id IS NOT NULL ORDER BY submission_id, batch_id;
+
+-- name: OCRCheckBatchJournalExists :one
+SELECT EXISTS (SELECT 1 FROM ocr_check_batch_replay UNION ALL SELECT 1 FROM ocr_check_batch_call);
+
+-- name: LockOCRCheckBatchIdentity :exec
+SELECT pg_advisory_xact_lock(22, hashtext(sqlc.arg(batch_id)::text));

@@ -17,22 +17,35 @@ capture scan and index attempt lookup by `(submission_id, id)`.
 
 ## Discovery and locking
 
-Every non-dry-run check, including `--reconcile` and `--abandon`, verifies and
-replays captures before selecting documents, checking renderer availability,
-marking stale attempts, reading spend or making a provider call. Dry runs verify
-without applying or contacting the batch endpoints. Entry, release and checker
-flags restrict new work and result collection, never capture discovery.
+When the invocation selects version 2, every non-dry-run check, including
+`--reconcile` and `--abandon`, verifies and replays captures before selecting
+documents, checking renderer availability, marking stale attempts, reading spend
+or making a provider call. Dry runs verify without applying or contacting the
+batch endpoints. Entry, release and checker flags restrict new work and result
+collection, never capture discovery. With an empty gate the command refuses only
+version-2 evidence, with `gate_missing`, in every mode including dry runs: any
+row in `ocr_check_batch_replay` or `ocr_check_batch_call`, found with one
+existence query, or any capture file whose top-level object carries a
+`format_version` key with any value, found by a streaming read that stops at
+that key and applies neither the private-file nor the strict-shape rules. A
+capture file that cannot be read or parsed and shows no such key, or that is not
+private or not a regular file, is listed by capture id on stderr and the run
+continues as the old binary would; the hard stop on such files belongs to the
+scan under a gate and to the pre-enable scan. The full discovery scan and replay
+run only when a gate exists.
 
-Reuse `cli.lockOCRStore` and its root `check.lock`; move that guard into the
-repository boundary so every caller, including dry runs, holds it. Replace the
-checker-only database lock with one workshop-wide OCR advisory lock, acquired
-after the file guard for the whole invocation. All OCR check writers use both; a
-lost database lock stops the invocation. The file guard also excludes another
-database using the same root. Concurrent direct requests inside one invocation
-keep their existing bound. Dry runs open an existing `check.lock` without
-creating files; an uninitialized root needs initialization by a writer first.
-Construct the provider client lazily after replay, so retained captures can
-recover without a key or renderer.
+Locks follow the selected contract. With an empty gate the command keeps the
+per-checker database lock, and only writers hold the root's `check.lock`. When
+the invocation selects version 2, every caller, dry runs included, holds
+`check.lock`, and writers take one workshop-wide OCR advisory lock instead of
+the per-checker lock, in this order: `check.lock`, the invocation lock, then the
+workshop lock, each held for the whole invocation. A lost workshop lock stops
+the invocation as `lock_lost`. The file guard also excludes another database
+using the same root. Concurrent direct requests inside one invocation keep their
+existing bound. Dry runs open an existing `check.lock` without creating files;
+an uninitialized root needs initialization by a writer first. Construct the
+provider client lazily after replay, so retained captures can recover without a
+key or renderer.
 
 Scan every published file in `ocr-check-batch-responses`, including historical
 captures. `ListOCRCheckSubmissionAttempts(submission_id)` returns every member
@@ -122,18 +135,20 @@ replacement until reconciliation, even if no receipt can be decoded.
 
 If the process died before publishing its Create capture, mark the call
 `interrupted` and retain uncertain attempts and their full reservation. A
-published unusable Create is marked `unusable` with its digest and safe reason;
-its attempts remain unresolved. A 2xx Create body with contradictory identities
-is `unusable` with reason `ambiguous_identity` and is resolved by `--reconcile`
-binding. Neither disposition grants another Create. Existing age and operator
-rules still apply where no captured 2xx forbids them. A Create whose envelope
-exceeds the [capture bound](batch-submissions.md#response-captures) is
-`interrupted` with reason `capture_too_large`, since `unusable` needs a
-published file; it blocks abandonment and automatic replacement like a captured
-2xx, and only candidate binding resolves it. A Get over the bound is
-`interrupted` with that reason too. Replay re-reads each pending capture with
-`batchapi.ReadResponseCapture` and refuses it when its digest differs from the
-digest the discovery scan recorded.
+format-2 Create that establishes no receipt leaves its members `preparing`,
+where the old path marked them `uncertain` at once; the ten-minute stale rule
+then makes them `uncertain`. A published unusable Create is marked `unusable`
+with its digest and safe reason; its attempts remain unresolved. A 2xx Create
+body with contradictory identities is `unusable` with reason
+`ambiguous_identity` and is resolved by `--reconcile` binding. Neither
+disposition grants another Create. Existing age and operator rules still apply
+where no captured 2xx forbids them. A Create whose envelope exceeds the
+[capture bound](batch-submissions.md#response-captures) is `interrupted` with
+reason `capture_too_large`, since `unusable` needs a published file; it blocks
+abandonment and automatic replacement like a captured 2xx, and only candidate
+binding resolves it. A Get over the bound is `interrupted` with that reason too.
+Replay re-reads each pending capture with `batchapi.ReadResponseCapture` and
+refuses it when its digest differs from the digest the discovery scan recorded.
 
 ## Ordered Get application
 
@@ -165,8 +180,9 @@ capture, digest or consistent cursors stops the invocation.
 For a well-formed capture of a partial, malformed or non-2xx Get, record
 `unusable`, its digest and safe reason, advance only the processed cursor, and
 leave the last applied snapshot and all reservations unchanged. Return a safe
-error for that invocation. A later invocation may issue a new Get after draining
-the old slot. A call still pending with no published file after acquiring both
+error for that invocation. An unusable Get found on restart is drained without
+stopping the new run. A later invocation may issue a new Get after draining the
+old slot. A call still pending with no published file after acquiring both
 guards becomes `interrupted`; it advances only the processed cursor and permits
 a later Get because Get spends nothing. A file appearing for an interrupted call
 is a conflict. Temporary unpublished files are never replayed or promoted;
@@ -190,12 +206,13 @@ version-2 invocation. After enabling, an ordinary run that meets an older
 submitted batch with no replay row blocks all new work until `--reconcile`, as
 an uncertain submission does. Each version-2 transaction that attaches a batch
 id, the binding claim check and the Create reducer's member attachment, first
-takes one transaction-level advisory lock keyed on that batch id. Choose a
-candidate from a recorded id, a capture hint or provider discovery; persist
-`candidate_job_id` with `binding_pending`. Keep frozen membership and every
-existing account fingerprint unchanged. Only a legacy submission with no
-recorded account may pin the candidate key once under explicit reconciliation. A
-different key or competing candidate stops binding.
+takes one transaction-level advisory lock keyed on that batch id and refuses a
+batch another submission already claims with an operator-reconciliation error,
+leaving the call unmarked. Choose a candidate from a recorded id, a capture hint
+or provider discovery; persist `candidate_job_id` with `binding_pending`. Keep
+frozen membership and every existing account fingerprint unchanged. Only a
+legacy submission with no recorded account may pin the candidate key once under
+explicit reconciliation. A different key or competing candidate stops binding.
 
 After closing the Create slot and draining earlier Get slots, capture each
 candidate Get through the same ordered journal. Only reconciliation may poll an
@@ -223,7 +240,9 @@ manufacture those fields and never replay their bodies. Resolve their submission
 membership across all states as above. A historical 2xx Create still blocks
 abandonment; any observed batch id is only a reconciliation hint. Unresolved
 historical submissions use candidate binding; consistent terminal submissions
-need no journal backfill.
+need no journal backfill. Under a gate, a document refused before any request
+may leave a terminal batch-mode attempt with no replay row; the scan accepts
+such terminal submissions without a journal.
 
 On a submission with a replay row, the two-way match between call rows and
 captures covers version-2 captures only. An unversioned Get naming it with the

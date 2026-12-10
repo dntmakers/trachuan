@@ -104,11 +104,14 @@ type Summary struct {
 	Pending, Attached, Abandoned, SkippedRetryLimit int
 	CostMicroUSD, EstimateMicroUSD                  int64
 	Documents                                       []DocumentSummary
+	Notices                                         []string
 }
 
 // Runner applies versioned checks within the durable spend ceiling.
 type Runner struct {
 	Client        Client
+	NewClient     func() (Client, error)
+	Contract      Contract
 	Renderer      Renderer
 	JPEGRenderer  JPEGRenderer
 	Repository    Repository
@@ -118,6 +121,7 @@ type Runner struct {
 	batchBytes    int
 	readJPEG      func(string) ([]byte, error)
 	encodeJPEG    func([]byte) string
+	scan          *CaptureScan
 }
 
 type prepared struct {
@@ -154,11 +158,27 @@ func (r *Runner) run(ctx context.Context, docs []Document, o Options) (Summary, 
 	if err := o.Validate(); err != nil {
 		return summary, err
 	}
-	unlock, err := r.Repository.Lock(ctx, o.CheckerID())
-	if err != nil {
+	if r.Now == nil {
+		r.Now = time.Now
+	}
+	if !r.version2() {
+		unlock, lockErr := r.Repository.Lock(ctx, o.CheckerID())
+		if lockErr != nil {
+			return summary, lockErr
+		}
+		defer unlock()
+	}
+	if err := r.prepareContract(ctx, o, &summary); err != nil {
 		return summary, err
 	}
-	defer unlock()
+	if r.Client == nil && r.NewClient != nil && o.Abandon == "" {
+		client, clientErr := r.NewClient()
+		if clientErr != nil {
+			return summary, clientErr
+		}
+		r.Client = client
+	}
+	var err error
 	if r.LoadDocuments != nil && !o.Reconcile && o.Abandon == "" {
 		docs, err = r.LoadDocuments(ctx)
 		if err != nil {
@@ -181,9 +201,6 @@ func (r *Runner) run(ctx context.Context, docs []Document, o Options) (Summary, 
 		if preflightErr != nil {
 			return summary, preflightErr
 		}
-	}
-	if r.Now == nil {
-		r.Now = time.Now
 	}
 	if r.CountPages == nil {
 		r.CountPages = countPages

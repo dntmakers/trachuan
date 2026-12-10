@@ -19,6 +19,9 @@ func requestSize(r Request) int {
 	return len(b) + 1
 }
 func (r *Runner) submit(ctx context.Context, group []prepared, o Options, s *Summary) error {
+	if r.version2() {
+		return r.submitJournal(ctx, group, o, s)
+	}
 	docs := make([]Document, len(group))
 	for i, p := range group {
 		docs[i] = p.doc
@@ -130,15 +133,11 @@ func (r *Runner) resume(ctx context.Context, docs []Document, o Options, s *Summ
 		batches[a.BatchID] = append(batches[a.BatchID], a)
 	}
 	for id, group := range batches {
-		captureCtx, captureErr := r.batchCaptureContext(ctx, group[0].SubmissionID, id)
-		if captureErr != nil {
-			return true, captureErr
+		ended, pollErr := r.poll(ctx, id, group)
+		if pollErr != nil {
+			return true, pollErr
 		}
-		batch, getErr := r.Client.GetBatch(captureCtx, id)
-		if getErr != nil {
-			return true, safeError(getErr)
-		}
-		if !batch.Ended {
+		if !ended {
 			pending = true
 			s.Pending += len(group)
 			for _, a := range group {
@@ -146,70 +145,92 @@ func (r *Runner) resume(ctx context.Context, docs []Document, o Options, s *Summ
 			}
 			continue
 		}
-		results, resultErr := r.Client.BatchResults(ctx, id)
-		if resultErr != nil {
-			return true, safeError(resultErr)
-		}
-		matched := map[string]BatchResult{}
-		for _, v := range results {
-			if _, exists := matched[v.CustomID]; exists {
-				return true, fmt.Errorf("duplicate OCR batch result identity")
-			}
-			matched[v.CustomID] = v
-		}
-		for _, a := range group {
-			if _, ok := matched[customID(a)]; !ok {
-				return true, fmt.Errorf("OCR batch results omit an open attempt")
-			}
-		}
-		for _, a := range group {
-			doc, ok := byID[a.EntryID]
-			if !ok {
-				return true, fmt.Errorf("OCR batch entry %d is absent from this run", a.EntryID)
-			}
-			result := matched[customID(a)]
-			if result.Type != "succeeded" {
-				reason := "api_error"
-				switch result.Type {
-				case "expired":
-					reason = "expired"
-				case "canceled":
-					reason = "canceled"
-				}
-				u := result.Response.Usage.withReservation(a.Usage)
-				u.Final = true
-				if err = r.Repository.Finish(ctx, a, doc.Entry, u, nil, reason); err != nil {
-					return true, fmt.Errorf("finish OCR batch failure: %w", err)
-				}
-				s.CostMicroUSD -= a.Usage.charge()
-				s.Failed++
-				s.record(doc, a.Usage.PDFPages, u, reason)
-				continue
-			}
-			if !result.Response.FinalUsage {
-				return true, r.unknown(ctx, a, doc, result.Response, nil, o, s)
-			}
-			p, reason := r.prepare(ctx, doc, o)
-			if reason != "" {
-				price, _ := modelPrice(o.Model, true)
-				u := result.Response.Usage.withReservation(a.Usage)
-				u.Final = true
-				u.CostMicroUSD = price.cost(u)
-				if err = r.Repository.Finish(ctx, a, doc.Entry, u, nil, reason); err != nil {
-					return true, fmt.Errorf("finish OCR batch validation: %w", err)
-				}
-				s.CostMicroUSD += u.charge() - a.Usage.charge()
-				s.Failed++
-				s.record(doc, p.pages, u, reason)
-				if priceErr := u.priceError(); priceErr != nil {
-					return true, priceErr
-				}
-				continue
-			}
-			if err = r.finish(ctx, a, p, result.Response, nil, o, s); err != nil {
-				return true, err
-			}
+		if err = r.collect(ctx, id, group, byID, o, s); err != nil {
+			return true, err
 		}
 	}
 	return pending, nil
+}
+
+func (r *Runner) poll(ctx context.Context, id string, group []Attempt) (bool, error) {
+	if r.version2() {
+		return r.pollJournal(ctx, id, group)
+	}
+	captureCtx, err := r.batchCaptureContext(ctx, group[0].SubmissionID, id)
+	if err != nil {
+		return false, err
+	}
+	batch, err := r.Client.GetBatch(captureCtx, id)
+	if err != nil {
+		return false, safeError(err)
+	}
+	return batch.Ended, nil
+}
+
+func (r *Runner) collect(ctx context.Context, id string, group []Attempt, byID map[int64]Document, o Options, s *Summary) error {
+	results, err := r.Client.BatchResults(ctx, id)
+	if err != nil {
+		return safeError(err)
+	}
+	matched := map[string]BatchResult{}
+	for _, v := range results {
+		if _, exists := matched[v.CustomID]; exists {
+			return fmt.Errorf("duplicate OCR batch result identity")
+		}
+		matched[v.CustomID] = v
+	}
+	for _, a := range group {
+		if _, ok := matched[customID(a)]; !ok {
+			return fmt.Errorf("OCR batch results omit an open attempt")
+		}
+	}
+	for _, a := range group {
+		doc, ok := byID[a.EntryID]
+		if !ok {
+			return fmt.Errorf("OCR batch entry %d is absent from this run", a.EntryID)
+		}
+		result := matched[customID(a)]
+		if result.Type != "succeeded" {
+			reason := "api_error"
+			switch result.Type {
+			case "expired":
+				reason = "expired"
+			case "canceled":
+				reason = "canceled"
+			}
+			u := result.Response.Usage.withReservation(a.Usage)
+			u.Final = true
+			if err = r.Repository.Finish(ctx, a, doc.Entry, u, nil, reason); err != nil {
+				return fmt.Errorf("finish OCR batch failure: %w", err)
+			}
+			s.CostMicroUSD -= a.Usage.charge()
+			s.Failed++
+			s.record(doc, a.Usage.PDFPages, u, reason)
+			continue
+		}
+		if !result.Response.FinalUsage {
+			return r.unknown(ctx, a, doc, result.Response, nil, o, s)
+		}
+		p, reason := r.prepare(ctx, doc, o)
+		if reason != "" {
+			price, _ := modelPrice(o.Model, true)
+			u := result.Response.Usage.withReservation(a.Usage)
+			u.Final = true
+			u.CostMicroUSD = price.cost(u)
+			if err = r.Repository.Finish(ctx, a, doc.Entry, u, nil, reason); err != nil {
+				return fmt.Errorf("finish OCR batch validation: %w", err)
+			}
+			s.CostMicroUSD += u.charge() - a.Usage.charge()
+			s.Failed++
+			s.record(doc, p.pages, u, reason)
+			if priceErr := u.priceError(); priceErr != nil {
+				return priceErr
+			}
+			continue
+		}
+		if err = r.finish(ctx, a, p, result.Response, nil, o, s); err != nil {
+			return err
+		}
+	}
+	return nil
 }

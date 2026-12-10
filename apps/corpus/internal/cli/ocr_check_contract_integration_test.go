@@ -12,7 +12,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -327,7 +326,7 @@ func TestCheckCommand_ReconcileAndAbandonWriteThroughTheInvocation(t *testing.T)
 
 func terminateInvocationLock(ctx context.Context, f checkFixture) func(string) error {
 	return func(string) error {
-		pid, err := invocationLockPID(ctx, f.pool)
+		pid, err := advisoryLockPID(ctx, f.pool, invocationLockKey)
 		if err != nil {
 			return err
 		}
@@ -438,47 +437,6 @@ func TestCheckCommand_GuardPrerequisitesRefuseBeforeAnyCall(t *testing.T) {
 			if n := f.count(t, `SELECT count(*) FROM ocr_check_attempt`); n != 0 {
 				t.Fatalf("a refused check wrote %d attempts", n)
 			}
-		})
-	}
-}
-
-func TestCheckCommand_GateSelectsNoOldWriter(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("store markers pass the private-file check only on macOS")
-	}
-	for _, mode := range [][]string{{"--dry-run"}, nil, {"--batch"}, {"--reconcile"}, {"--abandon", "fedcba9876543210fedcba9876543210"}, {"--check-version", "3", "--in-flight", "2"}} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			f := newCheckFixture(t)
-			ctx := context.Background()
-			tx, err := f.pool.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err = tx.Exec(ctx, `SELECT set_config('trachuan.batch_response_contract', '2', true)`); err != nil {
-				t.Fatal(err)
-			}
-			if _, err = tx.Exec(ctx, `INSERT INTO batch_response_contract (format_version, reader_baseline_sequence, enabling_release_sequence, enabling_commit, enabling_authorization_sha256, recorded_at) VALUES (2, 101, 105, repeat('a', 40), repeat('b', 64), now())`); err != nil {
-				t.Fatal(err)
-			}
-			if err = tx.Commit(ctx); err != nil {
-				t.Fatal(err)
-			}
-			for _, root := range []string{f.store, os.Getenv("CORPUS_SUBMISSIONS_DIR")} {
-				if err = batchapi.PublishStoreMarker(root, 101, nil); err != nil {
-					t.Fatal(err)
-				}
-			}
-			code, _, errout := runCheck(t, append([]string{"--max-usd", "10"}, mode...)...)
-			if code != 1 || !strings.Contains(errout, "batch response format 2") {
-				t.Fatalf("exit %d: %s", code, errout)
-			}
-			if calls := f.provider.requests(); len(calls) != 0 {
-				t.Fatalf("the old writer ran under a gate: %v", calls)
-			}
-			if n := f.count(t, `SELECT count(*) FROM ocr_check_attempt`); n != 0 || f.captures(t) != nil {
-				t.Fatalf("the old writer wrote %d attempts or captures", n)
-			}
-			f.guardsReleased(t)
 		})
 	}
 }

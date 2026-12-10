@@ -83,6 +83,9 @@ func (d *Database) ApplyCreateCapture(ctx context.Context, w ContractWriter, c b
 }
 
 func attachReceipt(ctx context.Context, q *store.Queries, catalog submissionCatalog, r BatchReplay, c batchapi.ResponseCapture, receipt batchapi.Receipt, now time.Time) error {
+	if err := checkClaims(ctx, q, receipt.ID, r.SubmissionID); err != nil {
+		return err
+	}
 	if err := attachMembers(ctx, q, catalog, receipt.ID); err != nil {
 		return err
 	}
