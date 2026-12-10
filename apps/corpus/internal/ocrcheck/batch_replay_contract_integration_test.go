@@ -23,14 +23,50 @@ const journalSubmission = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
 
 type responseFake struct {
 	*FakeClient
-	mu       sync.Mutex
-	account  string
-	creates  int
-	gets     int
-	create   batchapi.RawResponse
-	status   string
-	onCreate func()
-	onGet    func()
+	mu         sync.Mutex
+	account    string
+	owner      string
+	creates    int
+	gets       int
+	lists      int
+	loads      []string
+	create     batchapi.RawResponse
+	status     string
+	perBatch   map[string][]BatchResult
+	listErr    error
+	resultSize int64
+	onCreate   func()
+	onGet      func()
+}
+
+func (c *responseFake) ListBatchesBounded(_ context.Context, after, before time.Time, _ int) ([]Batch, error) {
+	c.lists++
+	if c.listErr != nil || c.account != c.owner {
+		return nil, c.listErr
+	}
+	var listed []Batch
+	for _, b := range c.Batches {
+		if !b.CreatedAt.Before(after) && !b.CreatedAt.After(before) {
+			listed = append(listed, b)
+		}
+	}
+	return listed, nil
+}
+
+func (c *responseFake) BatchResultIDs(_ context.Context, id string, maxBytes int64) ([]string, int64, error) {
+	c.loads = append(c.loads, id)
+	results, ok := c.perBatch[id]
+	if !ok {
+		results = c.Results
+	}
+	if c.resultSize > maxBytes {
+		return nil, 0, errResultsBound
+	}
+	ids := make([]string, len(results))
+	for i, r := range results {
+		ids[i] = r.CustomID
+	}
+	return ids, c.resultSize, nil
 }
 
 func (c *responseFake) AccountFingerprint() string { return c.account }
@@ -103,7 +139,7 @@ func newGatedRun(t *testing.T, members int) *gatedRun {
 		t.Fatal("the gated invocation selected the old format")
 	}
 	f.g = NewGuardedDatabase(f.pool, f.roots.OCR, f.inv)
-	f.client = &responseFake{FakeClient: &FakeClient{Tokens: 100}, account: replayAccount, status: "in_progress"}
+	f.client = &responseFake{FakeClient: &FakeClient{Tokens: 100}, account: replayAccount, owner: replayAccount, status: "in_progress"}
 	f.r = &Runner{Repository: f.g, Contract: f.inv, Renderer: &fakeRenderer{pages: fakePages(t, 1)}, CountPages: func(context.Context, []byte) (int, error) { return 1, nil }, Now: time.Now, LoadDocuments: func(context.Context) ([]Document, error) { return f.docs, nil }}
 	f.r.NewClient = func() (Client, error) {
 		f.clients++

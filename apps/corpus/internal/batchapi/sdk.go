@@ -102,8 +102,18 @@ func (s SDK) StreamResults(ctx context.Context, id string, visit func(Result) er
 	return nil
 }
 
+const MaxListPageSize = 1000
+
 func (s SDK) StreamPages(ctx context.Context, visit func([]anthropic.MessageBatch, string) error) error {
-	page, err := s.Client.Messages.Batches.List(ctx, anthropic.MessageBatchListParams{})
+	return s.StreamPagesOfSize(ctx, 0, visit)
+}
+
+func (s SDK) StreamPagesOfSize(ctx context.Context, size int64, visit func([]anthropic.MessageBatch, string) error) error {
+	params := anthropic.MessageBatchListParams{}
+	if size > 0 {
+		params.Limit = anthropic.Int(size)
+	}
+	page, err := s.Client.Messages.Batches.List(ctx, params)
 	seen := map[string]bool{}
 	for page != nil && err == nil {
 		raw := page.RawJSON()

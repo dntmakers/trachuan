@@ -86,9 +86,6 @@ func (r *Runner) prepareContract(ctx context.Context, o Options, s *Summary) err
 	if r.Contract == nil {
 		return nil
 	}
-	if r.Contract.Version2() && o.Reconcile {
-		return fmt.Errorf("--reconcile under batch response format 2 needs candidate binding, which this corpus binary does not run")
-	}
 	d, err := r.journal()
 	if err != nil {
 		return err
@@ -135,13 +132,21 @@ func (r *Runner) replay(ctx context.Context, d *Database, scan CaptureScan) erro
 	return nil
 }
 
-func (r *Runner) applyPending(ctx context.Context, d *Database, entry *ScannedSubmission, ref CaptureRef) error {
+func readPending(d *Database, ref CaptureRef) (batchapi.ResponseCapture, error) {
 	c, err := batchapi.ReadResponseCapture(d.root, ref.Path, batchapi.OCRCaptures)
 	if err != nil {
-		return err
+		return c, err
 	}
 	if c.SHA256 != ref.SHA256 {
-		return fmt.Errorf("OCR batch capture %s changed after discovery", ref.CaptureID)
+		return c, fmt.Errorf("OCR batch capture %s changed after discovery", ref.CaptureID)
+	}
+	return c, nil
+}
+
+func (r *Runner) applyPending(ctx context.Context, d *Database, entry *ScannedSubmission, ref CaptureRef) error {
+	c, err := readPending(d, ref)
+	if err != nil {
+		return err
 	}
 	switch {
 	case c.Operation == "create":
@@ -275,13 +280,18 @@ func (r *Runner) abandonBlocked(ctx context.Context, submission string) error {
 	if err != nil {
 		return err
 	}
-	blocked := fmt.Errorf("OCR submission %s has a captured 2xx or oversized Create; use --reconcile, never --abandon", submission)
+	blocked := fmt.Errorf("OCR submission %s has a captured 2xx or oversized Create or a binding candidate; use --reconcile, never --abandon", submission)
 	if r.scan != nil && r.scan.Submissions[submission] != nil {
 		for _, h := range r.scan.Submissions[submission].Historical {
 			if h.Operation == "create" && h.Status >= 200 && h.Status < 300 {
 				return blocked
 			}
 		}
+	}
+	if replay, found, replayErr := d.BatchReplay(ctx, submission); replayErr != nil {
+		return replayErr
+	} else if found && replay.CandidateJobID != "" {
+		return blocked
 	}
 	calls, err := d.BatchCalls(ctx, submission)
 	if err != nil {

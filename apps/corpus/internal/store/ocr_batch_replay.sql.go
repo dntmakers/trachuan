@@ -356,6 +356,33 @@ func (q *Queries) ListOCRCheckSubmissionAttempts(ctx context.Context, submission
 	return items, nil
 }
 
+const listOCRCheckUnjournaledOpenBatches = `-- name: ListOCRCheckUnjournaledOpenBatches :many
+SELECT DISTINCT a.submission_id FROM ocr_check_attempt a
+WHERE a.mode = 'batch' AND a.state IN ('preparing', 'submitted', 'uncertain')
+  AND NOT EXISTS (SELECT 1 FROM ocr_check_batch_replay r WHERE r.submission_id = a.submission_id)
+ORDER BY a.submission_id
+`
+
+func (q *Queries) ListOCRCheckUnjournaledOpenBatches(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOCRCheckUnjournaledOpenBatches)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var submission_id string
+		if err := rows.Scan(&submission_id); err != nil {
+			return nil, err
+		}
+		items = append(items, submission_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOCRCheckBatchCall = `-- name: LockOCRCheckBatchCall :one
 SELECT capture_id, submission_id, operation, get_sequence, disposition, capture_sha256, applied_at, reason FROM ocr_check_batch_call WHERE capture_id = $1 FOR UPDATE
 `

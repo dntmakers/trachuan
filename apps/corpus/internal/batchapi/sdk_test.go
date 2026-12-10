@@ -283,3 +283,28 @@ func TestSDK_StreamResultsRetainsMalformedResponsePayload(t *testing.T) {
 		})
 	}
 }
+
+func TestSDK_StreamPagesOfSizeSendsTheLimitOnEveryPage(t *testing.T) {
+	var limits []string
+	pages := []string{
+		`{"data":[{"id":"batch_first"}],"has_more":true,"first_id":"batch_first","last_id":"batch_first"}`,
+		`{"data":[{"id":"batch_second"}],"has_more":false,"first_id":"batch_second","last_id":"batch_second"}`,
+	}
+	s := SDK{Client: anthropic.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey("synthetic"), option.WithMaxRetries(0), option.WithHTTPClient(&http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		limits = append(limits, r.URL.Query().Get("limit"))
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(pages[len(limits)-1]))}, nil
+	})}))}
+	if err := s.StreamPagesOfSize(context.Background(), MaxListPageSize, func([]anthropic.MessageBatch, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(limits, ",") != "1000,1000" {
+		t.Fatalf("page sizes %v", limits)
+	}
+	limits = nil
+	if err := s.StreamPages(context.Background(), func([]anthropic.MessageBatch, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(limits, ",") != "," {
+		t.Fatalf("default listing sent page sizes %v", limits)
+	}
+}

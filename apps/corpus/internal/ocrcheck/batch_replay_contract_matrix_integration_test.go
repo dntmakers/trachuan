@@ -254,9 +254,7 @@ func TestJournalRun_OlderSubmittedBatchBlocksNewWork(t *testing.T) {
 	if _, err := f.g.Begin(ctx, replayIntents(f.texts[:1]), options().CheckerID(), "batch", journalSubmission, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.g.Submitted(ctx, journalSubmission, "batch_before_enabling"); err != nil {
-		t.Fatal(err)
-	}
+	f.submittedBeforeTheGate(t, journalSubmission, "batch_before_enabling")
 	_, err := f.r.Run(ctx, nil, f.options())
 	if err == nil || !strings.Contains(err.Error(), "use --reconcile") {
 		t.Fatalf("older submitted batch: %v", err)

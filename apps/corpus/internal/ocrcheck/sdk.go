@@ -230,6 +230,7 @@ func (s *SDKClient) ListBatches(ctx context.Context, after, before time.Time) ([
 	}
 	return batches, nil
 }
+
 func fromBatch(b anthropic.MessageBatch) Batch {
 	return Batch{ID: b.ID, Ended: b.ProcessingStatus == anthropic.MessageBatchProcessingStatusEnded, CreatedAt: b.CreatedAt}
 }

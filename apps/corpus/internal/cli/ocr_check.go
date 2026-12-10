@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -106,8 +107,11 @@ func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) i
 
 func (deps checkDependencies) run(ctx context.Context, args []string, stdout, stderr io.Writer) (code int) {
 	if len(args) < 2 {
-		_, _ = fmt.Fprintln(stderr, "usage: corpus ocr check <cc> <rel> --max-usd USD [--model MODEL] [--effort EFFORT] [--check-version 2|3|4] [--limit-docs N] [--entries ID[,ID...]] [--in-flight N] [--batch] [--dry-run] [--reconcile] [--retry-failed] [--abandon SUBMISSION_ID]")
+		_, _ = fmt.Fprintln(stderr, "usage: corpus ocr check <cc> <rel> --max-usd USD [--model MODEL] [--effort EFFORT] [--check-version 2|3|4] [--limit-docs N] [--entries ID[,ID...]] [--in-flight N] [--batch] [--dry-run] [--reconcile] [--retry-failed] [--abandon SUBMISSION_ID] | --scan")
 		return 2
+	}
+	if slices.Contains(args[2:], "--scan") {
+		return runCheckScan(ctx, args, stdout, stderr)
 	}
 	o, err := parseCheckOptions(args[2:], false)
 	if err != nil {

@@ -143,21 +143,6 @@ func TestJournalClaims_CreateAndBindingAttachOneSubmissionInEitherOrder(t *testi
 	}
 }
 
-func TestJournalRun_ReconcileRefusesBeforeAnyClientOrWrite(t *testing.T) {
-	f := newGatedRun(t, 2)
-	attempts := f.begin(t)
-	f.publishCreate(t, f.allocateCreate(t), 200, createReceiptBody)
-	f.r.Now = func() time.Time { return attempts[0].CreatedAt.Add(time.Hour) }
-	o := options()
-	o.Reconcile = true
-	if _, err := f.r.Run(context.Background(), nil, o); err == nil || !strings.Contains(err.Error(), "candidate binding") {
-		t.Fatalf("format 2 reconciliation: %v", err)
-	}
-	if f.clients != 0 || f.calls(t)[0].Disposition != "pending" || f.states(t) != "preparing:-,preparing:-" {
-		t.Fatalf("clients %d calls %+v members %s", f.clients, f.calls(t), f.states(t))
-	}
-}
-
 func TestJournalRun_EndedSnapshotNeedsTheFrozenAccount(t *testing.T) {
 	f := newGatedRun(t, 2)
 	f.submitted(t)

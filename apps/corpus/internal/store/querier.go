@@ -121,6 +121,7 @@ type Querier interface {
 	ListOCRCheckBatchIdentities(ctx context.Context) ([]ListOCRCheckBatchIdentitiesRow, error)
 	ListOCRCheckBatchReplays(ctx context.Context) ([]OcrCheckBatchReplay, error)
 	ListOCRCheckSubmissionAttempts(ctx context.Context, submissionID string) ([]OcrCheckAttempt, error)
+	ListOCRCheckUnjournaledOpenBatches(ctx context.Context) ([]string, error)
 	ListOCRChecks(ctx context.Context, arg ListOCRChecksParams) ([]ListOCRChecksRow, error)
 	ListOCRTextByPDF(ctx context.Context, pdfSha256s []string) ([]OcrText, error)
 	ListOpenOCRCheckAttempts(ctx context.Context, checkerID string) ([]OcrCheckAttempt, error)

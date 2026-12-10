@@ -86,7 +86,11 @@ Use synthetic fixtures without paid calls. Run offline tests for `batchapi`,
    ended-download restart, old-writer refusal and the rollout interruption
    matrix. Open the invocation guard here, wrap the provider client so every
    call checks the lock first, and make every attempt write an explicit
-   transaction through the opener.
+   transaction through the opener. It also owns new `ocrcheck/` files
+   `batch_replay_evidence.go`, `batch_replay_reconcile.go`,
+   `batch_replay_discovery.go` and `batch_replay_preflight.go`, new
+   `cli/ocr_check_scan.go`, and the batch lock in `checkClaims` and the Create
+   reducer's attachment.
 9. Signed image releases on the MacBook, about 350 lines. Own new
    `internal/releaseverify/` files `image.go`, `host_bundle.go` and
    `workshop_contracts.go`, the image kind in `manifest.go`, `policy.go` and

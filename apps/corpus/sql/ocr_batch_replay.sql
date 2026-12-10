@@ -86,3 +86,9 @@ SELECT EXISTS (SELECT 1 FROM ocr_check_batch_replay UNION ALL SELECT 1 FROM ocr_
 
 -- name: LockOCRCheckBatchIdentity :exec
 SELECT pg_advisory_xact_lock(22, hashtext(sqlc.arg(batch_id)::text));
+
+-- name: ListOCRCheckUnjournaledOpenBatches :many
+SELECT DISTINCT a.submission_id FROM ocr_check_attempt a
+WHERE a.mode = 'batch' AND a.state IN ('preparing', 'submitted', 'uncertain')
+  AND NOT EXISTS (SELECT 1 FROM ocr_check_batch_replay r WHERE r.submission_id = a.submission_id)
+ORDER BY a.submission_id;
