@@ -19,8 +19,11 @@ busy. The value must be a decimal number with no sign or leading zero, greater
 than 2 (`^[1-9][0-9]*$` and above 2); `install-steps.sh`, `install-updater.sh`
 and `deploy_ingress_deploy_lock.py` apply this one rule and refuse any other
 value. Without the variable a command opens and flocks the path itself and fails
-on busy. The updater's `run`, `bootstrap` and `proof` open the lock through the
-same check, without the variable.
+on busy. `install.sh` first looks for a parent that holds the lock and, if one
+does, re-runs itself with that description
+([started by the previous updater](install-order.md#started-by-the-previous-updater)).
+The updater's `run`, `bootstrap` and `proof` open the lock through the same
+check, without the variable.
 
 `install.sh` run by hand first creates the lock as a root `0600` regular file if
 it is missing, takes it nonblocking and exports `TRACHUAN_DEPLOY_LOCK_FD`.

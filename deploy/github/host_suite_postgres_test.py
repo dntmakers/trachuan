@@ -69,6 +69,21 @@ class HostSuitePostgresTest(unittest.TestCase):
                     self.assertNotIn('apt-get', job)
                     self.assertNotIn(SUITE, job)
 
+    def test_the_previous_updater_activation_runs_in_its_own_disposable_root_with_ptrace(self):
+        deploy = jobs('ci.yml')['deploy']
+        suite = [line for line in deploy.splitlines() if 'docker run' in line and SUITE in line]
+        activation = [line for line in deploy.splitlines() if 'updater.released_activation_test' in line]
+        self.assertEqual((len(suite), len(activation)), (1, 1))
+        image = re.search(r'docker\.io/library/oraclelinux:9@sha256:[0-9a-f]{64}', suite[0]).group(0)
+        self.assertEqual(activation[0], '      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host '
+                                        '-e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 ' + image +
+                                        ' python3 -m unittest updater.released_activation_test')
+        self.assertIn('--cap-add SYS_PTRACE', suite[0])
+        self.assertNotIn('TRACHUAN_DISPOSABLE_HOST', suite[0])
+        lines = deploy.splitlines()
+        self.assertLess(lines.index(suite[0]), lines.index(activation[0]))
+        self.assertEqual(lines[lines.index(activation[0]) + 1], '        timeout-minutes: 10')
+
 
 if __name__ == '__main__':
     unittest.main()

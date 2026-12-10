@@ -22,6 +22,12 @@ if not stat.S_ISREG(path.st_mode) or path.st_uid != os.geteuid() or stat.S_IMODE
     raise SystemExit(1)' "$deploy_lock_fd" "$path" || return 1
  flock -n -x "$deploy_lock_fd" || fail 'deploy lock busy'
 }
+inherit_parent_deploy_lock() {
+ local helper descriptor
+ helper=$(dirname "${BASH_SOURCE[0]}")/updater/parent_lock.py
+ descriptor=$(python3 -I "$helper" find /run/trachuan-deploy.lock "$PPID") || return 0
+ exec python3 -I "$helper" borrow /run/trachuan-deploy.lock "$PPID" "$descriptor" bash "$@"
+}
 as_user() {
  python3 -I -c 'import os, sys; sys.path.insert(0, sys.argv[1]); from updater.deploy_user import UserCommand, wrap; args = wrap(UserCommand(sys.argv[2], sys.argv[3:])); os.execv(args[0], args)' "${bundle:?}" "$@" {deploy_lock_fd}<&-
 }

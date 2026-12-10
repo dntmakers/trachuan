@@ -172,7 +172,9 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends postgresql-18
           test ! -e /etc/postgresql/18
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
-      - run: docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
+        timeout-minutes: 10
+      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host -e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest updater.released_activation_test
         timeout-minutes: 10
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'

@@ -2,10 +2,11 @@
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/install-steps.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/install-steps.sh"
-cd /
 fail() { echo "install: $*" >&2; exit 1; }
 refuse() { fail "$@"; }
 [[ $(id -u) == 0 ]] || fail 'run with sudo from the opc account'
+[[ ${TRACHUAN_DEPLOY_LOCK_FD+x} ]] || inherit_parent_deploy_lock "$0" "$@"
+cd /
 acquire_deploy_lock || fail 'cannot acquire deploy lock'
 {
  [[ $# == 1 ]] || fail 'usage: install.sh bundle-directory'
