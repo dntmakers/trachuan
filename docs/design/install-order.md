@@ -99,6 +99,11 @@ the new files, so these contracts stay compatible across one release:
   `trachuan`, with the old updater's image pins and the newly published policy.
 - `provision-activator.sh --no-auth-tables` sent to `bash -s` in the PostgreSQL
   container after a PostgreSQL restart and again before migration.
+- From v0.1.69 on, the installed `provision-auth-runtime.sh` sent to `bash -c`
+  in the PostgreSQL container under the deploy hold: `hba check`, or `hba allow`
+  under an operator hold, with `admin-portal-pg_hba.conf` on standard input,
+  after the services stop and the PostgreSQL restart and before the migrate unit
+  starts; then `disable` while no unit declares `auth_runtime_database_url`.
 - The unit names it stops, restarts and starts, `Result` of the migrate unit,
   and the loopback and edge probes.
 - Caddy's `ExecCondition`: the new `ingress-hold.py caddy`, run as `trachuan`,
@@ -112,25 +117,53 @@ the new files, so these contracts stay compatible across one release:
   server's `release-check`, in the legacy form without `--supported-recipes`,
   whose report the server keeps.
 
-`released_activation_test.py` checks these in a disposable arm64 Linux root
+`released_activation_test.py` checks these for each
+[pinned release](#pinned-releases) in a disposable arm64 Linux root
 (`TRACHUAN_DISPOSABLE_HOST=1`, root in a container, run by the CI `activation`
-job): the previous release's own pinned `install.sh` builds the host, its pinned
-updater then activates the current bundle under `UMask=0077`, and the new
-updater makes its next runs. Every script and helper runs for real. Stubs answer
-only for systemd, Podman and PostgreSQL, firewalld, SELinux tools, package
-queries, the data mount, cgroup delegation, the registry, cosign and Vault, and
-each refuses an argument form it does not know. `/etc/os-release` is written as
-Oracle Linux 9.8; the architecture stays real. Both updaters run only their
-secrets and images phases: a corpus or frameworks no-op reads the live catalog,
-pointer and activation tables, which a stub could only invent. That part of the
-contract was checked by reading the pinned code: a no-op phase runs
-`provision-activator.sh` (byte-identical to the previous release's) and catalog
-SQL, and calls `release-check` only for a new or interrupted corpus operation.
-`released_updater_test.py` runs the lock part on every Linux test run. A release
-that changes any contract above, or how its updater starts `install.sh`, pins
-the previous release's `install.sh` and the files it installs under
-`deploy/testdata/updaters/released/<tag>/`
-([deploy runbook](../runbooks/deploy.md#release)).
+job). The pinned release's own `install.sh` builds the host. The release is then
+retained as the active one and reinstalled from its unpacked bundle, as on a
+bootstrapped host, which seeds its ingress selection, and the stubbed services
+start running, as in production. Its pinned updater activates the current bundle
+under `UMask=0077`, and the new updater makes its next runs. The test asserts
+whether that updater passed its lock descriptor or `install.sh` borrowed it.
+Every script and helper runs for real. Stubs answer only for systemd, Podman and
+PostgreSQL, firewalld, SELinux tools, package queries, the data mount, cgroup
+delegation, the registry, cosign and Vault, and each refuses an argument form it
+does not know. The PostgreSQL stub starts from the image-default `pg_hba.conf`
+(seven rules, with the replication lines and `host all all all`) and models only
+the production state, with no `auth_admin_portal` role and no operator hold, so
+`hba check` replaces the file and answers `hba installed`; the test asserts that
+answer, the order above and the replaced bytes. `auth_runtime_pg_test.py` covers
+the operator-hold (exit 75) and configuration-error (exit 76) paths against real
+PostgreSQL. `/etc/os-release` is written as Oracle Linux 9.8; the architecture
+stays real. Both updaters run only their secrets and images phases: a corpus or
+frameworks no-op reads the live catalog, pointer and activation tables, which a
+stub could only invent. That part of the contract was checked by reading the
+pinned code: a no-op phase runs `provision-activator.sh` (byte-identical to the
+previous release's) and catalog SQL, and calls `release-check` only for a new or
+interrupted corpus operation. `released_updater_test.py` runs the lock part for
+every pin on every Linux test run.
+
+## Pinned releases
+
+Each tagged release is pinned when it is tagged
+([deploy runbook](../runbooks/deploy.md#release)):
+`deploy/testdata/updaters/released/<tag>/` holds its `deploy/host` files,
+byte-identical to the tag, without tests and test support: `*_test.py`,
+`*-test.sh`, `updater/fixtures/` except `proof-manifest.json` (which
+`install-updater.sh` installs), `check-mounts.py`, `metrics/__init__.py` and the
+`updater/` modules that only tests import. `updater/released_pins.py` records
+each pin's sequence, and `released_activation_test.py` records whether the early
+step publishes the current policy under that pin's updater or is refused.
+
+The released-updater tests run against every pin, and every pin must be at or
+above the committed `release_floor` in `deploy/host/deploy-policy.json`, because
+a host may still run, or return to, any release the floor admits. Once the
+committed floor passes a pin's sequence, the tests fail until that pin is
+deleted. Each activation needs a fresh root, so the test runs one pin per
+container, named by `TRACHUAN_PREVIOUS_RELEASE=<tag>` (the newest pin when
+unset), and the CI `activation` job starts one container for each pin that
+`released_pins.py` lists.
 
 ## Crash points
 
