@@ -87,8 +87,11 @@ with the target's real, effective and saved user and group IDs passes without
 [Yama](https://docs.kernel.org/admin-guide/LSM/Yama.html) `ptrace_scope` 1 or 2
 then also needs `CAP_SYS_PTRACE`, which the root deploy unit has; scope 3
 refuses, and so does SELinux with `deny_ptrace` on. The borrow can be removed
-once `release_floor` is above 81, when no host can run or return to an updater
-without the variable.
+once the floor stored on the host (`deploy_release_floor`) reads above 81, when
+no host can run or return to an updater without the variable. A committed floor
+above 81 is not enough: the host stores it only when the release that carries it
+activates, and until then can still roll back to such an updater and let it run
+the next install.
 
 ## What the previous updater runs after install
 
@@ -142,7 +145,9 @@ stub could only invent. That part of the contract was checked by reading the
 pinned code: a no-op phase runs `provision-activator.sh` (byte-identical to the
 previous release's) and catalog SQL, and calls `release-check` only for a new or
 interrupted corpus operation. `released_updater_test.py` runs the lock part for
-every pin on every Linux test run.
+every pin on every Linux test run, and for a withholding updater: the current
+updater holding the lock without passing its descriptor, so the lock part of the
+borrow stays tested after the last pin without the variable is deleted.
 
 ## Pinned releases
 
@@ -164,6 +169,13 @@ deleted. Each activation needs a fresh root, so the test runs one pin per
 container, named by `TRACHUAN_PREVIOUS_RELEASE=<tag>` (the newest pin when
 unset), and the CI `activation` job starts one container for each pin that
 `released_pins.py` lists.
+
+An updater that withholds the descriptor has no pinned test of its activation of
+a newer bundle or of its crash points once its last pin is deleted. That is
+acceptable: such an updater can run again only through an operator rollback
+below the new floor before the host stores it, which the
+[deploy runbook](../runbooks/deploy.md#release) forbids, and once the floor is
+stored the host refuses that rollback.
 
 ## Crash points
 

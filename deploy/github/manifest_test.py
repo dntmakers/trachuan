@@ -3,6 +3,7 @@ from repositories_test_support import enable_dual_policy as setUpModule
 import copy
 import hashlib
 import importlib
+import io
 import json
 import os
 from pathlib import Path
@@ -181,17 +182,78 @@ class ManifestTest(unittest.TestCase):
         current = json.loads(self.m.release(**self.args))
         target = copy.deepcopy(current)
         target['sequence'] = 11
-        result = self.m.rollback('a' * 64, 'b' * 64, 7, current, target)
+        result = self.m.rollback('a' * 64, 'b' * 64, 7, current, target, 0)
         self.assertEqual(result, ('{"current":"' + 'a' * 64 + '","kind":"trachuan.rollback",'
                                  '"sequence":7,"target":"' + 'b' * 64 + '","version":1}').encode())
         for bad in ('B' * 64, 'a' * 63, 'x;echo unsafe'):
             with self.assertRaises(ValueError):
-                self.m.rollback(bad, 'b' * 64, 7, current, target)
+                self.m.rollback(bad, 'b' * 64, 7, current, target, 0)
         for sequence in (12, 13):
-            with self.assertRaises(ValueError):
-                self.m.rollback('a' * 64, 'b' * 64, 7, current, target | {'sequence': sequence})
+            with self.assertRaisesRegex(ValueError, '^rollback target must have a lower sequence$'):
+                self.m.rollback('a' * 64, 'b' * 64, 7, current, target | {'sequence': sequence}, 0)
         with self.assertRaises(ValueError):
-            self.m.rollback('a' * 64, 'b' * 64, 7, current, target | {'rollback_target': 'c' * 64})
+            self.m.rollback('a' * 64, 'b' * 64, 7, current, target | {'rollback_target': 'c' * 64}, 0)
+
+    def test_rollback_target_must_be_at_or_above_the_current_release_floor(self):
+        current = json.loads(self.m.release(**self.args))
+        target = current | {'sequence': 10}
+        with self.assertRaisesRegex(ValueError, '^rollback target sequence 10 is below release floor 11 of the current release$'):
+            self.m.rollback('a' * 64, 'b' * 64, 7, current, target, 11)
+        self.assertIn(b'"target":"' + b'b' * 64, self.m.rollback('a' * 64, 'b' * 64, 7, current, target, 10))
+        for floor in (None, True, -1, '10', 1.5):
+            with self.subTest(floor=floor), self.assertRaisesRegex(ValueError, '^invalid release floor$'):
+                self.m.rollback('a' * 64, 'b' * 64, 7, current, target, floor)
+
+    def bundle(self, directory, members):
+        path = Path(directory) / 'host-bundle.tar.gz'
+        with tarfile.open(path, 'w:gz', compresslevel=1) as archive:
+            for name, data in members:
+                entry = tarfile.TarInfo(name)
+                if data is None:
+                    entry.type = tarfile.DIRTYPE
+                    archive.addfile(entry)
+                    continue
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+        return path
+
+    def test_bundle_release_floor_reads_the_policy_inside_the_bundle(self):
+        name = 'deploy/host/deploy-policy.json'
+        with tempfile.TemporaryDirectory() as directory:
+            for policy, floor in (({'version': 1, 'release_floor': 86}, 86), ({'version': 1}, 0)):
+                with self.subTest(policy=policy):
+                    path = self.bundle(directory, [('deploy/host/install.sh', b'#!/bin/bash\n'),
+                                                   (name, json.dumps(policy).encode())])
+                    self.assertEqual(self.m.bundle_release_floor(path), floor)
+            unreadable = [[('deploy/host/install.sh', b'')], [(name, b'{')], [(name, b'[]')],
+                          [(name, b'{"release_floor":0}')], [(name, b'{"release_floor":true}')],
+                          [(name, b'{"release_floor":"86"}')], [(name, None)],
+                          [(name, b'{"release_floor":86}'), (name, b'{"release_floor":1}')]]
+            for members in unreadable:
+                with self.subTest(members=members), \
+                        self.assertRaisesRegex(ValueError, '^current release policy unreadable$'):
+                    self.m.bundle_release_floor(self.bundle(directory, members))
+            broken = Path(directory) / 'broken.tar.gz'
+            broken.write_bytes(b'not a gzip stream')
+            for path in (broken, Path(directory) / 'missing.tar.gz'):
+                with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, '^current release policy unreadable$'):
+                    self.m.bundle_release_floor(path)
+
+    def test_bundle_release_floor_caps_members_and_expanded_size_like_the_host(self):
+        policy = ('deploy/host/deploy-policy.json', b'{"release_floor":86}')
+        filler = [('deploy/host/f%d' % number, b'') for number in range(8191)]
+        size = 64 * 1024 * 1024 - len(policy[1])
+        with tempfile.TemporaryDirectory() as directory:
+            for members, readable in (([policy, *filler], True), ([policy, *filler, ('deploy/host/extra', b'')], False),
+                                      ([policy, ('deploy/host/large', bytes(size))], True),
+                                      ([policy, ('deploy/host/large', bytes(size + 1))], False)):
+                with self.subTest(members=len(members), size=sum(len(data) for _, data in members)):
+                    path = self.bundle(directory, members)
+                    if readable:
+                        self.assertEqual(self.m.bundle_release_floor(path), 86)
+                        continue
+                    with self.assertRaisesRegex(ValueError, '^current release policy unreadable$'):
+                        self.m.bundle_release_floor(path)
 
 
 if __name__ == '__main__':

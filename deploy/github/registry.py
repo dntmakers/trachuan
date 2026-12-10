@@ -72,7 +72,14 @@ def production(channel, directory):
     return verified_release(channel, layers, directory)[1]
 
 
-def find(channel, hashes, directory):
+def verified_bundle(channel, layer, manifest, path):
+    bundle = manifest['host_bundle']
+    if layer.get('digest') != 'sha256:' + bundle['sha256'] or layer.get('size') != bundle['size']:
+        raise ValueError('host bundle layer differs from the signed manifest')
+    path.write_bytes(fetch_blob(channel, layer, bundle['size']))
+
+
+def find(channel, hashes, directory, bundles=frozenset()):
     for digest in hashes:
         require_match(r'[0-9a-f]{64}', digest, 'manifest hash')
     tags = json.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel]))['tags']
@@ -93,6 +100,8 @@ def find(channel, hashes, directory):
         if manifest_layer['digest'].removeprefix('sha256:') not in hashes:
             continue
         manifest_hash, obj = verified_release(channel, by_name, directory)
+        if manifest_hash in bundles:
+            verified_bundle(channel, by_name['host-bundle.tar.gz'], obj, Path(directory) / manifest_hash / 'host-bundle.tar.gz')
         found[manifest_hash] = obj
         if set(found) == hashes:
             return found

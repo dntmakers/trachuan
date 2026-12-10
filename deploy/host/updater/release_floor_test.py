@@ -10,6 +10,7 @@ from metrics.deploy_test import publisher
 from updater import deploy_state
 from updater import main
 from updater.activation_test import ActivationFixture, Crash
+from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_host import pins
 from updater.deploy_io import canonical
 from updater.deploy_run import Updater
@@ -17,7 +18,11 @@ from updater.deploy_state import State
 from updater.deploy_store import Candidate
 from updater.deploy_verify import policy
 from updater.publish import file
-from updater.verification_test import archive
+from updater.verification_test import archive, POLICY
+
+
+PRODUCTION = {'v0.1.66': 81, 'v0.1.68': 84, 'v0.1.69': 86}
+PRODUCTION_FLOOR = 79
 
 
 class ReleaseFloorTest(ActivationFixture, unittest.TestCase):
@@ -138,6 +143,54 @@ class ReleaseFloorTest(ActivationFixture, unittest.TestCase):
         self.assertNotIn(hashlib.sha256(data).hexdigest(), State(self.state.path).data['consumed'])
         self.assertIn('release floor', json.loads(self.paths.result.read_bytes())['message'])
         self.assertFalse(any('install.sh' in ' '.join(args) for args, _ in self.calls))
+
+    def test_the_committed_floor_moves_production_to_a1_and_refuses_older_rollback_targets(self):
+        committed, a1 = policy(POLICY), PRODUCTION['v0.1.69']
+        released = {tag: self.floor_candidate(self.candidate(sequence, tag.encode()), PRODUCTION_FLOOR)
+                    for tag, sequence in PRODUCTION.items()}
+        for tag, candidate in released.items():
+            self.state.accept('image', candidate.hash, PRODUCTION[tag])
+            self.engine.activate(candidate)
+        before = State(self.state.path)
+        self.assertEqual((before.data['active'], before.data['release_floor']), (released['v0.1.69'].hash, PRODUCTION_FLOOR))
+        self.assertEqual((LAW.ready(before, committed), FRAMEWORKS.ready(before, committed)), (True, True))
+        b = self.floor_candidate(self.candidate(a1 + 1, b'B'), committed['release_floor'])
+        self.assertEqual(self.state.accept('image', b.hash, b.manifest['sequence']), 'new')
+        self.engine.activate(b)
+        after = State(self.state.path)
+        self.assertEqual((after.data['active'], after.data['journal']['status'], after.data['release_floor']),
+                         (b.hash, 'activated', a1))
+        self.assertEqual(after.data['retained'][:3], [released[tag].hash for tag in ('v0.1.69', 'v0.1.68', 'v0.1.66')])
+        self.assertEqual((LAW.ready(after, committed), FRAMEWORKS.ready(after, committed)), (True, True))
+        self.assertEqual([State(self.state.path).accept(kind.key, 'd' * 64, 1) for kind in (LAW, FRAMEWORKS)], ['new', 'new'])
+        directory = self.paths.state / 'rollback'
+        directory.mkdir()
+        directory.joinpath('manifest.sigstore.json').write_bytes(b'{}')
+        self.app.registry.fetch.side_effect = lambda repo, tag, path, kind: directory if kind == 'rollback' else b.directory
+        for sequence, tag in enumerate(('v0.1.66', 'v0.1.68', 'v0.1.69'), 1):
+            with self.subTest(target=tag):
+                auth = dict(kind='trachuan.rollback', version=1, current=b.hash, target=released[tag].hash, sequence=sequence)
+                data = canonical(auth)
+                directory.joinpath('manifest.json').write_bytes(data)
+                self.app.registry.latest_rollback.return_value = str(sequence)
+                unchanged = self.state.path.read_bytes()
+                self.calls.clear()
+                outcome = self.app.run()
+                result = json.loads(self.paths.result.read_bytes())
+                self.assertFalse(any('install.sh' in ' '.join(args) for args, _ in self.calls))
+                if PRODUCTION[tag] < a1:
+                    self.assertEqual((outcome, result['status'], result['step']), (1, 'failed', 'rollback'))
+                    self.assertIn('image sequence %d is below release floor %d' % (PRODUCTION[tag], a1), result['message'])
+                    self.assertEqual(self.state.path.read_bytes(), unchanged)
+                    continue
+                self.assertEqual((outcome, result['status'], result['message']),
+                                 (0, 'verified', 'rollback verified; activation disabled'))
+                self.state.data = State(self.state.path).data
+                self.engine.activate(released[tag], expected_schema=7, authorization=hashlib.sha256(data).hexdigest(),
+                                     rollback=auth)
+        final = State(self.state.path)
+        self.assertEqual((final.data['active'], final.data['release_floor']), (released['v0.1.69'].hash, a1))
+        self.assertEqual(final.data['consumed'], [hashlib.sha256(data).hexdigest()])
 
     def test_recovery_below_floor_stops_and_keeps_ingress_held(self):
         self.state.data['release_floor'] = 15

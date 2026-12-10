@@ -107,7 +107,7 @@ the same way, published as `ghcr.io/dntmakers/trachuan-rollback:<sequence>`.
 Version 1 authorizes images only; recipe rollback needs the
 [version 2 corpus bindings](paired-activation-recovery.md#authorized-rollback-after-commit).
 It refuses before signing as [repository move](repository-move.md) decision 5
-says.
+and the [floor rule](release-floor.md#rollback-authorizations) say.
 
 ## Host policy and state
 

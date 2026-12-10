@@ -32,6 +32,10 @@ its non-test `deploy/host` files into
 outcome, and delete every pin the committed release floor has passed
 ([pinned releases](../design/install-order.md#pinned-releases)).
 
+For a release that raises `release_floor`, dispatch no rollback below the new
+floor until `deploy_release_floor` reads it
+([why](rollback.md#while-a-floor-rises)).
+
 The `Images` run builds, attests, waits for `ci`, signs and publishes
 `ghcr.io/dntmakers/trachuan-release:v0.1.2` and moves `production`. The host
 activates it within about five minutes. Watch `deploy_failed` and the custom log
@@ -183,12 +187,8 @@ disable the Run Command plugin
 `status` and `/srv/trachuan/state/deploy/result.json` name the step and reason.
 A `stopped` journal keeps `/srv/trachuan/state/deploy-hold`, so Caddy stays down
 even after a reboot. Fix forward: merge the fix and tag a new patch release; the
-updater accepts any higher sequence. To return to an older release, dispatch
-`rollback.yml` from `main` with the current and target manifest hashes; it
-applies only when the auth schema is unchanged. After the first rollback
-publish, confirm the package is public: an anonymous
-`oras repo tags ghcr.io/dntmakers/trachuan-rollback` must list its tag. Until
-then the host logs `rollback channel unreadable` and withholds rollbacks.
+updater accepts any higher sequence. To return to an older release, or when the
+run fails at step `rollback`, follow [rollback](rollback.md).
 
 If the journal shows one of these lines, the updater could not store its own
 result or log, and exits 1:

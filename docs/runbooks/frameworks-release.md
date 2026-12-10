@@ -50,10 +50,10 @@ each step before the next:
 
 4. **The reader image and its floor.** The serving image reads frameworks schema
    2, typed mapping edges and the downstream files, and the release floor in
-   force is that image's sequence, so no rollback reaches an image that cannot
-   read the release. v0.1.64 (Images run 79) is that image and the policy's
-   `release_floor` is 79. Do not upload or sign before the host metric
-   `deploy_release_floor` (namespace `trachuan_host`) reads 79.
+   force is at or above that image's sequence, so no rollback reaches an image
+   that cannot read the release. v0.1.64 (Images run 79) is the first such
+   image. Do not upload or sign before the host metric `deploy_release_floor`
+   (namespace `trachuan_host`) reads at least 79.
 
 ## Build on the MacBook
 

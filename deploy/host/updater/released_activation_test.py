@@ -20,7 +20,7 @@ from urllib.parse import quote
 from . import released_host_fixture as host
 from .deploy_secrets_partition import ROLE
 from .deploy_vault import names
-from .released_pins import passes_lock_fd, pinned, PINNED, SEQUENCES
+from .released_pins import passes_lock_fd, pinned, PINNED, release_floor, SEQUENCES
 from .released_updater_test import borrowing_permitted
 
 
@@ -28,7 +28,7 @@ PINS = pinned()
 MARKED = os.environ.get('TRACHUAN_DISPOSABLE_HOST') == '1'
 SELECTED = os.environ.get('TRACHUAN_PREVIOUS_RELEASE') or PINS[-1].name
 REFUSED = 'install: the installed updater refuses the new policy; it is published after the updater switch\n'
-EARLY = {'v0.1.66': 'refused', 'v0.1.69': 'published'}
+EARLY = {'v0.1.69': 'published'}
 NEEDED = ('bash', 'useradd', 'usermod', 'setfacl', 'getfacl', 'setpriv', 'runuser', 'flock', 'systemd-tmpfiles', 'tar',
           'gzip', 'sha256sum', 'getent', 'awk', 'realpath', 'install', 'mktemp', 'stat')
 FAILED, TARGET_RELEASE = '8' * 64, 'v0.1.99'
@@ -68,7 +68,7 @@ store = Store(paths, rules, command)
 store.retain(active)
 unpacked = store.unpack(active)
 state = State.bootstrap(paths.state / 'state.json', active.hash, value['sequence'], 12,
-                        active.manifest['host_bundle']['sha256'], release_floor=79)
+                        active.manifest['host_bundle']['sha256'], release_floor=value['floor'])
 state.accept('image', value['failed'], value['sequence'] + 3)
 state.mark_failed(value['failed'])
 state.data['journal'] = dict(target=value['failed'], previous=active.hash, baseline=12, restart_postgres=True,
@@ -194,6 +194,7 @@ class ReleasedActivationTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
         self.release, self.sequence = release, SEQUENCES[release.name]
+        self.floor = release_floor(release / 'deploy-policy.json')
         self.digests = host.install_stubs()
         host.prepare_platform()
         policy = json.loads((release / 'deploy-policy.json').read_text())
@@ -213,7 +214,7 @@ class ReleasedActivationTest(unittest.TestCase):
         self.later = {name: values[name] for name in ABSENT}
         self.vault = {name: value for name, value in values.items() if name not in ABSENT}
         seeded = subprocess.run([sys.executable, '-I', '-c', SEED, str(self.release),
-                                 json.dumps(dict(artifact=str(active), failed=FAILED, sequence=self.sequence,
+                                 json.dumps(dict(artifact=str(active), failed=FAILED, sequence=self.sequence, floor=self.floor,
                                                  versions={name: value[0] for name, value in self.vault.items()},
                                                  settled=self.settled()))],
                                 env=self.environ(), check=True, capture_output=True, text=True)
@@ -339,6 +340,8 @@ class ReleasedActivationTest(unittest.TestCase):
         state = json.loads(Path('/var/lib/trachuan-deploy/state.json').read_text())
         self.assertEqual((state['active'], state['journal']['status'], state['installed_bundle']),
                          (self.manifest['hash'], 'activated', self.manifest['host_bundle']['sha256']))
+        floor = max(self.floor, release_floor())
+        self.assertEqual((state['release_floor'], outcome['release_floor']), (floor, floor))
         self.assertEqual(Path('/etc/trachuan/deploy-policy.json').read_bytes(), (host.HOST / 'deploy-policy.json').read_bytes())
         self.assertEqual([call for call in seen['calls'] if call['status'] == 97], [])
         self.assertEqual(seen['unmatched'], [])
