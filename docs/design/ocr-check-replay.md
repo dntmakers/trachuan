@@ -41,17 +41,19 @@ row; and both markers exist from enabling on. Removing all three is hostile
 local action, outside the guard's threat model.
 
 `corpus ocr check <cc> <rel> --scan` stands alone and reports, before enabling,
-what would stop a format-2 run. It takes an existing `check.lock` without
-creating it, opens a read-only invocation and reads through a read-only
-connection; it checks every capture file under the strict reader's file rules,
-runs the full discovery scan once every file reads, and lists open batch
-submissions without a replay row across all checkers. With an empty gate it also
-runs the empty-gate evidence probe and reports what it finds. A store without
-`check.lock` has never had a writer, so the scan reads it without the lock and
-still creates nothing. Discovery refusals map to fixed reason codes, printed
-with the 32-character id they name and never with a path or captured field. It
-prints ids and reason codes only and exits 1 when anything would stop a format-2
-run, 0 otherwise.
+what would stop a format-2 run. It covers the stores and the whole workshop, not
+one run, and needs no run row for `<cc> <rel>`. It takes an existing
+`check.lock` without creating it, opens a read-only invocation and reads through
+a read-only connection; it checks every capture file under the strict reader's
+file rules, runs the full discovery scan once every file reads, and lists open
+batch submissions without a replay row across all checkers. With an empty gate
+it also runs the empty-gate evidence probe and reports what it finds. A store
+without `check.lock` has never had a writer, so the scan reads it without the
+lock and still creates nothing. Discovery refusals map to fixed reason codes,
+printed with the 32-character id they name and never with a path or captured
+field. It prints ids and reason codes only and exits 1 when anything would stop
+a format-2 run, 0 otherwise. The [record command](batch-response-record.md) runs
+this scan on first enabling.
 
 Locks follow the selected contract. With an empty gate the command keeps the
 per-checker database lock, and only writers hold the root's `check.lock`. When
@@ -272,8 +274,3 @@ version-2 evidence. The proofs also cover the current binary against a gate a
 test records directly; the record command proves its own interruptions. New
 tables and captures must survive recovery together. No corpus schema or checker
 version changes.
-
-## Implementation slices
-
-[OCR batch replay slices](ocr-check-replay-slices.md) owns the delivery order,
-file ownership and first tests for this note and the batch response contract.

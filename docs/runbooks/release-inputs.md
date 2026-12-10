@@ -82,6 +82,6 @@ verified. The `--out` and exit 3 rules above apply.
 A fetched image release proves only that the release is signed and that its
 bundle matches the signed hash and the archive rules, not that the host would
 accept the bundle; the host checks required files, placeholders, upstream
-agreement and the release floor when it deploys. No command reads this directory
-yet. It becomes the input of the batch contract record command once that command
-exists.
+agreement and the release floor when it deploys.
+`corpus batch-contract record --authorization <dir>` reads this directory
+([batch response contract](corpus-batch-contract.md)).

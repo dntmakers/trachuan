@@ -174,6 +174,10 @@ they stop with
 `batch response guard_missing: store roots must be disjoint` or
 `batch response guard_missing: the batch response guard catalog is incomplete`.
 Dry runs and the plain listing take no workshop lock and write nothing.
+`batch response gate_missing` means a store marker exists without the gate
+([restore](corpus-batch-contract.md#restore)); `batch response marker_missing`
+and `batch response marker_invalid` mean a marker is absent or unsafe under the
+gate ([marker repair](corpus-batch-contract.md#marker-repair)).
 
 ## Restore from a checkpoint
 
@@ -200,6 +204,10 @@ pg_restore --dbname workshop "$CHECKPOINT/workshop.dump"
 ```
 
 Use the local PostgreSQL connection settings and credentials for both commands.
+Then, before any other command, run `corpus migrate`, the batch contract record
+command and `corpus submissions --rebuild` as
+[restore](corpus-batch-contract.md#restore) describes. The checkpoint does not
+hold the OCR store.
 
 Copy the checkpoint's shared `artifacts/` tree back under `CORPUS_ARTIFACTS`,
 preserving the stage and artifact directory names:
@@ -247,4 +255,6 @@ first two flags are required; `--listen` defaults to `127.0.0.1:8091`.
 ## OCR commands
 
 Fresh OCR, the OCR cross-check pass and the guard every `corpus ocr check` opens
-are in [local OCR commands](corpus-ocr.md).
+are in [local OCR commands](corpus-ocr.md). Recording the batch response gate,
+its restore and marker repair are in
+[batch response contract](corpus-batch-contract.md).

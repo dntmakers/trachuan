@@ -4,12 +4,13 @@ Proposed. This note owns the tables the batch response mutation guard covers,
 the store roots and markers, the invocation guard every guarded command opens,
 the threats the switch to format 2 answers and its rollout.
 [Batch response enabling](batch-response-enabling.md) owns the signed
-authorization, the gate row, the record command and the recording-binary check.
+authorization, the gate row and the recording-binary check;
+[batch contract record command](batch-response-record.md) owns the command that
+records the gate.
 
 ## Mutation guard scope
 
-Migration `00022_batch_response_guard.sql`, owned by
-[slice 2](ocr-check-replay-slices.md#slices), creates the
+Migration `00022_batch_response_guard.sql` creates the
 [gate table](batch-response-enabling.md#gate-record), its two functions and
 thirteen triggers. One function, `batch_response_guard()`, guards all rows of
 five tables, both OCR modes and both classification providers:
@@ -63,9 +64,9 @@ and Vision OCR write; `run_ocr_selection` and every other workshop table.
 
 Classification moves with OCR: the gate is shared, so the record that enables
 OCR's writer also switches classification's Anthropic Create and Get captures to
-version 2; [slice 4](ocr-check-replay-slices.md#slices) owns that writer. OpenAI
-classification submissions share `submission` and are guarded too: a stale
-binary cannot change them, while their evidence keeps its own format.
+version 2. OpenAI classification submissions share `submission` and are guarded
+too: a stale binary cannot change them, while their evidence keeps its own
+format.
 
 The guard fences stale code; it is not access control. The table owner can
 disable a trigger and a role with the `SET` privilege can choose replica mode.
@@ -78,13 +79,12 @@ requires a new baseline for host contracts.
 
 ## Store roots and markers
 
-One resolver in `batchapi`, owned by slice 2, serves the guard and the record
-command. It requires `CORPUS_OCR_STORE`, `CORPUS_SUBMISSIONS_DIR` and
-`CORPUS_CHECKPOINT_DIR` as absolute paths, reads `CORPUS_ARTIFACTS` with its
-`config` default, and resolves symlinks. The submissions root keeps
-classification's existing rule, outside the checkpoint and artifact trees, and
-replaces `submissionDirectory` in `cli/classify_run.go`. The two roots must be
-disjoint, neither equal nor nested, or the resolver refuses `guard_missing`.
+One resolver in `batchapi` serves the guard and the record command. It requires
+`CORPUS_OCR_STORE`, `CORPUS_SUBMISSIONS_DIR` and `CORPUS_CHECKPOINT_DIR` as
+absolute paths, reads `CORPUS_ARTIFACTS` with its `config` default, and resolves
+symlinks. The submissions root lies outside the checkpoint and artifact trees.
+The two roots must be disjoint, neither equal nor nested, or the resolver
+refuses `guard_missing`.
 
 Each root holds one marker, `batch-response-contract.json`, whose bytes are
 exactly
@@ -92,13 +92,15 @@ exactly
 and a newline, at most 1 KiB. Read and write it with the retained
 authorization's file checks: opened without following symlinks, a regular file
 with one link, owned by the account, mode 0600, no ACL for another account,
-directly inside the resolved root. The record command writes a private temporary
-file, syncs it, links it into place without replacement and syncs the directory;
-on `EEXIST` it accepts only an existing marker that passes those checks with the
+directly inside the resolved root. The
+[record command](batch-response-record.md#publication) stages a private file,
+syncs it, renames it into place without replacement and syncs the root; on
+`EEXIST` it accepts only an existing marker that passes those checks with the
 exact bytes, and refuses `marker_invalid` otherwise. A marker is never removed.
 The ACL check exists only on macOS, so on another system no marker passes it and
-a guarded command refuses once any marker exists. Slice 4 makes classification's
-`readStore` admit this regular file at the top of the submissions root.
+a guarded command refuses once any marker exists. Classification's store reader
+admits this regular file, and a staged marker file, at the top of the
+submissions root.
 
 ## Invocation guard
 
@@ -146,12 +148,11 @@ already set, reads the gate, refuses `gate_changed` when the gate differs from
 the selection, and sets the setting when the selection is version 2. No
 transaction spans a provider call, so the long Create and Get requests run
 outside any transaction while the invocation lock still excludes the record
-command. Today classification's `PGRepository.Save` outside admission and OCR's
-`Submitted`, `Uncertain` and `Abandon` write in autocommit; each becomes an
-explicit transaction. Classification keeps releasing its ledger lock during
-polls; the invocation lock, not that lock or the intent-store lock, excludes the
-record command, so `classify/store_lock.go` and `classify/screen.go` do not
-change.
+command. Classification's `PGRepository.Save` outside admission and OCR's
+`Submitted`, `Uncertain` and `Abandon` are such transactions too, never
+autocommit writes. Classification releases its ledger lock during polls; the
+invocation lock, not that lock or the intent-store lock, excludes the record
+command.
 
 The markers close the restore window. The classification marker survives any
 checkpoint restore, and the OCR marker survives unless the OCR root is restored
@@ -191,7 +192,7 @@ account and would block every fresh workshop, including test databases.
 
 ## Rollout and compatibility
 
-1. The bridge ships every [slice](ocr-check-replay-slices.md) with writers
+1. The bridge ships the journaled writer and the record command with writers
    dormant; its migration creates the empty gate table and the guards. Binaries
    older than the bridge keep working, because an absent gate allows writes
    without the setting.
@@ -203,10 +204,11 @@ account and would block every fresh workshop, including test databases.
    bridge's actual sequence as both floors, the name in `enable` and the test
    that pins them; its tag publishes the enabling release.
 4. The operator fetches that release, builds `corpus` from its commit, stops
-   every OCR check and classification command and runs the record command. The
-   worker writes no guarded table and may keep running.
+   every OCR check and classification command, runs `--scan` until it is clean
+   and runs the [record command](batch-response-record.md). The worker writes no
+   guarded table and may keep running.
 
 A checkpoint restore runs `corpus migrate`, then the record command, before any
-other command. Nothing deployed today changes: no host code, host contract
+other command. Nothing deployed on the host changes: no host code, host contract
 selection, policy key or policy copy. The floor-setting release of the replay
 rollout is not needed for this contract.

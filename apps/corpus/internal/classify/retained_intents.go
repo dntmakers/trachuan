@@ -85,7 +85,7 @@ func (r *Runner) readStore() (retainedStore, error) {
 	}
 	present := map[string]bool{}
 	for _, f := range root {
-		if f.Name() == batchapi.StoreMarkerName && f.Type().IsRegular() {
+		if (f.Name() == batchapi.StoreMarkerName || batchapi.IsMarkerStaging(f.Name())) && f.Type().IsRegular() {
 			continue
 		}
 		if !f.IsDir() || (f.Name() != "submissions" && f.Name() != "results" && f.Name() != "counts" && f.Name() != "evidence") {

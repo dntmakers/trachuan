@@ -134,10 +134,11 @@ remain dormant until the gate is recorded, in the order specified by
 
 The shared writer gate is the workshop's single-row `batch_response_contract`
 table. [Batch response enabling](batch-response-enabling.md) owns its columns,
-the signed enabling authorization retained independently of workshop
-checkpoints, the `corpus batch-contract record` command that alone creates or
-restores the row and the store markers, and the check on the binary that runs
-it; [batch response guard](batch-response-guard.md) owns the guarded tables, the
+the signed enabling authorization retained independently of workshop checkpoints
+and the check on the binary that records the gate;
+[the record command](batch-response-record.md), `corpus batch-contract record`,
+alone creates or restores the row and the store markers;
+[batch response guard](batch-response-guard.md) owns the guarded tables, the
 store markers and the invocation guard. Reader compatibility, a host floor or
 retained evidence never authorizes cutover. Writers require the complete gate
 tuple before choosing version 2. Without a gate, old writers remain selected
@@ -156,13 +157,12 @@ versions, mixed or malformed records cannot be treated as an old-format store.
 
 If retained version-2 evidence needs a missing gate restored, apply the
 reader-baseline migrations, then run the
-[record command](batch-response-enabling.md#gate-record) with a retained or
-fetched enabling authorization before whole-store verification and ledger
-rebuild. A pre-enabling checkpoint with retained version-2 evidence uses this
-same path. A missing or unverifiable authorization stops that recovery. Never
-infer enabling authority from an intent, capture, reader compatibility or floor
-value, overwrite a conflicting gate, lower a baseline, or make a paid call
-during reinitialization.
+[record command](batch-response-record.md) with a retained or fetched enabling
+authorization before whole-store verification and ledger rebuild. A pre-enabling
+checkpoint with retained version-2 evidence uses this same path. A missing or
+unverifiable authorization stops that recovery. Never infer enabling authority
+from an intent, capture, reader compatibility or floor value, overwrite a
+conflicting gate, lower a baseline, or make a paid call during reinitialization.
 
 Gate recovery restores only contract permission, never an intent, receipt,
 charge or OCR call row. Classification still rebuilds from its complete retained

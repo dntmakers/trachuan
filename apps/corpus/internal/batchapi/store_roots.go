@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	StoreMarkerName = "batch-response-contract.json"
-	maxMarkerBytes  = 1 << 10
+	StoreMarkerName     = "batch-response-contract.json"
+	markerStagingPrefix = ".batch-response-contract-"
+	maxMarkerBytes      = 1 << 10
 )
 
 type StoreRoots struct {
@@ -157,54 +158,142 @@ func readMarker(f *os.File, check func(*os.File) error) ([]byte, error) {
 	return data, nil
 }
 
-func PublishStoreMarker(root string, baseline int64, check func(*os.File) error) (result error) {
+func IsMarkerStaging(name string) bool {
+	suffix, ok := strings.CutPrefix(name, markerStagingPrefix)
+	return ok && lowerHexID(suffix, 8)
+}
+
+type stagedMarker struct {
+	root string
+	dir  *os.File
+	name string
+	sync func(*os.File) error
+}
+
+func PublishStoreMarker(root string, baseline int64, check func(*os.File) error) error {
+	staged, err := stageStoreMarker(root, baseline, syncFile)
+	if err != nil {
+		return redact(err, pathLabel{root, "the store root"})
+	}
+	defer staged.close()
+	return redact(staged.install(baseline, check), pathLabel{root, "the store root"})
+}
+
+func syncFile(f *os.File) error { return f.Sync() }
+
+func stageStoreMarker(root string, baseline int64, sync func(*os.File) error) (stagedMarker, error) {
 	if baseline <= 0 {
-		return contractError(CodeMarkerInvalid, "store marker baseline must be positive")
+		return stagedMarker{}, contractError(CodeMarkerInvalid, "store marker baseline must be positive")
 	}
 	dir, err := os.Open(root)
 	if err != nil {
-		return fmt.Errorf("open store root: %w", err)
+		return stagedMarker{}, fmt.Errorf("open store root: %w", err)
 	}
-	defer func() { _ = dir.Close() }()
 	var suffix [8]byte
 	if _, err = rand.Read(suffix[:]); err != nil {
-		return fmt.Errorf("create store marker name: %w", err)
+		_ = dir.Close()
+		return stagedMarker{}, fmt.Errorf("name the staged store marker: %w", err)
 	}
-	temp := ".batch-response-contract-" + hex.EncodeToString(suffix[:])
-	f, err := openAt(dir, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0600)
+	staged := stagedMarker{root: root, dir: dir, name: markerStagingPrefix + hex.EncodeToString(suffix[:]), sync: sync}
+	f, err := openAt(dir, staged.name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0600)
 	if err != nil {
-		return fmt.Errorf("create store marker: %w", err)
+		_ = dir.Close()
+		return stagedMarker{}, fmt.Errorf("stage store marker: %w", err)
 	}
-	defer func() {
-		removeErr := ignoringEINTR(func() error { return unix.Unlinkat(int(dir.Fd()), temp, 0) })
-		if removeErr != nil && !errors.Is(removeErr, unix.ENOENT) {
-			result = errors.Join(result, fmt.Errorf("remove temporary store marker: %w", removeErr))
-		}
-	}()
 	_, err = f.Write(markerBytes(baseline))
 	if err == nil {
-		err = f.Sync()
+		err = sync(f)
 	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return fmt.Errorf("write store marker: %w", err)
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = sync(dir)
 	}
-	err = ignoringEINTR(func() error { return unix.Linkat(int(dir.Fd()), temp, int(dir.Fd()), StoreMarkerName, 0) })
+	if err != nil {
+		staged.close()
+		return stagedMarker{}, fmt.Errorf("stage store marker: %w", err)
+	}
+	return staged, nil
+}
+
+func (s stagedMarker) install(baseline int64, check func(*os.File) error) error {
+	err := ignoringEINTR(func() error { return renameNoReplace(int(s.dir.Fd()), s.name, StoreMarkerName) })
 	if errors.Is(err, unix.EEXIST) {
-		existing, readErr := ReadStoreMarker(root, check)
+		if err = s.discard(); err != nil {
+			return err
+		}
+		existing, readErr := ReadStoreMarker(s.root, check)
 		if readErr != nil {
 			return readErr
 		}
 		if existing.Baseline != baseline {
 			return contractError(CodeMarkerInvalid, "store marker names another baseline")
 		}
-	} else if err != nil {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("install store marker: %w", err)
 	}
-	if err = ignoringEINTR(func() error { return unix.Unlinkat(int(dir.Fd()), temp, 0) }); err != nil {
-		return fmt.Errorf("remove temporary store marker: %w", err)
-	}
-	if err = dir.Sync(); err != nil {
+	if err = s.sync(s.dir); err != nil {
 		return fmt.Errorf("sync store root: %w", err)
+	}
+	return nil
+}
+
+func (s stagedMarker) discard() error {
+	err := ignoringEINTR(func() error { return unix.Unlinkat(int(s.dir.Fd()), s.name, 0) })
+	if err != nil && !errors.Is(err, unix.ENOENT) {
+		return fmt.Errorf("remove staged store marker: %w", err)
+	}
+	if err = s.sync(s.dir); err != nil {
+		return fmt.Errorf("sync store root: %w", err)
+	}
+	return nil
+}
+
+func (s stagedMarker) close() {
+	if s.dir != nil {
+		_ = s.discard()
+		_ = s.dir.Close()
+	}
+}
+
+func RemoveMarkerStaging(root string) error {
+	return redact(removeMarkerStaging(root, syncFile), pathLabel{root, "the store root"})
+}
+
+func removeMarkerStaging(root string, sync func(*os.File) error) error {
+	dir, err := os.Open(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open store root: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return fmt.Errorf("list store root: %w", err)
+	}
+	removed := false
+	for _, name := range names {
+		if !IsMarkerStaging(name) {
+			continue
+		}
+		var st unix.Stat_t
+		if err = ignoringEINTR(func() error { return unix.Fstatat(int(dir.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW) }); err != nil {
+			return fmt.Errorf("inspect staged store marker: %w", err)
+		}
+		if uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG {
+			return contractError(CodeMarkerInvalid, "a staged store marker is not a regular file")
+		}
+		if err = ignoringEINTR(func() error { return unix.Unlinkat(int(dir.Fd()), name, 0) }); err != nil && !errors.Is(err, unix.ENOENT) {
+			return fmt.Errorf("remove staged store marker: %w", err)
+		}
+		removed = true
+	}
+	if removed {
+		if err = sync(dir); err != nil {
+			return fmt.Errorf("sync store root: %w", err)
+		}
 	}
 	return nil
 }
