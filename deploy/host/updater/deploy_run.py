@@ -17,6 +17,7 @@ from .deploy_registry import Registry
 from .deploy_ready import Reopen, combine, line_of, merged, report_ingress, stays_closed
 from .deploy_run_notes import noop, reason_of
 from .deploy_secret_scope import close_for_failure, contract_closed, public_pending
+from . import deploy_secrets_partition
 from .deploy_secrets import Secrets
 from .deploy_state import State
 from .deploy_ingress_bootstrap import BootstrapIngress
@@ -358,6 +359,7 @@ class Updater:
                     self.step = 'election'
                     ingress.check(self.host, selection, candidate, floor)
                     self.step = 'bootstrap'
+                    deploy_secrets_partition.claim_bootstrap(self.host, candidate.files)
                     self.contracts.sync(selection)
                     self.step = 'election'
                     ingress.elect(selection, candidate, floor)

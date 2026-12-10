@@ -2,8 +2,8 @@
 
 The [host controls](admin-portal-host.md) own holds and socket isolation. This
 note owns secret scope, activation admission and live-cluster role provisioning.
-The [release order](admin-portal.md#release-order-and-rollback) seeds operator
-hold before the compatible release can run.
+The [release order](admin-portal-release.md) sets the operator hold before the
+portal's secrets exist.
 
 ## One ingress rule
 
@@ -140,6 +140,14 @@ Update `deploy_secrets_state.py`, `deploy_secrets.py` and `deploy_run.py`
 together. Cancellation permits exact bounded connector/combined-edge stop
 commands in `deploy_io.py`; no raw exception or credential enters output.
 
+## Unconfigured partitions
+
+A portal or connector partition whose names Vault reports absent and that leaves
+no trace on the host is skipped with no marker and no failure, and
+`deploy/secrets.json` names it `<scope>: not configured` and in its
+`unconfigured` list. [Unconfigured partitions](admin-portal-unconfigured.md)
+owns the rule, when a private marker is set, the probe cadence and the report.
+
 ## Trusted provisioning inputs
 
 Source files are `deploy/host/provision-admin-portal.sql`,
@@ -155,10 +163,12 @@ shell wrapper `0755` and SQL/HBA `0644`, using atomic replacement.
 The root updater calls `Host.provision_admin_portal` from every `Secrets.run`
 when the password's Podman secret is available, including unchanged versions and
 no-op images, under deploy/backup locks. Initial provisioning and privilege
-changes require the pre-seeded operator hold; an absent hold fails portal work
-only when the URL remains unconsumed. Later idempotent checks do not set
-operator hold. Changed-password provisioning completes before clearing pending
-or recreating dependent consumers, using the classifier's ingress scope.
+changes require the operator hold, which
+[release step 4](admin-portal-release.md) sets before the secrets are created;
+an absent hold fails portal work only when the URL remains unconsumed. Later
+idempotent checks do not set operator hold. Changed-password provisioning
+completes before clearing pending or recreating dependent consumers, using the
+classifier's ingress scope.
 
 The old updater's first activation installs support; the next new-updater run
 fetches/reconciles the secret and provisions before URL injection. No manual

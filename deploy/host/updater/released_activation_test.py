@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -11,10 +13,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from urllib.parse import quote
 
 from . import released_host_fixture as host
+from .deploy_secrets_partition import ROLE
 from .deploy_vault import names
 from .released_updater_test import borrowing_permitted
 
@@ -28,9 +32,12 @@ PREVIOUS, FAILED, TARGET_RELEASE = '6' * 64, '8' * 64, 'v0.1.99'
 TELEGRAM = ('telegram_bot_token', 'telegram_chat_id')
 CADDY = '/home/trachuan/.config/containers/systemd/trachuan-caddy.container'
 REPLACED = ('render-units.sh', 'Caddyfile', 'quadlet/trachuan-caddy.container', 'systemd/trachuan-backup-full.service')
-PRODUCTION_VAULT = ('failed', 'private', 'portal: auth_admin_portal_db_password: NotAuthorizedOrNotFound; '
-                    'connector: cloudflared_tunnel_token: NotAuthorizedOrNotFound')
+PRODUCTION_VAULT = ('current', None, 'Vault secrets reconciled; portal: not configured; connector: not configured',
+                    ['portal', 'connector'])
 ABSENT = ('auth_admin_portal_db_password', 'auth_runtime_db_password', 'cloudflared_tunnel_token', 'server_admin_owner_email')
+PROBED = ('auth_admin_portal_db_password', 'cloudflared_tunnel_token', 'server_admin_owner_email')
+PRIVATE_FILES = ('/var/lib/trachuan-deploy/portal-secrets-state.json', '/var/lib/trachuan-deploy/connector-secrets-state.json')
+ROLE_CHECK = hashlib.sha256(ROLE.encode()).hexdigest()
 SEED = '''import json
 from pathlib import Path
 import sys
@@ -287,35 +294,76 @@ class ReleasedActivationTest(unittest.TestCase):
         self.assertEqual(sorted({row['name'] for row in seen['vault']}), sorted(self.released_names))
         self.assertTrue(all(row['found'] for row in seen['vault']))
         public = self.podman_secrets()
-        for label in ('first', 'second'):
+        stored = Path('/srv/trachuan/state/deploy/secrets.json')
+        earlier = dict(self.result('secrets'), last_success_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',
+                                                                             time.gmtime(time.time() - 600)))
+        stored.write_text(json.dumps(earlier))
+        first = None
+        for label, age, found in (('first', None, []), ('second', None, None), ('hourly', 7200, self.released_names)):
             with self.subTest(run=label):
+                if age is not None:
+                    self.age(age)
                 result, seen = self.new_run(label)
                 private = self.result('secrets')
                 self.assertEqual((result.returncode, self.result()['status'], self.result()['message']),
                                  (0, 'current', 'manifest already seen'), (result.stderr, seen['errors']))
-                self.assertEqual((private['status'], private.get('kind'), private['message']), PRODUCTION_VAULT, private)
-                self.assertEqual([call for call in seen['calls'] if call['command'] == 'curl' or call['args'][:1] == ['exec']
-                                  or 'caddy' in ' '.join(call['args'])], [])
-                self.assertEqual(sorted(row['name'] for row in seen['vault'] if row['found']),
-                                 [] if label == 'first' else sorted(self.released_names))
+                self.assertEqual((private['status'], private.get('kind'), private['message'], private.get('unconfigured')),
+                                 PRODUCTION_VAULT, private)
+                if found is None:
+                    self.assertEqual((seen['vault'], private), ([], first))
+                else:
+                    self.assertEqual(sorted(row['name'] for row in seen['vault'] if row['found']), sorted(found))
+                    self.assertEqual(sorted(row['name'] for row in seen['vault'] if not row['found']), sorted(PROBED))
+                    self.assertEqual(len(seen['vault']), len(found) + len(PROBED))
+                public_stamp = json.loads(Path('/var/lib/trachuan-deploy/secrets-state.json').read_text())['last_success_at']
+                self.assertEqual(private['last_success_at'], public_stamp)
+                self.assertNotEqual(private['last_success_at'], earlier['last_success_at'])
+                first = private
+                checks = [call for call in seen['calls'] if call['args'][:1] == ['exec'] and call['stdin'] == ROLE_CHECK]
+                self.assertEqual(len(checks), 0 if found is None else 1)
+                self.assertEqual([call for call in seen['calls'] if call not in checks and (
+                    call['command'] == 'curl' or call['args'][:1] == ['exec'] or 'caddy' in ' '.join(call['args'])
+                    or 'trachuan-cloudflared' in ' '.join(call['args']))], [])
                 self.assertEqual(self.podman_secrets(), public)
                 self.assertEqual(seen['unmatched'], [])
-                self.assertEqual(sorted({row['name'] for row in seen['vault'] if not row['found']}),
-                                 ['auth_admin_portal_db_password', 'cloudflared_tunnel_token'])
-        self.assertEqual(sorted(os.listdir('/srv/trachuan/state/holds')), ['connector-secret-hold', 'portal-secret-hold'])
+                self.assertEqual(sorted(os.listdir('/srv/trachuan/state/holds')), [])
+                self.assertEqual([path for path in PRIVATE_FILES if os.path.lexists(path)], [])
+                metrics = self.metrics()
+                self.assertEqual((metrics[('secrets_failed', None)], metrics[('secrets_unconfigured', 'portal')],
+                                  metrics[('secrets_unconfigured', 'connector')]), (0, 1, 1))
 
+        held = subprocess.run(['/usr/local/libexec/trachuan/trachuan-deploy', 'hold', 'set', 'operator'], env=self.environ(),
+                              capture_output=True, text=True, timeout=300)
+        self.assertEqual(held.returncode, 0, held.stderr)
+        self.assertEqual(sorted(os.listdir('/srv/trachuan/state/holds')), ['operator-hold'])
+        self.assertTrue(os.path.exists('/srv/trachuan/state/admin-hold'))
         vault = dict(self.vault, **{name: value for name, value in self.later.items() if name != 'auth_runtime_db_password'})
         (host.STUBS / 'vault.json').write_text(json.dumps(vault))
-        host.place('/srv/trachuan/state/admin-hold', b'')
+        self.age(7200)
         result, seen = self.new_run('completed')
         self.assertEqual((result.returncode, self.result()['status']), (0, 'current'), (result.stderr, seen['errors']))
-        self.assertEqual((self.result('secrets')['status'], self.result('secrets')['message']),
-                         ('failed', 'portal: provisioning: ReconcileError'))
+        private = self.result('secrets')
+        self.assertEqual((private['status'], private.get('kind'), private['message'], private.get('unconfigured')),
+                         ('failed', 'private', 'portal: provisioning: ReconcileError', []))
         self.assertEqual(sorted(os.listdir('/srv/trachuan/state/holds')), ['operator-hold', 'portal-secret-hold'])
         streamed = [call for call in seen['calls'] if call['args'][:1] == ['exec']]
         self.assertTrue(any('provision-admin-portal' in ' '.join(call['args']) for call in streamed), streamed)
         self.assertEqual(sorted(set(self.podman_secrets()) - set(public)),
                          ['auth_admin_portal_db_password', 'cloudflared_tunnel_token', 'server_admin_owner_email'])
+        self.assertEqual([path for path in PRIVATE_FILES if os.path.lexists(path)], list(PRIVATE_FILES))
+
+    def age(self, seconds):
+        path = Path('/var/lib/trachuan-deploy/secrets-state.json')
+        data = json.loads(path.read_text())
+        data['last_success_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - seconds))
+        path.write_text(json.dumps(data, sort_keys=True, separators=(',', ':')) + '\n')
+
+    def metrics(self):
+        spec = importlib.util.spec_from_file_location('installed_publisher', '/usr/local/libexec/trachuan/publish-metrics.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        collected = module.collect('disposable', datetime.now(timezone.utc))
+        return {(name, dimensions.get('scope')): value for name, value, dimensions in collected}
 
     def podman_secrets(self):
         return json.loads((host.STUBS / 'secrets.json').read_text())

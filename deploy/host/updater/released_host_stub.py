@@ -164,7 +164,8 @@ def podman():
         done()
     text = sql()
     for marker, answer in (('goose_db_version', '12'), ('SELECT active_db FROM public.corpus_release', 'corpus_vn_20261127_2'),
-                           ('pg_get_userbyid(datdba)', 'activator'), ('corpus_prewarm', 'ok')):
+                           ('pg_get_userbyid(datdba)', 'activator'), ('corpus_prewarm', 'ok'),
+                           ("rolname OPERATOR(pg_catalog.=) 'auth_admin_portal'", '0')):
         if marker in text:
             done(0, answer + '\n')
     log('unmatched', dict(command=name, args=args, sql=text))

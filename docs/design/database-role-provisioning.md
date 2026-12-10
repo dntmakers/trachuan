@@ -48,10 +48,14 @@ writes the Podman secret `auth_runtime_db_password` if its bytes differ,
 recording no version. A Vault read failure or an invalid value refuses the
 candidate at step `secrets` before its journal opens, even when a Podman
 password exists: the activation is the rotation, so it never proceeds on a
-password of unknown age. An authorized rollback and recovery never fetch; a
-rollback or recovery target that consumes the login uses the present Podman
-password, which `Secrets.missing` checks for the URLs that target declares, with
-no separate rollback branch.
+password of unknown age. An absent Vault secret answers
+`NotAuthorizedOrNotFound`, a read failure, and refuses with `secret unreadable`:
+the candidate that declares the URL is a consumer, so the skip for an
+[unconfigured partition](admin-portal-unconfigured.md) never applies to this
+password. An authorized rollback and recovery never fetch; a rollback or
+recovery target that consumes the login uses the present Podman password, which
+`Secrets.missing` checks for the URLs that target declares, with no separate
+rollback branch.
 
 A refusal writes `deploy/result.json` `failed` at step `secrets` with
 `secret unreadable`, `secret invalid` or `secret missing` and the password's

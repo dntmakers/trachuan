@@ -1,53 +1,78 @@
 # Launch and hold the admin portal
 
-Follow the
-[release order](../design/admin-portal.md#release-order-and-rollback). The
-coordinator owns tags, host configuration, private identity input and acceptance
-evidence. Keep the Access route closed until the staged checks below pass.
+Follow the [release order](../design/admin-portal-release.md). The coordinator
+owns tags, host configuration, private identity input and acceptance evidence.
+Keep the Access route closed until the staged checks below pass.
 
-## Before the compatibility tag
+## Turn the portal's secrets on
 
-Complete the reviewed OCI plan, including named secret access. Keep owner email
-and tunnel token in Vault; portal DB credentials follow the
-[role contract](../design/database-roles.md#auth-grants). Team hostname and AUD
-are nonsecret values in `deploy/host/server.env`, supplied by the coordinator
-with host/socket settings. Never put an owner email in Git or a command
-argument.
+This is release step 4. Until it runs, the portal and connector partitions are
+[not configured](../design/admin-portal-unconfigured.md): the updater skips them
+with no marker and no alarm. `sudo cat /srv/trachuan/state/deploy/secrets.json`
+shows status `current`, the message
+`Vault secrets reconciled; portal: not configured; connector: not configured`
+and `"unconfigured":["portal","connector"]`, and the metric
+`secrets_unconfigured` is 1 for both scopes. Run it on a host whose installed
+updater is the compatible one or later (step 2), before the connector release
+(step 5), in this order:
 
-In release step 1, seed canonical operator hold on the host as root before
-creating the step-2 tag. The new helper is not installed yet. Write atomically
-and sync both file and parent:
+1. Confirm the reviewed OCI plan from step 1 grants Vault reads of
+   `auth_admin_portal_db_password`, `server_admin_owner_email` and
+   `cloudflared_tunnel_token`: `tofu plan -detailed-exitcode` in `deploy/oci`
+   exits 0. Team hostname and AUD are nonsecret values in
+   `deploy/host/server.env`, supplied by the coordinator with host/socket
+   settings.
+2. Set the operator hold and confirm both `/srv/trachuan/state/admin-hold` and
+   `/srv/trachuan/state/holds/operator-hold` exist. The first provisioning of
+   the portal role needs it:
 
-```sh
-sudo python3 -I - <<'PY'
-import os
-from pathlib import Path
-import tempfile
+   ```sh
+   sudo /usr/local/libexec/trachuan/trachuan-deploy hold set operator
+   ```
 
-path = Path('/srv/trachuan/state/admin-hold')
-fd, staged = tempfile.mkstemp(prefix='.admin-hold.', dir=path.parent)
-try:
-    with os.fdopen(fd, 'wb') as output:
-        os.fchmod(output.fileno(), 0o644)
-        output.write(b'held\n')
-        output.flush()
-        os.fsync(output.fileno())
-    os.replace(staged, path)
-    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(parent)
-    finally:
-        os.close(parent)
-finally:
-    Path(staged).unlink(missing_ok=True)
-PY
-```
+3. Create the three Vault secrets one after another, in the OCI Console; Vault
+   cannot create them as one set. Keep owner email and tunnel token in Vault;
+   portal DB credentials follow the
+   [role contract](../design/database-roles.md#auth-grants). Never put an owner
+   email in Git or a command argument. If a run reads a partition while only
+   some of its names exist, `secrets.json` reports that partition `failed`
+   without a marker for a few minutes; every later run checks again, and the
+   failure clears once all of them exist.
+4. Wait for the next run that reads the public secrets. No command forces it; it
+   comes at most an hour after the last one. `secrets.json` then reads
+   `current`, `Vault secrets reconciled` with no `not configured` clause and
+   `"unconfigured":[]`, `secrets_unconfigured` is 0 for both scopes, and
+   `/var/lib/trachuan-deploy/` holds `portal-secrets-state.json` and
+   `connector-secrets-state.json`. Keep the hold until controlled opening in
+   step 6.
 
-Confirm the root-owned canonical file exists before tagging. Step 2 immediately
-mirrors it as `holds/operator-hold`; an updater timer tick cannot outrun initial
-hold creation. Keep it through the compatible, floor-only and disabled connector
-releases. Portal-only credential failure with no public consumer keeps Caddy
-running.
+If a scope stays in `unconfigured` after such a run (`last_success_at` later
+than the creation), the host cannot read that partition's names. Check from the
+MacBook that each name exists with the metadata-only `oci vault secret list`
+call of the
+[runtime pre-tag checks](../design/database-roles-rollout.md#pre-tag-checks),
+with that name, and that the plan grants it. Do not tag step 5 until the
+`unconfigured` list is empty: the release's declared consumers then refuse it or
+mark the partition. Status `failed` with
+`portal: provisioning: OperatorHoldRequired` means the secrets came before the
+hold; set it, and the next run clears the failure.
+`portal: trace check failed: PostgreSQL role` means the role check could not
+reach PostgreSQL; it clears on the first run after PostgreSQL is back.
+Portal-only credential failure with no public consumer keeps Caddy running.
+Deleting the secrets again after a partition is configured is not supported: it
+fails until they exist again.
+
+A partition that fails with `<scope>: <name>: NotAuthorizedOrNotFound` while it
+was never configured has a marker left by a candidate that did not end active
+(an activation deferred, interrupted or rolled back, or a bootstrap that failed
+after its marker step): `ls /srv/trachuan/state/holds/` shows
+`portal-secret-hold` or `connector-secret-hold`, and `/var/lib/trachuan-deploy/`
+has no `<scope>-secrets-state.json`. Every run fails that partition, and
+`secrets_failed` alarms after 30 minutes. No command removes a private marker.
+The one supported remedy is to turn the partition on: set the hold and create
+its names as in steps 2 and 3 above; the first run that reads every value clears
+the marker. Keeping the partition off instead is retirement, which no procedure
+covers ([markers](../design/admin-portal-unconfigured.md#markers)).
 
 ## Preflight from the MacBook
 
@@ -78,8 +103,8 @@ origin JWT checks, database privileges or connector isolation.
 
 Use the [delivery map](../design/admin-portal-delivery.md) for order and owned
 paths. Confirm the compatible installer copied trusted helper/provisioning files
-under root-owned libexec and mirrored the seeded operator hold. The new updater
-must provision the live HBA and prove denials before enabling the portal role's
+under root-owned libexec and that the operator hold is set. The new updater must
+provision the live HBA and prove denials before enabling the portal role's
 LOGIN, even without a PostgreSQL restart. A single-file bind-mounted old repair
 script is not proof that the new policy ran.
 
@@ -96,7 +121,7 @@ Access MFA with origin closed and hold set, inspect authenticators, revoke
 sessions and require a fresh independent challenge. Run preflight again after
 DNS/TLS changes.
 
-In step 5, enable the signed `server.env` setting under hold. Publish route and
+In step 6, enable the signed `server.env` setting under hold. Publish route and
 clear only operator hold for controlled Access/browser and read-only acceptance:
 
 ```sh
