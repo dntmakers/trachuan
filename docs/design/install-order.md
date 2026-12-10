@@ -112,14 +112,15 @@ the new files, so these contracts stay compatible across one release:
   server's `release-check`, in the legacy form without `--supported-recipes`,
   whose report the server keeps.
 
-`released_activation_test.py` checks these in a disposable Linux root
-(`TRACHUAN_DISPOSABLE_HOST=1`, root in a container, run by the CI `deploy` job):
-the previous release's own pinned `install.sh` builds the host, its pinned
+`released_activation_test.py` checks these in a disposable arm64 Linux root
+(`TRACHUAN_DISPOSABLE_HOST=1`, root in a container, run by the CI `activation`
+job): the previous release's own pinned `install.sh` builds the host, its pinned
 updater then activates the current bundle under `UMask=0077`, and the new
 updater makes its next runs. Every script and helper runs for real. Stubs answer
 only for systemd, Podman and PostgreSQL, firewalld, SELinux tools, package
 queries, the data mount, cgroup delegation, the registry, cosign and Vault, and
-each refuses an argument form it does not know. Both updaters run only their
+each refuses an argument form it does not know. `/etc/os-release` is written as
+Oracle Linux 9.8; the architecture stays real. Both updaters run only their
 secrets and images phases: a corpus or frameworks no-op reads the live catalog,
 pointer and activation tables, which a stub could only invent. That part of the
 contract was checked by reading the pinned code: a no-op phase runs

@@ -174,14 +174,25 @@ jobs:
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
       - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
         timeout-minutes: 10
-      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host -e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest updater.released_activation_test
-        timeout-minutes: 10
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
       - run: bash deploy/github/actionlint.sh
       - run: bash deploy/host/render-units-test.sh
       - run: python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json
         timeout-minutes: 3
+  activation:
+    needs: [preflight]
+    if: needs.preflight.outputs.go == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host -e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest updater.released_activation_test
+        timeout-minutes: 10
   integration:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
@@ -436,7 +447,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [preflight, static, deploy, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu]
+    needs: [preflight, static, deploy, activation, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -446,6 +457,7 @@ jobs:
       GO: ${{ needs.preflight.outputs.go }}
       STATIC: ${{ needs.static.result }}
       DEPLOY: ${{ needs.deploy.result }}
+      ACTIVATION: ${{ needs.activation.result }}
       INTEGRATION: ${{ needs.integration.result }}
       E2E: ${{ needs.e2e.result }}
       DOCEMBED_NEEDED: ${{ needs.preflight.outputs.docembed }}
@@ -511,9 +523,9 @@ jobs:
             exit 1
           fi
           if [ "$GO" = true ]; then
-            test "$STATIC" = success && test "$DEPLOY" = success && test "$INTEGRATION" = success
+            test "$STATIC" = success && test "$DEPLOY" = success && test "$ACTIVATION" = success && test "$INTEGRATION" = success
           elif [ "$GO" = false ]; then
-            test "$STATIC" = skipped && test "$DEPLOY" = skipped && test "$INTEGRATION" = skipped
+            test "$STATIC" = skipped && test "$DEPLOY" = skipped && test "$ACTIVATION" = skipped && test "$INTEGRATION" = skipped
           else
             exit 1
           fi

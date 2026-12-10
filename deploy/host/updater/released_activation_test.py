@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import pwd
 import secrets
 import shutil
@@ -136,6 +137,7 @@ class ReleasedActivationTest(unittest.TestCase):
     def setUp(self):
         self.assertTrue(sys.platform.startswith('linux'), 'the disposable root must be Linux')
         self.assertEqual(os.geteuid(), 0, 'the disposable root test runs as root')
+        self.assertEqual(platform.machine(), 'aarch64', 'the disposable root must be arm64 like the production host')
         self.assertEqual([tool for tool in NEEDED if shutil.which(tool) is None], [], 'missing host programs')
         self.assertRaises(KeyError, pwd.getpwnam, 'trachuan')
         self.assertTrue(borrowing_permitted(), 'pidfd_getfd from a child to its parent is refused; add CAP_SYS_PTRACE')

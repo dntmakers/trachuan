@@ -106,9 +106,8 @@ def place(path, data, owner='root', mode=0o644):
 def prepare_platform():
     for path in ('/etc/sysctl.d', '/etc/logrotate.d', '/etc/tmpfiles.d', '/srv/trachuan/data'):
         Path(path).mkdir(mode=0o755, parents=True, exist_ok=True)
-    text = Path('/etc/os-release').read_text()
-    Path('/etc/os-release').write_text(''.join(('VERSION_ID="9.8"' if line.startswith('VERSION_ID=') else line) + '\n'
-                                               for line in text.splitlines()))
+    kept = [line for line in Path('/etc/os-release').read_text().splitlines() if not line.startswith(('ID=', 'VERSION_ID='))]
+    Path('/etc/os-release').write_text('\n'.join(['ID="ol"', 'VERSION_ID="9.8"', *kept]) + '\n')
     (STUBS / 'cgroup.controllers').write_text('cpuset cpu io memory pids\n')
 
 
