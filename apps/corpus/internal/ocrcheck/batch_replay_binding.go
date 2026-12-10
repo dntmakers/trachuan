@@ -120,14 +120,17 @@ func (d *Database) ApplyCandidateGet(ctx context.Context, w ContractWriter, c ba
 	return outcome, nil
 }
 
-func checkClaims(ctx context.Context, q *store.Queries, candidate, submission string) error {
-	claims, err := q.ListOCRCheckBatchClaims(ctx, candidate)
+func checkClaims(ctx context.Context, q *store.Queries, batch, submission string) error {
+	if err := q.LockOCRCheckBatchIdentity(ctx, batch); err != nil {
+		return fmt.Errorf("lock OCR batch identity: %w", err)
+	}
+	claims, err := q.ListOCRCheckBatchClaims(ctx, batch)
 	if err != nil {
 		return fmt.Errorf("read OCR batch claims: %w", err)
 	}
 	for _, owner := range claims {
 		if owner != submission {
-			return fmt.Errorf("OCR batch candidate %s belongs to another submission", candidate)
+			return fmt.Errorf("OCR batch %s belongs to another submission; operator reconciliation required", batch)
 		}
 	}
 	return nil

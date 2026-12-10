@@ -376,6 +376,15 @@ func (q *Queries) LockOCRCheckBatchCall(ctx context.Context, captureID string) (
 	return i, err
 }
 
+const lockOCRCheckBatchIdentity = `-- name: LockOCRCheckBatchIdentity :exec
+SELECT pg_advisory_xact_lock(22, hashtext($1::text))
+`
+
+func (q *Queries) LockOCRCheckBatchIdentity(ctx context.Context, batchID string) error {
+	_, err := q.db.Exec(ctx, lockOCRCheckBatchIdentity, batchID)
+	return err
+}
+
 const lockOCRCheckBatchReplay = `-- name: LockOCRCheckBatchReplay :one
 SELECT submission_id, attempt_ids, account_fingerprint, provider_job_id, provider_created_at, create_capture_id, candidate_job_id, processing_status, last_processed_get_sequence, last_applied_get_sequence, binding_pending FROM ocr_check_batch_replay WHERE submission_id = $1 FOR UPDATE
 `
@@ -464,6 +473,17 @@ func (q *Queries) NextOCRCheckBatchGetSequence(ctx context.Context, submissionID
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const oCRCheckBatchJournalExists = `-- name: OCRCheckBatchJournalExists :one
+SELECT EXISTS (SELECT 1 FROM ocr_check_batch_replay UNION ALL SELECT 1 FROM ocr_check_batch_call)
+`
+
+func (q *Queries) OCRCheckBatchJournalExists(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, oCRCheckBatchJournalExists)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const recordOCRCheckBatchReceipt = `-- name: RecordOCRCheckBatchReceipt :execrows

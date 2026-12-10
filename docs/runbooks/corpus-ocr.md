@@ -85,9 +85,37 @@ new work until `--reconcile` or `--abandon`, as for any interrupted batch.
 `batch response gate_changed` means the gate was recorded during the run; start
 the command again.
 
-Once the gate is recorded, a `corpus` binary that writes OCR batch evidence only
-in the old format stops every `corpus ocr check` mode, before any write or
-provider call, with
-`batch response format 2 is selected; this corpus binary writes OCR batch evidence only in the old format`.
-Run the command with a `corpus` binary that writes format 2 instead; the stopped
-run changed nothing.
+With an empty gate, every mode also stops with
+`batch response gate_missing: the OCR batch journal holds version-2 records`
+when any OCR batch journal row exists, and with
+`batch response gate_missing: OCR capture <id> carries a format version` when a
+capture file carries a `format_version` field. No store holds either before the
+gate is recorded; never delete evidence to pass this check. Any other capture
+problem is listed on stderr and the run continues as before:
+`OCR capture <id> needs repair before enabling: <reason>`, with reason
+`unreadable`, `malformed`, `not_private` or `not_regular`, and
+`OCR capture directory needs repair before enabling: not_private` or
+`unreadable`. Repair each listed file before the gate is recorded, because a run
+under the gate stops on it.
+
+After the gate is recorded, every mode holds `check.lock`, so a dry run needs a
+root that a writing run has initialized, and writing modes hold one
+workshop-wide OCR lock instead of the per-checker lock, so only one writing OCR
+check runs per workshop at a time. Losing that lock stops the run with
+`batch response lock_lost`. A writing run first replays retained Create and Get
+captures and only then builds the provider client, so recovery needs no API key.
+Under the gate an operator can meet these refusals:
+
+- `OCR batch submission <id> has no replay record and blocks new work; use --reconcile`:
+  a batch submitted before the gate; no new work runs until it is reconciled.
+- `OCR submission <id> has a captured 2xx or oversized Create; use --reconcile, never --abandon`:
+  the provider may hold that batch, so `--abandon` is refused.
+- `--reconcile under batch response format 2 needs candidate binding, which this corpus binary does not run`:
+  reconciliation under the gate needs a later `corpus` build; the refused run
+  changed nothing.
+- `OCR batch Create for submission <id> established no receipt (<reason>); its reservations stay until --reconcile`:
+  the Create response proved no batch; its attempts stay reserved.
+- `OCR batch <id> belongs to another submission; operator reconciliation required`:
+  two submissions name one provider batch; nothing was attached.
+- `OCR batch submission <id> belongs to another provider account`: run with the
+  key the submission was created with.

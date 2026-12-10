@@ -123,28 +123,53 @@ func (d *Database) RetryState(ctx context.Context, id int64, checker string) (in
 func (d *Database) Begin(ctx context.Context, intents []Intent, checker, mode, submission string, now time.Time) ([]Attempt, error) {
 	var attempts []Attempt
 	err := d.write(ctx, func(tx pgx.Tx) error {
-		q := store.New(tx)
-		attempts = make([]Attempt, 0, len(intents))
-		for _, intent := range intents {
-			entry := intent.Entry
-			id, insertErr := q.InsertOCRCheckAttempt(ctx, store.InsertOCRCheckAttemptParams{OcrTextID: entry.ID, CheckerID: checker, Mode: mode, SubmissionID: submission})
-			if insertErr != nil {
-				return fmt.Errorf("insert OCR intent: %w", insertErr)
-			}
-			usage, encodeErr := json.Marshal(intent.Usage)
-			if encodeErr != nil {
-				return fmt.Errorf("encode OCR reservation: %w", encodeErr)
-			}
-			n, updateErr := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: id, State: "preparing", Usage: usage})
-			if updateErr = changed(n, updateErr); updateErr != nil {
-				return updateErr
-			}
-			attempts = append(attempts, Attempt{ID: id, EntryID: entry.ID, Checker: checker, Mode: mode, SubmissionID: submission, State: "preparing", CreatedAt: now, Usage: intent.Usage})
-		}
-		return nil
+		var insertErr error
+		attempts, insertErr = insertAttempts(ctx, store.New(tx), intents, checker, mode, submission, now)
+		return insertErr
 	})
 	if err != nil {
 		return nil, err
+	}
+	return attempts, nil
+}
+
+func (d *Database) BeginBatch(ctx context.Context, intents []Intent, checker, submission, account string, now time.Time) ([]Attempt, error) {
+	var attempts []Attempt
+	err := d.write(ctx, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		var err error
+		if attempts, err = insertAttempts(ctx, q, intents, checker, "batch", submission, now); err != nil {
+			return err
+		}
+		catalog, err := submissionCatalogFrom(ctx, q, submission)
+		if err != nil {
+			return err
+		}
+		return insertBatchReplay(ctx, q, catalog, account)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return attempts, nil
+}
+
+func insertAttempts(ctx context.Context, q *store.Queries, intents []Intent, checker, mode, submission string, now time.Time) ([]Attempt, error) {
+	attempts := make([]Attempt, 0, len(intents))
+	for _, intent := range intents {
+		entry := intent.Entry
+		id, err := q.InsertOCRCheckAttempt(ctx, store.InsertOCRCheckAttemptParams{OcrTextID: entry.ID, CheckerID: checker, Mode: mode, SubmissionID: submission})
+		if err != nil {
+			return nil, fmt.Errorf("insert OCR intent: %w", err)
+		}
+		usage, err := json.Marshal(intent.Usage)
+		if err != nil {
+			return nil, fmt.Errorf("encode OCR reservation: %w", err)
+		}
+		n, err := q.FinishOCRCheckAttempt(ctx, store.FinishOCRCheckAttemptParams{ID: id, State: "preparing", Usage: usage})
+		if err = changed(n, err); err != nil {
+			return nil, err
+		}
+		attempts = append(attempts, Attempt{ID: id, EntryID: entry.ID, Checker: checker, Mode: mode, SubmissionID: submission, State: "preparing", CreatedAt: now, Usage: intent.Usage})
 	}
 	return attempts, nil
 }

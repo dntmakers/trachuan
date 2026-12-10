@@ -248,9 +248,8 @@ func invocationLockTaken(ctx context.Context, pool *pgxpool.Pool) (bool, error) 
 	return false, err
 }
 
-func invocationLockPID(ctx context.Context, pool *pgxpool.Pool) (int32, error) {
+func advisoryLockPID(ctx context.Context, pool *pgxpool.Pool, signed int64) (int32, error) {
 	var key [8]byte
-	signed := invocationLockKey
 	binary.BigEndian.PutUint64(key[:], uint64(signed))
 	var pid int32
 	err := pool.QueryRow(ctx, `SELECT pid FROM pg_catalog.pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()) AND classid::bigint = $1 AND objid::bigint = $2 AND objsubid = 1`, int64(binary.BigEndian.Uint32(key[:4])), int64(binary.BigEndian.Uint32(key[4:]))).Scan(&pid)

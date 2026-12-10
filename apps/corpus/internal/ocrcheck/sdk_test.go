@@ -3,6 +3,8 @@ package ocrcheck
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -281,6 +283,14 @@ func TestSDK_EveryCallChecksTheGuardFirst(t *testing.T) {
 			_, err := c.BatchResults(ctx, "batch_test")
 			return err
 		}},
+		{"create response", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.CreateResponse(ctx, []Request{{Model: "claude-sonnet-5-5", Effort: "medium", CustomID: "synthetic-1"}})
+			return err
+		}},
+		{"get response", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.GetResponse(ctx, "batch_test")
+			return err
+		}},
 		{"list batches", false, func(ctx context.Context, c *SDKClient) error {
 			_, err := c.ListBatches(ctx, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC))
 			return err
@@ -328,5 +338,35 @@ func TestSDK_UnguardedClientRefusesEveryCall(t *testing.T) {
 	client.guard = nil
 	if _, err := client.CountTokens(context.Background(), Request{Model: "claude-sonnet-5-5", Effort: "medium"}); err == nil || sent != 0 {
 		t.Fatalf("unguarded call: error %v, requests %d", err, sent)
+	}
+}
+
+func TestSDK_AccountFingerprintUsesTheClassificationDefinition(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "fake-key-never-log")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
+	client, err := NewSDKClient(&recordingGuard{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte("fake-key-never-log"))
+	if got := client.AccountFingerprint(); got != hex.EncodeToString(digest[:])[:32] || !validAccountFingerprint(got) {
+		t.Fatalf("fingerprint %q", got)
+	}
+}
+
+func TestSDK_RawResponsesKeepTheProviderBody(t *testing.T) {
+	client := sdkForTest(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "POST" {
+			return sdkResponse(200, "application/json", `{"id":"batch_test","processing_status":"in_progress"}`), nil
+		}
+		return sdkResponse(200, "application/json", `{"id":"batch_test","processing_status":"ended"}`), nil
+	})
+	created, err := client.CreateResponse(context.Background(), []Request{{Model: "claude-sonnet-5-5", Effort: "medium", CustomID: "synthetic-1"}})
+	if err != nil || created.Status != 200 || !created.ReadComplete || string(created.Body) != `{"id":"batch_test","processing_status":"in_progress"}` || created.RequestID != "req_test" {
+		t.Fatalf("create %+v error %v", created, err)
+	}
+	polled, err := client.GetResponse(context.Background(), "batch_test")
+	if err != nil || polled.Status != 200 || string(polled.Body) != `{"id":"batch_test","processing_status":"ended"}` {
+		t.Fatalf("get %+v error %v", polled, err)
 	}
 }

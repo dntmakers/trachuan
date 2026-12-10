@@ -90,6 +90,11 @@ func parseCheckOptions(args []string, review bool) (ocrcheck.Options, error) {
 	return o, nil
 }
 
+type checkGuard interface {
+	ocrcheck.ProviderGuard
+	ocrcheck.ContractWriter
+}
+
 type checkDependencies struct {
 	renderer ocrcheck.Renderer
 	jpeg     ocrcheck.JPEGRenderer
@@ -128,25 +133,49 @@ func (deps checkDependencies) run(ctx context.Context, args []string, stdout, st
 		return 1
 	}
 	defer closeSubmissionRunner(func() error { return closeCheckInvocation(ctx, inv, env.db) }, stderr, &code)
+	var guard checkGuard = inv
 	if inv.Version2() {
-		_, _ = fmt.Fprintln(stderr, "batch response format 2 is selected; this corpus binary writes OCR batch evidence only in the old format")
-		return 1
-	}
-	var client ocrcheck.Client
-	if o.Abandon == "" {
-		sdk, clientErr := ocrcheck.NewSDKClient(inv)
-		if clientErr != nil {
-			_, _ = fmt.Fprintln(stderr, clientErr)
-			return 1
+		if o.DryRun {
+			unlockStore, lockErr := ocrcheck.LockStore(root, false)
+			if lockErr != nil {
+				_, _ = fmt.Fprintln(stderr, lockErr)
+				return 1
+			}
+			defer unlockStore()
+		} else {
+			workshop, lockErr := ocrcheck.NewGuardedDatabase(env.db, env.root, inv).LockWorkshop(ctx)
+			if lockErr != nil {
+				_, _ = fmt.Fprintln(stderr, lockErr)
+				return 1
+			}
+			defer closeSubmissionRunner(func() error { return workshop.Close(ctx) }, stderr, &code)
+			guard = ocrcheck.WorkshopGuard{Invocation: inv, Workshop: workshop}
 		}
-		client = sdk
 	}
-	runner := ocrcheck.Runner{Client: client, Renderer: deps.renderer, JPEGRenderer: deps.jpeg, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, inv), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
+	runner := ocrcheck.Runner{Contract: inv, Renderer: deps.renderer, JPEGRenderer: deps.jpeg, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
 		return env.checkDocuments(ctx, o.CheckerID(), o.CheckVersion >= 3)
 	}}
+	if o.Abandon == "" {
+		newClient := func() (ocrcheck.Client, error) {
+			client, clientErr := ocrcheck.NewSDKClient(guard)
+			if clientErr != nil {
+				return nil, clientErr
+			}
+			return client, nil
+		}
+		if inv.Version2() {
+			runner.NewClient = newClient
+		} else if runner.Client, err = newClient(); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
 	summary, err := runner.Run(ctx, nil, o)
 	_, _ = fmt.Fprintf(stdout, "checker: %s\ncomplete: %d\nfailed: %d\nskipped_retry_limit: %d\nsubmitted: %d\npending: %d\nattached: %d\nabandoned: %d\nspend USD: %.6f\nestimated documents: %d\nworst-case estimate USD: %.6f\n", o.CheckerID(), summary.Complete, summary.Failed, summary.SkippedRetryLimit, summary.Submitted, summary.Pending, summary.Attached, summary.Abandoned, float64(summary.CostMicroUSD)/1e6, summary.Estimated, float64(summary.EstimateMicroUSD)/1e6)
 	printCheckDocuments(stdout, summary.Documents)
+	for _, notice := range summary.Notices {
+		_, _ = fmt.Fprintln(stderr, notice)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		if errors.Is(err, ocrcheck.ErrBudget) {

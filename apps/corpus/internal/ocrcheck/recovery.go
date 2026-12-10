@@ -43,6 +43,11 @@ func (r *Runner) abandon(ctx context.Context, attempts []Attempt, id string, s *
 	if len(group) == 0 {
 		return fmt.Errorf("uncertain OCR submission not found for this checker")
 	}
+	if r.version2() && group[0].Mode == "batch" {
+		if err := r.abandonBlocked(ctx, id); err != nil {
+			return err
+		}
+	}
 	if err := r.Repository.Abandon(ctx, id); err != nil {
 		return fmt.Errorf("record operator abandonment: %w", err)
 	}

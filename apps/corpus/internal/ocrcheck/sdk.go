@@ -2,7 +2,9 @@ package ocrcheck
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,8 +27,9 @@ type ProviderGuard interface {
 }
 
 type SDKClient struct {
-	client anthropic.Client
-	guard  ProviderGuard
+	client  anthropic.Client
+	guard   ProviderGuard
+	account string
 }
 
 var errUnguarded = errors.New("OCR provider calls require the batch response invocation")
@@ -35,10 +38,32 @@ func NewSDKClient(guard ProviderGuard) (*SDKClient, error) {
 	if guard == nil {
 		return nil, errUnguarded
 	}
-	if value, ok := os.LookupEnv("ANTHROPIC_API_KEY"); !ok || value == "" {
+	value, ok := os.LookupEnv("ANTHROPIC_API_KEY")
+	if !ok || value == "" {
 		return nil, fmt.Errorf("ANTHROPIC_API_KEY is required")
 	}
-	return &SDKClient{client: anthropic.NewClient(option.WithMaxRetries(0), option.WithRequestTimeout(10*time.Minute)), guard: guard}, nil
+	digest := sha256.Sum256([]byte(value))
+	return &SDKClient{client: anthropic.NewClient(option.WithMaxRetries(0), option.WithRequestTimeout(10*time.Minute)), guard: guard, account: hex.EncodeToString(digest[:])[:32]}, nil
+}
+
+func (s *SDKClient) AccountFingerprint() string { return s.account }
+
+func (s *SDKClient) CreateResponse(ctx context.Context, requests []Request) (batchapi.RawResponse, error) {
+	if err := s.check(ctx, false); err != nil {
+		return batchapi.RawResponse{ReadErrorClass: batchapi.ReadTransportError}, err
+	}
+	params := make([]batchapi.Request, len(requests))
+	for i, r := range requests {
+		params[i] = batchapi.Request{CustomID: r.CustomID, Params: messageParams(r)}
+	}
+	return (batchapi.SDK{Client: s.client}).CreateResponse(ctx, params)
+}
+
+func (s *SDKClient) GetResponse(ctx context.Context, id string) (batchapi.RawResponse, error) {
+	if err := s.check(ctx, false); err != nil {
+		return batchapi.RawResponse{ReadErrorClass: batchapi.ReadTransportError}, err
+	}
+	return (batchapi.SDK{Client: s.client}).GetResponse(ctx, id)
 }
 
 func (s *SDKClient) check(ctx context.Context, tokenCount bool) error {

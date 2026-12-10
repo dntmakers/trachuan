@@ -129,8 +129,8 @@ func TestScanCaptures_RefusesConflictsAndUnknownFiles(t *testing.T) {
 			if err := f.d.Submitted(ctx, "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a", "batch_synthetic"); err != nil {
 				t.Fatal(err)
 			}
-			c := f.publish(t, 200, createReceiptBody, "req_create", true)
-			if _, err := f.d.ApplyCreateCapture(ctx, f.w, c, replayNow()); err != nil {
+			f.publish(t, 200, createReceiptBody, "req_create", true)
+			if err := f.d.Submitted(ctx, f.submission, "batch_synthetic"); err != nil {
 				t.Fatal(err)
 			}
 			return "belongs to more than one submission"
