@@ -3,8 +3,7 @@
 Proposed. This note owns `--reconcile` of OCR batch submissions under the batch
 response gate. [OCR batch capture replay](ocr-check-replay.md) owns discovery,
 the call journal and replay; [OCR cross-check](ocr-check.md#running-checks) owns
-attempts, budgets and the recovery flags; the
-[replay slices](ocr-check-replay-slices.md) own delivery.
+attempts, budgets and the recovery flags.
 
 ## Binding reducer
 

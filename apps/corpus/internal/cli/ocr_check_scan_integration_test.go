@@ -3,11 +3,14 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/testwait"
 )
 
 func (f checkFixture) tableSnapshot(t *testing.T) string {
@@ -189,5 +192,37 @@ func TestCheckScan_RunsTheSameScanUnderAGate(t *testing.T) {
 	}
 	if after := f.tableSnapshot(t); after != before {
 		t.Fatal("the scan changed the workshop")
+	}
+}
+
+func TestCheckScan_NeedsNoRunRowAndKeepsTheContractPrefix(t *testing.T) {
+	f := newCheckFixture(t)
+	if n := f.count(t, `SELECT count(*) FROM run WHERE country = 'vn' AND rel = '20990199'`); n != 0 {
+		t.Fatalf("%d rows for the scanned release", n)
+	}
+	var out, errout bytes.Buffer
+	code := checkDependencies{}.run(testwait.Context(t, context.Background()), []string{"vn", "20990199", "--scan"}, &out, &errout)
+	if code != 0 || out.String() != "result: clean\n" || errout.Len() != 0 {
+		t.Fatalf("a release with no run row: exit %d %q %q", code, out.String(), errout.String())
+	}
+	if _, err := f.pool.Exec(context.Background(), `ALTER TABLE submission DISABLE TRIGGER submission_batch_response_guard`); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errout.Reset()
+	code = checkDependencies{}.run(testwait.Context(t, context.Background()), []string{"vn", "20990199", "--scan"}, &out, &errout)
+	if code != 1 || out.Len() != 0 || !strings.HasPrefix(errout.String(), "batch response guard_missing: ") {
+		t.Fatalf("a guard gap: exit %d %q %q", code, out.String(), errout.String())
+	}
+}
+
+func TestCheckScan_RefusesMalformedArguments(t *testing.T) {
+	newCheckFixture(t)
+	for _, args := range [][]string{{"VN", "20990101"}, {"vnm", "20990101"}, {"vn", "2099011"}, {"vn", "20990101_123"}, {"vn", "latest"}, {"", "20990101"}} {
+		var out, errout bytes.Buffer
+		code := checkDependencies{}.run(testwait.Context(t, context.Background()), append(args, "--scan"), &out, &errout)
+		if code != 2 || out.Len() != 0 || !strings.Contains(errout.String(), "--scan needs a two-letter country and a release such as 20990101 or 20990101_2") {
+			t.Fatalf("%q: exit %d %q %q", args, code, out.String(), errout.String())
+		}
 	}
 }

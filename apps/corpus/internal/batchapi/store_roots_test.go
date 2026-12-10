@@ -2,6 +2,7 @@ package batchapi
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -221,5 +222,133 @@ func TestStoreMarker_ReadFailureIsNotAnEntry(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(root, 0700) })
 	if marker, err := ReadStoreMarker(root, testPrivateFile); contractCode(err) != CodeMarkerInvalid || marker.Exists {
 		t.Fatalf("unreadable root: %+v %v", marker, err)
+	}
+}
+
+func TestStoreMarker_StagingNamePattern(t *testing.T) {
+	for name, want := range map[string]bool{
+		".batch-response-contract-0123456789abcdef":   true,
+		".batch-response-contract-0123456789ABCDEF":   false,
+		".batch-response-contract-0123456789abcde":    false,
+		".batch-response-contract-0123456789abcdef0":  false,
+		".batch-response-contract-0123456789abcdeg":   false,
+		".batch-response-contract-0123456789aBcdef":   false,
+		"batch-response-contract-0123456789abcdef":    false,
+		".batch-response-contract-0123456789abcdef/x": false,
+		StoreMarkerName: false,
+	} {
+		if IsMarkerStaging(name) != want {
+			t.Errorf("%q: want %v", name, want)
+		}
+	}
+}
+
+func TestStoreMarker_InstallLeavesOneLinkAndNoStaging(t *testing.T) {
+	root := t.TempDir()
+	staged, err := stageStoreMarker(root, 101, syncFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 1 || !IsMarkerStaging(entries[0].Name()) {
+		t.Fatalf("staged entries %v: %v", entries, err)
+	}
+	if marker, readErr := ReadStoreMarker(root, testPrivateFile); readErr != nil || marker.Exists {
+		t.Fatalf("a staged marker is not a marker: %+v %v", marker, readErr)
+	}
+	if err = staged.install(101, testPrivateFile); err != nil {
+		t.Fatal(err)
+	}
+	staged.close()
+	var st syscall.Stat_t
+	if err = syscall.Lstat(filepath.Join(root, StoreMarkerName), &st); err != nil || st.Nlink != 1 {
+		t.Fatalf("marker links %d: %v", st.Nlink, err)
+	}
+	if entries, err = os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != StoreMarkerName {
+		t.Fatalf("entries after install %v: %v", entries, err)
+	}
+	if marker, readErr := ReadStoreMarker(root, testPrivateFile); readErr != nil || marker.Baseline != 101 {
+		t.Fatalf("installed marker %+v %v", marker, readErr)
+	}
+	again, err := stageStoreMarker(root, 101, syncFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = again.install(101, testPrivateFile); err != nil {
+		t.Fatalf("an identical second install: %v", err)
+	}
+	again.close()
+	other, err := stageStoreMarker(root, 102, syncFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = other.install(102, testPrivateFile); contractCode(err) != CodeMarkerInvalid {
+		t.Fatalf("a marker naming another baseline replaced the first: %v", err)
+	}
+	other.close()
+	if entries, err = os.ReadDir(root); err != nil || len(entries) != 1 {
+		t.Fatalf("staging left behind: %v %v", entries, err)
+	}
+}
+
+func TestStoreMarker_RemoveStagingTakesOnlyTheExactPattern(t *testing.T) {
+	root := t.TempDir()
+	err := os.WriteFile(filepath.Join(root, ".batch-response-contract-0123456789abcdef"), markerBytes(101), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".batch-response-contract-x", ".batch-response-contract-FEDCBA9876543210", ".batch-response-contract-0123456789abcde", "notes"} {
+		if err = os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = RemoveMarkerStaging(root); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 4 || entries[3].Name() != "notes" {
+		t.Fatalf("entries %v: %v", entries, err)
+	}
+	mustMkdir(t, filepath.Join(root, ".batch-response-contract-0123456789abcdef"))
+	if err = RemoveMarkerStaging(root); contractCode(err) != CodeMarkerInvalid {
+		t.Fatalf("a staging-named directory: %v", err)
+	}
+	if err = RemoveMarkerStaging(filepath.Join(root, "absent")); err != nil {
+		t.Fatalf("absent root: %v", err)
+	}
+}
+
+func TestRedact_RemovesPathsFromEveryErrorShape(t *testing.T) {
+	root := t.TempDir()
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = dir.Close(); err != nil {
+		t.Fatal(err)
+	}
+	syncErr := dir.Sync()
+	if syncErr == nil || !strings.Contains(syncErr.Error(), root) {
+		t.Fatalf("a closed directory's sync error names its path: %v", syncErr)
+	}
+	link := &os.LinkError{Op: "rename", Old: filepath.Join(root, "a"), New: filepath.Join(root, "b"), Err: syscall.EEXIST}
+	for name, input := range map[string]error{
+		"wrapped":     fmt.Errorf("sync store root: %w", syncErr),
+		"contract":    contractCause(CodeMarkerInvalid, "inspect store marker", syncErr),
+		"joined":      errors.Join(fmt.Errorf("first: %w", syncErr), link),
+		"stringified": errors.New("embedded " + filepath.Join(root, "check.lock") + ": denied"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := redact(input, pathLabel{root, "the store root"})
+			if strings.Contains(got.Error(), root) || !errors.Is(got, input) {
+				t.Fatalf("redacted %q from %q", got, input)
+			}
+			if name == "contract" && (contractCode(got) != CodeMarkerInvalid || !errors.Is(got, os.ErrClosed) || !strings.HasPrefix(got.Error(), "batch response marker_invalid: ")) {
+				t.Fatalf("redaction lost the contract or its cause: %q", got)
+			}
+		})
+	}
+	if redact(nil, pathLabel{root, "the store root"}) != nil {
+		t.Fatal("redact turned no error into an error")
 	}
 }

@@ -68,8 +68,13 @@ stops with
 `batch response guard_missing: CORPUS_SUBMISSIONS_DIR must be an absolute path`
 or another `batch response guard_missing` reason. A
 `batch-response-contract.json` marker in either store root without the gate
-stops it with `batch response gate_missing`. `corpus ocr vision` and
-`corpus ocr review` write no guarded table and need none of this.
+stops it with `batch response gate_missing`: the gate must be restored
+([restore](corpus-batch-contract.md#restore)). With the gate,
+`batch response marker_missing` means a store root lacks its marker and
+`batch response marker_invalid` that a marker is unsafe or malformed; both are
+repaired as in [marker repair](corpus-batch-contract.md#marker-repair).
+`corpus ocr vision` and `corpus ocr review` write no guarded table and need none
+of this.
 
 Every mode except `--dry-run` holds the shared invocation lock for its whole run
 and stops at once with `batch response workshop_busy` while another process
@@ -133,7 +138,8 @@ Under the gate an operator can meet these refusals:
 - `OCR batch submission <id> belongs to another provider account`: run with the
   key the submission was created with.
 
-Nothing in this binary records a gate, so every run on a workshop without one
+Only `corpus batch-contract record` records the gate
+([batch response contract](corpus-batch-contract.md)); until it runs, every run
 takes the empty-gate path above.
 
 ## Reconcile under the gate
@@ -166,10 +172,9 @@ message, and escalate; no command resolves this state yet.
 Before the gate is recorded, run
 
 ```sh
-corpus ocr check vn 20990101 --scan
-```
-
-with no other flag. It stops with `another OCR check command holds this store`
+\1 The scan is workshop-wide: it reads both stores and every
+submission and does not depend on the release, so any well-formed country and
+release work, with or without a run. A malformed country or release exits 2. It stops with `another OCR check command holds this store`
 while a writing check runs, scans a store that never had a writer without
 creating anything, writes nothing and sends no provider request. Each line names
 a subject and a reason code, never captured content, field names or paths:
@@ -193,6 +198,8 @@ a subject and a reason code, never captured content, field names or paths:
 The last line is `result: clean` with exit status 0, or
 `result: would stop a format-2 run` with exit status 1. Repair or settle every
 listed item, collecting in-flight batches with ordinary runs first, and run the
-scan again until it is clean. The scan is a point-in-time report: a clean result
-is advisory, because the record command takes its own locks and checks again
-when it runs.
+scan again until it is clean. The scan is a point-in-time report: on first
+enabling the record command runs the same scan again under its own locks and
+stops with `batch response scan_unclean` on any finding
+([enable](corpus-batch-contract.md#enable)).
+```

@@ -2,11 +2,11 @@
 
 Proposed. This note owns the switch of the MacBook workshop to batch response
 format 2: the signed enabling authorization, its retained copies, the gate row,
-the one command that records it, the check on the binary that runs it, and why
-no host floor applies. [Batch response guard](batch-response-guard.md) owns the
+the check on the binary that records it, and why no host floor applies.
+[Batch contract record command](batch-response-record.md) owns the one command
+that records the gate. [Batch response guard](batch-response-guard.md) owns the
 guarded tables, store roots and markers, the invocation guard, threats and
-rollout; [replay slices](ocr-check-replay-slices.md) own the implementation
-order. [Batch submissions](batch-submissions.md#response-captures) owns the
+rollout. [Batch submissions](batch-submissions.md#response-captures) owns the
 format, its readers and classification rebuild;
 [OCR replay](ocr-check-replay.md#contract-rollout) owns the OCR rollout steps
 and interruption proofs.
@@ -60,21 +60,21 @@ integers and a sorted, unique `enable` that names only baseline entries. Bound
 the file to 16 KiB before decoding; refuse duplicate keys, unknown names and
 unknown fields. A missing file enables nothing. Once a signed release enables
 the name, every later descriptor keeps the entry with the same baselines; the
-contract has no disable. The enabling commit adds a test that fails when the
-file or that exact entry is missing.
+contract has no disable. A test fails when the enabling release's file or that
+exact entry is missing.
 
-This adds no signer, workflow, artifact kind or policy key. The `images.yml`
-release job already archives `deploy/host` into `host-bundle.tar.gz` and signs a
-manifest that binds its size and SHA-256
+The authorization needs no signer, workflow, artifact kind or policy key of its
+own. The `images.yml` release job archives `deploy/host` into
+`host-bundle.tar.gz` and signs a manifest that binds its size and SHA-256
 ([release workflow](pull-deployment.md#release-workflow)); the host's
 `deploy_bundle.contents` accepts any regular file under `deploy/host`, and no
 host code reads this one. The signer is GitHub Actions OIDC for `images.yml` on
 a protected `v*` tag, keyless through Sigstore. The trust root is the managed
 `trusted_root.json` and the deploy policy embedded in `corpus`
-([trust and verification](signed-release-inputs.md#trust-and-verification)).
-`deploy-policy.json`, its embedded copy and both policy parsers keep their keys:
-the Go parser already validates `release_identity` and `release_repository` and
-now also returns them.
+([trust and verification](signed-release-inputs.md#trust-and-verification)). The
+verifier reads `release_identity` and `release_repository` from
+`deploy-policy.json` through its embedded copy and the Go policy parser, which
+validates both keys.
 
 The authorization is the release's three published files, `manifest.json`,
 `manifest.sigstore.json` and `host-bundle.tar.gz`. Its identity is the SHA-256
@@ -132,9 +132,17 @@ into place without replacement. An existing directory with that name must hold
 exactly the three files, pass those checks and equal the verified bytes; then
 retention succeeds unchanged, otherwise it refuses `retention_failed`. Never
 prune or replace a retained authorization. Before trusting a sibling directory's
-baselines, run steps 1 to 5 on it; a sibling that fails refuses
-`authorization_unverified`. Each copy takes at most 19 MiB, the sum of the layer
-limits.
+baselines, run steps 1 to 5 on it; a sibling that fails, or whose name differs
+from its manifest's SHA-256, refuses `authorization_unverified`. Each copy takes
+at most 19 MiB, the sum of the layer limits.
+
+Listing the directory creates nothing. It skips entries whose names start with a
+dot and refuses `retention_failed` for any other entry that is not a lowercase
+64-character hex name, and for a copy that fails the file checks. A new copy is
+staged in a private `.staging-<random>` directory, removed when publishing
+fails; one a crash leaves behind is skipped by the listing. Two record commands
+on different workshops that publish the same copy at once both succeed, because
+the rename never replaces and the loser compares bytes.
 
 The directory is per OS account, not per workshop, and survives a checkpoint
 restore, which touches only the database and artifacts. It does not survive a
@@ -150,9 +158,9 @@ current production release on GHCR is then a second source.
 `enabling_release_sequence bigint CHECK (enabling_release_sequence > reader_baseline_sequence)`;
 `enabling_commit text CHECK (enabling_commit ~ '^[0-9a-f]{40}$')`;
 `enabling_authorization_sha256 text CHECK (enabling_authorization_sha256 ~ '^[0-9a-f]{64}$')`;
-`recorded_at timestamptz`. The bridge migration creates it empty. This tuple
-replaces `confirmed_floor_sequence` (see [host floor](#host-floor)); its
-triggers are in the [guard](batch-response-guard.md#mutation-guard-scope).
+`recorded_at timestamptz`. The bridge migration creates it empty. The row holds
+no host floor ([host floor](#host-floor)); its triggers are in the
+[guard](batch-response-guard.md#mutation-guard-scope).
 
 An existing row is compatible with a verified authorization when its
 `format_version` is 2 and its `reader_baseline_sequence` equals the
@@ -163,36 +171,8 @@ release can restore retained copies and markers but cannot move the baseline:
 every retained authorization, marker and the row carry one baseline, and nothing
 else is writable.
 
-`corpus batch-contract record --authorization <dir>` is the only writer of the
-row and the [store markers](batch-response-guard.md#store-roots-and-markers),
-for first enabling, for restoring a gate after database loss or a pre-gate
-checkpoint, and for repairing a missing marker. It needs `CORPUS_DATABASE_URL`
-and the store-root variables, creates a missing store root with that store's own
-creation rules, and uses one direct database connection, never a pool, for every
-statement. In order, it:
-
-1. verifies the authorization, steps 1 to 5;
-2. checks its own build ([operator binary check](#operator-binary-check));
-3. checks the [guard catalog](batch-response-guard.md#invocation-guard);
-4. reads the gate and markers and refuses `gate_conflict` for an incompatible
-   row or a marker naming another baseline, and `marker_invalid` for an unsafe
-   or malformed marker;
-5. takes, without waiting, the exclusive invocation lock and the OCR root's
-   `check.lock` when that file exists, which every OCR check, old or new, holds
-   for its whole run; it never creates that file;
-6. publishes the retained copy, then each missing marker;
-7. in one transaction takes
-   `LOCK TABLE batch_response_contract IN EXCLUSIVE MODE` under a lock timeout
-   and checks again: a compatible row succeeds unchanged, any other row refuses
-   `gate_conflict`, and with no row it sets the contract setting and inserts one
-   from the presented authorization.
-
-The command makes no provider call and reads no capture. Its other refusals are
-`binary_identity`, `guard_missing`, `workshop_busy` (a held lock or the lock
-timeout) and `retention_failed`. A crash before step 6 leaves nothing. A crash
-inside or after step 6 but before commit leaves markers without a gate: every
-guarded command then refuses until a rerun completes. After commit a rerun
-changes nothing.
+[`corpus batch-contract record`](batch-response-record.md) is the only writer of
+the row.
 
 ## Operator binary check
 
@@ -219,9 +199,9 @@ Code running as the operator can already rewrite the workshop directly, and
 nothing on the MacBook is a stronger root than that account; build information
 is self-reported and does not resist it. A clean build of a signed release
 commit runs reviewed code that passed CI. The recording process cannot inspect
-other binaries: step 5 excludes every running guarded command and every OCR
-check, and the guard refuses later writes. Ordinary invocations check no
-identity.
+other binaries: [step 5](batch-response-record.md#command) of the record command
+excludes every running guarded command and every OCR check, and the guard
+refuses later writes. Ordinary invocations check no identity.
 
 `corpus recover`, `corpus submissions --rebuild` and OCR replay are subcommands
 of the same binary. Checkpoints use PostgreSQL 18 `pg_dump` and `pg_restore`,
@@ -238,16 +218,16 @@ ancestry would need a repository at run time.
 `corpus` reads no host release floor for this contract. The floor bounds which
 host images may run; no host image reads or writes workshop batch evidence, so
 its value cannot make a workshop write safer, and a rolled-back host cannot
-change workshop evidence. The gate drops `confirmed_floor_sequence` and the
-record command makes no floor read.
+change workshop evidence. The gate holds no floor value and the record command
+makes no floor read.
 
-One authenticated channel exists today. The host's minutely metrics timer
-publishes `deploy_release_floor` from `result.json` to OCI Monitoring namespace
+One authenticated channel exists. The host's minutely metrics timer publishes
+`deploy_release_floor` from `result.json` to OCI Monitoring namespace
 `trachuan_host` through the instance principal; `deploy/oci/iam.tf` lets only
 dynamic group `trachuan-host` `use metrics` in that namespace
 ([Monitoring policy reference](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/monitoringpolicyreference.htm)),
 and `install.sh` blocks the `trachuan` user and its containers from the instance
-metadata service. Release runbooks already read it from the MacBook before a
+metadata service. Release runbooks read it from the MacBook before a
 floor-dependent step ([frameworks release](../runbooks/frameworks-release.md)).
 It is a monitoring datapoint, not a signed statement: it lags the result by up
 to a minute and any tenancy administrator may post one. A host-signed floor
