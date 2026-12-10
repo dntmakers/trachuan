@@ -79,23 +79,42 @@ the holds directory is not mounted there.
    nothing and fails. It then installs the file `0600` atomically. Once the file
    on disk equals the signed bytes, installed now or already equal, the step
    always reloads once: it reads `clock_timestamp()`, runs `pg_ctl reload`, and
-   waits, bounded, until `pg_conf_load_time()` is later than that timestamp. If
-   the wait times out and `pg_file_settings` shows an error, it fails with the
-   fixed reason `configuration file error` (a count only, never a setting
-   value), because in PostgreSQL 18 a configuration file error skips setting the
-   reload time although the rules loaded; otherwise it fails with
-   `reload not confirmed`. It then requires zero `pg_hba_file_rules` errors and
-   rows equal, in order, to rows it derives from the signed bytes, so the
-   eight-line and thirteen-line files both verify ([view][hba-rules]). No file
-   time is read or set. The step therefore proves zero file errors, file rows
-   equal to the signed rows, and a configuration reload processed after its own
-   reload request. It cannot prove which rules PostgreSQL enforces: no SQL view
-   shows loaded HBA rules, and `pg_hba_file_rules` re-reads the file. That proof
-   is behavioural: the `login` step's denied probe for the runtime block, which
-   gates `LOGIN` and the URL, and the portal script's cross-database denials. A
-   reload writes no durable state and `Host.migrate()` runs with the server
-   stopped, so every run reloads again, and a crash between the rename and the
-   reload is repaired by the next run.
+   waits, bounded, until `pg_conf_load_time()` is later than that timestamp.
+   PostgreSQL 18 sets that time once the file parses and every parameter name is
+   known, even when it cannot apply a setting. Source:
+   `ProcessConfigFileInternal` in [`guc.c` at tag `REL_18_7`][guc-c]. A
+   postmaster-context setting whose file value differs from the running one (the
+   host starts the server with command line values, so `listen_addresses`,
+   `max_connections` and `shared_buffers` differ) logs that it needs a restart
+   (lines 3495, 3838 to 3846) and shows in `pg_file_settings` as
+   `setting could not be applied` (lines 575 to 579); a postmaster setting
+   removed from the file shows a row with no name,
+   `parameter "..." cannot be changed without restarting the server` (lines 462
+   to 473). Neither stops the load time, which is set at line 602. A syntax
+   error, an unknown non-custom parameter name or a missing include file jumps
+   to `bail_out` before it (lines 298 to 304, 315 to 322, 429 to 443), so the
+   whole file and the time are skipped, although `postmaster.c` (lines 2005
+   to 2009) then loads the HBA rules anyway. An invalid name under a prefix a
+   preloaded library reserved is not blocking: it is
+   `setting could not be applied`. These are untranslated literals, so the step
+   classifies by them: if the wait times out and `pg_file_settings` has an error
+   row other than those two messages, it fails with the fixed reason
+   `configuration file error` (exit 76, a count only, never a setting value or
+   file name); otherwise it fails with `reload not confirmed`. The
+   [rollout note](database-roles-rollout.md#a1-pre-tag-checks) holds the query
+   and the expected result on the host. It then requires zero
+   `pg_hba_file_rules` errors and rows equal, in order, to rows it derives from
+   the signed bytes, so the eight-line and thirteen-line files both verify
+   ([view][hba-rules]). No file time is read or set. The step therefore proves
+   zero file errors, file rows equal to the signed rows, and a configuration
+   reload processed after its own reload request. It cannot prove which rules
+   PostgreSQL enforces: no SQL view shows loaded HBA rules, and
+   `pg_hba_file_rules` re-reads the file. That proof is behavioural: the `login`
+   step's denied probe for the runtime block, which gates `LOGIN` and the URL,
+   and the portal script's cross-database denials. A reload writes no durable
+   state and `Host.migrate()` runs with the server stopped, so every run reloads
+   again, and a crash between the rename and the reload is repaired by the next
+   run.
 2. **Owner URL.** When a rendered unit declares `auth_owner_database_url`, write
    it from the validated Podman `auth_db_password` if its bytes differ.
 3. **Migrate.** `provision_activator`, queryembed and the migrate unit, as
@@ -246,5 +265,7 @@ output, results or logs; no new PostgreSQL `Secret=` mount. [psql
 [psql]: https://www.postgresql.org/docs/18/app-psql.html
 [alter-role]: https://www.postgresql.org/docs/18/sql-alterrole.html
 [hba-rules]: https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html
+[guc-c]:
+  https://github.com/postgres/postgres/blob/REL_18_7/src/backend/utils/misc/guc.c
 [aclchk]:
   https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/catalog/aclchk.c
