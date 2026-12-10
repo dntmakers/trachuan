@@ -34,6 +34,8 @@ def caddy_from_env(text):
 
 
 UPSTREAM = {'caddy': 'docker.io/library/caddy', 'cloudflared': 'docker.io/cloudflare/cloudflared'}
+POLICY_MEMBER, JSON_LIMIT = 'deploy/host/deploy-policy.json', 1024 * 1024
+BUNDLE_MEMBERS, BUNDLE_EXPANDED = 8192, 64 * 1024 * 1024
 
 
 def validate_upstream(upstream, policy):
@@ -172,14 +174,41 @@ def read_release(data):
     return obj
 
 
-def rollback(current_hash, target_hash, sequence, current, target):
+def bundle_release_floor(path):
+    try:
+        with tarfile.open(path, 'r:gz') as archive:
+            members, total = [], 0
+            for count, member in enumerate(archive, 1):
+                total += member.size if member.isfile() else 0
+                if count > BUNDLE_MEMBERS or total > BUNDLE_EXPANDED:
+                    raise ValueError('bundle limit')
+                if member.name == POLICY_MEMBER:
+                    members.append(member)
+            if len(members) != 1 or not members[0].isfile() or members[0].size > JSON_LIMIT:
+                raise ValueError('policy member')
+            policy = json.loads(archive.extractfile(members[0]).read())
+        if not isinstance(policy, dict):
+            raise ValueError('policy shape')
+        if 'release_floor' not in policy:
+            return 0
+        positive(policy['release_floor'], 'release floor')
+        return policy['release_floor']
+    except (OSError, EOFError, tarfile.TarError, ValueError) as error:
+        raise ValueError('current release policy unreadable') from error
+
+
+def rollback(current_hash, target_hash, sequence, current, target, floor):
     for value in (current_hash, target_hash):
         require_match(r'[0-9a-f]{64}', value, 'manifest hash')
     positive(sequence, 'sequence')
+    if type(floor) is not int or floor < 0:
+        raise ValueError('invalid release floor')
     validate_release(current)
     validate_release(target)
     if target['sequence'] >= current['sequence']:
         raise ValueError('rollback target must have a lower sequence')
+    if target['sequence'] < floor:
+        raise ValueError(f"rollback target sequence {target['sequence']} is below release floor {floor} of the current release")
     return canonical(dict(kind='trachuan.rollback', version=1, current=current_hash,
                           target=target_hash, sequence=sequence))
 

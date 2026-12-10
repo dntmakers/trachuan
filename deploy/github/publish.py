@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from manifest import read_release, require_match, rollback as rollback_document
+from manifest import bundle_release_floor, read_release, require_match, rollback as rollback_document
 from registry import find, production
 from repositories import listed, package, require_listed, write_repository
 from signing import sign
@@ -45,11 +45,14 @@ def rollback(directory, current, target, sequence, ref, commit, repository):
         require_match(r'[0-9a-f]{64}', digest, 'manifest hash')
     if len(listed()) != 1:
         raise ValueError('rollback refused while the deploy policy lists two repositories')
-    manifests = find(package(repository, 'release'), {current, target}, directory / 'releases')
+    releases = directory / 'releases'
+    manifests = find(package(repository, 'release'), {current, target}, releases, bundles={current})
     if manifests[target]['repository'] != repository:
         raise ValueError('rollback target was built by another repository')
+    floor = bundle_release_floor(releases / current / 'host-bundle.tar.gz')
+    document = rollback_document(current, target, sequence, manifests[current], manifests[target], floor)
     path = directory / 'manifest.json'
-    path.write_bytes(rollback_document(current, target, sequence, manifests[current], manifests[target]))
+    path.write_bytes(document)
     sign(path, directory / 'manifest.sigstore.json', repository, 'rollback.yml', ref, commit)
     push(directory, package(repository, 'rollback'), str(sequence), 'application/vnd.trachuan.rollback.v1', repository)
 

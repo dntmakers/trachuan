@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 import manifest
-from repositories_test import one_repository
+from repositories_test import one_repository, policy_bundle
 
 
 class PublishTest(unittest.TestCase):
@@ -85,14 +85,23 @@ class PublishTest(unittest.TestCase):
                 self.publisher.release(path, 'refs/tags/v1.2.3', 'a' * 40, 'dannyota/trachuan')
             self.assertFalse(any(call.args[0][:2] == ['oras', 'tag'] for call in run.call_args_list))
 
-    def test_rollback_publishes_only_verified_authorization(self):
+    def releases(self, floor_bundle):
         current = json.loads(manifest.release('dannyota/trachuan', 'a' * 40, 'refs/tags/v1.2.3', 4,
                                              {n: 'sha256:' + 'b' * 64 for n in ('server', 'web', 'queryembed', 'postgres')},
                                              'docker.io/library/caddy@sha256:' + 'c' * 64, b'bundle'))
-        target = current | {'sequence': 3}
+        found = {'a' * 64: current, 'b' * 64: current | {'sequence': 3}}
+
+        def find(channel, hashes, directory, bundles=frozenset()):
+            self.assertEqual((channel, hashes, bundles), ('ghcr.io/dannyota/trachuan-release', set(found), {'a' * 64}))
+            if floor_bundle is not None:
+                (directory / ('a' * 64)).mkdir(parents=True)
+                (directory / ('a' * 64) / 'host-bundle.tar.gz').write_bytes(floor_bundle)
+            return found
+        return patch('publish.find', side_effect=find)
+
+    def test_rollback_publishes_only_verified_authorization(self):
         with tempfile.TemporaryDirectory() as work, one_repository(work, 'dannyota/trachuan'), \
-                patch('publish.find', return_value={'a' * 64: current, 'b' * 64: target}), \
-                patch('publish.sign') as sign, patch('publish.subprocess.run') as run:
+                self.releases(policy_bundle(3)), patch('publish.sign') as sign, patch('publish.subprocess.run') as run:
             path = Path(work)
             self.publisher.rollback(path, 'a' * 64, 'b' * 64, 9, 'refs/heads/main', 'c' * 40, 'dannyota/trachuan')
             self.assertEqual((path / 'manifest.json').read_bytes(),
@@ -103,6 +112,20 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(command[:3], ['oras', 'push', 'ghcr.io/dannyota/trachuan-rollback:9'])
             self.assertIn('application/vnd.trachuan.rollback.v1', command)
             self.assertFalse(any(arg.startswith('host-bundle') for arg in command))
+
+    def test_rollback_below_the_current_release_floor_or_with_an_unreadable_policy_publishes_nothing(self):
+        cases = [(policy_bundle(4), '^rollback target sequence 3 is below release floor 4 of the current release$'),
+                 (None, '^current release policy unreadable$'), (b'not a bundle', '^current release policy unreadable$')]
+        for bundle, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as work, \
+                    one_repository(work, 'dannyota/trachuan'), self.releases(bundle), \
+                    patch('publish.sign') as sign, patch('publish.subprocess.run') as run:
+                path = Path(work)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.publisher.rollback(path, 'a' * 64, 'b' * 64, 9, 'refs/heads/main', 'c' * 40, 'dannyota/trachuan')
+                self.assertFalse((path / 'manifest.json').exists())
+                sign.assert_not_called()
+                run.assert_not_called()
 
     def test_rollback_rejects_wrong_ref_or_hash_before_registry_access(self):
         with patch('publish.find') as find:

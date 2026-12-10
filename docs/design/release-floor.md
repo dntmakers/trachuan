@@ -34,6 +34,21 @@ release ships with no floor and the next sets `release_floor` to its sequence. A
 feature that depends on the floor ships in a later release, after the floor is
 confirmed active ([accounts](accounts.md)).
 
+## Rollback authorizations
+
+The rollback workflow cannot read the stored floor. Before signing, it reads
+`release_floor` from `deploy/host/deploy-policy.json` in the host bundle of the
+authorization's `current` release, fetched from the verified release artifact
+whose signed manifest pins the bundle's hash, and refuses a target below it with
+`rollback target sequence <target> is below release floor <floor> of the current release`.
+A bundle or policy it cannot read refuses the authorization with
+`current release policy unreadable`; a policy without the key has no floor. The
+current release's floor can be lower than the stored floor: after a rollback
+from a release with a higher floor, after a trust-cutover floor, or after a
+bootstrap with `--release-floor`. The host's refusal stays the final check, and
+the [rollback runbook](../runbooks/rollback.md) owns the recovery from a refused
+authorization.
+
 ## Contract rollout
 
 Every new persisted field, record version or required probe follows this order,

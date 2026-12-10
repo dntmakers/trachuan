@@ -22,24 +22,24 @@ class ReleasedPinsTest(unittest.TestCase):
         self.assertTrue(all((path / 'install.sh').is_file() and (path / 'updater/deploy_run.py').is_file() for path in found))
 
     def test_a_pin_below_the_floor_must_be_deleted(self):
+        sequences = {'v0.1.66': 81, 'v0.1.69': 86}
         with tempfile.TemporaryDirectory() as directory:
             tree(directory, 'v0.1.66', 'v0.1.69')
-            with self.assertRaisesRegex(ValueError, 'release floor 82 passed pinned v0.1.66; delete those pins'):
-                pinned(directory, floor=82)
-            self.assertEqual([path.name for path in pinned(directory, floor=81)], ['v0.1.66', 'v0.1.69'])
+            with self.assertRaisesRegex(ValueError, 'release floor 86 passed pinned v0.1.66; delete those pins'):
+                pinned(directory, sequences=sequences, floor=86)
+            self.assertEqual([path.name for path in pinned(directory, sequences=sequences, floor=81)], ['v0.1.66', 'v0.1.69'])
 
     def test_pins_and_sequences_must_match(self):
         with tempfile.TemporaryDirectory() as directory:
-            tree(directory, 'v0.1.66', 'v0.1.69', 'v0.1.70')
+            tree(directory, 'v0.1.66', 'v0.1.69')
             with self.assertRaisesRegex(ValueError, 'do not match the recorded sequences'):
-                pinned(directory, floor=79)
+                pinned(directory, floor=86)
         with tempfile.TemporaryDirectory() as directory:
-            tree(directory, 'v0.1.69')
             with self.assertRaisesRegex(ValueError, 'do not match the recorded sequences'):
-                pinned(directory, floor=79)
+                pinned(directory, floor=86)
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, 'no pinned release'):
-                pinned(directory, sequences={}, floor=79)
+                pinned(directory, sequences={}, floor=86)
 
     def test_pins_sort_by_sequence(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -48,7 +48,7 @@ class ReleasedPinsTest(unittest.TestCase):
             self.assertEqual([path.name for path in found], ['v0.1.9', 'v0.1.10'])
 
     def test_only_updaters_after_sequence_81_pass_the_lock_descriptor(self):
-        self.assertEqual({tag: passes_lock_fd(PINNED / tag) for tag in SEQUENCES}, {'v0.1.66': False, 'v0.1.69': True})
+        self.assertEqual({tag: passes_lock_fd(PINNED / tag) for tag in SEQUENCES}, {'v0.1.69': True})
         self.assertEqual([passes_lock_fd(tag, {'v1': 81, 'v2': 82}) for tag in ('v1', 'v2')], [False, True])
 
     def test_the_listing_names_one_relevant_release_per_line(self):

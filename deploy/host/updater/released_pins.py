@@ -4,7 +4,7 @@ from pathlib import Path
 
 HOST = Path(__file__).resolve().parents[1]
 PINNED = HOST.parent / 'testdata/updaters/released'
-SEQUENCES = {'v0.1.66': 81, 'v0.1.69': 86}
+SEQUENCES = {'v0.1.69': 86}
 LAST_WITHOUT_LOCK_FD = 81
 
 

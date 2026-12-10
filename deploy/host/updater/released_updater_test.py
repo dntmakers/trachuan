@@ -1,3 +1,4 @@
+from collections import namedtuple
 import functools
 import hashlib
 import io
@@ -14,7 +15,7 @@ import unittest
 from .ingress_host_fixture import HostFixture
 from .ingress_install_fixture import LOCK_SCAN
 from .install_refusal_test import COMMAND, COMMANDS, STUB
-from .released_pins import passes_lock_fd, pinned
+from .released_pins import passes_lock_fd, pinned, release_floor, SEQUENCES
 
 
 HOST = Path(__file__).resolve().parents[1]
@@ -32,14 +33,17 @@ import sys
 sys.dont_write_bytecode = True
 ''' + PTRACER + '''
 sys.path.insert(0, sys.argv[1])
-from updater import deploy_io
+from updater import deploy_activate, deploy_io
 from updater.deploy_activate import Activator
 from updater.deploy_bundle import bundle
 from updater.deploy_host import Host
+from updater.deploy_ingress_deploy_lock import deploy_lock
 from updater.deploy_state import State
 from updater.deploy_store import Candidate, Paths, Store
+from updater.deploy_user import UserCommand
 
 previous, target, installed, passes = sys.argv[4:8]
+sequence, floor = int(sys.argv[8]), int(sys.argv[9])
 errors = []
 describe = deploy_io.describe
 
@@ -47,6 +51,10 @@ describe = deploy_io.describe
 def recording(args, stderr, returncode):
     errors.append(stderr.decode(errors='replace'))
     return describe(args, stderr, returncode)
+
+
+def unwrapped(args, **options):
+    return deploy_io.command(list(args.argv) if isinstance(args, UserCommand) else args, **options)
 
 
 class Released(Host):
@@ -59,34 +67,23 @@ class Released(Host):
     def cancel_edge(self):
         pass
 
+    def hold(self):
+        pass
+
     def configure(self, candidate):
         raise ValueError('install complete')
 
 
 deploy_io.describe = recording
+deploy_activate.gate_refusal = lambda paths: None
 paths, artifact = Paths(Path(sys.argv[2])), Path(sys.argv[3])
+paths.trusted_owner, paths.trusted_group = os.getuid(), os.getgid()
 manifest = json.loads((artifact / 'manifest.json').read_bytes())
-state = State.bootstrap(paths.state / 'state.json', previous, 81, 7, installed)
+state = State.bootstrap(paths.state / 'state.json', previous, sequence, 7, installed, release_floor=floor)
 state.accept('image', target, manifest['sequence'])
 candidate = Candidate(target, manifest, artifact, bundle(artifact / 'host-bundle.tar.gz', manifest))
-if passes == 'passes':
-    from updater import deploy_activate
-    from updater.deploy_ingress_deploy_lock import deploy_lock
-    from updater.deploy_user import UserCommand
-
-    def unwrapped(args, **options):
-        return deploy_io.command(list(args.argv) if isinstance(args, UserCommand) else args, **options)
-
-    class Passing(Released):
-        def hold(self):
-            pass
-
-    deploy_activate.gate_refusal = lambda paths: None
-    paths.trusted_owner, paths.trusted_group = os.getuid(), os.getgid()
-    host, lock = Passing(paths, runner=unwrapped), deploy_lock(paths)
-else:
-    host, lock = Released(paths, user_prefix=[]), deploy_io.Lock(paths.lock)
-with lock as fd, deploy_io.Lock(paths.backup_lock, create=False):
+host = Released(paths, runner=unwrapped)
+with deploy_lock(paths) as fd, deploy_io.Lock(paths.backup_lock, create=False):
     if passes == 'passes':
         host.deploy_lock_fd = fd
     try:
@@ -164,6 +161,15 @@ def archive(source):
     return data.getvalue()
 
 
+Updater = namedtuple('Updater', 'name tree sequence floor passes')
+
+
+def updaters():
+    released = [Updater(path.name, path, SEQUENCES[path.name], release_floor(path / 'deploy-policy.json'), passes_lock_fd(path))
+                for path in pinned()]
+    return released + [Updater('withholding', HOST, release_floor(), release_floor(), False)]
+
+
 class ReleasedUpdaterInstallTest(HostFixture):
     def setUp(self):
         super().setUp()
@@ -183,7 +189,7 @@ class ReleasedUpdaterInstallTest(HostFixture):
         backup.mkdir(parents=True)
         (backup / 'backup.lock').touch(mode=0o600)
 
-    def bundle(self, contract=False):
+    def bundle(self, sequence, contract=False):
         source = self.work / 'source'
         shutil.copytree(HOST, source, ignore=shutil.ignore_patterns('__pycache__'))
         (source / 'updater/publish.py').rename(source / 'updater/publish_real.py')
@@ -200,53 +206,53 @@ class ReleasedUpdaterInstallTest(HostFixture):
         (artifact / 'manifest.sigstore.json').write_bytes(b'{}')
         images = {name: 'ghcr.io/dntmakers/trachuan-%s@sha256:%s' % (name, '2' * 64)
                   for name in ('postgres', 'queryembed', 'server', 'web')}
-        manifest = dict(release='v0.1.99', sequence=84, images=images,
+        manifest = dict(release='v0.1.99', sequence=sequence, images=images,
                         upstream={'caddy': 'docker.io/library/caddy@sha256:' + '3' * 64},
                         host_bundle=dict(sha256=hashlib.sha256(data).hexdigest(), size=len(data)))
         (artifact / 'manifest.json').write_text(json.dumps(manifest))
         return artifact, manifest['host_bundle']['sha256']
 
-    def activate(self, release, artifact):
+    def activate(self, updater, artifact):
         environ = {key: value for key, value in os.environ.items()
                    if not key.lower().endswith('_proxy') and key != 'TRACHUAN_DEPLOY_LOCK_FD'}
         environ.update(PATH=str(self.bin) + os.pathsep + os.environ['PATH'], INSTALL_LOG=str(self.log),
                        INSTALL_ROOT=str(self.root), INSTALL_SEEN=str(self.seen), INSTALL_RETAINED=TARGET, LC_ALL='C')
-        result = subprocess.run([sys.executable, '-I', '-c', DRIVER, str(release), str(self.root), str(artifact), PREVIOUS,
-                                 TARGET, INSTALLED, 'passes' if passes_lock_fd(release) else 'borrows'], env=environ,
-                                capture_output=True, text=True, timeout=120)
+        result = subprocess.run([sys.executable, '-I', '-c', DRIVER, str(updater.tree), str(self.root), str(artifact), PREVIOUS,
+                                 TARGET, INSTALLED, 'passes' if updater.passes else 'withholds', str(updater.sequence),
+                                 str(updater.floor)], env=environ, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
     def test_a_released_updater_holds_the_lock_and_passes_its_descriptor_only_after_sequence_81(self):
-        for release in pinned():
-            with self.subTest(release=release.name):
+        for updater in updaters():
+            with self.subTest(release=updater.name):
                 self.setUp()
-                artifact, digest = self.bundle(contract=True)
-                outcome = self.activate(release, artifact)
+                artifact, digest = self.bundle(updater.sequence + 4, contract=True)
+                outcome = self.activate(updater, artifact)
                 self.assertEqual(outcome['outcome'], 'install complete', outcome)
                 directory = str(self.root / 'srv/trachuan/bundles' / digest)
                 seen = json.loads(self.log.read_text())
-                if passes_lock_fd(release):
+                if updater.passes:
                     self.assertEqual(seen.pop('inherited'), [int(seen.pop('variable'))])
                 else:
                     self.assertEqual((seen.pop('variable'), seen.pop('inherited')), (None, []))
                 self.assertEqual(seen, dict(argv=[directory + '/install.sh', directory], busy=True, session_leader=True))
                 state = json.loads((self.deploy_dir / 'state.json').read_text())
-                self.assertEqual((state['journal']['status'], state['journal']['step'], state['installed_bundle']),
-                                 ('started', 'configure', digest))
+                self.assertEqual((state['journal']['status'], state['journal']['step'], state['installed_bundle'],
+                                  state['release_floor']), ('started', 'configure', digest, updater.floor))
                 self.assertTrue((self.deploy_dir / 'artifacts' / TARGET / 'host-bundle.tar.gz').is_file())
 
     def test_install_runs_under_the_lock_a_released_updater_holds(self):
         require_borrowing(self)
-        for release in pinned():
-            with self.subTest(release=release.name):
+        for updater in updaters():
+            with self.subTest(release=updater.name):
                 self.setUp()
-                artifact, _ = self.bundle()
-                outcome = self.activate(release, artifact)
+                artifact, _ = self.bundle(updater.sequence + 4)
+                outcome = self.activate(updater, artifact)
                 self.assertEqual(outcome['outcome'], 'command failed: bash: exit 1', outcome)
                 self.assertIn('install: mount /srv/trachuan/data first', outcome['errors'][-1])
                 logged = self.log.read_text().splitlines()
-                borrowed = [] if passes_lock_fd(release) else ['id -u']
+                borrowed = [] if updater.passes else ['id -u']
                 self.assertEqual(logged[logged.index('id -u'):],
                                  borrowed + ['id -u', 'publish support-check', 'mountpoint -q /srv/trachuan/data'])
                 self.assertEqual(self.seen.read_text().splitlines(), ['id -u', 'publish support-check'])

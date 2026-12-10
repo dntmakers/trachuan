@@ -69,6 +69,8 @@ class RegistryTest(unittest.TestCase):
             return json.dumps(self.artifact).encode()
         if args[:3] == ['oras', 'blob', 'fetch']:
             self.assertEqual(args[3:5], ['--output', '-'])
+            if args[-1].endswith(hashlib.sha256(b'bundle').hexdigest()):
+                return b'bundle'
             return self.document if args[-1].endswith(self.hash) else self.signature
         self.fail('unexpected command: ' + str(args))
 
@@ -82,6 +84,23 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(args.args[2:], ('dannyota/trachuan', 'images.yml', 'refs/tags/v1.2.3', 'a' * 40))
             self.assertEqual(args.kwargs, {'release': True})
         self.assertEqual(sum(args[:3] == ['oras', 'blob', 'fetch'] for args in self.commands), 2)
+
+    def test_find_fetches_a_requested_bundle_only_when_the_signed_manifest_names_it(self):
+        self.layers[2]['digest'] = 'sha256:' + hashlib.sha256(b'bundle').hexdigest()
+        with tempfile.TemporaryDirectory() as work, patch('registry.command', self.command), patch('registry.verify'):
+            self.registry.find('ghcr.io/dannyota/trachuan-release', {self.hash}, Path(work), bundles={self.hash})
+            self.assertEqual((Path(work) / self.hash / 'host-bundle.tar.gz').read_bytes(), b'bundle')
+        self.assertEqual(sum(args[:3] == ['oras', 'blob', 'fetch'] for args in self.commands), 3)
+        for change in (dict(digest='sha256:' + 'e' * 64), dict(size=7)):
+            self.commands.clear()
+            layer = dict(self.layers[2], **change)
+            self.artifact['layers'] = [*self.layers[:2], layer]
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as work, \
+                    patch('registry.command', self.command), patch('registry.verify'):
+                with self.assertRaisesRegex(ValueError, '^host bundle layer differs from the signed manifest$'):
+                    self.registry.find('ghcr.io/dannyota/trachuan-release', {self.hash}, Path(work), bundles={self.hash})
+                self.assertFalse((Path(work) / self.hash / 'host-bundle.tar.gz').exists())
+            self.assertEqual(sum(args[:3] == ['oras', 'blob', 'fetch'] for args in self.commands), 2)
 
     def test_missing_manifest_fails_closed(self):
         with tempfile.TemporaryDirectory() as work, patch('registry.command', self.command):

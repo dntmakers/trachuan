@@ -10,6 +10,7 @@ Exact operating, verification and recovery procedures for the running system.
 - [Deploy a new image digest](deploy-digest.md)
 - [Plan and apply OCI infrastructure](opentofu.md)
 - [Deploy a release](deploy.md)
+- [Roll back an image release](rollback.md)
 - [Reinstall on a bootstrapped host](reinstall.md)
 - [Read a deploy hold failure](deploy-holds.md)
 - [Read a bootstrap start failure](bootstrap-start.md)

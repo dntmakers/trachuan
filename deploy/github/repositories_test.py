@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import tarfile
 import tempfile
 import unittest
 import unittest.mock
@@ -28,6 +29,16 @@ def listing(directory, value):
 
 def one_repository(directory, name):
     return listing(directory, [name])
+
+
+def policy_bundle(floor):
+    data = json.dumps({'version': 1, 'release_floor': floor}).encode()
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode='w:gz') as archive:
+        entry = tarfile.TarInfo('deploy/host/deploy-policy.json')
+        entry.size = len(data)
+        archive.addfile(entry, io.BytesIO(data))
+    return output.getvalue()
 
 
 def legacy_policy_setup():
@@ -309,8 +320,14 @@ class PublishRepositoryTest(DualPolicyTest):
 
     def test_rollback_to_a_target_from_the_same_repository_signs_and_publishes(self):
         current, target = self.release(NEW, 5), self.release(NEW, 4)
+
+        def released(channel, hashes, directory, bundles):
+            (directory / ('a' * 64)).mkdir(parents=True)
+            (directory / ('a' * 64) / 'host-bundle.tar.gz').write_bytes(policy_bundle(4))
+            return {'a' * 64: current, 'b' * 64: target}
+
         with tempfile.TemporaryDirectory() as policy, one_repository(policy, NEW), \
-                patch('publish.find', return_value={'a' * 64: current, 'b' * 64: target}) as find, \
+                patch('publish.find', side_effect=released) as find, \
                 patch('publish.sign') as sign, patch('publish.subprocess.run') as run:
             self.publish.rollback(self.path, 'a' * 64, 'b' * 64, 9, 'refs/heads/main', 'c' * 40, NEW)
         self.assertEqual(find.call_args.args[0], 'ghcr.io/dntmakers/trachuan-release')
