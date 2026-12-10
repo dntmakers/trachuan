@@ -291,6 +291,14 @@ func TestSDK_EveryCallChecksTheGuardFirst(t *testing.T) {
 			_, err := c.GetResponse(ctx, "batch_test")
 			return err
 		}},
+		{"bounded listing", false, func(ctx context.Context, c *SDKClient) error {
+			_, err := c.ListBatchesBounded(ctx, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC), 1)
+			return err
+		}},
+		{"result ids", false, func(ctx context.Context, c *SDKClient) error {
+			_, _, err := c.BatchResultIDs(ctx, "batch_test", 1<<20)
+			return err
+		}},
 		{"list batches", false, func(ctx context.Context, c *SDKClient) error {
 			_, err := c.ListBatches(ctx, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC))
 			return err
@@ -368,5 +376,85 @@ func TestSDK_RawResponsesKeepTheProviderBody(t *testing.T) {
 	polled, err := client.GetResponse(context.Background(), "batch_test")
 	if err != nil || polled.Status != 200 || string(polled.Body) != `{"id":"batch_test","processing_status":"ended"}` {
 		t.Fatalf("get %+v error %v", polled, err)
+	}
+}
+
+func listingPage(items []string, more bool, last string) string {
+	return fmt.Sprintf(`{"data":[%s],"has_more":%v,"first_id":%q,"last_id":%q}`, strings.Join(items, ","), more, last, last)
+}
+
+func listedItem(id, created string) string {
+	return fmt.Sprintf(`{"id":%q,"type":"message_batch","processing_status":"ended","created_at":%q}`, id, created)
+}
+
+func TestSDK_BoundedListingStopsAtTheWindowStartAndAtThePageBound(t *testing.T) {
+	after, before := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		pages    []string
+		maxPages int
+		want     []string
+		requests int
+		err      error
+	}{
+		{"window start", []string{
+			listingPage([]string{listedItem("batch_newer", "2099-01-03T00:00:00Z"), listedItem("batch_inside", "2099-01-01T12:00:00Z")}, true, "batch_inside"),
+			listingPage([]string{listedItem("batch_older", "2098-12-31T00:00:00Z")}, true, "batch_older"),
+		}, 5, []string{"batch_inside"}, 2, nil},
+		{"page bound", []string{
+			listingPage([]string{listedItem("batch_a", "2099-01-01T12:00:00Z")}, true, "batch_a"),
+			listingPage([]string{listedItem("batch_b", "2099-01-01T11:00:00Z")}, true, "batch_b"),
+		}, 1, nil, 2, errListingBound},
+		{"invalid item", []string{listingPage([]string{`{"id":"","processing_status":"ended","created_at":"2099-01-01T12:00:00Z"}`}, false, "x")}, 5, nil, 1, nil},
+		{"older then newer on one page", []string{
+			listingPage([]string{listedItem("batch_old", "2099-01-01T10:00:00Z"), listedItem("batch_new", "2099-01-01T12:00:00Z")}, false, "batch_new"),
+		}, 5, nil, 1, errListingOrder},
+		{"newer item on a later page", []string{
+			listingPage([]string{listedItem("batch_old", "2099-01-01T10:00:00Z")}, true, "batch_old"),
+			listingPage([]string{listedItem("batch_new", "2099-01-01T12:00:00Z")}, false, "batch_new"),
+		}, 5, nil, 2, errListingOrder},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			client := sdkForTest(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Query().Get("limit") != "1000" {
+					t.Errorf("listing page size %q", r.URL.Query().Get("limit"))
+				}
+				page := tc.pages[min(requests, len(tc.pages)-1)]
+				requests++
+				return sdkResponse(200, "application/json", page), nil
+			})
+			got, err := client.ListBatchesBounded(context.Background(), after, before, tc.maxPages)
+			if tc.name == "invalid item" {
+				if err == nil {
+					t.Fatal("an invalid listing item was accepted")
+				}
+				return
+			}
+			if !errors.Is(err, tc.err) || requests != tc.requests {
+				t.Fatalf("error %v, requests %d", err, requests)
+			}
+			var ids []string
+			for _, b := range got {
+				ids = append(ids, b.ID)
+			}
+			if strings.Join(ids, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("listed %v", ids)
+			}
+		})
+	}
+}
+
+func TestSDK_ResultIDsStopAtTheByteBound(t *testing.T) {
+	line := `{"custom_id":"x-1","result":{"type":"expired"}}`
+	client := sdkForTest(func(*http.Request) (*http.Response, error) {
+		return sdkResponse(200, "application/x-jsonl", line+"\n"+strings.Replace(line, "x-1", "x-2", 1)+"\n"), nil
+	})
+	ids, size, err := client.BatchResultIDs(context.Background(), "batch_test", 1<<20)
+	if err != nil || strings.Join(ids, ",") != "x-1,x-2" || size == 0 {
+		t.Fatalf("ids %v size %d error %v", ids, size, err)
+	}
+	if _, _, err = client.BatchResultIDs(context.Background(), "batch_test", int64(len(line))); !errors.Is(err, errResultsBound) {
+		t.Fatalf("over the bound: %v", err)
 	}
 }

@@ -108,14 +108,91 @@ Under the gate an operator can meet these refusals:
 
 - `OCR batch submission <id> has no replay record and blocks new work; use --reconcile`:
   a batch submitted before the gate; no new work runs until it is reconciled.
-- `OCR submission <id> has a captured 2xx or oversized Create; use --reconcile, never --abandon`:
+- `OCR submission <id> has a captured 2xx or oversized Create or a binding candidate; use --reconcile, never --abandon`:
   the provider may hold that batch, so `--abandon` is refused.
-- `--reconcile under batch response format 2 needs candidate binding, which this corpus binary does not run`:
-  reconciliation under the gate needs a later `corpus` build; the refused run
-  changed nothing.
+- `OCR batch submission <id>: this key's batch listing does not show batch <id> in the submission's creation window; reconcile with the key that created it, or the batch was created outside the window`:
+  nothing was written. Run `--reconcile` again with the key that created the
+  submission; if that key also stops here, the batch was created more than ten
+  minutes after the submission's first attempt and needs operator
+  reconciliation.
+- `the provider batch listing exceeds 50 pages of 1000 batches; operator reconciliation required`,
+  `the provider batch listing is not newest first; operator reconciliation required`
+  or
+  `provider batch <id> results exceed the discovery bound; operator reconciliation required`:
+  discovery would read more than its bound, or the provider returned its listing
+  out of order; nothing was written.
+- `OCR batch submission <id> has competing candidates; operator reconciliation required`
+  or
+  `provider batch <id> carries part of submission <id>; operator reconciliation required`:
+  `--reconcile` found more than one possible batch, or a batch that holds only
+  some of the submission's requests; nothing was attached.
 - `OCR batch Create for submission <id> established no receipt (<reason>); its reservations stay until --reconcile`:
   the Create response proved no batch; its attempts stay reserved.
 - `OCR batch <id> belongs to another submission; operator reconciliation required`:
   two submissions name one provider batch; nothing was attached.
 - `OCR batch submission <id> belongs to another provider account`: run with the
   key the submission was created with.
+
+Nothing in this binary records a gate, so every run on a workshop without one
+takes the empty-gate path above.
+
+## Reconcile under the gate
+
+Under the gate, `corpus ocr check <cc> <rel> --max-usd USD --reconcile` binds
+each batch submission of the checker whose attempts are `uncertain`, or
+`submitted` without a receipt, to its provider batch without creating another
+batch. It takes the batch from the submission's persisted candidate, its
+attempts' recorded batch id or the batch named in a successful Create response;
+with none, it lists the provider's ended batches created around the submission
+and takes the one whose results carry exactly the submission's requests. It then
+reads that batch once through the journal and attaches it after the results
+prove the membership. A batch still running leaves the submission pending: run
+`--reconcile` again after it ends. Reconcile a submission, a legacy one
+included, with the API key that created it: another key's listing does not show
+the batch, so the run stops and writes nothing, and a submission already
+recorded with another key's account is refused. One stopped submission does not
+stop the others; the command lists every stop at the end.
+
+A submission whose persisted candidate fails the membership proof stays stopped:
+the journal never replaces a candidate, its reservation stays held, `--abandon`
+is refused, and while it is uncertain that checker's new work is blocked. The
+proof fails when the batch holds other requests, or when the provider no longer
+returns the results, after its 29-day retention. Collect the submission id, the
+candidate batch id, the provider console's view of that batch and the stop
+message, and escalate; no command resolves this state yet.
+
+## Scan before enabling
+
+Before the gate is recorded, run
+
+```sh
+corpus ocr check vn 20990101 --scan
+```
+
+with no other flag. It stops with `another OCR check command holds this store`
+while a writing check runs, scans a store that never had a writer without
+creating anything, writes nothing and sends no provider request. Each line names
+a subject and a reason code, never captured content, field names or paths:
+
+- `capture <id> reason=<code>` with `not_regular`, `unreadable`, `not_private`,
+  `too_large` or `invalid`;
+- `capture_directory reason=<code>` with `not_private`, `unreadable` or
+  `unrecognized_entry`;
+- `journal <id> reason=<code>` for a discovery rule the full scan refuses:
+  `orphan_capture`, `shared_batch`, `cursor_mismatch`,
+  `unjournaled_version2_capture`, `call_mismatch`, `membership_mismatch`,
+  `interrupted_call_file`, `digest_mismatch`, `missing_capture`,
+  `mixed_version`, `unrecognized_entry` or `scan_refused`, with the id it names
+  when it names one;
+- `journal reason=version2_evidence_without_gate` when, with no gate, a journal
+  row or a capture carrying a format version exists, which stops every run with
+  `gate_missing`;
+- `submission <id> reason=no_replay_record` for an open batch submission that a
+  format-2 run would block on until `--reconcile`.
+
+The last line is `result: clean` with exit status 0, or
+`result: would stop a format-2 run` with exit status 1. Repair or settle every
+listed item, collecting in-flight batches with ordinary runs first, and run the
+scan again until it is clean. The scan is a point-in-time report: a clean result
+is advisory, because the record command takes its own locks and checks again
+when it runs.

@@ -32,7 +32,26 @@ capture file that cannot be read or parsed and shows no such key, or that is not
 private or not a regular file, is listed by capture id on stderr and the run
 continues as the old binary would; the hard stop on such files belongs to the
 scan under a gate and to the pre-enable scan. The full discovery scan and replay
-run only when a gate exists.
+run only when a gate exists. The probe misses a format-2 file torn before its
+version key when no journal row exists and both markers were removed by hand.
+The writer cannot produce that state: publication writes a private temporary
+file, syncs it and links the complete envelope into place, so a capture-named
+file is never torn; every format-2 capture follows its replay row and its call
+row; and both markers exist from enabling on. Removing all three is hostile
+local action, outside the guard's threat model.
+
+`corpus ocr check <cc> <rel> --scan` stands alone and reports, before enabling,
+what would stop a format-2 run. It takes an existing `check.lock` without
+creating it, opens a read-only invocation and reads through a read-only
+connection; it checks every capture file under the strict reader's file rules,
+runs the full discovery scan once every file reads, and lists open batch
+submissions without a replay row across all checkers. With an empty gate it also
+runs the empty-gate evidence probe and reports what it finds. A store without
+`check.lock` has never had a writer, so the scan reads it without the lock and
+still creates nothing. Discovery refusals map to fixed reason codes, printed
+with the 32-character id they name and never with a path or captured field. It
+prints ids and reason codes only and exits 1 when anything would stop a format-2
+run, 0 otherwise.
 
 Locks follow the selected contract. With an empty gate the command keeps the
 per-checker database lock, and only writers hold the root's `check.lock`. When
@@ -131,7 +150,9 @@ its captured status, request id and strictly decoded provider error envelope
 prove that rule. Record every affected failure and the call's applied mark in
 one transaction. A partial, malformed, missing or ambiguous response cannot
 release a reservation. A captured 2xx always blocks abandonment and automatic
-replacement until reconciliation, even if no receipt can be decoded.
+replacement until reconciliation, even if no receipt can be decoded. A persisted
+binding candidate blocks abandonment too: a provider batch is known to exist,
+and abandoning it would hide real spend.
 
 If the process died before publishing its Create capture, mark the call
 `interrupted` and retain uncertain attempts and their full reservation. A
@@ -199,38 +220,9 @@ checker's model, validator, documents or summary counters.
 
 ## Candidate binding
 
-`--reconcile` uses one binding reducer for every unresolved submission,
-including legacy submitted batches and version-2 Creates with unusable or
-missing captures. It never creates another batch. Binding runs only in a
-version-2 invocation. After enabling, an ordinary run that meets an older
-submitted batch with no replay row blocks all new work until `--reconcile`, as
-an uncertain submission does. Each version-2 transaction that attaches a batch
-id, the binding claim check and the Create reducer's member attachment, first
-takes one transaction-level advisory lock keyed on that batch id and refuses a
-batch another submission already claims with an operator-reconciliation error,
-leaving the call unmarked. Choose a candidate from a recorded id, a capture hint
-or provider discovery; persist `candidate_job_id` with `binding_pending`. Keep
-frozen membership and every existing account fingerprint unchanged. Only a
-legacy submission with no recorded account may pin the candidate key once under
-explicit reconciliation. A different key or competing candidate stops binding.
-
-After closing the Create slot and draining earlier Get slots, capture each
-candidate Get through the same ordered journal. Only reconciliation may poll an
-unbound candidate. A nonterminal snapshot becomes `unusable` with reason
-`binding_pending` and advances only the processed cursor so a later Get can
-observe completion. An ended Get awaits a complete results download with exactly
-the frozen custom ids, no duplicates or unknown ids, and no competing candidate.
-The binding reducer trusts the result custom ids its caller downloaded and
-compares them with the frozen custom ids. While that proof is incomplete, leave
-its call pending; restart reuses the capture and retries verification without
-allocating a later Get or releasing reserves.
-
-After verification, one transaction records the verified receipt, attaches it
-under the existing member-state rules, clears `binding_pending` and
-`candidate_job_id`, applies the ended Get and advances both cursors. The
-original unusable Create remains evidence, not a newly applied receipt. Prefix
-matching alone never attaches a batch or bypasses this reducer. Before binding,
-ordinary replay cannot apply a candidate or admit replacement work.
+[OCR batch candidate binding](ocr-check-binding.md) owns `--reconcile` under the
+gate: candidate choice, the ordered candidate Get, membership proof and the
+batch-lock order.
 
 ## Historical captures and loss
 

@@ -57,6 +57,7 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [OCR store](ocr-store.md)                                                              | Stored OCR text and cross-check records, the banhmi import and how extract reads them                                     |
 | [OCR cross-check](ocr-check.md)                                                        | How a hosted model checks stored OCR text against its PDF, verdicts, batches and spend limits                             |
 | [OCR batch capture replay](ocr-check-replay.md)                                        | Proposed shared verified captures, restart discovery, ordered Get application and rollout                                 |
+| [OCR batch candidate binding](ocr-check-binding.md)                                    | Proposed `--reconcile` under the batch response gate: candidates, membership proof and the batch-lock order               |
 | [OCR batch replay slices](ocr-check-replay-slices.md)                                  | Proposed delivery order, file ownership and first tests for replay and the batch response switch                          |
 | [OCR cross-check version 3](ocr-check-v3.md)                                           | JPEG pages at 200 dpi, direct requests, version 4 at 150 dpi                                                              |
 | [OCR cross-check version 5](ocr-check-v5.md)                                           | Proposed: empty items allowed, coverage field, placeholder items named                                                    |

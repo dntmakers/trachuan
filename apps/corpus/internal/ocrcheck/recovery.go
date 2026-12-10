@@ -55,6 +55,9 @@ func (r *Runner) abandon(ctx context.Context, attempts []Attempt, id string, s *
 	return nil
 }
 func (r *Runner) reconcile(ctx context.Context, attempts []Attempt, s *Summary) error {
+	if r.version2() {
+		return r.reconcileJournal(ctx, attempts, s)
+	}
 	groups := map[string][]Attempt{}
 	for _, a := range attempts {
 		if a.State == "uncertain" {

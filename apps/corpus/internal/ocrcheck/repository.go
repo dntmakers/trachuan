@@ -175,6 +175,9 @@ func insertAttempts(ctx context.Context, q *store.Queries, intents []Intent, che
 }
 
 func (d *Database) Submitted(ctx context.Context, submission, batch string) error {
+	if c, ok := d.contract.(Contract); ok && c.Version2() {
+		return fmt.Errorf("under batch response format 2 a batch id attaches only through the journal reducers")
+	}
 	var id *string
 	if batch != "" {
 		id = &batch

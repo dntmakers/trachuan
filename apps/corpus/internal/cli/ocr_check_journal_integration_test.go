@@ -187,11 +187,45 @@ func TestCheckCommand_GateSelectsTheJournaledWriter(t *testing.T) {
 		}
 		f.guardsReleased(t)
 	})
-	t.Run("reconcile", func(t *testing.T) {
+	t.Run("reconcile with nothing unresolved", func(t *testing.T) {
 		f := gatedCheckFixture(t)
-		code, _, errout := runCheck(t, "--max-usd", "10", "--reconcile")
-		if code != 1 || !strings.Contains(errout, "candidate binding") || len(f.provider.requests()) != 0 {
-			t.Fatalf("exit %d: %s", code, errout)
+		code, out, errout := runCheck(t, "--max-usd", "10", "--reconcile")
+		if code != 0 || !strings.Contains(out, "attached: 0\n") || errout != "" || len(f.provider.requests()) != 0 {
+			t.Fatalf("exit %d\n%s%s", code, out, errout)
+		}
+		f.guardsReleased(t)
+	})
+	t.Run("reconcile binds and excludes a second invocation", func(t *testing.T) {
+		f := gatedCheckFixture(t)
+		submission := "0123456789abcdef0123456789abcdef"
+		created := f.uncertainSubmission(t, "batch", submission)
+		f.provider.set(true, []string{fmt.Sprintf("%s-%d", submission, f.entry.ID)}, created)
+		var second struct {
+			code   int
+			errout string
+		}
+		f.provider.setHook(func(call string) error {
+			if call != "GET /v1/messages/batches/"+fakeBatchID {
+				return nil
+			}
+			second.code, _, second.errout = runCheck(t, "--max-usd", "10", "--reconcile")
+			return journalGuards(f, true)(call)
+		})
+		code, out, errout := runCheck(t, "--max-usd", "10", "--reconcile")
+		if code != 0 || !strings.Contains(out, "attached: 1\n") || errout != "" {
+			t.Fatalf("exit %d\n%s%s", code, out, errout)
+		}
+		if err := f.provider.hookErrors(); err != nil {
+			t.Fatal(err)
+		}
+		if second.code != 1 || !strings.Contains(second.errout, "another OCR check command holds this store") {
+			t.Fatalf("second invocation exit %d: %s", second.code, second.errout)
+		}
+		if n := f.count(t, `SELECT count(*) FROM ocr_check_attempt WHERE submission_id = $1 AND state = 'submitted' AND batch_id = $2`, submission, fakeBatchID); n != 1 {
+			t.Fatalf("%d bound attempts", n)
+		}
+		if n := f.count(t, `SELECT count(*) FROM ocr_check_batch_call WHERE submission_id = $1 AND disposition = 'applied'`, submission); n != 1 {
+			t.Fatalf("%d applied candidate Gets", n)
 		}
 		f.guardsReleased(t)
 	})
