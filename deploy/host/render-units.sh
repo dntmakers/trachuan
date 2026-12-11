@@ -13,16 +13,24 @@ policy_failed() { [[ $1 != 65 ]] || refuse "$2"; fail "$2"; }
 [[ -f $pins && ! -L $pins ]] || refuse 'expected a regular images.env'
 [[ -f $policy && ! -L $policy ]] || refuse 'expected a regular deploy policy'
 names=$(python3 -I -c 'import json, sys
+def integer(value):
+    if len(value.lstrip("-")) > 4300:
+        raise ValueError("JSON integer too long")
+    return int(value)
 try:
-    policy = json.load(open(sys.argv[1], "rb"))
+    policy = json.load(open(sys.argv[1], "rb"), parse_int=integer)
     for repository in policy["repositories"]:
         images = policy["images"][repository]
         print(images["server"], images["web"], images["queryembed"], policy["upstream"]["caddy"], images["postgres"])
 except (ValueError, KeyError, TypeError, AttributeError):
     raise SystemExit(65)' "$policy") || policy_failed $? 'unreadable deploy policy'
 cloudflared_repo=$(python3 -I -c 'import json, sys
+def integer(value):
+    if len(value.lstrip("-")) > 4300:
+        raise ValueError("JSON integer too long")
+    return int(value)
 try:
-    print(json.load(open(sys.argv[1], "rb"))["upstream"].get("cloudflared", ""))
+    print(json.load(open(sys.argv[1], "rb"), parse_int=integer)["upstream"].get("cloudflared", ""))
 except (ValueError, KeyError, TypeError, AttributeError):
     raise SystemExit(65)' "$policy") || policy_failed $? 'unreadable deploy policy'
 for key in SERVER_IMAGE WEB_IMAGE QUERYEMBED_IMAGE CADDY_IMAGE POSTGRES_IMAGE CLOUDFLARED_IMAGE; do

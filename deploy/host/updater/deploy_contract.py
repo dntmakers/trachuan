@@ -1,11 +1,10 @@
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import stat
 from types import MappingProxyType
 
-from .deploy_io import atomic, canonical, caused_by, decode
+from .deploy_io import atomic, canonical, caused_by, decode, parse_json
 
 
 DESCRIPTOR = 'release-contracts.json'
@@ -66,7 +65,7 @@ def parse(raw, what):
     if len(raw) > LIMIT:
         raise ValueError(what + ' too large')
     try:
-        value = json.loads(raw, object_pairs_hook=unique)
+        value = parse_json(raw, object_pairs_hook=unique)
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid ' + what + ' JSON') from error
     return shape(value, what)

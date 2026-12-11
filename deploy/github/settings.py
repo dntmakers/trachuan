@@ -1,5 +1,6 @@
 import argparse
 import json
+import json_parse
 from pathlib import Path
 import subprocess
 
@@ -47,7 +48,7 @@ def gh_request(method, path, body=None, dry_run=False):
                             text=True, stdout=subprocess.PIPE, check=True)
     if not result.stdout.strip():
         return {}
-    data = json.loads(result.stdout)
+    data = json_parse.loads(result.stdout)
     if method == 'GET':
         key = 'environments' if '/environments?' in path else 'branch_policies'
         return [item for page in data for item in (page if isinstance(page, list) else page[key])]
@@ -60,7 +61,7 @@ def main():
     parser.add_argument('--repository')
     args = parser.parse_args()
     repository = write_repository(args.repository)
-    config = json.loads(Path(__file__).with_name('settings.json').read_text())
+    config = json_parse.loads(Path(__file__).with_name('settings.json').read_text())
     apply(config, lambda method, path, body=None: gh_request(method, path, body, args.dry_run), repository,
           args.dry_run)
 

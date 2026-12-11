@@ -1,5 +1,5 @@
 import hashlib
-import json
+import json_parse
 
 from corpus_manifest_schema import read_manifest
 from manifest import require_match
@@ -13,7 +13,7 @@ def channel(repository):
 
 
 def repository_tags(repository):
-    return json.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel(repository)]))['tags']
+    return json_parse.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel(repository)]))['tags']
 
 
 def production(repository, country, directory, verifier=None):
@@ -53,7 +53,7 @@ def signed_manifest(repository, country, tag, directory, verifier=None):
 
 def signed_artifact(source, digest, directory, read, workflow, verifier=None):
     require_match(r'sha256:[0-9a-f]{64}', digest, 'artifact digest')
-    artifact = json.loads(command(['oras', 'manifest', 'fetch', source + '@' + digest]))
+    artifact = json_parse.loads(command(['oras', 'manifest', 'fetch', source + '@' + digest]))
     if artifact.get('artifactType') != 'application/vnd.trachuan.corpus-release.v1':
         raise ValueError('invalid corpus artifact type')
     layers = artifact['layers']

@@ -8,6 +8,14 @@ import re
 import sys
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 transfer_spec = importlib.util.spec_from_file_location(
     'deploy_object_transfer', Path(__file__).with_name('deploy_object_transfer.py'))
 deploy_object_transfer = importlib.util.module_from_spec(transfer_spec)
@@ -34,7 +42,7 @@ def main():
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             import oci
             region, namespace, bucket, target = sys.argv[1:]
-            metadata = json.load(sys.stdin)
+            metadata = bounded_json(sys.stdin.read())
             fetch(oci, region, namespace, bucket, metadata, target)
     except Exception as error:
         code = getattr(error, 'code', 'DownloadError')

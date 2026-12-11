@@ -1,4 +1,4 @@
-import json
+import json_parse
 import os
 import time
 from urllib.parse import urlencode
@@ -15,7 +15,7 @@ def fetch_runs(commit):
                                'Accept': 'application/vnd.github+json',
                                'X-GitHub-Api-Version': '2026-03-10'})
     with urlopen(request, timeout=30) as response:
-        return json.load(response)['workflow_runs']
+        return json_parse.load(response)['workflow_runs']
 
 
 def wait(commit, fetch=fetch_runs, clock=time.monotonic, sleep=time.sleep, timeout=3600):

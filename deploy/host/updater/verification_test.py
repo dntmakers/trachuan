@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -169,6 +170,21 @@ class VerificationTest(unittest.TestCase):
                 v.release(canonical(dict(self.manifest, **changes)), self.policy)
         with self.assertRaises(ValueError):
             v.release((FIXTURES / 'manifest.json').read_bytes() + b'\n', self.policy)
+
+    def test_release_integer_digit_limit_without_runtime_limit(self):
+        if hasattr(sys, 'set_int_max_str_digits'):
+            previous = sys.get_int_max_str_digits()
+            sys.set_int_max_str_digits(0)
+            self.addCleanup(sys.set_int_max_str_digits, previous)
+        raw = canonical(dict(self.manifest, sequence=1))
+        for digits in (4300, 4301):
+            data = raw.replace(b'"sequence":1', b'"sequence":' + b'9' * digits)
+            with self.subTest(digits=digits):
+                if digits == 4300:
+                    self.assertEqual(v.parse_release(data, self.policy)['sequence'], int('9' * digits))
+                else:
+                    with self.assertRaisesRegex(ValueError, '^invalid release manifest JSON$'):
+                        v.parse_release(data, self.policy)
 
     def test_shared_image_manifest_cases(self):
         path = Path(__file__).parents[2] / 'testdata/image-manifests/cases.json'

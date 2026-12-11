@@ -1,5 +1,5 @@
 import hashlib
-import json
+import json_parse
 import os
 import re
 from datetime import date
@@ -300,7 +300,7 @@ def remote_previous(report, directory, repository, release_row=None, sidecars=No
     def client(args):
         result = subprocess.run([*command, '--output', 'json', *args], check=True,
                                 capture_output=True, text=True, env=env)
-        return json.loads(result.stdout)
+        return json_parse.loads(result.stdout)
 
     return verified_previous(report, directory, client, repository, release_row=release_row, sidecars=sidecars, verifier=verifier)
 

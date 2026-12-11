@@ -1,4 +1,4 @@
-import json
+import json_parse
 from pathlib import Path
 import re
 import subprocess
@@ -19,13 +19,8 @@ def unique_object(pairs):
 def strict_json(data, max_depth=None):
     def invalid_constant(value):
         raise ValueError('invalid JSON constant')
-    def bounded_int(value):
-        if len(value.lstrip('-')) > 4300:
-            raise ValueError('JSON integer too long')
-        return int(value)
     try:
-        obj = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant,
-                         parse_int=bounded_int if max_depth is not None else int)
+        obj = json_parse.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid JSON') from error
     if max_depth is not None:

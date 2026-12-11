@@ -1,5 +1,5 @@
 import hashlib
-import json
+import json_parse
 from pathlib import Path
 import subprocess
 
@@ -60,12 +60,12 @@ def verified_release(channel, layers, directory):
 
 
 def production(channel, directory):
-    tags = json.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel]))['tags']
+    tags = json_parse.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel]))['tags']
     if 'production' not in tags:
         return None
     digest = command(['oras', 'resolve', channel + ':production']).decode().strip()
     require_match(r'sha256:[0-9a-f]{64}', digest, 'artifact digest')
-    artifact = json.loads(command(['oras', 'manifest', 'fetch', channel + '@' + digest]))
+    artifact = json_parse.loads(command(['oras', 'manifest', 'fetch', channel + '@' + digest]))
     layers = artifact_layers(artifact)
     if layers is None:
         raise ValueError('invalid production artifact type')
@@ -82,7 +82,7 @@ def verified_bundle(channel, layer, manifest, path):
 def find(channel, hashes, directory, bundles=frozenset()):
     for digest in hashes:
         require_match(r'[0-9a-f]{64}', digest, 'manifest hash')
-    tags = json.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel]))['tags']
+    tags = json_parse.loads(command(['oras', 'repo', 'tags', '--format', 'json', channel]))['tags']
     found = {}
     seen = set()
     for tag in tags:
@@ -92,7 +92,7 @@ def find(channel, hashes, directory, bundles=frozenset()):
         if digest in seen:
             continue
         seen.add(digest)
-        artifact = json.loads(command(['oras', 'manifest', 'fetch', channel + '@' + digest]))
+        artifact = json_parse.loads(command(['oras', 'manifest', 'fetch', channel + '@' + digest]))
         by_name = artifact_layers(artifact)
         if by_name is None:
             continue

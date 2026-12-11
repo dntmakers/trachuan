@@ -1,5 +1,6 @@
 import copy
 import json
+import json_parse
 from pathlib import Path
 
 from corpus_test_support import digest, fixture_repository, git, recipe_fixture
@@ -101,7 +102,7 @@ def build_report(version, rel, fixture, ranks, cohorts=None, old_ranks=None):
                   not_run={}, cases=[])
     for case_id, case_ranks in (OLD_RANKS | (old_ranks or {})).items():
         report['cases'] += case_rows(case_id, 'old_product', *case_ranks)
-    for case in json.loads(fixture):
+    for case in json_parse.loads(fixture):
         cohort = 'development_period' if version >= 3 and 'historical' in case['tags'] else 'development'
         report['cases'] += case_rows(case['id'], (cohorts or {}).get(case['id'], cohort), *ranks[case['id']])
     names = ['legacy', 'old_product', 'development'] + (['development_period'] if version >= 3 else [])

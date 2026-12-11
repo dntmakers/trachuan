@@ -1,6 +1,6 @@
 from datetime import date
 import hashlib
-import json
+import json_parse
 import re
 import unicodedata
 
@@ -165,7 +165,7 @@ def scan_jsonl(path, label, visit):
             if canonical.encode('utf-8') != body:
                 raise ValueError(f'{label} line is not canonical JSON')
             try:
-                obj = json.loads(canonical)
+                obj = json_parse.loads(canonical)
             except (ValueError, RecursionError):
                 raise ValueError(f'invalid {label} JSON') from None
             kind = obj.get('kind')

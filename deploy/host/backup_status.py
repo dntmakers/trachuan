@@ -4,6 +4,14 @@ import math
 import re
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 class Unknown(ValueError):
     pass
 
@@ -16,7 +24,7 @@ def timestamp(value, now):
 
 def backups(text, now):
     try:
-        data = json.loads(text)
+        data = bounded_json(text)
         if not isinstance(data, list):
             raise Unknown('invalid repository output')
         stanzas = [s for s in data if s['name'] == 'trachuan']
@@ -61,7 +69,7 @@ def backup_health(text, now):
 
 def archiver_health(text, now):
     try:
-        row = json.loads(text)
+        row = bounded_json(text)
         size, count = row['wal_bytes'], row['failed_count']
         if type(size) is not int or size < 0 or type(count) is not int or count < 0:
             raise Unknown('invalid counters')

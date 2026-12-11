@@ -1,5 +1,6 @@
 import hashlib
 import json
+import json_parse
 import re
 
 from corpus_fixture_history import REPOSITORY, git, unique_object
@@ -36,7 +37,7 @@ def warning_cases(data, country):
     if len(data) > 65536:
         raise ValueError('warning fixture exceeds size limit')
     try:
-        cases = json.loads(data.decode('utf-8'), object_pairs_hook=unique_object,
+        cases = json_parse.loads(data.decode('utf-8'), object_pairs_hook=unique_object,
                            parse_constant=lambda value: (_ for _ in ()).throw(ValueError('invalid JSON constant')))
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError('invalid warning fixture JSON') from exc

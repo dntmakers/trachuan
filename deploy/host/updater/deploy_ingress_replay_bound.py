@@ -3,6 +3,7 @@ import os
 import re
 import stat
 
+from .deploy_io import parse_json
 from .deploy_ingress_files import Unreadable, open_file, read_stable
 from .deploy_ingress_writes import remove, replace
 
@@ -25,7 +26,7 @@ def encode(wal, cursor, attempts):
 
 def _parse(data):
     try:
-        value = json.loads(data.decode('utf-8'))
+        value = parse_json(data.decode('utf-8'))
     except (ValueError, UnicodeError, RecursionError):
         return None
     if (type(value) is not dict or set(value) != FIELDS or type(value['wal']) is not str or HEX.fullmatch(value['wal']) is None

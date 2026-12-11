@@ -9,6 +9,14 @@ import tempfile
 from .signals import fresh
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 MAX_RESULT_BYTES = 65536
 SIGNAL_KEYS = frozenset((
     'site', 'deploy_stopped', 'deploy_failed', 'deploy_result_stale', 'release_failed', 'release_waiting',
@@ -28,7 +36,7 @@ def read(path):
         raw = source.read(MAX_RESULT_BYTES + 1)
     if len(raw) > MAX_RESULT_BYTES:
         raise ValueError('invalid watch input')
-    value = json.loads(raw)
+    value = bounded_json(raw)
     if not isinstance(value, dict):
         raise ValueError('invalid watch input')
     return value

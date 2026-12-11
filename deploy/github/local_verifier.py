@@ -1,5 +1,5 @@
 import hashlib
-import json
+import json_parse
 import os
 from pathlib import Path
 import stat
@@ -70,7 +70,7 @@ def local_verifier(binary, kind):
         if current_identity != identity or current_digest != digest:
             raise ValueError('CORPUS_BIN changed after selection')
         data = manifest.read_bytes()
-        obj = json.loads(data)
+        obj = json_parse.loads(data)
         with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryFile() as output:
             snapshot = Path(temporary) / 'corpus'
             snapshot.write_bytes(executable)

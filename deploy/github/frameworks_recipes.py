@@ -1,6 +1,6 @@
 from decimal import Decimal
 import hashlib
-import json
+import json_parse
 import math
 
 from corpus_manifest import unique_object
@@ -15,7 +15,7 @@ def invalid_constant(value):
 
 def parse(data, **options):
     try:
-        return json.loads(data.decode('utf-8'), object_pairs_hook=unique_object,
+        return json_parse.loads(data.decode('utf-8'), object_pairs_hook=unique_object,
                           parse_constant=invalid_constant, **options)
     except RecursionError as error:
         raise ValueError('JSON nesting too deep') from error

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -51,6 +52,19 @@ class RenderUnitsStatusTest(unittest.TestCase):
         result = self.render()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.units / 'trachuan-server.container').is_file())
+
+    def test_overlong_policy_integer_is_refused_without_runtime_limit(self):
+        python = self.bin / 'python3'
+        python.write_text('#!/bin/sh\nexec ' + repr(sys.executable) + ' -X int_max_str_digits=0 "$@"\n')
+        python.chmod(0o755)
+        raw = (HOST / 'deploy-policy.json').read_bytes().strip()
+        self.policy.write_bytes(raw[:-1] + b',"extra":' + b'9' * 4301 + b'}')
+        self.refused('unreadable deploy policy')
+        marker = self.work / 'first-call'
+        python.write_text('#!/bin/sh\nif [ ! -e ' + repr(str(marker)) + ' ]; then\n'
+                          '  touch ' + repr(str(marker)) + '\n  exit 0\nfi\n'
+                          'exec ' + repr(sys.executable) + ' -X int_max_str_digits=0 "$@"\n')
+        self.refused('unreadable deploy policy')
 
     def test_usage_error_keeps_status_1(self):
         result = subprocess.run([BASH, str(HOST / 'render-units.sh')], capture_output=True, text=True)

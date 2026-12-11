@@ -1,5 +1,5 @@
 import hashlib
-import json
+import json_parse
 import os
 from pathlib import Path
 import subprocess
@@ -98,7 +98,7 @@ def text(value, field, required=False):
 def development_cases(data):
     def invalid_constant(value):
         raise ValueError('invalid JSON constant in development fixture')
-    cases = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    cases = json_parse.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
     if not isinstance(cases, list):
         raise ValueError('development fixture is not a list')
     seen = set()
