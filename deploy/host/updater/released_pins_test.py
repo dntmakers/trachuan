@@ -48,7 +48,8 @@ class ReleasedPinsTest(unittest.TestCase):
             self.assertEqual([path.name for path in found], ['v0.1.9', 'v0.1.10'])
 
     def test_only_updaters_after_sequence_81_pass_the_lock_descriptor(self):
-        self.assertEqual({tag: passes_lock_fd(PINNED / tag) for tag in SEQUENCES}, {'v0.1.69': True})
+        self.assertEqual({tag: passes_lock_fd(PINNED / tag) for tag in SEQUENCES},
+                         {tag: sequence > 81 for tag, sequence in SEQUENCES.items()})
         self.assertEqual([passes_lock_fd(tag, {'v1': 81, 'v2': 82}) for tag in ('v1', 'v2')], [False, True])
 
     def test_the_listing_names_one_relevant_release_per_line(self):

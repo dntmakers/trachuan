@@ -28,7 +28,7 @@ PINS = pinned()
 MARKED = os.environ.get('TRACHUAN_DISPOSABLE_HOST') == '1'
 SELECTED = os.environ.get('TRACHUAN_PREVIOUS_RELEASE') or PINS[-1].name
 REFUSED = 'install: the installed updater refuses the new policy; it is published after the updater switch\n'
-EARLY = {'v0.1.69': 'published'}
+EARLY = {'v0.1.69': 'published', 'v0.1.70': 'published'}
 NEEDED = ('bash', 'useradd', 'usermod', 'setfacl', 'getfacl', 'setpriv', 'runuser', 'flock', 'systemd-tmpfiles', 'tar',
           'gzip', 'sha256sum', 'getent', 'awk', 'realpath', 'install', 'mktemp', 'stat')
 FAILED, TARGET_RELEASE = '8' * 64, 'v0.1.99'
