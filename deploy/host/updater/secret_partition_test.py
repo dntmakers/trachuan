@@ -370,6 +370,103 @@ class WithheldReconcileTest(PortalFixture, unittest.TestCase):
         self.assertTrue(self.reconcile.run(force=True))
         self.assertEqual(self.stored()['status'], 'failed')
 
+    def test_owner_withheld_rotation_survives_private_failure_and_retries_after_recovery(self):
+        self.rotate()
+        self.values['google_client_secret'] = b'synthetic-rotated-public'
+        restore = self.paths.holds_state / 'restore-hold'
+        restore.write_bytes(b'held\n')
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        self.assertEqual(self.stored()['status'], 'failed')
+        self.assertIn('portal: ', self.stored()['message'])
+        self.assertIn('rotation withheld: ingress closed (hold)', self.stored()['message'])
+        self.reconcile = Secrets(self.state, self.host, self.rules, clock=lambda: 10000)
+        fetch = self.reconcile.fetch
+        with mock.patch.object(self.reconcile, 'fetch', wraps=fetch) as calls:
+            self.assertTrue(self.reconcile.run())
+            self.assertNotIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+            self.assertIn('portal: ', self.stored()['message'])
+            self.assertIn('rotation withheld: ingress closed (hold)', self.stored()['message'])
+            self.vault_error = None
+            calls.reset_mock()
+            self.assertTrue(self.reconcile.run())
+            self.assertNotIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+            self.assertEqual(self.stored()['status'], 'skipped')
+            self.assertIn('rotation withheld: ingress closed (hold)', self.stored()['message'])
+            restore.unlink()
+            calls.reset_mock()
+            self.assertTrue(self.reconcile.run())
+            self.assertIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+            self.assertEqual(self.installed['google_client_secret'], self.values['google_client_secret'])
+            self.assertNotEqual(self.stored()['status'], 'failed')
+
+    def test_hourly_public_probe_is_not_repeated_while_private_failure_persists(self):
+        self.rotate()
+        (self.paths.holds_state / 'restore-hold').write_bytes(b'held\n')
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        last_success = self.reconcile.data['last_success_at']
+        self.reconcile.clock = lambda: 13600
+        fetch = self.reconcile.fetch
+        with mock.patch.object(self.reconcile, 'fetch', wraps=fetch) as calls:
+            self.assertTrue(self.reconcile.run())
+            self.assertIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+            checked = self.stored()['withheld_checked_at']
+            self.assertEqual(self.reconcile.data['last_success_at'], last_success)
+            resumed = Secrets(self.state, self.host, self.rules, clock=lambda: 13600)
+            self.assertFalse(resumed.due(False))
+            calls.reset_mock()
+            self.assertTrue(self.reconcile.run())
+            self.assertNotIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+            self.assertEqual(self.stored()['withheld_checked_at'], checked)
+            self.assertIn('portal: ', self.stored()['message'])
+            self.assertIn('rotation withheld: ingress closed (hold)', self.stored()['message'])
+            self.reconcile.clock = lambda: 17200
+            calls.reset_mock()
+            self.assertTrue(self.reconcile.run())
+            self.assertIn('google_client_secret', [call.args[0] for call in calls.call_args_list])
+
+    def test_an_invalid_or_future_probe_timestamp_does_not_delay_a_due_run(self):
+        self.rotate()
+        (self.paths.holds_state / 'restore-hold').write_bytes(b'held\n')
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        self.reconcile.clock = lambda: 13600
+        path = self.paths.result.with_name('secrets.json')
+        for checked in ('not-a-time', '2099-01-01T00:00:00Z', None):
+            with self.subTest(checked=checked):
+                value = self.stored()
+                value['withheld_checked_at'] = checked
+                path.write_text(json.dumps(value))
+                self.assertTrue(self.reconcile.due(False))
+
+    def test_a_missing_public_success_remains_due_after_a_withheld_probe(self):
+        self.rotate()
+        (self.paths.holds_state / 'restore-hold').write_bytes(b'held\n')
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        self.reconcile.data['last_success_at'] = None
+        self.reconcile.storage.save()
+        self.assertTrue(self.reconcile.due(False))
+
+    def test_owner_hold_can_clear_before_private_recovery(self):
+        self.rotate()
+        self.values['google_client_secret'] = b'synthetic-rotated-public'
+        restore = self.paths.holds_state / 'restore-hold'
+        restore.write_bytes(b'held\n')
+        self.vault_error = 'auth_admin_portal_db_password'
+        self.assertTrue(self.reconcile.run(force=True))
+        restore.unlink()
+        self.assertTrue(self.reconcile.run())
+        self.assertIn('portal: ', self.stored()['message'])
+        self.assertIn('rotation withheld: ingress closed (hold)', self.stored()['message'])
+        self.assertNotEqual(self.installed['google_client_secret'], self.values['google_client_secret'])
+        self.vault_error = None
+        self.assertTrue(self.reconcile.run())
+        self.assertEqual(self.stored()['status'], 'skipped')
+        self.assertTrue(self.reconcile.run())
+        self.assertEqual(self.installed['google_client_secret'], self.values['google_client_secret'])
+
     def test_a_withheld_rotation_with_a_pending_record_fails_and_says_so(self):
         self.rotate()
         helper = self.paths.libexec / 'ingress-hold.py'

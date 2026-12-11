@@ -368,7 +368,7 @@ class StopBlocksPublicPendingTest(Ordered, unittest.TestCase):
 class SecretsSwallowTest(Ordered, unittest.TestCase):
     def test_a_result_too_large_is_not_swallowed_by_the_closing_wrapper(self):
         self.reconcile.host = self.edge
-        with mock.patch('updater.deploy_secrets.Result.write', side_effect=ResultTooLarge('result too large')):
+        with mock.patch('updater.deploy_secrets.SecretsResult.write', side_effect=ResultTooLarge('result too large')):
             with self.assertRaises(ResultTooLarge):
                 self.reconcile.run(force=True)
 

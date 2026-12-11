@@ -95,7 +95,7 @@ class SecretsRunTest(fixture.SecretsFixture, unittest.TestCase):
             with self.subTest(target=target, error=type(error).__name__):
                 self.paths.hold.unlink(missing_ok=True)
                 self.secret_calls.clear()
-                with mock.patch('updater.deploy_secrets.Result.' + target, side_effect=error):
+                with mock.patch('updater.deploy_secrets.SecretsResult.' + target, side_effect=error):
                     with self.assertRaises(type(error)):
                         self.reconcile.run()
                 self.assertTrue(self.paths.hold.exists())

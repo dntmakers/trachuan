@@ -1,8 +1,9 @@
 from pathlib import Path
 
 from .deploy_io import parse_json
-from .deploy_ingress_edges import gate_refusal
+from .deploy_ingress_edges import gate_refusal, owner_held
 from .deploy_ready import line_of
+from .deploy_result import Result, timestamp
 from .deploy_secret_scope import IngressClosed, InstalledUnknown, consumers
 
 
@@ -21,10 +22,29 @@ def sealed(message, action, *args):
 KINDS = ('vault', 'private', 'withheld')
 
 
+def composite_reason(kind):
+    if isinstance(kind, str) and kind.startswith('private_withheld_'):
+        reason = kind[17:]
+        if owner_held(reason):
+            return reason
+    return None
+
+
+class SecretsResult(Result):
+    checked_at = None
+
+    def publish(self, value):
+        if value.get('status') == 'failed' and composite_reason(value.get('kind')) and self.checked_at:
+            value['withheld_checked_at'] = self.checked_at
+        return super().publish(value)
+
+
 def stored_failure(path):
     try:
         value = parse_json(Path(path).read_bytes())
         kind = value.get('kind')
+        if composite_reason(kind):
+            return 'private' if value['status'] == 'failed' else None
         if kind in KINDS and value['status'] in ('failed', 'skipped'):
             return kind
         if 'kind' in value or value['status'] not in ('failed', 'skipped'):
@@ -39,6 +59,26 @@ def stored_failure(path):
         return None
 
 
+def stored_withheld(path):
+    try:
+        value = parse_json(Path(path).read_bytes())
+        if value.get('status') == 'failed':
+            return composite_reason(value.get('kind'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def stored_checked(path):
+    try:
+        value = parse_json(Path(path).read_bytes())
+        if value.get('status') == 'failed' and composite_reason(value.get('kind')):
+            return timestamp(value.get('withheld_checked_at'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
 def stored_scopes(path):
     try:
         scopes = parse_json(Path(path).read_bytes()).get('unconfigured')
@@ -51,14 +91,18 @@ def joined(*parts):
     return '; '.join(part for part in parts if part)
 
 
-def settled(secrets, failures, changed=False):
-    failures = joined(failures, line_of(secrets.withheld))
-    kind = 'withheld' if secrets.withheld is not None else 'private'
+def settled(secrets, failures, changed=False, private_failure=False):
+    withheld = secrets.withheld
+    owner = withheld is not None and owner_held(withheld.reason)
+    line = ('rotation withheld: ingress closed (' + withheld.reason + ')') if owner else line_of(withheld)
+    kind = 'withheld' if withheld is not None else 'private'
+    if owner and private_failure:
+        kind = 'private_withheld_' + withheld.reason
     notes = joined(*(scope + ': not configured' for scope in secrets.unconfigured))
-    if failures:
-        return 'failed', joined(failures, notes), kind
-    if secrets.withheld is not None:
-        return 'skipped', joined('rotation withheld: ingress closed (' + secrets.withheld.reason + ')', notes), kind
+    if failures or (line and not owner):
+        return 'failed', joined(failures, line, notes), kind
+    if withheld is not None:
+        return 'skipped', joined(line, notes), kind
     return ('ok' if changed else 'current'), joined('Vault secrets reconciled', notes), None
 
 
