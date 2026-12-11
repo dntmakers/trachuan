@@ -9,6 +9,14 @@ import sys
 import time
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 CANONICAL = {'operator': 'admin-hold', 'restore': 'restore-hold', 'deploy': 'deploy-hold'}
 PRIVATE = {'portal-secret', 'connector-secret'}
 MARKERS = {name + '-hold' for name in (*CANONICAL, *PRIVATE)}
@@ -49,7 +57,7 @@ def decode_gate_record(kind, raw):
         u64(value['start_ticks'])
 
     try:
-        value = json.loads(raw.decode('utf-8'), object_pairs_hook=pairs, parse_constant=bad_constant)
+        value = bounded_json(raw.decode('utf-8'), object_pairs_hook=pairs, parse_constant=bad_constant)
         if kind == 'CapabilitySelection':
             fields(value, 'version contract mode selection manifest helper updater floor')
             if value['contract'] != 'ingress_recovery_v1' or value['mode'] not in ('legacy', 'blocked', 'enabled'):

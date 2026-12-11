@@ -1,4 +1,4 @@
-import json
+import json_parse
 import re
 
 from corpus_fixture_history import CASE_FIELDS, CITATION_FIELDS, FixtureHistory, unique_object
@@ -22,7 +22,7 @@ def check_rejection_records(rows):
 def decode(data, name):
     def invalid_constant(value):
         raise ValueError(f'invalid JSON constant in {name} fixture')
-    return json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    return json_parse.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
 
 
 def blank(value):

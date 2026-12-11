@@ -1,7 +1,6 @@
 import base64
 from datetime import date
 import hashlib
-import json
 from pathlib import Path
 import re
 import stat
@@ -10,7 +9,7 @@ import subprocess
 from .deploy_vault import names
 from .deploy_floor import release_floor
 from .deploy_bundle import bundle
-from .deploy_io import canonical, command, CommandError, decode, JSON_LIMIT, read_json_bytes
+from .deploy_io import canonical, command, CommandError, decode, decoder, JSON_LIMIT, read_json_bytes
 from .deploy_policy import decode_policy, identity
 from .deploy_user import UserCommand
 
@@ -286,9 +285,9 @@ def provenance(obj, manifest, image, rules):
 
 def envelopes(raw):
     try:
-        decoder, text, rows = json.JSONDecoder(), raw.decode(), []
+        parser, text, rows = decoder(), raw.decode(), []
         while text.strip():
-            item, end = decoder.raw_decode(text.lstrip())
+            item, end = parser.raw_decode(text.lstrip())
             rows.extend(item if isinstance(item, list) else [item])
             text = text.lstrip()[end:]
         if not rows:

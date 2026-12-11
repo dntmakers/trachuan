@@ -1,5 +1,6 @@
-import json
 import re
+
+from .deploy_io import parse_json
 
 
 PATTERN = re.compile(r'(?:[A-Za-z0-9:/@_-]|\\[.-]|\[0-9\]\+)+')
@@ -23,7 +24,7 @@ def unique(pairs):
 
 def decode_policy(data):
     try:
-        value = json.loads(data.decode('utf-8'), object_pairs_hook=unique,
+        value = parse_json(data.decode('utf-8'), object_pairs_hook=unique,
                            parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid number')))
         pending = [(value, 0)]
         while pending:

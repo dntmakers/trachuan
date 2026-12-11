@@ -6,6 +6,14 @@ import shlex
 import subprocess
 import tempfile
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 HOST = Path(__file__).resolve().parent
 PODMAN_IMAGE = 'quay.io/podman/stable@sha256:663e0dbf407987b7db3f20d3588c283a8228db17b282d2029a482d4d47e36964'
 PROBE_IMAGE = 'docker.io/library/debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2'
@@ -126,7 +134,7 @@ def probe_script(mounts):
 
 
 def render(policy, work):
-    rules = json.loads(Path(policy).read_bytes())
+    rules = bounded_json(Path(policy).read_bytes())
     names = dict(rules['images'][rules['repositories'][-1]], **rules['upstream'])
     if not (HOST / 'quadlet/trachuan-cloudflared.container').exists():
         names.pop('cloudflared', None)

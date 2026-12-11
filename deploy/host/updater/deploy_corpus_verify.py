@@ -1,13 +1,12 @@
 import copy
 from datetime import datetime
 import hashlib
-import json
 from pathlib import Path
 import re
 
 from .deploy_corpus_heading import validate_headings
 from .deploy_corpus_sql import RELEASE
-from .deploy_io import canonical, read_json_bytes
+from .deploy_io import canonical, parse_json, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive
 
 PROJECTION_VERSION = 2
@@ -164,13 +163,8 @@ def decode_strict(data, what, max_depth=None):
         return obj
     def invalid_constant(value):
         raise ValueError('invalid JSON constant')
-    def bounded_int(value):
-        if len(value.lstrip('-')) > 4300:
-            raise ValueError('JSON integer too long')
-        return int(value)
     try:
-        obj = json.loads(data, object_pairs_hook=unique, parse_constant=invalid_constant,
-                         parse_int=bounded_int if max_depth is not None else int)
+        obj = parse_json(data, object_pairs_hook=unique, parse_constant=invalid_constant)
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid ' + what + ' JSON') from error
     if max_depth is not None:

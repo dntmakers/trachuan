@@ -168,6 +168,15 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.m.read_release(data + b'\n')
 
+    def test_read_release_rejects_long_integer_without_runtime_limit(self):
+        if hasattr(sys, 'set_int_max_str_digits'):
+            previous = sys.get_int_max_str_digits()
+            sys.set_int_max_str_digits(0)
+            self.addCleanup(sys.set_int_max_str_digits, previous)
+        data = self.m.release(**self.args).replace(b'"sequence":12', b'"sequence":' + b'9' * 4301)
+        with self.assertRaisesRegex(ValueError, '^JSON integer too long$'):
+            self.m.read_release(data)
+
     def test_shared_image_manifest_cases(self):
         path = Path(__file__).parents[1] / 'testdata/image-manifests/cases.json'
         for case in json.loads(path.read_text()):

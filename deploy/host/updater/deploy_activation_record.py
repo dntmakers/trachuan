@@ -1,10 +1,9 @@
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
 import time
 
-from .deploy_io import atomic, canonical, JSON_LIMIT, read_json_bytes
+from .deploy_io import atomic, canonical, JSON_LIMIT, parse_json, read_json_bytes
 
 
 VERSION = 1
@@ -134,7 +133,7 @@ def unique(pairs):
 
 def parse(raw, check):
     try:
-        value = json.loads(raw, object_pairs_hook=unique)
+        value = parse_json(raw, object_pairs_hook=unique)
     except (ValueError, RecursionError):
         raise Unreadable('invalid activation record') from None
     validate(value, check)

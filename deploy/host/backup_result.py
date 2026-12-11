@@ -7,6 +7,14 @@ import time
 import uuid
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
@@ -21,7 +29,7 @@ class Result:
         self.started = now()
         self.success = None
         try:
-            self.success = json.loads(self.path.read_text())['last_success_at']
+            self.success = bounded_json(self.path.read_text())['last_success_at']
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             pass
 

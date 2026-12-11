@@ -1,6 +1,6 @@
-import json
 from pathlib import Path
 
+from .deploy_io import parse_json
 from .deploy_ingress_schema import Invalid
 from .deploy_state import STATE_LIMIT, State
 
@@ -25,7 +25,7 @@ def snapshot_state(raw):
     if type(raw) is not bytes or not raw or len(raw) > STATE_LIMIT:
         raise Invalid('deployment snapshot bound')
     try:
-        data = json.loads(raw.decode('utf-8'), object_pairs_hook=_pairs, parse_constant=_reject, parse_float=_reject)
+        data = parse_json(raw.decode('utf-8'), object_pairs_hook=_pairs, parse_constant=_reject, parse_float=_reject)
         if type(data) is not dict or type(data.get('version')) is not int:
             raise Invalid('deployment snapshot shape')
         state = State(Path('/nonexistent/deployment-snapshot'), data).data

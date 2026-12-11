@@ -1,5 +1,6 @@
 import hashlib
 import json
+import json_parse
 import re
 from dataclasses import dataclass
 
@@ -100,7 +101,7 @@ def _fields(value, names):
 
 def _raw_fields(raw):
     text = raw.decode('utf-8')
-    decoder = json.JSONDecoder()
+    decoder = json_parse.decoder()
     position = len(text) - len(text.lstrip(' \t\r\n')) + 1
     result = {}
     while True:

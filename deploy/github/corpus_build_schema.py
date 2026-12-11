@@ -1,5 +1,6 @@
 import hashlib
 import json
+import json_parse
 import re
 
 from corpus_gap_policy import DETECTORS, DETECTOR_HASHES, RECIPE_HASHES, check_gap_policy
@@ -20,7 +21,7 @@ def validate_gap_contract(record):
     if type(value['version']) is not int or value['version'] != 1 or value['observation_contract'] != 'knowledge-stale-observation/1':
         raise ValueError('unsupported gap observation contract')
     mode = check_gap_policy(value['gap_policy'])['knowledge_stale']
-    expected = json.loads(json.dumps(DETECTORS))
+    expected = json_parse.loads(json.dumps(DETECTORS))
     next(item for item in expected if item['id'] == 'knowledge_stale')['severity'] = 'blocking' if mode == 'enforce' else 'review'
     if json.dumps(value['detectors'], sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise ValueError('gap detector profile differs')

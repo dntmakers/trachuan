@@ -9,6 +9,14 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 BACKUP_DIR = Path('/srv/trachuan/state/backup')
 DEPLOY_RESULT = Path('/srv/trachuan/state/deploy/result.json')
 SECRETS_RESULT = Path('/srv/trachuan/state/deploy/secrets.json')
@@ -38,7 +46,7 @@ def read_result(path):
         raw = source.read(MAX_RESULT_BYTES + 1)
     if len(raw) > MAX_RESULT_BYTES:
         raise ValueError('job result too large')
-    return json.loads(raw.decode('utf-8'))
+    return bounded_json(raw.decode('utf-8'))
 
 
 def job_result(path, now, prefix, statuses, failures):
@@ -174,7 +182,7 @@ def main():
     request = Request('http://169.254.169.254/opc/v2/instance/',
                       headers={'Authorization': 'Bearer Oracle'})
     with urlopen(request, timeout=20) as response:
-        metadata = json.load(response)
+        metadata = bounded_json(response.read())
     signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner(
         retry_strategy=oci.retry.NoneRetryStrategy())
     client = oci.monitoring.MonitoringClient(

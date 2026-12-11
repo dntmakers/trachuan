@@ -7,6 +7,14 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
+def bounded_json(data, **options):
+    def integer(value):
+        if len(value.lstrip('-')) > 4300:
+            raise ValueError('JSON integer too long')
+        return int(value)
+    return json.loads(data, parse_int=integer, **options)
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, file, code, message, headers, newurl):
         return None
@@ -35,7 +43,7 @@ def response(request, timeout, opener, decode=True):
     if len(raw) > 65536:
         return status, {}
     try:
-        return status, json.loads(raw)
+        return status, bounded_json(raw)
     except (ValueError, UnicodeError, RecursionError):
         return status, {}
 

@@ -2,6 +2,7 @@ import argparse
 import contextvars
 import hashlib
 import json
+import json_parse
 import os
 import re
 from pathlib import Path
@@ -53,7 +54,7 @@ def aws_run(command, operation):
         else:
             stderr = error.stderr or ''
             try:
-                parsed = json.loads(stderr)
+                parsed = json_parse.loads(stderr)
                 candidate = parsed.get('Code') if isinstance(parsed, dict) else None
                 if isinstance(candidate, str) and candidate in TRANSIENT | PERMANENT:
                     code = candidate
@@ -75,7 +76,7 @@ def elapsed_clock():
 
 
 def aws_call(command, args):
-    return json.loads(aws_run([*command, '--output', 'json', *args], args[0]))
+    return json_parse.loads(aws_run([*command, '--output', 'json', *args], args[0]))
 
 
 def require_cli():

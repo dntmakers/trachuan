@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-import json
+import json_parse
 import os
 from pathlib import Path
 import shutil
@@ -65,7 +65,7 @@ def reported_roots(home):
     except OSError as error:
         raise ValueError('read sync configuration failed') from error
     try:
-        clients = json.loads(data)
+        clients = json_parse.loads(data)
     except (ValueError, RecursionError) as error:
         raise ValueError('decode sync configuration failed') from error
     if not isinstance(clients, dict):

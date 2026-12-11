@@ -192,6 +192,45 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual(events, [signal.SIGTERM, 'observe', signal.SIGKILL, 'reap'])
 
 
+    def test_denied_group_signal_waits_for_child_and_proves_group_absent(self):
+        from updater import deploy_process
+        process = mock.Mock(pid=123, returncode=None)
+        with mock.patch.object(deploy_process.sys, 'platform', 'darwin'), \
+                mock.patch.object(deploy_process.os, 'waitid', side_effect=[None, object()]), \
+                mock.patch.object(deploy_process.os, 'killpg', side_effect=[PermissionError(), ProcessLookupError()]) as kill, \
+                mock.patch.object(deploy_process.time, 'monotonic', side_effect=[0, 0, 0.01]), \
+                mock.patch.object(deploy_process.time, 'sleep') as sleep:
+            deploy_process.terminate(process)
+        process.wait.assert_called_once()
+        self.assertEqual(kill.call_args_list, [mock.call(123, signal.SIGTERM), mock.call(123, 0)])
+        sleep.assert_called_once()
+
+    def test_denied_group_signal_fails_if_group_is_live_or_child_does_not_exit(self):
+        from updater import deploy_process
+        for exited, probe in ((object(), None), (None, None)):
+            process = mock.Mock(pid=123, returncode=None)
+            with self.subTest(exited=exited), \
+                    mock.patch.object(deploy_process.sys, 'platform', 'darwin'), \
+                    mock.patch.object(deploy_process.os, 'waitid', return_value=exited), \
+                    mock.patch.object(deploy_process.os, 'killpg', side_effect=[PermissionError(), probe]), \
+                    mock.patch.object(deploy_process.time, 'monotonic', side_effect=[0, 1]), \
+                    mock.patch.object(deploy_process.time, 'sleep'):
+                with self.assertRaisesRegex(io.CommandError, 'process group cleanup failed'):
+                    deploy_process.terminate(process)
+
+    def test_denied_group_signal_fails_when_child_was_reaped_elsewhere(self):
+        from updater import deploy_process
+        process = mock.Mock(pid=123, returncode=None)
+        with mock.patch.object(deploy_process.sys, 'platform', 'darwin'), \
+                mock.patch.object(deploy_process.os, 'killpg', side_effect=PermissionError()), \
+                mock.patch.object(deploy_process.os, 'waitid', side_effect=ChildProcessError()), \
+                mock.patch.object(deploy_process.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(io.CommandError, 'process group cleanup failed') as caught:
+                deploy_process.terminate(process)
+        self.assertEqual(caught.exception.detail, 'process state unknown')
+        process.wait.assert_not_called()
+        sleep.assert_not_called()
+
     def test_cancellation_command_is_the_only_stop_flag_bypass(self):
         stop_command = UserCommand('systemctl', ('--user', 'stop', 'trachuan-caddy.service'))
         real = subprocess.Popen

@@ -1,13 +1,12 @@
 from contextlib import ExitStack
 import copy
 import hashlib
-import json
 import os
 from pathlib import Path
 import stat
 
 from .deploy_contract import covers, snapshot, unique
-from .deploy_io import canonical
+from .deploy_io import canonical, parse_json
 from .deploy_state import STATE_LIMIT, State, digest
 
 
@@ -52,7 +51,7 @@ def load_previous(paths, owner):
                     (after.st_dev, after.st_ino, after.st_uid, after.st_mode, after.st_nlink,
                      after.st_size, after.st_mtime_ns)):
                 raise ValueError('bootstrap state changed or too large')
-            value = json.loads(raw, object_pairs_hook=unique, parse_constant=reject_constant)
+            value = parse_json(raw, object_pairs_hook=unique, parse_constant=reject_constant)
             if not isinstance(value, dict):
                 raise ValueError('invalid bootstrap state')
             return State(paths.state / 'state.json', value)

@@ -2,6 +2,7 @@ import argparse
 from datetime import date
 import hashlib
 import json
+import json_parse
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -168,7 +169,7 @@ def release(repository, commit, ref, sequence, images, caddy, bundle, upstream=N
 
 
 def read_release(data):
-    obj = validate_release(json.loads(data))
+    obj = validate_release(json_parse.loads(data))
     if canonical(obj) != data:
         raise ValueError('manifest is not canonical JSON')
     return obj
@@ -186,7 +187,7 @@ def bundle_release_floor(path):
                     members.append(member)
             if len(members) != 1 or not members[0].isfile() or members[0].size > JSON_LIMIT:
                 raise ValueError('policy member')
-            policy = json.loads(archive.extractfile(members[0]).read())
+            policy = json_parse.loads(archive.extractfile(members[0]).read())
         if not isinstance(policy, dict):
             raise ValueError('policy shape')
         if 'release_floor' not in policy:
@@ -220,7 +221,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--policy', required=True, type=Path)
     args = parser.parse_args()
-    upstream = upstream_from_env(args.images_env.read_text(), json.loads(args.policy.read_bytes())['upstream'])
+    upstream = upstream_from_env(args.images_env.read_text(), json_parse.loads(args.policy.read_bytes())['upstream'])
     check_bundle_upstream(args.bundle, upstream)
     args.output.write_bytes(release(
         repository=workflow(), commit=os.environ['GITHUB_SHA'], ref=os.environ['GITHUB_REF'],

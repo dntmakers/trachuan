@@ -1,4 +1,4 @@
-import json
+import json_parse
 import os
 from pathlib import Path
 import re
@@ -26,7 +26,7 @@ def write_repository(argument=None):
 
 
 def listed():
-    value = json.loads(POLICY.read_bytes())['repositories']
+    value = json_parse.loads(POLICY.read_bytes())['repositories']
     if not isinstance(value, list) or not 1 <= len(value) <= 2 or len({checked(name) for name in value}) != len(value):
         raise ValueError('invalid deploy policy repositories')
     return value

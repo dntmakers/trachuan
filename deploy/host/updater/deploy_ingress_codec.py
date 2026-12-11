@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 
+from .deploy_io import parse_json
 from .deploy_ingress_mode import FORWARD, INVERSE
 from .deploy_ingress_order import wal_steps, wal_target
 from .deploy_ingress_schema import RELEASE_ORDER, Invalid, Refused, S
@@ -231,7 +232,7 @@ class Record:
         raise AttributeError('immutable record')
 
     def value(self):
-        return json.loads(self.raw)
+        return parse_json(self.raw)
 
 
 def _reject(value):
@@ -249,7 +250,7 @@ def _pairs(items):
 
 @functools.lru_cache(maxsize=1024)
 def _validated(kind, raw):
-    validate(kind, json.loads(raw))
+    validate(kind, parse_json(raw))
 
 
 def build(kind, value):
@@ -261,7 +262,7 @@ def _build(kind, value, source):
         raise Invalid('unknown record kind')
     try:
         raw = canonical(value)
-        if json.loads(raw) == value:
+        if parse_json(raw) == value:
             _validated(kind, raw)
         else:
             validate(kind, value)
@@ -278,7 +279,7 @@ def decode(kind, raw):
     if type(raw) is not bytes or not raw or len(raw) > BOUNDS.get(kind, 16384):
         raise Invalid('record byte bound')
     try:
-        value = json.loads(raw.decode('utf-8'), object_pairs_hook=_pairs, parse_constant=_reject, parse_float=_reject)
+        value = parse_json(raw.decode('utf-8'), object_pairs_hook=_pairs, parse_constant=_reject, parse_float=_reject)
     except (ValueError, UnicodeError, RecursionError) as error:
         raise Invalid('invalid ' + kind + ' bytes') from error
     return _build(kind, value, hashlib.sha256(raw).hexdigest())

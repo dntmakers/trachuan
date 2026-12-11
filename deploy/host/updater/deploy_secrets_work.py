@@ -1,6 +1,6 @@
-import json
 from pathlib import Path
 
+from .deploy_io import parse_json
 from .deploy_ingress_edges import gate_refusal
 from .deploy_ready import line_of
 from .deploy_secret_scope import IngressClosed, InstalledUnknown, consumers
@@ -23,7 +23,7 @@ KINDS = ('vault', 'private', 'withheld')
 
 def stored_failure(path):
     try:
-        value = json.loads(Path(path).read_bytes())
+        value = parse_json(Path(path).read_bytes())
         kind = value.get('kind')
         if kind in KINDS and value['status'] in ('failed', 'skipped'):
             return kind
@@ -41,7 +41,7 @@ def stored_failure(path):
 
 def stored_scopes(path):
     try:
-        scopes = json.loads(Path(path).read_bytes()).get('unconfigured')
+        scopes = parse_json(Path(path).read_bytes()).get('unconfigured')
     except (OSError, ValueError, AttributeError):
         return None
     return scopes if isinstance(scopes, list) and all(isinstance(scope, str) for scope in scopes) else None

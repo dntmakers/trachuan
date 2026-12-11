@@ -1,4 +1,4 @@
-import json
+import json_parse
 import os
 from pathlib import Path
 import shutil
@@ -36,7 +36,7 @@ class ObjectReader:
     def head(self, key, name, limit):
         args = [*self.command, 's3api', 'head-object', '--bucket', self.bucket, '--key', key, '--output', 'json']
         result = subprocess.run(args, check=True, capture_output=True, text=True, env=self.env)
-        metadata = json.loads(result.stdout)
+        metadata = json_parse.loads(result.stdout)
         expected = metadata['ContentLength']
         positive(expected, 'object size')
         if expected > limit:
@@ -53,7 +53,7 @@ class ObjectReader:
                                 check=True, stdout=subprocess.PIPE, text=True, env=self.env)
         if path.stat().st_size != expected:
             raise ValueError(f'downloaded size differs: {name}')
-        metadata = json.loads(result.stdout)
+        metadata = json_parse.loads(result.stdout)
         if metadata.get('ETag') != etag or metadata.get('ContentRange') != f'bytes 0-{expected - 1}/{expected}':
             raise ValueError(f'GET object identity or full size differs from HEAD: {name}')
 

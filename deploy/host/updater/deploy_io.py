@@ -30,9 +30,23 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
 
 
+def bounded_int(value):
+    if len(value.lstrip('-')) > 4300:
+        raise ValueError('JSON integer too long')
+    return int(value)
+
+
+def parse_json(data, **options):
+    return json.loads(data, parse_int=bounded_int, **options)
+
+
+def decoder():
+    return json.JSONDecoder(parse_int=bounded_int)
+
+
 def decode(data, what):
     try:
-        return json.loads(data)
+        return parse_json(data)
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid ' + what + ' JSON') from error
 

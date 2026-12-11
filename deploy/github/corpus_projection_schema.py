@@ -1,4 +1,4 @@
-import json
+import json_parse
 
 from corpus_projection import canonical_payload
 
@@ -12,7 +12,7 @@ RANKS = {name: i for i, name in enumerate(('document', 'document_key',
 
 def parse(raw):
     try:
-        return json.loads(canonical_payload(raw))
+        return json_parse.loads(canonical_payload(raw))
     except (ValueError, RecursionError) as exc:
         raise ValueError('invalid JSON object') from exc
 

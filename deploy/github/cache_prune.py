@@ -1,4 +1,4 @@
-import json
+import json_parse
 import os
 from pathlib import Path
 import re
@@ -10,7 +10,7 @@ KEY = re.compile(r'^(go-[^-]+-[^-]+-(?:static|integration-(?:integration|proof)|
 
 
 def pages(text):
-    decoder = json.JSONDecoder()
+    decoder = json_parse.decoder()
     while text.strip():
         page, end = decoder.raw_decode(text.lstrip())
         yield from page['actions_caches']
