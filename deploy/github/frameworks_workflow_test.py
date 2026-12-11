@@ -1,5 +1,7 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
+import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,6 +32,206 @@ class FrameworksWorkflowTest(unittest.TestCase):
 
     def step(self, prefix, steps=None):
         return next(step for step in (steps or self.steps) if step.get('name', '').startswith(prefix))
+
+    def test_package_installation_precedes_secret_exposure(self):
+        download = 'python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"'
+        cleanup = 'rm -rf -- "$RUNNER_TEMP/trachuan-frameworks-release"'
+        permitted = {
+            'verify-dump': {
+                'Download frameworks objects with size checks': download,
+                'Verify frameworks dump schema': 'python3 deploy/github/frameworks_verified.py verify "$REL" '
+                                                  '"$REPORT_SHA256" "$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"',
+                'Delete downloaded frameworks objects': cleanup,
+            },
+            'release': {
+                'Download frameworks objects with size checks': download,
+                'Compare downloaded objects with the verified dump': 'python3 deploy/github/frameworks_verified.py compare '
+                                                                     '"$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"',
+                'Validate, sign, verify and publish frameworks release':
+                    'printf \'%s\' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin\n'
+                    "trap 'oras logout ghcr.io' EXIT\n"
+                    'python3 deploy/github/frameworks_publish.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR"\n',
+                'Delete downloaded frameworks objects': cleanup,
+            },
+        }
+        step_hashes = {
+            'Download frameworks objects with size checks': 'ffb684260fdf4f2ca8e6e62dd9040663e407125c8ca3eb3741860a509504e461',
+            'Verify frameworks dump schema': 'f6ca2f33eb3c8289a60167ec1490343a86d281997a417fdd6bedee1edff301f8',
+            'Compare downloaded objects with the verified dump': '5b78e8b7ecc0ef309d00531015547dc42b113cbd7efa621f99bc9d8a5f22e13b',
+            'Validate, sign, verify and publish frameworks release': '4e487cf470b8a68f40e1576047feac46bcf53df47b6102b9d9656a4b8741599f',
+            'Delete downloaded frameworks objects': 'b6b20eb9d02548f88da79e5f22281a04dc8ec674ea640ed4c512fd5345326b39',
+        }
+        job_fingerprints = {
+            'verify-dump': 'b52562d205cbc78a48b3d522b4a084a7fdcaa04c55d4d43be7d882c05d8c9ebe',
+            'release': 'dd98b42f649a77db959df0693c767a838b8a92ff7c55832e3501f93c187f0c5d',
+        }
+        credential = re.compile(r'\b(?:secrets\b|github\s*(?:\.\s*token\b|\[\s*[\'\"]token[\'\"]\s*\])|GITHUB_TOKEN\b)', re.I)
+        def has_credential(value):
+            if isinstance(value, dict):
+                return any(has_credential(key) or has_credential(item) for key, item in value.items())
+            if isinstance(value, list):
+                return any(has_credential(item) for item in value)
+            return isinstance(value, str) and bool(credential.search(value))
+
+        common = {key: self.workflow[key] for key in ('defaults', 'env', 'permissions', 'concurrency') if key in self.workflow}
+        for job_name, job in self.jobs.items():
+            config = {'workflow': common, 'job': job}
+            job_hash = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            job_settings = {key: value for key, value in job.items() if key != 'steps'}
+            exposed = has_credential(self.workflow.get('env', {})) or has_credential(job_settings)
+            first_exposed = None
+            seen = set()
+            for step in job.get('steps', []):
+                name = step.get('name', step.get('uses', '<unnamed>'))
+                exposed = exposed or has_credential(step)
+                if exposed:
+                    first_exposed = first_exposed or name
+                    expected = permitted.get(job_name, {}).get(name)
+                    actual_hash = hashlib.sha256(json.dumps(step, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                    message = (f"{job_name}: {name}: review and update permitted[{job_name!r}][{name!r}] and "
+                               f"step_hashes[{name!r}] = {actual_hash}; "
+                               f"job_fingerprints[{job_name!r}] = {job_hash}")
+                    self.assertTrue(expected is not None and name not in seen and step.get('run') == expected and
+                                    actual_hash == step_hashes.get(name), message)
+                    seen.add(name)
+            if exposed or job_name in job_fingerprints:
+                anchor = first_exposed or next(iter(permitted.get(job_name, {})), '<job configuration>')
+                self.assertEqual(job_hash, job_fingerprints.get(job_name),
+                                 f"{job_name}: {anchor}: review and update permitted[{job_name!r}][{anchor!r}] and "
+                                 f"job_fingerprints[{job_name!r}] = {job_hash}")
+
+    def test_credential_order_rejects_unsafe_mutations(self):
+        original = self.jobs
+        cases = []
+        for job_name, installer in (('verify-dump', 'Install PostgreSQL client'),
+                                    ('release', 'Install signing and registry tools')):
+            jobs = copy.deepcopy(original)
+            steps = jobs[job_name]['steps']
+            step = next(step for step in steps if step.get('name') == installer)
+            steps.remove(step)
+            preceding = 'Download frameworks objects' if job_name == 'verify-dump' else 'Compare downloaded objects'
+            index = next(i for i, item in enumerate(steps) if item.get('name', '').startswith(preceding))
+            steps.insert(index + 1, step)
+            cases.append((installer, jobs, job_name, installer))
+        for command in ('apt install example', 'pnpm install', 'uv sync'):
+            jobs = copy.deepcopy(original)
+            jobs['verify-dump']['steps'].append({'name': 'Unexpected installer', 'run': command})
+            cases.append((command, jobs, 'verify-dump', 'Unexpected installer'))
+        jobs = copy.deepcopy(original)
+        jobs['verify-dump']['steps'].append({'name': 'Unexpected action', 'uses': 'example/setup@123'})
+        cases.append(('action', jobs, 'verify-dump', 'Unexpected action'))
+        jobs = copy.deepcopy(original)
+        jobs['verify-dump']['steps'].append(copy.deepcopy(jobs['verify-dump']['steps'][-1]))
+        cases.append(('duplicate permitted step', jobs, 'verify-dump', 'Delete downloaded frameworks objects'))
+        jobs = copy.deepcopy(original)
+        jobs['verify-dump']['steps'][-1]['run'] += '\nuv sync'
+        cases.append(('changed permitted step', jobs, 'verify-dump', 'Delete downloaded frameworks objects'))
+        jobs = copy.deepcopy(original)
+        jobs['verify-dump']['steps'][-1]['shell'] = 'bash -c "uv sync; {0}"'
+        cases.append(('changed permitted step shell', jobs, 'verify-dump', 'Delete downloaded frameworks objects'))
+        jobs = copy.deepcopy(original)
+        jobs['verify-dump']['steps'][2]['env'] = {'KEY': '${{ secrets.KEY }}'}
+        cases.append(('same step', jobs, 'verify-dump', 'Install AWS CLI'))
+        for expression in ("${{ secrets['KEY'] }}", '${{ secrets["KEY"] }}', '${{ toJSON(secrets) }}', '${{ github.token }}',
+                           '${{ github["token"] }}', '$GITHUB_TOKEN'):
+            jobs = copy.deepcopy(original)
+            jobs['verify-dump']['steps'][2]['with'] = {'key': expression}
+            cases.append((expression, jobs, 'verify-dump', 'Install AWS CLI'))
+        for scope in ('workflow', 'job'):
+            jobs = copy.deepcopy(original)
+            workflow_env = {'KEY': '${{ secrets.KEY }}'} if scope == 'workflow' else {}
+            if scope == 'job':
+                jobs['verify-dump']['env']['KEY'] = '${{ secrets.KEY }}'
+            cases.append((scope, jobs, 'verify-dump', 'Require main and valid release identity', workflow_env))
+        try:
+            for label, jobs, job_name, name, *env in cases:
+                with self.subTest(case=label):
+                    self.jobs = jobs
+                    if env and env[0]:
+                        self.workflow['env'] = env[0]
+                    else:
+                        self.workflow.pop('env', None)
+                    with self.assertRaisesRegex(AssertionError, re.escape(job_name + ': ' + name)):
+                        self.test_package_installation_precedes_secret_exposure()
+        finally:
+            self.jobs = original
+            self.workflow.pop('env', None)
+
+    def test_effective_execution_configuration_rejects_mutations(self):
+        original_jobs = self.jobs
+        original_defaults = self.workflow.get('defaults')
+        try:
+            for scope in ('workflow defaults', 'job defaults', 'container'):
+                with self.subTest(scope=scope):
+                    self.jobs = copy.deepcopy(original_jobs)
+                    self.workflow.pop('defaults', None)
+                    shell = {'run': {'shell': 'bash -c "apt install example; {0}"'}}
+                    if scope == 'workflow defaults':
+                        self.workflow['defaults'] = shell
+                    elif scope == 'job defaults':
+                        self.jobs['verify-dump']['defaults'] = shell
+                    else:
+                        self.jobs['verify-dump']['container'] = 'example/image:latest'
+                    common = {key: self.workflow[key] for key in ('defaults', 'env', 'permissions', 'concurrency')
+                              if key in self.workflow}
+                    config = {'workflow': common, 'job': self.jobs['verify-dump']}
+                    fingerprint = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                    with self.assertRaises(AssertionError) as failure:
+                        self.test_package_installation_precedes_secret_exposure()
+                    for text in ('verify-dump: Download frameworks objects', 'review and update', 'permitted',
+                                 'job_fingerprints', fingerprint):
+                        self.assertIn(text, str(failure.exception))
+        finally:
+            self.jobs = original_jobs
+            if original_defaults is None:
+                self.workflow.pop('defaults', None)
+            else:
+                self.workflow['defaults'] = original_defaults
+
+    def test_job_fingerprint_cannot_be_bypassed_by_removing_credential_markers(self):
+        original_jobs = self.jobs
+        self.jobs = copy.deepcopy(original_jobs)
+        job = self.jobs['release']
+        download = self.step('Download frameworks objects', job['steps'])
+        download['env'].pop('AWS_ACCESS_KEY_ID')
+        download['env'].pop('AWS_SECRET_ACCESS_KEY')
+        sign = self.step('Validate, sign', job['steps'])
+        sign['env'].pop('GITHUB_TOKEN')
+        sign['run'] = sign['run'].replace('$GITHUB_TOKEN', '$TOKEN')
+        job['container'] = 'example/image:latest'
+        try:
+            with self.assertRaisesRegex(AssertionError, r'release: .*job_fingerprints'):
+                self.test_package_installation_precedes_secret_exposure()
+        finally:
+            self.jobs = original_jobs
+
+    def test_reusable_job_with_inherited_secrets_is_rejected(self):
+        original_jobs = self.jobs
+        self.jobs = copy.deepcopy(original_jobs)
+        self.jobs['reusable'] = {'uses': 'example/repo/.github/workflows/job.yml@main', 'secrets': 'inherit'}
+        try:
+            with self.assertRaisesRegex(AssertionError, r'reusable: .*job_fingerprints'):
+                self.test_package_installation_precedes_secret_exposure()
+        finally:
+            self.jobs = original_jobs
+
+    def test_changed_step_reports_review_entries_and_fingerprint(self):
+        original_jobs = self.jobs
+        self.jobs = copy.deepcopy(original_jobs)
+        step = self.jobs['verify-dump']['steps'][-1]
+        step['run'] += '\nuv sync'
+        fingerprint = hashlib.sha256(json.dumps(step, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        common = {key: self.workflow[key] for key in ('defaults', 'env', 'permissions', 'concurrency') if key in self.workflow}
+        config = {'workflow': common, 'job': self.jobs['verify-dump']}
+        job_hash = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        try:
+            with self.assertRaises(AssertionError) as failure:
+                self.test_package_installation_precedes_secret_exposure()
+            for text in ('verify-dump', 'Delete downloaded frameworks objects', 'review and update',
+                         'permitted', 'step_hashes', fingerprint, 'job_fingerprints', job_hash):
+                self.assertIn(text, str(failure.exception))
+        finally:
+            self.jobs = original_jobs
 
     def test_dispatch_environment_permissions_and_queue(self):
         triggers = self.workflow[True]
@@ -97,7 +299,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
         self.assertEqual(verify['run'], 'python3 deploy/github/frameworks_verified.py verify "$REL" "$REPORT_SHA256" '
                                         '"$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"')
         order = [self.verify_steps.index(step) for step in
-                 (self.step('Download frameworks objects', self.verify_steps), install, verify)]
+                 (install, self.step('Download frameworks objects', self.verify_steps), verify)]
         self.assertEqual(order, sorted(order))
         self.assertEqual(self.verify['outputs'], {'dump_sha256': '${{ steps.verify.outputs.dump_sha256 }}',
                                                   'schema_version': '${{ steps.verify.outputs.schema_version }}'})
@@ -124,7 +326,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
         self.assertIn('oras login', sign['run'])
         index = self.steps.index
         self.assertLess(index(self.step('Download frameworks objects')), index(compare))
-        self.assertLess(index(compare), index(self.step('Install signing')))
+        self.assertLess(index(self.step('Install signing')), index(self.step('Download frameworks objects')))
         self.assertLess(index(compare), index(sign))
         for step in self.steps[:index(compare)]:
             self.assertNotRegex(json.dumps(step), r'oras|cosign|GITHUB_TOKEN')

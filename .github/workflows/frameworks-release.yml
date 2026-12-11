@@ -52,13 +52,6 @@ jobs:
           ./aws/install --install-dir "$RUNNER_TEMP/aws-cli" --bin-dir "$RUNNER_TEMP/aws-bin"
           [[ $("$RUNNER_TEMP/aws-bin/aws" --version) == 'aws-cli/2.40.0 '* ]]
           echo "$RUNNER_TEMP/aws-bin" >> "$GITHUB_PATH"
-      - name: Download frameworks objects with size checks
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.FRAMEWORKS_READ_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.FRAMEWORKS_READ_KEY_SECRET }}
-          OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-        run: python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
       - name: Install PostgreSQL client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -67,6 +60,13 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y postgresql-client-18
+      - name: Download frameworks objects with size checks
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.FRAMEWORKS_READ_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.FRAMEWORKS_READ_KEY_SECRET }}
+          OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
       - name: Verify frameworks dump schema
         id: verify
         env:
@@ -116,6 +116,8 @@ jobs:
           ./aws/install --install-dir "$RUNNER_TEMP/aws-cli" --bin-dir "$RUNNER_TEMP/aws-bin"
           [[ $("$RUNNER_TEMP/aws-bin/aws" --version) == 'aws-cli/2.40.0 '* ]]
           echo "$RUNNER_TEMP/aws-bin" >> "$GITHUB_PATH"
+      - name: Install signing and registry tools
+        run: bash deploy/github/install-tools.sh
       - name: Download frameworks objects with size checks
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.FRAMEWORKS_READ_KEY_ID }}
@@ -128,8 +130,6 @@ jobs:
           VERIFIED_DUMP_SHA256: ${{ needs.verify-dump.outputs.dump_sha256 }}
           VERIFIED_SCHEMA_VERSION: ${{ needs.verify-dump.outputs.schema_version }}
         run: python3 deploy/github/frameworks_verified.py compare "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
-      - name: Install signing and registry tools
-        run: bash deploy/github/install-tools.sh
       - name: Validate, sign, verify and publish frameworks release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
