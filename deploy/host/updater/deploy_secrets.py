@@ -8,7 +8,7 @@ import time
 from urllib.parse import quote
 
 from .deploy_io import CommandError, interrupted, StopRequested
-from .deploy_result import Result, ResultTooLarge
+from .deploy_result import ResultTooLarge
 from .deploy_ready import Reopen, reopen_ingress
 from .deploy_ingress_edges import ClosingBlocked, hold_maybe
 from .deploy_secret_scope import IngressClosed, classify, closing, consumers, declared, partition_public, pending_names, public_pending
@@ -18,7 +18,8 @@ from .deploy_secrets_partition import CONNECTOR, ConnectorFailed, PORTAL
 from . import deploy_secrets_runtime
 from .deploy_secrets_runtime import PASSWORDS, RUNTIME, password_form
 from .deploy_secrets_state import raw_pending, SecretsState
-from .deploy_secrets_work import connector_work, portal_work, public_work, sealed, settled, stored_failure, stored_scopes
+from .deploy_secrets_work import (SecretsResult, connector_work, portal_work, public_work, sealed, settled,
+                                  stored_checked, stored_failure, stored_scopes, stored_withheld)
 
 
 def named(files):
@@ -61,10 +62,18 @@ class Secrets(SecretsClosing):
 
     def due(self, force):
         last = self.data['last_success_at']
+        checked = stored_checked(self.host.paths.result.with_name('secrets.json'))
+        now = self.clock()
+        try:
+            latest = datetime.fromisoformat(last.replace('Z', '+00:00')).timestamp() if last else None
+            probe = datetime.fromisoformat(checked.replace('Z', '+00:00')).timestamp() if checked else None
+            if latest is not None and probe is not None and probe <= now:
+                latest = max(latest, probe)
+        except (OSError, OverflowError, ValueError):
+            latest = None
         return (force or bool(self.data['pending']) or self.private_pending() or hold_maybe(self.host.paths) or
                 stored_failure(self.host.paths.result.with_name('secrets.json')) == 'withheld' or
-                last is None or
-                self.clock() - datetime.fromisoformat(last.replace('Z', '+00:00')).timestamp() >= 3600)
+                latest is None or now - latest >= 3600)
 
     def private_pending(self):
         return any(self.partition_pending(scope, names) for scope, names in (('portal', PORTAL), ('connector', CONNECTOR)))
@@ -191,13 +200,14 @@ class Secrets(SecretsClosing):
         self.changed = False
         self.blocked = None
         self.unconfigured, self.reconciled = [], set()
-        result = Result(self.host.paths.result.with_name('secrets.json'), self.host.paths.log, host=self.host)
+        result = SecretsResult(self.host.paths.result.with_name('secrets.json'), self.host.paths.log, host=self.host)
         try:
             if self.storage is None:
                 self.name = 'state'
                 raise ValueError('invalid secret state')
             due, changed = self.due(force), False
             stored, listed = stored_failure(result.path), stored_scopes(result.path)
+            result.checked_at = self.stamp() if due else (stored_checked(result.path) or self.data['last_success_at'])
             self.probing = due or stored == 'private' or (listed is None and stored != 'vault')
             if due:
                 if 'REPLACE' in self.rules['vault_id'].upper():
@@ -207,7 +217,8 @@ class Secrets(SecretsClosing):
                     changed = self.reconcile(bundles)
                 except IngressClosed as error:
                     changed, self.withheld = False, Reopen('withheld', str(error), None)
-            status, message, kind, held = self.conclude(changed)
+            previous_withheld = stored_withheld(result.path) if not due else None
+            status, message, kind, held = self.conclude(changed, previous_withheld)
             if due or (status in ('failed', 'skipped') and stored != 'vault') or (
                     status == 'current' and (stored == 'private' or (stored != 'vault' and listed != self.unconfigured))):
                 result.write(status, 'secrets', message, kind=kind, unconfigured=list(self.unconfigured),
@@ -234,10 +245,14 @@ class Secrets(SecretsClosing):
     def pending_public(self):
         return public_pending(self.host.paths, self.host, self.rules)
 
-    def conclude(self, changed=False):
-        failures = self.report(self.private(), self.ready())
+    def conclude(self, changed=False, previous_withheld=None):
+        private = self.private()
+        if self.withheld is None and previous_withheld is not None:
+            self.withheld = Reopen('withheld', previous_withheld, None)
+        release = self.ready()
         held = self.withheld is not None and public_pending(self.host.paths, self.host, self.rules)
-        return (*settled(self, self.report(failures, 'secret replacement pending' if held else ''), changed), held)
+        failures = self.report(private, release, 'secret replacement pending' if held else '')
+        return (*settled(self, failures, changed, bool(private) and not release and not held and not self.failed), held)
 
     def scope(self, names):
         return classify(self.host, self.host.paths.quadlet, set(names))

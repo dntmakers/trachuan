@@ -41,7 +41,7 @@ A partition is not configured only when both hold in one run:
 | ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------- |
 | All `NotAuthorizedOrNotFound` | None            | Not configured: skipped, no marker, no failure                                                          |
 | All values                    | None            | First configuration: marker, pending versions, Podman secrets, portal provisioning, commit              |
-| Any                           | Any             | `Secrets.portal` or `Secrets.connector` reconciles; a failure is `kind` `private`                       |
+| Any                           | Any             | `Secrets.portal` or `Secrets.connector` reconciles; a failure is private                                |
 | Any other mix                 | None or unknown | Failure for this run naming the first failed name, no marker; retried on the next run                   |
 | All `NotAuthorizedOrNotFound` | Unknown         | Failure for this run, no marker: `<scope>: trace check failed: Podman secrets` or `... PostgreSQL role` |
 
@@ -110,9 +110,10 @@ three cases:
 1. A run that reads the public partition. That run is due when forced before an
    activation, when a public or private pending record or a private marker
    exists, when `deploy-hold` exists, when a rotation was withheld, or an hour
-   after the public partition's last success.
-2. Every run while `deploy/secrets.json` stores `kind` `private`, so a failed
-   probe is retried on the next timer run.
+   after the public partition's last success. A withheld rotation with a private
+   failure is the exception in [ingress reopen](ingress-reopen.md#reporting).
+2. Every run while `deploy/secrets.json` stores a private failure kind, so a
+   failed probe is retried on the next timer run.
 3. A run whose stored result has no `unconfigured` list and no Vault failure,
    such as the first run of an updater that replaced one without this rule.
 
@@ -144,7 +145,7 @@ publishes no gauge, a scope name it does not know is ignored, and every other
 metric is still published. No alarm reads the gauge. Skipping is no failure:
 `secrets_failed` stays 0, and the secret-age metric and the watch `secrets`
 signal follow `last_success_at`. A run that does not probe keeps the last
-probe's clause and list: any other probe answer stores a `private` failure, and
+probe's clause and list: any other probe answer stores a private failure, and
 every run probes while one is stored. When a run that does not read the public
 partition ends with a list that differs from the stored one, because a trace
 appeared or disappeared since the last write, it rewrites a `current` result to

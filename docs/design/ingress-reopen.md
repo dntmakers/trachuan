@@ -269,9 +269,19 @@ result reads `release: <code>` for a failed reopen. A not-due secrets run
 rewrites a stored `portal:`, `connector:` or `release:` failure as `current`
 once it passes, and never replaces or clears a stored Vault failure, which only
 a due run can recheck; a not-due `skipped` result is the same. The kind is a
-field of `secrets.json` (`vault`, `private` or `withheld`), never read from the
-message; a file without the field is decoded by its old prefixes. A `withheld`
-result, failed or `skipped`, makes the next run due so it rechecks. A public
+field of `secrets.json` (`vault`, `private`, `withheld` or
+`private_withheld_<reason>`), never read from the message; a file without the
+field is decoded by its old prefixes. A `withheld` result, failed or `skipped`,
+makes the next run due so it rechecks. When an owner-held rotation coincides
+with a private failure and no independent public failure or pending public
+record, the composite kind preserves the owner-held reason and uses the private
+retry cadence. The result's `withheld_checked_at` records the last public probe
+without changing the public success time, so a withheld hourly probe is not
+repeated every run. Missing, invalid or future probe times do not postpone the
+ordinary deadline, and a missing public success always makes the run due. A
+not-due private retry keeps both reasons until the private failure clears, then
+records a withheld skip so the next run retries the rotation. Pending records,
+holds, forced runs and the hourly deadline still make a run due. A public
 rotation withheld by the gate still runs the private partitions and the reopen;
 the `secrets.json` result it then writes and the exit code are in
 [admin portal secrets](admin-portal-secrets.md#state-and-retries).

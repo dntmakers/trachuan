@@ -294,6 +294,36 @@ class NotDueResultTest(PortalFixture, unittest.TestCase):
         result.write('skipped', 'secrets', 'x')
         self.assertIsNone(stored_failure(path))
 
+    def test_composite_kind_restores_only_valid_owner_reasons(self):
+        from updater.deploy_secrets_work import stored_failure, stored_withheld
+        path = self.paths.result.with_name('secrets.json')
+        result = Result(path, self.paths.log)
+        for reason in ('hold', 'ledger', 'enabled'):
+            with self.subTest(reason=reason):
+                result.write('failed', 'secrets', 'synthetic', kind='private_withheld_' + reason)
+                self.assertEqual(stored_failure(path), 'private')
+                self.assertEqual(stored_withheld(path), reason)
+        for kind in ('private_withheld_helper', 'private_withheld_', 'private_withheld_hold_extra'):
+            with self.subTest(kind=kind):
+                result.write('failed', 'secrets', 'synthetic', kind=kind)
+                self.assertIsNone(stored_failure(path))
+                self.assertIsNone(stored_withheld(path))
+        result.write('skipped', 'secrets', 'synthetic', kind='private_withheld_hold')
+        self.assertIsNone(stored_failure(path))
+        self.assertIsNone(stored_withheld(path))
+
+    def test_public_probe_time_is_read_only_for_a_composite_failure(self):
+        from updater.deploy_secrets_work import stored_checked
+        path = self.paths.result.with_name('secrets.json')
+        value = dict(status='failed', kind='private_withheld_hold', withheld_checked_at='1970-01-01T02:46:40Z')
+        path.write_text(json.dumps(value))
+        self.assertEqual(stored_checked(path), '1970-01-01T02:46:40Z')
+        for kind in ('private', 'withheld', 'private_withheld_helper'):
+            with self.subTest(kind=kind):
+                value['kind'] = kind
+                path.write_text(json.dumps(value))
+                self.assertIsNone(stored_checked(path))
+
     def test_a_file_without_the_field_is_still_decoded_by_its_old_prefixes(self):
         import json as j
         from updater.deploy_secrets_work import stored_failure
