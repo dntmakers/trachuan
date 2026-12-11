@@ -43,32 +43,32 @@ func openSafeDirectory(path string, allowStickyTarget bool) (*os.File, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, errors.New("path must be absolute and clean")
 	}
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, errors.New("cannot open directory")
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if part == "" {
-			continue
-		}
-		sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
-		if checkErr != nil {
-			_ = unix.Close(fd)
-			return nil, errors.New("unsafe directory ancestor")
-		}
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(fd)
-		if openErr != nil {
-			return nil, errors.New("unsafe directory path")
-		}
-		if sticky {
-			var st unix.Stat_t
-			if statErr := unix.Fstat(next, &st); statErr != nil || st.Uid != uint32(os.Getuid()) {
-				_ = unix.Close(next)
-				return nil, errors.New("unsafe sticky directory child")
+	var ancestorSticky bool
+	fd, err := releaseverify.WalkDirectory(path, func(stage string, fd int, openErr error) error {
+		switch stage {
+		case "root":
+			return errors.New("cannot open directory")
+		case "ancestor":
+			var checkErr error
+			ancestorSticky, checkErr = releaseverify.CheckDirectoryAncestor(fd)
+			if checkErr != nil {
+				return errors.New("unsafe directory ancestor")
+			}
+		case "child":
+			if openErr != nil {
+				return errors.New("unsafe directory path")
+			}
+			if ancestorSticky {
+				var st unix.Stat_t
+				if statErr := unix.Fstat(fd, &st); statErr != nil || st.Uid != uint32(os.Getuid()) {
+					return errors.New("unsafe sticky directory child")
+				}
 			}
 		}
-		fd = next
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
 	if checkErr != nil {

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
@@ -60,30 +59,31 @@ func readAuthorizationDirectory(dir string) (AuthorizationFiles, error) {
 }
 
 func openInputDirectory(path string) (*os.File, error) {
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	var sticky bool
+	fd, err := releaseverify.WalkDirectory(path, func(stage string, fd int, openErr error) error {
+		switch stage {
+		case "ancestor":
+			var checkErr error
+			sticky, checkErr = releaseverify.CheckDirectoryAncestor(fd)
+			if checkErr != nil {
+				return fmt.Errorf("unsafe ancestor: %w", checkErr)
+			}
+		case "child":
+			if errors.Is(openErr, unix.ENOTDIR) || errors.Is(openErr, unix.ELOOP) {
+				return errors.New("a path component is a symlink or not a directory")
+			}
+			if openErr != nil {
+				return openErr
+			}
+			var st unix.Stat_t
+			if statErr := unix.Fstat(fd, &st); statErr != nil || (sticky && st.Uid != uint32(os.Getuid())) {
+				return errors.New("unsafe sticky directory child")
+			}
+		}
+		return openErr
+	})
 	if err != nil {
 		return nil, err
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
-		if checkErr != nil {
-			_ = unix.Close(fd)
-			return nil, fmt.Errorf("unsafe ancestor: %w", checkErr)
-		}
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(fd)
-		if errors.Is(openErr, unix.ENOTDIR) || errors.Is(openErr, unix.ELOOP) {
-			return nil, errors.New("a path component is a symlink or not a directory")
-		}
-		if openErr != nil {
-			return nil, openErr
-		}
-		var st unix.Stat_t
-		if statErr := unix.Fstat(next, &st); statErr != nil || (sticky && st.Uid != uint32(os.Getuid())) {
-			_ = unix.Close(next)
-			return nil, errors.New("unsafe sticky directory child")
-		}
-		fd = next
 	}
 	if sticky, err := releaseverify.CheckDirectoryAncestor(fd); err != nil || sticky {
 		_ = unix.Close(fd)

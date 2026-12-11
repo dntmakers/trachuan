@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
@@ -19,32 +18,32 @@ func openInputDirectory(path string) (*os.File, error) {
 	if !validInputDirPath(path) {
 		return nil, errors.New("law input directory must be a clean absolute path")
 	}
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, fmt.Errorf("open law input root: %w", err)
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if part == "" {
-			continue
-		}
-		sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
-		if checkErr != nil {
-			_ = unix.Close(fd)
-			return nil, fmt.Errorf("unsafe law input ancestor: %w", checkErr)
-		}
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(fd)
-		if openErr != nil {
-			return nil, fmt.Errorf("open law input directory: %w", openErr)
-		}
-		if sticky {
-			var st unix.Stat_t
-			if statErr := unix.Fstat(next, &st); statErr != nil || st.Uid != uint32(os.Getuid()) {
-				_ = unix.Close(next)
-				return nil, errors.New("unsafe sticky directory child in law input path")
+	var ancestorSticky bool
+	fd, err := releaseverify.WalkDirectory(path, func(stage string, fd int, openErr error) error {
+		switch stage {
+		case "root":
+			return fmt.Errorf("open law input root: %w", openErr)
+		case "ancestor":
+			var checkErr error
+			ancestorSticky, checkErr = releaseverify.CheckDirectoryAncestor(fd)
+			if checkErr != nil {
+				return fmt.Errorf("unsafe law input ancestor: %w", checkErr)
+			}
+		case "child":
+			if openErr != nil {
+				return fmt.Errorf("open law input directory: %w", openErr)
+			}
+			if ancestorSticky {
+				var st unix.Stat_t
+				if statErr := unix.Fstat(fd, &st); statErr != nil || st.Uid != uint32(os.Getuid()) {
+					return errors.New("unsafe sticky directory child in law input path")
+				}
 			}
 		}
-		fd = next
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
 	if checkErr != nil {
@@ -62,20 +61,17 @@ func checkNoSymlinkDirectory(path string) error {
 	if !validInputDirPath(path) {
 		return fmt.Errorf("%w: must be a clean absolute path", errInvalidTempDir)
 	}
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := releaseverify.WalkDirectory(path, func(stage string, _ int, openErr error) error {
+		if openErr == nil {
+			return nil
+		}
+		if stage == "root" {
+			return fmt.Errorf("%w: open root: %w", errInvalidTempDir, openErr)
+		}
+		return fmt.Errorf("%w: %w", errInvalidTempDir, openErr)
+	})
 	if err != nil {
-		return fmt.Errorf("%w: open root: %w", errInvalidTempDir, err)
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if part == "" {
-			continue
-		}
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(fd)
-		if openErr != nil {
-			return fmt.Errorf("%w: %w", errInvalidTempDir, openErr)
-		}
-		fd = next
+		return err
 	}
 	if err = unix.Close(fd); err != nil {
 		return fmt.Errorf("%w: %w", errInvalidTempDir, err)
