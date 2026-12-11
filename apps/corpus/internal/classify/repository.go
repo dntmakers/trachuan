@@ -3,12 +3,14 @@ package classify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -78,16 +80,20 @@ func (p *PGRepository) Admission(ctx context.Context, fn func() error) error {
 }
 
 func (p *PGRepository) write(ctx context.Context, fn func(*store.Queries) error) error {
+	return p.writeTx(ctx, func(tx pgx.Tx) error { return fn(store.New(tx)) })
+}
+
+func (p *PGRepository) writeTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	if p.conn == nil {
 		return fmt.Errorf("submission ledger lock required")
 	}
 	if p.tx != nil {
-		return fn(store.New(p.tx))
+		return fn(p.tx)
 	}
 	if p.Contract == nil {
 		return fmt.Errorf("classification writes require the batch response invocation")
 	}
-	return p.Contract.WriteTx(ctx, p.conn, func(tx pgx.Tx) error { return fn(store.New(tx)) })
+	return p.Contract.WriteTx(ctx, p.conn, fn)
 }
 
 func (p *PGRepository) queries() *store.Queries {
@@ -161,7 +167,32 @@ func (p *PGRepository) Save(ctx context.Context, s Submission) error {
 }
 
 func (p *PGRepository) Restore(ctx context.Context, submissions []Submission) error {
-	return p.write(ctx, func(q *store.Queries) error {
+	return p.writeTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '1s'`); err != nil {
+			return fmt.Errorf("set submission rebuild lock timeout: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `LOCK TABLE public.run IN EXCLUSIVE MODE`); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+				return fmt.Errorf("run table busy; retry submission rebuild")
+			}
+			return fmt.Errorf("lock runs for submission rebuild: %w", err)
+		}
+		for _, s := range submissions {
+			var country, release string
+			var created time.Time
+			err := tx.QueryRow(ctx, `SELECT country, rel, created_at FROM public.run WHERE id=$1`, s.RunID).Scan(&country, &release, &created)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("read run for intent %s: %w", s.ID, err)
+			}
+			if err == nil && (country != s.Country || release != s.Release) {
+				return fmt.Errorf("intent %s does not match run %d", s.ID, s.RunID)
+			}
+			if err == nil && created.After(s.CreatedAt) {
+				return fmt.Errorf("run %d is newer than intent %s", s.RunID, s.ID)
+			}
+		}
+		q := store.New(tx)
 		if err := q.DeleteClassificationAttemptIndex(ctx); err != nil {
 			return fmt.Errorf("clear classification attempt index: %w", err)
 		}

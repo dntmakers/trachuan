@@ -171,7 +171,20 @@ losing the database, every guarded command stops with
    the intent store names a run that the restored dump lacks. The rebuild wrote
    nothing and classification admission stays blocked. Restore a newer
    checkpoint that holds that run and start again at step 1; if none holds it,
-   escalate. Never start a run first: a new run could take the missing run's id.
+   escalate. If it stops with `intent <id> does not match run <id>`, the run's
+   country or release differs from the retained intent. The rebuild wrote
+   nothing and classification admission stays blocked. Restore a checkpoint with
+   the matching run and start again at step 1; if none holds it, escalate with
+   both ids. If it stops with `run <id> is newer than intent <id>`, restore a
+   checkpoint holding the original run and start again at step 1. If the run is
+   known to be original, the system clock may have stepped backwards; escalate.
+   Never edit intents or timestamps. Timestamps establish ordering, not
+   identity, and the check assumes the workshop and its database share one
+   clock: with a remote database a refusal can be clock skew (escalate), and a
+   pass does not prove the run is original, so the rule below is the only
+   protection. If it stops with `run table busy; retry submission rebuild`, wait
+   for the other run operation to finish and retry. Never start a run first: a
+   new run could take the missing run's id.
 5. Run `corpus ocr check <cc> <rel> --scan` and handle what a restore from
    before the gate can admit:
    - `submission <id> reason=no_replay_record`: a legacy open batch. Run
