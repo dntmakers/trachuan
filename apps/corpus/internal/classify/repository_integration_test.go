@@ -101,7 +101,8 @@ func TestRepository_RestoreRequiresMatchingBudgetPair(t *testing.T) {
 	}
 	t.Cleanup(db.Close)
 	var runID int64
-	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, testpg.Release(t)).Scan(&runID); err != nil {
+	rel := testpg.Release(t)
+	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, rel).Scan(&runID); err != nil {
 		t.Fatal(err)
 	}
 	repo := &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
@@ -125,7 +126,7 @@ func TestRepository_RestoreRequiresMatchingBudgetPair(t *testing.T) {
 		{"trial with pilot amount", "c", "trial", 15000000, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := Submission{Provider: "anthropic", KeyVersion: keyVersion, PriceVersion: batchPriceVersion, ID: strings.Repeat(tc.digit, 32), RunID: runID, ScreenHash: strings.Repeat(tc.digit, 64), Recipe: recipe, Items: items, ItemsHash: itemsHash(items), State: "uncertain", CreatedAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), Budget: tc.budget, BudgetMicroUSD: tc.amount, ReserveMicroUSD: 82320}
+			s := Submission{Provider: "anthropic", KeyVersion: keyVersion, PriceVersion: batchPriceVersion, ID: strings.Repeat(tc.digit, 32), RunID: runID, Country: "vn", Release: rel, ScreenHash: strings.Repeat(tc.digit, 64), Recipe: recipe, Items: items, ItemsHash: itemsHash(items), State: "uncertain", CreatedAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), Budget: tc.budget, BudgetMicroUSD: tc.amount, ReserveMicroUSD: 82320}
 			err := repo.Restore(ctx, []Submission{s})
 			if !tc.wantViolation {
 				if err != nil {

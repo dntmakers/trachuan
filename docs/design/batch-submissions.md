@@ -16,26 +16,37 @@ intent record. The activity creates the batch and writes the batch id to the row
 and to `submissions/<id>.batch` (`submitted`) before anything else. After
 storage loss, `corpus submissions --rebuild` reconstructs rows from the intent
 log: a record with a `.batch` file resumes polling; a record without one is
-`uncertain`. A `preparing` row older than ten minutes with no batch id, found by
-any later activity start, becomes `uncertain`; so does a create call that fails
-without a response. Uncertain rows stop the stage. `corpus submissions` shows
-them with request count and time window; the owner lists batches in that window
-and, for each candidate that has ended, downloads its results and checks the
-`custom_id` prefix. A match attaches the batch id; no match after the provider's
-24-hour processing window marks the row `abandoned`, which allows exactly one
-new submission. Polling runs every five minutes until the provider reports an
-end state or `deadline_at` (26 hours after submission) passes, which marks the
-row `failed`. `corpus cancel` calls the cancel endpoint for in-flight batches
-and marks their rows `cancelling`; the provider may still finish some requests
-after acknowledging. Polling continues until the provider reports the end state,
-then results are downloaded and every item outcome and the cost are recorded
-before the row becomes `cancelled`. If the end state does not arrive by
-`deadline_at`, the row becomes `failed` with a message for operator review. A
-new run for the same release does not submit while any earlier submission is
-non-terminal (`preparing`, `submitted`, `uncertain`, `cancelling`). Result
-download and per-item application are idempotent on `custom_id`; malformed
-results become `failed` items with at most two retries, then gaps. Cost per
-batch is recorded on the row.
+`uncertain`. The rebuild refuses the entire transaction if a retained intent's
+country or release differs from its run row, or the run is newer than the
+intent. The intent time is the workshop's clock and the run time is
+PostgreSQL's; the check assumes they share one system clock, as they do when the
+database is local, and the run row is written before its submissions.
+Configuration does not enforce a local database. Under that assumption a newer
+run means its id was reused or the clock stepped backwards between writes. With
+a remote database, one ahead of the workshop can refuse an original run and one
+behind it can admit a replacement. Both stop recovery, because an operator stop
+is safer than silently attaching a paid batch to the wrong run. Timestamps
+establish order, not identity, so rebuild before any command that creates a run.
+A `preparing` row older than ten minutes with no batch id, found by any later
+activity start, becomes `uncertain`; so does a create call that fails without a
+response. Uncertain rows stop the stage. `corpus submissions` shows them with
+request count and time window; the owner lists batches in that window and, for
+each candidate that has ended, downloads its results and checks the `custom_id`
+prefix. A match attaches the batch id; no match after the provider's 24-hour
+processing window marks the row `abandoned`, which allows exactly one new
+submission. Polling runs every five minutes until the provider reports an end
+state or `deadline_at` (26 hours after submission) passes, which marks the row
+`failed`. `corpus cancel` calls the cancel endpoint for in-flight batches and
+marks their rows `cancelling`; the provider may still finish some requests after
+acknowledging. Polling continues until the provider reports the end state, then
+results are downloaded and every item outcome and the cost are recorded before
+the row becomes `cancelled`. If the end state does not arrive by `deadline_at`,
+the row becomes `failed` with a message for operator review. A new run for the
+same release does not submit while any earlier submission is non-terminal
+(`preparing`, `submitted`, `uncertain`, `cancelling`). Result download and
+per-item application are idempotent on `custom_id`; malformed results become
+`failed` items with at most two retries, then gaps. Cost per batch is recorded
+on the row.
 
 ## Response captures
 

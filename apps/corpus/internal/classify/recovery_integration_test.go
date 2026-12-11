@@ -155,6 +155,139 @@ func TestRebuild_DatabaseAbandonedReplacement(t *testing.T) {
 	})
 }
 
+func TestRebuild_DatabaseRejectsNewerRun(t *testing.T) {
+	ctx := context.Background()
+	db, id, rel := submissionDatabase(t)
+	r, _, client, o := screenFixture(t)
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
+	o.RunID, o.Release = id, rel
+	s := Submission{ID: strings.Repeat("a", 32), RunID: id, Country: "vn", Release: rel, ScreenHash: strings.Repeat("a", 64), Recipe: o.Recipe, Items: []Item{{Key: "vn:vbpl:1", InputTokens: 100}}, State: "preparing", CreatedAt: r.Now(), Budget: "pilot", BudgetMicroUSD: 15000000, ReserveMicroUSD: 1029}
+	s.Recipe.Provider = ""
+	s.ItemsHash = itemsHash(s.Items)
+	if err := r.writeIntent(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE run SET created_at=$1 WHERE id=$2`, s.CreatedAt.Add(time.Second), id); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("run %d is newer than intent %s", id, s.ID)
+	if err := r.Rebuild(ctx); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("newer run: got %v, want %s", err, want)
+	}
+	var count int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("partial reconstruction left %d rows: %v", count, err)
+	}
+	client.beforeCreate = nil
+	if _, err := r.Screen(ctx, o, documents(), families()); err == nil || client.creates != 0 {
+		t.Fatal("admission ignored incomplete reconstruction")
+	}
+	if _, err := db.Exec(ctx, `UPDATE run SET created_at=$1 WHERE id=$2`, s.CreatedAt.Add(-time.Second), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rebuild(ctx); err != nil {
+		t.Fatalf("rebuild matching older run: %v", err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("restored %d rows: %v", count, err)
+	}
+}
+
+func TestRebuild_DatabaseBusyRunLock(t *testing.T) {
+	ctx := context.Background()
+	db, id, rel := submissionDatabase(t)
+	r, _, _, o := screenFixture(t)
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
+	s := Submission{ID: strings.Repeat("a", 32), RunID: id, Country: "vn", Release: rel, ScreenHash: strings.Repeat("a", 64), Recipe: o.Recipe, Items: []Item{{Key: "vn:vbpl:1", InputTokens: 100}}, State: "preparing", CreatedAt: r.Now(), Budget: "pilot", BudgetMicroUSD: 15000000, ReserveMicroUSD: 1029}
+	s.Recipe.Provider = ""
+	s.ItemsHash = itemsHash(s.Items)
+	if err := r.writeIntent(s); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT id FROM run WHERE id=$1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Rebuild(ctx); err == nil || !strings.Contains(err.Error(), "run table busy; retry submission rebuild") {
+		t.Fatalf("busy run lock: %v", err)
+	}
+	var count int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("partial reconstruction left %d rows: %v", count, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Rebuild(ctx); err != nil {
+		t.Fatalf("rebuild after release: %v", err)
+	}
+}
+
+func TestRebuild_DatabaseRejectsMismatchedCountry(t *testing.T) {
+	ctx := context.Background()
+	db, id, rel := submissionDatabase(t)
+	r, _, client, o := screenFixture(t)
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
+	o.RunID, o.Release = id, rel
+	s := Submission{ID: strings.Repeat("a", 32), RunID: id, Country: "vn", Release: rel, ScreenHash: strings.Repeat("a", 64), Recipe: o.Recipe, Items: []Item{{Key: "vn:vbpl:1", InputTokens: 100}}, State: "preparing", CreatedAt: r.Now(), Budget: "pilot", BudgetMicroUSD: 15000000, ReserveMicroUSD: 1029}
+	s.Recipe.Provider = ""
+	s.ItemsHash = itemsHash(s.Items)
+	if err := r.writeIntent(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE run SET country='xx' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("intent %s does not match run %d", s.ID, id)
+	if err := r.Rebuild(ctx); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("country mismatch: got %v, want %s", err, want)
+	}
+	var count int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("partial reconstruction left %d rows: %v", count, err)
+	}
+	client.beforeCreate = nil
+	if _, err := r.Screen(ctx, o, documents(), families()); err == nil || client.creates != 0 {
+		t.Fatal("admission ignored incomplete reconstruction")
+	}
+}
+
+func TestRebuild_DatabaseRejectsMismatchedRun(t *testing.T) {
+	ctx := context.Background()
+	db, id, rel := submissionDatabase(t)
+	var otherID int64
+	if err := db.QueryRow(ctx, `INSERT INTO run(country,rel,state,snapshot) VALUES('vn',$1,'paused','{}') RETURNING id`, testpg.ReleaseSuffixed(t)).Scan(&otherID); err != nil {
+		t.Fatal(err)
+	}
+	r, _, client, o := screenFixture(t)
+	r.Repository = &PGRepository{Pool: db, Contract: classifyInvocation(t, db, false)}
+	o.RunID, o.Release = id, rel
+	for i, runID := range []int64{id, otherID} {
+		s := Submission{ID: strings.Repeat(string(rune('a'+i)), 32), RunID: runID, Country: "vn", Release: rel, ScreenHash: strings.Repeat(string(rune('a'+i)), 64), Recipe: o.Recipe, Items: []Item{{Key: "vn:vbpl:1", InputTokens: 100}}, State: "preparing", CreatedAt: r.Now(), Budget: "pilot", BudgetMicroUSD: 15000000, ReserveMicroUSD: 1029}
+		s.Recipe.Provider = ""
+		s.ItemsHash = itemsHash(s.Items)
+		if err := r.writeIntent(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := fmt.Sprintf("intent %s does not match run %d", strings.Repeat("b", 32), otherID)
+	if err := r.Rebuild(ctx); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("rebuild mismatch: got %v, want %s", err, want)
+	}
+	var count int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("partial reconstruction left %d rows: %v", count, err)
+	}
+	client.beforeCreate = nil
+	if _, err := r.Screen(ctx, o, documents(), families()); err == nil || client.creates != 0 {
+		t.Fatal("admission ignored incomplete reconstruction")
+	}
+}
+
 func TestRebuild_DatabaseAtomicAndBlocksIncompleteAdmission(t *testing.T) {
 	ctx := context.Background()
 	db, id, rel := submissionDatabase(t)
@@ -166,13 +299,14 @@ func TestRebuild_DatabaseAtomicAndBlocksIncompleteAdmission(t *testing.T) {
 		if i == 1 {
 			s.RunID = 9223372036854775807
 		}
+		s.Recipe.Provider = ""
 		s.ItemsHash = itemsHash(s.Items)
 		if err := r.writeIntent(s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := r.Rebuild(ctx); err == nil {
-		t.Fatal("accepted missing run in recovered attempt")
+	if err := r.Rebuild(ctx); err == nil || !strings.Contains(err.Error(), "submission_run_id_fkey") {
+		t.Fatalf("missing run rebuild: %v", err)
 	}
 	var count int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM submission`).Scan(&count); err != nil || count != 0 {
