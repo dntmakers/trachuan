@@ -218,6 +218,8 @@ jobs:
           [[ $REF_PROTECTED == true ]]
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           echo "RELEASE_DIR=$RUNNER_TEMP/trachuan-release" >> "$GITHUB_ENV"
+      - name: Install signing and registry tools
+        run: bash deploy/github/install-tools.sh
       - name: Require successful main CI
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -235,8 +237,6 @@ jobs:
           python3 deploy/github/manifest.py --bundle "$RELEASE_DIR/host-bundle.tar.gz" \
             --images-env "$RELEASE_DIR/images.env" --policy deploy/host/deploy-policy.json \
             --output "$RELEASE_DIR/manifest.json"
-      - name: Install signing and registry tools
-        run: bash deploy/github/install-tools.sh
       - name: Sign, verify and publish release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

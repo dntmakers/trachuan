@@ -31,6 +31,13 @@ class WorkflowsTest(unittest.TestCase):
                      'elif [ "$TOFU_NEEDED" = false ]; then', 'test "$TOFU" = skipped'):
             self.assertIn(line, ci)
 
+    def test_images_installs_tools_before_credentials(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/images.yml').read_text())['jobs']
+        steps = jobs['release']['steps']
+        install = next(i for i, step in enumerate(steps) if step.get('name') == 'Install signing and registry tools')
+        credential = next(i for i, step in enumerate(steps) if 'secrets.' in str(step))
+        self.assertLess(install, credential)
+
     def test_registry_login_lasts_through_attestations_and_always_logs_out(self):
         text = (ROOT / '.github/workflows/images.yml').read_text().split('\n  release:\n', 1)[0]
         steps = re.split(r'\n      - ', text)[1:]
