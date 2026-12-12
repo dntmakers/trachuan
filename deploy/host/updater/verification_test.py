@@ -11,10 +11,13 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from updater import deploy_bundle
 from updater import deploy_verify as v
 from updater.deploy_io import canonical, CommandError
 from updater.deploy_user import UserCommand
+from updater.released_pins import pinned
 
 
 FIXTURES = Path(__file__).with_name('fixtures')
@@ -75,6 +78,36 @@ class VerificationTest(unittest.TestCase):
         for value in (None, {}, [None], [{'RepoDigests': None}], [{'RepoDigests': {}}]):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 v.pull_image('image@sha256:' + 'a' * 64, lambda *args, **kwargs: canonical(value))
+
+    def test_bundle_bounds_decompressed_stream_including_pax_metadata(self):
+        data = archive(extra={'long-' + 'a' * 110: b'ordinary'})
+        path = self.path / 'bundle.tar.gz'
+        path.write_bytes(data)
+        with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as source:
+            members = source.getmembers()
+            end = members[-1].offset_data + ((members[-1].size + 511) // 512) * 512 + 512
+            metadata_end = members[-1].offset_data
+        manifest = dict(self.manifest, host_bundle={'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)})
+        with patch.object(deploy_bundle, 'STREAM_LIMIT', end):
+            self.assertEqual(deploy_bundle.bundle(path, manifest)['long-' + 'a' * 110], b'ordinary')
+        for limit in (end - 1, metadata_end - 1):
+            with self.subTest(limit=limit), patch.object(deploy_bundle, 'STREAM_LIMIT', limit):
+                with self.assertRaisesRegex(ValueError, '^bundle decompressed stream limit$'):
+                    deploy_bundle.bundle(path, manifest)
+
+    def test_bundle_reads_pinned_release_trees(self):
+        for tree in pinned():
+            with self.subTest(release=tree.name):
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode='w:gz', pax_headers={'comment': 'release'}) as output:
+                    for source in sorted(tree.rglob('*')):
+                        output.add(str(source), arcname='deploy/host/' + str(source.relative_to(tree)), recursive=False)
+                path = self.path / 'bundle.tar.gz'
+                path.write_bytes(data.getvalue())
+                files = deploy_bundle.contents(path)
+                for name in ('install.sh', 'server.env', 'web.env', 'deploy-policy.json',
+                             'quadlet/trachuan-postgres.container'):
+                    self.assertEqual(files[name], (tree / name).read_bytes())
 
     def test_bundle_rejects_policy_larger_than_installer_limit(self):
         limit = 1024 * 1024
