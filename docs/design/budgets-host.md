@@ -237,8 +237,12 @@ bytes, in `deploy/host/updater/deploy_result.py`, matching the watch and metrics
 read limits. Registry tag output uses `TAG_LIST_LIMIT`, 7,721,024 bytes, in
 `deploy/host/updater/deploy_registry.py`, enough for 10,000 escaped tags of 128
 characters. Release SQL output and secret inspection keep 4 MiB, signature
-bundles 2 MiB, and a whole decompressed host bundle 64 MiB. The host-bundle
-policy file keeps the same 1 MiB limit during verification and installation.
+bundles 2 MiB, and host-bundle file contents 64 MiB in total. The host-bundle
+reader supplies at most 75,498,496 decompressed bytes to the tar parser,
+counting headers, metadata, file contents and intervening padding. Trailing
+bytes the parser leaves unread are outside this limit. Installation writes only
+validated files. The host-bundle policy file keeps the same 1 MiB limit during
+verification and installation.
 
 ## Model distribution
 

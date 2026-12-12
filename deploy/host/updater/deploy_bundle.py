@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 from pathlib import PurePosixPath
 import tarfile
@@ -5,6 +6,23 @@ import tarfile
 from .deploy_contract import DESCRIPTOR, LIMIT as DESCRIPTOR_LIMIT
 from .deploy_floor import bundle_floor, check_floor
 from .deploy_io import JSON_LIMIT
+
+
+STREAM_LIMIT = 64 * 1024 * 1024 + 8192 * (512 + 512) + 2 * 512
+
+
+class CappedReader:
+    def __init__(self, source, limit):
+        self.source, self.remaining = source, limit
+
+    def read(self, size):
+        if not size:
+            return b''
+        if self.remaining <= 0:
+            raise ValueError('bundle decompressed stream limit')
+        data = self.source.read(min(size, self.remaining))
+        self.remaining -= len(data)
+        return data
 
 
 def bundle(path, manifest):
@@ -25,7 +43,7 @@ def bundle(path, manifest):
 
 def contents(path):
     files, seen, total = {}, set(), 0
-    with tarfile.open(path, 'r:gz') as archive:
+    with gzip.open(path, 'rb') as source, tarfile.open(fileobj=CappedReader(source, STREAM_LIMIT), mode='r|', bufsize=512) as archive:
         for member in archive:
             parts = PurePosixPath(member.name).parts
             normalized = '/'.join(parts)
