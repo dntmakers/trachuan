@@ -4,7 +4,7 @@ from pathlib import Path
 
 HOST = Path(__file__).resolve().parents[1]
 PINNED = HOST.parent / 'testdata/updaters/released'
-SEQUENCES = {'v0.1.69': 86, 'v0.1.70': 88}
+SEQUENCES = {'v0.1.69': 86, 'v0.1.70': 88, 'v0.1.71': 90}
 
 
 def release_floor(policy=HOST / 'deploy-policy.json'):

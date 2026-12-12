@@ -14,6 +14,10 @@ def tree(directory, *tags):
 
 
 class ReleasedPinsTest(unittest.TestCase):
+    def test_tagged_release_is_retained_with_its_images_sequence(self):
+        self.assertEqual(SEQUENCES.get('v0.1.71'), 90)
+        self.assertIn('v0.1.71', [path.name for path in pinned()])
+
     def test_every_pin_has_a_sequence_at_or_above_the_committed_release_floor(self):
         floor = release_floor()
         found = pinned()
