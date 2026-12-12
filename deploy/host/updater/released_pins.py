@@ -5,7 +5,6 @@ from pathlib import Path
 HOST = Path(__file__).resolve().parents[1]
 PINNED = HOST.parent / 'testdata/updaters/released'
 SEQUENCES = {'v0.1.69': 86, 'v0.1.70': 88}
-LAST_WITHOUT_LOCK_FD = 81
 
 
 def release_floor(policy=HOST / 'deploy-policy.json'):
@@ -24,10 +23,6 @@ def pinned(directory=PINNED, sequences=None, floor=None):
     if not found:
         raise ValueError('no pinned release')
     return [Path(directory) / tag for tag in sorted(found, key=sequences.get)]
-
-
-def passes_lock_fd(release, sequences=None):
-    return (SEQUENCES if sequences is None else sequences)[Path(release).name] > LAST_WITHOUT_LOCK_FD
 
 
 if __name__ == '__main__':

@@ -152,6 +152,15 @@ class InstallRefusalTest(HostFixture):
                 self.assertEqual(calls, ['id -u', 'publish support-check', 'mountpoint -q /srv/trachuan/data'])
                 self.assertEqual(snapshot(self.root), before)
 
+    def test_standalone_install_does_not_probe_a_parent_lock(self):
+        marker = self.work / 'parent-probed'
+        (self.bundle / 'updater/parent_lock.py').write_text(
+            'from pathlib import Path\nPath(%r).touch()\nraise SystemExit(1)\n' % str(marker))
+        result, calls = self.install({})
+        self.assertIn('install: mount /srv/trachuan/data first', result.stderr)
+        self.assertEqual(calls, ['id -u', 'publish support-check', 'mountpoint -q /srv/trachuan/data'])
+        self.assertFalse(marker.exists())
+
     def test_only_the_support_check_receives_the_deploy_lock(self):
         result, calls = self.install({})
         self.assertIn('install: mount /srv/trachuan/data first', result.stderr)

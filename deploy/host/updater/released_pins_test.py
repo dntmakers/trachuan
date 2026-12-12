@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 
-from .released_pins import HOST, passes_lock_fd, pinned, PINNED, release_floor, SEQUENCES
+from .released_pins import HOST, pinned, release_floor, SEQUENCES
 
 
 def tree(directory, *tags):
@@ -46,11 +46,6 @@ class ReleasedPinsTest(unittest.TestCase):
             tree(directory, 'v0.1.9', 'v0.1.10')
             found = pinned(directory, sequences={'v0.1.9': 9, 'v0.1.10': 10}, floor=1)
             self.assertEqual([path.name for path in found], ['v0.1.9', 'v0.1.10'])
-
-    def test_only_updaters_after_sequence_81_pass_the_lock_descriptor(self):
-        self.assertEqual({tag: passes_lock_fd(PINNED / tag) for tag in SEQUENCES},
-                         {tag: sequence > 81 for tag, sequence in SEQUENCES.items()})
-        self.assertEqual([passes_lock_fd(tag, {'v1': 81, 'v2': 82}) for tag in ('v1', 'v2')], [False, True])
 
     def test_the_listing_names_one_relevant_release_per_line(self):
         listed = subprocess.run([sys.executable, '-I', str(HOST / 'updater/released_pins.py')], capture_output=True, text=True,
