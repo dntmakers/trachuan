@@ -74,7 +74,7 @@ class HostSuitePostgresTest(unittest.TestCase):
         deploy, job, aggregate = workflow['deploy'], workflow['activation'], workflow['ci']
         suite = [line for line in deploy.splitlines() if 'docker run' in line and SUITE in line]
         self.assertEqual(len(suite), 1)
-        self.assertIn('--cap-add SYS_PTRACE', suite[0])
+        self.assertNotIn('--cap-add', suite[0])
         self.assertNotIn('TRACHUAN_DISPOSABLE_HOST', suite[0])
         self.assertNotIn('released_activation_test', deploy)
         image = re.search(r'docker\.io/library/oraclelinux:9@sha256:[0-9a-f]{64}', suite[0]).group(0)
@@ -86,7 +86,7 @@ class HostSuitePostgresTest(unittest.TestCase):
                 '          releases=$(python3 -I deploy/host/updater/released_pins.py)\n'
                 '          test -n "$releases"\n'
                 '          for release in $releases; do\n'
-                '            docker run --rm --cap-add SYS_PTRACE -v "$PWD":/src:ro -w /src/deploy/host '
+                '            docker run --rm -v "$PWD":/src:ro -w /src/deploy/host '
                 '-e PYTHONDONTWRITEBYTECODE=1 -e TRACHUAN_DISPOSABLE_HOST=1 -e TRACHUAN_PREVIOUS_RELEASE="$release" ' +
                 image + ' python3 -m unittest updater.released_activation_test\n'
                 '          done\n'

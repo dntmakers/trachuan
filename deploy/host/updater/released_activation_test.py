@@ -20,8 +20,7 @@ from urllib.parse import quote
 from . import released_host_fixture as host
 from .deploy_secrets_partition import ROLE
 from .deploy_vault import names
-from .released_pins import passes_lock_fd, pinned, PINNED, release_floor, SEQUENCES
-from .released_updater_test import borrowing_permitted
+from .released_pins import pinned, PINNED, release_floor, SEQUENCES
 
 
 PINS = pinned()
@@ -189,7 +188,6 @@ class ReleasedActivationTest(unittest.TestCase):
         self.assertEqual(platform.machine(), 'aarch64', 'the disposable root must be arm64 like the production host')
         self.assertEqual([tool for tool in NEEDED if shutil.which(tool) is None], [], 'missing host programs')
         self.assertRaises(KeyError, pwd.getpwnam, 'trachuan')
-        self.assertTrue(borrowing_permitted(), 'pidfd_getfd from a child to its parent is refused; add CAP_SYS_PTRACE')
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
@@ -332,11 +330,7 @@ class ReleasedActivationTest(unittest.TestCase):
                          (result.stderr, outcome, seen['errors']))
         [start] = seen['starts']
         [mounted] = [call['lock'] for call in seen['calls'] if call['command'] == 'mountpoint']
-        if passes_lock_fd(self.release):
-            self.assertEqual((start['pass_fds'], mounted), ([int(start['variable'])], start['variable']))
-        else:
-            self.assertEqual(start, dict(variable=None, pass_fds=[]))
-            self.assertRegex(mounted, '^[1-9][0-9]*$')
+        self.assertEqual((start['pass_fds'], mounted), ([int(start['variable'])], start['variable']))
         state = json.loads(Path('/var/lib/trachuan-deploy/state.json').read_text())
         self.assertEqual((state['active'], state['journal']['status'], state['installed_bundle']),
                          (self.manifest['hash'], 'activated', self.manifest['host_bundle']['sha256']))

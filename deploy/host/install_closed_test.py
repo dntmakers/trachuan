@@ -84,7 +84,7 @@ TRACE = 'set -o functrace\ntrap \'printf "%s\\0" "$BASH_COMMAND" >>"$TRACE_LOG"\
 SHELL = {'set', 'source', 'cd', '[[', '((', 'local', 'return', 'exit', 'echo', 'continue', 'for', 'case', 'fail', 'refuse', '"$place"'}
 STEPS = {'acquire_deploy_lock', 'check_host_bundle', 'install_host_files', 'replace_host_file', 'install_host_templates',
          'render_host_units'}
-HELPERS = {'check_host_directory', 'check_host_file', 'inherit_parent_deploy_lock'}
+HELPERS = {'check_host_directory', 'check_host_file'}
 
 
 def defined(text):
