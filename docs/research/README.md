@@ -11,6 +11,8 @@ Observations and experiments. Not project authority.
 - [Hybrid retrieval](retrieval-hybrid-2026-11.md): evaluation proposal.
 - [OAuth clients against aboutme](oauth-clients-2026-11.md): evidence for
   copying aboutme's OAuth server.
+- [Singapore ingest comparison](sg-ingest-2026-12.md) records Vietnam refresh
+  times, data reuse and the Singapore comparison method.
 - [First VBPL ingest run](vbpl-ingest-2026-11.md): coverage against banhmi,
   throughput and gateway findings.
 - [Hybrid retrieval baseline and model ablation](retrieval-hybrid-results-2026-11.md):

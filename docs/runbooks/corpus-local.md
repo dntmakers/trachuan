@@ -64,19 +64,19 @@ go run ./apps/corpus/cmd/corpus start vn 20261109 --until relate --no-previous-r
 go run ./apps/corpus/cmd/corpus status vn 20261109
 ```
 
-`work/cache/<country>` holds the downloaded source files (`files/`), their OCR
-text (`ocr/`) and old database dumps (`dumps/`). The bucket
-`gs://trachuan-source-cache` in project `trachuan-vn` is its backup, with the
-same layout and all six countries; `manifests/<country>.json` lists each file's
-size and MD5. Only `vn` is kept on the MacBook. Back up new files, or fetch a
-country, with the account that owns `trachuan-vn`:
+`work/cache/vn` holds Vietnam source files (`files/`), OCR text (`ocr/`) and old
+database dumps (`dumps/`). The legacy archive in `trachuan-vn` uses
+`<country>/{files,ocr,dumps}` and `manifests/<country>.json` for sizes and MD5.
+Use the project owner account to back up Vietnam files only.
 
 ```sh
 gcloud storage rsync -r work/cache/vn gs://trachuan-source-cache/vn
-gcloud storage rsync -r gs://trachuan-source-cache/sg work/cache/sg
 ```
 
-Never pass `--delete-unmatched-destination-objects` towards the bucket.
+Never pass `--delete-unmatched-destination-objects` towards the bucket. For the
+[Singapore cache](../design/sg-cache.md), start from SSO. Do not restore the
+legacy SG archive into the data checkout or sync the new cache to that archive.
+Keep the Vietnam settings above unchanged.
 
 Creating a run takes exactly one of `--previous-report <report.json>` and
 `--no-previous-report`, and exactly one of `--classification-set SHA256` and
@@ -132,6 +132,31 @@ require it to pass before merging a corrections PR. The command uses
 current checkout. The build pins the parsed entries at planning. Review
 `validity-review.json` in the build artifact for unresolved validity and
 proposed corrections before accepting the release.
+
+## Replay the Singapore cache offline
+
+Use two absolute directories of sanitized local HTML snapshots. Keep the same
+filename for a page across snapshots. Use printable ASCII names up to 200 bytes
+without a leading dot or backslash. Use regular `.html` files in a flat
+directory without links or other entries. Resolve symlinks in directory paths
+first. Use a private temporary directory with space for both snapshots. See
+[trial limits](../design/budgets.md#pipeline).
+
+```sh
+go run ./apps/corpus/cmd/corpus sg-cache replay \
+  --before /absolute/path/to/a --after /absolute/path/to/b --workers 4
+```
+
+The command creates temporary trial stores and leaves the source directories
+alone. It needs no database, cloud account or network access. Check
+`offline:true`. Compare `cold_a` with `warm_a` and `incremental_b` with
+`clean_b`. Each pair must have equal content digests. Expect zero source reads
+in the warm phase. Inventory and verification read local files outside the phase
+timers. Read counts and bytes cover source reads and explicit cache reads for
+materialization. They exclude the scans and internal checks during `Put`. The
+timers include those internal checks. See
+[measurement rules](../design/sg-collection.md#samples-and-acceptance) for live
+trials. This command cannot publish or populate the production cache.
 
 ## Repair embedding cache pointers
 
