@@ -11,3 +11,4 @@ their decisions live in the ADRs and designs.
 |15|[Control frameworks](2026-11-15-frameworks.md)|release acceptance, admin portal, mapping coverage, sc365 feedback, licence review|in progress|
 |16|[Findings and reviewed knowledge](2026-11-15-knowledge-loop.md)|remaining finding triage, named gap migrations|in progress|
 |19|[Public document summaries](2026-11-16-public-summaries.md)|heading approval, sample traffic, A1 capacity acceptance, enablement|blocked (A1 window)|
+|21|[Singapore ingest](2026-12-13-singapore-ingest.md)|source permission, HTTP capture, matched measurements and integration|blocked (SSO terms and FAQ returned 403)|

@@ -91,18 +91,38 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 		}
 	}()
 	defer func() { close(stop); <-stopped }()
+	if ssoStage(run.Country, in.Stage) {
+		if fenceErr := ssoBatchFence(ctx, env.DB, in); fenceErr != nil {
+			if errors.Is(fenceErr, errBatchCancelling) {
+				result.Cancelling = true
+				return result, nil
+			}
+			return result, fenceErr
+		}
+	}
 	items, err := q.ListPendingBatchItems(ctx, store.ListPendingBatchItemsParams{RunID: in.RunID, Stage: in.Stage, Batch: int32(in.Batch)})
 	if err != nil {
 		return result, fmt.Errorf("list pending batch items: %w", err)
 	}
 	for i, itemRow := range items {
-		state, stateErr := q.GetBatchRunState(ctx, in.RunID)
-		if stateErr != nil {
-			return result, fmt.Errorf("load run state: %w", stateErr)
+		if ssoStage(run.Country, in.Stage) {
+			if fenceErr := ssoBatchFence(ctx, env.DB, in); fenceErr != nil {
+				if errors.Is(fenceErr, errBatchCancelling) {
+					result.Cancelling = true
+					return result, nil
+				}
+				return result, fenceErr
+			}
 		}
-		if state == "cancelling" || state == "cancelled" {
-			result.Cancelling = true
-			return result, nil
+		if !ssoStage(run.Country, in.Stage) {
+			state, stateErr := q.GetBatchRunState(ctx, in.RunID)
+			if stateErr != nil {
+				return result, fmt.Errorf("load run state: %w", stateErr)
+			}
+			if state == "cancelling" || state == "cancelled" {
+				result.Cancelling = true
+				return result, nil
+			}
 		}
 		item := Item{Key: itemRow.ItemKey}
 		if itemRow.InputHash != nil {
@@ -161,6 +181,13 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 				commit.SourceRead = processErr == nil
 			}
 			if processErr != nil {
+				if ssoStage(run.Country, in.Stage) {
+					handled, cancelling, ssoErr := classifySSOError(ctx, env.DB, in, processErr)
+					if handled {
+						result.Cancelling = cancelling
+						return result, ssoErr
+					}
+				}
 				if ctx.Err() != nil || errors.Is(processErr, ErrSuperseded) {
 					return result, processErr
 				}
@@ -207,6 +234,13 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 			}
 		}
 		applied, commitErr := commitItem(ctx, env.DB, &commit)
+		if errors.Is(commitErr, errBatchCancelling) {
+			if err := ctx.Err(); err != nil {
+				return result, err
+			}
+			result.Cancelling = true
+			return result, nil
+		}
 		if commitErr != nil {
 			var pgErr *pgconn.PgError
 			if !errors.As(commitErr, &pgErr) || !dataError(pgErr) {
@@ -214,6 +248,13 @@ func RunBatch(ctx context.Context, env Env, st Stage, in BatchInput, attempt int
 			}
 			commit = itemCommit(commit, commitErr)
 			applied, commitErr = commitItem(ctx, env.DB, &commit)
+			if errors.Is(commitErr, errBatchCancelling) {
+				if contextErr := ctx.Err(); contextErr != nil {
+					return result, contextErr
+				}
+				result.Cancelling = true
+				return result, nil
+			}
 			if commitErr != nil {
 				return result, fmt.Errorf("commit failed item %q: %w", item.Key, commitErr)
 			}

@@ -64,7 +64,7 @@ type Querier interface {
 	GetRunAcquisition(ctx context.Context, arg GetRunAcquisitionParams) (GetRunAcquisitionRow, error)
 	GetRunForUpdate(ctx context.Context, arg GetRunForUpdateParams) (Run, error)
 	GetRunGeneration(ctx context.Context, id int64) (int32, error)
-	GetRunGenerationForShare(ctx context.Context, id int64) (int32, error)
+	GetRunGenerationForShare(ctx context.Context, id int64) (GetRunGenerationForShareRow, error)
 	GetRunItemArtifact(ctx context.Context, arg GetRunItemArtifactParams) (GetRunItemArtifactRow, error)
 	GetRunItemCommitted(ctx context.Context, arg GetRunItemCommittedParams) (GetRunItemCommittedRow, error)
 	GetRunOCRSelection(ctx context.Context, arg GetRunOCRSelectionParams) (GetRunOCRSelectionRow, error)

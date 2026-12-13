@@ -34,6 +34,11 @@ MacBook against native local services (`deploy/local`)
 | `checkpoint`       | Stage-boundary workshop dump and artifact copy                                                |
 | `vbpl`             | VBPL gateway client (HTTP/1.1, rate and in-flight limits, size limits, bounded tree decoding) |
 | `filecache`        | Read-only local attachment cache keyed by document id, name and size                          |
+| `sgcache`          | Verified local Singapore objects by store and SHA-256                                         |
+| `sgreplay`         | Offline comparison of two local snapshots                                                     |
+| `sso/admission`    | Exclusive collection session, request pacing and persistent pauses                            |
+| `sso/ledger`       | Workshop request reservations and actual byte charges                                         |
+| `sso/attempt`      | One admitted transfer and its durable outcome                                                 |
 | `source`           | Country source lists (`sources/<cc>.yaml`)                                                    |
 | `store`, `migrate` | sqlc data layer and goose migrations for the workshop database                                |
 | `fault`            | Crash points compiled only with the `faultinject` build tag                                   |

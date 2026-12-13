@@ -26,3 +26,4 @@ only for a new topic.
 | [0016](0016-control-frameworks-corpus.md)        | Control frameworks beside the law corpus, licensed text by allowlist   |
 | [0017](0017-findings-and-reviewed-knowledge.md)  | Findings and reviewed knowledge on the write path                      |
 | [0018](0018-family-visual-identity.md)           | Family visual identity and voice shared with aboutme                   |
+| [0019](0019-singapore-second-country.md)         | Singapore ingest and proposed serving alongside Vietnam                |

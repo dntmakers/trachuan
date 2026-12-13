@@ -74,6 +74,11 @@ Per-IP login limits keep the existing 20 per minute bucket.
 
 ## Pipeline
 
+SG [cache trials](sg-cache.md) admit 10,000 pages per snapshot, at most
+20,000,000 bytes per retained page and 1 to 16 workers. The
+[SSO clock guard](sg-collection.md#one-clock-and-lock) is one second. Offline
+worker counts grant no live request rate.
+
 Parser limits: 50 MB per file, 5 minutes per document. PDF tool subprocesses
 (planned, [PDF text layer](pdf-text.md)): 1 GiB memory, 256 MB scratch space, 50
 MB stdout, 64 KB stderr, 60 seconds per call, 2 subprocesses at a time, and the
