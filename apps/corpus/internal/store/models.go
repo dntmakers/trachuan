@@ -392,6 +392,41 @@ type RunSourceRequest struct {
 	Outcome    string
 }
 
+type SsoAttempt struct {
+	ID            string
+	Scope         string
+	RunID         *int64
+	Generation    pgtype.Int4
+	Stage         *string
+	ItemKey       *string
+	SessionID     string
+	Route         string
+	Purpose       string
+	RetryOrdinal  int32
+	StartedAt     time.Time
+	MaxBytes      int64
+	Sent          pgtype.Bool
+	Status        pgtype.Int4
+	Outcome       *string
+	ElapsedNs     *int64
+	WireBytes     *int64
+	ExpandedBytes *int64
+	Paused        pgtype.Bool
+}
+
+type SsoBudget struct {
+	Scope         string
+	MaxAttempts   int64
+	MaxBytes      int64
+	Attempts      int64
+	ChargedBytes  int64
+	Sends         int64
+	WireBytes     pgtype.Numeric
+	ExpandedBytes pgtype.Numeric
+	Overrun       bool
+	Pauses        int64
+}
+
 type Submission struct {
 	ID               string
 	RunID            int64

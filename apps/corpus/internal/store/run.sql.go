@@ -184,14 +184,20 @@ func (q *Queries) GetRunGeneration(ctx context.Context, id int64) (int32, error)
 }
 
 const getRunGenerationForShare = `-- name: GetRunGenerationForShare :one
-SELECT generation FROM run WHERE id = $1 FOR SHARE
+SELECT generation, country, state FROM run WHERE id = $1 FOR SHARE
 `
 
-func (q *Queries) GetRunGenerationForShare(ctx context.Context, id int64) (int32, error) {
+type GetRunGenerationForShareRow struct {
+	Generation int32
+	Country    string
+	State      string
+}
+
+func (q *Queries) GetRunGenerationForShare(ctx context.Context, id int64) (GetRunGenerationForShareRow, error) {
 	row := q.db.QueryRow(ctx, getRunGenerationForShare, id)
-	var generation int32
-	err := row.Scan(&generation)
-	return generation, err
+	var i GetRunGenerationForShareRow
+	err := row.Scan(&i.Generation, &i.Country, &i.State)
+	return i, err
 }
 
 const listRunItemCounts = `-- name: ListRunItemCounts :many

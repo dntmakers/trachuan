@@ -54,12 +54,15 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 
 	q := store.New(tx)
 	var generation int32
+	var country, state string
 	if c.LockRunExclusive {
 		var run store.Run
 		run, err = q.GetControlRunForUpdate(ctx, c.RunID)
-		generation = run.Generation
+		generation, country, state = run.Generation, run.Country, run.State
 	} else {
-		generation, err = q.GetRunGenerationForShare(ctx, c.RunID)
+		var run store.GetRunGenerationForShareRow
+		run, err = q.GetRunGenerationForShare(ctx, c.RunID)
+		generation, country, state = run.Generation, run.Country, run.State
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -69,6 +72,14 @@ func commitItem(ctx context.Context, pool *pgxpool.Pool, c *Commit) (applied boo
 	}
 	if int(generation) != c.Generation {
 		return false, nil
+	}
+	if ssoStage(country, c.Stage) {
+		if state == "cancelling" || state == "cancelled" {
+			return false, errBatchCancelling
+		}
+		if state != "running" {
+			return false, ErrSuperseded
+		}
 	}
 
 	item, err := q.GetRunItemCommitted(ctx, store.GetRunItemCommittedParams{RunID: c.RunID, Stage: c.Stage, ItemKey: c.ItemKey})
