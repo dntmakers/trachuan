@@ -39,6 +39,15 @@ Intended behavior of trachuan. Decisions with alternatives are in the
 | [taxonomy](taxonomy.md)                                                                | Subject tree import, classification layers, evaluation gate                                                               |
 | [taxonomy serving](taxonomy-serving.md)                                                | Parent-based membership, effective assignments, counts, reader parity and release checks                                  |
 | [pipeline](pipeline.md)                                                                | Write path on Temporal, stages, batch submissions, release artifact                                                       |
+| [countries](countries.md)                                                              | Proposed country selection, storage, isolation, English retrieval, evaluation and framework links                         |
+| [country interfaces](countries-api.md)                                                 | Proposed MCP and web contracts, reporting, attribution, URL disclosure and discovery                                      |
+| [country releases](countries-release.md)                                               | Proposed signing, first admission, country holds, readiness, activation and recovery                                      |
+| [country rollout](countries-rollout.md)                                                | Proposed capacity, sparse parity, migration and release order for two law corpora                                         |
+| [Singapore sources](sg-sources.md)                                                     | Proposed SSO scope, access, discovery, identity, history, relations and fixture requests                                  |
+| [Singapore collection](sg-collection.md)                                               | SSO timing trials, parallel collection, admission and transport checks                                                    |
+| [Singapore cache](sg-cache.md)                                                         | Local SSO cache, fresh collection, edition validation, recovery and invalidation                                          |
+| [Singapore provisions](sg-provisions.md)                                               | Proposed versioned trees, Schedule items, citations, dated retrieval and loss rules                                       |
+| [Singapore evaluation](sg-evaluation.md)                                               | Proposed SG recipe bytes, frozen SSO roster, initial report and successor comparison                                      |
 | [sources](sources.md)                                                                  | Vietnam discovery, relation context, secondary source and loss approval                                                   |
 | [relations from text](relations-text.md)                                               | Provision-level amend, repeal and suspend relations parsed from article text, fail closed                                 |
 | [scoped amendment lists](relations-text-scoped.md)                                     | Version 2 of relations from text: an article lead names the target, its items name provisions                             |
@@ -200,6 +209,7 @@ Spikes done on 2026-11-09: OAuth clients
 ([ADR 0009](../adr/0009-dense-embedding-recipe.md)), and the Bộ pháp điển join
 ([note](../research/phapdien-join-2026-11.md)).
 
-Out of scope for the first release: other countries; dossiers, watch lists,
-exports; organizations; paid tier; a platform model or reranker; translation;
-query history; Coraza or CrowdSec; deployment observer; serving Pháp điển data.
+The first release covers Vietnam. [Singapore](countries.md) is the proposed
+second country. Other countries, dossiers, watch lists, exports, organizations,
+a paid tier, a platform model or reranker, translation, query history, Coraza or
+CrowdSec, a deployment observer and serving Pháp điển data remain out of scope.
