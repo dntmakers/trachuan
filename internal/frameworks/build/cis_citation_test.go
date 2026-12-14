@@ -16,8 +16,24 @@ func cisAcceptanceTable(data []byte) parse.Table {
 	}}}
 }
 
+func TestCISBenchmark_NonFirstAmendmentBinding(t *testing.T) {
+	table := cisAcceptanceTable([]byte("invented"))
+	entry := table["invented-pdf"]
+	entry.CitationScheme, entry.EditionCode, entry.EditionVersion = "cis-benchmark", "invented", "v2"
+	entry.AmendsCode, entry.AmendsVersion = "invented", "v1"
+	table["invented-pdf"] = entry
+	v := registry.Framework{Code: "invented", Version: "v2", Parser: "invented-pdf", CitationScheme: "cis-benchmark", Access: "licensed", Ordinal: 2, Amends: "v1"}
+	_, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{v}}, strings.Repeat("a", 64), table)
+	require.NoError(t, err)
+	for _, amends := range []string{"", "v9"} {
+		v.Amends = amends
+		_, err = pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{v}}, strings.Repeat("a", 64), table)
+		require.Error(t, err)
+	}
+}
+
 func TestCISBenchmark_WholeTreeCount(t *testing.T) {
-	for _, edition := range []struct{ code, version string }{{"cisbenchgcpfoundation", "v5.0.1"}, {"cisbenchawsfoundations", "v7.1.0"}} {
+	for _, edition := range []struct{ code, version string }{{"invented-first", "v1"}, {"invented-second", "v2"}} {
 		t.Run(edition.code, func(t *testing.T) {
 			data := []byte("invented")
 			table := cisAcceptanceTable(data)
@@ -51,11 +67,11 @@ func TestCISBenchmark_LegacyParserBypass(t *testing.T) {
 	count := 1
 	v := registry.Framework{Code: "cisbenchgcpfoundation", Version: "v5.0.1", Parser: "nist-oscal-800-53", Access: "licensed", Ordinal: 1, CitationScheme: "oscal-catalog", ExpectedControls: &count, Files: []registry.File{{Path: "invented.json", Role: "catalog", Format: "oscal-json", SHA256: digest(data), Size: int64(len(data))}}}
 	t.Run("direct source", func(t *testing.T) {
-		_, err := ParseSourceWithTable(context.Background(), v, data, nil, nil)
+		_, err := ParseSourceWithTable(context.Background(), v, data, nil, parse.Default())
 		require.Error(t, err)
 	})
 	t.Run("parse recipe", func(t *testing.T) {
-		_, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{v}}, "")
+		_, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{v}}, "", parse.Default())
 		require.Error(t, err)
 	})
 }
@@ -131,13 +147,13 @@ func TestCISBenchmark_GoldenMalformedStoredTarget(t *testing.T) {
 
 func TestCISBenchmark_CitationSchemeBinding(t *testing.T) {
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "cisbenchgcpfoundation", Version: "v5.0.1", Parser: "cisbenchgcpfoundation-v5-0-1-pdf", Access: "licensed", Ordinal: 1, CitationScheme: "other"}}}
-	_, err := pdfParseRecipe(reg, strings.Repeat("a", 64))
+	_, err := pdfParseRecipe(reg, strings.Repeat("a", 64), parse.Default())
 	require.Error(t, err)
 	reg.Frameworks[0] = registry.Framework{Code: "invented", Version: "v1", Parser: "nist-oscal-800-53", Access: "licensed", CitationScheme: "cis-benchmark"}
-	_, err = pdfParseRecipe(reg, "")
+	_, err = pdfParseRecipe(reg, "", parse.Default())
 	require.Error(t, err)
 	reg.Frameworks[0] = registry.Framework{Code: "cisbenchgcpfoundation", Version: "v9", Parser: "cisbenchgcpfoundation-v5-0-1-pdf", Access: "licensed", CitationScheme: "cis-benchmark"}
-	_, err = pdfParseRecipe(reg, strings.Repeat("a", 64))
+	_, err = pdfParseRecipe(reg, strings.Repeat("a", 64), parse.Default())
 	require.Error(t, err)
 }
 

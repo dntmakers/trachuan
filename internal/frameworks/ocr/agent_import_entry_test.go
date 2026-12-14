@@ -3,8 +3,6 @@ package ocr
 import (
 	"bytes"
 	"context"
-	"danny.vn/trachuan/internal/frameworks/registry"
-	"danny.vn/trachuan/internal/releaseverify"
 	"encoding/json"
 	"errors"
 	"image"
@@ -14,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func TestAgentImportForHome_WritesLedger(t *testing.T) {
@@ -162,7 +164,7 @@ func TestAgentImportForHome_WritesLedger(t *testing.T) {
 	if err = os.Rename(managed, target); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, agentTermsID: term}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "text", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, agentTermsID: term}}
 	opts := AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return pdf, nil }, Count: func(context.Context, []byte) (int, error) { return 1, nil }, Layout: func(context.Context, []byte) ([]string, error) { return []string{""}, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{jpegBytes.Bytes()}}}
 	process := agentImportProcess(t, home, work, reg, pdf, jpegBytes.Bytes())
 	process(v.Code, v.Version, strings.Repeat("f", 32), 1)

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/jackc/pgx/v5"
@@ -79,7 +81,7 @@ func TestDatabase_LicensedRebuildPreservesPublicIndex(t *testing.T) {
 	})
 	require.NoError(t, testRun(ctx, "20990102", &bytes.Buffer{}))
 	afterBase := filepath.Join(filepath.Dir(base), "20990102")
-	after, err := readDatabaseInputs(afterBase)
+	after, err := readTestDatabaseInputs(afterBase, parse.Default())
 	require.NoError(t, err)
 	afterDB := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, afterDB, afterBase, "20990102", after, fakeEmbedder{}))
@@ -92,7 +94,7 @@ func TestDatabase_RejectedEmbeddingsAreGapsOnly(t *testing.T) {
 	e := &rejectingEmbedder{}
 	require.NoError(t, testDefaultRun(ctx, "20990101", &bytes.Buffer{}, e, fakeDatabase{}))
 	base := filepath.Join(work, "20990101")
-	d, err := readDatabaseInputs(base)
+	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, e))

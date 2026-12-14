@@ -58,8 +58,8 @@ func TestCISBenchmark_AWS(t *testing.T) {
 	in, profile := cisAWSFixture()
 	count := 4
 	t.Run("independent inventories", func(t *testing.T) {
-		fixture := Table{name: cisBenchmarkPDF("cisbenchawsfoundations", "v7.1.0", "1", cisFixtureDigest, profile)}
-		got, err := fixture.ParsePDF(name, in, cisFixtureDigest, &count)
+		fixture := Table{"invented": cisBenchmarkPDF("invented", "v1", "1", cisFixtureDigest, profile)}
+		got, err := fixture.ParsePDF("invented", in, cisFixtureDigest, &count)
 		if err != nil || got == nil || len(got.Nodes) != count {
 			t.Fatalf("invented edition failed: %v", err)
 		}

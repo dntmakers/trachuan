@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writer) int {
+func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
 	if len(args) != 4 || args[2] != "--handoff" {
 		_, _ = fmt.Fprintln(errout, "invalid correction export arguments")
 		return 2
@@ -27,12 +29,12 @@ func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writ
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, _, err := ocr.ExportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source))
+	run, _, err := ocr.ExportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source, reg))
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

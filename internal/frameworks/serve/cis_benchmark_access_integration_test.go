@@ -40,7 +40,7 @@ func TestCISBenchmark_RestoredEditionAccess(t *testing.T) {
 				require.NoError(t, schema.Apply(ctx, pool, 1024))
 				entry, ok := parse.Default().Requirements(id)
 				require.True(t, ok)
-				snapshot, otherRecipe := testfixture.Recipes()
+				snapshot, otherRecipe := testfixture.Recipes(parse.Default())
 				parseRecipe := steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor(id, entry)}, strings.Repeat("a", 64))
 				if tc.missingBinding {
 					parseRecipe = otherRecipe
@@ -65,7 +65,7 @@ func TestCISBenchmark_RestoredEditionAccess(t *testing.T) {
 				require.NoError(t, err)
 				_, err = pool.Exec(ctx, `UPDATE release SET versions_sealed=true`)
 				require.NoError(t, err)
-				_, err = Open(ctx, pool, syntheticQuery{}, Options{CursorKey: []byte(strings.Repeat("k", 32))})
+				_, err = Open(ctx, pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("k", 32))})
 				if tc.valid {
 					require.NoError(t, err)
 				} else {

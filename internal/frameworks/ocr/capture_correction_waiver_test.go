@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -24,7 +26,7 @@ func (f *correctedFixture) sourceWaiver() []byte {
 func TestFallbackDecision_OptInSkipsIneligibleWaiver(t *testing.T) {
 	binding := correctionCheckBinding(5)
 	blocking := checkFinding{Page: 1, Kind: "article_label", OCR: "A<", PDF: "B", AffectsStructure: "not_applicable"}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
 	waivers, err := parseWaivers(correctionWaiver(binding, correctionWaiverItem(waiverDigest, "B", " ")), reg)
 	if err != nil {
 		t.Fatal(err)

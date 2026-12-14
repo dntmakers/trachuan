@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/testframeworks"
@@ -44,7 +46,9 @@ func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Co
 	root := t.TempDir()
 	fixtureSources(t, root, changed)
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, testframeworks.RunOptions(), openFixtureCalibration)
+	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.ParserTable = parse.Default()
+	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	require.NoError(t, err)
 	require.NoError(t, populateSchemaTwoEdges(ctx, conn, changed))
 	if extra != nil {
@@ -61,7 +65,7 @@ func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Co
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	require.NoError(t, err)
 	trace.assertProjection(t, nil)
 	trace.reset()

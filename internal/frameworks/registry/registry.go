@@ -23,6 +23,7 @@ var (
 )
 
 type Registry struct {
+	ParserTable      parse.Table         `yaml:"-" json:"-"`
 	Version          int                 `yaml:"version,omitempty"`
 	Frameworks       []Framework         `yaml:"frameworks"`
 	OCRProviderTerms map[string]OCRTerms `yaml:"ocr_provider_terms"`
@@ -58,8 +59,6 @@ type File struct {
 	DirectMapping string `yaml:"direct_mapping,omitempty"`
 }
 
-func Parse(r io.Reader) (*Registry, error) { return ParseWithTable(r, nil) }
-
 func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	return parseRegistry(r, table, false)
 }
@@ -91,7 +90,7 @@ func parseRegistry(r io.Reader, table parse.Table, shapeOnly bool) (*Registry, e
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
-	var reg Registry
+	reg := Registry{ParserTable: table}
 	if err := dec.Decode(&reg); err != nil {
 		return nil, fmt.Errorf("decode registry: %w", err)
 	}
@@ -110,15 +109,13 @@ func parseRegistry(r io.Reader, table parse.Table, shapeOnly bool) (*Registry, e
 
 func normalized(s string) string { return cases.Fold().String(strings.Join(strings.Fields(s), " ")) }
 
-func (r *Registry) Validate() error { return r.ValidateWithTable(nil) }
-
 func (r *Registry) ValidateWithTable(table parse.Table) error {
 	return r.validateWithTable(table, false)
 }
 
 func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 	if table == nil {
-		table = parse.Default()
+		return fmt.Errorf("missing parser table")
 	}
 	if r.Version < 0 || r.Version > 2 {
 		return fmt.Errorf("unsupported registry version %d", r.Version)
@@ -225,11 +222,11 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 			paths[file.Path] = true
 			hashes[file.SHA256] = true
 		}
+		if err := f.validateCISBinding(table); err != nil {
+			return fmt.Errorf("invalid benchmark source binding: %w", err)
+		}
 		if err := f.validateOCR(table); err != nil {
 			return fmt.Errorf("invalid OCR for %s: %w", f.Code, err)
-		}
-		if err := f.ValidateParserBinding(table); err != nil {
-			return err
 		}
 		entry, required := table.Requirements(f.Parser)
 		if f.ParseSource != "" || (required && !entry.Legacy) {
@@ -241,7 +238,7 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 	if len(r.Frameworks) == 0 {
 		return fmt.Errorf("empty registry")
 	}
-	if _, err := r.directMappingSources(table); err != nil {
+	if _, err := r.DirectMappingSources(table); err != nil {
 		return err
 	}
 	return nil

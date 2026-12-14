@@ -1,14 +1,16 @@
 package ocr
 
 import (
-	"danny.vn/trachuan/internal/frameworks/registry"
 	"strings"
 	"testing"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func testCapRegistry(cap registry.OCRCap) *registry.Registry {
-	return &registry.Registry{OCRCaps: []registry.OCRCap{cap}, Frameworks: []registry.Framework{{Code: cap.Code, Version: cap.Version, Files: []registry.File{{SHA256: cap.SourceSHA256, Format: "pdf"}}}}}
+	return &registry.Registry{ParserTable: parse.Default(), OCRCaps: []registry.OCRCap{cap}, Frameworks: []registry.Framework{{Code: cap.Code, Version: cap.Version, Files: []registry.File{{SHA256: cap.SourceSHA256, Format: "pdf"}}}}}
 }
 
 func fakeCheckerKey(terms string) checkerKey {

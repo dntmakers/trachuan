@@ -13,8 +13,36 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
+
+func TestCISBenchmark_AcceptEditionBinding(t *testing.T) {
+	f := registry.Framework{Code: "cisbenchocifoundations", Version: "v3.1.2", OCR: &registry.OCR{Source: "invented.pdf"}, Files: []registry.File{{Path: "invented.pdf", SHA256: strings.Repeat("a", 64), Size: 1, Role: "text", Format: "pdf"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{f}}
+	if _, _, err := acceptanceEdition(reg, f.Code, f.Version); err == nil {
+		t.Error("acceptance selector admitted a mismatched benchmark source")
+	}
+	source := t.TempDir()
+	if err := os.Mkdir(filepath.Join(source, "trachuan"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	options := AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { called = true; return nil, nil }}
+	_, err := AcceptEdition(context.Background(), source, t.TempDir(), reg, f.Code, f.Version, options)
+	if err == nil || !strings.Contains(err.Error(), "benchmark parser binding") || called {
+		t.Errorf("AcceptEdition did not reject at binding selection: %v", err)
+	}
+	f.Parser = "cisbenchocifoundations-v3-1-2-pdf"
+	f.Access, f.Ordinal, f.CitationScheme = "licensed", 1, "cis-benchmark"
+	f.ParseSource = f.OCR.Source
+	f.Files[0].SHA256 = parse.Default()[f.Parser].SourceSHA
+	reg.Frameworks[0] = f
+	_, err = AcceptEdition(context.Background(), source, t.TempDir(), reg, f.Code, f.Version, options)
+	if err == nil || !strings.Contains(err.Error(), "does not support OCR pages") || called {
+		t.Errorf("AcceptEdition accepted a non-OCR benchmark binding: %v", err)
+	}
+}
 
 func (f *correctionFixture) acceptanceRegistry() *registry.Registry {
 	reg := *f.reg

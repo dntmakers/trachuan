@@ -1,6 +1,8 @@
 # CIS Benchmarks PDF profile
 
-Proposal for GCP Foundation v5.0.1 and AWS Foundations v7.1.0. The
+Apply these common rules to each bound edition. The tables give GCP Foundation
+v5.0.1 and AWS Foundations v7.1.0 values. Edition notes provide other values and
+any approved exceptions, including the [OCI profile](frameworks-cis-oci.md). The
 [edition inventory](frameworks-cis-benchmarks.md#edition-inventory) owns
 registry values. The [licensed parser contract](frameworks-parsers.md) owns
 selection, extraction bounds, failure handling and private baselines. Use only
@@ -11,7 +13,8 @@ identify benchmark sections.
 
 Use one [binding](../../internal/frameworks/parse/parse.go) per edition,
 `<code>-<version with dots replaced by hyphens>-pdf`, with revision, exact
-edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Share the state
+edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Resolve every
+identity by the [binding rules](frameworks-cis-binding.md). Share the state
 machine. Run both adapter modes sequentially. Use word boxes to assign regions
 and lines and layout text to preserve literal spacing. Follow the
 [table profiles](frameworks-parser-profiles-tables.md) for geometry checks. All
@@ -19,7 +22,7 @@ and lines and layout text to preserve literal spacing. Follow the
 exceeded [budget](budgets.md#pipeline) fails the parse.
 
 **Exploration only.** All page numbers in this note are inclusive physical PDF
-pages observed with `pdftotext -layout` 26.12.0. Before accepting either edition
+pages observed with `pdftotext -layout` 26.12.0. Before accepting any edition
 remeasure every region, field, band and boundary through the pinned sandboxed
 [build adapter](frameworks-parsers.md). Review differences against rendered
 pages. Update the profile before enabling a changed boundary.
@@ -50,14 +53,14 @@ band needs a revision and fresh review.
 On page 1 expect a cover without a page number. On every later page require
 exactly one footer in the measured bottom-right band, last nonblank line,
 `Page N` with decimal `N` equal to the physical page number minus one. Collapse
-horizontal spaces for this comparison only. Remove only that line. Neither
-priority edition has a repeated running title. Never discard a first line by
-position alone. Accept in word boxes and Layout lines only code points of
-Unicode general categories L, M, N, P and S and the ASCII space. Reject any
-other code point, including controls, format characters such as bidi marks, line
-and paragraph separators, private use and unassigned code points, before any
-region, agreement or ownership check. Reject an unexpected running header,
-footer, page-number form or extra margin text.
+horizontal spaces for this comparison only. Remove only that line. No bound
+edition has a repeated running title. Never discard a first line by position
+alone. Accept in word boxes and Layout lines only code points of Unicode general
+categories L, M, N, P and S and the ASCII space. Reject any other code point,
+including controls, format characters such as bidi marks, line and paragraph
+separators, private use and unassigned code points, before any region, agreement
+or ownership check. Reject an unexpected running header, footer, page-number
+form or extra margin text.
 
 Match each named region's entire heading at the start of its first page, after
 furniture removal. Require `Consensus Guidance`, `Typographical Conventions`,
@@ -117,12 +120,12 @@ supplies review context only.
 
 Use
 [page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
-for the checklists and Controls tables of both editions.
+for GCP, AWS and each edition whose note selects this scan.
 
 ### Exceptions
 
-Default to failure. GCP and AWS have **no** numbering or checklist-only
-exceptions. Permit exceptions only through a reviewed edition profile change
+Default to failure. No bound edition currently has a numbering or checklist-only
+exception. Permit exceptions only through a reviewed edition profile change
 pinned to the PDF digest and the exact ID, with physical page evidence and
 neighboring IDs. Keep the rendered proof private. Require a synthetic regression
 test for the accepted shape and a rejection test for any changed precondition.
@@ -144,7 +147,7 @@ qualifies as a numbering exception.
 
 ## Field boundaries and serialization
 
-For both priority editions accept the following labels in this order. Match the
+For each bound edition apply the ordered field list in its profile. Match the
 whole trimmed line including the colon in the measured field-label band and
 style, outside code, tables and list continuations. A page break leaves the
 field open. A new verified heading or the summary opener closes the node. Each
@@ -269,10 +272,10 @@ change or reuse of Controls implementation groups for profile levels.
 These observations guide new profiles. Their page ranges identify the Summary
 Table. Do not inherit the priority editions' geometry or required fields.
 
-- Azure Foundations (639–650) and OCI Foundations (206–210) use the cloud fields
-  with varying optional sections. Workspace (240–248) has level prefixes and
-  optional references and mappings. Microsoft 365 (600–613) has multiple E3/E5
-  profile entries and goes directly to change history.
+- Azure Foundations (639–650) uses the cloud fields with varying optional
+  sections. Workspace (240–248) has level prefixes and optional references and
+  mappings. Microsoft 365 (600–613) has multiple E3/E5 profile entries and goes
+  directly to change history.
 - Kubernetes (296–305) qualifies levels by node role and uses
   `Appendix: Change Log`. Ubuntu 24.04 (972–995) includes server and workstation
   profiles. RHEL 8 STIG (1655–1695) adds `MITRE ATT&CK Mappings:`. Preserve

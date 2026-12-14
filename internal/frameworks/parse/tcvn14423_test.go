@@ -30,7 +30,7 @@ func tcvn14423TestTitle(citation string) string {
 
 func TestTCVN14423OCR_ParsesEditionLayout(t *testing.T) {
 	count := 249
-	result, err := ParsePages(tcvn14423TestName, tcvn14423Fixture(), "", "", tcvn14423TestSHA, &count)
+	result, err := Default().ParsePages(tcvn14423TestName, tcvn14423Fixture(), "", "", tcvn14423TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTCVN14423OCR_RejectsInvalidStructure(t *testing.T) {
 				pages[tc.page-1] = strings.Replace(pages[tc.page-1], tc.from, tc.to, 1)
 			}
 			count := 249
-			_, err := ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
+			_, err := Default().ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}
@@ -157,7 +157,7 @@ func TestTCVN14423OCR_RejectsTitleCitationOnAnotherPage(t *testing.T) {
 	pages[10] = strings.TrimSuffix(pages[10], "12\n") + "4.2\nVườn có bướm\n12\n"
 	pages[11] = strings.Replace(pages[11], "4.2\nVườn có bướm\n", "", 1)
 	count := 249
-	_, err := ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
+	_, err := Default().ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
 	if err == nil || !strings.Contains(err.Error(), "heading title layout") {
 		t.Fatalf("got %v, want heading title layout", err)
 	}
@@ -167,7 +167,7 @@ func TestTCVN14423OCR_RejectsFurnitureOnlyPage(t *testing.T) {
 	pages := tcvn14423Fixture()
 	pages[10] = "TCVN 14423:2025\n12\n"
 	count := 249
-	_, err := ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
+	_, err := Default().ParsePages(tcvn14423TestName, pages, "", "", tcvn14423TestSHA, &count)
 	if err == nil || !strings.Contains(err.Error(), "missing page payload") {
 		t.Fatalf("got %v, want missing page payload", err)
 	}
@@ -184,7 +184,7 @@ func TestTCVN14423OCR_RequiresFingerprintAndCount(t *testing.T) {
 		{"wrong expected count", tcvn14423TestSHA, "control count", &wrongCount},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParsePages(tcvn14423TestName, tcvn14423Fixture(), "", "", tc.sha, tc.count)
+			_, err := Default().ParsePages(tcvn14423TestName, tcvn14423Fixture(), "", "", tc.sha, tc.count)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}

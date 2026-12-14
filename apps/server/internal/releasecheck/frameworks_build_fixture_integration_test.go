@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/testframeworks"
@@ -128,7 +130,9 @@ func frameworkBuildFixture(t *testing.T, rel string) *pgxpool.Pool {
 		}
 		builtFrameworksSources(t)
 		var progress bytes.Buffer
-		err = build.RunWithOptions(t.Context(), rel, &progress, builtFrameworksEmbedder{}, builtFrameworks{conn: conn}, testframeworks.RunOptions())
+		fixtureOptions := testframeworks.RunOptions()
+		fixtureOptions.ParserTable = parse.Default()
+		err = build.RunWithOptions(t.Context(), rel, &progress, builtFrameworksEmbedder{}, builtFrameworks{conn: conn}, fixtureOptions)
 		_ = conn.Close(context.Background())
 		if err != nil {
 			t.Fatalf("build invented frameworks release: %v", err)

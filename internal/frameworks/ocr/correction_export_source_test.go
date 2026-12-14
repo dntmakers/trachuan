@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"gopkg.in/yaml.v3"
 )
@@ -99,7 +101,7 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceRegistry, err := registry.Parse(bytes.NewReader(rawRegistry))
+	sourceRegistry, err := registry.ParseWithTable(bytes.NewReader(rawRegistry), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 		t.Fatal(err)
 	}
 
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "claude-commercial-2026-11-28"}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "claude-commercial-2026-11-28": sourceRegistry.OCRProviderTerms["claude-commercial-2026-11-28"], correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionTerms: v.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "claude-commercial-2026-11-28"}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "claude-commercial-2026-11-28": sourceRegistry.OCRProviderTerms["claude-commercial-2026-11-28"], correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
 	reg.OCRProviderTerms[openAITermsID] = sourceRegistry.OCRProviderTerms[openAITermsID]
 	_, otherRecipe, err := encodeOpenAICheckerRecipe()
 	if err != nil {
@@ -203,7 +205,7 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err = registry.Parse(bytes.NewReader(encodedRegistry))
+	reg, err = registry.ParseWithTable(bytes.NewReader(encodedRegistry), parse.Default())
 	if err != nil {
 		t.Fatalf("parse synthetic schema 3 registry: %v", err)
 	}

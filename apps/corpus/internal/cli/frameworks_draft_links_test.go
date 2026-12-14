@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"github.com/stretchr/testify/require"
@@ -24,7 +26,7 @@ func TestFrameworksDraftLinks_FlagsAndExitCodes(t *testing.T) {
 		var out, errout bytes.Buffer
 		code := runFrameworksDraftLinksWith(context.Background(), []string{
 			"--law-release", "vn/20990101=/tmp/law-vn", "/tmp/drafts.yaml",
-		}, &out, &errout, nil, func(_ context.Context, path string, w, _ io.Writer, opts build.RunOptions) error {
+		}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, path string, w, _ io.Writer, opts build.RunOptions) error {
 			calls++
 			gotPath = path
 			gotOpts = opts
@@ -45,7 +47,7 @@ func TestFrameworksDraftLinks_FlagsAndExitCodes(t *testing.T) {
 		gotOpts = build.RunOptions{}
 		code = runFrameworksDraftLinksWith(context.Background(), []string{
 			"/tmp/drafts-2.yaml", "--law-release=vn/20990102=/tmp/law-vn-2",
-		}, &out, &errout, nil, func(_ context.Context, path string, w, _ io.Writer, opts build.RunOptions) error {
+		}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, path string, w, _ io.Writer, opts build.RunOptions) error {
 			calls++
 			gotPath = path
 			gotOpts = opts
@@ -60,7 +62,7 @@ func TestFrameworksDraftLinks_FlagsAndExitCodes(t *testing.T) {
 
 	t.Run("draft validation failure returns exit 1 with per-draft stderr and empty stdout", func(t *testing.T) {
 		var out, errout bytes.Buffer
-		code := runFrameworksDraftLinksWith(context.Background(), []string{"/tmp/drafts.yaml"}, &out, &errout, nil, func(_ context.Context, _ string, _, ew io.Writer, _ build.RunOptions) error {
+		code := runFrameworksDraftLinksWith(context.Background(), []string{"/tmp/drafts.yaml"}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, _ string, _, ew io.Writer, _ build.RunOptions) error {
 			_, _ = io.WriteString(ew, "draft-1: stale reason 1\n")
 			return build.ErrDraftLinksFailed
 		})
@@ -71,7 +73,7 @@ func TestFrameworksDraftLinks_FlagsAndExitCodes(t *testing.T) {
 
 	t.Run("unexpected error returns exit 1 with error message on stderr", func(t *testing.T) {
 		var out, errout bytes.Buffer
-		code := runFrameworksDraftLinksWith(context.Background(), []string{"/tmp/drafts.yaml"}, &out, &errout, nil, func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error {
+		code := runFrameworksDraftLinksWith(context.Background(), []string{"/tmp/drafts.yaml"}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error {
 			return errors.New("missing law release selection for country vn")
 		})
 		require.Equal(t, 1, code)
@@ -101,7 +103,7 @@ func TestFrameworksDraftLinks_UsageAndMalformedFlags(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			var out, errout bytes.Buffer
-			code := runFrameworksDraftLinksWith(context.Background(), tc.args, &out, &errout, nil, func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error {
+			code := runFrameworksDraftLinksWith(context.Background(), tc.args, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error {
 				calls++
 				return nil
 			})
@@ -119,6 +121,7 @@ func TestFrameworksDraftLinks_DoesNotConstructEmbedderOrDatabase(t *testing.T) {
 	draftCalls := 0
 	var gotOpts build.RunOptions
 	deps := frameworkBuildDeps{
+		table: parse.Default(),
 		newEmbedder: func() build.Embedder {
 			t.Fatal("embedder constructor must not be called")
 			return nil

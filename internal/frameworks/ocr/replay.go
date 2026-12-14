@@ -77,14 +77,11 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 		if _, _, err = encodeVisionRecipeID(f.OCR.VisionRecipe); err != nil {
 			return nil, err
 		}
-		var pdf string
-		for _, file := range f.Files {
-			if file.Path == f.OCR.Source {
-				pdf = file.SHA256
-				break
-			}
+		file, err := f.SelectedOCRSource(reg.ParserTable)
+		if err != nil {
+			return nil, err
 		}
-		if row.Code != f.Code || row.Version != f.Version || row.PDFSHA256 != pdf {
+		if row.Code != f.Code || row.Version != f.Version || row.PDFSHA256 != file.SHA256 {
 			return nil, errors.New("selection identity mismatch")
 		}
 		if row.Correction != nil && f.OCR.SchemaVersion != 3 {

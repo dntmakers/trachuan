@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
@@ -50,7 +52,7 @@ func frameworkSmokeFixtureVersion(t *testing.T, version int, textSource string) 
 	recipe := map[string]any{"version": 2, "status": "placeholder", "dense_depth": 10, "lexical_depth": 10, "rrf": retrieval.Recipe3().RRF,
 		"abstention": map[string]any{"statistic": "first-hit-best-permitted-cosine", "threshold": 0.1, "status": "bootstrap-from-law"},
 		"source":     map[string]any{"release": "invented", "recipe_version": 3, "calibration_sha256": strings.Repeat("a", 64)}}
-	snapshotRecipe, parseRecipe := testfixture.Recipes()
+	snapshotRecipe, parseRecipe := testfixture.Recipes(parse.Default())
 	_, err = admin.Exec(ctx, `INSERT INTO release(singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
  snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at)
@@ -122,7 +124,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 	}
 	transport := &smokeTransport{}
 	client := embedding.NewClient("http://embedder", &http.Client{Transport: transport})
-	report, err := checkFrameworksDatabase(t.Context(), db, name, client)
+	report, err := checkFrameworksDatabase(t.Context(), db, name, client, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +138,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 	if _, err = db.Exec(t.Context(), `DELETE FROM control_text`); err == nil {
 		t.Fatal("smoke reader wrote to database")
 	}
-	if _, err = checkFrameworksDatabase(t.Context(), db, "frameworks_20990102", client); err == nil {
+	if _, err = checkFrameworksDatabase(t.Context(), db, "frameworks_20990102", client, parse.Default()); err == nil {
 		t.Fatal("smoke accepted wrong release identity")
 	}
 	if len(transport.calls) != 2 {
@@ -149,7 +151,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 		if _, err = admin.Exec(t.Context(), `UPDATE release SET schema_version=$1`, unsupported); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = checkFrameworksDatabase(t.Context(), db, name, client); err == nil || err.Error() != "frameworks release-check release identity or schema: Go type serve.failure" {
+		if _, err = checkFrameworksDatabase(t.Context(), db, name, client, parse.Default()); err == nil || err.Error() != "frameworks release-check release identity or schema: Go type serve.failure" {
 			t.Fatalf("smoke accepted unsupported schema %d: %v", unsupported, err)
 		}
 	}
@@ -161,7 +163,7 @@ func TestCheckFrameworksDatabase_RefusesLogsBeforeReleaseRead(t *testing.T) {
 		t.Fatal("connect invented database")
 	}
 	defer db.Close()
-	_, err = checkFrameworksDatabase(context.Background(), db, "frameworks_20990101", nil)
+	_, err = checkFrameworksDatabase(context.Background(), db, "frameworks_20990101", nil, parse.Default())
 	if err == nil || err.Error() != "frameworks release-check log settings: Go type *errors.errorString" {
 		t.Fatal("smoke read release before checking log settings")
 	}
@@ -173,7 +175,7 @@ func TestCheckFrameworksDatabase_ReportsSafeEngineFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
-	_, err := checkFrameworksDatabase(t.Context(), db, name, client)
+	_, err := checkFrameworksDatabase(t.Context(), db, name, client, parse.Default())
 	if err == nil || err.Error() != "frameworks release-check open engine: Go type serve.failure" {
 		t.Fatal("missing safe engine failure cause")
 	}
@@ -184,7 +186,7 @@ func TestCheckFrameworksDatabase_ReportsReleaseReadSQLState(t *testing.T) {
 	if _, err := admin.Exec(t.Context(), `ALTER TABLE release RENAME TO invented_release`); err != nil {
 		t.Fatal(err)
 	}
-	_, err := checkFrameworksDatabase(t.Context(), db, name, nil)
+	_, err := checkFrameworksDatabase(t.Context(), db, name, nil, parse.Default())
 	if err == nil || err.Error() != "frameworks release-check release row: SQLSTATE 42P01" {
 		t.Fatal("missing safe release read cause")
 	}

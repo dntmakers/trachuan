@@ -8,7 +8,7 @@ import (
 
 func TestAICPA_RejectsWrongFingerprint(t *testing.T) {
 	count := 1
-	_, err := ParsePages("aicpa-tsc-2017-pdf", []string{"invented"}, "", "", "wrong", &count)
+	_, err := Default().ParsePages("aicpa-tsc-2017-pdf", []string{"invented"}, "", "", "wrong", &count)
 	if err == nil || !strings.Contains(err.Error(), "fingerprint") {
 		t.Fatal("expected fingerprint rejection")
 	}
@@ -21,7 +21,7 @@ func TestAICPA_Criteria(t *testing.T) {
 	pages[15] += "         ends here.\nP1.0     CATEGORY\n         CATEGORY LABEL\nP1.1     Last statement.\n                      • Untitled detail\nPage 16\n"
 	pages = append(pages, "                      • Outside table")
 	count := 6
-	got, err := ParsePages("aicpa-tsc-2017-pdf", pages, "", "", "23a099dd1dc273b7a45fda2351f376344c33fcb2911d586036c0e0d631b8ad69", &count)
+	got, err := Default().ParsePages("aicpa-tsc-2017-pdf", pages, "", "", "23a099dd1dc273b7a45fda2351f376344c33fcb2911d586036c0e0d631b8ad69", &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestAICPA_SafeErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			n := 1
-			_, err := ParsePages("aicpa-tsc-2017-pdf", tt.mutate(aicpaFixture()), "", "", aicpaSHA, &n)
+			_, err := Default().ParsePages("aicpa-tsc-2017-pdf", tt.mutate(aicpaFixture()), "", "", aicpaSHA, &n)
 			if err == nil || err.Error() != tt.want || strings.Contains(err.Error(), sentinel) {
 				t.Fatal("missing safe error")
 			}
@@ -84,7 +84,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "CC1.1    Invented statement\n                      • First detail\n         Additional points of focus:\n         Invented sublabel:\n                      • Second detail\n"
 		n := 3
-		got, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		got, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p[13] += "CC1.1    Invented statement\n                      • First detail\nPage 14\n"
 		p[14] += "\n\n                          continued\n                          Page 77\n                          after page label\nPage 15\n"
 		n := 2
-		got, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		got, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "CC1.1     Invented statement\n"
 		n := 1
-		_, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		_, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err == nil || err.Error() != "invalid criterion row" {
 			t.Fatal("expected invalid criterion row")
 		}
@@ -118,7 +118,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "CC1.1\t   Invented statement\n"
 		n := 1
-		_, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		_, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err == nil || err.Error() != "invalid criterion row" {
 			t.Fatal("expected invalid criterion row")
 		}
@@ -127,7 +127,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "CC1.1\n"
 		n := 1
-		_, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		_, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err == nil || err.Error() != "invalid criterion row" {
 			t.Fatal("expected invalid criterion row")
 		}
@@ -136,7 +136,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "                      • Invented orphan\nCC1.1    Invented statement\n"
 		n := 1
-		_, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		_, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err == nil || err.Error() != "orphan point of focus" {
 			t.Fatal("expected orphan point of focus")
 		}
@@ -145,7 +145,7 @@ func TestAICPA_ReviewRegressions(t *testing.T) {
 		p := aicpaFixture()
 		p[13] += "CC1.1    Invented statement\n"
 		n := 2
-		_, err := ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
+		_, err := Default().ParsePages("aicpa-tsc-2017-pdf", p, "", "", aicpaSHA, &n)
 		if err == nil || err.Error() != "control count mismatch" {
 			t.Fatal("expected count mismatch")
 		}

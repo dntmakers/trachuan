@@ -59,10 +59,9 @@ func parserRecipeHash(binding map[string]any, identity string, step recipe) (str
 	return fmt.Sprintf("%x", sum), nil
 }
 
-func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Table) (recipe, error) {
-	var table parse.Table
-	if len(tables) > 0 {
-		table = tables[0]
+func pdfParseRecipe(reg *registry.Registry, identity string, table parse.Table) (recipe, error) {
+	if table == nil {
+		return recipe{}, fmt.Errorf("missing parser table")
 	}
 	table = table.Clone()
 	r := stepRecipe("parse")

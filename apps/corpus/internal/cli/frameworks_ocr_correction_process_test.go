@@ -19,8 +19,8 @@ func TestCorrectionExport_ProcessOutput(t *testing.T) {
 	source := filepath.Join(root, "apps/corpus/internal/cli/frameworks_ocr_correction.go")
 	replacement := filepath.Join(dir, "correction.go")
 	fake := `package cli
-import ("context";"fmt";"io";"os")
-func runCorrectionExport(_ context.Context, args []string, out, errout io.Writer) int { if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
+import ("context";"fmt";"io";"os";"danny.vn/trachuan/internal/frameworks/parse")
+func runCorrectionExport(_ context.Context, args []string, out, errout io.Writer, _ parse.Table) int { if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
 `
 	if err = os.WriteFile(replacement, []byte(fake), 0600); err != nil {
 		t.Fatal(err)

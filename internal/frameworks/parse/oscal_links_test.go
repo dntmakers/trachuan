@@ -9,7 +9,7 @@ import (
 func TestOSCAL_Links(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","links":[{"rel":"related","href":"#xx-2"},{"rel":"moved-to","href":"#xx-2"},{"rel":"incorporated-into","href":"#xx-2"},{"rel":"related","href":"#xx-9"},{"rel":"reference","href":"#xx-8"},{"rel":"related","href":"#12345678-1234-1234-1234-123456789abc"},{"rel":"moved-to","href":"https://example.test/xx-9"},{"rel":"related","href":"#xx-2_smt"},{"rel":"related","href":"#appendix"}]},{"id":"xx-2"}]}]}}`)
 	n := 3
-	r, err := Parse("nist-oscal-800-53", data, "example", "1.0", &n)
+	r, err := Default().ParseCatalog("nist-oscal-800-53", data, "example", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestParse_FixedErrorClasses(t *testing.T) {
 		want string
 	}{{"nist-oscal-800-53", []byte(`{"catalog":"invented-private-value"}`), "invalid catalog JSON"}, {"cis-controls-8-xlsx", []byte("invented-private-value"), "invalid workbook"}} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse(tc.name, tc.data, "alpha", "1.0", nil)
+			_, err := Default().ParseCatalog(tc.name, tc.data, "alpha", "1.0", nil)
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("unexpected error class: %v", err)
 			}
@@ -54,7 +54,7 @@ func TestParse_FixedErrorClasses(t *testing.T) {
 func TestCSF_PartialStatistics(t *testing.T) {
 	data := workbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented"}, {"", "invalid invented input"}})
 	n := 2
-	r, err := Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
+	r, err := Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
 	if err == nil || err.Error() != "invalid category row" {
 		t.Errorf("unexpected parse error: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestCSF_PartialStatistics(t *testing.T) {
 func TestOSCAL_PrefersUnpaddedLabels(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","props":[{"name":"label","class":"zero-padded","value":"XX-01"},{"name":"label","value":"XX-1"}],"controls":[{"id":"xx-1.1","props":[{"name":"label","class":"zero-padded","value":"XX-01(01)"},{"name":"label","value":"XX-1(1)"}]}],"links":[{"rel":"related","href":"#xx-1.1"}]},{"id":"xx-2","props":[{"name":"label","class":"zero-padded","value":"XX-02"}]},{"id":"xx-3"}]}]}}`)
 	count := 5
-	result, err := Parse("nist-oscal-800-53", data, "alpha", "1", &count)
+	result, err := Default().ParseCatalog("nist-oscal-800-53", data, "alpha", "1", &count)
 	if err != nil {
 		t.Fatal(err)
 	}

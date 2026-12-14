@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +22,7 @@ func TestSharedRecipePairs(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &cases))
 	for _, tc := range cases {
 		require.NoError(t, ValidateSnapshotRecipe(tc.Snapshot))
-		require.NoError(t, ValidateParseRecipe(tc.Parse))
+		require.NoError(t, ValidateParseRecipeWithTable(tc.Parse, parse.Default()))
 		var s, p struct {
 			Version int `json:"version"`
 		}
@@ -47,7 +49,7 @@ func TestRecipeVersionsRejectInvalidUnicode(t *testing.T) {
 		for _, value := range []string{string([]byte{'"', 0xff, '"'}), `"\ud800"`, `"\udc00"`} {
 			changed := strings.Replace(string(compact), `"revision":"1"`, `"revision":`+value, 1)
 			require.NotEqual(t, string(compact), changed)
-			require.Error(t, ValidateParseRecipe([]byte(changed)))
+			require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 		}
 		changed := strings.Replace(string(compact), `"revision":"1"`, `"revision":"😀"`, 1)
 		require.NotEqual(t, string(compact), changed)
@@ -58,9 +60,9 @@ func TestRecipeVersionsRejectInvalidUnicode(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(tc.Parse, &version))
 		if version.Version == 5 {
-			require.NoError(t, ValidateParseRecipe([]byte(changed)))
+			require.NoError(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 		} else {
-			require.Error(t, ValidateParseRecipe([]byte(changed)))
+			require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 		}
 	}
 }

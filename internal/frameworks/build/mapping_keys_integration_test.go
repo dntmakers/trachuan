@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -47,7 +49,7 @@ func TestDatabase_LoadsEveryValidRelateEdge(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, testRun(ctx, "20990101", &bytes.Buffer{}))
 	base := filepath.Join(work, "20990101")
-	d, err := readDatabaseInputs(base)
+	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	require.Len(t, d.edges, 3)
 

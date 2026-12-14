@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/apps/server/internal/mcpapi"
 	"danny.vn/trachuan/apps/server/internal/release"
 	"danny.vn/trachuan/apps/server/internal/store"
@@ -45,7 +47,7 @@ func configureFrameworks(ctx context.Context, cfg config, pool *pgxpool.Pool, qu
 		return func() {}
 	}
 	resolver := &release.Resolver{Auth: frameworksStore{pool}, URLTemplate: cfg.corpusURL, Clock: time.Now, Logger: tools.Logger,
-		Frameworks: &frameworkserve.Options{CursorKey: cfg.frameworksKey},
+		Frameworks: &frameworkserve.Options{CursorKey: cfg.frameworksKey, ParserTable: parse.Default()},
 		EmbedderFor: func(hash string, expected embedding.Recipe) retrieval.Embedder {
 			return embedding.Query{Client: client, RecipeHash: hash, ExpectedRecipe: &expected}
 		}}

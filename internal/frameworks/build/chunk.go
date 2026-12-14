@@ -9,11 +9,7 @@ import (
 	"danny.vn/trachuan/internal/textsplit"
 )
 
-func chunkStep(ctx context.Context, base, dir string, snapshots ...*snapshotParseInputs) error {
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return err
-	}
+func chunkStep(ctx context.Context, base, dir string, frozen *snapshotParseInputs) error {
 	reg := frozen.registry
 	controls, err := readStepRows[Control](frozen, base, "parse", "controls.jsonl")
 	if err != nil {

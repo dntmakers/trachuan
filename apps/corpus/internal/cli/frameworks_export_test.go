@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkexport "danny.vn/trachuan/internal/frameworks/export"
 	"github.com/stretchr/testify/require"
@@ -62,6 +64,7 @@ func TestFrameworksExport_FlagsAndDispatch(t *testing.T) {
 		calls := 0
 		var gotReq frameworkexport.Request
 		deps := frameworkBuildDeps{
+			table: parse.Default(),
 			newEmbedder: func() build.Embedder {
 				t.Fatal("embedder constructor must not be called")
 				return nil

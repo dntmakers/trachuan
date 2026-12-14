@@ -12,7 +12,7 @@ func TestISO27017_RegionsAndParents(t *testing.T) {
 		"5   Root\n\n5.1   Branch\n\n5.1.1   Leaf\nText.\n\n" + strings.Repeat(" ", 60) + "Annex A\nPreface.\n\nCLD.1.1 Root\n\nCLD.1.1.1 Child\nControl\nStatement.\n\n" + strings.Repeat(" ", 59) + "Annex B\n\nCLD.1.1.2 Ignored\nControl\nIgnored.\n",
 	}
 	count := 5
-	got, err := ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
+	got, err := Default().ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestISO27017_InvalidRegionsAndParents(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			count := 2
-			_, err := ParsePages("iso27017-2015-pdf", []string{tc.page + "SENTINEL"}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
+			_, err := Default().ParsePages("iso27017-2015-pdf", []string{tc.page + "SENTINEL"}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
 			if err == nil || err.Error() != tc.want || strings.Contains(err.Error(), "SENTINEL") {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -53,7 +53,7 @@ func TestISO27017_InvalidRegionsAndParents(t *testing.T) {
 
 func TestISO27017_WrongFingerprint(t *testing.T) {
 	count := 1
-	_, err := ParsePages("iso27017-2015-pdf", []string{"SENTINEL"}, "", "", "wrong", &count)
+	_, err := Default().ParsePages("iso27017-2015-pdf", []string{"SENTINEL"}, "", "", "wrong", &count)
 	if err == nil || err.Error() != "source fingerprint mismatch" {
 		t.Fatalf("unexpected error: %v", err)
 	}

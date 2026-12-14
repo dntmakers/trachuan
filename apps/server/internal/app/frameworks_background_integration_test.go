@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/apps/server/internal/migrate"
@@ -53,7 +55,7 @@ func TestFrameworkResolver_ProductionOpenNeverBlocksRequests(t *testing.T) {
 	r := &release.Resolver{
 		Auth: frameworksStore{auth}, Clock: time.Now,
 		URLTemplate: strings.Replace(database.String(), database.Path, "/{database}", 1),
-		Frameworks:  &frameworkserve.Options{CursorKey: []byte(strings.Repeat("s", 32))},
+		Frameworks:  &frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))},
 		EmbedderFor: func(string, embedding.Recipe) retrieval.Embedder {
 			opens.Add(1)
 			return blockedFrameworkRecipe{entered: entered, proceed: proceed}

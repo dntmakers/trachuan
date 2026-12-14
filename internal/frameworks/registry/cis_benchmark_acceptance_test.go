@@ -12,8 +12,7 @@ import (
 
 func TestCISBenchmark_SyntheticTableIdentity(t *testing.T) {
 	table := parse.Default()
-	entry := table["cisbenchgcpfoundation-v5-0-1-pdf"]
-	entry.EditionCode, entry.EditionVersion, entry.SourceSHA = "invented", "v3", strings.Repeat("a", 64)
+	entry := parse.PDFParser{CitationScheme: "cis-benchmark", FirstEdition: true, Revision: "1", EditionCode: "invented", EditionVersion: "v3", SourceSHA: strings.Repeat("a", 64), Role: "text", Format: "pdf", Layout: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return &parse.Result{}, nil }}
 	table["invented-benchmark"] = entry
 	count := 3
 	base := Framework{Code: "invented", Version: "v3", Name: "Invented", Publisher: "Invented", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "cis-benchmark", Parser: "invented-benchmark", ParseSource: "invented.pdf", ExpectedControls: &count, Files: []File{{Path: "invented.pdf", SHA256: entry.SourceSHA, Size: 1, Role: "text", Format: "pdf"}}}
@@ -45,8 +44,6 @@ func TestCISBenchmark_RegistryCollisions(t *testing.T) {
 	reg := &Registry{Version: 2}
 	for i, id := range ids {
 		entry := table[id]
-		entry.SourceSHA = strings.Repeat(string(rune('a'+i)), 64)
-		table[id] = entry
 		count := 3
 		path := []string{"invented/one.pdf", "invented/two.pdf"}[i]
 		reg.Frameworks = append(reg.Frameworks, Framework{Code: codes[i], Version: versions[i], Name: "Invented", Publisher: "Invented", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "cis-benchmark", Aliases: []string{[]string{"Alpha Standard", "Beta Standard"}[i]}, Parser: id, ParseSource: path, ExpectedControls: &count, Files: []File{{Path: path, Role: "text", Format: "pdf", SHA256: entry.SourceSHA, Size: 1}}})
@@ -77,8 +74,7 @@ func TestCISBenchmark_RegistryAcceptance(t *testing.T) {
 			table := parse.Default()
 			entry, ok := table.Requirements(tc.parser)
 			require.True(t, ok)
-			entry.SourceSHA = tc.digest
-			table[tc.parser] = entry
+			tc.digest = entry.SourceSHA
 			count := 3
 			base := Framework{Code: tc.code, Version: tc.version, Name: "Invented Benchmark", Publisher: "Invented", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "cis-benchmark", Aliases: []string{"Invented Standard"}, Parser: tc.parser, ParseSource: "invented/first.pdf", ExpectedControls: &count, Files: []File{{Path: "invented/first.pdf", SHA256: tc.digest, Size: 10, Role: "text", Format: "pdf"}}}
 			reg := Registry{Version: 2, Frameworks: []Framework{base}}

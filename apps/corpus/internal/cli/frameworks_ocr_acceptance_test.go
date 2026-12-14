@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +30,7 @@ func TestAcceptance_FailureDiagnostic(t *testing.T) {
 		{[]string{"example", "1"}, 1},
 	} {
 		var out, errout bytes.Buffer
-		if status := runAcceptance(context.Background(), tc.args, &out, &errout); status != tc.want || out.Len() != 0 || errout.Len() == 0 {
+		if status := runAcceptance(context.Background(), tc.args, &out, &errout, parse.Default()); status != tc.want || out.Len() != 0 || errout.Len() == 0 {
 			t.Fatalf("args %v status %d stdout %q diagnostic %q", tc.args, status, out.String(), errout.String())
 		}
 	}
@@ -76,8 +78,8 @@ func TestAcceptance_ProcessOutput(t *testing.T) {
 	source := filepath.Join(root, "apps/corpus/internal/cli/frameworks_ocr_acceptance.go")
 	replacement := filepath.Join(dir, "acceptance.go")
 	fake := `package cli
-import ("context";"fmt";"io";"os")
-func runAcceptance(_ context.Context, args []string, out, errout io.Writer) int { if len(args)>0 && args[0]=="retarget" { link, other := os.Getenv("ACCEPTANCE_TEST_LINK"), os.Getenv("ACCEPTANCE_TEST_OTHER"); _ = os.Remove(link); _ = os.Symlink(other, link); _,_=fmt.Fprintln(errout,"synthetic retarget "+os.Getenv("FRAMEWORKS_WORK_DIR")); return 1 }; if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
+import ("context";"fmt";"io";"os";"danny.vn/trachuan/internal/frameworks/parse")
+func runAcceptance(_ context.Context, args []string, out, errout io.Writer, _ parse.Table) int { if len(args)>0 && args[0]=="retarget" { link, other := os.Getenv("ACCEPTANCE_TEST_LINK"), os.Getenv("ACCEPTANCE_TEST_OTHER"); _ = os.Remove(link); _ = os.Symlink(other, link); _,_=fmt.Fprintln(errout,"synthetic retarget "+os.Getenv("FRAMEWORKS_WORK_DIR")); return 1 }; if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
 `
 	if err = os.WriteFile(replacement, []byte(fake), 0600); err != nil {
 		t.Fatal(err)
@@ -210,7 +212,7 @@ func TestAcceptance_RegistryIsRegularFile(t *testing.T) {
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", filepath.Join(base, "source"))
 	t.Setenv("FRAMEWORKS_WORK_DIR", filepath.Join(base, "work"))
 	var out, errout bytes.Buffer
-	if status := runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout); status != 1 || out.Len() != 0 || !strings.Contains(errout.String(), "regular file") {
+	if status := runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout, parse.Default()); status != 1 || out.Len() != 0 || !strings.Contains(errout.String(), "regular file") {
 		t.Fatalf("status %d stdout %q diagnostic %q", status, out.String(), errout.String())
 	}
 }

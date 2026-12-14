@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -193,7 +195,7 @@ func requireFrameworksRestore(t *testing.T, version int, rel string, source *pgx
 
 	pool := r.readerPool(t)
 	client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
-	report, err := checkFrameworksDatabase(ctx, pool, r.name, client)
+	report, err := checkFrameworksDatabase(ctx, pool, r.name, client, parse.Default())
 	if err != nil || report.Status != "ok" || report.SearchHits != 1 || report.ReadItems != 1 {
 		t.Fatalf("frameworks release-check on restored database: %+v %v", report, err)
 	}
@@ -260,7 +262,7 @@ func TestFrameworksRestore_MislabeledSchemaNeverActivates(t *testing.T) {
 				t.Fatalf("restored label %d: %v", label, err)
 			}
 			client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
-			_, err := checkFrameworksDatabase(ctx, pool, r.name, client)
+			_, err := checkFrameworksDatabase(ctx, pool, r.name, client, parse.Default())
 			if err == nil || !strings.HasPrefix(err.Error(), tc.wantPrefix) {
 				t.Fatalf("mislabeled restore passed release-check: %v", err)
 			}
