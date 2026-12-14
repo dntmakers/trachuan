@@ -1,0 +1,217 @@
+package parse
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"danny.vn/trachuan/internal/pdftext"
+)
+
+type cisBand struct{ min, max float64 }
+
+func (b cisBand) has(v float64) bool               { return b.min <= v && v <= b.max }
+func (b cisBand) contains(start, end float64) bool { return b.has(start) && b.has(end) }
+
+type cisWord struct {
+	pciBox
+	Text string
+}
+
+type cisLine struct {
+	cisOwnership
+	pciBox
+	page, block, index int
+	words              []cisWord
+	text               string
+	layout             *cisLayout
+}
+
+func (g cisGeometry) opener(l cisLine, label string) bool {
+	return l.text == label && g.regionTop.position(l, cisTop) == cisInside && g.regionLeft.position(l, cisLeft) == cisInside && g.regionHeight.position(l, cisHeight) == cisInside
+}
+
+func cisAllowedCharacters(text string) bool {
+	for _, r := range text {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return utf8.ValidString(text)
+}
+
+func cisValidateLayout(pages []string) error {
+	for _, page := range pages {
+		for line := range strings.SplitSeq(page, "\n") {
+			if !cisAllowedCharacters(line) {
+				return fmt.Errorf("invalid benchmark layout character")
+			}
+		}
+	}
+	return nil
+}
+
+func cisBoxLines(p pdftext.Page, number int, g cisGeometry) ([]cisLine, error) {
+	width, errW := strconv.ParseFloat(p.Width, 64)
+	height, errH := strconv.ParseFloat(p.Height, 64)
+	if errW != nil || errH != nil || width != g.width || height != g.height || number < 1 {
+		return nil, fmt.Errorf("invalid benchmark page")
+	}
+	var lines []cisLine
+	for bi, b := range p.Blocks {
+		for li, raw := range b.Lines {
+			line := cisLine{page: number, block: bi, index: li, words: make([]cisWord, len(raw.Words))}
+			var text []string
+			var commonTop, commonBottom float64
+			for i, w := range raw.Words {
+				box, err := pciWordBox(w)
+				if err != nil || box.xmin >= box.xmax || box.ymin >= box.ymax || box.xmin < 0 || box.xmax > width || box.ymin < 0 || box.ymax > height || strings.TrimSpace(w.Text) == "" || !cisAllowedCharacters(w.Text) {
+					return nil, fmt.Errorf("invalid benchmark word")
+				}
+				line.words[i] = cisWord{box, w.Text}
+				if i == 0 {
+					line.pciBox = box
+					commonTop, commonBottom = box.ymin, box.ymax
+				} else {
+					commonTop, commonBottom = max(commonTop, box.ymin), min(commonBottom, box.ymax)
+					if box.xmin < line.xmax || commonTop >= commonBottom || max(line.ymax, box.ymax)-commonBottom > g.baselineTolerance {
+						return nil, fmt.Errorf("ambiguous benchmark line")
+					}
+					line.xmax = box.xmax
+					line.ymin = min(line.ymin, box.ymin)
+					line.ymax = max(line.ymax, box.ymax)
+				}
+				text = append(text, w.Text)
+			}
+			if len(text) == 0 {
+				return nil, fmt.Errorf("empty benchmark line")
+			}
+			line.text = strings.Join(text, " ")
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 || cisIntersections(lines, g.lineOverlap) {
+		return nil, fmt.Errorf("missing or intersecting benchmark lines")
+	}
+	cisOrderLines(lines)
+	return lines, nil
+}
+
+func cisOrderLines(lines []cisLine) {
+	slices.SortStableFunc(lines, func(a, b cisLine) int {
+		if n := cmp.Compare(a.ymin+a.ymax, b.ymin+b.ymax); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.xmin, b.xmin)
+	})
+}
+
+func (f cisText) alignedPages(in PDFInputs, first int, g cisGeometry) ([][]cisLine, error) {
+	if len(in.Layout) != len(in.BBox) || len(in.BBox) == 0 {
+		return nil, fmt.Errorf("incomplete benchmark input")
+	}
+	if err := cisValidateLayout(in.Layout); err != nil {
+		return nil, err
+	}
+	pages := make([][]cisLine, len(in.BBox))
+	for i, page := range in.BBox {
+		number := first + i
+		boxes, err := cisBoxLines(page, number, g)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := cisLayoutContent(in.Layout[i], number, len(boxes))
+		if err != nil {
+			return nil, err
+		}
+		lines, err := f.alignLines(boxes, raw)
+		if err != nil {
+			return nil, err
+		}
+		if number != 1 {
+			lines, err = cisPageContent(lines, number, g)
+			if err != nil {
+				return nil, err
+			}
+		}
+		pages[i] = lines
+	}
+	return pages, nil
+}
+
+func cisPageContent(lines []cisLine, number int, g cisGeometry) ([]cisLine, error) {
+	if number < 2 || len(lines) < 2 {
+		return nil, fmt.Errorf("missing benchmark content or footer")
+	}
+	footer := lines[len(lines)-1]
+	if g.footerX.position(footer, cisHorizontal) != cisInside || g.footerY.position(footer, cisVertical) != cisInside || cisPageNumber(footer.text) != strconv.Itoa(number-1) {
+		return nil, fmt.Errorf("invalid benchmark footer")
+	}
+	lines = lines[:len(lines)-1]
+	for _, l := range lines {
+		if g.contentX.position(l, cisHorizontal) != cisInside || g.contentY.position(l, cisVertical) != cisInside || cisPageNumber(l.text) != "" {
+			return nil, fmt.Errorf("unexpected benchmark furniture")
+		}
+	}
+	return lines, nil
+}
+
+func cisPageNumber(text string) string {
+	rest, ok := strings.CutPrefix(strings.TrimLeft(text, " \t"), "Page")
+	if !ok || len(rest) == 0 || (rest[0] != ' ' && rest[0] != '\t') {
+		return ""
+	}
+	number := strings.Trim(rest, " \t")
+	if !isoPageNumber(number) {
+		return ""
+	}
+	return number
+}
+
+func cisIntersections(lines []cisLine, tolerance float64) bool {
+	type edge struct {
+		x, bottom float64
+		index     int
+	}
+	order := make([]int, len(lines))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int { return cmp.Compare(lines[a].ymin, lines[b].ymin) })
+	edges := make([]edge, 0, 2*len(lines))
+	for i, index := range order {
+		l := lines[index]
+		if tolerance < 0 || tolerance >= (l.ymax-l.ymin)/2 {
+			return true
+		}
+		edges = append(edges, edge{l.xmin, l.ymax - tolerance, i}, edge{l.xmax, 0, i})
+	}
+	slices.SortFunc(edges, func(a, b edge) int {
+		if n := cmp.Compare(a.x, b.x); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.bottom, b.bottom)
+	})
+	bottoms := make([]float64, 2*len(lines))
+	for _, e := range edges {
+		if e.bottom != 0 {
+			end, _ := slices.BinarySearchFunc(order, e.bottom, func(index int, y float64) int { return cmp.Compare(lines[index].ymin, y) })
+			for lo, hi := len(lines), len(lines)+end; lo < hi; lo, hi = (lo+1)/2, hi/2 {
+				if (lo%2 == 1 && bottoms[lo] > lines[order[e.index]].ymin) || (hi%2 == 1 && bottoms[hi-1] > lines[order[e.index]].ymin) {
+					return true
+				}
+			}
+		}
+		pos := len(lines) + e.index
+		bottoms[pos] = e.bottom
+		for pos > 1 {
+			pos /= 2
+			bottoms[pos] = max(bottoms[2*pos], bottoms[2*pos+1])
+		}
+	}
+	return false
+}

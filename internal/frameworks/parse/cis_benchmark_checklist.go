@@ -1,0 +1,138 @@
+package parse
+
+import (
+	"fmt"
+	"strings"
+)
+
+type cisSummary struct {
+	rowStartLeft, wrapLeft   cisBand
+	bottom, continuation     cisBand
+	id, title, yes, no       cisBand
+	firstHeader, header      cisBand
+	centerTolerance, wrapGap float64
+}
+
+func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklistRow, error) {
+	if len(pages) == 0 {
+		return nil, fmt.Errorf("invalid benchmark summary region")
+	}
+	var result []cisRowSpan
+	for i, lines := range pages {
+		band := s.header
+		if i == 0 {
+			if !g.opener(lines[0], "Appendix: Summary Table") {
+				return nil, fmt.Errorf("missing benchmark summary")
+			}
+			lines = lines[1:]
+			band = s.firstHeader
+		}
+		n := 0
+		for n < len(lines) && band.position(lines[n], cisVertical) == cisInside {
+			n++
+		}
+		if !s.validHeader(lines[:n]) {
+			return nil, fmt.Errorf("invalid benchmark summary header")
+		}
+		var previous *cisRowSpan
+		if len(result) > 0 {
+			previous = &result[len(result)-1]
+		}
+		spans, err := s.rows(lines[n:], band.max, previous)
+		if err != nil {
+			return nil, err
+		}
+		if previous != nil && s.bottom.has(previous.bottom) {
+			result = result[:len(result)-1]
+		}
+		result = append(result, spans...)
+	}
+	last := &result[len(result)-1]
+	if s.bottom.has(last.bottom) {
+		if err := cisValidateRow(last, true); err != nil {
+			return nil, err
+		}
+	}
+	rows := cisChecklistRows(result)
+	seen := make(map[string]bool)
+	for _, row := range rows {
+		if seen[row.ID] {
+			return nil, fmt.Errorf("duplicate benchmark checklist row")
+		}
+		seen[row.ID] = true
+	}
+	return rows, nil
+}
+
+func (s cisSummary) validHeader(lines []cisLine) bool {
+	var left, right []string
+	var yes, no pciBox
+	var above float64
+	for _, l := range lines {
+		for _, w := range l.words {
+			box := w.pciBox
+			switch {
+			case box.xmin >= s.id.min && box.xmax <= s.title.max:
+				left = append(left, w.Text)
+			case w.Text == "Yes" && yes.ymax == 0 && s.yes.contains(box.xmin, box.xmax):
+				yes = box
+			case w.Text == "No" && no.ymax == 0 && s.no.contains(box.xmin, box.xmax):
+				no = box
+			case box.xmin >= s.yes.min && box.xmax <= s.no.max:
+				right = append(right, w.Text)
+				above = max(above, box.ymax)
+			default:
+				return false
+			}
+		}
+	}
+	span := cisBand{min(yes.ymin, no.ymin), max(yes.ymax, no.ymax)}
+	return strings.Join(left, " ") == "CIS Benchmark Recommendation" && strings.Join(right, " ") == "Set Correctly" && above <= span.min && cisCentered(yes, span, s.centerTolerance) && cisCentered(no, span, s.centerTolerance)
+}
+
+func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRowSpan) ([]cisRowSpan, error) {
+	var cols [5][]cisLine
+	for _, l := range lines {
+		var cells [4]cisLine
+		var parts [4][]string
+		for _, word := range l.words {
+			box := word.pciBox
+			col := -1
+			for j, band := range [...]cisBand{s.id, s.title, s.yes, s.no} {
+				if band.contains(box.xmin, box.xmax) {
+					col = j
+					break
+				}
+			}
+			if col < 0 {
+				return nil, fmt.Errorf("crossing benchmark checklist cell")
+			}
+			cell := &cells[col]
+			if len(parts[col]) == 0 {
+				*cell = cisLine{pciBox: box, page: l.page}
+			} else {
+				cell.xmax = box.xmax
+				cell.ymin = min(cell.ymin, box.ymin)
+				cell.ymax = max(cell.ymax, box.ymax)
+			}
+			parts[col] = append(parts[col], word.Text)
+		}
+		for j, words := range parts {
+			if len(words) == 0 {
+				continue
+			}
+			cell := cells[j]
+			cell.text = strings.Join(words, " ")
+			cols[j] = append(cols[j], cell)
+		}
+	}
+	return cisRowSpans(cols, cisRowRules{rowStartLeft: s.rowStartLeft, wrapLeft: s.wrapLeft, checklist: true, headerBottom: headerBottom, gap: s.wrapGap, tolerance: s.centerTolerance, bottom: s.bottom, continuation: s.continuation}, previous)
+}
+
+func cisChecklistRows(spans []cisRowSpan) []cisChecklistRow {
+	rows := make([]cisChecklistRow, len(spans))
+	for i, span := range spans {
+		rows[i] = span.row
+	}
+	return rows
+}

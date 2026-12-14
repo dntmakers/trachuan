@@ -1,0 +1,55 @@
+package parse
+
+import "fmt"
+
+type cisStyle struct {
+	kind          cisBlockKind
+	heading       int
+	label, header bool
+}
+
+func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
+	var style cisStyle
+	count := 0
+	match := func(band cisBand, kind cisBlockKind, heading int) {
+		switch band.position(l, cisHeight) {
+		case cisInside:
+			style.kind = kind
+			style.heading = heading
+			count++
+		case cisStraddles:
+			count += 2
+		}
+	}
+	for i, band := range m.heights.active() {
+		match(band, cisHeading, i)
+	}
+	if f != nil {
+		match(f.proseHeight, cisProse, 0)
+		match(f.codeHeight, cisLiteral, 0)
+	} else {
+		match(m.labelHeight, cisProse, 0)
+	}
+	if count != 1 {
+		return cisStyle{}, fmt.Errorf("ambiguous benchmark line style")
+	}
+	if style.kind == cisProse {
+		label := m.labelHeight.position(l, cisHeight)
+		if label == cisStraddles {
+			return cisStyle{}, fmt.Errorf("mixed benchmark label style")
+		}
+		if label == cisInside && m.labelLeft.position(l, cisLeft) == cisInside {
+			widths := m.labelWidths.active()
+			style.label = false
+			for _, width := range widths {
+				if width.position(l, cisWidth) == cisInside {
+					style.label = true
+				}
+			}
+		}
+		if f != nil {
+			style.header = f.mapping.headerHeight.position(l, cisHeight) == cisInside
+		}
+	}
+	return style, nil
+}

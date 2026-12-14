@@ -1,0 +1,186 @@
+package parse
+
+import (
+	"fmt"
+	"strings"
+)
+
+type cisTableBand struct {
+	closed    bool
+	continued bool
+	page      int
+	vertical  cisBand
+	columns   cisBandSet
+	header    []string
+}
+
+type cisText struct {
+	tables                             cisMeasuredSet[cisTableBand]
+	margin                             int
+	baseline, pitch, origin, tolerance float64
+	proseHeight, codeHeight            cisBand
+	mapping                            cisMapping
+}
+
+func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText) ([]cisBodyHeading, error) {
+	if err := g.validate(&m, &f, nil, nil); err != nil {
+		return nil, err
+	}
+	pages, err := f.alignedPages(in, first, g)
+	if err != nil {
+		return nil, err
+	}
+	return cisPrepareFields(g, m, f, pages)
+}
+
+func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
+	headings, err := cisWalkPrepared(g, m, &f, pages)
+	if err != nil {
+		return nil, err
+	}
+	for i := range headings {
+		h := &headings[i]
+		if h.Profile {
+			h.Body, err = f.fields(*h, m)
+		} else {
+			h.Body, err = f.text(h.lines, m)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return headings, nil
+}
+
+func (f cisText) fields(h cisBodyHeading, m cisMain) (string, error) {
+	labels := [...]struct {
+		label    string
+		optional bool
+	}{
+		{"Profile Applicability:", false}, {"Description:", false}, {"Rationale:", false}, {"Impact:", true},
+		{"Audit:", false}, {"Remediation:", false}, {"Default Value:", true}, {"References:", false},
+		{"Additional Information:", true}, {"CIS Controls:", false},
+	}
+	blocks := []string{"Assessment Status:\n" + string(h.Assessment)}
+	lines := h.lines
+	for _, field := range labels {
+		if len(lines) == 0 {
+			return "", fmt.Errorf("missing benchmark field")
+		}
+		if lines[0].kind != cisLabel || lines[0].label != field.label {
+			if field.optional {
+				continue
+			}
+			return "", fmt.Errorf("unexpected benchmark field")
+		}
+		lines = lines[1:]
+		n := 0
+		for n < len(lines) && lines[n].kind != cisLabel {
+			n++
+		}
+		if n == 0 {
+			return "", fmt.Errorf("empty benchmark field")
+		}
+		var value string
+		var err error
+		switch field.label {
+		case "Profile Applicability:":
+			value, err = f.profiles(lines[:n])
+		case "CIS Controls:":
+			if n != len(lines) || lines[0].kind != cisMappingRow {
+				return "", fmt.Errorf("invalid benchmark controls block")
+			}
+			value, err = f.render(lines[:n], m, true)
+		default:
+			value, err = f.text(lines[:n], m)
+		}
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(value) == "" {
+			return "", fmt.Errorf("empty benchmark value")
+		}
+		blocks = append(blocks, field.label+"\n"+value)
+		lines = lines[n:]
+	}
+	return strings.Join(blocks, "\n\n"), nil
+}
+
+type cisLevel uint8
+
+func (f cisText) profiles(lines []cisLine) (string, error) {
+	var prev cisLevel
+	var values []string
+	for _, l := range lines {
+		if l.kind != cisProse {
+			return "", fmt.Errorf("invalid benchmark profile style")
+		}
+		var level cisLevel
+		switch l.text {
+		case "• Level 1":
+			level = 1
+		case "• Level 2":
+			level = 2
+		default:
+			return "", fmt.Errorf("unknown benchmark level")
+		}
+		if level <= prev {
+			return "", fmt.Errorf("unordered benchmark levels")
+		}
+		values = append(values, l.text)
+		prev = level
+	}
+	return strings.Join(values, "\n"), nil
+}
+
+func (f cisText) text(lines []cisLine, m cisMain) (string, error) {
+	return f.render(lines, m, false)
+}
+
+func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error) {
+	var b strings.Builder
+	var prev cisLine
+	for _, l := range lines {
+		if l.exclusion != "" {
+			continue
+		}
+		if (mapping && l.kind != cisMappingRow) || (!mapping && l.kind != cisProse && l.kind != cisTableRow && l.kind != cisLiteral) {
+			return "", fmt.Errorf("unexpected benchmark block")
+		}
+		rawText := l.kind != cisProse
+		if b.Len() > 0 {
+			switch {
+			case l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
+				b.WriteString("\n\n")
+			case rawText && prev.page != l.page:
+				b.WriteByte('\n')
+			case rawText:
+				b.WriteString(strings.Repeat("\n", 1+l.layout.blanks))
+			default:
+				b.WriteString(m.separator(prev, l))
+			}
+		}
+		if rawText {
+			raw, err := f.unindent(l)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(raw)
+		} else {
+			b.WriteString(l.text)
+		}
+		prev = l
+	}
+	return b.String(), nil
+}
+
+func cisListItem(text string) bool {
+	marker, _, ok := strings.Cut(text, " ")
+	if !ok {
+		return false
+	}
+	if marker == "•" || marker == "-" {
+		return true
+	}
+	return (strings.HasSuffix(marker, ".") || strings.HasSuffix(marker, ")")) && isoPageNumber(marker[:len(marker)-1])
+}

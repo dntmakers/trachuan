@@ -1,0 +1,207 @@
+package parse
+
+import (
+	"fmt"
+	"strconv"
+)
+
+type cisRegions struct {
+	introTop                                          cisBandSet
+	contents, overview, main, summary, history, pages int
+	intro                                             [4]int
+	appendices                                        [8]int
+	introHeight, secondTop, historyTop                cisBand
+	historyColumns                                    cisBandSet
+}
+
+type cisProfile struct {
+	geometry   cisGeometry
+	main       cisMain
+	summary    cisSummary
+	text       cisText
+	regions    cisRegions
+	exceptions cisExceptions
+}
+
+func cisWithinBudget(in PDFInputs) bool {
+	const limit = 50_000_000
+	remaining := limit
+	consume := func(parts ...string) bool {
+		for _, part := range parts {
+			if len(part) > remaining {
+				return false
+			}
+			remaining -= len(part)
+		}
+		return true
+	}
+	for _, page := range in.Layout {
+		if !consume(page) {
+			return false
+		}
+	}
+	remaining = limit
+	for _, p := range in.BBox {
+		if !consume(p.Width, p.Height) {
+			return false
+		}
+		for _, b := range p.Blocks {
+			if !consume(b.XMin, b.XMax, b.YMin, b.YMax) {
+				return false
+			}
+			for _, l := range b.Lines {
+				if !consume(l.XMin, l.XMax, l.YMin, l.YMax) {
+					return false
+				}
+				for _, w := range l.Words {
+					if !consume(w.XMin, w.XMax, w.YMin, w.YMax, w.Text) {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
+	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
+		return nil, err
+	}
+	if !cisWithinBudget(in) {
+		return nil, fmt.Errorf("benchmark input limit exceeded")
+	}
+	r := p.regions
+	if len(in.BBox) != r.pages || r.pages < r.history || in.Replacements != 0 {
+		return nil, fmt.Errorf("invalid benchmark document")
+	}
+	pages, err := p.text.alignedPages(in, 1, p.geometry)
+	if err != nil {
+		return nil, err
+	}
+	if err = p.checkRegions(pages); err != nil {
+		return nil, err
+	}
+	rows, err := cisChecklist(pages[r.summary-1:r.appendices[0]-1], p.geometry, p.summary)
+	if err != nil {
+		return nil, err
+	}
+	headings, err := cisPrepareFields(p.geometry, p.main, p.text, pages[r.main-1:r.summary-1])
+	if err != nil {
+		return nil, err
+	}
+	return cisBenchmarkInventory(rows, headings, sourceSHA, p.exceptions)
+}
+
+type cisAnchor struct {
+	page          int
+	label, second string
+}
+
+func (r cisRegions) anchors() []cisAnchor {
+	anchors := []cisAnchor{{2, "Terms of Use", ""}, {r.contents, "Table of Contents", ""}, {r.overview, "Overview", ""},
+		{r.intro[0], "Consensus Guidance", ""}, {r.intro[1], "Typographical Conventions", ""}, {r.intro[2], "Profile Definitions", ""}, {r.intro[3], "Acknowledgements", ""},
+		{r.main, "Recommendations", ""}, {r.summary, "Appendix: Summary Table", ""}}
+	for i, page := range r.appendices {
+		label := "Appendix: CIS Controls v" + strconv.Itoa(8-i/4)
+		second := "Unmapped Recommendations"
+		if i%4 < 3 {
+			label += " IG " + strconv.Itoa(i%4+1)
+			second = "Mapped Recommendations"
+		}
+		anchors = append(anchors, cisAnchor{page, label, second})
+	}
+	return append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
+}
+
+func (p cisProfile) checkRegions(pages [][]cisLine) error {
+	r := p.regions
+	anchors := r.anchors()
+	for i := 1; i < len(anchors); i++ {
+		if anchors[i].page < anchors[i-1].page || (anchors[i].page == anchors[i-1].page && (i < 3 || i > 6)) {
+			return fmt.Errorf("invalid benchmark region order")
+		}
+	}
+	cover := pages[0]
+	for _, line := range cover {
+		if cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
+			return fmt.Errorf("numbered benchmark cover")
+		}
+	}
+	for i := 1; i < r.pages; i++ {
+		page := i + 1
+		if page >= r.main && page < r.appendices[0] {
+			continue
+		}
+		lines := pages[i]
+		introIndex := 0
+		for j, a := range anchors {
+			if j >= 3 && j <= 6 {
+				k := j - 3
+				top := r.introTop.slots[k]
+
+				found := false
+				for pos, l := range lines {
+					if l.text != a.label {
+						continue
+					}
+					if page != a.page || found || pos < introIndex || top.position(l, cisTop) != cisInside || p.geometry.regionLeft.position(l, cisLeft) != cisInside || r.introHeight.position(l, cisHeight) != cisInside {
+						return fmt.Errorf("invalid benchmark introduction")
+					}
+					found = true
+					introIndex = pos + 1
+				}
+				if found != (page == a.page) {
+					return fmt.Errorf("missing benchmark introduction")
+				}
+				continue
+			}
+			if page != a.page {
+				if lines[0].text == a.label {
+					return fmt.Errorf("unexpected benchmark region")
+				}
+				continue
+			}
+			g := p.geometry
+			if !g.opener(lines[0], a.label) {
+				return fmt.Errorf("invalid benchmark region opener")
+			}
+			if a.second != "" && (len(lines) < 2 || r.secondTop.position(lines[1], cisTop) != cisInside || g.regionLeft.position(lines[1], cisLeft) != cisInside || g.regionHeight.position(lines[1], cisHeight) != cisInside || lines[1].text != a.second) {
+				return fmt.Errorf("invalid benchmark appendix")
+			}
+		}
+		if page == r.history && !r.historyHeader(lines[1:]) {
+			return fmt.Errorf("invalid benchmark history header")
+		}
+	}
+	return nil
+}
+
+func (r cisRegions) historyHeader(lines []cisLine) bool {
+	var values [3]string
+	for _, l := range lines {
+		if r.historyTop.position(l, cisTop) == cisAfter {
+			break
+		}
+		if r.historyTop.position(l, cisTop) != cisInside {
+			return false
+		}
+		for _, w := range l.words {
+			b := w.pciBox
+			found := false
+			for j, col := range r.historyColumns.active() {
+				if col.contains(b.xmin, b.xmax) {
+					if found || values[j] != "" {
+						return false
+					}
+					found = true
+					values[j] = w.Text
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
+	return values == [3]string{"Date", "Version", "Description"}
+}

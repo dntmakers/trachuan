@@ -52,8 +52,12 @@ exactly one footer in the measured bottom-right band, last nonblank line,
 `Page N` with decimal `N` equal to the physical page number minus one. Collapse
 horizontal spaces for this comparison only. Remove only that line. Neither
 priority edition has a repeated running title. Never discard a first line by
-position alone. Reject an unexpected running header, footer, page-number form or
-extra margin text.
+position alone. Accept in word boxes and Layout lines only code points of
+Unicode general categories L, M, N, P and S and the ASCII space. Reject any
+other code point, including controls, format characters such as bidi marks, line
+and paragraph separators, private use and unassigned code points, before any
+region, agreement or ownership check. Reject an unexpected running header,
+footer, page-number form or extra margin text.
 
 Match each named region's entire heading at the start of its first page, after
 furniture removal. Require `Consensus Guidance`, `Typographical Conventions`,
@@ -96,7 +100,20 @@ supplies review context only.
    parent prefix and numeric sibling progression starting at one. A numeric gap
    is distinct from a missing body. Equal totals cannot excuse a substitution.
    Assign each line to one heading, field, direct section body or named
-   exclusion. Unknown or multiple owners fail.
+   exclusion. Unknown or multiple owners fail. One ownership pass decides each
+   line's block kind; every later step, serialization included, consumes that
+   result and never reclassifies a line. While a table is open at a page break,
+   the first line of the next page must carry the measured continuation
+   evidence, or be a verified heading opener, which closes the table after its
+   last row passes validation; otherwise fail before any label recognition. Row
+   spans are half-open and separated: a box touching or crossing a boundary
+   shared by two rows fails. A page's leading fragment is every word, in any
+   column, above its first row-owning cell; only a nonempty fragment continues
+   the previous row. Assemble each row across pages first, then check its cells
+   once: exactly one of each required cell. Take a fragment's extent from every
+   box in it, in all columns. Bands that decide between kinds, such as row start
+   and wrap indentation, must not overlap, and a value outside all of them
+   fails.
 
 ### Exceptions
 
@@ -111,9 +128,11 @@ test for the accepted shape and a rejection test for any changed precondition.
 - A checklist row without a body fails acceptance unless the reviewed exception
   names the row, its summary page and the body pages proving omission. Exclude
   exactly that row from the comparison and expected totals, verify the recorded
-  surrounding sequence and require that its opener remains absent. Never
-  synthesize its text. A newly present body invalidates the exception. An extra
-  body with no checklist row always fails.
+  surrounding sequence and require that its opener remains absent: reject the
+  exception if the omitted citation is the first token of any line anywhere in
+  the main region in either extraction mode, whatever the line's geometry or
+  style. Never synthesize its text. A newly present body invalidates the
+  exception. An extra body with no checklist row always fails.
 
 No exception is approved for Ubuntu 24.04. The observed checklist mismatch needs
 rendered review. Neither a missing profile heading nor a failed extraction
