@@ -55,16 +55,34 @@ larger family with a single prose interval. Reject overlap and unknown heights.
 A field label is a further test on prose, using the existing position and width
 checks. It is not a competing height band.
 
-Only a standalone U+2022 may occupy the marker band. Require the first BBox word
-of a multiword line, the same leading marker and one ASCII space in Layout after
-indentation, and a payload of proportional prose or inline larger-family words.
-Require one ordinary owner. Reject detached markers and heading, label, table or
-literal ownership. Retain normal profile and list checks. Compare the ordered
-sequence of physical page and zero-based Layout line pairs with the structural
-digest frozen in the Azure binding. Hash each pair as two consecutive unsigned
-big-endian 32-bit integers using SHA-256, in source order without separators.
-Never read private acceptance files at build time. Reject a missing, repeated,
-moved or additional marker.
+Only a standalone U+2022 may occupy the marker band. Require the first word of a
+multiword aligned line, the same leading marker and one or three ASCII spaces in
+Layout after indentation, and a payload of proportional prose or inline
+larger-family words. Require one ordinary owner. Reject markers without a
+payload on the same aligned line and heading, label, table or literal ownership.
+Retain normal profile and list checks. Compare the ordered sequence of physical
+page and zero-based Layout line pairs (count every line on that page, including
+blank lines) with the structural digest frozen in the Azure binding. Hash each
+pair as two consecutive unsigned big-endian 32-bit integers using SHA-256, in
+source order without separators. Never read private acceptance files at build
+time. Reject a missing, repeated, moved or additional marker.
+
+For three spaces require exactly two aligned fragments from different blocks.
+The first holds only the marker and the second the whole payload. A one-space
+marker may have either one fragment or that same split. Require identical
+ordered tokens in Layout and BBox. Also compare the ordered three-space subset
+with its own frozen digest using the same encoding. Never infer spacing from
+geometry or normalize it before validation. Reject other spacing, a changed
+subset, order or fragment ownership. Keep normal list serialization. For either
+split, use the payload block and its last constituent BBox index for list
+ownership, the next separator and continuation checks. Retain both fragments for
+verification. The marker block creates no paragraph boundary. Test a wrap in the
+payload block and reject a continuation justified only by the marker block.
+
+Use invented examples for every allowed shape. Include Layout index zero and a
+line after blanks. Independently encode the expected bytes. Test a spacing swap
+with unchanged count, altered payload, extra fragment, changed block, non-ASCII
+space and cross-edition reuse.
 
 ## Larger fixed-pitch family
 
@@ -98,10 +116,12 @@ check. Front matter stays excluded.
 - A wholly larger line outside the frozen literals must continue an anchored
   paragraph or list. Require one fragment in the same page and block, the very
   next Layout line without a blank, the next constituent BBox line and the
-  measured gap. Require an earlier proportional anchor in that block. Carry it
-  across verified wraps only. Reset on any blank, page, block or owner change,
-  including a field, heading, table or literal. Join wraps with one space.
-  Reject every other all-large line.
+  measured signed gap. Require the entire gap band inside
+  `[-lineOverlap, paragraphGap]` with both intervals inclusive. Keep coordinate
+  bands nonnegative. Require an earlier proportional anchor in that block. Carry
+  it across verified wraps only. Reset on any blank, page, block or owner
+  change, including a field, heading, table or literal. Join wraps with one
+  space. Reject every other all-large line.
 
 Test every precondition with invented data. Include exact and next-excluded
 limits of both signs, a shifted column, multibyte scalar offsets, a word with a
