@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,6 +162,7 @@ func agentImportProcess(t *testing.T, home, work string, reg *registry.Registry,
 	f.Name, f.Publisher, f.Language, f.Access = "Synthetic", "Example", "en", "licensed"
 	f.Ordinal, f.CitationScheme, f.Aliases = 1, "shared", []string{"Synthetic Standard"}
 	f.Parser = ""
+	f.Files = slices.Clone(f.Files)
 	f.Files[0].Role = "guide"
 	f.OCR.VisionRecipe = "vision-ocr/builtin-latest/framework-ocr-vision-1"
 	fixtureReg := registry.Registry{Frameworks: []registry.Framework{f}, OCRProviderTerms: reg.OCRProviderTerms}

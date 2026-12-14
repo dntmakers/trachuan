@@ -14,7 +14,7 @@ import (
 )
 
 func TestReviewedKeysRejectDuplicatesAndNoncanonical(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Files: []registry.File{{Path: "fixture", Role: "catalog", Format: "xlsx"}}}, {Code: "beta", Version: "1"}}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Files: []registry.File{{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}}}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "B"}}}}
 	valid := `{"from":{"code":"alpha","version":"1","citation":"A"},"to":{"code":"beta","version":"1","citation":"B"},"relation":"related","source":"nist-csf-references"}`
 	for _, tc := range []struct {
@@ -44,7 +44,7 @@ func TestTypedKeyOrder(t *testing.T) {
 
 func TestAdmissionWithdrawalAndLapsedTerms(t *testing.T) {
 	data := admissionWorkbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented"}, {"", "invented (XX.YY): [Withdrawn: Moved to XX.ZZ]"}})
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 	count := 2
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	catalog, err := parse.Parse("nist-csf-2-xlsx", data, "alpha", "1", &count)
@@ -87,7 +87,7 @@ func TestAdmissionCSFDescribedFunction(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+		file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 		reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}, {Code: "beta", Version: "1", Aliases: []string{"Other"}}}}
 		catalogs := map[string]*parse.Result{"alpha:1": parsed, "beta:1": {Nodes: []parse.Node{{Citation: "described"}, {Citation: "bare"}}}}
 		got, err := Admit(reg, catalogs, fakeSources([]DirectSource{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}), nil, nil)
@@ -104,7 +104,7 @@ func TestAdmissionCSFCategoryWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, map[string]*parse.Result{"alpha:1": parsed}, fakeSources([]DirectSource{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}), nil, nil)
 	if err != nil || len(got.Keys) != 1 || got.Keys[0].Key.Control.Citation != "XX.ZZ" || got.Keys[0].Key.Relation != "moved-to" {
@@ -117,7 +117,7 @@ func TestAdmissionTitleMutationAndOrder(t *testing.T) {
 		return admissionWorkbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented", "", "", "", refs}})
 	}
 	data := workbook("beta: B\nbeta: C")
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 	count := 1
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}, {Code: "beta", Version: "1", Access: "licensed"}}}
 	target := &parse.Result{Nodes: []parse.Node{{Citation: "B", PublisherTitle: "first"}, {Citation: "C", PublisherTitle: "second"}}}
@@ -179,7 +179,7 @@ func admissionWorkbook(t *testing.T, sheet string, rows [][]string) []byte {
 }
 
 func TestAdmissionReviewedFallback(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}
 	v := registry.Framework{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "licensed", Files: []registry.File{file}}
 	reg := &registry.Registry{Frameworks: []registry.Framework{v, {Code: "beta", Version: "1"}}}
 	catalog := &parse.Result{Nodes: []parse.Node{{Citation: "A"}}}
@@ -226,7 +226,7 @@ func TestAdmissionRejectsConflictingOLIREvidence(t *testing.T) {
 }
 
 func TestAdmissionDoesNotSubstituteReviewedForApprovedSource(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "B"}}}}
 	row := []byte(`{"from":{"code":"alpha","version":"1","citation":"A"},"to":{"code":"beta","version":"1","citation":"B"},"relation":"related","source":"nist-csf-references"}`)
@@ -238,7 +238,7 @@ func TestAdmissionDoesNotSubstituteReviewedForApprovedSource(t *testing.T) {
 
 func TestAdmissionDropsOSCALCrossEdition(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","links":[{"rel":"related","href":"https://example.invalid/xx-2"}]}]}]}}`)
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}, data)
 	count := 2
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
@@ -249,7 +249,7 @@ func TestAdmissionDropsOSCALCrossEdition(t *testing.T) {
 
 func TestAdmissionKeepsExactLocalVersion(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","links":[{"rel":"related","href":"#xx-2"}]},{"id":"xx-2"}]}]}}`)
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}, data)
 	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "5"}, {Code: "alpha", Version: "r5", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "r5"}, File: file, Data: data}}, nil, nil)
@@ -270,7 +270,7 @@ func TestReviewedKeysRejectWrongSourceOwner(t *testing.T) {
 }
 
 func TestAdmissionMissingRegisteredSourceFails(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}}}}
 	if _, err := Admit(reg, nil, nil, nil, nil); err == nil {
 		t.Fatal("omitted source accepted")
@@ -290,7 +290,7 @@ func (sources fakeSources) ReadSource(version registry.Framework, file registry.
 
 func TestAdmissionReportsPublicDrops(t *testing.T) {
 	data := admissionWorkbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented", "", "", "", "alpha: XX\nunknown: B\nISO/IEC 27001: 2022: Annex A Controls: None"}})
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 	count := 1
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
@@ -319,7 +319,7 @@ func TestAdmissionMissingCatalogRegistrationFails(t *testing.T) {
 
 func TestAdmissionKeepsParserRejectOutOfPublicDrops(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","links":[{"rel":"invented","href":"#xx-2"}]},{"id":"xx-2"}]}]}}`)
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}, data)
 	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
@@ -331,7 +331,7 @@ func TestAdmissionKeepsParserRejectOutOfPublicDrops(t *testing.T) {
 func TestAdmissionFallbackIsScopedToOwningVersion(t *testing.T) {
 	data := admissionWorkbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented"}})
 	first := fixtureFile(registry.File{Path: "a", Role: "catalog", Format: "xlsx"}, data)
-	second := registry.File{Path: "b", Role: "catalog", Format: "xlsx"}
+	second := registry.File{Path: "b", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("b", 64)}
 	count := 1
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{first}, ExpectedControls: &count}, {Code: "beta", Version: "1", Parser: "nist-csf-2-xlsx", Access: "licensed", Files: []registry.File{second}}, {Code: "gamma", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"beta:1": {Nodes: []parse.Node{{Citation: "B"}}}, "gamma:1": {Nodes: []parse.Node{{Citation: "C"}}}}
@@ -360,7 +360,7 @@ func TestAdmissionRejectsUnknownRegisteredSource(t *testing.T) {
 
 func TestAdmissionDoesNotCombineReviewedAndDirect(t *testing.T) {
 	data := admissionWorkbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented", "", "", "", "beta: B"}})
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, data)
 	count := 1
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "XX"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "B"}}}}
@@ -373,7 +373,7 @@ func TestAdmissionDoesNotCombineReviewedAndDirect(t *testing.T) {
 
 func TestAdmissionDropsNormalizedSelfLink(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-3","props":[{"name":"label","value":"XX - 1"}],"links":[{"rel":"related","href":"#xx-1"},{"rel":"related","href":"#xx-2"}]},{"id":"xx-2","props":[{"name":"label","value":"XX-2"}]}]}]}}`)
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}, data)
 	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	got, err := Admit(reg, nil, fakeSources{{Version: VersionKey{"alpha", "1"}, File: file, Data: data}}, nil, nil)
@@ -386,7 +386,7 @@ func TestAdmissionDropsNormalizedSelfLink(t *testing.T) {
 }
 
 func TestAdmissionRejectsReviewedNormalizedSelfLink(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Access: "licensed", Files: []registry.File{file}}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "AC-01", Kind: "control"}, {Citation: "AC -01", Kind: "control"}, {Citation: "AC-02", Kind: "control"}}}}
 	selfRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC -01"},"relation":"related","source":"nist-oscal"}`)
@@ -402,7 +402,7 @@ func TestAdmissionRejectsReviewedNormalizedSelfLink(t *testing.T) {
 }
 
 func TestReviewedKeysRejectNormalizedSelfLink(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Access: "licensed", Files: []registry.File{file}}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "AC-01", Kind: "control"}, {Citation: "AC -01", Kind: "control"}, {Citation: "AC-02", Kind: "control"}}}}
 	selfRow := []byte(`{"from":{"code":"alpha","version":"1","citation":"AC-01"},"to":{"code":"alpha","version":"1","citation":"AC -01"},"relation":"related","source":"nist-oscal"}`)
@@ -436,7 +436,7 @@ func TestAdmissionOLIRKeepsExactRegisteredTarget(t *testing.T) {
 }
 
 func TestReviewedWithdrawalRequiresRegisteredCatalogAndCategory(t *testing.T) {
-	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx"}
+	file := registry.File{Path: "fixture", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}
 	for _, tc := range []struct {
 		name  string
 		files []registry.File
@@ -472,7 +472,7 @@ func fixtureFile(file registry.File, data []byte) registry.File {
 
 func TestAdmissionUsesVerifiedCatalogForCanonicalCitations(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","props":[{"name":"label","class":"zero-padded","value":"XX-01"}],"links":[{"rel":"related","href":"#xx-2"}]},{"id":"xx-2","props":[{"name":"label","class":"zero-padded","value":"XX-02"}]}]}]}}`)
-	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json"}, data)
+	file := fixtureFile(registry.File{Path: "fixture", Role: "catalog", Format: "oscal-json", SHA256: strings.Repeat("a", 64)}, data)
 	count := 3
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Access: "free", Files: []registry.File{file}, ExpectedControls: &count}}}
 	forged := &parse.Result{Nodes: []parse.Node{{Citation: "XX-1"}, {Citation: "XX-2"}}}
@@ -720,7 +720,7 @@ func TestReviewedKeysRequireExactV2Disposition(t *testing.T) {
 		{name: "approved tuple", disposition: "approved", wantError: ErrReviewedKeyForDirectSource},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			file := registry.File{Path: "fixture", Role: "mapping workbook", Format: "xlsx", Parser: "nist-olir", DirectMapping: tc.disposition}
+			file := registry.File{Path: "fixture", Role: "mapping workbook", Format: "xlsx", SHA256: strings.Repeat("b", 64), Parser: "nist-olir", DirectMapping: tc.disposition}
 			catalog := registry.File{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Size: 1, Role: "catalog", Format: "oscal-json", DirectMapping: "reviewed"}
 			owner := registry.Framework{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", CitationScheme: "oscal-catalog", Files: []registry.File{catalog, file}}
 			reg := &registry.Registry{Version: 2, Frameworks: []registry.Framework{owner, {Code: "iso27001", Version: "2022"}}}

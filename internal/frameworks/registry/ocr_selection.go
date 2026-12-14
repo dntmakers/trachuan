@@ -137,7 +137,41 @@ func validateOCRNodes(root *yaml.Node) error {
 	return nil
 }
 
+func (f Framework) SelectedOCRSource() (File, error) {
+	return f.selectedOCRSource(nil)
+}
+
+func (f Framework) selectedOCRSource(table parse.Table) (File, error) {
+	if err := f.validateCISBinding(table); err != nil {
+		return File{}, err
+	}
+	if f.Parser != "" {
+		entry, ok := table.Requirements(f.Parser)
+		if ok && !entry.OCRPages {
+			return File{}, fmt.Errorf("parser does not support OCR pages")
+		}
+	}
+	if f.OCR == nil || f.OCR.Source == "" {
+		return File{}, fmt.Errorf("OCR source not registered as PDF")
+	}
+	var selected File
+	count := 0
+	for _, file := range f.Files {
+		if file.Path == f.OCR.Source {
+			selected = file
+			count++
+		}
+	}
+	if count != 1 || selected.Format != "pdf" || (selected.Role != "text" && (f.Parser != "" || selected.Role != "guide")) {
+		return File{}, fmt.Errorf("OCR source not registered as PDF")
+	}
+	return selected, nil
+}
+
 func (f Framework) validateOCR(table parse.Table) error {
+	if err := f.validateCISBinding(table); err != nil {
+		return err
+	}
 	entry, known := table.Requirements(f.Parser)
 	if f.Parser != "" && !known {
 		return fmt.Errorf("unknown or invalid parser")
@@ -193,12 +227,8 @@ func (f Framework) validateOCR(table parse.Table) error {
 	if f.Parser != "" && (!known || !entry.OCRPages || f.ParseSource != o.Source) {
 		return fmt.Errorf("invalid OCR parser or source")
 	}
-	for _, file := range f.Files {
-		if file.Path == o.Source && file.Format == "pdf" && (file.Role == "text" || (f.Parser == "" && file.Role == "guide")) {
-			return nil
-		}
-	}
-	return fmt.Errorf("OCR source not registered as PDF")
+	_, err := f.selectedOCRSource(table)
+	return err
 }
 
 func validCorrection(c *OCRCorrection) bool {

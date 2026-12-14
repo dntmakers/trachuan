@@ -58,13 +58,9 @@ func parserInput(policy parserInputPolicy, edition registry.Framework, decision 
 }
 
 func registeredOCRPDF(edition registry.Framework) string {
-	if edition.OCR == nil {
+	file, err := edition.SelectedOCRSource()
+	if err != nil {
 		return ""
 	}
-	for _, file := range edition.Files {
-		if file.Path == edition.OCR.Source {
-			return file.SHA256
-		}
-	}
-	return ""
+	return file.SHA256
 }

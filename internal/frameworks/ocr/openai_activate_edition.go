@@ -50,18 +50,11 @@ func activateOpenAIEdition(ctx context.Context, l *ledger, reg *registry.Registr
 	if selected == nil || selected.OCR == nil || selected.OCR.VisionTerms != googleTermsID {
 		return invalid()
 	}
-	var pdf string
-	for _, f := range selected.Files {
-		if f.Path == selected.OCR.Source {
-			if pdf != "" {
-				return invalid()
-			}
-			pdf = f.SHA256
-		}
-	}
-	if !validHex(pdf, 64) {
+	file, err := selected.SelectedOCRSource()
+	if err != nil || !validHex(file.SHA256, 64) {
 		return invalid()
 	}
+	pdf := file.SHA256
 	terms, ok := reg.OCRProviderTerms[googleTermsID]
 	if !ok {
 		return invalid()

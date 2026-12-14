@@ -65,20 +65,11 @@ func exportCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if err != nil {
 		return "", 0, err
 	}
-	var file *registry.File
-	for i := range selected.Files {
-		f := &selected.Files[i]
-		if f.Path == selected.OCR.Source {
-			if file != nil {
-				return "", 0, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || options.ReadPDF == nil {
+	file, err := selected.SelectedOCRSource()
+	if err != nil || options.ReadPDF == nil {
 		return "", 0, errors.New("missing PDF")
 	}
-	pdf, err := options.ReadPDF(*file)
+	pdf, err := options.ReadPDF(file)
 	if err != nil {
 		return "", 0, err
 	}

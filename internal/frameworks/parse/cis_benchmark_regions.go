@@ -65,7 +65,7 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
+	if !cisBenchmarkProfileMatches(sourceSHA, p) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {

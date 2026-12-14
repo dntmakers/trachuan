@@ -22,13 +22,8 @@ func visionPreparationRecipe(reg *registry.Registry, cap registry.OCRCap, termsI
 		if edition.OCR == nil || edition.OCR.VisionTerms != termsID || edition.Parser != "" && edition.ParseSource != edition.OCR.Source {
 			return "", errors.New("invalid vision registry identity")
 		}
-		files := 0
-		for _, file := range edition.Files {
-			if file.Path == edition.OCR.Source && file.Format == "pdf" && (file.Role == "text" || file.Role == "guide" && edition.Parser == "") && file.SHA256 == cap.SourceSHA256 {
-				files++
-			}
-		}
-		if files != 1 {
+		file, err := edition.SelectedOCRSource()
+		if err != nil || file.SHA256 != cap.SourceSHA256 {
 			return "", errors.New("invalid vision source identity")
 		}
 		id = edition.OCR.VisionRecipe

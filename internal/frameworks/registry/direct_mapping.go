@@ -28,6 +28,11 @@ func (r *Registry) DirectMappingSources() ([]DirectMappingSource, error) {
 }
 
 func (r *Registry) directMappingSources(table parse.Table) ([]DirectMappingSource, error) {
+	for _, version := range r.Frameworks {
+		if err := version.validateCISBinding(table); err != nil {
+			return nil, err
+		}
+	}
 	if r.Version == 0 || r.Version == 1 {
 		for _, version := range r.Frameworks {
 			for _, file := range version.Files {

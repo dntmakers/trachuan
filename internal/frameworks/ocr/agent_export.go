@@ -60,20 +60,11 @@ func exportAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if err != nil {
 		return "", 0, err
 	}
-	var file *registry.File
-	for i := range selected.Files {
-		f := &selected.Files[i]
-		if f.Path == selected.OCR.Source {
-			if file != nil {
-				return "", 0, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || read == nil {
+	file, err := selected.SelectedOCRSource()
+	if err != nil || read == nil {
 		return "", 0, errors.New("missing OCR PDF")
 	}
-	pdf, err := read(*file)
+	pdf, err := read(file)
 	if err != nil {
 		return "", 0, err
 	}

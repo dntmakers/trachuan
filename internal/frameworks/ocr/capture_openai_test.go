@@ -48,7 +48,7 @@ func testSealOpenAIActivation(t *testing.T, l *ledger, reg *registry.Registry, c
 		OCR: &registry.OCR{SchemaVersion: 2, Source: "input.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{
 			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},
 			{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
-		}}, Files: []registry.File{{Path: "input.pdf", SHA256: cap.SourceSHA256}},
+		}}, Files: []registry.File{{Path: "input.pdf", Role: "text", Format: "pdf", SHA256: cap.SourceSHA256}},
 	}}}
 	bound := testSealedBindings(t, root)
 	var debit ledgerRecord

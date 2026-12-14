@@ -7,6 +7,15 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
+func TestCISBenchmark_SourceBinding(t *testing.T) {
+	sha := strings.Repeat("a", 64)
+	table := parse.Table{"invented": {Revision: "1", SourceSHA: sha, Role: "text", Format: "pdf", Layout: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return nil, nil }}}
+	f := Framework{Code: "cisbenchocifoundations", Version: "v3.1.2", Parser: "invented", ParseSource: "invented.pdf", Files: []File{{Path: "invented.pdf", Role: "text", Format: "pdf", SHA256: sha}}}
+	if _, err := f.SelectedSourceWithTable(table); err == nil {
+		t.Fatal("generic parser selected for a known benchmark edition")
+	}
+}
+
 func TestParseSourceSelection(t *testing.T) {
 	base := strings.NewReplacer("role: text", "role: catalog", "format: txt", "format: xlsx", "parser: \"\"", "parser: csa-ccm-4-1-xlsx", strings.Repeat("a", 64), parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA).Replace(validRegistry())
 	for _, tc := range []struct {

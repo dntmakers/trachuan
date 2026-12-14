@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -44,8 +43,9 @@ func TestEstimate_ConcurrentCleanupWaitsForTempLock(t *testing.T) {
 	}
 	t.Cleanup(func() { flockLedger = original })
 	results := make(chan error, 2)
+	estimate := testEstimate(t)
 	run := func() {
-		results <- WriteEstimate(context.Background(), work, NewEstimate("example", "2025", strings.Repeat("a", 64), 1))
+		results <- WriteEstimate(context.Background(), work, estimate)
 	}
 	go run()
 	guard := testwait.Context(t, context.Background())

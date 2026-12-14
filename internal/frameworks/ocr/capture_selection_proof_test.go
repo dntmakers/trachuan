@@ -145,7 +145,7 @@ func testCaptureSelectionVerifiedBundles(t *testing.T, recipeID string) {
 		t.Fatal(err)
 	}
 	lateApproval, _, _ := testNamedOverrun(t, l, now, "later")
-	recoveryReg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, OCR: &registry.OCR{Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", SHA256: v.PDFSHA256}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms}}
+	recoveryReg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, OCR: &registry.OCR{Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: v.PDFSHA256}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms}}
 	if _, recoveredKey, _, recoveryErr := recoveryVision(l, recoveryReg, v.Code, v.Version, "vision_check"); recoveryErr != nil || recoveredKey != visionKey {
 		t.Fatalf("recovery recipe selection: %q %v", recoveredKey, recoveryErr)
 	}
@@ -161,7 +161,7 @@ func testCaptureSelectionVerifiedBundles(t *testing.T, recipeID string) {
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
 	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{jpegBytes.Bytes()}}
 	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer, clock: func() time.Time { return now }}
 	reader := func(registry.File) ([]byte, error) { return pdf, nil }

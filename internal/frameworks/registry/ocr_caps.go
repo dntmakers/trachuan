@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 type OCRCap struct {
@@ -45,11 +47,21 @@ func (c OCRCap) ClaudeMicroUSD() (int64, error) {
 }
 
 func (r *Registry) OCRCapFor(code, version, sourceSHA256 string) (OCRCap, error) {
+	if err := (parse.Table(nil)).ValidateCISRegistryBinding("", code, version, []string{sourceSHA256}); err != nil {
+		return OCRCap{}, err
+	}
 	if err := r.validateOCRCaps(); err != nil {
 		return OCRCap{}, err
 	}
 	for _, cap := range r.OCRCaps {
 		if cap.Code == code && cap.Version == version && cap.SourceSHA256 == sourceSHA256 {
+			for _, framework := range r.Frameworks {
+				if framework.Code == code && framework.Version == version {
+					if err := framework.validateCISBinding(nil); err != nil {
+						return OCRCap{}, err
+					}
+				}
+			}
 			return cap, nil
 		}
 	}

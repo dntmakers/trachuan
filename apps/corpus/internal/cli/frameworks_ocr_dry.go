@@ -108,12 +108,9 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 			return errors.New("missing OCR checker terms")
 		}
 	}
-	var file registry.File
-	for _, candidate := range selected.Files {
-		if candidate.Path == cfg.Source {
-			file = candidate
-			break
-		}
+	file, err := selected.SelectedOCRSource()
+	if err != nil {
+		return fmt.Errorf("select OCR source: %w", err)
 	}
 	name, err := build.CheckedSourceFile(source, file.Path)
 	if err != nil {
@@ -133,7 +130,11 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 		return fmt.Errorf("ineligible PDF: %s", result.Reason)
 	}
 	if dry {
-		return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+		estimate, estimateErr := ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount)
+		if estimateErr != nil {
+			return fmt.Errorf("create OCR estimate: %w", estimateErr)
+		}
+		return ocr.WriteEstimate(ctx, work, estimate)
 	}
 	cap, err := reg.OCRCapFor(selected.Code, selected.Version, file.SHA256)
 	if err != nil {

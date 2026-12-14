@@ -37,20 +37,11 @@ func editionVision(ctx context.Context, l *ledger, reg *registry.Registry, code,
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}
-	var file *registry.File
-	for i := range edition.Files {
-		f := &edition.Files[i]
-		if f.Path == edition.OCR.Source {
-			if file != nil {
-				return nil, "", bundleContents{}, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || options.ReadPDF == nil {
+	file, err := edition.SelectedOCRSource()
+	if err != nil || options.ReadPDF == nil {
 		return nil, "", bundleContents{}, errors.New("missing OCR PDF")
 	}
-	pdf, err := options.ReadPDF(*file)
+	pdf, err := options.ReadPDF(file)
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}
@@ -168,17 +159,8 @@ func recoveryVision(l *ledger, reg *registry.Registry, code, version, operation 
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}
-	var file *registry.File
-	for i := range edition.Files {
-		f := &edition.Files[i]
-		if f.Path == edition.OCR.Source {
-			if file != nil {
-				return nil, "", bundleContents{}, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || !validHex(file.SHA256, 64) {
+	file, err := edition.SelectedOCRSource()
+	if err != nil || !validHex(file.SHA256, 64) {
 		return nil, "", bundleContents{}, errors.New("missing OCR PDF")
 	}
 	terms, ok := captureTerm(reg.OCRProviderTerms, edition.OCR.VisionTerms, "google-vision")

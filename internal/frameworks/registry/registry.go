@@ -222,6 +222,9 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 			paths[file.Path] = true
 			hashes[file.SHA256] = true
 		}
+		if err := f.validateCISBinding(table); err != nil {
+			return fmt.Errorf("invalid benchmark source binding: %w", err)
+		}
 		if err := f.validateOCR(table); err != nil {
 			return fmt.Errorf("invalid OCR for %s: %w", f.Code, err)
 		}

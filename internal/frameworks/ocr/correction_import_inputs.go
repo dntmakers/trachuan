@@ -24,20 +24,11 @@ func importCorrectionInputs(ctx context.Context, l *ledger, reg *registry.Regist
 	if edition == nil || edition.OCR == nil || edition.OCR.SchemaVersion != 3 || edition.OCR.Correction == nil || edition.OCR.Correction.Recipe != correctionRecipeID || edition.OCR.Correction.Terms != correctionTermsID {
 		return in, errors.New("invalid correction registry")
 	}
-	var file *registry.File
-	for i := range edition.Files {
-		f := &edition.Files[i]
-		if f.Path == edition.OCR.Source {
-			if file != nil {
-				return in, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || options.ReadPDF == nil {
+	file, err := edition.SelectedOCRSource()
+	if err != nil || options.ReadPDF == nil {
 		return in, errors.New("missing OCR PDF")
 	}
-	pdf, err := options.ReadPDF(*file)
+	pdf, err := options.ReadPDF(file)
 	if err != nil {
 		return in, err
 	}

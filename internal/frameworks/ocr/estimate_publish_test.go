@@ -26,6 +26,15 @@ func estimateTestWork(t *testing.T) string {
 	return work
 }
 
+func testEstimate(t *testing.T) Estimate {
+	t.Helper()
+	estimate, err := NewEstimate("example", "2025", strings.Repeat("a", 64), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return estimate
+}
+
 func TestEstimate_PublishAfterSync(t *testing.T) {
 	work := estimateTestWork(t)
 	original := syncFile
@@ -53,7 +62,7 @@ func TestEstimate_PublishAfterSync(t *testing.T) {
 		}
 		return original(f)
 	}
-	if err := WriteEstimate(context.Background(), work, NewEstimate("example", "2025", strings.Repeat("a", 64), 1)); err != nil {
+	if err := WriteEstimate(context.Background(), work, testEstimate(t)); err != nil {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(work, "ocr-estimates", "*.json"))
@@ -74,7 +83,7 @@ func TestEstimate_SyncFailureLeavesNoEstimate(t *testing.T) {
 	original := syncFile
 	t.Cleanup(func() { syncFile = original })
 	syncFile = func(*os.File) error { return errors.New("sync failed") }
-	if err := WriteEstimate(context.Background(), work, NewEstimate("example", "2025", strings.Repeat("a", 64), 1)); err == nil {
+	if err := WriteEstimate(context.Background(), work, testEstimate(t)); err == nil {
 		t.Fatal("accepted sync failure")
 	}
 	files, err := filepath.Glob(filepath.Join(work, "ocr-estimates", "*.json"))
@@ -95,7 +104,7 @@ func TestEstimate_DirectorySyncFailureLeavesNoEstimate(t *testing.T) {
 		}
 		return original(f)
 	}
-	if err := WriteEstimate(context.Background(), work, NewEstimate("example", "2025", strings.Repeat("a", 64), 1)); err == nil {
+	if err := WriteEstimate(context.Background(), work, testEstimate(t)); err == nil {
 		t.Fatal("accepted directory sync failure")
 	}
 	files, err := filepath.Glob(filepath.Join(work, "ocr-estimates", "*.json"))
@@ -125,7 +134,7 @@ func TestEstimate_CleanupOnlyUnlockedTemps(t *testing.T) {
 	if err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
-	if err = WriteEstimate(context.Background(), work, NewEstimate("example", "2025", strings.Repeat("a", 64), 1)); err != nil {
+	if err = WriteEstimate(context.Background(), work, testEstimate(t)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(stale); !os.IsNotExist(err) {

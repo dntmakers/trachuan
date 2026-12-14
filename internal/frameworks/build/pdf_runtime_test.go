@@ -298,9 +298,7 @@ func TestPDFRuntime_RequiresExtraction(t *testing.T) {
 
 func TestPDFParseRecipe_RejectsInvalidCatalogEntry(t *testing.T) {
 	table := parse.Default()
-	entry := table["nist-oscal-800-53"]
-	entry.Catalog = nil
-	table["nist-oscal-800-53"] = entry
+	table["nist-oscal-800-53"] = parse.PDFParser{Revision: "1", Legacy: true, Role: "catalog"}
 	reg := &registry.Registry{Frameworks: []registry.Framework{{Parser: "nist-oscal-800-53"}}}
 	_, err := pdfParseRecipe(reg, "", table)
 	require.Error(t, err)
@@ -364,9 +362,7 @@ func TestPDFRuntime_RejectsInvalidTableBeforeResume(t *testing.T) {
 		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
 	}
 	table := parse.Default()
-	entry := table["nist-oscal-800-53"]
-	entry.Catalog = nil
-	table["nist-oscal-800-53"] = entry
+	table["nist-oscal-800-53"] = parse.PDFParser{Revision: "1", Legacy: true, Role: "catalog"}
 	err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table})
 	require.ErrorContains(t, err, "invalid parser configuration")
 }

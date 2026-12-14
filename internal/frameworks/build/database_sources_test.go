@@ -25,9 +25,9 @@ func TestSourceProvenanceRecipe(t *testing.T) {
 func TestLoadSourceFiles_SelectedCompletenessAndRepresentation(t *testing.T) {
 	v := registry.Framework{Code: "invented", Version: "1", Parser: "csa-ccm-4-1-xlsx", ParseSource: "selected.xlsx", Files: []registry.File{
 		{Path: "selected.xlsx", Role: "catalog", Format: "xlsx", SHA256: parse.Default()["csa-ccm-4-1-xlsx"].SourceSHA},
-		{Path: "other.xlsx", Role: "catalog", Format: "xlsx"},
-		{Path: "mapping.xlsx", Role: "mapping workbook", Format: "xlsx"},
-		{Path: "other.pdf", Role: "text", Format: "pdf"},
+		{Path: "other.xlsx", Role: "catalog", Format: "xlsx", SHA256: digest([]byte("other.xlsx"))},
+		{Path: "mapping.xlsx", Role: "mapping workbook", Format: "xlsx", SHA256: digest([]byte("mapping.xlsx"))},
+		{Path: "other.pdf", Role: "text", Format: "pdf", SHA256: digest([]byte("other.pdf"))},
 	}}
 	db := &sourceFileCapture{}
 	err := loadSourceFiles(context.Background(), db, databaseInputs{versions: []registry.Framework{v}}, databaseIDs{versions: map[string]int64{"invented:1": 1}})
@@ -90,7 +90,7 @@ func TestLoadSourceFiles_OCRCompleteness(t *testing.T) {
 }
 
 func TestLoadSourceFiles_InventedPDFParser(t *testing.T) {
-	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf"}}}
+	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf", SHA256: digest([]byte("other.pdf"))}}}
 	db := &sourceFileCapture{}
 	err := loadSourceFiles(context.Background(), db, databaseInputs{versions: []registry.Framework{v}, parserTable: inventedTable()}, databaseIDs{versions: map[string]int64{"invented:1": 1}})
 	require.NoError(t, err)
@@ -100,7 +100,7 @@ func TestLoadSourceFiles_InventedPDFParser(t *testing.T) {
 }
 
 func TestLoadSourceFiles_SelectedRowTakesTheCatalogTextSource(t *testing.T) {
-	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedOCRTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf"}}}
+	v := registry.Framework{Code: "invented", Version: "1", Parser: "invented-pdf", ParseSource: "selected.pdf", Files: []registry.File{{Path: "selected.pdf", Role: "text", Format: "pdf", SHA256: inventedOCRTable()["invented-pdf"].SourceSHA}, {Path: "other.pdf", Role: "text", Format: "pdf", SHA256: digest([]byte("other.pdf"))}}}
 	for _, source := range []string{"ocr", "ocr_agent_corrected"} {
 		t.Run(source, func(t *testing.T) {
 			db := &sourceFileCapture{}

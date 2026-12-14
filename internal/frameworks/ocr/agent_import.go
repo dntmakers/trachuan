@@ -127,20 +127,11 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if err != nil {
 		return output, err
 	}
-	var file *registry.File
-	for i := range edition.Files {
-		f := &edition.Files[i]
-		if f.Path == edition.OCR.Source {
-			if file != nil {
-				return output, errors.New("duplicate PDF")
-			}
-			file = f
-		}
-	}
-	if file == nil || file.Format != "pdf" || options.ReadPDF == nil {
+	file, err := edition.SelectedOCRSource()
+	if err != nil || options.ReadPDF == nil {
 		return output, errors.New("missing OCR PDF")
 	}
-	pdf, err := options.ReadPDF(*file)
+	pdf, err := options.ReadPDF(file)
 	if err != nil {
 		return output, err
 	}

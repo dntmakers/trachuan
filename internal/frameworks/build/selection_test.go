@@ -37,7 +37,7 @@ func TestParseVersionUsesSelectedSource(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "files", "chosen.xlsx"), buf.Bytes(), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "files", "other.xlsx"), []byte("not selected"), 0600))
 	count := 2
-	v := registry.Framework{Parser: "csa-ccm-4-1-xlsx", ParseSource: "chosen.xlsx", ExpectedControls: &count, Files: []registry.File{{Path: "other.xlsx", Role: "catalog", Format: "xlsx"}, {Path: "chosen.xlsx", Role: "catalog", Format: "xlsx", Size: int64(buf.Len()), SHA256: digest(buf.Bytes())}}}
+	v := registry.Framework{Parser: "csa-ccm-4-1-xlsx", ParseSource: "chosen.xlsx", ExpectedControls: &count, Files: []registry.File{{Path: "other.xlsx", Role: "catalog", Format: "xlsx", SHA256: digest([]byte("not selected"))}, {Path: "chosen.xlsx", Role: "catalog", Format: "xlsx", Size: int64(buf.Len()), SHA256: digest(buf.Bytes())}}}
 	output := filepath.Join(dir, "parse")
 	require.NoError(t, os.Mkdir(output, 0700))
 	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"chosen.xlsx": buf.Bytes(), "other.xlsx": []byte("not selected")}}

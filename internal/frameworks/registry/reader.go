@@ -36,6 +36,9 @@ func (r *Registry) ReadAt(dir, name string) ([]byte, error) {
 		for j := range r.Frameworks[i].Files {
 			file := &r.Frameworks[i].Files[j]
 			if file.Path == name {
+				if err := r.Frameworks[i].validateCISBinding(nil); err != nil {
+					return nil, fmt.Errorf("invalid benchmark source binding: %w", err)
+				}
 				registered = file
 			}
 		}

@@ -13,12 +13,17 @@ identify benchmark sections.
 
 Use one [binding](../../internal/frameworks/parse/parse.go) per edition,
 `<code>-<version with dots replaced by hyphens>-pdf`, with revision, exact
-edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Share the state
-machine. Run both adapter modes sequentially. Use word boxes to assign regions
-and lines and layout text to preserve literal spacing. Follow the
-[table profiles](frameworks-parser-profiles-tables.md) for geometry checks. All
-43 files yielded text. No OCR fallback. A missing region, ambiguous match or
-exceeded [budget](budgets.md#pipeline) fails the parse.
+edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. A known parser
+ID, file SHA-256 or edition pair resolves only to its binding: reject a table
+entry, registry edition, parse call or source, OCR sources included, that shares
+one without matching all. Known bindings expose no stored callback. Byte-only
+extraction, rendering and eligibility helpers carry no identity and stay outside
+this rule; any path that attaches an identity to their input or output resolves
+it first. Share the state machine. Run both adapter modes sequentially. Use word
+boxes to assign regions and lines and layout text to preserve literal spacing.
+Follow the [table profiles](frameworks-parser-profiles-tables.md) for geometry
+checks. All 43 files yielded text. No OCR fallback. A missing region, ambiguous
+match or exceeded [budget](budgets.md#pipeline) fails the parse.
 
 **Exploration only.** All page numbers in this note are inclusive physical PDF
 pages observed with `pdftotext -layout` 26.12.0. Before accepting any edition

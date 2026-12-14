@@ -153,21 +153,23 @@ func TestTable_RejectsInvalidParserEntries(t *testing.T) {
 		mutate func(*PDFParser)
 	}{
 		{"missing callback", func(p *PDFParser) { p.Parse = nil }},
-		{"both callbacks", func(p *PDFParser) { p.Catalog = Default()["nist-oscal-800-53"].Catalog }},
+		{"both callbacks", func(p *PDFParser) {
+			p.Catalog = func([]byte, string, string, *int) (*Result, error) { return nil, nil }
+		}},
 		{"missing modes", func(p *PDFParser) { p.Layout = false; p.BBox = false }},
 		{"wrong role", func(p *PDFParser) { p.Role = "catalog" }},
 		{"wrong format", func(p *PDFParser) { p.Format = "xlsx" }},
 		{"missing revision", func(p *PDFParser) { p.Revision = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			table := Default()
-			entry := table["iso27002-2022-pdf"]
+			table := Table{"invented": {Revision: "1", SourceSHA: cisFixtureDigest, Role: "text", Format: "pdf", Layout: true, Parse: func(PDFInputs, string, *int) (*Result, error) { return nil, nil }}}
+			entry := table["invented"]
 			tc.mutate(&entry)
-			table["iso27002-2022-pdf"] = entry
+			table["invented"] = entry
 			if err := table.Validate(); err == nil {
 				t.Fatal("invalid parser accepted")
 			}
-			if _, err := table.ParsePDF("iso27002-2022-pdf", PDFInputs{}, "", nil); err == nil {
+			if _, err := table.ParsePDF("invented", PDFInputs{}, cisFixtureDigest, nil); err == nil {
 				t.Fatal("invalid parser dispatched")
 			}
 		})

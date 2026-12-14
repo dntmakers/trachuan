@@ -6,9 +6,20 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
+func (f Framework) validateCISBinding(table parse.Table) error {
+	sources := make([]string, 0, len(f.Files))
+	for _, file := range f.Files {
+		sources = append(sources, file.SHA256)
+	}
+	return table.ValidateCISRegistryBinding(f.Parser, f.Code, f.Version, sources)
+}
+
 func (f Framework) SelectedSource() (File, error) { return f.SelectedSourceWithTable(nil) }
 
 func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
+	if err := f.validateCISBinding(table); err != nil {
+		return File{}, err
+	}
 	entry, required := table.Requirements(f.Parser)
 	role, format := entry.Role, entry.Format
 	if !required {

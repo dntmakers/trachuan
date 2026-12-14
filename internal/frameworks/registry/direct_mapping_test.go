@@ -184,7 +184,7 @@ func TestDirectMappingSources_RejectsDuplicateProfiles(t *testing.T) {
 }
 
 func TestDirectMappingSources_HistoricalRegistryHasNoDispositions(t *testing.T) {
-	reg := &Registry{Frameworks: []Framework{{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", Files: []File{{Path: "catalog.json", Role: "catalog", Format: "oscal-json"}}}}}
+	reg := &Registry{Frameworks: []Framework{{Code: "nist80053", Version: "r5", Access: "free", Parser: "nist-oscal-800-53", Files: []File{{Path: "catalog.json", SHA256: strings.Repeat("a", 64), Role: "catalog", Format: "oscal-json"}}}}}
 	got, err := reg.DirectMappingSources()
 	if err != nil {
 		t.Fatal(err)
