@@ -136,6 +136,8 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 }
 
 type cisBlockPage struct {
+	geometry                cisGeometry
+	checkedRows             []cisRowSpan
 	state                   *cisBlockState
 	m                       cisMain
 	f                       *cisText
@@ -224,6 +226,9 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 	s, m, f, mappingStart := b.state, b.m, b.f, b.mappingStart
 	if mappingStart >= 0 {
 		data := lines[mappingStart:]
+		if b.checkedRows != nil {
+			data = data[:len(b.scan.pending)]
+		}
 		mapping, n, err := f.mapping.classify(data, b.scan.styles, b.repeated)
 		if err != nil {
 			return err
@@ -258,9 +263,13 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 		s.mapping = nil
 	}
 	if mappingStart >= 0 {
-		rows, err := f.mapping.rows(lines[mappingStart:], s.lastMapping())
-		if err != nil {
-			return err
+		rows := b.checkedRows
+		if rows == nil {
+			var err error
+			rows, err = f.mapping.rows(lines[mappingStart:], s.lastMapping())
+			if err != nil {
+				return err
+			}
 		}
 		s.mapping = rows
 	}

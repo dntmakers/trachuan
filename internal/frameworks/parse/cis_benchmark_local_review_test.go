@@ -45,16 +45,16 @@ func TestCISBenchmark_OnlyOrdinaryCandidate(t *testing.T) {
 	p.Blocks = p.Blocks[:16:16]
 	b := cisFixtureBlock(125, 292, 10, "Blue dial")
 	w := &b.Lines[0].Words[1]
-	w.YMin = "295"
-	w.YMax = "305"
+	w.YMin = "293"
+	w.YMax = "303"
 	p.Blocks = append(p.Blocks, cisFixtureBlock(45, 292, 10, "v8"), b, cisFixtureBlock(315, 294, 10, "X"), cisFixtureBlock(420, 650, 10, "Page 2"))
 	for j := range p.Blocks[18].Lines[0].Words {
 		word := &p.Blocks[18].Lines[0].Words[j]
-		word.YMin = "294.5"
-		word.YMax = "304.5"
+		word.YMin = "293.75"
+		word.YMax = "304.75"
 	}
-	p.Blocks[16].Lines[0].Words[0].YMin = "293.5"
-	p.Blocks[16].Lines[0].Words[0].YMax = "303.5"
+	p.Blocks[16].Lines[0].Words[0].YMin = "292.5"
+	p.Blocks[16].Lines[0].Words[0].YMax = "302.5"
 	before, _, _ := strings.Cut(in.Layout[1], "            Round")
 	in.Layout[1] = before + "    v8      Blue dial\n                               X\n  Page 2"
 	g := cisFixtureGeometry()

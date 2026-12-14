@@ -2,6 +2,7 @@ package parse
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -113,52 +114,66 @@ func (f cisText) splitLimit() float64 {
 	return f.baseline
 }
 
-func (m cisMapping) validCandidate(lines []cisLine) bool {
-	for _, l := range lines {
-		projected, err := m.project(l)
-		if err != nil {
-			return false
-		}
-		if m.agree(l.layout, &projected) != nil {
-			return false
-		}
-	}
-	return true
+type cisProjection struct {
+	line  cisLine
+	table cisTableLine
 }
 
-func (f cisText) splitCandidate(cells []cisLine, span cisBand, raw []cisLayout) bool {
+func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout) *cisProjection {
 	if len(cells) == 0 {
-		return false
+		return nil
 	}
-	f.baseline = f.splitLimit()
+	layout := raw[0]
+	layout.second = nil
+	combined := layout.raw
+	if len(raw) == 2 {
+		f.baseline = f.splitLimit()
+		layout.second = &raw[1]
+		combined += " " + raw[1].raw
+	} else if f.aws {
+		slots, ok := f.mapping.slots(layout.raw)
+		if !ok {
+			return nil
+		}
+		if slots[0] != "" && slots[1] != "" && slots[2] == "" && slots[3] == "" && slots[4] == "" {
+			f.baseline = f.mapping.singleTolerance
+		}
+	}
 	for _, c := range cells {
 		for _, w := range c.words {
 			if !cisCentered(w.pciBox, span, f.baseline) {
-				return false
+				return nil
 			}
 		}
 	}
-	combined := []cisLayout{{raw: raw[0].raw + " " + raw[1].raw}}
-	merged, err := f.alignLines(cells, combined)
-	if err != nil {
-		return false
+	merged, err := f.alignLines(slices.Clone(cells), []cisLayout{{raw: combined}})
+	if err != nil || len(merged) != 1 {
+		return nil
 	}
-	merged[0].layout = &cisLayout{raw: raw[0].raw, second: &raw[1]}
-	return f.mapping.validCandidate(merged)
+	projected, err := f.mapping.project(merged[0])
+	if err != nil || f.mapping.agree(&layout, &projected) != nil {
+		return nil
+	}
+	line := merged[0]
+	layout.starts = line.layout.starts
+	if layout.second != nil {
+		for first := range strings.FieldsSeq(layout.second.raw) {
+			layout.starts = append(layout.starts, first)
+			break
+		}
+	}
+	line.layout = &layout
+	return &cisProjection{line, projected}
 }
 
 func (f cisText) group(lines []cisLine, raw []cisLayout, body bool) ([]cisLine, cisBand, int) {
 	size := len(raw[0].raw) - strings.Count(raw[0].raw, " ")
-	if body && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
+	if body && !f.mapping.pageLocal && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
 		cells, span := cisGroup(lines, size+len(raw[1].raw)-strings.Count(raw[1].raw, " "))
-		if f.splitCandidate(cells, span, raw) {
-			pair := [2]cisLayout{raw[0], raw[1]}
-			if ordinary, err := f.alignLines(cells, pair[:]); err == nil && f.mapping.validCandidate(ordinary) {
-				return nil, cisBand{}, 0
-			}
+		if f.projectCandidate(cells, span, raw[:2]) != nil {
 			return cells, span, 2
 		}
 	}
-	cells, span := cisGroup(lines, size)
-	return cells, span, 1
+	one, first := cisGroup(lines, size)
+	return one, first, 1
 }

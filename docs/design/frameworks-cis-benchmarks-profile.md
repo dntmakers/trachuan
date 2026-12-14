@@ -115,27 +115,9 @@ supplies review context only.
    and wrap indentation, must not overlap, and a value outside all of them
    fails.
 
-### GCP Foundation v5.0.1 row boundaries
-
-Only the checklist and Controls tables replace indentation with this scan.
-Require a complete header on each page. Reject rows split across pages. Scan
-title lines for the checklist and Control lines for Controls. Measure separate
-wrap and row-start gap bands for each table. The bands must be disjoint.
-
-The first line starts a row. In one forward pass with one line of lookahead,
-require each vertical gap between successive full boxes to fall in exactly one
-band. Fix all boundaries before assigning other cells. Then require a blank
-separator before the first Layout line owned by each later row, even when a cell
-precedes its title or Control line. Forbid blanks within a row. Missing cells
-never decide a boundary. Divide adjacent rows at the midpoint of the gap. Reject
-any box that touches or crosses that point. Require each other cell to fit
-wholly within its owning span under the measured tolerance and pass the table's
-centering check.
-
-For checklist rows, test equal left edges, wrapped numeric titles, centered IDs,
-marks crossing boundaries, conflicting separators, missing headers, missing
-first IDs, rows split across pages and both edges of each band. Keep the
-inventory checks above and indentation rules for other checklists.
+Use
+[page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
+for the checklists and Controls tables of both editions.
 
 ### Exceptions
 
@@ -245,9 +227,21 @@ prompts or the name of the containing field.
   whole grid column from the measured block origin. Require the same grid on
   continuations. Pin narrow or single-word lines by their height and grid within
   the same block. Reject uncertain classification or an unexplained grid change.
-  Preserve each literal layout line after removing the common page margin,
-  including indentation, internal spaces, escapes, continuations and blank
-  lines. Never reflow or execute examples.
+  For AWS Foundations v7.1.0 only, freeze one mixed-font word under the parser's
+  exact source SHA-256. On physical page 304 use zero-based Layout line 29, BBox
+  block 15, line 1, word 0, box `(83.424, 522.493, 160.82, 531.682)`. Require 13
+  scalars with `U+3001` only at zero-based offsets 4 and 8. Use the
+  independently verified 9-point advance only there and ordinary pitch
+  elsewhere. Require the entire Layout line to equal two leading spaces followed
+  by its seven BBox words in order, separated by single spaces. Check every left
+  edge, including later words, against the unchanged grid origin and pitch with
+  the ordinary tolerance. Apply normal width, ownership and serialization
+  checks. Require exactly one witness in the completed literal inventory. Reject
+  missing, moved, repeated or altered evidence. Never infer widths from a
+  failing word. Test each mismatch and the same geometry in another edition with
+  invented data. Preserve each literal layout line after removing the common
+  page margin, including indentation, internal spaces, escapes, continuations
+  and blank lines. Never reflow or execute examples.
 - For prose in one paragraph join wraps with one space. Use the measured
   vertical gap or a new paragraph block to start a paragraph, separated by two
   LF bytes. A page break alone never ends a paragraph. Keep list item boundaries
@@ -263,7 +257,7 @@ prompts or the name of the containing field.
   unowned marks. Never duplicate these values into `notes`, `tables` or edges.
 
 Follow the [Controls row rules](frameworks-cis-controls-rows.md) for split
-baselines, IG marks and GCP row boundaries.
+baselines and IG marks.
 
 Join adjacent blocks of different types with two LF bytes. The
 [chunker](frameworks-build.md#steps) splits the resulting body for retrieval

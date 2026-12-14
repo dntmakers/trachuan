@@ -15,6 +15,7 @@ type cisTableBand struct {
 }
 
 type cisText struct {
+	aws                                bool
 	tables                             cisMeasuredSet[cisTableBand]
 	margin                             int
 	baseline, pitch, origin, tolerance float64

@@ -23,6 +23,7 @@ type cisWord struct {
 }
 
 type cisLine struct {
+	joined bool
 	cisOwnership
 	pciBox
 	page, block, index int
@@ -142,6 +143,7 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 		skip, top := 0, m.top
 		if body && f.mapping.pageLocal {
 			owner = state.begin(number, m, &f)
+			owner.geometry = g
 			if number == main {
 				skip, top = 1, m.firstTop
 			}
@@ -186,11 +188,15 @@ func cisPageContent(lines []cisLine, number int, g cisGeometry) ([]cisLine, erro
 	}
 	lines = lines[:len(lines)-1]
 	for _, l := range lines {
-		if g.contentX.position(l, cisHorizontal) != cisInside || g.contentY.position(l, cisVertical) != cisInside || cisPageNumber(l.text) != "" {
+		if !g.contentLine(l) {
 			return nil, fmt.Errorf("unexpected benchmark furniture")
 		}
 	}
 	return lines, nil
+}
+
+func (g cisGeometry) contentLine(l cisLine) bool {
+	return g.contentX.position(l, cisHorizontal) == cisInside && g.contentY.position(l, cisVertical) == cisInside && cisPageNumber(l.text) == ""
 }
 
 func cisPageNumber(text string) string {

@@ -34,6 +34,7 @@ type cisRowPage struct {
 }
 
 type cisRowRules struct {
+	owners                 map[*cisLayout]int
 	containment            float64
 	gaps                   cisBandSet
 	splitTolerance         float64
@@ -72,7 +73,10 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 		return fail()
 	}
 	var bounds []cisBand
-	owners := make(map[*cisLayout]int)
+	owners := rules.owners
+	if owners == nil {
+		owners = make(map[*cisLayout]int)
+	}
 	leading := false
 	for i, l := range cols[1] {
 		if i > 0 && l.ymin <= cols[1][i-1].ymax {

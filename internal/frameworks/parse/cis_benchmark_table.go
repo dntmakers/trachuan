@@ -6,6 +6,7 @@ import (
 )
 
 type cisMapping struct {
+	singleTolerance                       float64
 	headerTolerance, containmentTolerance float64
 	pageLocal                             bool
 	gaps, offsets                         cisBandSet
@@ -126,6 +127,7 @@ func (m cisMapping) classify(lines []cisLine, styles []cisStyle, repeated bool) 
 			}
 		}
 		copy(page, header.lines)
+
 	}
 	for i := n; i < len(lines); i++ {
 		row, err := m.project(lines[i])
@@ -158,11 +160,7 @@ func (m cisMapping) rows(lines []cisLine, previous *cisRowSpan) ([]cisRowSpan, e
 				headerBottom = max(headerBottom, box.ymax)
 			}
 		case cisRowCell:
-			for col, text := range l.values {
-				if text != "" {
-					cols[col] = append(cols[col], cisLine{pciBox: l.boxes[col], text: text, page: line.page, layout: line.layout})
-				}
-			}
+			l.appendColumns(&cols, line.page, line.layout)
 		default:
 			return nil, fmt.Errorf("unknown benchmark mapping role")
 		}
@@ -174,7 +172,7 @@ func (m cisMapping) rows(lines []cisLine, previous *cisRowSpan) ([]cisRowSpan, e
 			return nil, fmt.Errorf("missing benchmark table evidence")
 		}
 		m.layoutColumns = lines[0].layout.header.columns
-		rows, err = m.localRows(cols, headerBottom)
+		rows, err = m.localRows(cols, headerBottom, nil)
 	} else {
 		rows, err = cisRowSpans(cols, cisRowRules{headerless: headerBottom == 0, rowStartLeft: m.rowStartLeft, wrapLeft: m.wrapLeft, headerBottom: headerBottom, gap: m.rowGap, tolerance: m.centerTolerance, bottom: m.bottom, continuation: m.continuation}, previous)
 	}
@@ -189,4 +187,12 @@ func (m cisMapping) rows(lines []cisLine, previous *cisRowSpan) ([]cisRowSpan, e
 		}
 	}
 	return rows, nil
+}
+
+func (l *cisTableLine) appendColumns(cols *[5][]cisLine, page int, layout *cisLayout) {
+	for col, text := range l.values {
+		if text != "" {
+			cols[col] = append(cols[col], cisLine{pciBox: l.boxes[col], text: text, page: page, layout: layout})
+		}
+	}
 }
