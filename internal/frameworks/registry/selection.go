@@ -6,6 +6,31 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
+func (f Framework) ValidateParserBinding(table parse.Table) error {
+	id, knownEntry, known, err := table.CISBenchmarkEdition(f.Code, f.Version)
+	if err != nil {
+		return err
+	}
+	if known {
+		if f.Access != "licensed" || f.CitationScheme != "cis-benchmark" || (knownEntry.FirstEdition && (f.Ordinal != 1 || f.Amends != "")) || !knownEntry.MatchesEdition(f.Code, f.Version, f.Amends) || (f.Parser != "" && f.Parser != id) {
+			return fmt.Errorf("invalid benchmark parser binding")
+		}
+	}
+	if f.CitationScheme == "cis-benchmark" && f.Access != "licensed" {
+		return fmt.Errorf("invalid benchmark parser binding")
+	}
+	if f.Parser == "" {
+		return nil
+	}
+	entry, ok := table.Requirements(f.Parser)
+	if f.CitationScheme == "cis-benchmark" || (ok && entry.CitationScheme == "cis-benchmark") {
+		if !ok || !known || f.Parser != id || f.CitationScheme != "cis-benchmark" || entry.CitationScheme != "cis-benchmark" || !entry.MatchesEdition(f.Code, f.Version, f.Amends) {
+			return fmt.Errorf("invalid benchmark parser binding")
+		}
+	}
+	return nil
+}
+
 func (f Framework) SelectedSource() (File, error) { return f.SelectedSourceWithTable(nil) }
 
 func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
@@ -13,6 +38,9 @@ func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
 	role, format := entry.Role, entry.Format
 	if !required {
 		return File{}, fmt.Errorf("unknown parser")
+	}
+	if err := f.ValidateParserBinding(table); err != nil {
+		return File{}, err
 	}
 	if !entry.MatchesEdition(f.Code, f.Version, f.Amends) {
 		return File{}, fmt.Errorf("parser edition mismatch")
