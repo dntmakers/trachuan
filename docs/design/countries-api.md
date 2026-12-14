@@ -138,7 +138,10 @@ Allow a dated link only for the same instrument with the exact reviewed
 `?ValidDate=YYYYMMDD` on an Act or `/SL/{code}/Historical/YYYYMMDD` without
 query on SL. Require a valid date and recorded proof that the URL selected that
 edition. Activate only fixture-confirmed forms. Never infer a dated link from a
-request date. Reject all other parameters, even on a valid origin.
+request date. Reject all other parameters, even on a valid origin. The
+[recorder allowlist](sg-sources.md#route-allowlist) only permits capture.
+Observed `DocDate` and historical Act links remain ineligible for public use
+pending fixture evidence and review of this contract.
 
 Null rejected optional file URLs without dropping the file. A required link
 failure blocks that evidence with a provenance gap. Never salvage an unsafe URL
@@ -186,8 +189,8 @@ upper bounds. Never copy the VN suffix list or 1945 floor to SG.
 
 Unverified: Record the printed Act number in the header at
 `https://sso.agc.gov.sg/Acts-Supp/2-2019/Published/20190220` and the printed SL
-number and year at `https://sso.agc.gov.sg/SL/PSA2019-S810-2019`. Freeze only
-demonstrated alternatives for SG `printed_number_grammar`.
+number and year in [SL fixtures 18 to 21](sg-sources.md#fixtures-to-record).
+Freeze only demonstrated alternatives for SG `printed_number_grammar`.
 
 Unverified: Record any earliest statutory coverage date and exceptions in the
 coverage answer at `https://sso.agc.gov.sg/Help/FAQ` and check the original

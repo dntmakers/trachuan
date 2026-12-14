@@ -16,7 +16,8 @@ Download the first production inventory and HTML directly from SSO into the
 prior inventory or baseline. Never use archived files, trial results or fixture
 captures as source input or fallback. Keep the 76 private
 [evaluation cases](sg-evaluation.md#old-product-roster) separate. Exclude
-`scope_term_sg.csv`, its status defaults and all banhmi code. Live HTML remains
+`scope_term_sg.csv`, its status defaults and all banhmi code. Only
+[rendered samples](#fixture-evidence) have been inspected. Raw responses remain
 unverified.
 
 ## Permission before collection and serving
@@ -26,8 +27,8 @@ unverified.
 The terms allow reproduction of legislation with a notice and automated
 extraction from 3 a.m. to 7 a.m. Singapore time. The site has no `robots.txt`.
 
-Unverified: On `https://sso.agc.gov.sg/` record the footer links to the terms,
-FAQ and copyright notice and the browse menu.
+Unverified. The rendered samples link to the terms and FAQ. Verify those links,
+the copyright notice and the browse menu on `https://sso.agc.gov.sg/`.
 
 The primary checks permission for collection, storage, indexing, excerpts,
 account access and MCP redistribution before enabling those uses. Preserve the
@@ -78,7 +79,8 @@ including multiple parents. A partial pass never proves removal under
 `expand` freezes each family's first verified history, cutoff edition, selected
 earlier editions, source links and outline. Keep later dates as boundary
 evidence only. Record missing selectors as gaps. After expansion closes, `fetch`
-prefers one verified whole HTML body per edition. Fall back to verified
+prefers `WholeDoc=1` for one HTML read per edition once
+[comparison](#fixture-evidence) proves that view complete. Fall back to verified
 fragments of that edition when the whole view is unavailable or incomplete.
 Never guess dates or links, use PDF text or substitute a supplement for a
 consolidation. Keep publication evidence separately.
@@ -177,72 +179,117 @@ instrument to the SSO identity only on proof. Never promote guidance to an Act.
 
 ## Fixtures to record
 
-The primary records these 23 candidate URLs in order within the window. The hard
-cap is 30 HTTP attempts total including failures, retries and corrections.
-Disable subresources. Use unconditional requests and stop after recording any
-3xx. Check access first. Use the seven spare attempts only for permitted retries
-or exact same-host links returned by these pages, including a real pagination or
-fragment link if needed. Log substitutions. Record the
+The primary records these 23 candidates in order within the window using the
+[recorder](sg-recorder.md). The hard cap is 30 HTTP attempts total including
+failures, retries and corrections. Disable subresources. Use unconditional
+requests and stop after recording any 3xx. Check access first. Use the seven
+spare attempts only for permitted retries or `--extra` URLs. Each extra must be
+a distinct [allowlisted](#route-allowlist) link from earlier verified HTML in
+this capture. Log substitutions. Record the
 [validator evidence](sg-cache.md#fresh-evidence-in-a-new-run). A refusal stops
 collection. A missing example leaves its gate closed. Save status, safe headers,
-time, final URL and sanitized HTML including the elements named here, in
+time, requested URL and sanitized HTML including the elements named here, in
 [provisions](sg-provisions.md#anchors-and-citations) and in
 [report validation](countries-api.md#report-validation).
 
-| Fixture | Candidate URL                                                         |
-| ------: | --------------------------------------------------------------------- |
-|       1 | `https://sso.agc.gov.sg/robots.txt`                                   |
-|       2 | `https://sso.agc.gov.sg/`                                             |
-|       3 | `https://sso.agc.gov.sg/Terms-of-Use`                                 |
-|       4 | `https://sso.agc.gov.sg/Help/FAQ`                                     |
-|       5 | `https://sso.agc.gov.sg/Browse/Act/Current/A?PageSize=100`            |
-|       6 | `https://sso.agc.gov.sg/Browse/Act/Current/S?PageSize=100`            |
-|       7 | `https://sso.agc.gov.sg/Browse/SL/Current/A?PageSize=100`             |
-|       8 | `https://sso.agc.gov.sg/Browse/SL/Current/S?PageSize=100`             |
-|       9 | `https://sso.agc.gov.sg/Browse/SL/Current/S?PageSize=100&PageIndex=2` |
-|      10 | `https://sso.agc.gov.sg/Browse/SL/Revoked/S?PageSize=100`             |
-|      11 | `https://sso.agc.gov.sg/Act/PSA2019`                                  |
-|      12 | `https://sso.agc.gov.sg/Act/PSA2019?ValidDate=20200128`               |
-|      13 | `https://sso.agc.gov.sg/Act/PSA2019?ValidDate=20240404`               |
-|      14 | `https://sso.agc.gov.sg/Act/PSA2019?ProvIds=Sc1-`                     |
-|      15 | `https://sso.agc.gov.sg/Act/BA1970`                                   |
-|      16 | `https://sso.agc.gov.sg/Act/PDPA2012`                                 |
-|      17 | `https://sso.agc.gov.sg/Act/CA2018`                                   |
-|      18 | `https://sso.agc.gov.sg/SL/PSA2019-S810-2019`                         |
-|      19 | `https://sso.agc.gov.sg/SL/PSA2019-S810-2019/Historical/20200128`     |
-|      20 | `https://sso.agc.gov.sg/SL/PDPA2012-S63-2021`                         |
-|      21 | `https://sso.agc.gov.sg/SL/PDPA2012-S64-2021`                         |
-|      22 | `https://sso.agc.gov.sg/Acts-Supp/2-2019/Published/20190220`          |
-|      23 | `https://sso.agc.gov.sg/Act/PSA2019?WholeDoc=1`                       |
+| Fixture | Candidate URL                                                                                         |
+| ------: | ----------------------------------------------------------------------------------------------------- |
+|       1 | `https://sso.agc.gov.sg/robots.txt`                                                                   |
+|       2 | `https://sso.agc.gov.sg/`                                                                             |
+|       3 | `https://sso.agc.gov.sg/Terms-of-Use`                                                                 |
+|       4 | `https://sso.agc.gov.sg/Help/FAQ`                                                                     |
+|       5 | `https://sso.agc.gov.sg/Browse/Act/Current/A?PageSize=100`                                            |
+|       6 | `https://sso.agc.gov.sg/Browse/Act/Current/S?PageSize=100`                                            |
+|       7 | `https://sso.agc.gov.sg/Browse/SL/Current/A?PageSize=100`                                             |
+|       8 | `https://sso.agc.gov.sg/Browse/SL/Current/S?PageSize=100`                                             |
+|       9 | `https://sso.agc.gov.sg/Browse/SL/Current/S?PageSize=100&PageIndex=2`                                 |
+|      10 | `https://sso.agc.gov.sg/Browse/SL/Revoked/S?PageSize=100`                                             |
+|      11 | `https://sso.agc.gov.sg/Act/PSA2019`                                                                  |
+|      12 | `https://sso.agc.gov.sg/Act/PSA2019/Historical/20200128?DocDate=20190610&ValidDate=20200128`          |
+|      13 | `https://sso.agc.gov.sg/Act/PSA2019/Historical/20240404?DocDate=20220511&ValidDate=20240404`          |
+|      14 | `https://sso.agc.gov.sg/Act/PSA2019?ProvIds=Sc1-`                                                     |
+|      15 | `https://sso.agc.gov.sg/Act/BA1970`                                                                   |
+|      16 | `https://sso.agc.gov.sg/Act/PDPA2012`                                                                 |
+|      17 | `https://sso.agc.gov.sg/Act/CA2018`                                                                   |
+|      18 | `https://sso.agc.gov.sg/SL/PSA2019-RG2?DocDate=20251216`                                              |
+|      19 | `https://sso.agc.gov.sg/SL/PSA2019-S810-2019/Historical/20200128?DocDate=20210630&ValidDate=20200128` |
+|      20 | `https://sso.agc.gov.sg/SL/PSA2019-RG2?DocDate=20251216&ValidDate=20251217`                           |
+|      21 | `https://sso.agc.gov.sg/SL/PSA2019-S810-2019/Historical/20241004?DocDate=20251216&ValidDate=20241004` |
+|      22 | `https://sso.agc.gov.sg/Acts-Supp/2-2019/Published/20190220`                                          |
+|      23 | `https://sso.agc.gov.sg/Act/PSA2019?WholeDoc=1`                                                       |
 
-### Fixtures 5 to 10
+### Fixture evidence
 
-Unverified: Record the catalogue tabs, complete bucket menu, result totals,
-first and last rows with canonical links, status, next link and page controls on
-each of these pages. Check whether SL has a global list, other status tabs or
-only parent-specific discovery. The second-page parameter is a probe.
+Unverified for transport and extraction. On 2026-12-14 the primary saved
+rendered DOM for 5, 11, 18 and 23 privately. These observations guide capture
+only. Verify each against the unconditional response before choosing selectors.
+Never copy hidden values. The samples include unnamed hidden inputs,
+verification fields and a hidden version date. Use visible dates and links for
+edition evidence.
 
-### Fixtures 11 to 17
+- **5 to 10.** In 5, `table.browse-list > tbody > tr` has 26 rows. The first
+  cell's `a.non-ajax` links to an Act. Ignore duplicate action menus. Compare
+  `.page-count`, `.pager-top` and `.pager-bottom`, `.page-index`, `.page-size`
+  and disabled arrows. The sample has no next link. Its menu links to `All`,
+  individual letters, title sorting and subtype filters. Record actual buckets,
+  totals, statuses, first and last rows and terminal controls. Global SL
+  coverage, revoked navigation and the `PageIndex` probe in 9 remain unverified.
+- **11 to 17.** Compare desktop and mobile `div.timeline` entries,
+  `.timestamp a`, `.status`, banner and selected edition. The current link in 11
+  is `/Act/PSA2019?ValidDate=20250309`. Its history supplies 12 and 13. Keep
+  both dates even when `DocDate` is later. Record each canonical link, every
+  timeline label and href, date bounds, title, number, issuer, commencement,
+  history, amendment and repeal notes, subsidiary links, outline and fragments.
+  Compare requested and returned editions and each historical body with its
+  default. No sample proves the `ProvIds` probe in 14.
+- **18 to 22.** The primary observed `/SL/PSA2019-S810-2019` redirect to 18. Its
+  timeline links to 19 to 21 with two different codes. Check identity and
+  boundaries independently. Never infer an alias from a redirect. Capture the
+  Act fields plus parent links, enabling words, maker, units, forms and
+  Schedules. These four views cover one timeline. Other SL families and special
+  Schedule labels still need verified catalogue links. For 22 verify
+  publication, enacted number, links, commencement and amendments.
+- **23.** Default 11 has four `div.prov1` blocks. The roughly 880 KB whole view
+  has 129, with `td.prov1Hdr` and `td.prov1Txt`. The sampled header IDs match
+  `pr[0-9]+[A-Z]?-`. Count `div.prov1Rep` separately. Only 142 of 148 outline
+  checkbox identifiers match a body ID even including those 13 blocks. Account
+  for every difference. Compare edition, ordered outline, text, omissions and
+  Schedules against 11 and verified same-edition fragments. Include 14 only if
+  it returns the requested fragment and edition. A 200 or a block count alone
+  cannot prove completeness.
 
-Unverified: Record canonical links, number, title, issuer or enacting words,
-commencement, status, edition selector with all labels and hrefs, date bounds,
-legislative history, amendment and repeal notes, subsidiary links, table of
-contents, body containers and fragment navigation on each Act page. Compare the
-requested date with the version actually returned and the fragment with the
-complete body. The fragment value and dates are probes.
+### Route allowlist
 
-### Fixtures 18 to 22
+Match the entire ASCII URL literally, case sensitive, up to 2,048 bytes. Prefix
+exactly `https://sso.agc.gov.sg` with no explicit port. Append one path and its
+listed query in order. Brackets mark optional parts, braces placeholders. Reject
+everything else before DNS, including escapes, whitespace, fragments, userinfo,
+dot segments, extra delimiters, empty or repeated keys and unlisted
+combinations. Apply the same check to extras and retained redirect targets. This
+grammar grants no dispatch or public citation authority.
 
-Unverified: Record the same identity, dates, history and body elements on the SL
-pages, including parent Act links, enabling words, maker, named provision units,
-forms and Schedule navigation. Compare the historical selector and body with the
-default. On the supplement record the publication header, enacted number, source
-links, commencement and amendment clauses. These codes and dates are candidate
-probes, never a source inventory.
+| Path                                             | Query                                                       | Class                                         |
+| ------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------- |
+| `/`, `/robots.txt`, `/Terms-of-Use`, `/Help/FAQ` | none                                                        | `home`, `robots`, `terms`, `faq` respectively |
+| `/Browse/{list}/{bucket}`                        | `?PageSize=100[&PageIndex=2]`                               | `catalogue`                                   |
+| `/Act/{code}`                                    | none, `?ValidDate={date}`, `?WholeDoc=1` or `?ProvIds=Sc1-` | `act`, except `fragment` for `ProvIds`        |
+| `/SL/{code}`                                     | `?DocDate={date}[&ValidDate={date}]`                        | `sl`                                          |
+| `/{kind}/{code}/Historical/{start}`              | `?DocDate={date}&ValidDate={start}`                         | `act` or `sl` by kind                         |
+| `/Acts-Supp/2-2019/Published/20190220`           | none                                                        | `supplement`                                  |
 
-### Fixture 23
+- `list` is `Act/Current` or `SL/Current` with bucket `A` or `S`, or
+  `SL/Revoked` with `S` only. Only `SL/Current/S` admits `PageIndex=2`.
+- `kind` is `Act` or `SL`. Apply the
+  [code grammar](#identity-issuers-and-relations). Both `start` values must
+  agree. Dates are real Gregorian `YYYYMMDD` from `00010101` through `99991231`.
+  Require `DocDate` on SL because the sampled current links include it.
+  Unverified whether SSO requires it. Admit `WholeDoc` and `ProvIds` only on
+  `/Act/PSA2019`.
+- Exclude sorting, subtype filters, `ViewType` (including `Rss`, `Sl`, `Print`,
+  `Pdf`, `Within`), cache busters and other supplements. Review new forms before
+  use.
 
-Unverified: Check whether `WholeDoc=1` returns the complete PSA2019 body.
-Compare the edition banner, arrangement, provision IDs, text and Schedules
-against fixture 11 and the same-edition fragment responses including fixture 14.
-A successful status alone cannot establish completeness.
+For recorder reservations use `policy` for `robots`, `terms` and `faq`,
+`discovery` for `home` and `catalogue`, and `body` for `act`, `sl`, `supplement`
+and `fragment`. Historical paths keep their instrument class. Apply the same
+mapping to extras and retries.
