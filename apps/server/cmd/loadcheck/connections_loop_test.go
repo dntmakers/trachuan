@@ -31,36 +31,52 @@ func TestStopConnectionsSampler_ReportsProcessStatus(t *testing.T) {
 	}
 	function := text[start : start+end+2]
 	workerPath := filepath.Join(t.TempDir(), "worker.py")
-	worker := "import os, signal, threading\nstopping = threading.Event()\nsignal.signal(signal.SIGTERM, lambda *_: stopping.set())\nopen(os.environ['READY_FILE'], 'w').close()\nstopping.wait()\n"
+	worker := "import signal, sys\nsignal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})\nprint('ready', flush=True)\nsignal.sigwait({signal.SIGTERM})\nsys.exit(int(sys.argv[1]))\n"
 	if writeErr := os.WriteFile(workerPath, []byte(worker), 0600); writeErr != nil {
 		t.Fatal(writeErr)
 	}
 	for _, test := range []struct {
-		name   string
-		worker string
-		check  string
+		name           string
+		worker         string
+		check          string
+		startupFailure bool
 	}{
-		{name: "success", worker: `python3 "$WORKER_PATH" &`, check: "stop_connections_sampler"},
-		{name: "failure", worker: `touch "$READY_FILE"; false &`, check: "if stop_connections_sampler; then exit 1; fi"},
+		{name: "success", worker: `exec python3 "$WORKER_PATH" 0`, check: `stop_connections_sampler`},
+		{name: "failure", worker: `exec python3 "$WORKER_PATH" 23`, check: `status=0; stop_connections_sampler || status=$?; [[ $status == 23 ]]`},
+		{name: "startup failure", worker: `exit 23`, startupFailure: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			loopScript := filepath.Join(t.TempDir(), "connections-stop.sh")
-			readyPath := filepath.Join(t.TempDir(), "worker.ready")
-			content := "#!/usr/bin/env bash\nset -euo pipefail\n" + function + "\n" + test.worker + "\nconnections_pid=$!\nwhile [[ ! -e $READY_FILE ]]; do sleep 0.01; done\n" + test.check + "\n[[ -z $connections_pid ]]\n"
-			if writeErr := os.WriteFile(loopScript, []byte(content), 0700); writeErr != nil {
-				t.Fatal(writeErr)
-			}
-			guard := testwait.Context(t, context.Background())
-			command := exec.CommandContext(guard, "bash", loopScript)
-			command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			command.Env = append(os.Environ(), "WORKER_PATH="+workerPath, "READY_FILE="+readyPath)
-			t.Cleanup(func() {
-				if command.Process != nil {
-					_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-				}
-			})
-			if runErr := command.Run(); runErr != nil {
-				t.Fatal(runErr)
+			for _, shell := range []string{"/bin/bash", "bash"} {
+				t.Run(shell, func(t *testing.T) {
+					dir := t.TempDir()
+					loopScript := filepath.Join(dir, "connections-stop.sh")
+					fifo := filepath.Join(dir, "ready")
+					if fifoErr := syscall.Mkfifo(fifo, 0600); fifoErr != nil {
+						t.Fatal(fifoErr)
+					}
+					content := "#!/usr/bin/env bash\nset -euo pipefail\n" + function + "\n( " + test.worker + " ) > \"$READY_FIFO\" &\nconnections_pid=$!\nif ! read -r ready < \"$READY_FIFO\" || [[ $ready != ready ]]; then\n  kill -TERM \"$connections_pid\" 2>/dev/null || true\n  wait \"$connections_pid\" || true\n  printf 'worker failed to start\\n' >&2\n  exit 1\nfi\npid=$connections_pid\n" + test.check + "\n[[ -z $connections_pid ]]\nif kill -0 \"$pid\" 2>/dev/null; then exit 1; fi\n"
+					if writeErr := os.WriteFile(loopScript, []byte(content), 0700); writeErr != nil {
+						t.Fatal(writeErr)
+					}
+					guard := testwait.Context(t, context.Background())
+					command := exec.CommandContext(guard, shell, loopScript)
+					command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+					command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
+					command.Env = append(os.Environ(), "WORKER_PATH="+workerPath, "READY_FIFO="+fifo)
+					t.Cleanup(func() {
+						if command.Process != nil {
+							_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+						}
+					})
+					output, runErr := command.CombinedOutput()
+					if test.startupFailure {
+						if runErr == nil || !strings.Contains(string(output), "worker failed to start") {
+							t.Fatalf("startup failure: error=%v output=%q", runErr, output)
+						}
+					} else if runErr != nil {
+						t.Fatalf("worker: %v output=%q", runErr, output)
+					}
+				})
 			}
 		})
 	}
