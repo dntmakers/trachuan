@@ -117,6 +117,9 @@ func (r *Registry) ValidateWithTable(table parse.Table) error {
 }
 
 func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
+	if table == nil {
+		table = parse.Default()
+	}
 	if r.Version < 0 || r.Version > 2 {
 		return fmt.Errorf("unsupported registry version %d", r.Version)
 	}
@@ -225,7 +228,11 @@ func (r *Registry) validateWithTable(table parse.Table, shapeOnly bool) error {
 		if err := f.validateOCR(table); err != nil {
 			return fmt.Errorf("invalid OCR for %s: %w", f.Code, err)
 		}
-		if entry, required := table.Requirements(f.Parser); f.ParseSource != "" || (required && !entry.Legacy) {
+		if err := f.ValidateParserBinding(table); err != nil {
+			return err
+		}
+		entry, required := table.Requirements(f.Parser)
+		if f.ParseSource != "" || (required && !entry.Legacy) {
 			if _, err := f.SelectedSourceWithTable(table); err != nil {
 				return fmt.Errorf("invalid parse source for %s", f.Code)
 			}

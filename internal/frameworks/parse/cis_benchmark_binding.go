@@ -8,7 +8,7 @@ const cisGCPFoundation501SHA = "d0a0c2fba2b650f1dd291499ec3f0fa349447986de4585a5
 
 func cisBenchmarkPDF(code, version, revision, sourceSHA string, profile cisProfile) PDFParser {
 	return PDFParser{
-		CitationScheme: "cis-benchmark", EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
+		CitationScheme: "cis-benchmark", FirstEdition: true, EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
 		Role: "text", Format: "pdf", Layout: true, BBox: true,
 		Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			if sha != sourceSHA {
