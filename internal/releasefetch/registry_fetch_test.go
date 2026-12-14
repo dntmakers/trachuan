@@ -25,7 +25,7 @@ func TestRegistry_ResolvesOnceAndBindsLayers(t *testing.T) {
 		calls = append(calls, append([]string(nil), args...))
 		switch args[0] {
 		case "version":
-			_, _ = io.WriteString(out, "Version: 1.3.6\n")
+			_, _ = io.WriteString(out, "Version: 1.4.0\n")
 		case "resolve":
 			_, _ = io.WriteString(out, rootDigest+"\n")
 		case "manifest":

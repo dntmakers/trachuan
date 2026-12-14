@@ -11,7 +11,7 @@ the local key and no-log flags below are for this isolated proof only.
 | Tool, Linux arm64    | Verified download SHA-256                                          |
 | -------------------- | ------------------------------------------------------------------ |
 | Cosign v3.1.4 binary | `ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2` |
-| ORAS v1.3.6 tar.gz   | `b84269e78dfc2d5329a4aab373da3200de95e6c138338cf6c66c10c0a3f248c1` |
+| ORAS v1.4.0 tar.gz   | `0791fc200831563e498638d30e8ee8aac20ad1da2610760120fe3f770e12a8a4` |
 
 Stage these tools in separate new private directories using the URLs in
 [`install-tools.sh`](../../deploy/github/install-tools.sh). Copy the Python
@@ -128,7 +128,7 @@ with tempfile.TemporaryDirectory(dir='/probe-work', prefix='cosign-handoff-') as
         fds.append(capped)
         cap_result = run(['/usr/bin/python3', '-I', '-c', 'import os,sys; fd=int(sys.argv[1]); os.write(fd, b"x" * (3 * 1024 * 1024)); os.write(fd, b"x")', str(capped)], (capped,), sized=True, success=False)
         assert cap_result.returncode != 0 and os.fstat(capped).st_size <= LIMIT
-        print(json.dumps({'architecture': platform.machine(), 'cosign': '3.1.4', 'oras': '1.3.6', 'manifest_sha256': hashlib.sha256(manifest).hexdigest(), 'bundle_sha256': hashlib.sha256(bundle).hexdigest(), 'sign_verify_same_sealed_manifest': True, 'bundle_sealed_before_verify': True, 'unsealed_bundle_rejected': unsealed_rejected, 'tlog_entries': 0, 'altered_manifest_rejected': True, 'sealed_mutations_blocked': blocked, 'bundle_output_size_limit_enforced': True, 'oci_layout_layer_bytes_and_digests_match': True}))
+        print(json.dumps({'architecture': platform.machine(), 'cosign': '3.1.4', 'oras': '1.4.0', 'manifest_sha256': hashlib.sha256(manifest).hexdigest(), 'bundle_sha256': hashlib.sha256(bundle).hexdigest(), 'sign_verify_same_sealed_manifest': True, 'bundle_sealed_before_verify': True, 'unsealed_bundle_rejected': unsealed_rejected, 'tlog_entries': 0, 'altered_manifest_rejected': True, 'sealed_mutations_blocked': blocked, 'bundle_output_size_limit_enforced': True, 'oci_layout_layer_bytes_and_digests_match': True}))
     finally:
         for descriptor in fds:
             os.close(descriptor)

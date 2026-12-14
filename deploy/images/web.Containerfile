@@ -1,5 +1,5 @@
 # Nitro bundles production dependencies into .output. Keep npm in the builder.
-FROM docker.io/library/node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d AS build
+FROM docker.io/library/node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS build
 WORKDIR /src
 ARG TARGETARCH
 RUN test "$TARGETARCH" = arm64

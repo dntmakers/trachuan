@@ -42,7 +42,7 @@ func (c transport) version(ctx context.Context) error {
 		for _, line := range strings.Split(text, "\n") {
 			fields := strings.Fields(line)
 			if len(fields) > 0 && fields[0] == "Version:" {
-				if seen || len(fields) != 2 || fields[1] != "1.3.6" {
+				if seen || len(fields) != 2 || fields[1] != "1.4.0" {
 					return errors.New("unsupported transport version")
 				}
 				seen, valid = true, true

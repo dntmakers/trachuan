@@ -40,6 +40,9 @@ type Session struct {
 }
 
 func Open(dir string, cfg Config) (*Session, error) {
+	if err := CheckLegacy(dir); err != nil {
+		return nil, err
+	}
 	if err := privateDir(dir); err != nil {
 		return nil, err
 	}
@@ -277,6 +280,7 @@ func (s *Session) Resume(reconciled bool) error {
 	}
 	s.state.NotBefore = g.next.UTC()
 	s.state.Paused = false
+	s.state.RetryAfterReview = false
 	if err := s.persistLocked(); err != nil {
 		return err
 	}

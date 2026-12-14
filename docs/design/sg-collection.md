@@ -46,20 +46,26 @@ automatically.
 
 ### Samples and acceptance
 
-- `sg-current` pins the verified Act and SL listing pages, identifiers, history
-  selectors and current editions for PSA2019, BA1970, PDPA2012 and CA2018 and
-  the SL candidates in fixtures 18, 20 and 21. Include a large Schedule, a table
-  and a fragmented body. Pin actual sizes, outline counts and URLs after
-  verification. Replace missing examples only by reviewed equivalents before
-  freezing. Use a bounded partition manifest for trials, never a publication
-  snapshot.
-- `sg-history` adds the verified PSA2019 and SL dated examples in fixtures 12,
-  13 and 19. Measure backfill separately before allowing that workload.
-- `vn-matched` pins actual VN document keys from a measured run, matched by
-  edition count, body size, provision and chunk count bands for each SG sample.
-  Record the manifests, deviations and source-specific work such as attachment
-  reads. An unmatched band or missing VN stage timing leaves the comparison
-  open.
+Rendered samples alone cannot qualify any route. Verify selected routes against
+recorded responses before freezing a trial. The trial freeze carries the test
+`TestTrial_UnverifiedSamples`: rendered DOM cannot qualify home, catalogue or
+edition routes without a recorded response.
+
+- Unverified. `sg-current` must pin the Act and SL listing pages, identifiers,
+  history selectors and current editions for PSA2019, BA1970, PDPA2012 and
+  CA2018 and the candidate current SL views in fixtures 18 and 20. Include a
+  large Schedule, a table and a fragmented body. Pin actual sizes, outline
+  counts and URLs after verification. Replace missing examples only by reviewed
+  equivalents before freezing. Use a bounded partition manifest for trials,
+  never a publication snapshot.
+- Unverified. `sg-history` adds the candidate PSA2019 and SL dated examples in
+  fixtures 12, 13, 19 and 21. Measure backfill separately before allowing that
+  workload.
+- Unverified. `vn-matched` pins actual VN document keys from a measured run,
+  matched by edition count, body size, provision and chunk count bands for each
+  SG sample. Record the manifests, deviations and source-specific work such as
+  attachment reads. An unmatched band or missing VN stage timing leaves the
+  comparison open.
 
 For both countries freeze two input sets A and B, each with a clean reference.
 Use [isolated trial stores](sg-cache.md#first-collection-and-isolation) for SG.
@@ -124,62 +130,72 @@ and generation fences across as many windows as needed.
 
 ## One clock and lock
 
-Unverified: Check the automated access hours, rate and concurrency clauses in
-[Terms and FAQ fixtures 3 and 4](sg-sources.md#fixtures-to-record). Enforce the
-reported `[03:00,07:00)` window in `Asia/Singapore` pending verification. The
-window limits when traffic is possible and grants no request rate. Apply a
-stricter condition immediately and review any replacement in this file before
-resuming.
+Enforce the [terms](sg-permission.md#conditions-and-rules) window
+`[03:00,07:00)` in `Asia/Singapore`. It grants no rate or concurrency. Apply
+stricter terms immediately and review replacements here before resuming.
 
-Use one machine-wide exclusive session `flock` on
-`$HOME/.cache/trachuan/locks/sso.lock` under one operator account across all
-checkouts and runs. Keep the inode stable. Exactly one process owns traffic
-until it stops admission, closes every response, records each outcome and joins
-all transfers. The owner runs one in-memory limiter for every attempt across
-activities, including policy checks, retries, conditional reads, full controls
-and fragments. Pace starts by monotonic time with burst one and no catch-up.
-Hold one concurrency slot through response close. Recheck the window,
-permission, shared pause, [run pause](source-execution.md#source-pause) for
-workers and remaining budgets at dispatch after every wait. Serialize admission
-with pause updates. Never hold the admission mutex during transfer.
+One operator account owns an exclusive machine-wide `flock` on
+`$HOME/.cache/trachuan/sso/sso.lock` across checkouts. Keep its inode stable
+until all responses close, transfers join and outcomes persist, then unlock. Use
+a dedicated 0700 directory and 0600 files. Leave the heavy job locks alone.
+Before `sso init`, `sso status`, `sso resume --reconciled` or
+`sg-fixtures capture` (also with `--resume`), check
+`$HOME/.cache/trachuan/locks` for `sso.lock`, `sso-state.json` or `sso-open`.
+Any of these names, even a broken link, or an uncertain lookup fails every
+command with `legacy state` before mutation, status reporting or network access.
+An absent directory is clear. Never choose between two state sets. Retire old
+clients, drain and reconcile under the old lock, then move the complete state
+offline, preserving the lock inode, pause, marker and deadlines. Stop on partial
+or conflicting state.
 
-A reservation alone cannot start a send. The transfer calls `admission.Start`
-with its own context at the point of dispatch. Serialize this one-use handoff
-with pause, recheck time and pace actual starts. The callback initiates work
-without blocking. Keep connection setup and body I/O cancellable. A queued job
-still needs a valid handoff at dispatch. Reject late, repeated or missing starts
-and finish each reservation even when no request went out.
+One session limits every attempt, including policy, retries, controls and
+fragments. Hold a slot through response close. At `admission.Start` check
+permission, window, shared and [run pause](source-execution.md#source-pause),
+reserve budget and pace connection starts before DNS. Start setup once with the
+transfer context. Reject late, missing or repeated starts. Keep all I/O
+cancellable. Finalize even unsent reservations.
 
-Initialize the lock and sibling `sso-state.json` once in a private directory.
-Keep a separate `sso-open` marker until clean shutdown. Either a surviving
-marker or the open flag in the state file requires crash reconciliation. Use
-owner-only regular files and synced atomic state replacement. Record a
-session-open marker before traffic, UTC clock high-water mark, `paused`, latest
-`Retry-After` deadline, last stable measured limits and profile identity. Write
-on session boundaries, pause and back-off. Clear the marker only after a clean
-drain. Missing or corrupt state, unsafe files, failed persistence, clock
-rollback or uncertain time closes admission. Check trusted wall time against
-monotonic elapsed time during the session and persisted time on entry. Reconcile
-before resuming. Stored limits never authorize a new profile.
+Variable setup time can bunch requests. Also serialize HTTP writes after TLS
+with a separate turn per request. For each phase use monotonic time, burst one,
+no catch-up. Wait a full interval from the preceding write's return before
+writing again. After waits recheck the gates and live reservation without
+charging twice. Set the write deadline to the earliest caller, attempt or
+guarded window deadline. Refuse deadline errors. Immediately before writing,
+check cancellation and time under the same gate as pause. Cancel by closing the
+connection, including during a blocked write. Count any partial write as sent.
+Release the write turn before reading. Never hold the admission mutex during
+I/O.
 
-The caller must confirm host clock synchronization before dispatch. Sample
-`time.Now` with the monotonic reading intact. Compare UTC elapsed time with
-monotonic elapsed time since the session opened. Refuse regression, missing
-clock evidence or drift beyond the [clock guard](budgets.md#pipeline). Apply
-that margin inside both edges of the window.
+The serial recorder finishes classification and persistence before admitting
+another request. In parallel, make the last check and registration of the sole
+active writer atomic with pause. Call the write directly in that turn, with no
+intervening queue, callback or goroutine handoff. Pause closes admission and
+cancels all transfers, including that writer. Close its connection and wait for
+the turn to drain before acknowledging pause. A pause that wins registration
+prevents the write. If registration wins, at most one admitted write can race
+cancellation, bounded by its write deadline. Bytes already handed to the socket
+cannot be recalled. No later writer may start.
 
-On handoff wait at least one full pacing interval at the slower rate and past
-any stored deadline. An open marker after lock acquisition means a crash. Stop
-until the owner reconciles possible denials, unrecorded attempts and budget use.
-Charge uncertain attempts conservatively or stop if the bound is unknown. After
-explicit clearance wait out the full 30-second attempt bound from takeover, then
-the slower handoff interval. Select an approved serial control before resuming.
-A crashed parallel session can only step down to that control. Never inherit
-unused starts or increase limits on restart. Change a profile only with explicit
-approval while paused and drained. Retain the prior delay and any longer server
-deadline across that change.
+Initialize the lock and sibling `sso-state.json` once. Before traffic set the
+open flag and create `sso-open`. Clear both only after clean drain. Either
+surviving means a crash. Use owner-only regular files and synced atomic state
+replacement. Persist UTC high-water time, `paused`, longest `Retry-After`,
+measured limits and profile on session boundaries, pause and back-off. Stored
+limits grant no new profile. Missing, corrupt or unsafe state, failed writes or
+uncertain time close admission until reconciliation.
 
-Each attempt has at most 30 seconds and ends by closing time. Closing never
+Require confirmed clock sync. Check UTC against persisted time on entry. Compare
+UTC and monotonic elapsed time from intact `time.Now` samples throughout. Refuse
+rollback, missing evidence or drift beyond the
+[clock guard](budgets.md#pipeline). Apply the guard inside both window edges.
+
+On handoff wait out the slower pacing interval and any longer server deadline.
+After a crash stop until the owner reconciles denials, unrecorded attempts and
+charges. Charge uncertain work conservatively or stop if unbounded. Require
+explicit clearance, 30 seconds from takeover plus the slower interval and
+approved serial control. Never inherit starts or increase limits on restart.
+Change profile only with explicit approval while paused and drained. Preserve
+all deadlines. Bound each attempt to 30 seconds and guarded close. Close never
 clears a pause.
 
 ## Window close and attempt accounting
@@ -210,75 +226,57 @@ work. For probes outside a run use the same ledger with a fixture or trial ID
 instead of run coordinates. Never put a URL or a question in telemetry.
 
 Bind a budget to one run ID across generations, one fixture capture or one trial
-across all profiles and repeats. Freeze the caps on first reservation. The route
-classes are `robots`, `terms`, `faq`, `home`, `catalogue`, `history`, `act`,
-`sl`, `supplement` and `fragment`. Purposes are `policy`, `discovery`,
-`expansion`, `body`, `conditional`, `control` and `fallback`. A retry has a new
-attempt ID and keeps the same budget. A source denial takes precedence over a
-simultaneous window close and parent cancellation. Check the generation
-independently before returning that denial. A stale generation, a duplicate ID
-or an exhausted budget cannot pause another run or commit a failed item.
+across all profiles and repeats. Freeze the caps on first reservation. Use the
+[route classes and recorder purposes](sg-sources.md#route-allowlist). Reserve
+`history` for a future separately reviewed history endpoint. No current URL
+produces it. Workers may also use `expansion`, `conditional`, `control` and
+`fallback`. A retry keeps its budget and purpose under a new ID.
 
-Only the first reservation permits a send. An identical replay at a later time
-keeps the original timestamp. Reject reuse with different coordinates, limits or
-purpose. A failed ledger write requires a shared pause and reconciliation.
-Record invalid or unsent HTTP status as unknown and reject the observation. For
-a byte overrun keep actual counts, charge the full reservation, block the scope,
-pause collection and invalidate the trial. Never accept partial content.
+A source denial wins over overrun, then overrun wins over window close and
+caller cancellation. Preserve every safety effect independently of the outcome.
+Even a stale generation's real overrun pauses the shared session and blocks its
+own scope. Check the generation separately. A stale worker cannot commit, change
+another generation's run state or escape its charge. A duplicate ID or exhausted
+budget alone never pauses another run or commits a failed item.
 
-Finalize by ID immediately on response close or failure, in a transaction
-independent of item commit and transfer cancellation. Record actual sends,
+Only the first reservation permits a send. Identical replay keeps the original
+time. Reject changes to session, coordinates, limits or purpose. Pause and
+reconcile on ledger write failure. Reject invalid or unsent status as unknown.
+
+Carry an explicit `overrun` bit from transport through observation, completion,
+replay comparison and manifest. Set it on any response limit breach, including
+wire or expansion alone, framing, interim count or aggregate bytes. Never infer
+safety from the sum. Keep measured counts even on denial or cancellation. In one
+transaction charge the full reservation and permanently block that scope. Pause
+admission, discard the body and invalidate the trial. Reconciliation cannot
+refund or reopen that scope.
+
+Finalize by ID on response close or failure, independently of item commit and
+transfer cancellation. For fixtures follow the
+[write order](sg-fixture-recovery.md#write-order). Install any retained object
+before `Finish` and sync the manifest line afterward. Record actual sends,
 status when known, outcome, elapsed time, wire and expanded body bytes including
 partial reads, and any pause. Repeating the same completion is a no-op. Reject
-conflicts. Coalesced waiters link to one ID and never count as sends. A retry
-gets a new ID. On a crash retain unfinished reservations as uncertain and charge
-their full attempt and byte limits. Never invent an exact measurement. Missing
-writes or uncertain attempts invalidate a timing trial. Reconcile the ledger
-with the session marker and any restored checkpoint before admission. Test close
-before send, during a control, during fetch and after body close, including a
-concurrent denial, crash, duplicate completion and next-window resume. Require
-no late HTTP, false gaps, lost charges or double counting.
+conflicts. Coalesced waiters link to one ID and never count as sends. On a crash
+retain unfinished reservations as uncertain and charge their full attempt and
+byte limits. Reconciliation leaves `outcome` null and never finalizes a
+reservation. A non-null outcome always requires an ordinary line for
+[fixture recovery](sg-fixture-recovery.md#ledger-and-manifest). Never invent an
+exact measurement. Missing writes or uncertain attempts invalidate a timing
+trial. Reconcile the ledger with the session marker and any restored checkpoint
+before admission. Test close before send, during a control, during fetch and
+after body close, including a concurrent denial, crash, duplicate completion and
+next-window resume. Require no late HTTP, false gaps, lost charges or double
+counting.
 
 ## Transport and evidence
 
-Allow only HTTPS on `sso.agc.gov.sg`, port 443 and reviewed routes. Reject
-userinfo, fragments, controls, backslashes and ambiguous encodings. Use an
-honest identifying client. Disable proxies, automatic redirects, speculative
-fetches and hidden transport retries. Every new attempt takes the same gate.
+Apply the [shared HTTP rules](sg-transport.md) to every connection and response.
+The [recorder](sg-recorder.md#manifest) defines safe evidence.
 
-In `DialContext` resolve the approved host once per dial. Normalize IPv4-mapped
-addresses, reject zones, empty or mixed unsafe answer sets, and reject loopback,
-private, link-local, unspecified, multicast, shared, documentation, reserved and
-other non-public IPv4 or IPv6 destinations. Dial a validated numeric address
-only. Check the connected peer against that exact address, port and public-range
-rule before sending any HTTP data. Close on disagreement. Verify TLS against the
-original hostname and retain its Host header. A name lookup before the dial
-alone cannot authorize a connection.
-
-Pause on 401, 403, 429 or a challenge even inside a 200 body. Stop new sends,
-cancel outstanding requests, persist the shared pause and apply the durable
-worker pause and commit barrier. Require explicit owner resume after reconciling
-both states under the lock. Follow the
-[local pause procedure](../runbooks/corpus-local.md#source-settings-and-pauses)
-for affected runs. A `Retry-After` never clears a pause. Honor the longest
-deadline across responses, including after restart. Stop for review on an
-unparseable delay, a breached latency or error limit or a load signal. Never
-probe for recovery automatically.
-
-Never follow `Location`, even on the same host. Reject every 3xx except a
-[verified conditional 304](sg-cache.md#fresh-evidence-in-a-new-run). Permit one
-separately admitted retry for a transport or 5xx failure if still allowed, then
-a source gap. Record other non-success responses without adoption. Capture
-unexpected successful shapes for offline review. Limit compressed and expanded
-bytes and tree depth before allocation under the
-[ingest bounds](budgets.md#pipeline). Never execute scripts or render raw HTML.
-Remove cookies, hidden session fields and tokens before retention. Store safe
-status and headers, redaction record and retained-byte hash. Keep actual
-observation times outside content identity.
-
-With injected clocks, resolvers and transports, run 16 concurrent workers under
-lower and boundary test profiles. Prove paced starts and slot ceilings, no
-automatic increase, two-process exclusion, clean handoff, crashes around sends
-and pause writes, clock rollback, corrupt state, denied access, retry waits,
-redirect refusal and changed peers. Close the window with 16 transfers active.
-Require zero late sends, no partial adoption and correct next-window recovery.
+Test [recorder cases](sg-recorder.md#tests) and 16 concurrent workers under
+lower and boundary profiles. Inject clocks, resolvers and transports. Prove slot
+ceilings, no automatic increase, process exclusion, handoff, crashes around
+sends and pauses, rollback, corrupt state and changed peers. Close with 16
+active transfers. Require zero late sends, no partial adoption and correct
+next-window recovery.

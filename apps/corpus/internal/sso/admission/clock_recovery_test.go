@@ -72,7 +72,7 @@ func TestSession_CrashedParallelStepsDown(t *testing.T) {
 
 func TestSession_CrashKeepsLongerRetryDeadline(t *testing.T) {
 	s, dir, cfg := freshSession(t)
-	if err := s.record(Outcome{RetryAfter: "90"}); err != nil {
+	if err := s.record(Outcome{RetryAfter: []RetryAfter{{Value: "90", ReceivedAt: time.Now()}}}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := s.state.RetryAfter

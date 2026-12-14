@@ -1,4 +1,4 @@
-nodejs 24.22.2
+nodejs 24.24.0
 golang 1.27.3
 sqlc 1.31.1
 gitleaks 8.30.1

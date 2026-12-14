@@ -44,6 +44,32 @@ func TestMigration_RefusesPopulatedRollback(t *testing.T) {
 	}
 }
 
+func TestMigration_RejectsUnknownHistoricalOverruns(t *testing.T) {
+	ctx := context.Background()
+	config, err := pgx.ParseConfig(testdb.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := stdlib.OpenDB(*config)
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.Down(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO sso_budget(scope,max_attempts,max_bytes,attempts,charged_bytes) VALUES ('fixture:old',1,10,1,5)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO sso_attempt(id,scope,session_id,route,purpose,retry_ordinal,started_at,max_bytes,sent,outcome,elapsed_ns,wire_bytes,expanded_bytes,paused) VALUES ('old','fixture:old','session','act','body',0,now(),10,true,'success',0,2,3,false)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.Up(ctx); err == nil {
+		t.Fatal("accepted historical completion with unknown overrun")
+	}
+}
+
 func TestLedger_AttemptLimit(t *testing.T) {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, testdb.New(t))

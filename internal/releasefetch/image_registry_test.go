@@ -89,7 +89,7 @@ func TestRegistry_ImageResolvesOnceAndBindsThreeLayers(t *testing.T) {
 		calls = append(calls, append([]string(nil), args...))
 		switch args[0] {
 		case "version":
-			_, _ = io.WriteString(out, "Version: 1.3.6\n")
+			_, _ = io.WriteString(out, "Version: 1.4.0\n")
 		case "resolve":
 			_, _ = io.WriteString(out, rootDigest+"\n")
 		case "manifest":
@@ -154,7 +154,7 @@ func TestRegistry_ImageLayersAreBoundedWhileStreaming(t *testing.T) {
 	run := func(_ context.Context, _ string, args []string, _ []string, out io.Writer) error {
 		switch args[0] {
 		case "version":
-			_, _ = io.WriteString(out, "Version: 1.3.6\n")
+			_, _ = io.WriteString(out, "Version: 1.4.0\n")
 		case "resolve":
 			_, _ = io.WriteString(out, "sha256:"+hex.EncodeToString(root[:])+"\n")
 		case "manifest":
