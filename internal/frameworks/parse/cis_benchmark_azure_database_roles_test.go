@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func cisDatabaseSampleRole(l *cisLine, pos cisDatabasePosition, j int) string {
+func cisDatabaseSampleRole(l *cisLine, pos cisAzurePosition, j int) string {
 	n := pos.layout
 	switch pos.page {
 	case 41:

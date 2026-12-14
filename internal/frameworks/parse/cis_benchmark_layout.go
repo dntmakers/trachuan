@@ -11,14 +11,15 @@ import (
 )
 
 type cisLayout struct {
-	physical int
-	decision *cisPageDecision
-	order    int
-	header   *cisLocalHeader
-	second   *cisLayout
-	raw      string
-	blanks   int
-	starts   []string
+	overOrdinary bool
+	physical     int
+	decision     *cisPageDecision
+	order        int
+	header       *cisLocalHeader
+	second       *cisLayout
+	raw          string
+	blanks       int
+	starts       []string
 }
 
 func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {

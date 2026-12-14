@@ -77,8 +77,7 @@ func cisAzureTableEdges(t *testing.T, p cisProfile) {
 								b.xmin, b.xmax = col.min, col.max
 								l.words = append(l.words, cisWord{b, []string{"1", "Violet (Manual)", "☐", "☐"}[j]})
 							}
-							cisAzureChecklistTokens(&l)
-							_, err = s.rows([]cisLine{l}, 0, nil)
+							_, err = s.rows(cisAzureBoundRow(l, s), 0, nil)
 						} else {
 							var cols [5][]cisLine
 							for j, col := range m.columns.active() {
@@ -253,8 +252,7 @@ func cisAzurePhysicalColumns(t *testing.T, p cisProfile) {
 				}
 				var err error
 				if checklist {
-					cisAzureChecklistTokens(&l)
-					_, err = s.rows([]cisLine{l}, 10, nil)
+					_, err = s.rows(cisAzureBoundRow(l, s), 10, nil)
 				} else {
 					_, err = m.project(l)
 				}
@@ -264,6 +262,21 @@ func cisAzurePhysicalColumns(t *testing.T, p cisProfile) {
 			}
 		}
 	}
+}
+
+func cisAzureBoundRow(l cisLine, s cisSummary) []cisLine {
+	if !s.storage {
+		cisAzureChecklistTokens(&l)
+		return []cisLine{l}
+	}
+	title := &l.words[1]
+	title.Text, _, _ = strings.Cut(title.Text, " ")
+	next := *title
+	next.Text = "(Manual)"
+	title.ymax = title.ymin + 4
+	next.ymin = title.ymax + 0.4
+	cisAzureChecklistTokens(&l)
+	return []cisLine{l, {page: l.page, layout: &cisLayout{raw: next.Text, order: 1}, words: []cisWord{next}}}
 }
 
 func cisAzureChecklistTokens(l *cisLine) {
@@ -287,7 +300,7 @@ func cisAzureChecklistTokens(l *cisLine) {
 }
 
 func TestCISBenchmark_AzureBounds(t *testing.T) {
-	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201(), "Database": cisAzureDatabase201()} {
+	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201(), "Database": cisAzureDatabase201(), "Storage": cisAzureStorage201()} {
 		t.Run(name, func(t *testing.T) {
 			cisAzureTableEdges(t, p)
 			cisAzureIGOffsets(t, p)

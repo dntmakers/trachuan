@@ -1,7 +1,7 @@
 package parse
 
 func (r cisRegions) databaseClosure(pages [][]cisLine, in PDFInputs) bool {
-	if len(pages) != 220 || !cisDatabaseCoordinates(pages, in) {
+	if len(pages) != 220 || !cisAzureCoordinates(pages, in, cisDatabasePositions(), r.history) {
 		return false
 	}
 	main, appendix, history := pages[194], pages[214], pages[219]

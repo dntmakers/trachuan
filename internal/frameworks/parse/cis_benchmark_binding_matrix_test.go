@@ -17,25 +17,32 @@ func TestCISBenchmark_DatabaseBindingIdentity(t *testing.T) {
 	cisCheckBindingIdentity(t, "cisbenchazuredatabase-v2-0-1-pdf", "cisbenchazuredatabase", "v2.0.1", cisAzureDatabase201SHA, cisAzureDatabase201())
 }
 
+func TestCISBenchmark_StorageBindingIdentity(t *testing.T) {
+	cisCheckBindingIdentity(t, "cisbenchazurestorage-v2-0-1-pdf", "cisbenchazurestorage", "v2.0.1", cisAzureStorage201SHA, cisAzureStorage201())
+}
+
+func TestCISBenchmark_ComputeEditionFlags(t *testing.T) {
+	cisCheckEditionFlags(t, "cisbenchazurecompute", func(p *cisProfile, summary bool) { p.text.compute, p.summary.compute = true, summary })
+}
+
 func TestCISBenchmark_DatabaseEditionFlags(t *testing.T) {
-	for _, other := range []struct {
-		name    string
-		profile func() cisProfile
-	}{
-		{"AWS", cisAWSFoundations710}, {"OCI", cisOCIFoundations312}, {"Azure", cisAzureFoundations700}, {"AI ML", cisAzureAIML100}, {"Compute", cisAzureCompute201},
-	} {
-		t.Run(other.name, func(t *testing.T) {
-			p := other.profile()
-			p.text.database, p.summary.database = true, true
+	cisCheckEditionFlags(t, "cisbenchazuredatabase", func(p *cisProfile, summary bool) { p.text.database, p.summary.database = true, summary })
+}
+
+func TestCISBenchmark_StorageEditionFlags(t *testing.T) {
+	cisCheckEditionFlags(t, "cisbenchazurestorage", func(p *cisProfile, summary bool) { p.text.storage, p.summary.storage = true, summary })
+}
+
+func cisCheckEditionFlags(t *testing.T, code string, set func(*cisProfile, bool)) {
+	t.Helper()
+	for _, spec := range cisKnownBenchmarks() {
+		t.Run(spec.code, func(t *testing.T) {
+			p := spec.profile()
+			set(&p, spec.code != code)
 			if p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions) == nil {
-				t.Error("accepted overlapping Database flag")
+				t.Error("accepted inconsistent or overlapping edition flags")
 			}
 		})
-	}
-	p := cisAzureDatabase201()
-	p.summary.database = false
-	if p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions) == nil {
-		t.Error("accepted inconsistent Database flag")
 	}
 }
 

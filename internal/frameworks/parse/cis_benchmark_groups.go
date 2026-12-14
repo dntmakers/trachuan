@@ -123,6 +123,7 @@ func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout
 	if len(cells) == 0 {
 		return nil
 	}
+	ordinary := f.baseline
 	layout := raw[0]
 	layout.second = nil
 	combined := layout.raw
@@ -136,11 +137,17 @@ func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout
 			return nil
 		}
 		if slots[0] != "" && slots[1] != "" && slots[2] == "" && slots[3] == "" && slots[4] == "" {
+			if f.storage {
+				layout.overOrdinary = !f.common(cells, span)
+			}
 			f.baseline = f.mapping.singleTolerance
 		}
 	}
 	for _, c := range cells {
 		for _, w := range c.words {
+			if f.storage && len(raw) == 1 && !cisCentered(w.pciBox, span, ordinary) {
+				layout.overOrdinary = true
+			}
 			if !cisCentered(w.pciBox, span, f.baseline) {
 				return nil
 			}

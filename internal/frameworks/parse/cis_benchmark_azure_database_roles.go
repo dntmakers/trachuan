@@ -5,20 +5,8 @@ import (
 	"time"
 )
 
-func (p cisDatabasePosition) validRole(l cisLine) bool {
-	if len(l.words) == 0 || l.exclusion != "" {
-		return false
-	}
+func (p cisAzurePosition) databaseRole(l cisLine) bool {
 	n := p.layout
-	if p.page == 190 && n == 22 {
-		if l.layout.second == nil || l.layout.second.physical != 23 || strings.Join(strings.Fields(l.layout.second.raw), " ") != "● ●" {
-			return false
-		}
-		l.layout = &cisLayout{raw: l.layout.raw + " " + l.layout.second.raw}
-	}
-	if !cisAzureTokens(l) {
-		return false
-	}
 	first := l.words[0].Text
 	if p.page == 190 {
 		return cisDatabaseFieldRole(l, n)
@@ -44,12 +32,8 @@ func (p cisDatabasePosition) validRole(l cisLine) bool {
 	case 215:
 		return cisCitation(first) && len(l.words) > 3 && strings.HasSuffix(l.text, " ☐ ☐") && strings.Count(l.text, "☐") == 2
 	case 216, 217, 218, 219, 220:
-		switch {
-		case p.page == 216 && n == 0:
-			return l.text == "Appendix: Change History"
-		case n < 2:
-			return l.text == "Date Version Description"
-		case n == 3:
+		switch n {
+		case 3:
 			if len(l.words) != 2 {
 				return false
 			}
@@ -83,13 +67,8 @@ func cisDatabaseAssessment(l cisLine) bool {
 	return last == "(Manual)" || last == "(Automated)"
 }
 
-func cisDatabaseNumberedMarker(token string) bool {
-	number, dot := strings.CutSuffix(token, ".")
-	return dot && isoPageNumber(number)
-}
-
 func cisDatabasePlain(l cisLine, colon bool) bool {
-	if cisDatabaseNumberedMarker(l.words[0].Text) || cisListItem(l.text) || strings.ContainsAny(l.text, "☐●•") {
+	if cisAzureNumberedMarker(l.words[0].Text) || cisListItem(l.text) || strings.ContainsAny(l.text, "☐●•") {
 		return false
 	}
 	return !cisDatabaseAssessment(l) && strings.HasSuffix(l.text, ":") == colon
@@ -114,7 +93,7 @@ func cisDatabaseFieldRole(l cisLine, n int) bool {
 	case 4:
 		return l.kind == cisProse && l.list && l.style.marker && (l.text == "• Level 1" || l.text == "• Level 2")
 	case 7, 8:
-		return l.kind == cisProse && l.list && len(l.words) > 1 && cisDatabaseNumberedMarker(first)
+		return cisAzureNumbered(l)
 	}
 	if l.kind != cisMappingRow {
 		return false

@@ -8,6 +8,7 @@ import (
 )
 
 type cisLocalHeader struct {
+	groups  [8]bool
 	columns cisBandSet
 	lines   []cisTableLine
 }
@@ -81,7 +82,7 @@ func (m cisMapping) anchors(lines []cisLine, projected []cisTableLine) (cisBandS
 	return columns, cisDisjoint(true, columns.active()...)
 }
 
-func (f cisText) unmarkedOverride() bool { return f.aws || f.azure || f.aiml }
+func (f cisText) unmarkedOverride() bool { return f.aws || f.azure || f.aiml || f.storage }
 
 func (m cisMapping) validLocal(f cisText) bool {
 	if f.unmarkedOverride() {

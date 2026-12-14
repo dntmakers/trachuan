@@ -93,6 +93,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if err = p.checkRegions(pages, in); err != nil {
 		return nil, err
 	}
+	if p.text.storage && !p.storageClosure(pages, in) {
+		return nil, fmt.Errorf("invalid benchmark region closure")
+	}
 	rows, err := cisChecklist(pages[r.summary-1:r.appendices[0]-1], p.geometry, p.summary)
 	if err != nil {
 		return nil, err
@@ -104,6 +107,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
+	if p.text.storage && (r.main != 17 || r.summary != 290 || !cisStorageUnmarked(body) || !cisAzureInventory(body, cisStorageMarkers, cisStorageWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
 	if p.text.database && (r.main != 16 || r.summary != 196 || !cisAzureInventory(body, cisDatabaseMarkers, cisDatabaseWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
@@ -113,6 +119,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
 	if err != nil {
 		return nil, err
+	}
+	if p.text.storage && !p.storageAppendices(pages, headings) {
+		return nil, fmt.Errorf("invalid benchmark appendix rows")
 	}
 	if p.text.aiml && !cisAIMLAppendixMatches(pages[547:551], headings) {
 		return nil, fmt.Errorf("invalid benchmark appendix closure")

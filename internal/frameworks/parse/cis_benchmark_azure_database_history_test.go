@@ -12,7 +12,7 @@ func TestCISBenchmark_AzureDatabaseHistoryEdges(t *testing.T) {
 		for _, gap := range cisComputeEdges(band) {
 			var cols [5][]cisLine
 			cols[1] = []cisLine{{layout: &cisLayout{}, pciBox: pciBox{ymin: -13.38, ymax: 0}}, {layout: &cisLayout{blanks: i, order: 1}, pciBox: pciBox{ymin: gap, ymax: gap + 13.38}}}
-			partition, err := cisPartitionRows(cols, cisDatabaseHistoryRules(-20))
+			partition, err := cisPartitionRows(cols, cisDatabaseHistory().rules(-20))
 			if (err == nil) != band.has(gap) || err == nil && len(partition.rows) != i+1 {
 				t.Errorf("incorrect history gap %g", gap)
 			}
@@ -27,7 +27,7 @@ func TestCISBenchmark_AzureDatabaseHistoryEdges(t *testing.T) {
 				l := &cisLayout{}
 				cols[1] = []cisLine{{layout: l, pciBox: span}}
 				cols[col] = []cisLine{{layout: l, pciBox: cell}}
-				if _, err := cisPartitionRows(cols, cisDatabaseHistoryRules(0)); (err == nil) != (d <= maxDeviation) {
+				if _, err := cisPartitionRows(cols, cisDatabaseHistory().rules(0)); (err == nil) != (d <= maxDeviation) {
 					t.Errorf("center at %g", sign*d)
 				}
 			}

@@ -1,6 +1,6 @@
 package parse
 
-func (p cisDatabasePosition) wordBoxes(fragment int) []pciBox {
+func (p cisAzurePosition) databaseWords(fragment int) []pciBox {
 	box := p.boxes[fragment].box
 	var spans []cisBand
 	switch [3]int{p.page, p.layout, fragment} {
@@ -92,8 +92,6 @@ func (p cisDatabasePosition) wordBoxes(fragment int) []pciBox {
 		spans = []cisBand{{160.46, 193.796}, {197.168, 221.864}, {225.224, 277.16}, {280.388, 329.156}}
 	case [3]int{215, 25, 1}:
 		spans = []cisBand{{161.42, 199.532}, {202.784, 222.788}, {226.16, 274.148}, {277.376, 328.76}, {332.132, 340.796}, {344.132, 384.476}, {387.68, 411.02}, {414.392, 427.688}, {431.06, 458.684}}
-	case [3]int{216, 0, 0}:
-		spans = []cisBand{{72.024, 208.80432}, {216.66108, 319.1904}, {327.0192, 423.45324}}
 	case [3]int{218, 52, 0}:
 		spans = []cisBand{{213.05, 260.438}, {263.774, 307.118}, {310.49, 346.358}, {349.73, 387.05}}
 	case [3]int{219, 48, 0}:
@@ -105,10 +103,9 @@ func (p cisDatabasePosition) wordBoxes(fragment int) []pciBox {
 	default:
 		return []pciBox{box}
 	}
-	boxes := make([]pciBox, len(spans))
-	for i, x := range spans {
-		boxes[i] = pciBox{x.min, box.ymin, x.max, box.ymax}
-		if p.page == 190 && p.layout == 4 && i > 0 {
+	boxes := p.boxes[fragment].wordEdges(spans)
+	if p.page == 190 && p.layout == 4 {
+		for i := 1; i < len(boxes); i++ {
 			boxes[i].ymin, boxes[i].ymax = 130.88, 144.26
 		}
 	}

@@ -2,7 +2,7 @@ package parse
 
 import "fmt"
 
-func cisComputeChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan) bool {
+func (s cisSummary) witnessedChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan) bool {
 	if len(lines) == 0 {
 		return false
 	}
@@ -10,6 +10,14 @@ func cisComputeChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan)
 		if !cisAzureTokens(l) || l.page != lines[0].page {
 			return false
 		}
+	}
+	if s.storage {
+		for _, span := range spans {
+			if span.row.Assessment != "" && len(span.values[1]) < 2 {
+				return false
+			}
+		}
+		return true
 	}
 	if lines[0].page != 425 {
 		return true

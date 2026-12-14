@@ -14,7 +14,7 @@ func TestCISBenchmark_SmallGridDrift(t *testing.T) {
 		name string
 		f    cisText
 		x    float64
-	}{{"Database", cisAzureDatabase201().text, 83.424}, {"Compute", cisAzureCompute201().text, 118.94}, {"Azure AI ML", cisAzureAIML100().text, 118.94}, {"Azure", cisAzureFoundations700().text, 118.94}, {"AWS", cisAWSFoundations710().text, 118.94}, {"GCP", cisGCPFoundation501().text, 83.424}, {"OCI", cisOCIFoundations312().text, 83.424}} {
+	}{{"Storage", cisAzureStorage201().text, 83.424}, {"Database", cisAzureDatabase201().text, 83.424}, {"Compute", cisAzureCompute201().text, 118.94}, {"Azure AI ML", cisAzureAIML100().text, 118.94}, {"Azure", cisAzureFoundations700().text, 118.94}, {"AWS", cisAWSFoundations710().text, 118.94}, {"GCP", cisGCPFoundation501().text, 83.424}, {"OCI", cisOCIFoundations312().text, 83.424}} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, mutation := range []string{"valid", "left", "width", "trailing", "token"} {
 				b := pciBox{xmin: tc.x, xmax: tc.x + 5.4, ymin: 100, ymax: 109.189}
@@ -154,6 +154,7 @@ func TestCISBenchmark_GridIntervals(t *testing.T) {
 		profile cisProfile
 		origins [3]cisGridOrigin
 	}{
+		{cisAzureStorage201(), [3]cisGridOrigin{1: {83.424, cisResidual{-0.004000000000075943, 0.07600000000002183}, cisResidual{-0.004000000000047521, 0.07999999999998408}}}},
 		{cisAzureDatabase201(), [3]cisGridOrigin{1: {83.424, commonLeft, cisResidual{-0.004000000000047521, 0.07600000000002183}}}},
 		{cisAzureCompute201(), [3]cisGridOrigin{
 			1: {83.424, cisResidual{-0.004000000000047521, 0.07600000000002183}, cisResidual{-0.004000000000019099, 0.07999999999998408}},

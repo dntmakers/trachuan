@@ -24,7 +24,8 @@ positions are not pinned. Check the other positions this profile states at the
 precision it states them. Never load private measurement files during a build.
 
 Only for this edition and the editions whose profile selects this match
-([Database](frameworks-cis-azure-database.md#heading-ownership)), remove the
+([Database](frameworks-cis-azure-database.md#heading-ownership),
+[Storage](frameworks-cis-azure-storage.md#heading-ownership)), remove the
 verified citation and assessment columns or suffix, then split each title on
 runs of ASCII spaces and line boundaries. Require identical ordered token
 sequences, including case and punctuation. Do not normalize Unicode or join

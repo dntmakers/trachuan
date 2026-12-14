@@ -79,7 +79,7 @@ func (f cisText) computeHeadingStyle(l cisLine, m cisMain, s cisStyle) (cisStyle
 		return s, nil
 	}
 	block := 0
-	if f.compute && l.page == 17 || f.database && l.page == 16 {
+	if (f.compute || f.storage) && l.page == 17 || f.database && l.page == 16 {
 		block = 1
 	}
 	if m.heights.slots[s.heading].position(l, cisHeight) != cisInside || l.joined || l.block != block {

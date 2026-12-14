@@ -97,12 +97,12 @@ one side and overlapping tolerances.
 
 ## Version and Control on one line
 
-Only in AWS Foundations v7.1.0, Azure Foundations v7.0.0 and Azure AI and ML
-v1.0.0 Controls data, a single Layout line occupying exactly Version and Control
-with no IG marks uses a separate positive limit in the shared alignment check.
-Measure the limit independently for each edition. Preserve the original line
-once. Never use this limit to join adjacent data lines, change a row boundary or
-relax a cell or header check.
+Only in AWS Foundations v7.1.0, Azure Foundations v7.0.0, Azure AI and ML v1.0.0
+and Azure Storage v2.0.1 Controls data, a single Layout line occupying exactly
+Version and Control with no IG marks uses a separate positive limit in the
+shared alignment check. Measure the limit independently for each edition.
+Preserve the original line once. Never use this limit to join adjacent data
+lines, change a row boundary or relax a cell or header check.
 
 Reject a nonzero single-line limit in GCP, OCI, Azure Compute and Azure Database
 bindings. Test the exact bound and next larger deviation, a displaced word

@@ -15,15 +15,15 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	azure, compute, database bool
-	azureBands               cisAzureBands
-	aws, oci, aiml           bool
-	tables                   cisMeasuredSet[cisTableBand]
-	margin                   int
-	baseline                 float64
-	grid                     cisSmallGrid
-	proseHeight, codeHeight  cisBand
-	mapping                  cisMapping
+	azure, compute, database, storage bool
+	azureBands                        cisAzureBands
+	aws, oci, aiml                    bool
+	tables                            cisMeasuredSet[cisTableBand]
+	margin                            int
+	baseline                          float64
+	grid                              cisSmallGrid
+	proseHeight, codeHeight           cisBand
+	mapping                           cisMapping
 }
 
 func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText) ([]cisBodyHeading, error) {
@@ -93,7 +93,7 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			return "", fmt.Errorf("missing benchmark field")
 		}
 		if lines[0].kind != cisLabel || lines[0].label != field.label {
-			if field.optional && (!f.aiml || field.label == "Additional Information:") {
+			if field.optional && (!f.aiml && !f.storage || field.label == "Additional Information:") {
 				continue
 			}
 			return "", fmt.Errorf("unexpected benchmark field")

@@ -19,6 +19,10 @@ func TestCISBenchmark_DatabaseBindingMatrix(t *testing.T) {
 	cisCheckBindingMatrix(t, "cisbenchazuredatabase-v2-0-1-pdf", "cisbenchazuredatabase", "v2.0.1")
 }
 
+func TestCISBenchmark_StorageBindingMatrix(t *testing.T) {
+	cisCheckBindingMatrix(t, "cisbenchazurestorage-v2-0-1-pdf", "cisbenchazurestorage", "v2.0.1")
+}
+
 func cisCheckBindingMatrix(t *testing.T, id, code, version string) {
 	t.Helper()
 	entry := parse.Default()[id]

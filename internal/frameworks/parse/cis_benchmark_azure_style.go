@@ -85,6 +85,12 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 			if i != 0 {
 				return invalid()
 			}
+			if f.storage {
+				indent := len(l.layout.raw) - len(strings.TrimLeft(l.layout.raw, " "))
+				if indent < 3 || indent > 5 || len(l.fragments) != 1 {
+					return invalid()
+				}
+			}
 			s.wide, s.marker = f.azureMarker(l)
 			if !s.marker || f.usesComputeHeadings() && s.wide != l.joined {
 				return invalid()
@@ -134,6 +140,9 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	case heading == n:
 		s.kind = cisHeading
 	case small == n:
+		if f.storage && (l.joined || len(l.fragments) != 1) {
+			return invalid()
+		}
 		s.kind = cisLiteral
 	case heading > 0 || small > 0:
 		return invalid()

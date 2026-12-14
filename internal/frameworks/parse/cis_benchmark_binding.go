@@ -32,8 +32,8 @@ type cisBindingCheck struct {
 	checkRegistry                      bool
 }
 
-func cisKnownBenchmarks() [7]cisBenchmarkSpec {
-	return [7]cisBenchmarkSpec{
+func cisKnownBenchmarks() [8]cisBenchmarkSpec {
+	return [8]cisBenchmarkSpec{
 		{"cisbenchgcpfoundation-v5-0-1-pdf", cisGCPFoundation501SHA, "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501},
 		{"cisbenchawsfoundations-v7-1-0-pdf", cisAWSFoundations710SHA, "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710},
 		{"cisbenchocifoundations-v3-1-2-pdf", cisOCIFoundations312SHA, "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312},
@@ -41,6 +41,7 @@ func cisKnownBenchmarks() [7]cisBenchmarkSpec {
 		{"cisbenchazureaiml-v1-0-0-pdf", cisAzureAIML100SHA, "cisbenchazureaiml", "v1.0.0", "1", cisAzureAIML100},
 		{"cisbenchazurecompute-v2-0-1-pdf", cisAzureCompute201SHA, "cisbenchazurecompute", "v2.0.1", "1", cisAzureCompute201},
 		{"cisbenchazuredatabase-v2-0-1-pdf", cisAzureDatabase201SHA, "cisbenchazuredatabase", "v2.0.1", "1", cisAzureDatabase201},
+		{"cisbenchazurestorage-v2-0-1-pdf", cisAzureStorage201SHA, "cisbenchazurestorage", "v2.0.1", "1", cisAzureStorage201},
 	}
 }
 
@@ -53,7 +54,7 @@ func cisBenchmarkProfileMatches(sha string, profile cisProfile) bool {
 			return false
 		}
 	}
-	return !profile.text.aws && !profile.text.oci && !profile.text.azure && !profile.text.aiml && !profile.text.compute && !profile.text.database
+	return !profile.text.aws && !profile.text.oci && !profile.text.azure && !profile.text.aiml && !profile.text.compute && !profile.text.database && !profile.text.storage
 }
 
 func resolveCISBinding(p PDFParser, check cisBindingCheck) (bool, error) {
