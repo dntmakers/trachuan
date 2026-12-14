@@ -63,10 +63,10 @@ func TestSGFixtures_ResumePolicyBlocked(t *testing.T) {
 		t.Fatalf("reserve %v %v", created, reserveErr)
 	}
 	status := int32(302)
-	if err = store.Finish(ctx, r.ID, ledger.Completion{Sent: true, Status: &status, Outcome: ledger.OutcomeFailure}); err != nil {
+	if err = store.Finish(ctx, r.ID, ledger.Completion{Sent: true, Status: &status, Outcome: ledger.OutcomeFailure, Paused: true}); err != nil {
 		t.Fatal(err)
 	}
-	line := map[string]any{"fixture": 1, "url": fixture.Candidates()[0], "attempt": r.ID, "retry": 0, "route": r.Route, "started_at": at.Format(time.RFC3339), "elapsed_ms": 0, "sent": true, "status": 302, "headers": map[string]string{}, "waf_actions": []string{}, "wire_bytes": 0, "expanded_bytes": 0, "overrun": false, "sha256": "", "size": 0, "redactions": map[string]int{}, "outcome": "redirect"}
+	line := map[string]any{"fixture": 1, "url": fixture.Candidates()[0], "attempt": r.ID, "retry": 0, "route": r.Route, "started_at": at.Format(time.RFC3339), "elapsed_ms": 0, "sent": true, "status": 302, "headers": map[string]string{}, "waf_actions": []string{}, "pause_reasons": []string{"policy"}, "wire_bytes": 0, "expanded_bytes": 0, "overrun": false, "sha256": "", "size": 0, "redactions": map[string]int{"hidden_inputs": 0, "meta_tokens": 0, "nonces": 0, "scripts": 0}, "outcome": "redirect"}
 	if err = json.NewEncoder(binding).Encode(line); err != nil {
 		t.Fatal(err)
 	}
