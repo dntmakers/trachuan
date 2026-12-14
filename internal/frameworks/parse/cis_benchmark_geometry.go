@@ -149,7 +149,7 @@ func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegio
 		return fmt.Errorf("invalid benchmark summary geometry")
 	}
 	if f != nil {
-		if s != nil && f.compute != s.compute || f.compute && (f.azure || f.oci || !f.validComputeBands(g, m)) {
+		if s != nil && (f.compute != s.compute || f.database != s.database) || f.usesComputeHeadings() && (f.azure || f.oci || f.compute && f.database || !f.validComputeBands(g, m)) {
 			return fmt.Errorf("invalid benchmark Compute geometry")
 		}
 		if !f.grid.valid() {

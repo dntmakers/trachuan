@@ -13,6 +13,9 @@ func cisBenchmarkPDF(code, version, revision, sourceSHA string, profile cisProfi
 		CitationScheme: "cis-benchmark", EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
 		Role: "text", Format: "pdf", Layout: true, BBox: true,
 		Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
+			if (profile.text.database || sha == cisAzureDatabase201SHA) && (code != "cisbenchazuredatabase" || version != "v2.0.1" || revision != "1") {
+				return nil, fmt.Errorf("source fingerprint mismatch")
+			}
 			if (profile.text.compute || sha == cisAzureCompute201SHA) && (code != "cisbenchazurecompute" || version != "v2.0.1" || revision != "1") {
 				return nil, fmt.Errorf("source fingerprint mismatch")
 			}

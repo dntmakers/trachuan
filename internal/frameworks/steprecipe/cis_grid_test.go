@@ -16,6 +16,7 @@ func TestCISGrid_SealedRecipes(t *testing.T) {
 	}{
 		{"cisbenchawsfoundations-v7-1-0-pdf", "2", []string{"1"}},
 		{"cisbenchazurecompute-v2-0-1-pdf", "1", nil},
+		{"cisbenchazuredatabase-v2-0-1-pdf", "1", nil},
 		{"cisbenchazurefoundations-v7-0-0-pdf", "2", []string{"1"}},
 		{"cisbenchgcpfoundation-v5-0-1-pdf", "3", []string{"1", "2"}},
 		{"cisbenchocifoundations-v3-1-2-pdf", "2", []string{"1"}},

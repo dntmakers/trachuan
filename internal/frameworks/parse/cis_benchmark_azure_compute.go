@@ -10,8 +10,27 @@ func cisComputeScan() []cisBand {
 	return []cisBand{{15.65459999999996, 15.654600000000073}, {17.763479999999994, 17.76348000000001}, {17.795399999999972, 17.795400000000008}}
 }
 
+func (f cisText) usesComputeHeadings() bool { return f.compute || f.database }
+
+func (f cisText) headingScan() []cisBand {
+	if f.database {
+		return cisDatabaseScan()
+	}
+	return cisComputeScan()
+}
+
+func (f cisText) headingWitnesses() []cisComputeWitness {
+	if f.database {
+		return cisDatabaseWitnesses()
+	}
+	if f.compute {
+		return cisComputeWitnesses()
+	}
+	return nil
+}
+
 func (f cisText) validComputeBands(g cisGeometry, m *cisMain) bool {
-	scan := cisComputeScan()
+	scan := f.headingScan()
 	if m == nil || m.heights.count != len(scan) {
 		return false
 	}

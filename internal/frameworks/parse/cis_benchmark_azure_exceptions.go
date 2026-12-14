@@ -30,26 +30,37 @@ func (f cisText) azureFooter(boxes []cisLine, layout string, g cisGeometry, stat
 }
 
 func (f cisText) omissionIndex(rows []cisChecklistRow, headings []cisBodyHeading) (int, error) {
-	if !f.azure {
+	if !f.azure && !f.database {
 		return -1, nil
 	}
 	invalid := func() (int, error) { return -1, fmt.Errorf("invalid benchmark field evidence") }
 	if len(rows) != len(headings) {
 		return invalid()
 	}
+	target := "5.3.4"
+	if f.database {
+		target = "9.9"
+	}
 	found := -1
 	for i, h := range headings {
-		if rows[i].ID != h.ID || rows[i].Assessment != h.Assessment {
+		if rows[i].ID != h.ID || rows[i].Assessment != h.Assessment || f.database && cisComputeTitle(rows[i].Title) != cisComputeTitle(h.Title) {
 			return invalid()
 		}
-		if h.ID != "5.3.4" {
+		if h.ID != target {
 			continue
 		}
-		if found != -1 || i == 0 || i+1 >= len(headings) || h.Page != 59 || !h.Profile || h.Assessment == "" || len(h.lines) == 0 {
+		if found != -1 || i == 0 || i+1 >= len(headings) || !h.Profile || h.Assessment == "" || len(h.lines) == 0 {
 			return invalid()
 		}
+		if f.database {
+			if !cisDatabaseOmission(rows[i-1:i+2], headings[i-1:i+2]) {
+				return invalid()
+			}
+			found = i
+			continue
+		}
 		left, right := headings[i-1], headings[i+1]
-		if left.ID != "5.3.3" || left.Page != 55 || right.ID != "5.3.5" || right.Page != 61 {
+		if h.Page != 59 || left.ID != "5.3.3" || left.Page != 55 || right.ID != "5.3.5" || right.Page != 61 {
 			return invalid()
 		}
 		last := h.lines[len(h.lines)-1]

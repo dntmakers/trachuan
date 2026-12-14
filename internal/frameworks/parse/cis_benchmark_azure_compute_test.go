@@ -46,9 +46,9 @@ func TestCISBenchmark_AzureComputeTitleTokens(t *testing.T) {
 		for _, status := range []cisAssessment{"", "Manual"} {
 			r := cisChecklistRow{ID: "1", Title: tc.title, Page: 420, Assessment: status}
 			h := cisBodyHeading{ID: "1", Title: "Rêve- Blue!", Page: 17, Assessment: status, Profile: status != ""}
-			for _, sha := range []string{cisComputeTestSHA, cisAzureFoundations700SHA} {
+			for _, sha := range []string{cisComputeTestSHA, cisDatabaseTestSHA, cisAzureFoundations700SHA} {
 				nodes, err := cisBenchmarkInventory([]cisChecklistRow{r}, []cisBodyHeading{h}, sha, cisExceptions{})
-				if (err == nil) != (tc.ok || sha != cisComputeTestSHA) || err == nil && (len(nodes) != 1 || nodes[0].PublisherTitle != h.Title) {
+				if (err == nil) != (tc.ok || sha == cisAzureFoundations700SHA) || err == nil && (len(nodes) != 1 || nodes[0].PublisherTitle != h.Title) {
 					t.Errorf("title %q, assessment %q: %v", tc.title, status, err)
 				}
 			}

@@ -34,6 +34,7 @@ type cisRowPage struct {
 }
 
 type cisRowRules struct {
+	skipContainment        bool
 	owners                 map[*cisLayout]int
 	containment            float64
 	gaps                   cisBandSet
@@ -191,7 +192,7 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 			}
 			contained := band.min-rules.tolerance <= l.ymin && l.ymax <= band.max+rules.tolerance
 			if local {
-				contained = max(band.min-l.ymin, l.ymax-band.max) <= rules.containment
+				contained = rules.skipContainment || max(band.min-l.ymin, l.ymax-band.max) <= rules.containment
 			}
 			if !contained || col != 1 && !cisCentered(l.pciBox, band, rules.tolerance) {
 				return fail()

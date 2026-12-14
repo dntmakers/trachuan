@@ -83,6 +83,8 @@ func Default() Table {
 	return Table{
 		"cisbenchazurecompute-v2-0-1-pdf": cisBenchmarkPDF("cisbenchazurecompute", "v2.0.1", "1", cisAzureCompute201SHA, cisAzureCompute201()),
 
+		"cisbenchazuredatabase-v2-0-1-pdf": cisBenchmarkPDF("cisbenchazuredatabase", "v2.0.1", "1", cisAzureDatabase201SHA, cisAzureDatabase201()),
+
 		"cisbenchazurefoundations-v7-0-0-pdf": cisBenchmarkPDF("cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700()),
 
 		"cisbenchawsfoundations-v7-1-0-pdf": cisBenchmarkPDF("cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710()),

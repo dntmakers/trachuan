@@ -21,6 +21,41 @@ Layout 33, block 12, line 1. The last appendix ends on 215 at Layout 25. Require
 the final history header on 220 at Layout 0, then a complete three-column row on
 Layout 2–4. After each of these three ends only the verified footer may follow.
 
+Stated positions are the Layout positions this profile names: the ends on 195,
+215 and 220, the last line on each history page at `(216,49)`, `(217,44)`,
+`(218,52)`, `(219,48)` and `(220,4)`, the history opener and headers, the page
+41 grid lines, page 45 Layout 14–16, the omission rows on 199 and 200, page 190
+Layout 0–24 and the subheads with their neighbors and preceding blanks. Check
+each fragment of each stated line on all its coordinates: page, Layout index,
+block, BBox line, the raw BBox line rectangle, and each fragment's full box,
+word count and every word's box and height in order, compared exactly with
+binding constants measured from the source, as for the subheads. A stated blank
+line is an empty Layout line with no fragment. Each stated position also keeps
+the role and tokens this profile gives it, such as a list marker, a colon
+ending, a heading, a header or a blank; the numbered markers at `(190,7)` and
+`(190,8)`, the only ones at stated positions, keep their digits-and-period
+shape, not their numbers. A blank that shifts a stated position, a vertical
+move, a block change or a changed role fails. Page-only positions keep their
+page checks.
+
+On 216 the history opener is Layout 0 and the Date, Version and Description
+header Layout 1; on 217–220 the header is Layout 0. Every other non-footer line
+on 216–220 belongs to one complete row on its page, exactly one empty Layout
+line separates the header from the first row and each row from the next, no
+blank falls inside a row, each page's last row is followed only by the verified
+footer, and no row crosses a page. A row is one Date line in x [78.144,
+138.276], one Version line in [153.02, 179.708] and one or more Description
+lines in [213.05, 534.11]. The opener is pinned by its coordinates; header and
+row line heights lie in [13.379999999999967, 13.380000000000052]. Each history
+line's raw BBox line rectangle equals the union of its word boxes exactly. On
+those line boxes, consecutive Description lines of a row are
+[2.2199999999999704, 2.4899999999999807] apart; the first Description top is
+[16.500000000000014, 16.519999999999996] below the header bottom; each later
+row's first Description top is [18.420000000000016, 18.569999999999993] below
+the previous row's last Description bottom on that page. Date and Version
+centers lie within 0.12000000000000455 of the whole Description by the
+[shared center formula](frameworks-cis-controls-rows.md#page-local-row-boundaries).
+
 ## Heading ownership
 
 Keep the common first-block opening and wrap rules and the Compute title-token

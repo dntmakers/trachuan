@@ -13,8 +13,8 @@ type cisStyle struct {
 func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
 	if f != nil && f.azureWords() {
 		s, err := f.azureStyle(l, m)
-		if err == nil && f.compute && s.kind == cisHeading {
-			return cisComputeHeadingStyle(l, m, s)
+		if err == nil && f.usesComputeHeadings() && s.kind == cisHeading {
+			return f.computeHeadingStyle(l, m, s)
 		}
 		return s, err
 	}

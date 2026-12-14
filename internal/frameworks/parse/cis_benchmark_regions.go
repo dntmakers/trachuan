@@ -66,7 +66,7 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
+	if p.text.database != (sourceSHA == cisAzureDatabase201SHA) || p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
@@ -86,7 +86,7 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if err != nil {
 		return nil, err
 	}
-	if err = p.checkRegions(pages); err != nil {
+	if err = p.checkRegions(pages, in); err != nil {
 		return nil, err
 	}
 	rows, err := cisChecklist(pages[r.summary-1:r.appendices[0]-1], p.geometry, p.summary)
@@ -98,6 +98,9 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
 	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
+	if p.text.database && (r.main != 16 || r.summary != 196 || !cisAzureInventory(body, cisDatabaseMarkers, cisDatabaseWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
 	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
@@ -131,8 +134,11 @@ func (r cisRegions) anchors() []cisAnchor {
 	return append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
 }
 
-func (p cisProfile) checkRegions(pages [][]cisLine) error {
+func (p cisProfile) checkRegions(pages [][]cisLine, in PDFInputs) error {
 	r := p.regions
+	if p.text.database && (!r.databaseClosure(pages, in) || !cisDatabaseOpening(pages[189])) {
+		return fmt.Errorf("invalid benchmark Database page evidence")
+	}
 	anchors := r.anchors()
 	for i := 1; i < len(anchors); i++ {
 		if anchors[i].page < anchors[i-1].page || (anchors[i].page == anchors[i-1].page && (i < 3 || i > 6)) {
@@ -141,7 +147,7 @@ func (p cisProfile) checkRegions(pages [][]cisLine) error {
 	}
 	cover := pages[0]
 	for _, line := range cover {
-		if cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
+		if p.text.database && !p.geometry.contentLine(line) || cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
 			return fmt.Errorf("numbered benchmark cover")
 		}
 	}
