@@ -65,6 +65,7 @@ type Completion struct {
 	Elapsed                  time.Duration
 	WireBytes, ExpandedBytes int64
 	Paused                   bool
+	Overrun                  bool
 }
 
 type Summary struct {

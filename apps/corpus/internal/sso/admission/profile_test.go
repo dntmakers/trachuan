@@ -1,6 +1,9 @@
 package admission
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestGate_ProfileBounds(t *testing.T) {
 	for _, cfg := range []Config{{0, 1, "x"}, {17, 1, "x"}, {1, 0, "x"}, {1, 17, "x"}} {
@@ -12,11 +15,11 @@ func TestGate_ProfileBounds(t *testing.T) {
 
 func TestSession_LongestRetryAfter(t *testing.T) {
 	s, dir, cfg := freshSession(t)
-	if err := s.record(Outcome{RetryAfter: "60"}); err != nil {
+	if err := s.record(Outcome{RetryAfter: []RetryAfter{{Value: "60", ReceivedAt: time.Now()}}}); err != nil {
 		t.Fatal(err)
 	}
 	first := s.state.RetryAfter
-	if err := s.record(Outcome{RetryAfter: "1"}); err != nil {
+	if err := s.record(Outcome{RetryAfter: []RetryAfter{{Value: "1", ReceivedAt: time.Now()}}}); err != nil {
 		t.Fatal(err)
 	}
 	if !s.state.RetryAfter.Equal(first) {

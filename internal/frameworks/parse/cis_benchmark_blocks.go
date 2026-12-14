@@ -31,6 +31,7 @@ type cisOwnership struct {
 	style       cisStyle
 	label       string
 	list        bool
+	ociAudit    bool
 	role        cisTableRole
 	exclusion   string
 	mappingCell *cisTableLine
@@ -91,6 +92,10 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 		return fmt.Errorf("mixed benchmark label style")
 	}
 	label := eligible && style.label
+	if label && f != nil && f.oci && cisOCIAuditLine(*l) {
+		result.ociAudit = true
+		label = false
+	}
 	choices := [...]bool{
 		cisHeading:    style.kind == cisHeading,
 		cisTableRow:   table,

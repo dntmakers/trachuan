@@ -101,7 +101,7 @@ func TestSession_RecoveryDelaySurvivesHandoff(t *testing.T) {
 
 func TestSession_RetryAfterStopsCurrentSession(t *testing.T) {
 	s, _, _ := freshSession(t)
-	if err := s.record(Outcome{RetryAfter: "60"}); err != nil {
+	if err := s.record(Outcome{RetryAfter: []RetryAfter{{Value: "60", ReceivedAt: time.Now()}}}); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(s.gateError(), ErrPaused) {

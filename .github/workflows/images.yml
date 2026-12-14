@@ -95,7 +95,7 @@ jobs:
             [[ $(docker inspect --format '{{.Config.User}}' "$image") == "$expected_user" ]]
             python3 deploy/images/check-image.py "$image" "$name"
           done
-          [[ $(docker run --rm "$REGISTRY/trachuan-web:sha-$COMMIT" --version) == v24.22.2 ]]
+          [[ $(docker run --rm "$REGISTRY/trachuan-web:sha-$COMMIT" --version) == v24.24.0 ]]
           if output=$(docker run --rm "$REGISTRY/trachuan-queryembed:sha-$COMMIT" --invalid 2>&1); then
             echo 'queryembed accepted an invalid invocation' >&2; exit 1
           else

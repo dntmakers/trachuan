@@ -6,6 +6,8 @@ const cisAWSFoundations710SHA = "862aebea4527a887f62ca4a829b0cf16ea90992f47d6afb
 
 const cisGCPFoundation501SHA = "d0a0c2fba2b650f1dd291499ec3f0fa349447986de4585a551be6c5a9931d969"
 
+const cisOCIFoundations312SHA = "a15e9005d275431449d79b34072a52c543caf42cbe1cb6aa0a12f2691a02ce2c"
+
 func cisBenchmarkPDF(code, version, revision, sourceSHA string, profile cisProfile) PDFParser {
 	return PDFParser{
 		CitationScheme: "cis-benchmark", EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,

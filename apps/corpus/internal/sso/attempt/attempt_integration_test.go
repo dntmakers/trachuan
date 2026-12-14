@@ -27,7 +27,7 @@ func TestRun_OverrunLedgerCharge(t *testing.T) {
 	gate := fakeGate{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), pause: func() error { pauses++; return nil }}
 	permission := func(context.Context) error { return nil }
 	transfer := func(context.Context) (Observation, error) {
-		return Observation{Sent: true, Status: 200, WireBytes: 8, ExpandedBytes: 7}, nil
+		return Observation{Sent: true, Status: 200, WireBytes: 8, ExpandedBytes: 7, Overrun: true}, nil
 	}
 	err = Run(ctx, permission, store, gate, reservation, transfer)
 	if !errors.Is(err, ledger.ErrBudget) || !errors.Is(err, sourcegate.ErrSourcePaused) || pauses != 1 {
