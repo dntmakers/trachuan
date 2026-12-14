@@ -39,6 +39,9 @@ MacBook against native local services (`deploy/local`)
 | `sso/admission`    | Exclusive collection session, request pacing and persistent pauses                            |
 | `sso/ledger`       | Workshop request reservations and actual byte charges                                         |
 | `sso/attempt`      | One admitted transfer and its durable outcome                                                 |
+| `sso/transport`    | One HTTPS request to the exact SSO host with address, redirect and size checks                |
+| `sso/sanitize`     | Removes hidden fields, tokens and marked scripts from a fetched page before storage           |
+| `sso/fixture`      | Ordered fixture capture with its budget, outcomes and manifest                                |
 | `source`           | Country source lists (`sources/<cc>.yaml`)                                                    |
 | `store`, `migrate` | sqlc data layer and goose migrations for the workshop database                                |
 | `fault`            | Crash points compiled only with the `faultinject` build tag                                   |
