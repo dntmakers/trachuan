@@ -83,7 +83,10 @@ supplies review context only.
 
 [Azure Compute v2.0.1](frameworks-cis-azure-compute.md#heading-ownership) adds
 one verified midpage section opening, an exact inventory of unnumbered subheads
-and a title-token comparison. Keep the ordinary rules everywhere else.
+and a title-token comparison.
+[Azure Storage v2.0.1](frameworks-cis-azure-storage.md#heading-ownership) reuses
+the subhead rule with its own inventory and the title-token comparison. Keep the
+ordinary rules everywhere else.
 
 1. For each summary page require the complete header in its measured columns,
    `CIS Benchmark Recommendation` on the left and `Set Correctly` above `Yes`
