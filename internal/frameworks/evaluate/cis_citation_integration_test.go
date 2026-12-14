@@ -26,12 +26,17 @@ func cisCitationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	recipe := steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor(id, entry), steprecipe.BindingFor("nist-oscal-800-53", catalog)}, strings.Repeat("a", 64))
 	conn, req := evaluationFixtureWithSetup(t, func(conn *pgx.Conn, req *EvaluationRequest) {
 		req.RecipeHashes["parse"] = build.RecipeSHA256(recipe)
-		_, err := conn.Exec(ctx, `
- INSERT INTO framework(id,code,name,publisher,aliases) VALUES(5,'cisbenchgcpfoundation','Invented Benchmark','Invented',ARRAY['Invented Benchmark']);
- INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES(5,'cisbenchgcpfoundation','v5.0.1','en','licensed','invented','2099-01-01',1);
+		_, err := conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(5,'cisbenchgcpfoundation','Invented Benchmark','Invented',ARRAY['Invented Benchmark'])`)
+		require.NoError(t, err)
+		_, err = conn.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES(5,'cisbenchgcpfoundation','v5.0.1','en','licensed','invented','2099-01-01',1)`) //nolint:misspell // Database column name.
+		require.NoError(t, err)
+		_, err = conn.Exec(ctx, `
  INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(5,5,1,'1.1','1.1','recommendation','Invented title','active');
- INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES(5,'Invented title','Invented body','{}','{}');
- INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) SELECT 5,5,name,role,sha256,size,licence_kind,text_source,text_complete FROM source_file WHERE id=1;
+ INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES(5,'Invented title','Invented body','{}','{}');`)
+		require.NoError(t, err)
+		_, err = conn.Exec(ctx, `INSERT INTO source_file(id,version_id,name,role,sha256,size,licence_kind,text_source,text_complete) SELECT 5,5,name,role,sha256,size,licence_kind,text_source,text_complete FROM source_file WHERE id=1`) //nolint:misspell // Database column name.
+		require.NoError(t, err)
+		_, err = conn.Exec(ctx, `
  INSERT INTO body_chunk(id,version_id,control_id,ordinal,content,input_sha256,token_count,embedding) SELECT 5,5,5,ordinal,content,input_sha256,token_count,embedding FROM body_chunk WHERE id=1;
  INSERT INTO public_chunk(id,version_id,control_id,content,input_sha256,token_count,embedding) SELECT 5,5,5,content,input_sha256,token_count,embedding FROM public_chunk WHERE id=1;
  INSERT INTO body_posting(version_id,chunk_id,token,tf) VALUES(5,5,'needle',1);
