@@ -90,6 +90,15 @@ evidence. No raw title, description or comments value selects a public key.
 [NIST OLIR](https://csrc.nist.gov/Projects/olir),
 [CIS Controls v8.1](https://www.cisecurity.org/controls/v8-1)
 
+### Benchmark to Controls
+
+| `cis-benchmark-controls` | Proposed rule for [recipe 8](frameworks-relate-recipes.md#benchmark-rollout) only                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admission                | Only `reviewed_key`, `cross_version`, `related`. Never generate keys, read PDF text during admission or emit evidence objects or `mapping_evidence` rows. |
+| From                     | Exact `recommendation` in an enabled [benchmark profile](frameworks-cis-benchmarks-profile.md).                                                           |
+| To                       | Exact `ciscontrols` `safeguard` at the explicitly printed `v8` or `v8.1`. Both require `^[1-9][0-9]*\.[1-9][0-9]*$`. Never substitute versions.           |
+| Missing target           | Only registered `v8` without an enabled catalog retains the reviewed ID unresolved with `mapping_unresolved`. Reject all other misses.                    |
+
 ## Relate and schema version 2
 
 Resolve a same-edition target in the exact edition and preserve the source's
