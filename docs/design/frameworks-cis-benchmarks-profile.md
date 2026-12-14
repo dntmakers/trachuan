@@ -227,9 +227,21 @@ prompts or the name of the containing field.
   whole grid column from the measured block origin. Require the same grid on
   continuations. Pin narrow or single-word lines by their height and grid within
   the same block. Reject uncertain classification or an unexplained grid change.
-  Preserve each literal layout line after removing the common page margin,
-  including indentation, internal spaces, escapes, continuations and blank
-  lines. Never reflow or execute examples.
+  For AWS Foundations v7.1.0 only, freeze one mixed-font word under the parser's
+  exact source SHA-256. On physical page 304 use zero-based Layout line 29, BBox
+  block 15, line 1, word 0, box `(83.424, 522.493, 160.82, 531.682)`. Require 13
+  scalars with `U+3001` only at zero-based offsets 4 and 8. Use the
+  independently verified 9-point advance only there and ordinary pitch
+  elsewhere. Require the entire Layout line to equal two leading spaces followed
+  by its seven BBox words in order, separated by single spaces. Check every left
+  edge, including later words, against the unchanged grid origin and pitch with
+  the ordinary tolerance. Apply normal width, ownership and serialization
+  checks. Require exactly one witness in the completed literal inventory. Reject
+  missing, moved, repeated or altered evidence. Never infer widths from a
+  failing word. Test each mismatch and the same geometry in another edition with
+  invented data. Preserve each literal layout line after removing the common
+  page margin, including indentation, internal spaces, escapes, continuations
+  and blank lines. Never reflow or execute examples.
 - For prose in one paragraph join wraps with one space. Use the measured
   vertical gap or a new paragraph block to start a paragraph, separated by two
   LF bytes. A page break alone never ends a paragraph. Keep list item boundaries
