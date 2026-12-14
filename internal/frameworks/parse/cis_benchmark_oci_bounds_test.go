@@ -235,7 +235,7 @@ func TestCISBenchmark_OCIIGOffsets(t *testing.T) {
 			position := base + []int{2, 2, 3}[slot] + delta
 			line := prefix + strings.Repeat(" ", position-len(prefix)) + "●"
 			in.Layout[75] = strings.Replace(in.Layout[75], "     v8         Blue                       ●", line, 1)
-			nodes, err := cisBenchmarkPages(in, cisOCIFoundations312SHA, cisOCIFoundations312())
+			nodes, err := cisBenchmarkPages(in, cisOCIFoundations312SHA, cisOCIGridFixture())
 			if (err == nil) != (delta == 0) || err == nil && (len(nodes) != 7 || !strings.HasSuffix(nodes[4].Body, line)) {
 				t.Errorf("IG %d offset change %d: %v", slot+1, delta, err)
 			}

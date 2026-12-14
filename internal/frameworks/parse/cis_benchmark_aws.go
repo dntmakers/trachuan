@@ -2,6 +2,7 @@ package parse
 
 func cisAWSFoundations710() cisProfile {
 	return cisProfile{
+		gridSHA: "a9078fdc2e21096df4ef2691dae1576206ec01996cd5dd58c54887c0e33e0ad1",
 		geometry: cisGeometry{
 			width:             612.0,
 			height:            792.0,
@@ -63,10 +64,12 @@ func cisAWSFoundations710() cisProfile {
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.640000000000043,
-			pitch:       5.4,
-			tolerance:   2.0660000000000096,
-			origin:      83.184,
-			margin:      0,
+			grid: cisSmallGrid{pitch: 5.4, origins: [3]cisGridOrigin{
+				0: {83.184, cisResidual{-0.004000000000019099, 0.02600000000001046}, cisResidual{-0.0040000000000048885, 0.029999999999972715}},
+				1: {83.424, cisResidual{-0.004000000000075943, 0.07600000000002183}, cisResidual{-0.004000000000019099, 0.0800000000000125}},
+				2: {118.94, cisResidual{-5.684341886080802e-14, 0.07999999999998408}, cisResidual{-7.105427357601002e-14, 0.05000000000006821}},
+			}},
+			margin: 0,
 			mapping: cisMapping{
 				centerTolerance:      0.15000000000009095,
 				containmentTolerance: 0.0,

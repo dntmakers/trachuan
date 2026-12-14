@@ -15,14 +15,15 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	azure                              bool
-	azureBands                         cisAzureBands
-	aws, oci                           bool
-	tables                             cisMeasuredSet[cisTableBand]
-	margin                             int
-	baseline, pitch, origin, tolerance float64
-	proseHeight, codeHeight            cisBand
-	mapping                            cisMapping
+	azure                   bool
+	azureBands              cisAzureBands
+	aws, oci                bool
+	tables                  cisMeasuredSet[cisTableBand]
+	margin                  int
+	baseline                float64
+	grid                    cisSmallGrid
+	proseHeight, codeHeight cisBand
+	mapping                 cisMapping
 }
 
 func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText) ([]cisBodyHeading, error) {

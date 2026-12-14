@@ -9,8 +9,12 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
+func cisDocumentGrid(first, layout, block uint32) string {
+	return cisTestGridHash([8]uint32{first, layout, block, 0, 0, 0, 2, 4}, [8]uint32{first, layout, block, 0, 1, 0, 7, 11}, [8]uint32{first, layout, block, 0, 2, 0, 12, 16}, [8]uint32{first + 1, 0, 0, 0, 0, 0, 0, 2}, [8]uint32{first + 1, 2, 1, 0, 0, 0, 2, 4})
+}
+
 func cisFixtureDocument() (PDFInputs, cisProfile) {
-	p := cisProfile{geometry: cisFixtureGeometry(), main: cisFixtureMain(), summary: cisFixtureSummary(), text: cisFixtureText(),
+	p := cisProfile{gridSHA: cisDocumentGrid(9, 17, 13), geometry: cisFixtureGeometry(), main: cisFixtureMain(), summary: cisFixtureSummary(), text: cisFixtureText(),
 		regions: cisRegions{introTop: cisBandSet{count: 4, slots: [10]cisBand{{20, 25}, {20, 25}, {20, 25}, {20, 25}}}, contents: 3, overview: 4, intro: [4]int{5, 6, 7, 8}, main: 9, summary: 11, appendices: [8]int{12, 13, 14, 15, 16, 17, 18, 19}, history: 20, pages: 21,
 			introHeight: cisBand{13, 15}, secondTop: cisBand{41, 45}, historyTop: cisBand{60, 65}, historyColumns: cisBandSet{count: 3, slots: [10]cisBand{{30, 125}, {130, 220}, {230, 420}}}}}
 	in := PDFInputs{BBox: []pdftext.Page{{Width: "500", Height: "700", Blocks: []pdftext.Block{cisFixtureBlock(30, 100, 20, "Blue dial")}}}, Layout: []string{"Blue dial"}}

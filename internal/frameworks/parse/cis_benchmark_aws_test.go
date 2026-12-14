@@ -41,6 +41,7 @@ func cisAWSFixture() (PDFInputs, cisProfile) {
 		layout, _, _ := strings.Cut(in.Layout[i+11], "\n Page ")
 		add(layout, page.Blocks[:len(page.Blocks)-1]...)
 	}
+	p.gridSHA = cisDocumentGrid(12, 16, 12)
 	p.summary = cisLocalSummary()
 	p.summary.gaps.slots[1] = cisBand{14, 16}
 	p.regions.summary += 3
@@ -104,7 +105,7 @@ func TestCISBenchmark_AWS(t *testing.T) {
 	t.Run("edition and source", func(t *testing.T) {
 		table := Default()
 		entry, ok := table.Requirements(name)
-		if !ok || entry.Revision != "1" || entry.EditionCode != "cisbenchawsfoundations" || entry.EditionVersion != "v7.1.0" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+		if !ok || entry.Revision != "2" || entry.EditionCode != "cisbenchawsfoundations" || entry.EditionVersion != "v7.1.0" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 			t.Fatal("missing or invalid AWS benchmark binding")
 		}
 		for _, swap := range []struct{ parser, digest string }{{name, cisGCPFoundation501SHA}, {"cisbenchgcpfoundation-v5-0-1-pdf", sha}} {

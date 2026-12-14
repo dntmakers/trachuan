@@ -25,6 +25,7 @@ func TestCISBenchmark_Azure(t *testing.T) {
 			in.Layout[v.page] = strings.Replace(in.Layout[v.page], "  "+strings.ReplaceAll(v.value, "\n", "\n  ")+"\n", "", 1)
 			want = strings.Replace(want, v.value+"\n\n", "", 1)
 		}
+		p.gridSHA = cisDocumentGrid(9, 15, 11)
 		p.summary = cisLocalSummary()
 		idx := p.regions.summary - 1
 		in.BBox[idx].Blocks[6] = cisFixtureBlock(95, 94, 10, "Clock", "3.2 positions (Manual)")
@@ -54,7 +55,7 @@ func TestCISBenchmark_Azure(t *testing.T) {
 	t.Run("source and edition", func(t *testing.T) {
 		table := Default()
 		entry, ok := table.Requirements(name)
-		if !ok || entry.EditionCode != code || entry.EditionVersion != version || entry.Revision != "1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+		if !ok || entry.EditionCode != code || entry.EditionVersion != version || entry.Revision != "2" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 			t.Fatal("missing or invalid Azure benchmark binding")
 		}
 		in, _ := cisFixtureDocument()
