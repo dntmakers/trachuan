@@ -117,7 +117,7 @@ supplies review context only.
 
 Use
 [page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
-for the GCP and AWS checklists and GCP Controls tables.
+for the checklists and Controls tables of both editions.
 
 ### Exceptions
 
