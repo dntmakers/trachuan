@@ -52,7 +52,7 @@ recipe. The current loader records `structured, true` for every row it inserts
 
 Use
 [Poppler `pdftotext`](https://gitlab.freedesktop.org/poppler/poppler/-/blob/master/utils/pdftotext.1)
-26.11.0 on the MacBook, as a separate executable, following the law path's
+26.12.0 on the MacBook, as a separate executable, following the law path's
 version and sandbox contract in
 [PDF text](pdf-text.md#extractor-and-its-boundary) and its
 [process budgets](budgets.md#pipeline). All PDF measurements and parser PR
@@ -104,12 +104,16 @@ a missing target region or unusable text in a required body region fails
 extraction or parser failure; use separate scan eligibility in
 [scans](frameworks.md#scans).
 
-The parse recipe binds the exact extractor version and flags, parser revisions
-and normalization rules. Today it records only the output schema
-([build/run.go:75–104](../../internal/frameworks/build/run.go#L75-L104)). A
-recipe or input change invalidates reuse under the existing resume rule. Same
-snapshot and recipe must give byte-identical records. This adds no serving
-runtime, external service or per-document fee. Run PDF work only locally.
+The [parse recipe](../../internal/frameworks/steprecipe/parse.go) binds the
+exact extractor version and flags, parser revisions and normalization rules.
+Readers also accept sealed recipes from 26.11.0. Deploy compatible readers
+before publishing a release built with a new extractor. New parses use the
+current version. A changed extractor or runtime identity invalidates reuse of a
+PDF parse. When no binding needs the PDF runtime, resume checks the sealed
+extractor version and preserves the original manifest. All other recipe and
+input checks still apply. Same snapshot and recipe must give byte-identical
+records. This adds no serving runtime, external service or per-document fee. Run
+PDF work only locally.
 
 ## Controls and guards
 

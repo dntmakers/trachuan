@@ -56,7 +56,7 @@ func TestFallbackDecision_OptInSkipsIneligibleWaiver(t *testing.T) {
 
 func TestCaptureCorrection_UnusableVisionFallbackBlocks(t *testing.T) {
 	f := newCorrectedFixture(t, false)
-	f.opts.Renderer = &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{correctionJPEG(t, 7)}}
+	f.opts.Renderer = &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{correctionJPEG(t, 7)}}
 	waiver := f.sourceWaiver()
 	s, err := f.sealWith(t, f.captureRegistry(), waiver, nil)
 	if err != nil {

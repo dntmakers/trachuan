@@ -12,8 +12,8 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images visionPages, terms map[string]registry.OCRTerms) error {
-	if verifyVisionBundle(l, key, terms) == nil {
+func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCap, termsID, termsHash, key string, recipe []byte, recipeHash string, images visionPages, terms map[string]registry.OCRTerms, replace bool) error {
+	if replace && verifyVisionBundle(l, key, terms) == nil {
 		same, err := visionImagesEqual(l.work, key, images)
 		if err != nil {
 			return err
@@ -30,7 +30,7 @@ func reuseOrRepairVision(l *ledger, sequence *ledgerSequence, cap registry.OCRCa
 	if err != nil {
 		return fmt.Errorf("cannot repair vision bundle: %w", err)
 	}
-	if err = publishVisionFilesSource(l, sequence, key, files, terms, true, images); err != nil {
+	if err = publishVisionFilesSource(l, sequence, key, files, terms, replace, images); err != nil {
 		return err
 	}
 	return verifyVisionBundle(l, key, terms)

@@ -114,9 +114,16 @@ func TestBundleProof_ApprovalWindow(t *testing.T) {
 }
 
 func TestBundleProof_VisionSuccess(t *testing.T) {
+	for _, id := range []string{registry.VisionRecipeV1, registry.VisionRecipeV2} {
+		t.Run(id, func(t *testing.T) { testBundleProofVisionSuccess(t, id) })
+	}
+}
+
+func testBundleProofVisionSuccess(t *testing.T, recipeID string) {
+	t.Helper()
 	s, _, manifest, files := testBundleStore(t)
 	l := s.ledger
-	recipe, recipeDigest, recipeErr := encodeVisionRecipe()
+	recipe, recipeDigest, recipeErr := encodeVisionRecipeID(recipeID)
 	if recipeErr != nil {
 		t.Fatal(recipeErr)
 	}

@@ -132,7 +132,7 @@ func validateParseParameters(raw []byte, table parse.Table) error {
 		return invalid()
 	}
 	want := NewParseParameters(nil, "")
-	if p.Schema != want.Schema || p.Normalization != want.Normalization || p.ExtractorVersion != want.ExtractorVersion || !reflect.DeepEqual(p.LayoutFlags, want.LayoutFlags) || !reflect.DeepEqual(p.BBoxFlags, want.BBoxFlags) {
+	if p.Schema != want.Schema || p.Normalization != want.Normalization || (p.ExtractorVersion != "26.11.0" && p.ExtractorVersion != want.ExtractorVersion) || !reflect.DeepEqual(p.LayoutFlags, want.LayoutFlags) || !reflect.DeepEqual(p.BBoxFlags, want.BBoxFlags) {
 		return invalid()
 	}
 	var rawBindings []map[string]json.RawMessage

@@ -16,7 +16,7 @@ type scratchRenderer struct{ dir string }
 
 func (*scratchRenderer) Preflight(context.Context) error { return nil }
 func (*scratchRenderer) Versions(context.Context) (string, string, error) {
-	return "26.11.0", "26.11.0", nil
+	return "26.12.0", "26.12.0", nil
 }
 func (r *scratchRenderer) RenderJPEG(_ context.Context, _ []byte, _ int) ([]string, func(), error) {
 	dir, err := os.MkdirTemp("", "render-")

@@ -12,6 +12,7 @@ import (
 )
 
 var ErrFile = errors.New("pdf extraction failed")
+var ErrRenderedPageCount = errors.New("rendered page count mismatch")
 
 type Page struct {
 	Width  string `xml:"width,attr"`

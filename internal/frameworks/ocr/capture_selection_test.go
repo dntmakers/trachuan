@@ -41,7 +41,7 @@ func TestCaptureSelection_NoRootAndOrder(t *testing.T) {
 	pdf := []byte("synthetic")
 	terms := registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	checker := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
-	f := registry.Framework{Code: "z", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "file.pdf", VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "file.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}
+	f := registry.Framework{Code: "z", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "file.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "file.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}
 	g := f
 	g.Code = "a"
 	reg := &registry.Registry{Frameworks: []registry.Framework{f, g}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": terms, "checker": checker}}
@@ -52,6 +52,11 @@ func TestCaptureSelection_NoRootAndOrder(t *testing.T) {
 	if len(rows) != 2 || rows[0].Code != "a" || rows[1].Code != "z" || rows[0].Vision.Status != "missing" || rows[0].Checker.Status != "missing" {
 		t.Fatalf("rows: %+v", rows)
 	}
+	reg.Frameworks[0].OCR.VisionRecipe = "unknown"
+	if _, err = captureSelection(context.Background(), &captureOptions{Managed: filepath.Join(root, "managed"), Work: filepath.Join(root, "work")}, reg, func(registry.File) ([]byte, error) { return pdf, nil }, nil, nil); err == nil {
+		t.Fatal("accepted unknown Vision recipe without a ledger")
+	}
+	reg.Frameworks[0].OCR.VisionRecipe = registry.VisionRecipeV1
 	delete(reg.OCRProviderTerms, "vision")
 	rows, err = captureSelection(context.Background(), &captureOptions{Managed: filepath.Join(root, "managed"), Work: filepath.Join(root, "work")}, reg, func(registry.File) ([]byte, error) { return pdf, nil }, nil, nil)
 	if err != nil || rows[0].Vision.Status != "invalid" || rows[0].Checker.Status != "missing" {

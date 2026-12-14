@@ -114,8 +114,7 @@ func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey
 		}
 		return proofAgentCheck(vision, check, path, visionKey, checkKey, terms, prefix, sealed, evidenceRoot)
 	}
-	visionRecipe, visionDigest, err := encodeVisionRecipe()
-	if err != nil || v.Recipe.SHA256 != visionDigest || v.Recipe.Size != int64(len(visionRecipe)) {
+	if !knownVisionRecipe(v.Recipe) {
 		return nil, errors.New("invalid vision recipe binding")
 	}
 	checkerRecipe, checkerDigest, err := encodeCheckerRecipe()
