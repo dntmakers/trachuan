@@ -52,6 +52,7 @@ The primary session owns documentation, design and ADR decisions, briefs, verifi
 - Write the failing test first, then the smallest correct change. Follow nearby code; do not add features, refactors or files beyond the brief.
 - Keep files small: Markdown at most 300 lines (plans in `docs/plans/` exempt), non-test code at most 400 (`scripts/check-lengths.sh`, enforced in the pre-commit hook). Split by concern, one concern per file, named after it.
 - Each fact has one home. Plans are deleted when done; design, ADRs, code and runbooks remain.
+- Upgrade outdated tools on the Mac. If an installed tool is newer than the repository pin, raise the pin, update affected build recipes and verify the outputs. Never downgrade or hold a tool to match an older pin. Ask the owner before switching language release lines.
 - Never commit secrets, personal data or user questions. The repository may become public.
 - Plain words, active voice, no em dashes, no plan or task IDs in code or living docs. Agent-only files (this file, `instructions/`, `.claude/`, `docs/plans/`) stay minified: one line per paragraph or list item.
 

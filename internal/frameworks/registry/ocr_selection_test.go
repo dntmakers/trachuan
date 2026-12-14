@@ -19,6 +19,7 @@ func TestParse_OCRPreparation(t *testing.T) {
 		ok          bool
 	}{
 		{"guide PDF", base + mapping, true},
+		{"Vision recipe 2", base + strings.Replace(mapping, "framework-ocr-vision-1", "framework-ocr-vision-2", 1), true},
 		{"text PDF", strings.Replace(base, "role: guide", "role: text", 1) + mapping, true},
 		{"unknown source", base + strings.Replace(mapping, "alpha.pdf", "other.pdf", 1), false},
 		{"wrong role", strings.Replace(base, "role: guide", "role: catalog", 1) + mapping, false},

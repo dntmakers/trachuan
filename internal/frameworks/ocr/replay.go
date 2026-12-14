@@ -74,6 +74,9 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 		if _, err = registryCheckers(f.OCR); err != nil {
 			return nil, err
 		}
+		if _, _, err = encodeVisionRecipeID(f.OCR.VisionRecipe); err != nil {
+			return nil, err
+		}
 		var pdf string
 		for _, file := range f.Files {
 			if file.Path == f.OCR.Source {
@@ -135,7 +138,7 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 			return nil, errors.New("vision manifest mismatch")
 		}
 		visionTerms, _ := captureTerm(reg.OCRProviderTerms, f.OCR.VisionTerms, "google-vision")
-		if v.Code != row.Code || v.Version != row.Version || v.PDFSHA256 != row.PDFSHA256 || v.TermsID != f.OCR.VisionTerms || v.TermsSHA256 != visionTerms {
+		if v.Code != row.Code || v.Version != row.Version || v.PDFSHA256 != row.PDFSHA256 || v.TermsID != f.OCR.VisionTerms || v.TermsSHA256 != visionTerms || !visionRecipeMatches(f.OCR.VisionRecipe, v.Recipe) {
 			return nil, errors.New("vision identity mismatch")
 		}
 		id := v.Ledger.LedgerID

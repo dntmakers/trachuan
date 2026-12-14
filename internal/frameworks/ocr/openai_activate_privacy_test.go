@@ -120,7 +120,7 @@ func TestActivateOpenAI_LeavesVerifiedVisionAndLedgerPrivate(t *testing.T) {
 	if !client.requireAudit {
 		t.Fatal("original client is not audited")
 	}
-	reg.Frameworks[0].OCR = &registry.OCR{VisionTerms: googleTermsID}
+	reg.Frameworks[0].OCR = &registry.OCR{Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID}
 	if _, err = activateOpenAIEdition(context.Background(), l, reg, cap.Code, cap.Version, "synthetic", client); err != nil {
 		t.Fatal(err)
 	}

@@ -70,7 +70,7 @@ func activateOpenAIEdition(ctx context.Context, l *ledger, reg *registry.Registr
 	if err != nil {
 		return invalid()
 	}
-	_, recipe, err := encodeVisionRecipe()
+	_, recipe, err := encodeVisionRecipeID(selected.OCR.VisionRecipe)
 	if err != nil {
 		return invalid()
 	}
