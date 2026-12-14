@@ -46,7 +46,7 @@ Files `apps/corpus/internal/sgreplay/` and `apps/corpus/internal/cli/{cli.go,sg_
 - [x] Implement the admission logic in `apps/corpus/internal/sso/`, workshop ledger migrations under `apps/corpus/migrations/` and fenced batch outcome in `apps/corpus/internal/stage/batch.go`.
 - [x] Require `scripts/itest.sh ./apps/corpus/...` and `make test-proof` under the heavy slot.
 - [x] Read the terms and FAQ in a browser on 2026-12-13 and record them in [source permission](../design/sg-permission.md). The earlier HTTP 403 came from the remote fetch tool, not from the MacBook.
-- [ ] Connect the HTTP transport and sanitization to the shared admission path and verify the [transport checks](../design/sg-collection.md#transport-and-evidence) offline. Build the [fixture recorder](../design/sg-recorder.md).
+- [x] Connect the HTTP transport and sanitization to the shared admission path and verify the [transport checks](../design/sg-collection.md#transport-and-evidence) offline. Build the [fixture recorder](../design/sg-recorder.md).
 - [ ] Capture the [23 candidates](../design/sg-sources.md#fixtures-to-record) inside the window per the [runbook](../runbooks/sg-fixtures.md), at most 30 total attempts. No further automated requests after a refusal without explicit clearance.
 
 ### Task 4. Measured source integration
