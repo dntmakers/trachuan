@@ -1,0 +1,158 @@
+package parse
+
+import (
+	"fmt"
+	"strings"
+)
+
+type cisFragment struct{ block, index, count, words int }
+type cisAzureBands struct {
+	prose          cisBandSet
+	marker, large  cisBand
+	gapMin, gapMax float64
+}
+
+func cisAzureTokens(l cisLine) bool {
+	if l.layout == nil || l.layout.second != nil {
+		return false
+	}
+	i := 0
+	for t := range strings.SplitSeq(l.layout.raw, " ") {
+		if t == "" {
+			continue
+		}
+		if i == len(l.words) || l.words[i].Text != t {
+			return false
+		}
+		i++
+	}
+	return i == len(l.words)
+}
+
+func cisAzureMarker(l cisLine) (bool, bool) {
+	if len(l.words) < 2 || l.words[0].Text != "•" || !cisAzureTokens(l) {
+		return false, false
+	}
+	raw := strings.TrimLeft(l.layout.raw, " ")
+	rest := strings.TrimPrefix(raw, "•")
+	spaces := len(rest) - len(strings.TrimLeft(rest, " "))
+	if spaces != 1 && spaces != 3 {
+		return false, false
+	}
+	switch len(l.fragments) {
+	case 1:
+		return false, spaces == 1 && !l.joined && l.fragments[0].words == len(l.words)
+	case 2:
+		a, b := l.fragments[0], l.fragments[1]
+		return spaces == 3, l.joined && a.block != b.block && a.words == 1 && b.words == len(l.words)-1
+	}
+	return false, false
+}
+
+func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
+	invalid := func() (cisStyle, error) { return cisStyle{}, fmt.Errorf("invalid benchmark word style") }
+	if len(l.words) == 0 || l.layout == nil {
+		return invalid()
+	}
+	s := cisStyle{kind: cisProse}
+	large, small, heading := 0, 0, 0
+	for i, w := range l.words {
+		h := w.ymax - w.ymin
+		if w.Text == "•" && !f.azureBands.marker.has(h) {
+			return invalid()
+		}
+		switch {
+		case f.azureBands.marker.has(h):
+			if i != 0 {
+				return invalid()
+			}
+			s.wide, s.marker = cisAzureMarker(l)
+			if !s.marker {
+				return invalid()
+			}
+		case f.azureBands.large.has(h):
+			large++
+		case f.codeHeight.has(h):
+			small++
+		case f.proseHeight.has(h), f.azureBands.prose.slots[0].has(h), f.azureBands.prose.slots[1].has(h):
+			s.proportional = true
+		default:
+			found := false
+			for j, b := range m.heights.active() {
+				if b.has(h) {
+					if heading > 0 && s.heading != j {
+						return invalid()
+					}
+					s.heading = j
+					heading++
+					found = true
+					break
+				}
+			}
+			if !found {
+				return invalid()
+			}
+		}
+	}
+	n := len(l.words)
+	if _, ok := cisAzureAt(l); ok {
+		if large != n {
+			return invalid()
+		}
+		s.kind, s.isolated = cisLiteral, true
+		return s, nil
+	}
+	switch {
+	case heading == n:
+		s.kind = cisHeading
+	case small == n:
+		s.kind = cisLiteral
+	case heading > 0 || small > 0:
+		return invalid()
+	default:
+		if !s.marker && m.labelLeft.position(l, cisLeft) == cisInside {
+			for _, width := range m.labelWidths.active() {
+				if width.position(l, cisWidth) != cisInside {
+					continue
+				}
+				height := m.labelHeight.position(l, cisHeight)
+				s.labelConflict = height == cisStraddles || large > 0 && s.proportional
+				s.label = height == cisInside
+				break
+			}
+		}
+		s.wrap = large == n
+		s.inline = large > 0 && !s.wrap
+		s.header = !s.marker && large == 0 && f.mapping.headerHeight.position(l, cisHeight) == cisInside
+	}
+	return s, nil
+}
+
+func (a cisAzureBands) validPage(lines []cisLine, m cisMain) bool {
+	anchored := false
+	var last cisFragment
+	for i, l := range lines {
+		if l.kind != cisProse {
+			anchored = false
+			continue
+		}
+		if len(l.fragments) == 0 || l.layout == nil {
+			return false
+		}
+		if l.style.wrap {
+			if !anchored || i == 0 || l.joined || len(l.fragments) != 1 || l.layout.blanks != 0 || l.list {
+				return false
+			}
+			prev := lines[i-1]
+			gap := l.ymin - prev.ymax
+			first := l.fragments[0]
+			if l.page != prev.page || l.block != prev.block || first.block != last.block || first.index != last.index+1 || l.layout.physical != prev.layout.physical+1 || !(gap >= a.gapMin && gap <= a.gapMax && gap <= m.paragraphGap) {
+				return false
+			}
+		} else {
+			anchored = l.style.proportional
+		}
+		last = l.fragments[len(l.fragments)-1]
+	}
+	return true
+}

@@ -3,12 +3,16 @@ package parse
 import "fmt"
 
 type cisStyle struct {
-	kind          cisBlockKind
-	heading       int
-	label, header bool
+	marker, wide, inline, wrap, isolated, proportional bool
+	kind                                               cisBlockKind
+	heading                                            int
+	label, labelConflict, header                       bool
 }
 
 func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
+	if f != nil && f.azure {
+		return f.azureStyle(l, m)
+	}
 	var style cisStyle
 	count := 0
 	match := func(band cisBand, kind cisBlockKind, heading int) {

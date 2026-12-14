@@ -15,6 +15,7 @@ type cisRegions struct {
 }
 
 type cisProfile struct {
+	gridSHA    string
 	geometry   cisGeometry
 	main       cisMain
 	summary    cisSummary
@@ -68,6 +69,10 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if !cisBenchmarkProfileMatches(sourceSHA, p) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
+	return cisBenchmarkPagesResolved(in, sourceSHA, p)
+}
+
+func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
 		return nil, err
 	}
@@ -92,11 +97,15 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if err != nil {
 		return nil, err
 	}
-	headings, err := cisPrepareFields(p.geometry, p.main, p.text, pages[r.main-1:r.summary-1])
+	body := pages[r.main-1 : r.summary-1]
+	if p.text.azure && (r.main != 18 || r.summary != 639 || len(body[109-r.main]) != 1 || body[109-r.main][0].exclusion != cisAzureFurniture || !cisAzureInventory(body, cisAzureMarkers, cisAzureWide, cisAzureLiterals())) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
+	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
 	if err != nil {
 		return nil, err
 	}
-	if p.text.aws && !cisAWSLiteralInventory(headings) {
+	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")
 	}
 	return cisBenchmarkInventory(rows, headings, sourceSHA, p.exceptions)

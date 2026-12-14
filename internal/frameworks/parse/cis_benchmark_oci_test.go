@@ -154,16 +154,33 @@ func cisOCIFixture() PDFInputs {
 	return in
 }
 
+func cisOCIGridFixture() cisProfile {
+	p := cisOCIFoundations312()
+	p.gridSHA = cisTestGridHash([8]uint32{71, 4, 4, 0, 0, 1, 0, 2}, [8]uint32{73, 37, 17, 0, 0, 1, 0, 2}, [8]uint32{73, 38, 17, 1, 0, 1, 0, 2}, [8]uint32{76, 0, 0, 0, 0, 1, 0, 2}, [8]uint32{77, 13, 13, 0, 0, 1, 0, 2})
+	return p
+}
+
 func TestCISBenchmark_OCI(t *testing.T) {
 	const name = "cisbenchocifoundations-v3-1-2-pdf"
 	table := Default()
 	entry, ok := table.Requirements(name)
-	if !ok || entry.Revision != "1" || entry.EditionCode != "cisbenchocifoundations" || entry.EditionVersion != "v3.1.2" || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+	if !ok || entry.Revision != "2" || entry.EditionCode != "cisbenchocifoundations" || entry.EditionVersion != "v3.1.2" || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 		t.Fatal("missing or invalid OCI benchmark binding")
 	}
 	in := cisOCIFixture()
 	count := 7
-	got, err := table.ParsePDF(name, in, entry.SourceSHA, &count)
+	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil {
+		t.Fatal("unbound literal inventory accepted")
+	}
+	parseFixture := func(expected *int) (*Result, error) {
+		nodes, err := cisBenchmarkPagesResolved(in, entry.SourceSHA, cisOCIGridFixture())
+		result, err := finish(nodes, err, expected)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	got, err := parseFixture(&count)
 	if err != nil || got == nil || len(got.Nodes) != count {
 		t.Fatalf("invented OCI document failed: %v", err)
 	}
@@ -181,12 +198,12 @@ func TestCISBenchmark_OCI(t *testing.T) {
 		}
 	}
 	count++
-	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil {
+	if result, err := parseFixture(&count); err == nil || result != nil {
 		t.Fatal("accepted a wrong inventory total")
 	}
 	count--
 	in.BBox[209].Blocks[5].Lines[0].Words[0].XMax = "501.989"
-	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil || strings.Contains(err.Error(), "Paper dial") {
+	if result, err := parseFixture(&count); err == nil || result != nil || strings.Contains(err.Error(), "Paper dial") {
 		t.Fatal("accepted an out-of-band checklist mark or exposed input")
 	}
 }
@@ -200,28 +217,6 @@ func TestCISBenchmark_OCIBounds(t *testing.T) {
 				line := cisLine{words: []cisWord{{pciBox: pciBox{ymin: point}}}}
 				if (b.position(line, cisTop) == cisInside) != (point == b.min || point == b.max) {
 					t.Fatalf("%s accepts an incorrect boundary", rel.field)
-				}
-			}
-		}
-	}
-	for _, sign := range []float64{-1, 1} {
-		for _, edge := range []string{"origin", "width"} {
-			x := 83.424
-			end := x + 5.4
-			limit := 0.0800000000000125
-			bound := end + sign*limit
-			if edge == "origin" {
-				bound = x + sign*limit
-			}
-			for _, value := range []float64{math.Nextafter(bound, math.Inf(int(-sign))), math.Nextafter(bound, math.Inf(int(sign)))} {
-				box := pciBox{xmin: x, xmax: value}
-				if edge == "origin" {
-					box.xmin = value
-					box.xmax = value + 5.4
-				}
-				err := f.checkGrid(cisLine{words: []cisWord{{pciBox: box, Text: "A"}}})
-				if (err == nil) != ((value-bound)*sign < 0) {
-					t.Fatalf("incorrect %s bound on side %g", edge, sign)
 				}
 			}
 		}

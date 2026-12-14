@@ -23,7 +23,9 @@ type cisWord struct {
 }
 
 type cisLine struct {
-	joined bool
+	blockSize int
+	fragments []cisFragment
+	joined    bool
 	cisOwnership
 	pciBox
 	page, block, index int
@@ -66,6 +68,7 @@ func cisBoxLines(p pdftext.Page, number int, g cisGeometry) ([]cisLine, error) {
 	for bi, b := range p.Blocks {
 		for li, raw := range b.Lines {
 			line := cisLine{page: number, block: bi, index: li, words: make([]cisWord, len(raw.Words))}
+			line.blockSize = len(b.Lines)
 			var text []string
 			var commonTop, commonBottom float64
 			for i, w := range raw.Words {
@@ -131,6 +134,17 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 			return nil, err
 		}
 		body := number >= main && number < summary
+		if body && f.azure && number == 109 {
+			if i == 0 || i+1 >= len(in.Layout) || number+1 >= summary {
+				return nil, fmt.Errorf("missing benchmark footer neighbors")
+			}
+			footer, footerErr := f.azureFooter(boxes, in.Layout[i], g, &state, pages[i-1])
+			if footerErr != nil {
+				return nil, footerErr
+			}
+			pages[i] = []cisLine{footer}
+			continue
+		}
 		limit := len(boxes)
 		if body {
 			limit *= 2
@@ -168,6 +182,9 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 			if err := owner.finish(lines[skip:], top); err != nil {
 				return nil, err
 			}
+			if f.azure && number == 110 && (state.opening == nil || state.opening.ID != "6" || state.opening.Assessment != "") {
+				return nil, fmt.Errorf("missing benchmark opening after footer")
+			}
 			lines[skip].layout.decision = &cisPageDecision{state.opening, state.openingLines}
 		}
 		pages[i] = lines
@@ -183,7 +200,7 @@ func cisPageContent(lines []cisLine, number int, g cisGeometry) ([]cisLine, erro
 		return nil, fmt.Errorf("missing benchmark content or footer")
 	}
 	footer := lines[len(lines)-1]
-	if g.footerX.position(footer, cisHorizontal) != cisInside || g.footerY.position(footer, cisVertical) != cisInside || cisPageNumber(footer.text) != strconv.Itoa(number-1) {
+	if !g.validFooter(footer, number) {
 		return nil, fmt.Errorf("invalid benchmark footer")
 	}
 	lines = lines[:len(lines)-1]
@@ -193,6 +210,10 @@ func cisPageContent(lines []cisLine, number int, g cisGeometry) ([]cisLine, erro
 		}
 	}
 	return lines, nil
+}
+
+func (g cisGeometry) validFooter(footer cisLine, number int) bool {
+	return g.footerX.position(footer, cisHorizontal) == cisInside && g.footerY.position(footer, cisVertical) == cisInside && cisPageNumber(footer.text) == strconv.Itoa(number-1)
 }
 
 func (g cisGeometry) contentLine(l cisLine) bool {

@@ -30,6 +30,7 @@ func TestCISBenchmark_CustomCatalogCannotClaimEdition(t *testing.T) {
 		{"cisbenchgcpfoundation", "v5.0.1"},
 		{"cisbenchawsfoundations", "v7.1.0"},
 		{"cisbenchocifoundations", "v3.1.2"},
+		{"cisbenchazurefoundations", "v7.0.0"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			called := false
@@ -48,7 +49,7 @@ func TestCISBenchmark_CustomCatalogCannotClaimEdition(t *testing.T) {
 }
 
 func TestCISBenchmark_CustomParserCannotReceiveKnownDigest(t *testing.T) {
-	for _, sha := range []string{cisGCPFoundation501SHA, cisAWSFoundations710SHA, cisOCIFoundations312SHA} {
+	for _, sha := range []string{cisGCPFoundation501SHA, cisAWSFoundations710SHA, cisOCIFoundations312SHA, cisAzureFoundations700SHA} {
 		t.Run(sha[:8], func(t *testing.T) {
 			called := false
 			entry := PDFParser{Revision: "1", SourceSHA: strings.Repeat("a", 64), Role: "text", Format: "pdf", Layout: true, Parse: func(PDFInputs, string, *int) (*Result, error) { called = true; return &Result{}, nil }}
@@ -65,7 +66,7 @@ func TestCISBenchmark_CustomParserCannotReceiveKnownDigest(t *testing.T) {
 }
 
 func TestCISBenchmark_RequirementsCanonicalCallback(t *testing.T) {
-	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchocifoundations-v3-1-2-pdf"} {
+	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchocifoundations-v3-1-2-pdf", "cisbenchazurefoundations-v7-0-0-pdf"} {
 		t.Run(id, func(t *testing.T) {
 			entry := Default()[id]
 			resolved, ok := (Table{id: entry}).Requirements(id)
@@ -85,6 +86,7 @@ func TestCISBenchmark_BidirectionalIdentity(t *testing.T) {
 		{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1"},
 		{"cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0"},
 		{"cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2"},
+		{"cisbenchazurefoundations-v7-0-0-pdf", "cisbenchazurefoundations", "v7.0.0"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			_, synthetic := cisFixtureDocument()
@@ -114,7 +116,7 @@ func TestCISBenchmark_BidirectionalIdentity(t *testing.T) {
 }
 
 func TestCISBenchmark_BoundCallbackDispatch(t *testing.T) {
-	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchocifoundations-v3-1-2-pdf"} {
+	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchocifoundations-v3-1-2-pdf", "cisbenchazurefoundations-v7-0-0-pdf"} {
 		t.Run(id, func(t *testing.T) {
 			entry, ok := Default().Requirements(id)
 			if !ok {
@@ -127,8 +129,8 @@ func TestCISBenchmark_BoundCallbackDispatch(t *testing.T) {
 			if id == "cisbenchocifoundations-v3-1-2-pdf" {
 				count := 7
 				result, err := table.ParsePDF(id, cisOCIFixture(), entry.SourceSHA, &count)
-				if err != nil || result == nil || len(result.Nodes) != count {
-					t.Fatalf("bound parser failed: %v", err)
+				if err == nil || result != nil {
+					t.Fatal("bound parser accepted an invented literal inventory")
 				}
 			}
 			called := false
@@ -152,6 +154,7 @@ func TestCISBenchmark_KnownDigestRequiresBinding(t *testing.T) {
 		{"cisbenchgcpfoundation", "v5.0.1", cisGCPFoundation501SHA},
 		{"cisbenchawsfoundations", "v7.1.0", cisAWSFoundations710SHA},
 		{"cisbenchocifoundations", "v3.1.2", cisOCIFoundations312SHA},
+		{"cisbenchazurefoundations", "v7.0.0", cisAzureFoundations700SHA},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			entry := PDFParser{Revision: "1", SourceSHA: tc.sha, EditionCode: tc.code, EditionVersion: tc.version, Role: "text", Format: "pdf", Layout: true, Parse: func(PDFInputs, string, *int) (*Result, error) { return nil, nil }}
@@ -174,11 +177,12 @@ func TestCISBenchmark_MutatedBindingMetadata(t *testing.T) {
 		{"gcp", "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", cisGCPFoundation501SHA, cisAWSFoundations710SHA, cisGCPFoundation501},
 		{"aws", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0", cisAWSFoundations710SHA, cisOCIFoundations312SHA, cisAWSFoundations710},
 		{"oci", "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2", cisOCIFoundations312SHA, cisGCPFoundation501SHA, cisOCIFoundations312},
+		{"azure", "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchazurefoundations", "v7.0.0", cisAzureFoundations700SHA, cisGCPFoundation501SHA, cisAzureFoundations700},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, change := range []string{"code", "version", "digest", "unknown digest", "scheme", "layout", "bbox", "amendment", "replacement"} {
 				t.Run(change, func(t *testing.T) {
-					entry := cisBenchmarkPDF(tc.code, tc.version, "1", tc.sha, tc.profile())
+					entry := cisBenchmarkPDF(tc.code, tc.version, Default()[tc.id].Revision, tc.sha, tc.profile())
 					switch change {
 					case "code":
 						entry.EditionCode = "invented"
@@ -214,15 +218,16 @@ func TestCISBenchmark_MutatedBindingMetadata(t *testing.T) {
 
 func TestCISBenchmark_ExactEditionBinding(t *testing.T) {
 	for _, tc := range []struct {
-		name, code, version, sha string
-		profile                  func() cisProfile
+		name, code, version, revision, sha string
+		profile                            func() cisProfile
 	}{
-		{"gcp", "cisbenchgcpfoundation", "v5.0.1", cisGCPFoundation501SHA, cisGCPFoundation501},
-		{"aws", "cisbenchawsfoundations", "v7.1.0", cisAWSFoundations710SHA, cisAWSFoundations710},
-		{"oci", "cisbenchocifoundations", "v3.1.2", cisOCIFoundations312SHA, cisOCIFoundations312},
+		{"gcp", "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501SHA, cisGCPFoundation501},
+		{"aws", "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710},
+		{"oci", "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312SHA, cisOCIFoundations312},
+		{"azure", "cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := cisBenchmarkPDF(tc.code, tc.version, "1", tc.sha, tc.profile()).Validate(); err != nil {
+			if err := cisBenchmarkPDF(tc.code, tc.version, tc.revision, tc.sha, tc.profile()).Validate(); err != nil {
 				t.Fatalf("valid binding rejected: %v", err)
 			}
 			for _, change := range []string{"code", "version", "other profile", "altered profile"} {
@@ -242,7 +247,7 @@ func TestCISBenchmark_ExactEditionBinding(t *testing.T) {
 					case "altered profile":
 						profile.geometry.width++
 					}
-					entry := cisBenchmarkPDF(code, version, "1", tc.sha, profile)
+					entry := cisBenchmarkPDF(code, version, tc.revision, tc.sha, profile)
 					if err := entry.Validate(); err == nil {
 						t.Error("mismatched binding accepted")
 					}
@@ -286,7 +291,7 @@ func TestCISBenchmark_Binding(t *testing.T) {
 	})
 	table := Default()
 	entry, ok := table.Requirements(name)
-	if !ok || entry.Revision != "2" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+	if !ok || entry.Revision != "3" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 		t.Fatal("missing or invalid GCP benchmark binding")
 	}
 	in, _ := cisFixtureDocument()

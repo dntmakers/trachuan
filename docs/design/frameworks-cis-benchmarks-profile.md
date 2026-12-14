@@ -2,7 +2,8 @@
 
 Apply these common rules to each bound edition. The tables give GCP Foundation
 v5.0.1 and AWS Foundations v7.1.0 values. Edition notes provide other values and
-any approved exceptions, including the [OCI profile](frameworks-cis-oci.md). The
+any approved exceptions, including the [OCI profile](frameworks-cis-oci.md) and
+[Azure profile](frameworks-cis-azure.md). The
 [edition inventory](frameworks-cis-benchmarks.md#edition-inventory) owns
 registry values. The [licensed parser contract](frameworks-parsers.md) owns
 selection, extraction bounds, failure handling and private baselines. Use only
@@ -60,7 +61,9 @@ categories L, M, N, P and S and the ASCII space. Reject any other code point,
 including controls, format characters such as bidi marks, line and paragraph
 separators, private use and unassigned code points, before any region, agreement
 or ownership check. Reject an unexpected running header, footer, page-number
-form or extra margin text.
+form or extra margin text. Verify the
+[Azure footer-only page](frameworks-cis-azure.md#footer-only-page) before
+excluding it.
 
 Match each named region's entire heading at the start of its first page, after
 furniture removal. Require `Consensus Guidance`, `Typographical Conventions`,
@@ -124,6 +127,9 @@ for GCP, AWS and each edition whose note selects this scan.
 
 ### Exceptions
 
+The [Azure field and page exceptions](frameworks-cis-azure.md) change no
+numbering.
+
 Default to failure. No bound edition currently has a numbering or checklist-only
 exception. Permit exceptions only through a reviewed edition profile change
 pinned to the PDF digest and the exact ID, with physical page evidence and
@@ -166,6 +172,9 @@ labels, empty values, reordering and unexplained labels.
 | `References:`             | Required   | Required   |
 | `Additional Information:` | Optional   | Optional   |
 | `CIS Controls:`           | Required   | Required   |
+
+See [Azure field order](frameworks-cis-azure.md#field-order) for one verified
+omission.
 
 Store the original heading without number or assessment suffix in private
 `title_original`. Validate the ordered profile bullets (`Level 1` or `Level 2`)
@@ -225,20 +234,19 @@ precedence over prose and literal text. Do not infer commands from punctuation,
 prompts or the name of the containing field.
 
 - A literal run uses the measured code line-height band and fixed-pitch grid.
-  For each nonempty word require its width to equal the number of printed glyph
-  cells times the profile pitch within tolerance. Its left edge must fall on a
-  whole grid column from the measured block origin. Require the same grid on
-  continuations. Pin narrow or single-word lines by their height and grid within
-  the same block. Reject uncertain classification or an unexplained grid change.
-  For AWS Foundations v7.1.0 only, freeze one mixed-font word under the parser's
-  exact source SHA-256. On physical page 304 use zero-based Layout line 29, BBox
-  block 15, line 1, word 0, box `(83.424, 522.493, 160.82, 531.682)`. Require 13
-  scalars with `U+3001` only at zero-based offsets 4 and 8. Use the
-  independently verified 9-point advance only there and ordinary pitch
-  elsewhere. Require the entire Layout line to equal two leading spaces followed
-  by its seven BBox words in order, separated by single spaces. Check every left
-  edge, including later words, against the unchanged grid origin and pitch with
-  the ordinary tolerance. Apply normal width, ownership and serialization
+  Use the [small literal grids](frameworks-cis-grids.md) for separate signed
+  width and left-edge limits, block ownership and exact Layout offsets. Require
+  the same grid on continuations. Pin narrow or single-word lines by their
+  height and grid within the same block. Reject uncertain classification or an
+  unexplained grid change. For AWS Foundations v7.1.0 only, freeze one
+  mixed-font word under the parser's exact source SHA-256. On physical page 304
+  use zero-based Layout line 29, BBox block 15, line 1, word 0, box
+  `(83.424, 522.493, 160.82, 531.682)`. Require 13 scalars with `U+3001` only at
+  zero-based offsets 4 and 8. Require the entire Layout line to equal two
+  leading spaces followed by its seven BBox words in order, separated by single
+  spaces. Apply the
+  [AWS advance correction](frameworks-cis-grids.md#origins-and-arithmetic)
+  before checking later columns. Apply normal ownership and serialization
   checks. Require exactly one witness in the completed literal inventory. Reject
   missing, moved, repeated or altered evidence. Never infer widths from a
   failing word. Test each mismatch and the same geometry in another edition with
@@ -269,18 +277,8 @@ change or reuse of Controls implementation groups for profile levels.
 
 ## Further families
 
-These observations guide new profiles. Their page ranges identify the Summary
-Table. Do not inherit the priority editions' geometry or required fields.
-
-- Azure Foundations (639–650) uses the cloud fields with varying optional
-  sections. Workspace (240–248) has level prefixes and optional references and
-  mappings. Microsoft 365 (600–613) has multiple E3/E5 profile entries and goes
-  directly to change history.
-- Kubernetes (296–305) qualifies levels by node role and uses
-  `Appendix: Change Log`. Ubuntu 24.04 (972–995) includes server and workstation
-  profiles. RHEL 8 STIG (1655–1695) adds `MITRE ATT&CK Mappings:`. Preserve
-  these tables as private text. Debian 9 (420–427) uses Scored and Not Scored, a
-  separate classification. Never translate them into automation status.
+See the [inventory observations](frameworks-cis-benchmarks.md#further-families)
+before profiling another family.
 
 ## Private acceptance
 

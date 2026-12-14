@@ -138,7 +138,7 @@ func TestCISBenchmark_WordDecision(t *testing.T) {
 	}
 	in.BBox[0].Blocks[1].Lines[0].Words[0].Text = "Changed\n1.1"
 	in.BBox[1].Blocks[1].Lines[0].Words[0].XMin = "NaN"
-	got, err := cisPrepareFields(g, m, f, pages)
+	got, err := cisPrepareFields(g, m, f, pages, nil)
 	if err != nil || len(got) != 1 || got[0].ID != "1" || got[0].Body != cisFixtureBodyText {
 		t.Fatalf("consumer reread unvalidated words: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestCISBenchmark_BlockDecision(t *testing.T) {
 			l.text = "Changed"
 		}
 	}
-	body, err := f.fields(h[0], m)
+	body, err := f.fields(h[0], m, false)
 	if err != nil || body != cisFixtureBodyText+"\n          Round\n  v8      blue               X           X\n          dial" {
 		t.Fatalf("serializer reclassified owned lines: %v", err)
 	}

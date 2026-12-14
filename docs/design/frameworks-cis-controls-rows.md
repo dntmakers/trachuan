@@ -65,12 +65,12 @@ ambiguous assignments. Never match across a blank line, row or page.
 
 Use one alignment check for Controls data. Classify a candidate by its Layout
 shape before checking its limit. A two-line candidate uses the split limit. A
-single line of the AWS shape below uses the AWS limit. All other single lines
-use the ordinary limit. The same partition cannot compete under two limits. For
-each candidate compare every box and every word center with the combined
-vertical span of its boxes using the center formula above. Require every
-deviation to be at most the selected limit, with exact projection, slot
-agreement and one row owner. Require exactly one valid partition across all
+single line matching the shape below uses its own edition’s limit when enabled.
+All other single lines use the ordinary limit. The same partition cannot compete
+under two limits. For each candidate compare every box and every word center
+with the combined vertical span of its boxes using the center formula above.
+Require every deviation to be at most the selected limit, with exact projection,
+slot agreement and one row owner. Require exactly one valid partition across all
 three shapes. Retain ordinary alignment outside Controls data.
 
 Measure each limit separately in `geometry.json`. Require each to be finite and
@@ -95,14 +95,17 @@ left edges, gaps outside both bands, conflicting separators, shifted header
 slots, a headerless page, a row split across pages with a Version cell on only
 one side and overlapping tolerances.
 
-## AWS single-line alignment
+## Version and Control on one line
 
-Only within verified AWS Controls data, a single Layout line occupying exactly
-Version and Control with no IG marks uses a separate positive limit in the
-shared alignment check. Preserve the original line once. Never use this limit to
-join adjacent data lines, change a row boundary or relax a cell or header check.
+Only in AWS Foundations v7.1.0 and Azure Foundations v7.0.0 Controls data, a
+single Layout line occupying exactly Version and Control with no IG marks uses a
+separate positive limit in the shared alignment check. Measure the limit
+independently for each edition. Preserve the original line once. Never use this
+limit to join adjacent data lines, change a row boundary or relax a cell or
+header check.
 
-Test the exact bound and next larger deviation, a displaced word within a
-plausible box, a missing or extra slot, a Version box equally distant from two
-Control lines, an ambiguous split and a crossing row. Reject the same
-over-ordinary-limit geometry in GCP Controls data and outside AWS Controls data.
+Reject a nonzero single-line limit in GCP and OCI bindings. Test the exact bound
+and next larger deviation, a displaced word within a plausible box, a missing or
+extra slot, a Version box equally distant from two Control lines, an ambiguous
+split and a crossing row. Reject the same over-ordinary-limit geometry in GCP
+and OCI, and outside the approved Controls data.

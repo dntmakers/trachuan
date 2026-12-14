@@ -11,6 +11,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
@@ -86,15 +87,19 @@ func checkCISSourceError(t *testing.T, err error, mismatch bool) {
 }
 
 func TestCISBenchmark_Binding(t *testing.T) {
-	cisCheckBenchmarkBinding(t, "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", "1")
+	cisCheckBenchmarkBinding(t, "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", "2")
 }
 
 func TestCISBenchmark_AWS(t *testing.T) {
-	cisCheckBenchmarkBinding(t, "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0", "old")
+	cisCheckBenchmarkBinding(t, "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0", "1")
+}
+
+func TestCISBenchmark_Azure(t *testing.T) {
+	cisCheckBenchmarkBinding(t, "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchazurefoundations", "v7.0.0", "1")
 }
 
 func TestCISBenchmark_OCI(t *testing.T) {
-	cisCheckBenchmarkBinding(t, "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2", "old")
+	cisCheckBenchmarkBinding(t, "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2", "1")
 }
 
 func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
@@ -145,8 +150,10 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 		previousTable := table.Clone()
 		entry.Revision = stale
 		previousTable[name] = entry
-		previous, err := pdfParseRecipe(reg, identity, previousTable)
-		require.NoError(t, err)
+		_, err = pdfParseRecipe(reg, identity, previousTable)
+		require.Error(t, err)
+		previous := current
+		previous.Parameters = steprecipe.NewParseParameters([]steprecipe.Binding{steprecipe.BindingFor(name, entry)}, identity).Map()
 		base := t.TempDir()
 		tmp, target := filepath.Join(base, "tmp"), filepath.Join(base, "parse")
 		require.NoError(t, os.Mkdir(tmp, 0700))

@@ -92,8 +92,9 @@ func TestCISBenchmark_BandRelations(t *testing.T) {
 	p.text.tables = cisMeasuredSet[cisTableBand]{count: 1, slots: [10]cisTableBand{{page: 9, header: []string{"A", "B"}, vertical: cisBand{100, 200}, columns: cisBandSet{count: 2, slots: [10]cisBand{{30, 90}, {100, 200}}}}}}
 	declared := map[string]bool{}
 	_, local := cisLocalFixture()
-	for i, f := range []cisText{p.text, local} {
-		s := []cisSummary{p.summary, cisLocalSummary()}[i]
+	_, azure := cisAzureSample()
+	for i, f := range []cisText{p.text, local, azure} {
+		s := []cisSummary{p.summary, cisLocalSummary(), cisLocalSummary()}[i]
 		for _, r := range p.geometry.relations(&p.main, &f, &s, &p.regions) {
 			if r.set == "" && r.parent == "" {
 				t.Errorf("missing relation for %s", r.field)

@@ -27,6 +27,7 @@ const (
 )
 
 type cisOwnership struct {
+	grid        *cisGridLine
 	kind        cisBlockKind
 	style       cisStyle
 	label       string
@@ -73,6 +74,13 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 		return fmt.Errorf("unexpected benchmark split")
 	}
 	ordinary := !table && !mapping
+	if !ordinary && (style.marker || style.inline || style.wrap || style.isolated) {
+		return fmt.Errorf("unexpected benchmark table style")
+	}
+	if style.marker && len(l.fragments) == 2 {
+		payload := l.fragments[1]
+		l.block, l.index = payload.block, payload.index
+	}
 	result := cisOwnership{style: style, mappingCell: match.mapping}
 	if ordinary && style.kind == cisProse {
 		result.list = cisListItem(l.text)
@@ -80,7 +88,11 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 			*listBlock = l.block
 		}
 	}
-	label := ordinary && style.label && l.block != *listBlock && strings.HasSuffix(l.text, ":") && (l.index == 0 || f == nil)
+	eligible := ordinary && l.block != *listBlock && strings.HasSuffix(l.text, ":") && (l.index == 0 || f == nil)
+	if eligible && style.labelConflict {
+		return fmt.Errorf("mixed benchmark label style")
+	}
+	label := eligible && style.label
 	if label && f != nil && f.oci && cisOCIAuditLine(*l) {
 		result.ociAudit = true
 		label = false
@@ -104,9 +116,21 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 	if count != 1 {
 		return fmt.Errorf("ambiguous benchmark line ownership")
 	}
-	if kind == cisLiteral {
-		if err := f.checkGrid(*l); err != nil {
-			return err
+	if f != nil && f.azure && kind == cisProse && !cisAzureTokens(*l) {
+		return fmt.Errorf("invalid benchmark prose tokens")
+	}
+	if (style.marker || style.inline || style.wrap) && (kind != cisProse || style.wrap && result.list) {
+		return fmt.Errorf("invalid benchmark inline owner")
+	}
+	if style.isolated {
+		if kind != cisLiteral || !cisAzureLargeGrid().validLine(*l) {
+			return fmt.Errorf("invalid benchmark large literal")
+		}
+	} else if kind == cisLiteral {
+		var ok bool
+		result.grid, ok = f.grid.match(*l, f.aws)
+		if !ok {
+			return fmt.Errorf("invalid benchmark literal grid")
 		}
 	}
 	if kind == cisLabel {
@@ -277,6 +301,9 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 			}
 		}
 		s.mapping = rows
+	}
+	if f != nil && f.azure && !f.azureBands.validPage(lines, m) {
+		return fmt.Errorf("invalid benchmark style continuation")
 	}
 	s.pendingMapping = lines[len(lines)-1].label == "CIS Controls:"
 	return nil

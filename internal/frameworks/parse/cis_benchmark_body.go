@@ -33,6 +33,9 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 	var headings []cisBodyHeading
 	state := cisNewBlockState(f)
 	for i, aligned := range pages {
+		if len(aligned) == 1 && aligned[0].exclusion == cisAzureFurniture && f != nil && f.azure && aligned[0].page == 109 {
+			continue
+		}
 		lines := aligned
 		top := m.top
 		if i == 0 {
