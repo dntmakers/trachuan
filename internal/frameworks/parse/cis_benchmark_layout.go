@@ -12,6 +12,7 @@ import (
 )
 
 type cisLayout struct {
+	physical int
 	decision *cisPageDecision
 	order    int
 	header   *cisLocalHeader
@@ -35,7 +36,9 @@ func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {
 	}
 	var result []cisLayout
 	blanks := 0
+	physical := -1
 	for text := range strings.SplitSeq(page[:end], "\n") {
+		physical++
 		if strings.Trim(text, " \t") == "" {
 			if len(result) > 0 {
 				blanks++
@@ -45,7 +48,7 @@ func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {
 		if len(result) >= maxLines || cisPageNumber(text) != "" {
 			return nil, fmt.Errorf("unexpected benchmark layout line")
 		}
-		result = append(result, cisLayout{raw: text, blanks: blanks})
+		result = append(result, cisLayout{raw: text, blanks: blanks, physical: physical})
 		blanks = 0
 	}
 	if len(result) == 0 {
@@ -79,22 +82,16 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 
 	for i := 0; i < len(raw); {
 		text := raw[i].raw
-		cells, span, used := f.group(lines, raw[i:], body)
+		controls := owner != nil && owner.mappingStart >= 0 && f.mapping.layoutColumns.count == 5 && i < len(raw)-1
+		cells, span, used := f.group(lines, raw[i:], body, controls)
 		n := len(cells)
 		if n == 0 {
 			return nil, fmt.Errorf("unmatched benchmark layout")
 		}
-		tolerance := f.baseline
 		if used == 2 {
-			tolerance = f.splitLimit()
 			raw[i].second = &raw[i+1]
-			for _, cell := range cells {
-				for _, w := range cell.words {
-					if !cisCentered(w.pciBox, span, tolerance) {
-						return nil, fmt.Errorf("ambiguous benchmark baseline")
-					}
-				}
-			}
+		} else if !controls && !f.common(cells, span) {
+			return nil, fmt.Errorf("ambiguous benchmark baseline")
 		}
 		if n > 1 {
 			cells = slices.Clone(cells)
@@ -109,12 +106,10 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 		lines = lines[n:]
 		slices.SortFunc(cells, func(a, b cisLine) int { return cmp.Compare(a.xmin, b.xmin) })
 		line := cells[0]
+		line.joined = n > 1
 		line.words = slices.Clone(line.words)
 		var parts []string
 		for j, c := range cells {
-			if !cisCentered(c.pciBox, span, tolerance) {
-				return nil, fmt.Errorf("ambiguous benchmark baseline")
-			}
 			if j > 0 && cells[j-1].xmax > c.xmin {
 				return nil, fmt.Errorf("overlapping benchmark layout cells")
 			}
@@ -168,11 +163,21 @@ func (f cisText) checkGrid(line cisLine) error {
 	if f.pitch <= 0 || f.tolerance < 0 || f.tolerance >= f.pitch/2 {
 		return fmt.Errorf("invalid benchmark literal style")
 	}
-	for _, w := range line.words {
+	mixed := f.aws && cisAWSGridPosition(line)
+	if mixed && !cisAWSGridEvidence(line) {
+		return fmt.Errorf("invalid benchmark literal evidence")
+	}
+	for i, w := range line.words {
+		width := float64(utf8.RuneCountInString(w.Text)) * f.pitch
+		if mixed && i == 0 {
+			width = 11*f.pitch + 2*9
+		} else if f.aws && strings.ContainsRune(w.Text, '\u3001') {
+			return fmt.Errorf("unexpected benchmark literal evidence")
+		}
 		b := w.pciBox
 		delta := b.xmin - f.origin
 		columns := math.Round(delta / f.pitch)
-		if columns < 0 || math.Abs(delta-columns*f.pitch) > f.tolerance || math.Abs(b.xmax-b.xmin-float64(utf8.RuneCountInString(w.Text))*f.pitch) > f.tolerance {
+		if columns < 0 || math.Abs(delta-columns*f.pitch) > f.tolerance || math.Abs(b.xmax-b.xmin-width) > f.tolerance {
 			return fmt.Errorf("invalid benchmark literal grid")
 		}
 	}

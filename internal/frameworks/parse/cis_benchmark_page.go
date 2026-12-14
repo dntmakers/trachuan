@@ -23,6 +23,7 @@ type cisWord struct {
 }
 
 type cisLine struct {
+	joined bool
 	cisOwnership
 	pciBox
 	page, block, index int

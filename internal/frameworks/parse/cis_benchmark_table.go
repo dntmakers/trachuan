@@ -6,6 +6,7 @@ import (
 )
 
 type cisMapping struct {
+	singleTolerance                       float64
 	headerTolerance, containmentTolerance float64
 	pageLocal                             bool
 	gaps, offsets                         cisBandSet

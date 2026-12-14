@@ -12,12 +12,20 @@ import (
 )
 
 func TestCISBenchmark_Binding(t *testing.T) {
-	const name = "cisbenchgcpfoundation-v5-0-1-pdf"
+	cisCheckBenchmarkBinding(t, "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", "1")
+}
+
+func TestCISBenchmark_AWS(t *testing.T) {
+	cisCheckBenchmarkBinding(t, "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0", "old")
+}
+
+func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
+	t.Helper()
 	const sentinel = "InventedPrivateSentinel"
 	table := parse.Default()
 	entry, ok := table.Requirements(name)
 	require.True(t, ok, "missing benchmark binding")
-	v := registry.Framework{Code: "cisbenchgcpfoundation", Version: "v5.0.1", Parser: name, ParseSource: "invented.pdf"}
+	v := registry.Framework{Code: code, Version: version, Parser: name, ParseSource: "invented.pdf"}
 	for _, mutation := range []string{"valid", "edition", "code", "amends", "role", "source", "unset", "digest", "format"} {
 		t.Run(mutation, func(t *testing.T) {
 			candidate := v
@@ -57,7 +65,7 @@ func TestCISBenchmark_Binding(t *testing.T) {
 		current, err := pdfParseRecipe(reg, identity, table)
 		require.NoError(t, err)
 		previousTable := table.Clone()
-		entry.Revision = "1"
+		entry.Revision = stale
 		previousTable[name] = entry
 		previous, err := pdfParseRecipe(reg, identity, previousTable)
 		require.NoError(t, err)

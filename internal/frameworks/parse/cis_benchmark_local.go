@@ -82,6 +82,13 @@ func (m cisMapping) anchors(lines []cisLine, projected []cisTableLine) (cisBandS
 }
 
 func (m cisMapping) validLocal(f cisText) bool {
+	if f.aws {
+		if !m.pageLocal || !(m.singleTolerance > 0 && m.singleTolerance < m.adjacentMinimum) {
+			return false
+		}
+	} else if m.singleTolerance != 0 {
+		return false
+	}
 	if !m.pageLocal {
 		return m.gaps == (cisBandSet{}) && m.offsets == (cisBandSet{}) && m.splitTolerance == 0 && m.adjacentMinimum == 0
 	}

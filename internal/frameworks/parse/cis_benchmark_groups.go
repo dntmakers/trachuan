@@ -113,24 +113,25 @@ func (f cisText) splitLimit() float64 {
 	return f.baseline
 }
 
-func (m cisMapping) validCandidate(lines []cisLine) bool {
-	for _, l := range lines {
-		projected, err := m.project(l)
-		if err != nil {
-			return false
-		}
-		if m.agree(l.layout, &projected) != nil {
-			return false
-		}
-	}
-	return true
-}
-
-func (f cisText) splitCandidate(cells []cisLine, span cisBand, raw []cisLayout) bool {
+func (f cisText) controlCandidate(cells []cisLine, span cisBand, raw []cisLayout) bool {
 	if len(cells) == 0 {
 		return false
 	}
-	f.baseline = f.splitLimit()
+	layout := cisLayout{raw: raw[0].raw}
+	combined := layout.raw
+	if len(raw) == 2 {
+		f.baseline = f.splitLimit()
+		layout.second = &raw[1]
+		combined += " " + raw[1].raw
+	} else if f.aws {
+		slots, ok := f.mapping.slots(layout.raw)
+		if !ok {
+			return false
+		}
+		if slots[0] != "" && slots[1] != "" && slots[2] == "" && slots[3] == "" && slots[4] == "" {
+			f.baseline = f.mapping.singleTolerance
+		}
+	}
 	for _, c := range cells {
 		for _, w := range c.words {
 			if !cisCentered(w.pciBox, span, f.baseline) {
@@ -138,27 +139,31 @@ func (f cisText) splitCandidate(cells []cisLine, span cisBand, raw []cisLayout) 
 			}
 		}
 	}
-	combined := []cisLayout{{raw: raw[0].raw + " " + raw[1].raw}}
-	merged, err := f.alignLines(cells, combined)
-	if err != nil {
+	merged, err := f.alignLines(cells, []cisLayout{{raw: combined}})
+	if err != nil || len(merged) != 1 {
 		return false
 	}
-	merged[0].layout = &cisLayout{raw: raw[0].raw, second: &raw[1]}
-	return f.mapping.validCandidate(merged)
+	projected, err := f.mapping.project(merged[0])
+	return err == nil && f.mapping.agree(&layout, &projected) == nil
 }
 
-func (f cisText) group(lines []cisLine, raw []cisLayout, body bool) ([]cisLine, cisBand, int) {
+func (f cisText) group(lines []cisLine, raw []cisLayout, body, controls bool) ([]cisLine, cisBand, int) {
 	size := len(raw[0].raw) - strings.Count(raw[0].raw, " ")
-	if body && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
+	one, first := cisGroup(lines, size)
+	if body && (!f.mapping.pageLocal || controls) && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
 		cells, span := cisGroup(lines, size+len(raw[1].raw)-strings.Count(raw[1].raw, " "))
-		if f.splitCandidate(cells, span, raw) {
-			pair := [2]cisLayout{raw[0], raw[1]}
-			if ordinary, err := f.alignLines(cells, pair[:]); err == nil && f.mapping.validCandidate(ordinary) {
-				return nil, cisBand{}, 0
+		if f.controlCandidate(cells, span, raw[:2]) {
+			if len(one) > 0 && !f.common(cells, span) && f.controlCandidate(one, first, raw[:1]) {
+				rest, second := cisGroup(cells[len(one):], len(raw[1].raw)-strings.Count(raw[1].raw, " "))
+				if f.controlCandidate(rest, second, raw[1:2]) {
+					return nil, cisBand{}, 0
+				}
 			}
 			return cells, span, 2
 		}
 	}
-	cells, span := cisGroup(lines, size)
-	return cells, span, 1
+	if controls && !f.controlCandidate(one, first, raw[:1]) {
+		return nil, cisBand{}, 0
+	}
+	return one, first, 1
 }
