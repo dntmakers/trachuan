@@ -128,6 +128,14 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, verified.calls)
 	require.Contains(t, out.String(), "parse skipped")
+	manifestPath := filepath.Join(base, "parse", "manifest.json")
+	current, err := os.ReadFile(manifestPath)
+	require.NoError(t, err)
+	legacy := bytes.Replace(current, []byte(`"pdf_extractor_version":"26.12.0"`), []byte(`"pdf_extractor_version":"26.11.0"`), 1)
+	require.NotEqual(t, current, legacy)
+	require.NoError(t, os.WriteFile(manifestPath, legacy, 0600))
+	err = runStep(context.Background(), base, "parse", req, "", &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table, PDFRuntime: &fakePDFRuntime{identity: identity}})
+	require.ErrorContains(t, err, "inputs or recipe changed")
 }
 
 func TestRunWithOptionsRejectsUnservableCustomRecipe(t *testing.T) {

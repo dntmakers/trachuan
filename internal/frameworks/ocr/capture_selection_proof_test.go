@@ -15,10 +15,18 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/pdftext"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func TestCaptureSelection_VerifiedBundles(t *testing.T) {
+	for _, recipeID := range []string{registry.VisionRecipeV1, registry.VisionRecipeV2} {
+		t.Run(recipeID, func(t *testing.T) { testCaptureSelectionVerifiedBundles(t, recipeID) })
+	}
+}
+
+func testCaptureSelectionVerifiedBundles(t *testing.T, recipeID string) {
+	t.Helper()
 	s, work, v, files := testBundleStore(t)
 	l := s.ledger
 	var jpegBytes bytes.Buffer
@@ -35,7 +43,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	v.Pages = fileReference{SHA256: hashLine(pageData), Size: int64(len(pageData))}
 	pdf := []byte("synthetic PDF")
 	v.PDFSHA256 = hashLine(pdf)
-	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()
+	visionRecipe, visionDigest, recipeErr := encodeVisionRecipeID(recipeID)
 	if recipeErr != nil {
 		t.Fatal(recipeErr)
 	}
@@ -137,12 +145,24 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	lateApproval, _, _ := testNamedOverrun(t, l, now, "later")
+	recoveryReg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, OCR: &registry.OCR{Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", SHA256: v.PDFSHA256}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms}}
+	if _, recoveredKey, _, recoveryErr := recoveryVision(l, recoveryReg, v.Code, v.Version, "vision_check"); recoveryErr != nil || recoveredKey != visionKey {
+		t.Fatalf("recovery recipe selection: %q %v", recoveredKey, recoveryErr)
+	}
+	otherRecovery := registry.VisionRecipeV1
+	if recipeID == otherRecovery {
+		otherRecovery = registry.VisionRecipeV2
+	}
+	recoveryReg.Frameworks[0].OCR.VisionRecipe = otherRecovery
+	if _, _, _, recoveryErr := recoveryVision(l, recoveryReg, v.Code, v.Version, "vision_check"); recoveryErr == nil {
+		t.Fatal("recovery fell back to another Vision key")
+	}
 	managed := l.lock.path
 	if err = l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
-	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
+	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Parser: "parser", OCR: &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionRecipe: recipeID, VisionTerms: v.TermsID, CheckerTerms: "synthetic-terms"}, Files: []registry.File{{Path: "source.pdf", SHA256: hashLine(pdf), Size: int64(len(pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{v.TermsID: visionTerms, "synthetic-terms": terms}}
+	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{jpegBytes.Bytes()}}
 	options := &captureOptions{Managed: managed, Work: work, Renderer: renderer, clock: func() time.Time { return now }}
 	reader := func(registry.File) ([]byte, error) { return pdf, nil }
 	count := func(context.Context, []byte) (int, error) { return 1, nil }
@@ -157,7 +177,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	}
 	row := capture()
 	originalOCR := reg.Frameworks[0].OCR
-	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: originalOCR.Source, VisionTerms: originalOCR.VisionTerms, Checkers: []registry.OCRChecker{
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: originalOCR.Source, VisionRecipe: originalOCR.VisionRecipe, VisionTerms: originalOCR.VisionTerms, Checkers: []registry.OCRChecker{
 		{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "synthetic-terms"},
 		{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
 	}}
@@ -169,8 +189,19 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if renderer.calls != 2 || !renderer.cleaned {
 		t.Fatal("render not called and released")
 	}
-	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}
+	renderer.renderErr = pdftext.ErrRenderedPageCount
 	mismatch := capture()
+	if mismatch.Vision.Status != "invalid" || mismatch.Checker.Status != "verified" || mismatch.Checker.ManifestSHA256 == nil || *mismatch.Checker.ManifestSHA256 != *row.Checker.ManifestSHA256 {
+		t.Fatalf("renderer page count error: %+v", mismatch)
+	}
+	renderFailure := errors.New("synthetic renderer failure")
+	renderer.renderErr = renderFailure
+	if _, failure := captureSelection(context.Background(), options, reg, reader, count, layout); !errors.Is(failure, renderFailure) {
+		t.Fatalf("renderer failure not propagated: %v", failure)
+	}
+	renderer.renderErr = nil
+	renderer.pages = [][]byte{append(bytes.Clone(jpegBytes.Bytes()), 0)}
+	mismatch = capture()
 	if mismatch.Vision.Status != "invalid" || mismatch.Checker.Status != "verified" {
 		t.Fatalf("render mismatch: %+v", mismatch)
 	}
@@ -179,7 +210,7 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if _, err = captureSelection(context.Background(), options, reg, reader, count, layout); err == nil {
 		t.Fatal("accepted wrong renderer version")
 	}
-	renderer.info = "26.11.0"
+	renderer.info = "26.12.0"
 	count = func(context.Context, []byte) (int, error) { return 2, nil }
 	layout = func(context.Context, []byte) ([]string, error) { return []string{"", ""}, nil }
 	mismatch = capture()
@@ -334,6 +365,15 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if replayErr != nil || checks[EditionKey{Code: v.Code, Version: v.Version}] == nil {
 		t.Fatalf("replay sealed capture: %v", replayErr)
 	}
+	otherRecipe := registry.VisionRecipeV1
+	if recipeID == otherRecipe {
+		otherRecipe = registry.VisionRecipeV2
+	}
+	reg.Frameworks[0].OCR.VisionRecipe = otherRecipe
+	if _, replayErr = replay(sealed, reg, bound); replayErr == nil {
+		t.Fatal("accepted Vision bundle under a different registered recipe")
+	}
+	reg.Frameworks[0].OCR.VisionRecipe = recipeID
 	t.Run("verified selection swapped for missing", func(t *testing.T) {
 		path := filepath.Join(sealed, "ocr", "selection.jsonl")
 		original, e := os.ReadFile(path)
@@ -606,6 +646,11 @@ func TestCaptureSelection_VerifiedBundles(t *testing.T) {
 	if inputReplayErr != nil || inputChecks[EditionKey{Code: v.Code, Version: v.Version}] == nil {
 		t.Fatalf("replay checker-only capture: %v", inputReplayErr)
 	}
+	reg.Frameworks[0].OCR.VisionRecipe = otherRecipe
+	if _, inputReplayErr = VerifyReplay(inputRoot, reg, testSealedBindings(t, inputRoot)); inputReplayErr == nil {
+		t.Fatal("accepted checker-only input under a different registered recipe")
+	}
+	reg.Frameworks[0].OCR.VisionRecipe = recipeID
 	for _, member := range []string{"manifest.json", "pages.jsonl", "images/1.jpg"} {
 		t.Run("bound check input "+member, func(t *testing.T) {
 			inputBound := testSealedBindings(t, inputRoot)

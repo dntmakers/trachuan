@@ -3,6 +3,7 @@ package ocrcheck
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -16,14 +17,20 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"danny.vn/trachuan/internal/pdftext"
 )
 
 func TestJPEGRender_Completion(t *testing.T) {
-	for _, mode := range []string{"complete", "missing", "extra", "truncated", "exit"} {
+	for _, mode := range []string{"complete", "missing", "metadata count", "malformed metadata", "missing and truncated", "extra", "replacement", "extra and truncated", "extra and malformed", "extra and duplicate", "truncated", "exit"} {
 		t.Run(mode, func(t *testing.T) {
 			calls := 0
 			renderer := PopplerRenderer{tools: &popplerTools{info: "info", raster: "raster"}, command: func(_ context.Context, dir, tool string, _ []string, out io.Writer) (RenderStats, error) {
 				if tool == "info" {
+					if mode == "malformed metadata" {
+						_, _ = fmt.Fprintln(out, "Pages: 1\nPage 1 MediaBox: malformed")
+						return RenderStats{}, nil
+					}
 					_, _ = fmt.Fprintln(out, "Pages: 2\nPage 1 MediaBox: 0 0 72 72\nPage 1 CropBox: 0 0 72 72\nPage 2 MediaBox: 0 0 72 72\nPage 2 CropBox: 0 0 72 72")
 					return RenderStats{}, nil
 				}
@@ -39,11 +46,11 @@ func TestJPEGRender_Completion(t *testing.T) {
 					t.Fatal(err)
 				}
 				for i := 1; i <= 2; i++ {
-					if mode == "missing" && i == 2 {
+					if (mode == "missing" || mode == "missing and truncated" || mode == "replacement") && i == 2 {
 						continue
 					}
 					data := b.Bytes()
-					if mode == "truncated" && i == 2 {
+					if mode == "truncated" && i == 2 || mode == "missing and truncated" && i == 1 {
 						data = data[:len(data)*4/5]
 						if _, err := jpeg.DecodeConfig(bytes.NewReader(data)); err != nil {
 							t.Fatalf("truncated header: %v", err)
@@ -56,9 +63,23 @@ func TestJPEGRender_Completion(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if mode == "extra" {
-					if err := os.WriteFile(filepath.Join(dir, "page-03.jpg"), b.Bytes(), 0600); err != nil {
+				if mode == "extra" || mode == "replacement" || mode == "extra and truncated" || mode == "extra and malformed" || mode == "extra and duplicate" {
+					data := b.Bytes()
+					if mode == "extra and truncated" {
+						data = data[:len(data)*4/5]
+					}
+					if err := os.WriteFile(filepath.Join(dir, "page-03.jpg"), data, 0600); err != nil {
 						t.Fatal(err)
+					}
+					if mode == "extra and duplicate" {
+						if err := os.WriteFile(filepath.Join(dir, "page-1.jpg"), b.Bytes(), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if mode == "extra and malformed" {
+						if err := os.WriteFile(filepath.Join(dir, "page-invalid.jpg"), b.Bytes(), 0600); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 				if mode == "exit" {
@@ -66,7 +87,11 @@ func TestJPEGRender_Completion(t *testing.T) {
 				}
 				return RenderStats{}, nil
 			}}
-			paths, cleanup, err := renderer.RenderJPEG(context.Background(), smallPDF(), 2)
+			pages := 2
+			if mode == "metadata count" {
+				pages = 1
+			}
+			paths, cleanup, err := renderer.RenderJPEG(context.Background(), smallPDF(), pages)
 			if cleanup != nil {
 				defer cleanup()
 			}
@@ -76,6 +101,8 @@ func TestJPEGRender_Completion(t *testing.T) {
 				}
 			} else if err == nil {
 				t.Fatal("accepted incomplete render")
+			} else if (mode == "missing" || mode == "metadata count" || mode == "extra" || mode == "replacement") != errors.Is(err, pdftext.ErrRenderedPageCount) {
+				t.Fatalf("incorrect error classification: %v", err)
 			}
 		})
 	}
@@ -146,6 +173,37 @@ func TestJPEGRender_GroupsAndScratchLimit(t *testing.T) {
 	})
 }
 
+func TestJPEGPages_ExtraPageReadError(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"page-1.jpg", "page-2.jpg"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readErr := errors.New("synthetic read error")
+	_, err := jpegPages(context.Background(), dir, 1, func(path string) error {
+		if filepath.Base(path) == "page-2.jpg" {
+			return readErr
+		}
+		return nil
+	})
+	if !errors.Is(err, readErr) {
+		t.Fatalf("extra page read error: %v", err)
+	}
+}
+
+func TestJPEGPages_BoundsDirectoryEntries(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < maxPages+3; i++ {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("other-%d", i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := jpegPages(context.Background(), dir, 1, nil); err == nil || errors.Is(err, pdftext.ErrRenderedPageCount) {
+		t.Fatalf("unbounded directory error: %v", err)
+	}
+}
+
 func TestJPEGPages_OrderAndComponents(t *testing.T) {
 	dir := t.TempDir()
 	var gray, rgb bytes.Buffer
@@ -177,7 +235,6 @@ func TestJPEGPages_OrderAndComponents(t *testing.T) {
 	if err := os.WriteFile(paths[0], rgb.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Poppler writes three components for gray content; such a page is valid.
 	if _, err := jpegPages(context.Background(), dir, 12, nil); err != nil {
 		t.Fatalf("rejected three-component JPEG: %v", err)
 	}

@@ -185,7 +185,7 @@ func recoveryVision(l *ledger, reg *registry.Registry, code, version, operation 
 	if !ok {
 		return nil, "", bundleContents{}, errors.New("invalid Vision terms")
 	}
-	_, recipe, err := encodeVisionRecipe()
+	_, recipe, err := encodeVisionRecipeID(edition.OCR.VisionRecipe)
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}

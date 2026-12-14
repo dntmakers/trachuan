@@ -282,12 +282,12 @@ func captureVisionSelectionDigest(ctx context.Context, l *ledger, e captureEditi
 	if !visionOK {
 		r.Vision.Status = "invalid"
 	}
-	if l == nil || visionTerms == "" {
-		return r, "", nil
-	}
-	_, recipe, err := encodeVisionRecipe()
+	_, recipe, err := encodeVisionRecipeID(e.edition.OCR.VisionRecipe)
 	if err != nil {
 		return r, "", err
+	}
+	if l == nil || visionTerms == "" {
+		return r, "", nil
 	}
 	key, err := (visionBundleKey{Code: r.Code, Version: r.Version, PDF: r.PDFSHA256, Recipe: recipe, Terms: visionTerms}).digest()
 	if err != nil {
@@ -313,7 +313,7 @@ func captureVisionSelectionDigest(ctx context.Context, l *ledger, e captureEditi
 		return r, "", failure
 	}
 	manifest, err := decodeVisionManifest(data)
-	if err != nil || manifest.Code != r.Code || manifest.Version != r.Version || manifest.PDFSHA256 != r.PDFSHA256 || manifest.TermsID != e.edition.OCR.VisionTerms || manifest.TermsSHA256 != visionTerms || manifest.Recipe.SHA256 != recipe {
+	if err != nil || manifest.Code != r.Code || manifest.Version != r.Version || manifest.PDFSHA256 != r.PDFSHA256 || manifest.TermsID != e.edition.OCR.VisionTerms || manifest.TermsSHA256 != visionTerms || !visionRecipeMatches(e.edition.OCR.VisionRecipe, manifest.Recipe) {
 		return r, "", nil
 	}
 	digest := hashLine(data)

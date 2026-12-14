@@ -9,6 +9,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestParseRecipe_ExtractorVersions(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		valid   bool
+	}{
+		{"26.11.0", true},
+		{"26.12.0", true},
+		{"26.12.0-extra", false},
+		{"26.12.1", false},
+		{"26.10.0", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			recipe := NewParseRecipe([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
+			recipe.Parameters.ExtractorVersion = tc.version
+			raw, err := json.Marshal(recipe)
+			require.NoError(t, err)
+			require.Equal(t, tc.valid, ValidateParseRecipe(raw) == nil)
+		})
+	}
+}
+
 func TestParseParameters_MapMatchesTypedJSON(t *testing.T) {
 	for _, p := range []ParseParameters{
 		NewParseParameters([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, ""),

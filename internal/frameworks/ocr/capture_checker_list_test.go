@@ -11,7 +11,7 @@ import (
 
 func TestCaptureSelection_InvalidCheckerTermsWithoutVision(t *testing.T) {
 	for _, version := range []int{1, 2} {
-		edition := registry.Framework{OCR: &registry.OCR{SchemaVersion: version, CheckerTerms: "absent", Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}}
+		edition := registry.Framework{OCR: &registry.OCR{SchemaVersion: version, VisionRecipe: registry.VisionRecipeV1, CheckerTerms: "absent", Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}}
 		row, err := captureEditionSelection(context.Background(), nil, captureEdition{row: captureRow{SchemaVersion: 1, Code: "example", Version: "2025", PDFSHA256: strings.Repeat("a", 64)}, edition: edition}, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)

@@ -88,7 +88,7 @@ func newCorrectionFixtureKind(t *testing.T, texts []string, findingPages []int, 
 		t.Fatalf("synthetic registry: %v", err)
 	}
 	layout := make([]string, len(texts))
-	f.opts = AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return f.pdf, nil }, Count: func(context.Context, []byte) (int, error) { return len(texts), nil }, Layout: func(context.Context, []byte) ([]string, error) { return layout, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: f.jpegs}}
+	f.opts = AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return f.pdf, nil }, Count: func(context.Context, []byte) (int, error) { return len(texts), nil }, Layout: func(context.Context, []byte) ([]string, error) { return layout, nil }, Renderer: &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: f.jpegs}}
 	if err = os.Mkdir(filepath.Join(work, "ocr", "handoff"), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ selection, proof and parse provenance.
 | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `schema_version` | Integer `1`.                                                                                      |
 | `source`         | Exact `files[].path` of the registered PDF in the same edition.                                   |
-| `vision_recipe`  | `vision-ocr/builtin-latest/framework-ocr-vision-1`.                                               |
+| `vision_recipe`  | Exact [Vision recipe ID](frameworks-ocr-renderer.md).                                             |
 | `checker_recipe` | `claude-opus-5-5/high/framework-ocr-check-1`.                                                     |
 | `vision_terms`   | Registry terms ID for `google-vision`. The first send client supports `google-vision-2026-11-28`. |
 | `checker_terms`  | Registry terms ID for `claude`. The first send client supports `claude-commercial-2026-11-28`.    |
@@ -70,7 +70,7 @@ Vision recipe keys in order:
 | Keys                                                             | Values                                                                                                                                                                                                                                                                         |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `schema_version`, `id`                                           | `1`, registry Vision recipe ID.                                                                                                                                                                                                                                                |
-| `renderer`, `renderer_version`                                   | `pdftoppm`, `26.11.0`.                                                                                                                                                                                                                                                         |
+| `renderer`, `renderer_version`                                   | `pdftoppm`, [version for this ID](frameworks-ocr-renderer.md).                                                                                                                                                                                                                 |
 | `metadata_tool`, `metadata_args`                                 | `pdfinfo` from the same Poppler version, `["-f","1","-l","500","-box","input.pdf"]`.                                                                                                                                                                                           |
 | `renderer_args`                                                  | `["-jpeg","-jpegopt","quality=90","-gray","-f","{first}","-l","{last}","-r","{dpi}","-cropbox","-scale-to","{cap}","input.pdf","page"]`. Use the 200 dpi target and the [existing JPEG adapter](../../apps/corpus/internal/ocrcheck/jpeg.go) to resolve the four placeholders. |
 | `endpoint`, `request_mode`, `feature`, `model`, `language_hints` | `https://vision.googleapis.com/v1/images:annotate`, `direct-inline-jpeg`, `DOCUMENT_TEXT_DETECTION`, `builtin/latest`, `["vi"]`.                                                                                                                                               |
@@ -187,10 +187,10 @@ invalidated by supersession. Only a damaged paid attempt qualifies for
 
 For each OCR-enabled release edition, capture hashes the registered PDF and
 validates the expected live bundles against their keys, members and proof.
-Before accepting a Vision bundle, recheck scan eligibility. Verify every Vision
-JPEG hash and byte-compare every image with a rerender of the verified PDF using
-the pinned renderer. A byte difference invalidates the bundle. Keep the exact
-JPEG bytes that were sent. Capture makes no provider calls.
+Before accepting a Vision bundle, recheck scan eligibility. Verify each JPEG
+hash and compare the sent bytes with the
+[live render](frameworks-ocr-renderer.md) of the verified PDF. Reject any byte
+difference. Keep the original JPEGs. Capture makes no provider calls.
 
 Write private `snapshot/ocr/selection.jsonl`, sorted by `(code, version)` in
 byte order, with one row per OCR-enabled release edition. Write an empty file
