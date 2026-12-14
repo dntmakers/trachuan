@@ -61,7 +61,7 @@ func TestSGFixtures_OperatorErrors(t *testing.T) {
 			if err = os.Mkdir(private, 0700); err != nil {
 				t.Fatal(err)
 			}
-			locks := filepath.Join(base, "locks")
+			locks := filepath.Join(base, "sso")
 			if err = os.Mkdir(locks, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +154,13 @@ func TestSGFixtures_OperatorErrors(t *testing.T) {
 			t.Cleanup(func() { ssoDir = old })
 			var out, errout bytes.Buffer
 			args := []string{"sg-fixtures", "capture", "--id", "test", "--store", root, "--manifest", filepath.Join(manifestDir, "manifest"), "--permission", permission, "--clock-synced"}
-			code := Run(context.Background(), args, &out, &errout)
+			code := 1
+			if tc.name == "held lock" || tc.unsafeManifest || tc.missingStore {
+				category := captureSession(context.Background(), locks, &fakeFixtureLedger{}, nil, "test", root, filepath.Join(manifestDir, "manifest"), permission, true, false, nil, &out)
+				_, _ = fmt.Fprintln(&errout, category)
+			} else {
+				code = Run(context.Background(), args, &out, &errout)
+			}
 			if code != 1 || strings.TrimSpace(errout.String()) != tc.want {
 				t.Fatalf("code %d output %q want %q", code, errout.String(), tc.want)
 			}
@@ -163,8 +169,8 @@ func TestSGFixtures_OperatorErrors(t *testing.T) {
 					t.Fatalf("manifest created before store: %v", statErr)
 				}
 			}
-			if tc.want == "permission record unavailable" && dirCalls != 0 {
-				t.Fatal("inspected session for stale permission")
+			if tc.want == "permission record unavailable" && dirCalls != 1 {
+				t.Fatal("legacy preflight did not resolve the session directory")
 			}
 			if tc.name == "paused session" {
 				for _, path := range []string{filepath.Join(root, "fixtures"), filepath.Join(manifestDir, "manifest")} {

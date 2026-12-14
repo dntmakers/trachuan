@@ -31,8 +31,10 @@ func TestCapture_ResumeAttempts(t *testing.T) {
 	store := &resumeLedger{ids: map[string]bool{}}
 	cfg, fetch, _, _, _, manifest := configForTest()
 	cfg.Store = store
-	ok := transport.Response{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/plain"}, Body: []byte("ok")}
-	fetch.responses = []transport.Response{ok, ok, {Sent: true}}
+	ok := transport.Response{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("ok")}
+	robots := transport.Response{Sent: true, Status: 404, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("not found")}
+	terms := transport.Response{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/html"}}, Body: []byte("Singapore Statutes Online")}
+	fetch.responses = []transport.Response{robots, ok, {Sent: true}}
 	fetch.errs = []error{nil, nil, context.Canceled}
 	first, err := Capture(context.Background(), cfg)
 	if err != nil || first.Stopped != "cancelled" || first.Attempts != 3 {
@@ -49,7 +51,7 @@ func TestCapture_ResumeAttempts(t *testing.T) {
 	cfg.Recorded = progress
 	fetch.calls = 0
 	fetch.errs = nil
-	fetch.responses = []transport.Response{ok, {Sent: true, Status: 403}}
+	fetch.responses = []transport.Response{terms, {Sent: true, Status: 403}}
 	second, err := Capture(context.Background(), cfg)
 	if err != nil || second.Recorded != 1 || second.Stopped != "denied" {
 		t.Fatalf("second %+v err %v", second, err)
@@ -86,9 +88,16 @@ func TestCapture_ResumeBudget(t *testing.T) {
 	cfg, fetch, _, _, _, manifest := configForTest()
 	store := &resumeLedger{ids: map[string]bool{}}
 	cfg.Store = store
-	ok := transport.Response{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/plain"}, Body: []byte("ok")}
+	ok := transport.Response{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("ok")}
 	for i := 0; i < 14; i++ {
-		fetch.responses = append(fetch.responses, ok)
+		response := ok
+		if i == 0 {
+			response = policyResponse(404, "text/plain", "not found")
+		}
+		if i == 2 || i == 3 {
+			response = policyResponse(200, "text/html", "Singapore Statutes Online")
+		}
+		fetch.responses = append(fetch.responses, response)
 		fetch.errs = append(fetch.errs, nil)
 	}
 	fetch.responses = append(fetch.responses, transport.Response{Sent: true})

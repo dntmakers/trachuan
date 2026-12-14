@@ -91,7 +91,16 @@ func fixture(t *testing.T, handler func(net.Conn), name string) Config {
 			handler(tls.Server(serverConn, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12, SessionTicketsDisabled: true}))
 		}()
 		return peerConn{client, &net.TCPAddr{IP: net.ParseIP("8.8.8.8"), Port: 443}}, nil
-	}, Start: func(_ context.Context, f func() error) error { return f() }}
+	}, Start: func(_ context.Context, f func() error) error { return f() }, BeginWrite: func(ctx context.Context, conn net.Conn) (func(), error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			return nil, errors.New("missing deadline")
+		}
+		if err := conn.SetWriteDeadline(deadline); err != nil {
+			return nil, err
+		}
+		return func() {}, nil
+	}}
 }
 
 func TestFetch_Response(t *testing.T) {
@@ -124,7 +133,7 @@ func TestFetch_Response(t *testing.T) {
 					return
 				}
 				seen <- req
-				_, _ = fmt.Fprintf(conn, "HTTP/1.1 302 Found\r\nContent-Length: %d\r\nContent-Encoding: %s\r\nLocation: /other\r\nSet-Cookie: secret=1\r\n\r\n%s", len(tt.body), tt.encoding, tt.body)
+				_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nContent-Encoding: %s\r\nLocation: /other\r\nSet-Cookie: secret=1\r\n\r\n%s", len(tt.body), tt.encoding, tt.body)
 			}, Host)
 			calls := 0
 			dial := cfg.Dial
@@ -145,7 +154,7 @@ func TestFetch_Response(t *testing.T) {
 			if calls != 1 || starts != 1 {
 				t.Fatalf("dials %d, starts %d", calls, starts)
 			}
-			if got.Status != 302 || !got.Sent || got.Header["location"] != "/other" || got.Header["set-cookie"] != "" {
+			if got.Status != 200 || !got.Sent || got.Header.Get("Location") != "/other" || got.Header.Get("Set-Cookie") != "secret=1" {
 				t.Fatalf("response %+v", got)
 			}
 			req := <-seen

@@ -5,24 +5,25 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
-	"net/url"
 	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/sgcache"
+	"danny.vn/trachuan/apps/corpus/internal/sso/ledger"
+	"danny.vn/trachuan/apps/corpus/internal/sso/sanitize"
 	"danny.vn/trachuan/apps/corpus/internal/sso/transport"
 	"golang.org/x/net/html"
 )
 
 func collectLinks(links map[string]bool, raw, contentType string, body []byte) {
 	media, _, err := mime.ParseMediaType(contentType)
-	if err != nil || (!strings.EqualFold(media, "text/html") && !strings.EqualFold(media, "application/xhtml+xml")) {
+	if err != nil || !strings.EqualFold(media, "text/html") {
 		return
 	}
-	base, err := url.Parse(raw)
-	if err != nil {
+	if _, err := transport.Route(raw); err != nil {
 		return
 	}
 	z := html.NewTokenizer(bytes.NewReader(body))
@@ -42,12 +43,11 @@ func collectLinks(links map[string]bool, raw, contentType string, body []byte) {
 			if attr.Key != "href" {
 				continue
 			}
-			ref, e := url.Parse(attr.Val)
-			if e != nil {
-				continue
+			target := attr.Val
+			if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+				target = "https://" + transport.Host + target
 			}
-			target := base.ResolveReference(ref).String()
-			if _, e = transport.Route(target); e == nil {
+			if _, e := transport.Route(target); e == nil {
 				links[target] = true
 			}
 		}
@@ -74,8 +74,14 @@ func recordedLinks(ctx context.Context, cfg Config, links map[string]bool) error
 	defer func() { _, _ = reader.Seek(0, io.SeekEnd) }()
 	latest := map[int]manifestLine{}
 	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 4096), 131072)
+	scanner.Buffer(make([]byte, 4096), manifestLineLimit+1)
+	count, total := 0, 0
 	for scanner.Scan() {
+		count++
+		total += len(scanner.Bytes()) + 1
+		if count > manifestLineCount || len(scanner.Bytes())+1 > manifestLineLimit || total > manifestTotalLimit {
+			return errors.New("manifest too large")
+		}
 		var line manifestLine
 		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
 			return fmt.Errorf("decode manifest: %w", err)
@@ -85,15 +91,34 @@ func recordedLinks(ctx context.Context, cfg Config, links map[string]bool) error
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("scan manifest: %w", err)
 	}
+	firstPending := len(Candidates()) + 1
+	for firstPending <= len(Candidates())+len(cfg.Extra) && (cfg.Recorded[firstPending].Done || cfg.Recorded[firstPending].Attempts >= 2) {
+		firstPending++
+	}
+	urls := append(Candidates(), cfg.Extra...)
 	for n, line := range latest {
-		if !cfg.Recorded[n].Done || (line.Outcome != "recorded" && line.Outcome != "missing") || line.SHA256 == "" {
+		if n < 1 || n > len(urls) || line.URL != urls[n-1] || n >= firstPending || !cfg.Recorded[n].Done || line.Outcome != "recorded" || line.Status != 200 || line.SHA256 == "" {
+			continue
+		}
+		route, routeErr := transport.Route(line.URL)
+		if routeErr != nil || route == ledger.RouteFragment || route != line.Route {
+			continue
+		}
+		if line.MediaType != "text/html" {
 			continue
 		}
 		body, err := objects.Read(ctx, sgcache.Ref{SHA256: line.SHA256, Size: line.Size})
 		if err != nil {
 			return fmt.Errorf("read recorded object: %w", err)
 		}
-		collectLinks(links, line.URL, line.Headers["content-type"], body)
+		if !bytes.Contains(body, []byte("Singapore Statutes Online")) {
+			continue
+		}
+		clean, _, err := sanitize.Page(line.MediaType, body)
+		if err != nil || !bytes.Equal(clean, body) {
+			return errors.New("invalid recorded page")
+		}
+		collectLinks(links, line.URL, line.MediaType, body)
 	}
 	return nil
 }

@@ -24,19 +24,26 @@ func TestPermission_SingaporeDate(t *testing.T) {
 		})
 	}
 }
+
+type advancingFetcher struct {
+	*fakeFetcher
+	after func()
+}
+
+func (f advancingFetcher) Fetch(ctx context.Context, request transport.Request) (transport.Response, error) {
+	response, err := f.fakeFetcher.Fetch(ctx, request)
+	f.after()
+	return response, err
+}
+
 func TestCapture_PermissionBecomesStale(t *testing.T) {
 	cfg, fetch, _, _, _, _ := configForTest()
-	calls := 0
-	cfg.Now = func() time.Time {
-		calls++
-		if calls <= 2 {
-			return time.Date(2026, 12, 13, 19, 29, 0, 0, time.UTC)
-		}
-		return time.Date(2026, 12, 14, 19, 30, 0, 0, time.UTC)
-	}
+	now := time.Date(2026, 12, 13, 19, 29, 0, 0, time.UTC)
+	cfg.Now = func() time.Time { return now }
+	cfg.Fetcher = advancingFetcher{fakeFetcher: fetch, after: func() { now = time.Date(2026, 12, 14, 19, 30, 0, 0, time.UTC) }}
 	base := cfg.Permission
 	cfg.Permission = func() (Permission, error) { p, e := base(); p.Reviewed = "2026-12-12"; return p, e }
-	fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/plain"}, Body: []byte("ok")}}
+	fetch.responses = []transport.Response{{Sent: true, Status: 404, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("not found")}}
 	result, err := Capture(context.Background(), cfg)
 	if err != nil || result.Stopped != "permission" || fetch.calls != 1 {
 		t.Fatalf("result %+v err %v calls %d", result, err, fetch.calls)

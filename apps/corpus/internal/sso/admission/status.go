@@ -10,17 +10,21 @@ import (
 )
 
 type Status struct {
-	Paused      bool
-	Crashed     bool
-	RetryAfter  time.Time
-	NotBefore   time.Time
-	HighWater   time.Time
-	RPS         int
-	Concurrency int
-	Profile     string
+	Paused           bool
+	Crashed          bool
+	RetryAfter       time.Time
+	RetryAfterReview bool
+	NotBefore        time.Time
+	HighWater        time.Time
+	RPS              int
+	Concurrency      int
+	Profile          string
 }
 
 func Inspect(dir string) (Status, error) {
+	if err := CheckLegacy(dir); err != nil {
+		return Status{}, err
+	}
 	if err := privateDir(dir); err != nil {
 		return Status{}, err
 	}
@@ -41,7 +45,7 @@ func Inspect(dir string) (Status, error) {
 	if readErr != nil {
 		return Status{}, readErr
 	}
-	return Status{Paused: value.Paused, Crashed: crashedWithSnapshot(held, value.Open, markerExists), RetryAfter: value.RetryAfter, NotBefore: value.NotBefore, HighWater: value.HighWater, RPS: value.RPS, Concurrency: value.Concurrency, Profile: value.Profile}, nil
+	return Status{Paused: value.Paused, Crashed: crashedWithSnapshot(held, value.Open, markerExists), RetryAfter: value.RetryAfter, RetryAfterReview: value.RetryAfterReview, NotBefore: value.NotBefore, HighWater: value.HighWater, RPS: value.RPS, Concurrency: value.Concurrency, Profile: value.Profile}, nil
 }
 
 func crashedWithSnapshot(held, open, marker bool) bool {

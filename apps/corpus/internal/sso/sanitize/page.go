@@ -2,11 +2,10 @@ package sanitize
 
 import (
 	"bytes"
+	"encoding/xml"
 	"errors"
 	"fmt"
-	stdhtml "html"
 	"io"
-	"mime"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -18,6 +17,7 @@ var (
 	ErrTooLarge  = errors.New("page too large")
 	ErrMedia     = errors.New("unsupported media type")
 	ErrMalformed = errors.New("malformed page")
+	ErrEncoding  = errors.New("invalid page encoding")
 )
 
 type Redactions struct {
@@ -32,16 +32,12 @@ func Page(contentType string, body []byte) ([]byte, Redactions, error) {
 	if len(body) > MaxBytes {
 		return nil, counts, ErrTooLarge
 	}
-	media, _, err := mime.ParseMediaType(contentType)
+	media, err := validateEncoding(contentType, body)
 	if err != nil {
-		return nil, counts, ErrMedia
+		return nil, counts, err
 	}
-	switch strings.ToLower(media) {
-	case "text/plain":
+	if media == "text/plain" {
 		return body, counts, nil
-	case "text/html", "application/xhtml+xml":
-	default:
-		return nil, counts, ErrMedia
 	}
 	z := html.NewTokenizer(bytes.NewReader(body))
 	var out, script bytes.Buffer
@@ -55,6 +51,9 @@ func Page(contentType string, body []byte) ([]byte, Redactions, error) {
 			}
 			if inline || len(raw) > 0 {
 				return nil, Redactions{}, ErrMalformed
+			}
+			if out.Len() > MaxBytes {
+				return nil, Redactions{}, ErrTooLarge
 			}
 			return out.Bytes(), counts, nil
 		}
@@ -73,22 +72,33 @@ func Page(contentType string, body []byte) ([]byte, Redactions, error) {
 		}
 		switch kind {
 		case html.CommentToken, html.DoctypeToken:
+			if len(raw) > 5 && bytes.HasPrefix(raw, []byte("<?xml")) && space(raw[5]) {
+				decoder := xml.NewDecoder(bytes.NewReader(raw))
+				decoder.CharsetReader = func(string, io.Reader) (io.Reader, error) { return nil, ErrEncoding }
+				if _, err := decoder.Token(); err != nil {
+					if errors.Is(err, ErrEncoding) {
+						return nil, Redactions{}, errors.Join(ErrMalformed, ErrEncoding)
+					}
+					return nil, Redactions{}, ErrMalformed
+				}
+			}
 			if !completeDeclaration(raw) {
 				return nil, Redactions{}, ErrMalformed
 			}
 			out.Write(raw)
 		case html.StartTagToken, html.SelfClosingTagToken:
-			token := z.Token()
-			names, attrs := tagAttributes(raw)
-			token.Attr = attrs
-			if token.Data == "script" {
+			name, _ := z.TagName()
+			if string(name) == "script" {
 				inline = true
 			}
-			if redact(&token, &counts) {
-				out.WriteString(renderTag(names, token, kind == html.SelfClosingTagToken))
-			} else {
-				out.Write(raw)
+			tag, err := rewriteTag(raw, string(name), &counts)
+			if err != nil {
+				return nil, Redactions{}, err
 			}
+			if out.Len()+len(tag) > MaxBytes {
+				return nil, Redactions{}, ErrTooLarge
+			}
+			out.Write(tag)
 		default:
 			out.Write(raw)
 		}
@@ -120,134 +130,6 @@ func containsAny(value string, words ...string) bool {
 		}
 	}
 	return false
-}
-
-func redact(token *html.Token, counts *Redactions) bool {
-	hidden, meta := false, false
-	for _, attr := range token.Attr {
-		if token.Data == "input" && attr.Key == "type" && strings.EqualFold(attr.Val, "hidden") {
-			hidden = true
-		}
-		if token.Data == "meta" && (attr.Key == "name" || attr.Key == "http-equiv") && containsAny(attr.Val, "token", "csrf", "verification") {
-			meta = true
-		}
-	}
-	changed, hiddenRemoved, metaRemoved := false, false, false
-	for i := range token.Attr {
-		attr := &token.Attr[i]
-		if attr.Val == "" {
-			continue
-		}
-		switch {
-		case attr.Key == "nonce":
-			attr.Val = ""
-			counts.Nonces++
-			changed = true
-		case hidden && attr.Key == "value":
-			attr.Val = ""
-			hiddenRemoved = true
-			changed = true
-		case meta && attr.Key == "content":
-			attr.Val = ""
-			metaRemoved = true
-			changed = true
-		}
-	}
-	if hiddenRemoved {
-		counts.HiddenInputs++
-	}
-	if metaRemoved {
-		counts.MetaTokens++
-	}
-	return changed
-}
-
-func renderTag(names []string, token html.Token, selfClosing bool) string {
-	var out strings.Builder
-	out.WriteByte('<')
-	if len(names) > 0 {
-		out.WriteString(names[0])
-	} else {
-		out.WriteString(token.Data)
-	}
-	for i, attr := range token.Attr {
-		out.WriteByte(' ')
-		if i+1 < len(names) {
-			out.WriteString(names[i+1])
-		} else {
-			out.WriteString(attr.Key)
-		}
-		out.WriteString(`="`)
-		out.WriteString(stdhtml.EscapeString(attr.Val))
-		out.WriteByte('"')
-	}
-	if selfClosing {
-		out.WriteByte('/')
-	}
-	out.WriteByte('>')
-	return out.String()
-}
-
-func tagAttributes(raw []byte) ([]string, []html.Attribute) {
-	var names []string
-	var attrs []html.Attribute
-	i := 1
-	for i < len(raw) && !space(raw[i]) && raw[i] != '/' && raw[i] != '>' {
-		i++
-	}
-	names = append(names, string(raw[1:i]))
-	for i < len(raw) {
-		for i < len(raw) && (space(raw[i]) || raw[i] == '/') {
-			i++
-		}
-		if i >= len(raw) || raw[i] == '>' {
-			break
-		}
-		start := i
-		if raw[i] == '=' {
-			i++
-		}
-		for i < len(raw) && !space(raw[i]) && raw[i] != '=' && raw[i] != '/' && raw[i] != '>' {
-			i++
-		}
-		if i == start {
-			i++
-			continue
-		}
-		names = append(names, string(raw[start:i]))
-		for i < len(raw) && space(raw[i]) {
-			i++
-		}
-		if i < len(raw) && raw[i] == '=' {
-			i++
-			for i < len(raw) && space(raw[i]) {
-				i++
-			}
-			if i < len(raw) && (raw[i] == '\'' || raw[i] == '"') {
-				quote := raw[i]
-				i++
-				for i < len(raw) && raw[i] != quote {
-					i++
-				}
-				if i < len(raw) {
-					i++
-				}
-			} else {
-				for i < len(raw) && !space(raw[i]) && raw[i] != '>' {
-					i++
-				}
-			}
-		}
-		z := html.NewTokenizer(strings.NewReader("<x " + string(raw[start:i]) + ">"))
-		z.Next()
-		parsed := z.Token()
-		if len(parsed.Attr) > 0 {
-			attrs = append(attrs, parsed.Attr[0])
-		} else {
-			names = names[:len(names)-1]
-		}
-	}
-	return names, attrs
 }
 
 func space(b byte) bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' }

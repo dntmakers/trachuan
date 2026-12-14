@@ -5,9 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,22 +109,31 @@ func configForTest() (Config, *fakeFetcher, *fakeLedger, *fakeGate, *fakeObjects
 	}, Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }, Gate: gate, Store: store, Fetcher: fetch, Objects: objects, Manifest: manifest, Session: "test-session"}
 	return cfg, fetch, store, gate, objects, manifest
 }
+func skipToAct(cfg *Config) {
+	cfg.Resume = true
+	cfg.Recorded = make(map[int]Progress)
+	for i := 1; i <= 10; i++ {
+		cfg.Recorded[i] = Progress{Done: true, Attempts: 1}
+	}
+}
+
 func TestCapture_ChallengeMedia(t *testing.T) {
 	for _, tc := range []struct {
 		name, media, body string
-		recorded          int
+		recorded, stored  int
 		stop              string
 	}{
-		{"plain robots", "text/plain; charset=utf-8", "User-agent: *", 1, "denied"},
-		{"HTML challenge", "text/html; charset=utf-8", "challenge", 0, "denied"},
-		{"XHTML challenge", "application/xhtml+xml", "challenge", 0, "denied"},
-		{"missing type", "", "challenge", 0, "denied"},
+		{"plain robots", "text/plain; charset=utf-8", "User-agent: *", 1, 1, "denied"},
+		{"HTML challenge", "text/html; charset=utf-8", "challenge", 0, 0, "denied"},
+		{"XHTML challenge", "application/xhtml+xml", "challenge", 0, 0, "denied"},
+		{"missing type", "", "challenge", 0, 0, "denied"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, fetch, _, _, objects, _ := configForTest()
-			fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string]string{"content-type": tc.media}, Body: []byte(tc.body)}, {Sent: true, Status: 403}}
+			skipToAct(&cfg)
+			fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {tc.media}}, Body: []byte(tc.body)}, {Sent: true, Status: 403}}
 			result, err := Capture(context.Background(), cfg)
-			if err != nil || result.Recorded != tc.recorded || result.Stopped != tc.stop || len(objects.bodies) != tc.recorded {
+			if err != nil || result.Recorded != tc.recorded || result.Stopped != tc.stop || len(objects.bodies) != tc.stored {
 				t.Fatalf("result %+v error %v objects %d", result, err, len(objects.bodies))
 			}
 		})
@@ -158,7 +168,8 @@ func TestCapture_Outcomes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, fetch, store, gate, objects, manifest := configForTest()
-			response := transport.Response{Sent: true, Status: tc.status, Header: map[string]string{"content-type": "text/html"}, Body: []byte(tc.body), WireBytes: int64(len(tc.body)), ExpandedBytes: int64(len(tc.body))}
+			skipToAct(&cfg)
+			response := transport.Response{Sent: true, Status: tc.status, Header: map[string][]string{"Content-Type": {"text/html"}}, Body: []byte(tc.body), WireBytes: int64(len(tc.body)), ExpandedBytes: int64(len(tc.body))}
 			if tc.status == 0 {
 				response.Sent = false
 			}
@@ -221,10 +232,13 @@ func TestCapture_PermissionAndResume(t *testing.T) {
 	}
 }
 func TestReadCaptureManifest_Identity(t *testing.T) {
-	line := manifestLine{Fixture: 1, URL: Candidates()[0], Attempt: "test-f01-r0", Outcome: "missing", Route: ledger.RouteRobots}
+	line := manifestLine{Fixture: 1, URL: Candidates()[0], Attempt: "test-f01-r0", Route: ledger.RouteRobots, StartedAt: "2026-01-01T00:00:00Z", Sent: true, Status: 404, Outcome: "missing", Headers: map[string]string{"content-type": "text/plain"}, MediaType: "text/plain", PauseReasons: []string{}, SHA256: strings.Repeat("a", 64)}
 	var buf bytes.Buffer
 	if err := writeManifest(&buf, line); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := ReadCaptureManifest(bytes.NewReader(buf.Bytes()), "test", nil); err != nil {
+		t.Fatalf("valid capture rejected: %v", err)
 	}
 	if _, err := ReadCaptureManifest(bytes.NewReader(buf.Bytes()), "other", nil); err == nil {
 		t.Fatal("accepted another capture ID")
@@ -241,11 +255,22 @@ func TestReadCaptureManifest_Identity(t *testing.T) {
 
 func TestReadManifest_Latest(t *testing.T) {
 	encode := func(fixture int, outcome string) string {
-		data, err := json.Marshal(manifestLine{Fixture: fixture, Outcome: outcome})
-		if err != nil {
+		var data bytes.Buffer
+		line := manifestLine{Fixture: fixture, Outcome: outcome, Headers: map[string]string{}, PauseReasons: []string{}}
+		if outcome == "recorded" || outcome == "missing" {
+			line.Sent = true
+			line.Status = 200
+			if outcome == "missing" {
+				line.Status = 404
+			}
+			line.MediaType = "text/html"
+			line.Headers["content-type"] = "text/html"
+			line.SHA256 = strings.Repeat("a", 64)
+		}
+		if err := writeManifest(&data, line); err != nil {
 			t.Fatal(err)
 		}
-		return string(data) + "\n"
+		return data.String()
 	}
 	input := encode(1, "recorded") + encode(1, "interrupted") + encode(2, "missing")
 	got, err := ReadManifest(strings.NewReader(input))
@@ -259,6 +284,39 @@ func TestReadManifest_Latest(t *testing.T) {
 		t.Fatal("accepted malformed line")
 	}
 }
+func TestCapture_ResumedExtraOmittedContentType(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(base, "sso-v1")
+	if err = os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	objects, err := sgcache.Open(root, "fixtures", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := objects.Put(context.Background(), []byte(`Singapore Statutes Online <a href="/Act/A">link</a>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(base, "manifest"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	line := manifestLine{Fixture: 2, URL: Candidates()[1], Attempt: "test-f02-r0", Route: ledger.RouteHome, StartedAt: "2026-01-01T00:00:00Z", Sent: true, Status: 200, Outcome: "recorded", SHA256: ref.SHA256, Size: ref.Size, Headers: map[string]string{}, MediaType: "text/html", EvidenceIncomplete: true, PauseReasons: []string{}}
+	if err = writeManifest(f, line); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Resume: true, Extra: []string{"https://sso.agc.gov.sg/Act/A"}, Recorded: map[int]Progress{2: {Done: true, Attempts: 1}}, Objects: objects, Manifest: f}
+	links := map[string]bool{}
+	if err = recordedLinks(context.Background(), cfg, links); err != nil || !links[cfg.Extra[0]] {
+		t.Fatalf("links %v error %v", links, err)
+	}
+}
+
 func TestCapture_RejectsUnprovenExtra(t *testing.T) {
 	cfg, fetch, _, _, _, _ := configForTest()
 	cfg.Resume = true
@@ -276,14 +334,19 @@ func TestCapture_RejectsUnprovenExtra(t *testing.T) {
 
 func TestCapture_BudgetAndFragment(t *testing.T) {
 	cfg, fetch, store, _, _, _ := configForTest()
+	skipToAct(&cfg)
+	var body strings.Builder
+	body.WriteString("Singapore Statutes Online ")
 	for i := 0; i < 7; i++ {
-		cfg.Extra = append(cfg.Extra, "https://sso.agc.gov.sg/Act/A")
+		code := string(rune('A' + i))
+		cfg.Extra = append(cfg.Extra, "https://sso.agc.gov.sg/Act/"+code)
+		body.WriteString(`<a href="/Act/` + code + `">link</a>`)
 	}
-	for i := 0; i < 7; i++ {
-		fetch.responses = append(fetch.responses, transport.Response{Sent: true, Status: 500}, transport.Response{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/html"}, Body: []byte(`Singapore Statutes Online <a href="https://sso.agc.gov.sg/Act/A">link</a>`)})
+	for i := 0; i < 11; i++ {
+		fetch.responses = append(fetch.responses, transport.Response{Sent: true, Status: 500}, transport.Response{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/html"}}, Body: []byte(body.String())})
 	}
 	for i := 0; i < 23; i++ {
-		fetch.responses = append(fetch.responses, transport.Response{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/html"}, Body: []byte(`Singapore Statutes Online <a href="https://sso.agc.gov.sg/Act/A">link</a>`)})
+		fetch.responses = append(fetch.responses, transport.Response{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/html"}}, Body: []byte(body.String())})
 	}
 	result, err := Capture(context.Background(), cfg)
 	if err != nil || result.Stopped != "budget" || result.Attempts != 30 || fetch.calls != 30 || len(store.reservations) != 30 {
@@ -295,7 +358,7 @@ func TestCapture_BudgetAndFragment(t *testing.T) {
 	for i := 1; i < 14; i++ {
 		cfg.Recorded[i] = Progress{Done: true, Attempts: 1}
 	}
-	fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/plain"}, Body: []byte("fragment")}, {Sent: true, Status: 403}}
+	fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("fragment")}, {Sent: true, Status: 403}}
 	result, err = Capture(context.Background(), cfg)
 	if err != nil || result.Recorded != 1 || result.Stopped != "denied" {
 		t.Fatalf("fragment result %+v error %v", result, err)
@@ -339,7 +402,7 @@ func TestCapture_PauseFailure(t *testing.T) {
 func TestCapture_StorageFailure(t *testing.T) {
 	cfg, fetch, _, _, objects, manifest := configForTest()
 	objects.failure = errors.New("store failure")
-	fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string]string{"content-type": "text/plain"}, Body: []byte("Singapore Statutes Online")}}
+	fetch.responses = []transport.Response{{Sent: true, Status: 200, Header: map[string][]string{"Content-Type": {"text/plain"}}, Body: []byte("Singapore Statutes Online")}}
 	_, err := Capture(context.Background(), cfg)
 	if err == nil {
 		t.Fatal("expected storage failure")

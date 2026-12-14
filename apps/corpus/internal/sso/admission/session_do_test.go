@@ -66,7 +66,7 @@ func TestSession_DoDenialPreservesWindowAndRecordErrors(t *testing.T) {
 			if startErr := Start(ctx, func() error { return nil }); startErr != nil {
 				return Outcome{}, startErr
 			}
-			return Outcome{Status: 429, RetryAfter: "invalid"}, ErrWindowClosed
+			return Outcome{Status: 429, RetryAfter: []RetryAfter{{Value: "invalid", ReceivedAt: time.Now()}}}, ErrWindowClosed
 		})
 		if !errors.Is(err, ErrPaused) || !errors.Is(err, ErrWindowClosed) || !strings.Contains(err.Error(), "invalid retry-after") {
 			t.Fatalf("lost denial, window, or record error: %v", err)

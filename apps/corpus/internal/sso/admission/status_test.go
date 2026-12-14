@@ -118,7 +118,7 @@ func TestInspect_LivePausedAndCrashed(t *testing.T) {
 			if startErr := Start(ctx, func() error { return nil }); startErr != nil {
 				return Outcome{}, startErr
 			}
-			return Outcome{Status: 403, RetryAfter: "120"}, nil
+			return Outcome{Status: 403, RetryAfter: []RetryAfter{{Value: "120", ReceivedAt: time.Now()}}}, nil
 		})
 		if !errors.Is(err, ErrPaused) {
 			t.Fatalf("denial %v", err)

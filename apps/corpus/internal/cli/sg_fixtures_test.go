@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/apps/corpus/internal/sgcache"
 	"danny.vn/trachuan/apps/corpus/internal/sso/admission"
 	"danny.vn/trachuan/apps/corpus/internal/sso/fixture"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestSGFixtures_ManifestLifecycle(t *testing.T) {
@@ -33,7 +33,7 @@ func TestSGFixtures_ManifestLifecycle(t *testing.T) {
 			}
 			private := filepath.Join(base, "private")
 			root := filepath.Join(base, "sso-v1")
-			locks := filepath.Join(base, "locks")
+			locks := filepath.Join(base, "sso")
 			for _, p := range []string{private, root, locks} {
 				if err = os.Mkdir(p, 0700); err != nil {
 					t.Fatal(err)
@@ -49,14 +49,24 @@ func TestSGFixtures_ManifestLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 			manifest := filepath.Join(private, "manifest")
+			store := &fakeFixtureLedger{}
 			if tc.resume {
-				if err = os.WriteFile(manifest, nil, 0600); err != nil {
+				if _, err = sgcache.Open(root, "fixtures", "test"); err != nil {
 					t.Fatal(err)
 				}
+				snapshot, snapErr := store.FixtureSnapshot(context.Background(), "test")
+				if snapErr != nil {
+					t.Fatal(snapErr)
+				}
+				binding, bindErr := fixture.CreateCaptureBinding(root, manifest, "test", snapshot.Database, nil, snapshot)
+				if bindErr != nil {
+					t.Fatal(bindErr)
+				}
+				if closeErr := binding.Close(); closeErr != nil {
+					t.Fatal(closeErr)
+				}
 			}
-			oldDir, oldConnect, oldCapture := ssoDir, connectFixtureDB, runFixtureCapture
-			ssoDir = func() (string, error) { return locks, nil }
-			connectFixtureDB = func(context.Context, string) (*pgxpool.Pool, error) { return nil, nil }
+			oldCapture := runFixtureCapture
 			runFixtureCapture = func(_ context.Context, cfg fixture.Config) (fixture.Result, error) {
 				if tc.line {
 					if _, e := io.WriteString(cfg.Manifest, "line\n"); e != nil {
@@ -65,14 +75,9 @@ func TestSGFixtures_ManifestLifecycle(t *testing.T) {
 				}
 				return fixture.Result{Stopped: "permission"}, nil
 			}
-			t.Cleanup(func() { ssoDir = oldDir; connectFixtureDB = oldConnect; runFixtureCapture = oldCapture })
-			args := []string{"sg-fixtures", "capture", "--id", "test", "--store", root, "--manifest", manifest, "--permission", permission, "--clock-synced"}
-			if tc.resume {
-				args = append(args, "--resume")
-			}
-			var out, errout bytes.Buffer
-			if code := Run(context.Background(), args, &out, &errout); code != 1 {
-				t.Fatalf("exit %d: %s", code, errout.String())
+			t.Cleanup(func() { runFixtureCapture = oldCapture })
+			if category := captureSession(context.Background(), locks, store, nil, "test", root, manifest, permission, true, tc.resume, nil, io.Discard); category != "permission record unavailable" {
+				t.Fatalf("category %q", category)
 			}
 			_, err = os.Stat(manifest)
 			if (err == nil) != tc.keep {
@@ -125,15 +130,15 @@ func TestSGFixtures_ResumeMissingManifestDuringCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	locks := filepath.Join(base, "locks")
+	locks := filepath.Join(base, "sso")
 	if err = os.Mkdir(locks, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err = admission.Initialize(locks); err != nil {
 		t.Fatal(err)
 	}
-	category := captureSession(context.Background(), locks, nil, nil, "test", root, filepath.Join(private, "missing"), "", true, true, nil, io.Discard)
-	if category != "manifest unavailable" {
+	category := captureSession(context.Background(), locks, &fakeFixtureLedger{}, nil, "test", root, filepath.Join(private, "missing"), "", true, true, nil, io.Discard)
+	if category != "manifest_incomplete" {
 		t.Fatalf("category %q", category)
 	}
 	if _, err = os.Stat(filepath.Join(private, "missing")); !os.IsNotExist(err) {

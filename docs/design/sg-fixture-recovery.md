@@ -31,9 +31,11 @@ pre-existing file. Stop on cleanup failure. Preserve the pair on resume,
 nonempty output, any reservation or uncertain accounting.
 
 Reject duplicate URLs. Append only new extras traceable to an earlier verified
-`text/html` page's `a[href]` in this capture. Accept absolute or root-relative
-links that pass the [route allowlist](sg-sources.md#route-allowlist). Never
-normalize an unsafe link into an allowed one.
+`text/html` page's `a[href]` in this capture. A verified page is a `recorded`
+non-fragment 200 that passed the site marker; `missing` pages give no extras.
+Accept absolute or root-relative links that pass the
+[route allowlist](sg-sources.md#route-allowlist). Never normalize an unsafe link
+into an allowed one.
 
 ## Write order
 
@@ -68,6 +70,12 @@ reservation open and fully charged. It closes only the session and never calls
 column. A crash between ledger completion and manifest append can require a new
 capture even if the response carried no content.
 
+Use one limit for writing, reading, link extraction and recovery. Allow at most
+30 lines. For each line including its newline, allow six times the 1 MiB framing
+limit plus its one overrun byte, then add 64 KiB for fixed fields and the URL.
+The factor of six bounds JSON escaping. Keep the binding file's own limit
+separate.
+
 Require one newline-terminated JSON object per line. Match by exact attempt ID
 (`<id>-fNN-r0` or `<id>-fNN-r1`), bound fixture, URL for ordinary lines, route,
 purpose, ordinal and known ledger facts. For ordinary lines require the
@@ -99,6 +107,28 @@ Any `manifest_incomplete` result stops the whole capture before a request or
 repair. Preserve the evidence. The operator uses a new capture ID after review.
 Owner clearance cannot override this result.
 
+## Ordinary evidence
+
+Require `media_type` exactly for `recorded` and `missing`. Use the validated
+base media `text/html` or `text/plain` and require agreement with any retained
+content type. If omitted for size or safety, require incomplete metadata. Verify
+the same media and sanitized site marker on capture and resume.
+
+Require `pause_reasons` as a sorted list of distinct `denied`, `invalid_body`,
+`policy`, `refused`, `retry_after`, `retry_after_review`, `shared` or `storage`
+causes. Require a nonempty list exactly when the ledger completion is paused. A
+later invocation stop does not change this list. Include `retry_after` exactly
+when at least one interim or final field on this attempt gives a valid deadline.
+Include `retry_after_review` exactly when any field is invalid. Mixed fields
+require both causes. Invalid-only fields require only the review cause. Require
+`retry_after_until` exactly when `retry_after` is present. Use this attempt's
+latest valid deadline in UTC with exactly nine fractional digits and a `Z`
+suffix. Keep the cumulative session deadline in shared state.
+
+Never use nulls. Reject a missing required field, an unexpected field, an
+unknown value or a conflict with headers, status, outcome or ledger facts as
+`manifest_incomplete` before appending or sending.
+
 ## Abandoned attempts and progress
 
 For each recoverable gap append and sync one JSON line in fixture and ordinal
@@ -121,7 +151,10 @@ binding. Require exact typed equality for every key, independent of key order
 and append position. Accept only decimal integer tokens for `fixture` and
 `retry`. Missing, extra, duplicate, null or unequal fields, duplicate lines or a
 now-finalized row mean `manifest_incomplete`. Never append a second line for a
-matching ID. Stop on append or sync failure.
+matching ID. Stop on append or sync failure. After validation, append pending
+abandonments and sync the manifest before admission or reporting a terminal or
+exhausted policy fixture. Sync even when every line is present. A previous write
+may have completed without a successful sync.
 
 Count every reservation once. Preserve full charges on unfinished work and the
 actual charges on finalized work. Neither append nor replay changes the ledger.

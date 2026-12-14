@@ -2,9 +2,6 @@ package transport
 
 import (
 	"errors"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,102 +14,111 @@ var ErrURL = errors.New("invalid SSO URL")
 
 func Route(raw string) (ledger.Route, error) {
 	invalid := func() (ledger.Route, error) { return "", ErrURL }
-	if len(raw) > 2048 || len(raw) == 0 {
+	const origin = "https://" + Host
+	if len(raw) > 2048 || !strings.HasPrefix(raw, origin+"/") {
 		return invalid()
 	}
-	for i := range len(raw) {
-		if raw[i] <= ' ' || raw[i] > '~' || strings.ContainsRune("\\%", rune(raw[i])) {
-			return invalid()
+	path, query, hasQuery := strings.Cut(raw[len(origin):], "?")
+	switch path {
+	case "/":
+		if !hasQuery {
+			return ledger.RouteHome, nil
+		}
+	case "/robots.txt":
+		if !hasQuery {
+			return ledger.RouteRobots, nil
+		}
+	case "/Terms-of-Use":
+		if !hasQuery {
+			return ledger.RouteTerms, nil
+		}
+	case "/Help/FAQ":
+		if !hasQuery {
+			return ledger.RouteFAQ, nil
+		}
+	case "/Acts-Supp/2-2019/Published/20190220":
+		if !hasQuery {
+			return ledger.RouteSupplement, nil
+		}
+	case "/Browse/Act/Current/A", "/Browse/Act/Current/S", "/Browse/SL/Current/A", "/Browse/SL/Current/S", "/Browse/SL/Revoked/S":
+		if hasQuery && (query == "PageSize=100" || (path == "/Browse/SL/Current/S" && query == "PageSize=100&PageIndex=2")) {
+			return ledger.RouteCatalogue, nil
 		}
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host != Host || u.User != nil || u.Fragment != "" || strings.Contains(raw, "#") || u.ForceQuery {
+	parts := strings.Split(path, "/")
+	if (len(parts) != 3 && len(parts) != 5) || parts[0] != "" || (parts[1] != "Act" && parts[1] != "SL") || !validCode(parts[2]) {
 		return invalid()
 	}
-	if u.Path == "/" && u.RawQuery == "" {
-		return ledger.RouteHome, nil
+	route := ledger.RouteAct
+	if parts[1] == "SL" {
+		route = ledger.RouteSL
 	}
-	segments := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
-	for _, part := range segments {
-		if part == "" || part == "." || part == ".." {
+	if len(parts) == 5 {
+		if parts[3] != "Historical" || !validRouteDate(parts[4]) || !hasQuery {
 			return invalid()
 		}
-	}
-	simple := map[string]ledger.Route{"/robots.txt": ledger.RouteRobots, "/Terms-of-Use": ledger.RouteTerms, "/Help/FAQ": ledger.RouteFAQ}
-	if route, ok := simple[u.Path]; ok && u.RawQuery == "" {
+		doc, valid, ok := strings.Cut(query, "&ValidDate=")
+		if !ok || !strings.HasPrefix(doc, "DocDate=") || !validRouteDate(strings.TrimPrefix(doc, "DocDate=")) || valid != parts[4] {
+			return invalid()
+		}
 		return route, nil
 	}
-	if u.RawQuery != "" {
-		for _, part := range strings.Split(u.RawQuery, "&") {
-			if part == "" {
-				return invalid()
-			}
+	if parts[1] == "Act" {
+		if !hasQuery {
+			return route, nil
 		}
-	}
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return invalid()
-	}
-	for _, v := range q {
-		if len(v) != 1 || v[0] == "" {
-			return invalid()
+		if strings.HasPrefix(query, "ValidDate=") && validRouteDate(strings.TrimPrefix(query, "ValidDate=")) {
+			return route, nil
 		}
-	}
-	match := func(pattern, s string) bool { ok, _ := regexp.MatchString(pattern, s); return ok }
-	validDate := func(s string) bool {
-		if !match(`^[0-9]{8}$`, s) {
-			return false
+		if parts[2] == "PSA2019" && query == "WholeDoc=1" {
+			return route, nil
 		}
-		_, e := time.Parse("20060102", s)
-		return e == nil
-	}
-	if len(segments) == 4 && segments[0] == "Browse" && (segments[1] == "Act" || segments[1] == "SL") && match(`^[A-Za-z]{1,16}$`, segments[2]) && match(`^[A-Za-z0-9]{1,16}$`, segments[3]) {
-		for k, v := range q {
-			if k != "PageSize" && k != "PageIndex" {
-				return invalid()
-			}
-			if !match(`^(0|[1-9][0-9]*)$`, v[0]) {
-				return invalid()
-			}
-			n, e := strconv.Atoi(v[0])
-			if e != nil || (k == "PageSize" && (n < 1 || n > 500)) || (k == "PageIndex" && n > 100000) {
-				return invalid()
-			}
-		}
-		return ledger.RouteCatalogue, nil
-	}
-	if (len(segments) == 2 || len(segments) == 4) && (segments[0] == "Act" || segments[0] == "SL") && len(segments[1]) <= 107 && match(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`, segments[1]) {
-		if len(segments) == 4 && (segments[0] != "SL" || segments[2] != "Historical" || !validDate(segments[3])) {
-			return invalid()
-		}
-		for k, v := range q {
-			switch k {
-			case "ValidDate":
-				if !validDate(v[0]) {
-					return invalid()
-				}
-			case "ProvIds":
-				if !match(`^[A-Za-z0-9-]{1,64}$`, v[0]) {
-					return invalid()
-				}
-			case "WholeDoc":
-				if v[0] != "1" {
-					return invalid()
-				}
-			default:
-				return invalid()
-			}
-		}
-		if _, ok := q["ProvIds"]; ok {
+		if parts[2] == "PSA2019" && query == "ProvIds=Sc1-" {
 			return ledger.RouteFragment, nil
 		}
-		if segments[0] == "Act" {
-			return ledger.RouteAct, nil
+		return invalid()
+	}
+	if !hasQuery || !strings.HasPrefix(query, "DocDate=") {
+		return invalid()
+	}
+	doc, valid, hasValid := strings.Cut(strings.TrimPrefix(query, "DocDate="), "&ValidDate=")
+	if !validRouteDate(doc) || (hasValid && !validRouteDate(valid)) {
+		return invalid()
+	}
+	return route, nil
+}
+
+func validCode(code string) bool {
+	if len(code) == 0 || len(code) > 107 {
+		return false
+	}
+	previousHyphen := true
+	for i := range len(code) {
+		c := code[i]
+		if c == '-' {
+			if previousHyphen {
+				return false
+			}
+			previousHyphen = true
+			continue
 		}
-		return ledger.RouteSL, nil
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			return false
+		}
+		previousHyphen = false
 	}
-	if len(segments) == 4 && len(q) == 0 && segments[2] == "Published" && validDate(segments[3]) && ((segments[0] == "Acts-Supp" && match(`^[0-9]+-[0-9]{4}$`, segments[1])) || (segments[0] == "SL-Supp" && match(`^S[0-9]+-[0-9]{4}$`, segments[1]))) {
-		return ledger.RouteSupplement, nil
+	return !previousHyphen
+}
+
+func validRouteDate(s string) bool {
+	if len(s) != 8 || s[:4] == "0000" {
+		return false
 	}
-	return invalid()
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	_, err := time.Parse("20060102", s)
+	return err == nil
 }

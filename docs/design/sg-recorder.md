@@ -87,7 +87,9 @@ Never advance past an unresolved policy fixture, even after clearance. If
 pending, only its next unused ordinal may be tried after clearance. Terminal
 redirects, unexpected status or exhausted ordinals leave this capture blocked.
 Apply ordinary completion rules only to successful checks. A fresh permission
-record cannot substitute for the required response.
+record cannot substitute for the required response. A nonempty `pause_reasons`
+list leaves any of the three policy checks unsatisfied, even after a complete
+response. After clearance apply the same ordinal and terminal rules.
 
 ## Outcomes
 
@@ -97,7 +99,19 @@ measured counts, [overrun](sg-collection.md#window-close-and-attempt-accounting)
 and all pause causes independently. Discard partial, denied or invalid content.
 [Shared pauses](sg-transport.md#pauses-and-retries) and policy failures always
 override retry and continuation. Persist evidence on a bounded context
-independent of cancellation. Report categories without raw errors or paths.
+independent of cancellation. Report categories without raw errors or paths. Keep
+a complete final status and every complete safety field in the bounded header
+block, even after an unrelated malformed field. Keep the framing error. Never
+inspect body bytes as headers. Recheck permission immediately before authorizing
+the HTTP write, after setup and pacing. Freeze the attempt outcome before ledger
+completion. A pause from the completed response or a later cancellation stops
+the invocation and preserves that outcome, including a terminal redirect.
+
+On an incomplete header block, a 200 with no complete media field leaves the
+type unknown. Apply the incomplete transfer rule unless an earlier row wins.
+Complete invalid or duplicate media fields establish denial immediately.
+Permission failure after reservation stops as `permission`, pauses admission and
+records `refused` in both manifest and ledger without sending or retrying.
 
 | First match                                                                                 | Manifest and action                                    | Ledger                                     |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------ |
@@ -160,6 +174,8 @@ recorded label.
 5. Only on a non-fragment `text/html` 200 require the exact case-sensitive bytes
    `Singapore Statutes Online`. Absence means `denied`.
 6. [Sanitize](#sanitizing) the validated body. Failure means `invalid_body`.
+   Require the same marker in retained HTML when step 5 applies. Losing it
+   during sanitizing makes the body invalid. Check before object installation.
 
 No script, telemetry or other inferred marker qualifies. Keep only the allowed
 request URL, time, final status if known, safe metadata, counts and a fixed
@@ -211,19 +227,24 @@ one private JSON line before the next dispatch.
 [Abandoned attempts](sg-fixture-recovery.md#abandoned-attempts-and-progress) use
 a separate line shape. For ordinary attempts use the following fields. Include
 fixture number, requested URL, ID and ordinal, route, start and elapsed time,
-sent flag, final status or unknown, safe headers, wire and expanded bytes,
-overrun, pause reason and deadline if present, redaction counts and outcome.
-Only `recorded` and `missing` have a retained SHA-256 and size. Apply
+sent flag, final status or unknown, safe headers, WAF actions, wire and expanded
+bytes, overrun, pause reason and deadline if present, redaction counts and
+outcome. Only `recorded` and `missing` have a retained SHA-256 and size. Apply
 [local retention](sg-permission.md#our-readings).
 
 Keep only validated `Content-Type`, `Content-Length`, `Content-Encoding`,
 `ETag`, `Last-Modified`, `Cache-Control`, `Expires`, `Date`, `Age`, `Vary`,
-normalized `Retry-After`, checked `Location` and the literal `x-amzn-waf-action`
-values listed [above](#access-challenges) after trimming HTTP space and tab.
-Record only `redacted` for other action values. Never persist cookies, raw
+normalized `Retry-After` and checked `Location` from the final response. Record
+every `x-amzn-waf-action` value of every interim and final response, in receipt
+order, in a `waf_actions` list: a literal value listed
+[above](#access-challenges) after trimming HTTP space and tab, or `redacted` for
+any other value. Persist no other interim header. Never persist cookies, raw
 header dumps or diagnostic strings. Omit unsafe or oversized metadata and mark
 the evidence incomplete. Never validate or reuse a truncated value. Parse safety
 fields before applying the 2,048-byte per-value evidence limit.
+
+Follow the [ordinary evidence rules](sg-fixture-recovery.md#ordinary-evidence)
+for media, pause causes and deadlines on capture and resume.
 
 Keep a single `Location` only if its original absolute URL passes the
 [route allowlist](sg-sources.md#route-allowlist), or it starts with one slash
@@ -266,7 +287,6 @@ live capture.
 | `TestFinish_StaleOverrun`                 | Close plus stale overrun plus denial, session paused, own scope blocked, no commit or foreign run mutation                                                           |
 | `TestRoute_ClosedGrammar`                 | Accept all candidates and sampled current links, reject omitted SL date, invalid dates, other page sizes, sorting and other supplements                              |
 | `TestCapture_ReservationPurpose`          | Exact route and purpose for all candidates, extras and retries, no history class                                                                                     |
-| `TestTrial_UnverifiedSamples`             | Rendered DOM cannot qualify home, catalogue or edition routes without a recorded response                                                                            |
 | `TestSSO_LegacyState`                     | Each command fails before mutation or traffic on any legacy entry, ambiguous lookup or both directories populated                                                    |
 | `TestResume_LedgerSnapshot`               | PostgreSQL, every finalized outcome missing a line fails, torn tail, wrong class, missing object, reserved ordinal and exhaustion                                    |
 | `TestCapture_ContentOrder`                | WAF beats media type, missing type beats charset, bad charset or UTF-8 beats missing marker, missing marker beats sanitizer failure                                  |

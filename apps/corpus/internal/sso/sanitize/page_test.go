@@ -18,11 +18,11 @@ func TestPage_Redactions(t *testing.T) {
 		secrets                  []string
 	}{
 		{name: "unchanged", media: "text/html", input: "<!DOCTYPE html>\n<P id='x'>Hi &amp; bye</P>", want: "<!DOCTYPE html>\n<P id='x'>Hi &amp; bye</P>"},
-		{name: "hidden", media: "text/html", input: `<INPUT TYPE='HIDDEN' value='secret1'>`, want: `<INPUT TYPE="HIDDEN" value="">`, counts: Redactions{HiddenInputs: 1}, secrets: []string{"secret1"}},
+		{name: "hidden", media: "text/html", input: `<INPUT TYPE='HIDDEN' value='secret1'>`, want: `<INPUT TYPE='HIDDEN' value=''>`, counts: Redactions{HiddenInputs: 1}, secrets: []string{"secret1"}},
 		{name: "meta", media: "text/html", input: `<META http-equiv="CSRF" content="secret2"/>`, want: `<META http-equiv="CSRF" content=""/>`, counts: Redactions{MetaTokens: 1}, secrets: []string{"secret2"}},
 		{name: "nonce", media: "text/html", input: `<div nonce="secret3" nonce="secret4">x</div>`, want: `<div nonce="" nonce="">x</div>`, counts: Redactions{Nonces: 2}, secrets: []string{"secret3", "secret4"}},
 		{name: "script", media: "text/html", input: `<script>const token='secret5'; const x='</not-script>';</script>`, want: `<script></script>`, counts: Redactions{Scripts: 1}, secrets: []string{"secret5"}},
-		{name: "duplicate values", media: "text/html", input: `<input type=hidden value=secret9 value=secret10>`, want: `<input type="hidden" value="" value="">`, counts: Redactions{HiddenInputs: 1}, secrets: []string{"secret9", "secret10"}},
+		{name: "duplicate values", media: "text/html", input: `<input type=hidden value=secret9 value=secret10>`, want: `<input type=hidden value="" value="">`, counts: Redactions{HiddenInputs: 2}, secrets: []string{"secret9", "secret10"}},
 		{name: "hidden no value", media: "text/html", input: `<input type=hidden>`, want: `<input type=hidden>`},
 		{name: "script with src", media: "text/html", input: `<script src="a.js">var csrfToken="SECRET"</script>`, want: `<script src="a.js"></script>`, counts: Redactions{Scripts: 1}, secrets: []string{"SECRET"}},
 		{name: "self closing script", media: "text/html", input: `<script/>var token="SECRET"</script>`, want: `<script/></script>`, counts: Redactions{Scripts: 1}, secrets: []string{"SECRET"}},
@@ -33,7 +33,7 @@ func TestPage_Redactions(t *testing.T) {
 		{name: "empty script with src", media: "text/html", input: `<script src=x></script>`, want: `<script src=x></script>`},
 		{name: "plain script", media: "text/html", input: `<script>const x='</other>';</script>`, want: `<script>const x='</other>';</script>`},
 		{name: "plain", media: "text/plain", input: `<input type=hidden value=secret>`, want: `<input type=hidden value=secret>`},
-		{name: "charset", media: "TEXT/HTML; charset=utf-8", input: `<input type=hidden value=secret6>`, want: `<input type="hidden" value="">`, counts: Redactions{HiddenInputs: 1}, secrets: []string{"secret6"}},
+		{name: "charset", media: "TEXT/HTML; charset=utf-8", input: `<input type=hidden value=secret6>`, want: `<input type=hidden value="">`, counts: Redactions{HiddenInputs: 1}, secrets: []string{"secret6"}},
 		{name: "unclosed ordinary elements", media: "text/html", input: `<html><body>hello`, want: `<html><body>hello`},
 	}
 	for _, tt := range tests {

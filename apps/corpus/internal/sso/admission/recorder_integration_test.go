@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -37,6 +38,129 @@ type recorderPeer struct{ net.Conn }
 
 func (c recorderPeer) RemoteAddr() net.Addr {
 	return &net.TCPAddr{IP: net.ParseIP("8.8.8.8"), Port: 443}
+}
+
+type writeObservation struct {
+	id int
+	at time.Time
+}
+
+type observedTLSWrite struct {
+	net.Conn
+	id     int
+	armed  atomic.Bool
+	writes chan<- writeObservation
+}
+
+func (c *observedTLSWrite) SetWriteDeadline(deadline time.Time) error {
+	c.armed.Store(true)
+	return c.Conn.SetWriteDeadline(deadline)
+}
+
+func (c *observedTLSWrite) Write(p []byte) (int, error) {
+	if c.armed.CompareAndSwap(true, false) {
+		c.writes <- writeObservation{id: c.id, at: time.Now()}
+	}
+	return c.Conn.Write(p)
+}
+
+func TestFetch_WritePacing(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{transport.Host}, NotBefore: time.Date(1999, 1, 1, 0, 0, 0, 0, time.UTC), NotAfter: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(cert)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(base, "sso")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(19*time.Hour + 2*time.Second) //nolint:forbidigo // Move the synthetic clock into the admission window.
+		if err := admission.Initialize(dir); err != nil {
+			t.Fatal(err)
+		}
+		session, err := admission.Open(dir, admission.Config{RPS: 16, Concurrency: 2, Profile: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		admission.EnableSyntheticClock(session)
+		time.Sleep(time.Second) //nolint:forbidigo // Advance past the synthetic handoff interval.
+		var calls atomic.Int32
+		dials := make(chan int, 2)
+		writes := make(chan writeObservation, 2)
+		firstHandshake := make(chan struct{})
+		client, err := transport.New(transport.Config{UserAgent: "automated-test", RootCAs: roots, Resolve: func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+		}, Dial: func(context.Context, string, string) (net.Conn, error) {
+			id := int(calls.Add(1) - 1)
+			if id > 1 {
+				return nil, fmt.Errorf("unexpected dial")
+			}
+			local, remote := net.Pipe()
+			go func() {
+				defer func() { _ = remote.Close() }()
+				if id == 0 {
+					<-firstHandshake
+				}
+				tc := tls.Server(remote, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12})
+				if _, readErr := http.ReadRequest(bufio.NewReader(tc)); readErr != nil {
+					return
+				}
+				_, _ = fmt.Fprint(tc, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+			}()
+			dials <- id
+			return &observedTLSWrite{Conn: recorderPeer{local}, id: id, writes: writes}, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		results := make(chan error, 2)
+		fetch := func() {
+			results <- session.Do(context.Background(), func(context.Context) error { return nil }, func(context.Context, time.Time) error { return nil }, func(ctx context.Context) (admission.Outcome, error) {
+				response, err := client.Fetch(ctx, transport.Request{URL: "https://sso.agc.gov.sg/", MaxWireBytes: 100, MaxExpandedBytes: 100})
+				if err == nil && response.Status != 200 {
+					err = fmt.Errorf("status %d", response.Status)
+				}
+				return admission.Outcome{}, err
+			})
+		}
+		go fetch()
+		if id := <-dials; id != 0 {
+			t.Fatalf("first dial %d", id)
+		}
+		go fetch()
+		if id := <-dials; id != 1 {
+			t.Fatalf("second dial %d", id)
+		}
+		first := <-writes
+		close(firstHandshake)
+		second := <-writes
+		if first.id != 1 || second.id != 0 || second.at.Sub(first.at) < time.Second/16 {
+			t.Errorf("writes %+v then %+v", first, second)
+		}
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func TestRecorder_RealDependencies(t *testing.T) {
@@ -76,14 +200,14 @@ func TestRecorder_RealDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(base, "locks")
+	dir := filepath.Join(base, "sso")
 	if err = os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
 	store := ledger.New(pool)
 	manifest := &bytes.Buffer{}
-	statuses := []int{200, 404, 403}
-	bodies := []string{"Singapore Statutes Online <input type=hidden value=secret>", "missing", "denied"}
+	statuses := []int{404, 200, 403}
+	bodies := []string{"missing", "Singapore Statutes Online <input type=hidden value=secret>", "denied"}
 	calls := 0
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(19*time.Hour + 2*time.Second) //nolint:forbidigo // Advance the synthetic clock into the collection window.

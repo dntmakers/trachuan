@@ -47,7 +47,9 @@ automatically.
 ### Samples and acceptance
 
 Rendered samples alone cannot qualify any route. Verify selected routes against
-recorded responses before freezing a trial.
+recorded responses before freezing a trial. The trial freeze carries the test
+`TestTrial_UnverifiedSamples`: rendered DOM cannot qualify home, catalogue or
+edition routes without a recorded response.
 
 - Unverified. `sg-current` must pin the Act and SL listing pages, identifiers,
   history selectors and current editions for PSA2019, BA1970, PDPA2012 and

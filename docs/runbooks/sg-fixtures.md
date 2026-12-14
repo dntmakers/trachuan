@@ -69,6 +69,12 @@ If any command reports `legacy state`, stop and follow the
 database and existing extras. Never reset the attempt budget. Stop if evidence
 fails verification.
 
+Read the [pause reasons](../design/sg-fixture-recovery.md#ordinary-evidence) for
+each completed attempt. `retry_after_until` applies to that attempt. Check the
+shared deadline separately. Review `retry_after_review` even if the line has no
+deadline. A pause leaves a policy check unsatisfied, including one with a stored
+response. A later cancellation preserves the completed outcome.
+
 - For `manifest_incomplete`, preserve the original evidence. After review use a
   new capture ID and manifest. The 30-attempt budget belongs to one capture ID,
   so a new ID starts its own; the session rate and the window still apply and
@@ -99,7 +105,9 @@ fails verification.
   recorded HTML. Extras share seven spare attempts with retries. Review any
   candidate change in [sources](../design/sg-sources.md#fixtures-to-record)
   before a new capture.
-- For `permission`, repeat the preflight. For `budget`, stop.
+- For `permission`, repeat the preflight. If permission changed after a
+  reservation, reconcile the unsent `refused` attempt and the pause before
+  clearance. For `budget`, stop.
 
 ## After
 

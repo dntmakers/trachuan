@@ -4,23 +4,35 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"time"
 )
 
 var ErrPaused = errors.New("admission paused")
 var ErrClock = errors.New("untrusted clock")
+var ErrAttemptTimeout = errors.New("attempt timeout")
+
+type RetryAfter struct {
+	Value      string
+	ReceivedAt time.Time
+}
 
 type Outcome struct {
 	Status     int
 	Challenge  bool
-	RetryAfter string
+	RetryAfter []RetryAfter
 }
 
 type Gate struct {
 	mu           sync.Mutex
 	startMu      sync.Mutex
+	writeMu      sync.Mutex
 	queue        chan struct{}
+	writeQueue   chan struct{}
+	writeNext    time.Time
+	writer       net.Conn
+	writeDone    chan struct{}
 	slots        chan struct{}
 	interval     time.Duration
 	next         time.Time
@@ -42,7 +54,7 @@ func newGate(rps, concurrency int) (*Gate, error) {
 	}
 	now := time.Now()
 	ctx, cancel := context.WithCancelCause(context.Background())
-	return &Gate{queue: make(chan struct{}, 1), slots: make(chan struct{}, concurrency), interval: (time.Second + time.Duration(rps) - 1) / time.Duration(rps), base: now, last: now, location: location, hasMonotonic: func(t time.Time) bool { return t != t.Round(0) }, ctx: ctx, cancel: cancel}, nil
+	return &Gate{queue: make(chan struct{}, 1), writeQueue: make(chan struct{}, 1), slots: make(chan struct{}, concurrency), interval: (time.Second + time.Duration(rps) - 1) / time.Duration(rps), base: now, last: now, location: location, hasMonotonic: func(t time.Time) bool { return t != t.Round(0) }, ctx: ctx, cancel: cancel}, nil
 }
 
 func (g *Gate) check(now time.Time) (time.Time, error) {
@@ -91,7 +103,7 @@ func (g *Gate) Do(ctx context.Context, permission func(context.Context) error, r
 	case <-attempt.Done():
 		return context.Cause(attempt)
 	}
-	transferCtx, stopTransfer := context.WithTimeout(attempt, 30*time.Second)
+	transferCtx, stopTransfer := context.WithTimeoutCause(attempt, 30*time.Second, ErrAttemptTimeout)
 	defer stopTransfer()
 	if cause := errors.Join(context.Cause(transferCtx), context.Cause(g.ctx)); cause != nil {
 		return cause
@@ -102,10 +114,19 @@ func (g *Gate) Do(ctx context.Context, permission func(context.Context) error, r
 	g.startMu.Lock()
 	token.expired = true
 	pending := token.tried && !token.finished
+	writeDone := token.writeDone
 	g.startMu.Unlock()
 	if pending {
 		stopTransfer()
 		<-token.done
+	}
+	if writeDone != nil {
+		select {
+		case <-writeDone:
+		default:
+			stopTransfer()
+			<-writeDone
+		}
 	}
 	g.startMu.Lock()
 	started, startErr := token.started, token.err
@@ -114,7 +135,7 @@ func (g *Gate) Do(ctx context.Context, permission func(context.Context) error, r
 		err = errors.New("transfer returned without starting")
 	}
 	err = errors.Join(err, startErr)
-	if outcome.Status == 401 || outcome.Status == 403 || outcome.Status == 429 || outcome.Challenge {
+	if outcome.Status == 401 || outcome.Status == 403 || outcome.Status == 429 || outcome.Challenge || len(outcome.RetryAfter) > 0 {
 		g.stop(ErrPaused)
 		return errors.Join(ErrPaused, err)
 	}

@@ -2,7 +2,7 @@ package transport
 
 import (
 	"bufio"
-	"compress/gzip"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/textproto"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -23,13 +24,16 @@ const AttemptTimeout = 30 * time.Second
 
 var ErrTooLarge = errors.New("response too large")
 var ErrEncoding = errors.New("unsupported content encoding")
+var ErrProtocol = errors.New("invalid HTTP protocol")
 
 type Config struct {
-	UserAgent string
-	Resolve   func(context.Context, string) ([]netip.Addr, error)
-	Dial      func(context.Context, string, string) (net.Conn, error)
-	RootCAs   *x509.CertPool
-	Start     func(context.Context, func() error) error
+	UserAgent  string
+	Resolve    func(context.Context, string) ([]netip.Addr, error)
+	Dial       func(context.Context, string, string) (net.Conn, error)
+	RootCAs    *x509.CertPool
+	Start      func(context.Context, func() error) error
+	BeginWrite func(context.Context, net.Conn) (func(), error)
+	Now        func() time.Time
 }
 type Request struct {
 	URL                            string
@@ -37,7 +41,14 @@ type Request struct {
 }
 type Response struct {
 	Status                   int
-	Header                   map[string]string
+	PartialHeaders           bool
+	Header                   http.Header
+	InterimHeaders           []http.Header
+	RejectedHeaders          http.Header
+	InterimRetryAfter        []string
+	FinalRetryAfter          []string
+	RetryAfter               []admission.RetryAfter
+	Overrun                  bool
 	Body                     []byte
 	WireBytes, ExpandedBytes int64
 	Sent                     bool
@@ -70,17 +81,24 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Start == nil {
 		cfg.Start = admission.Start
 	}
+	if cfg.BeginWrite == nil {
+		cfg.BeginWrite = admission.AcquireWrite
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	return &Client{cfg: cfg}, nil
 }
 
 type sentConn struct {
 	net.Conn
-	sent *atomic.Bool
+	sent   *atomic.Bool
+	active *atomic.Bool
 }
 
 func (c sentConn) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
-	if n > 0 {
+	if n > 0 && c.active.Load() {
 		c.sent.Store(true)
 	}
 	return n, err
@@ -98,7 +116,7 @@ func (c *Client) Fetch(ctx context.Context, r Request) (Response, error) {
 	if r.MaxWireBytes <= 0 || r.MaxWireBytes > 20000000 || r.MaxExpandedBytes <= 0 || r.MaxExpandedBytes > 20000000 {
 		return Response{}, errors.New("invalid byte limits")
 	}
-	ctx, cancel := context.WithTimeout(ctx, AttemptTimeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, AttemptTimeout, admission.ErrAttemptTimeout)
 	defer cancel()
 	ready := make(chan bool, 1)
 	result := make(chan fetchResult, 1)
@@ -130,11 +148,11 @@ func (c *Client) Fetch(ctx context.Context, r Request) (Response, error) {
 }
 
 func (c *Client) fetch(ctx context.Context, r Request) (response Response, resultErr error) {
-	var sent atomic.Bool
+	var sent, writing atomic.Bool
 	defer func() { response.Sent = sent.Load() }()
 	defer func() {
 		if resultErr != nil && ctx.Err() != nil {
-			resultErr = ctx.Err()
+			resultErr = errors.Join(resultErr, ctx.Err(), context.Cause(ctx))
 		}
 	}()
 	conn, err := c.dial(ctx, "tcp", net.JoinHostPort(Host, "443"))
@@ -144,7 +162,7 @@ func (c *Client) fetch(ctx context.Context, r Request) (response Response, resul
 	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	tc := tls.Client(conn, &tls.Config{ServerName: Host, RootCAs: c.cfg.RootCAs, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}})
+	tc := tls.Client(sentConn{Conn: conn, sent: &sent, active: &writing}, &tls.Config{ServerName: Host, RootCAs: c.cfg.RootCAs, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}})
 	if err = tc.HandshakeContext(ctx); err != nil {
 		return response, fmt.Errorf("TLS handshake: %w", err)
 	}
@@ -157,75 +175,178 @@ func (c *Client) fetch(ctx context.Context, r Request) (response Response, resul
 	req.Header.Set("Accept", "text/html,text/plain;q=0.9")
 	req.Header.Set("Accept-Language", "en")
 	req.Header.Set("Accept-Encoding", "gzip")
-	if err = req.Write(sentConn{Conn: tc, sent: &sent}); err != nil {
+	release, err := c.cfg.BeginWrite(ctx, conn)
+	if err != nil {
+		return response, err
+	}
+	writing.Store(true)
+	err = req.Write(tc)
+	writing.Store(false)
+	release()
+	if err != nil {
 		return response, fmt.Errorf("write request: %w", err)
 	}
-	totalLimit := r.MaxWireBytes + (1 << 20)
-	total := &countReader{r: io.LimitReader(tc, totalLimit+1)}
+	const framingLimit int64 = 1 << 20
+	limited := &io.LimitedReader{R: tc, N: framingLimit + 1}
+	total := &countReader{r: limited}
+	buffered := bufio.NewReaderSize(total, int(framingLimit)+1)
+	var wire *countReader
 	defer func() {
-		if total.n > totalLimit || errors.Is(resultErr, http.ErrLineTooLong) {
+		framing := total.n - int64(buffered.Buffered())
+		if wire != nil {
+			framing -= wire.n
+		}
+		if framing > framingLimit || errors.Is(resultErr, http.ErrLineTooLong) {
+			response.Overrun = true
 			response.Body = nil
 			resultErr = errors.Join(ErrTooLarge, resultErr)
 		}
 	}()
-	resp, err := http.ReadResponse(bufio.NewReader(total), req)
-	if err != nil {
-		return response, fmt.Errorf("read response: %w", err)
+	var resp *http.Response
+	for interim := 0; ; interim++ {
+		remaining := framingLimit - (total.n - int64(buffered.Buffered()))
+		rawHeaders, headerErr := peekResponseHeaders(buffered, remaining)
+		if headerErr != nil {
+			response.PartialHeaders = true
+			response.RejectedHeaders = rawHeaders
+			status := bufferedPartialStatus(buffered, remaining)
+			values := rawHeaders.Values("Retry-After")
+			if len(values) > 0 {
+				receivedAt := c.cfg.Now()
+				for _, value := range values {
+					response.RetryAfter = append(response.RetryAfter, admission.RetryAfter{Value: value, ReceivedAt: receivedAt})
+				}
+			}
+			if status >= 200 && status <= 599 {
+				response.Status = status
+				response.FinalRetryAfter = append(response.FinalRetryAfter, values...)
+			} else if status >= 100 && status <= 199 {
+				response.InterimRetryAfter = append(response.InterimRetryAfter, values...)
+			}
+			if errors.Is(headerErr, ErrTooLarge) {
+				response.Overrun = true
+				return response, headerErr
+			}
+			if ctx.Err() != nil && (errors.Is(headerErr, io.ErrClosedPipe) || errors.Is(headerErr, net.ErrClosed)) {
+				return response, errors.Join(headerErr, ctx.Err())
+			}
+			if errors.Is(headerErr, io.EOF) || errors.Is(headerErr, io.ErrUnexpectedEOF) {
+				return response, fmt.Errorf("read response: %w", headerErr)
+			}
+			var netErr net.Error
+			if errors.As(headerErr, &netErr) {
+				return response, fmt.Errorf("read response: %w", headerErr)
+			}
+			return response, errors.Join(ErrProtocol, headerErr)
+		}
+		statusBeforeParse := bufferedPartialStatus(buffered, remaining)
+		response.RejectedHeaders = rawHeaders
+		receivedAt := c.cfg.Now()
+		for _, value := range rawHeaders.Values("Retry-After") {
+			response.RetryAfter = append(response.RetryAfter, admission.RetryAfter{Value: value, ReceivedAt: receivedAt})
+		}
+		resp, err = http.ReadResponse(buffered, req)
+		if err != nil {
+			response.PartialHeaders = true
+			response.RejectedHeaders = selectSafetyHeaders(rawHeaders)
+			if statusBeforeParse >= 200 && statusBeforeParse <= 599 {
+				response.Status = statusBeforeParse
+				response.FinalRetryAfter = append(response.FinalRetryAfter, rawHeaders.Values("Retry-After")...)
+			} else if statusBeforeParse >= 100 && statusBeforeParse <= 199 {
+				response.InterimRetryAfter = append(response.InterimRetryAfter, rawHeaders.Values("Retry-After")...)
+			}
+			if limited.N == 0 {
+				response.Overrun = true
+				return response, errors.Join(ErrTooLarge, err)
+			}
+			if ctx.Err() != nil && (errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed)) {
+				return response, errors.Join(err, ctx.Err())
+			}
+			var netErr net.Error
+			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.As(err, &netErr) {
+				return response, errors.Join(ErrProtocol, err)
+			}
+			return response, fmt.Errorf("read response: %w", err)
+		}
+		if resp.StatusCode >= 200 && resp.StatusCode <= 599 {
+			response.Status = resp.StatusCode
+			response.Header = rawHeaders
+			response.RejectedHeaders = nil
+			response.FinalRetryAfter = append(response.FinalRetryAfter, rawHeaders.Values("Retry-After")...)
+		}
+		if total.n-int64(buffered.Buffered()) > framingLimit {
+			response.Overrun = true
+			return response, ErrTooLarge
+		}
+		if response.Status != 0 {
+			break
+		}
+		if resp.StatusCode >= 100 && resp.StatusCode <= 199 {
+			response.InterimRetryAfter = append(response.InterimRetryAfter, rawHeaders.Values("Retry-After")...)
+			if interim < 8 {
+				response.InterimHeaders = append(response.InterimHeaders, rawHeaders)
+				response.RejectedHeaders = nil
+			}
+		}
+		if interim >= 8 && resp.StatusCode >= 100 && resp.StatusCode <= 199 {
+			response.Overrun = true
+		}
+		if resp.StatusCode < 100 || resp.StatusCode > 199 || resp.StatusCode == 101 || interim >= 8 {
+			return response, ErrProtocol
+		}
 	}
+	limited.N += r.MaxWireBytes
 	defer func() { _ = conn.Close(); _ = resp.Body.Close() }()
 	response.Status = resp.StatusCode
-	response.Header = make(map[string]string)
-	for _, name := range []string{"content-type", "content-length", "content-encoding", "etag", "last-modified", "cache-control", "expires", "date", "age", "vary", "retry-after", "location", "server", "via"} {
-		values := resp.Header.Values(name)
-		if len(values) > 0 {
-			v := values[0]
-			if len(v) > 2048 {
-				v = v[:2048]
-			}
-			response.Header[name] = v
-		}
-	}
-	wire := &countReader{r: io.LimitReader(resp.Body, r.MaxWireBytes+1)}
+	wire = &countReader{r: io.LimitReader(resp.Body, r.MaxWireBytes+1)}
 	defer func() { response.WireBytes = wire.n }()
-	var reader io.Reader = wire
-	if len(resp.Header.Values("Content-Encoding")) > 1 {
-		return response, ErrEncoding
-	}
-	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))) {
-	case "", "identity":
-	case "gzip":
-		gz, e := gzip.NewReader(wire)
-		if e != nil {
-			if wire.n > r.MaxWireBytes {
-				return response, ErrTooLarge
+	return readBody(response, resp, wire, r)
+}
+
+func peekResponseHeaders(reader *bufio.Reader, limit int64) (http.Header, error) {
+	lineStart := 0
+	for n := 1; int64(n) <= limit; n++ {
+		data, err := reader.Peek(n)
+		if err != nil {
+			if errors.Is(err, bufio.ErrBufferFull) {
+				return bufferedPartialSafety(reader, limit), ErrTooLarge
 			}
-			return response, fmt.Errorf("gzip: %w", e)
+			return bufferedPartialSafety(reader, limit), err
 		}
-		defer func() { _ = gz.Close() }()
-		reader = gz
-	default:
-		return response, ErrEncoding
+		if data[n-1] != '\n' {
+			continue
+		}
+		if lineStart == 0 && !validResponseStatus(data[:n]) {
+			return nil, ErrProtocol
+		}
+		length := n - lineStart
+		if length == 1 || (length == 2 && data[n-2] == '\r') {
+			p := textproto.NewReader(bufio.NewReader(bytes.NewReader(data)))
+			if _, err = p.ReadLine(); err != nil {
+				return nil, err
+			}
+			headers, err := p.ReadMIMEHeader()
+			if err != nil {
+				return partialSafetyHeaders(data), err
+			}
+			return http.Header(headers), nil
+		}
+		lineStart = n
 	}
-	expanded := &countReader{r: io.LimitReader(reader, r.MaxExpandedBytes+1)}
-	body, err := io.ReadAll(expanded)
-	response.ExpandedBytes = expanded.n
-	if wire.n > r.MaxWireBytes || expanded.n > r.MaxExpandedBytes {
-		return response, ErrTooLarge
-	}
-	if err != nil {
-		return response, fmt.Errorf("read response: %w", err)
-	}
-	response.Body = body
-	return response, nil
+	return bufferedPartialSafety(reader, limit), ErrTooLarge
 }
 
 type countReader struct {
-	r io.Reader
-	n int64
+	r   io.Reader
+	n   int64
+	err error
 }
 
 func (r *countReader) Read(p []byte) (int, error) {
 	n, err := r.r.Read(p)
 	r.n += int64(n)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.err = err
+	}
 	return n, err
 }
