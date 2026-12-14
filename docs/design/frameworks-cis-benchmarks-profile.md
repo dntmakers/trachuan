@@ -233,20 +233,19 @@ precedence over prose and literal text. Do not infer commands from punctuation,
 prompts or the name of the containing field.
 
 - A literal run uses the measured code line-height band and fixed-pitch grid.
-  For each nonempty word require its width to equal the number of printed glyph
-  cells times the profile pitch within tolerance. Its left edge must fall on a
-  whole grid column from the measured block origin. Require the same grid on
-  continuations. Pin narrow or single-word lines by their height and grid within
-  the same block. Reject uncertain classification or an unexplained grid change.
-  For AWS Foundations v7.1.0 only, freeze one mixed-font word under the parser's
-  exact source SHA-256. On physical page 304 use zero-based Layout line 29, BBox
-  block 15, line 1, word 0, box `(83.424, 522.493, 160.82, 531.682)`. Require 13
-  scalars with `U+3001` only at zero-based offsets 4 and 8. Use the
-  independently verified 9-point advance only there and ordinary pitch
-  elsewhere. Require the entire Layout line to equal two leading spaces followed
-  by its seven BBox words in order, separated by single spaces. Check every left
-  edge, including later words, against the unchanged grid origin and pitch with
-  the ordinary tolerance. Apply normal width, ownership and serialization
+  Use the [small literal grids](frameworks-cis-grids.md) for separate signed
+  width and left-edge limits, block ownership and exact Layout offsets. Require
+  the same grid on continuations. Pin narrow or single-word lines by their
+  height and grid within the same block. Reject uncertain classification or an
+  unexplained grid change. For AWS Foundations v7.1.0 only, freeze one
+  mixed-font word under the parser's exact source SHA-256. On physical page 304
+  use zero-based Layout line 29, BBox block 15, line 1, word 0, box
+  `(83.424, 522.493, 160.82, 531.682)`. Require 13 scalars with `U+3001` only at
+  zero-based offsets 4 and 8. Require the entire Layout line to equal two
+  leading spaces followed by its seven BBox words in order, separated by single
+  spaces. Apply the
+  [AWS advance correction](frameworks-cis-grids.md#origins-and-arithmetic)
+  before checking later columns. Apply normal ownership and serialization
   checks. Require exactly one witness in the completed literal inventory. Reject
   missing, moved, repeated or altered evidence. Never infer widths from a
   failing word. Test each mismatch and the same geometry in another edition with
