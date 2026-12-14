@@ -34,6 +34,13 @@ Apply the
 [GCP row scan](frameworks-cis-benchmarks-profile.md#gcp-foundation-v501-row-boundaries)
 before assigning Version and IG cells. Center these cells on their Control span.
 
+For each table measure two vertical limits independently. Compare each cell
+center with the midpoint of its own title or Control span. Separately measure
+how far the full box extends beyond either end of that span. Use the largest
+observed deviation for each check. Never include a header, another row or a
+horizontal distance in either measurement. Test both limits at the boundary and
+just outside it, including shifts that stay inside the same row.
+
 Test the split with invented data inside, on and outside the tolerance. Reject
 reversed lines, stray characters, shifted marks, blank separators, matches
 across rows or pages and splits outside a verified Controls table. Test shared
