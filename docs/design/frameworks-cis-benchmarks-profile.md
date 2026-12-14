@@ -115,6 +115,28 @@ supplies review context only.
    and wrap indentation, must not overlap, and a value outside all of them
    fails.
 
+### GCP Foundation v5.0.1 row boundaries
+
+Only the checklist and Controls tables replace indentation with this scan.
+Require a complete header on each page. Reject rows split across pages. Scan
+title lines for the checklist and Control lines for Controls. Measure separate
+wrap and row-start gap bands for each table. The bands must be disjoint.
+
+The first line starts a row. In one forward pass with one line of lookahead,
+require each vertical gap between successive full boxes to fall in exactly one
+band. Fix all boundaries before assigning other cells. Then require a blank
+separator before the first Layout line owned by each later row, even when a cell
+precedes its title or Control line. Forbid blanks within a row. Missing cells
+never decide a boundary. Divide adjacent rows at the midpoint of the gap. Reject
+any box that touches or crosses that point. Require each other cell to fit
+wholly within its owning span under the measured tolerance and pass the table's
+centering check.
+
+For checklist rows, test equal left edges, wrapped numeric titles, centered IDs,
+marks crossing boundaries, conflicting separators, missing headers, missing
+first IDs, rows split across pages and both edges of each band. Keep the
+inventory checks above and indentation rules for other checklists.
+
 ### Exceptions
 
 Default to failure. GCP and AWS have **no** numbering or checklist-only

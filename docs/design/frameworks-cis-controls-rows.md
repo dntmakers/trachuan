@@ -30,13 +30,9 @@ headerless continuation or a row split across pages. Anchor each IG slot to its
 own verified Layout header on that page. Never derive a slot from a mark or
 shift all slots by a common offset.
 
-Only here, replace the row-start and wrap indentation tests with two disjoint
-measured bands for the full-box vertical gap between successive Control lines.
-The first line starts a row. Each following gap must match exactly one band.
-Require a blank Layout separator for a new row and none for a wrap. Fix all
-boundaries in one forward pass with one line of lookahead. Then require each
-Version and IG cell to fall wholly within its unique row and satisfy centering.
-Missing cells never determine boundaries. Keep the indentation rules elsewhere.
+Apply the
+[GCP row scan](frameworks-cis-benchmarks-profile.md#gcp-foundation-v501-row-boundaries)
+before assigning Version and IG cells. Center these cells on their Control span.
 
 Test the split with invented data inside, on and outside the tolerance. Reject
 reversed lines, stray characters, shifted marks, blank separators, matches
