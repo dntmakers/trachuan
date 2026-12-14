@@ -6,13 +6,14 @@ import (
 )
 
 type cisSummary struct {
-	pageLocal                bool
-	gaps                     cisBandSet
-	rowStartLeft, wrapLeft   cisBand
-	bottom, continuation     cisBand
-	id, title, yes, no       cisBand
-	firstHeader, header      cisBand
-	centerTolerance, wrapGap float64
+	headerTolerance, containmentTolerance float64
+	pageLocal                             bool
+	gaps                                  cisBandSet
+	rowStartLeft, wrapLeft                cisBand
+	bottom, continuation                  cisBand
+	id, title, yes, no                    cisBand
+	firstHeader, header                   cisBand
+	centerTolerance, wrapGap              float64
 }
 
 func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklistRow, error) {
@@ -89,7 +90,11 @@ func (s cisSummary) validHeader(lines []cisLine) bool {
 		}
 	}
 	span := cisBand{min(yes.ymin, no.ymin), max(yes.ymax, no.ymax)}
-	return strings.Join(left, " ") == "CIS Benchmark Recommendation" && strings.Join(right, " ") == "Set Correctly" && above <= span.min && cisCentered(yes, span, s.centerTolerance) && cisCentered(no, span, s.centerTolerance)
+	tolerance := s.centerTolerance
+	if s.pageLocal {
+		tolerance = s.headerTolerance
+	}
+	return strings.Join(left, " ") == "CIS Benchmark Recommendation" && strings.Join(right, " ") == "Set Correctly" && above <= span.min && cisCentered(yes, span, tolerance) && cisCentered(no, span, tolerance)
 }
 
 func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRowSpan) ([]cisRowSpan, error) {
@@ -129,7 +134,7 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 		}
 	}
 	if s.pageLocal {
-		return cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance}, nil)
+		return cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
 	}
 	return cisRowSpans(cols, cisRowRules{rowStartLeft: s.rowStartLeft, wrapLeft: s.wrapLeft, checklist: true, headerBottom: headerBottom, gap: s.wrapGap, tolerance: s.centerTolerance, bottom: s.bottom, continuation: s.continuation}, previous)
 }

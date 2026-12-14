@@ -13,6 +13,7 @@ func cisLocalFixture() (PDFInputs, cisText) {
 	m := &f.mapping
 	m.rowGap = 0
 	m.pageLocal = true
+	m.headerTolerance, m.containmentTolerance = 2, 2
 	m.splitTolerance = 2.5
 	m.adjacentMinimum = 5
 	m.gaps = cisBandSet{count: 2, slots: [10]cisBand{{1, 4}, {8, 12}}}

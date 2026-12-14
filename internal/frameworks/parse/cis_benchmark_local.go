@@ -103,5 +103,5 @@ func (m cisMapping) localRows(cols [5][]cisLine, headerBottom float64) ([]cisRow
 	if headerBottom <= 0 || len(cols[1]) == 0 {
 		return nil, fmt.Errorf("missing benchmark table evidence")
 	}
-	return cisRowSpans(cols, cisRowRules{headerBottom: headerBottom, tolerance: m.centerTolerance, gaps: m.gaps, splitTolerance: m.splitTolerance}, nil)
+	return cisRowSpans(cols, cisRowRules{headerBottom: headerBottom, tolerance: m.centerTolerance, containment: m.containmentTolerance, gaps: m.gaps, splitTolerance: m.splitTolerance}, nil)
 }

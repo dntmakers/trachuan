@@ -57,7 +57,7 @@ func TestCISBenchmark_Binding(t *testing.T) {
 		current, err := pdfParseRecipe(reg, identity, table)
 		require.NoError(t, err)
 		previousTable := table.Clone()
-		entry.Revision = "old"
+		entry.Revision = "1"
 		previousTable[name] = entry
 		previous, err := pdfParseRecipe(reg, identity, previousTable)
 		require.NoError(t, err)

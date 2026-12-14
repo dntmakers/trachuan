@@ -29,7 +29,7 @@ func TestCISBenchmark_Binding(t *testing.T) {
 	})
 	table := Default()
 	entry, ok := table.Requirements(name)
-	if !ok || entry.Revision != "1" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+	if !ok || entry.Revision != "2" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 		t.Fatal("missing or invalid GCP benchmark binding")
 	}
 	in, _ := cisFixtureDocument()

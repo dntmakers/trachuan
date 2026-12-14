@@ -9,6 +9,7 @@ import (
 func cisLocalSummary() cisSummary {
 	s := cisFixtureSummary()
 	s.pageLocal = true
+	s.headerTolerance, s.containmentTolerance = 2, 2
 	s.rowStartLeft, s.wrapLeft, s.bottom, s.continuation = cisBand{}, cisBand{}, cisBand{}, cisBand{}
 	s.wrapGap = 0
 	s.gaps = cisBandSet{count: 2, slots: [10]cisBand{{2, 4}, {18, 22}}}

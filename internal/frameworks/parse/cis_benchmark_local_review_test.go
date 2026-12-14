@@ -80,7 +80,7 @@ func TestCISBenchmark_LeadingLayoutCell(t *testing.T) {
 			add(1, 100, "Branch", false)
 			add(0, 128, "2", separator == "leading" || separator == "both")
 			add(1, 130, "Next", separator == "title" || separator == "both")
-			got, err := cisRowSpans(cols, cisRowRules{gaps: cisLocalSummary().gaps, checklist: summary, tolerance: 2}, nil)
+			got, err := cisRowSpans(cols, cisRowRules{gaps: cisLocalSummary().gaps, checklist: summary, tolerance: 2, containment: 2}, nil)
 			if (err == nil) != (separator == "leading") || err == nil && len(got) != 2 {
 				t.Errorf("summary %t, separator %s: %v", summary, separator, err)
 			}

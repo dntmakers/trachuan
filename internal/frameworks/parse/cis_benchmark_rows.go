@@ -8,7 +8,7 @@ import (
 )
 
 func cisCentered(cell pciBox, span cisBand, tolerance float64) bool {
-	return math.Abs((cell.ymin+cell.ymax-span.min-span.max)/2) <= tolerance
+	return math.Abs((cell.ymin+cell.ymax)-(span.min+span.max))/2 <= tolerance
 }
 
 type cisRowSpan struct {
@@ -34,6 +34,7 @@ type cisRowPage struct {
 }
 
 type cisRowRules struct {
+	containment            float64
 	gaps                   cisBandSet
 	splitTolerance         float64
 	headerless             bool
@@ -184,7 +185,11 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 			if i+1 < len(bounds) && l.ymax-band.max >= bounds[i+1].min-l.ymax {
 				return cisRowPage{}, fmt.Errorf("crossing benchmark row boundary")
 			}
-			if l.ymin < band.min-rules.tolerance || l.ymax > band.max+rules.tolerance || col != 1 && !cisCentered(l.pciBox, band, rules.tolerance) {
+			contained := band.min-rules.tolerance <= l.ymin && l.ymax <= band.max+rules.tolerance
+			if local {
+				contained = max(band.min-l.ymin, l.ymax-band.max) <= rules.containment
+			}
+			if !contained || col != 1 && !cisCentered(l.pciBox, band, rules.tolerance) {
 				return fail()
 			}
 			if !own(l, i) {

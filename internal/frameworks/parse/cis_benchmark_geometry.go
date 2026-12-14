@@ -131,16 +131,20 @@ func (g cisGeometry) relations(m *cisMain, f *cisText, s *cisSummary, r *cisRegi
 	return relations
 }
 
+func cisCellTolerances(center, containment, header float64) bool {
+	return center >= 0 && containment >= 0 && header >= 0 && max(center, containment, header) < math.Inf(1)
+}
+
 func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegions) error {
 	parents := map[string]cisBand{
 		"layout": {0, 50_000_000}, "pageX": {0, g.width}, "pageY": {0, g.height},
 		"height": {0, g.contentY.max - g.contentY.min}, "width": {0, g.contentX.max - g.contentX.min},
 	}
-	if s != nil && (s.pageLocal && (s.rowStartLeft != (cisBand{}) || s.wrapLeft != (cisBand{}) || s.bottom != (cisBand{}) || s.continuation != (cisBand{}) || s.wrapGap != 0) || !s.pageLocal && s.gaps != (cisBandSet{})) {
+	if s != nil && (s.pageLocal && (!cisCellTolerances(s.centerTolerance, s.containmentTolerance, s.headerTolerance) || s.rowStartLeft != (cisBand{}) || s.wrapLeft != (cisBand{}) || s.bottom != (cisBand{}) || s.continuation != (cisBand{}) || s.wrapGap != 0) || !s.pageLocal && s.gaps != (cisBandSet{})) {
 		return fmt.Errorf("invalid benchmark summary geometry")
 	}
 	if f != nil {
-		if !f.mapping.validLocal(*f) || !utf8.ValidRune(f.mapping.mark) || !unicode.IsPrint(f.mapping.mark) || f.mapping.mark == ' ' {
+		if f.mapping.pageLocal && !cisCellTolerances(f.mapping.centerTolerance, f.mapping.containmentTolerance, f.mapping.headerTolerance) || !f.mapping.validLocal(*f) || !utf8.ValidRune(f.mapping.mark) || !unicode.IsPrint(f.mapping.mark) || f.mapping.mark == ' ' {
 			return fmt.Errorf("invalid benchmark mapping geometry")
 		}
 		for _, slot := range f.mapping.layoutColumns.active() {

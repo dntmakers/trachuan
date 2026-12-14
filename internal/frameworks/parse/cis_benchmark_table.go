@@ -6,15 +6,16 @@ import (
 )
 
 type cisMapping struct {
-	pageLocal                          bool
-	gaps, offsets                      cisBandSet
-	splitTolerance, adjacentMinimum    float64
-	mark                               rune
-	layoutColumns                      cisBandSet
-	rowStartLeft, wrapLeft             cisBand
-	columns                            cisBandSet
-	headerHeight, bottom, continuation cisBand
-	headerGap, rowGap, centerTolerance float64
+	headerTolerance, containmentTolerance float64
+	pageLocal                             bool
+	gaps, offsets                         cisBandSet
+	splitTolerance, adjacentMinimum       float64
+	mark                                  rune
+	layoutColumns                         cisBandSet
+	rowStartLeft, wrapLeft                cisBand
+	columns                               cisBandSet
+	headerHeight, bottom, continuation    cisBand
+	headerGap, rowGap, centerTolerance    float64
 }
 
 type cisTableLine struct {
@@ -92,8 +93,12 @@ func (m cisMapping) header(lines []cisTableLine) int {
 				span.min = min(span.min, b.ymin)
 				span.max = max(span.max, b.ymax)
 			}
+			tolerance := m.centerTolerance
+			if m.pageLocal {
+				tolerance = m.headerTolerance
+			}
 			for _, b := range cells {
-				if !cisCentered(b, span, m.centerTolerance) {
+				if !cisCentered(b, span, tolerance) {
 					return 0
 				}
 			}
