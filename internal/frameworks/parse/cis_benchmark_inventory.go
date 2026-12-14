@@ -114,7 +114,13 @@ func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, so
 			return nil, fmt.Errorf("missing benchmark heading")
 		}
 		h := headings[next]
-		if h.ID != r.ID || h.Assessment != r.Assessment || h.Profile != (h.Assessment != "") || strings.TrimSpace(h.Title) == "" || h.Page < 2 || (next > 0 && headings[next-1].Page >= h.Page) {
+		if sourceSHA == cisAzureCompute201SHA && cisComputeTitle(h.Title) != cisComputeTitle(r.Title) {
+			return nil, fmt.Errorf("benchmark title mismatch")
+		}
+		if next > 0 && headings[next-1].Page >= h.Page && (sourceSHA != cisAzureCompute201SHA || !cisComputeSequence(headings, next)) {
+			return nil, fmt.Errorf("benchmark heading mismatch")
+		}
+		if h.ID != r.ID || h.Assessment != r.Assessment || h.Profile != (h.Assessment != "") || strings.TrimSpace(h.Title) == "" || h.Page < 2 {
 			return nil, fmt.Errorf("benchmark heading mismatch")
 		}
 		if r.Assessment != "" {

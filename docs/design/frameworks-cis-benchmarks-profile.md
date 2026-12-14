@@ -85,6 +85,10 @@ review context only.
 
 ## Two independent inventories
 
+[Azure Compute v2.0.1](frameworks-cis-azure-compute.md#heading-ownership) adds
+one verified midpage section opening, an exact inventory of unnumbered subheads
+and a title-token comparison. Keep the ordinary rules everywhere else.
+
 1. For each summary page require the complete header in its measured columns,
    `CIS Benchmark Recommendation` on the left and `Set Correctly` above `Yes`
    and `No` on the right. Consume it once, including its wraps. Read only

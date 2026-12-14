@@ -77,6 +77,7 @@ func cisAzureTableEdges(t *testing.T, p cisProfile) {
 								b.xmin, b.xmax = col.min, col.max
 								l.words = append(l.words, cisWord{b, []string{"1", "Violet (Manual)", "☐", "☐"}[j]})
 							}
+							cisAzureChecklistTokens(&l)
 							_, err = s.rows([]cisLine{l}, 0, nil)
 						} else {
 							var cols [5][]cisLine
@@ -191,7 +192,7 @@ func cisAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 		raw   []cisLayout
 	}{
 		{"ordinary", f.baseline, []cisLayout{{raw: first + second[len(first):]}}},
-		{"single", f.mapping.singleTolerance, []cisLayout{{raw: first}}},
+		{"single", max(f.baseline, f.mapping.singleTolerance), []cisLayout{{raw: first}}},
 		{"split", f.mapping.splitTolerance, []cisLayout{{raw: first}, {raw: second}}},
 	} {
 		for _, dir := range []float64{-1, 1} {
@@ -252,6 +253,7 @@ func cisAzurePhysicalColumns(t *testing.T, p cisProfile) {
 				}
 				var err error
 				if checklist {
+					cisAzureChecklistTokens(&l)
 					_, err = s.rows([]cisLine{l}, 10, nil)
 				} else {
 					_, err = m.project(l)
@@ -264,8 +266,28 @@ func cisAzurePhysicalColumns(t *testing.T, p cisProfile) {
 	}
 }
 
+func cisAzureChecklistTokens(l *cisLine) {
+	words := l.words
+	l.words = nil
+	var tokens []string
+	for _, w := range words {
+		parts := strings.Fields(w.Text)
+		tokens = append(tokens, parts...)
+		if len(parts) == 1 {
+			l.words = append(l.words, w)
+			continue
+		}
+		a, b := w, w
+		a.Text, b.Text = parts[0], parts[1]
+		a.xmax = (w.xmin + w.xmax) / 2
+		b.xmin = a.xmax + 1
+		l.words = append(l.words, a, b)
+	}
+	l.layout.raw = strings.Join(tokens, " ")
+}
+
 func TestCISBenchmark_AzureBounds(t *testing.T) {
-	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100()} {
+	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201()} {
 		t.Run(name, func(t *testing.T) {
 			cisAzureTableEdges(t, p)
 			cisAzureIGOffsets(t, p)

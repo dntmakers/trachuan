@@ -130,7 +130,7 @@ func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout
 		f.baseline = f.splitLimit()
 		layout.second = &raw[1]
 		combined += " " + raw[1].raw
-	} else if f.aws || f.azureWords() {
+	} else if f.unmarkedOverride() {
 		slots, ok := f.mapping.slots(layout.raw)
 		if !ok {
 			return nil

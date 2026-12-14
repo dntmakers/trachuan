@@ -101,6 +101,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if p.text.azure && (r.main != 18 || r.summary != 639 || len(body[109-r.main]) != 1 || body[109-r.main][0].exclusion != cisAzureFurniture || !cisAzureInventory(body, cisAzureMarkers, cisAzureWide, cisAzureLiterals())) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
+	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
 	if p.text.aiml && !cisAzureInventory(body, cisAIMLMarkers, cisAIMLWide, nil) {
 		return nil, fmt.Errorf("invalid benchmark marker inventory")
 	}

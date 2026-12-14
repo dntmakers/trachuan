@@ -6,6 +6,7 @@ import (
 )
 
 type cisSummary struct {
+	compute                               bool
 	adjacentMinimum                       float64
 	headerTolerance, containmentTolerance float64
 	pageLocal                             bool
@@ -143,7 +144,11 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 		return nil, err
 	}
 	if s.pageLocal {
-		return cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
+		spans, err := cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
+		if err == nil && s.compute && !cisComputeChecklist(lines, cols, spans) {
+			return nil, fmt.Errorf("invalid benchmark checklist evidence")
+		}
+		return spans, err
 	}
 	return cisRowSpans(cols, cisRowRules{rowStartLeft: s.rowStartLeft, wrapLeft: s.wrapLeft, checklist: true, headerBottom: headerBottom, gap: s.wrapGap, tolerance: s.centerTolerance, bottom: s.bottom, continuation: s.continuation}, previous)
 }

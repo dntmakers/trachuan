@@ -156,6 +156,9 @@ func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegio
 		return fmt.Errorf("invalid benchmark summary geometry")
 	}
 	if f != nil {
+		if s != nil && f.compute != s.compute || f.compute && (f.azure || f.aiml || f.oci || !f.validComputeBands(g, m)) {
+			return fmt.Errorf("invalid benchmark Compute geometry")
+		}
 		if f.aiml && (f.azure || f.oci || s != nil && (!s.pageLocal || !(f.baseline < s.adjacentMinimum && s.adjacentMinimum < math.Inf(1))) || r != nil && (r.history != 0 || r.pages != 552 || r.historyTop != (cisBand{}) || r.historyColumns != (cisBandSet{}))) {
 			return fmt.Errorf("invalid benchmark AI and ML geometry")
 		}
