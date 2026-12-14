@@ -22,7 +22,7 @@ func TestBuild_EvidenceRequiresReleaseVersions(t *testing.T) {
 		{"missing citation in release", "1", "missing", "", "invented private evidence", false, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := &registry.Registry{Frameworks: []registry.Framework{
+			reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{
 				{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed"},
 				{Code: "beta", Version: "1", Parser: "nist-oscal-800-53", Access: "free"},
 				{Code: "beta", Version: "2"},

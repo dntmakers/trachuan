@@ -66,9 +66,13 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
+	if !cisBenchmarkProfileMatches(sourceSHA, p) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
+	return cisBenchmarkPagesResolved(in, sourceSHA, p)
+}
+
+func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
 		return nil, err
 	}
@@ -100,9 +104,15 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
+	if p.text.aiml && !cisAzureInventory(body, cisAIMLMarkers, cisAIMLWide, nil) {
+		return nil, fmt.Errorf("invalid benchmark marker inventory")
+	}
 	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
 	if err != nil {
 		return nil, err
+	}
+	if p.text.aiml && !cisAIMLAppendixMatches(pages[547:551], headings) {
+		return nil, fmt.Errorf("invalid benchmark appendix closure")
 	}
 	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")
@@ -128,11 +138,17 @@ func (r cisRegions) anchors() []cisAnchor {
 		}
 		anchors = append(anchors, cisAnchor{page, label, second})
 	}
-	return append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
+	if r.history != 0 {
+		anchors = append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
+	}
+	return anchors
 }
 
 func (p cisProfile) checkRegions(pages [][]cisLine) error {
 	r := p.regions
+	if len(pages) != r.pages || (r.history == 0) != p.text.aiml {
+		return fmt.Errorf("invalid benchmark region closure")
+	}
 	anchors := r.anchors()
 	for i := 1; i < len(anchors); i++ {
 		if anchors[i].page < anchors[i-1].page || (anchors[i].page == anchors[i-1].page && (i < 3 || i > 6)) {
@@ -145,7 +161,21 @@ func (p cisProfile) checkRegions(pages [][]cisLine) error {
 			return fmt.Errorf("numbered benchmark cover")
 		}
 	}
-	for i := 1; i < r.pages; i++ {
+	last := r.pages
+	if p.text.aiml {
+		last--
+		if len(pages[last]) != 1 || pages[last][0].exclusion != cisAzureFurniture || pages[last][0].page != r.pages {
+			return fmt.Errorf("missing terminal benchmark footer")
+		}
+		for _, lines := range pages[:last] {
+			for _, line := range lines {
+				if line.text == "Appendix: Change History" {
+					return fmt.Errorf("unexpected benchmark history")
+				}
+			}
+		}
+	}
+	for i := 1; i < last; i++ {
 		page := i + 1
 		if page >= r.main && page < r.appendices[0] {
 			continue

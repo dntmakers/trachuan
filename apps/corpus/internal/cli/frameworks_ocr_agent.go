@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
@@ -14,7 +16,7 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
-func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) int {
+func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
 	if len(args) != 2 && (len(args) != 4 || args[2] != "--handoff") {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-export <code> <version> [--handoff <id>]")
 		return 2
@@ -29,7 +31,7 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) i
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
@@ -41,19 +43,17 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer) i
 			return ocr.ExportCorrectedCheckBatches(ctx, work, reg, code, version, handoff, options)
 		}
 	}
-	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source), out, errout, export)
+	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source, reg), out, errout, export)
 }
 
-func agentOptions(source string) ocr.AgentExportOptions {
+func agentOptions(source string, reg *registry.Registry) ocr.AgentExportOptions {
 	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: &ocrcheck.PopplerRenderer{}}
 	options.ReadPDF = func(file registry.File) ([]byte, error) {
 		name, e := build.CheckedSourceFile(source, file.Path)
 		if e != nil {
 			return nil, e
 		}
-		file.Path = name
-		reader := registry.Registry{Frameworks: []registry.Framework{{Files: []registry.File{file}}}}
-		return reader.ReadAt(source, name)
+		return reg.ReadResolvedAt(source, file, name, reg.ParserTable)
 	}
 	options.Layout = func(ctx context.Context, data []byte) ([]string, error) {
 		extractor, e := pdftext.NewExtractor(ctx, pdftext.NewLimiter())

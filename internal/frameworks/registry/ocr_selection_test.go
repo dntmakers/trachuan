@@ -8,6 +8,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -56,7 +58,7 @@ func TestParse_OCRPreparation(t *testing.T) {
 		{"boolean terms", base + strings.Replace(mapping, "checker_terms: invented-checker", "checker_terms: true", 1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse(strings.NewReader(tc.input))
+			_, err := ParseWithTable(strings.NewReader(tc.input), parse.Default())
 			if (err == nil) != tc.ok {
 				t.Fatalf("Parse error = %v, want success %v", err, tc.ok)
 			}
@@ -70,7 +72,7 @@ func TestParse_RejectsUTF16Tag(t *testing.T) {
 	for _, c := range utf16.Encode([]rune(text)) {
 		data = binary.LittleEndian.AppendUint16(data, c)
 	}
-	if _, err := Parse(strings.NewReader(string(data))); err == nil {
+	if _, err := ParseWithTable(strings.NewReader(string(data)), parse.Default()); err == nil {
 		t.Fatal("UTF-16 tagged registry accepted")
 	}
 }
@@ -94,7 +96,7 @@ func TestParse_OCRCheckerList(t *testing.T) {
 		{"duplicate provider", claude + claude, false, nil}, {"three", claude + openai + claude, false, nil}, {"unknown recipe", strings.Replace(claude, "framework-ocr-check-1", "unknown", 1), false, nil}, {"unknown terms", strings.Replace(claude, "claude-commercial-2026-11-28", "unknown", 1), false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg, err := Parse(strings.NewReader(base + prefix + tc.pairs))
+			reg, err := ParseWithTable(strings.NewReader(base+prefix+tc.pairs), parse.Default())
 			if (err == nil) != tc.ok {
 				t.Fatalf("error=%v", err)
 			}
@@ -108,14 +110,14 @@ func TestParse_OCRCheckerList(t *testing.T) {
 func TestParse_OCRLegacyRevalidation(t *testing.T) {
 	base := strings.NewReplacer("alpha.txt", "alpha.pdf", "role: text", "role: guide", "format: txt", "format: pdf").Replace(validRegistry())
 	mapping := "    ocr:\n      schema_version: 1\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      vision_terms: google-vision-2026-11-28\n      checker_terms: claude-commercial-2026-11-28\n"
-	reg, err := Parse(strings.NewReader(base + mapping))
+	reg, err := ParseWithTable(strings.NewReader(base+mapping), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(reg.Frameworks[0].OCR.Checkers) != 1 || reg.Frameworks[0].OCR.Checkers[0].CheckerTerms != "claude-commercial-2026-11-28" {
 		t.Fatal("missing legacy checker")
 	}
-	if err := reg.Validate(); err != nil {
+	if err := reg.ValidateWithTable(parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -130,7 +132,7 @@ func TestParse_OCRRejectsMixedAndExtraCheckerFields(t *testing.T) {
 		{"extra checker field", base + fmt.Sprintf(header, "2") + list + "          extra: value\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Parse(strings.NewReader(tc.input)); err == nil {
+			if _, err := ParseWithTable(strings.NewReader(tc.input), parse.Default()); err == nil {
 				t.Fatal("accepted malformed checker")
 			}
 		})
@@ -162,7 +164,7 @@ func TestParse_OCRCorrection(t *testing.T) {
 		{"unknown checker field", correction + "          extra: value\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg, err := Parse(strings.NewReader(base + prefix + tc.value))
+			reg, err := ParseWithTable(strings.NewReader(base+prefix+tc.value), parse.Default())
 			if (err == nil) != tc.ok {
 				t.Fatalf("Parse error = %v, want success %v", err, tc.ok)
 			}
@@ -171,7 +173,7 @@ func TestParse_OCRCorrection(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				again, err := Parse(strings.NewReader(string(data)))
+				again, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 				if err != nil || !reflect.DeepEqual(reg.Frameworks[0].OCR, again.Frameworks[0].OCR) {
 					t.Fatalf("round trip error = %v", err)
 				}
@@ -180,10 +182,10 @@ func TestParse_OCRCorrection(t *testing.T) {
 	}
 	legacy := "    ocr:\n      schema_version: 1\n      source: alpha.pdf\n      vision_recipe: vision-ocr/builtin-latest/framework-ocr-vision-1\n      vision_terms: google-vision-2026-11-28\n      checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n      checker_terms: claude-commercial-2026-11-28\n"
 	for version, mapping := range map[string]string{"1": legacy, "2": strings.Replace(prefix, "schema_version: 3", "schema_version: 2", 1)} {
-		if _, err := Parse(strings.NewReader(base + mapping)); err != nil {
+		if _, err := ParseWithTable(strings.NewReader(base+mapping), parse.Default()); err != nil {
 			t.Errorf("version %s rejected: %v", version, err)
 		}
-		if _, err := Parse(strings.NewReader(base + mapping + correction)); err == nil {
+		if _, err := ParseWithTable(strings.NewReader(base+mapping+correction), parse.Default()); err == nil {
 			t.Errorf("version %s accepted correction", version)
 		}
 	}

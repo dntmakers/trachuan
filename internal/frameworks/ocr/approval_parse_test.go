@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
@@ -21,7 +23,7 @@ var (
 
 func approvalRegistry() *registry.Registry {
 	ocr := &registry.OCR{SchemaVersion: 2, Source: "alpha.pdf"}
-	return &registry.Registry{Frameworks: []registry.Framework{
+	return &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{
 		{Code: "alpha", Version: "1", Parser: "invented", OCR: ocr, Files: []registry.File{{Path: "alpha.pdf", SHA256: approvalPDF, Role: "text", Format: "pdf"}}},
 		{Code: "beta", Version: "1", Parser: "plain", Files: []registry.File{{Path: "beta.json", SHA256: strings.Repeat("c", 64), Role: "catalog", Format: "json"}}},
 	}}
@@ -115,12 +117,12 @@ func TestParserInput_ExactApproval(t *testing.T) {
 	edition := reg.Frameworks[0]
 	admitted := GateDecision{Admitted: true, Flagged: true, Pages: []string{"first", "", "third"}, PagesSHA256: approvalPages}
 	approved := parserInputPolicy{approvals: map[EditionKey]parserApproval{{Code: "alpha", Version: "1"}: approvalFor("alpha", "1", approvalPDF, approvalPages)}}
-	if got := parserInput(approved, edition, admitted); !reflect.DeepEqual(got, admitted) {
+	if got := parserInput(approved, edition, admitted, parse.Default()); !reflect.DeepEqual(got, admitted) {
 		t.Fatalf("approved input %+v", got)
 	}
 	corrected := admitted
 	corrected.Corrected = true
-	if got := parserInput(approved, edition, corrected); !reflect.DeepEqual(got, corrected) {
+	if got := parserInput(approved, edition, corrected, parse.Default()); !reflect.DeepEqual(got, corrected) {
 		t.Fatalf("approved corrected input %+v", got)
 	}
 	otherEdition := edition
@@ -146,12 +148,12 @@ func TestParserInput_ExactApproval(t *testing.T) {
 		"legacy gate blocked": {parserInputPolicy{legacy: true}, edition, GateDecision{Pages: []string{"x"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := parserInput(tc.policy, tc.edition, tc.decision); !reflect.DeepEqual(got, GateDecision{}) {
+			if got := parserInput(tc.policy, tc.edition, tc.decision, parse.Default()); !reflect.DeepEqual(got, GateDecision{}) {
 				t.Fatalf("blocked input %+v", got)
 			}
 		})
 	}
-	if got := parserInput(parserInputPolicy{legacy: true}, edition, otherPages); !reflect.DeepEqual(got, otherPages) {
+	if got := parserInput(parserInputPolicy{legacy: true}, edition, otherPages, parse.Default()); !reflect.DeepEqual(got, otherPages) {
 		t.Fatalf("legacy selection input %+v", got)
 	}
 	decisions := map[EditionKey]GateDecision{{Code: "alpha", Version: "1"}: admitted}
@@ -208,7 +210,7 @@ func TestCapture_ValidatesSealedApprovals(t *testing.T) {
 	if err = os.Chmod(out, 0700); err != nil {
 		t.Fatal(err)
 	}
-	request := build.OCRCaptureRequest{Registry: []byte(captureRegistry()), Work: t.TempDir(), Output: out, Selection: 2, Approvals: []byte("schema_version: 1\napprovals: []\nextra: 1\n")}
+	request := build.OCRCaptureRequest{Table: parse.Default(), Registry: []byte(captureRegistry()), Work: t.TempDir(), Output: out, Selection: 2, Approvals: []byte("schema_version: 1\napprovals: []\nextra: 1\n")}
 	if _, err = captureRequest(context.Background(), request, nil); err == nil || !strings.Contains(err.Error(), "parse OCR approvals") {
 		t.Fatalf("capture sealed malformed approvals: %v", err)
 	}

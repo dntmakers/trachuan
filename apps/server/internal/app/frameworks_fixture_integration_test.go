@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkserve "danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/testframeworks"
@@ -114,7 +116,9 @@ func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, ext
 		logicalRelease = strings.TrimPrefix(name, "frameworks_")
 	}
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, testframeworks.RunOptions())
+	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.ParserTable = parse.Default()
+	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, fixtureOptions)
 	if err == nil {
 		err = extendFrameworkFixture(ctx, conn, changed)
 	}
@@ -128,7 +132,7 @@ func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, ext
 	pool, err := pgxpool.New(ctx, base.String())
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	engine, err := frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	require.NoError(t, err)
 	return engine, pool, base
 }
@@ -183,7 +187,7 @@ func TestFrameworkFixture_ParseRecipeCompatibility(t *testing.T) {
 		t.Run(fmt.Sprint(tc.version), func(t *testing.T) {
 			_, err := pool.Exec(ctx, `UPDATE release SET parse_recipe = jsonb_set(parse_recipe, '{version}', to_jsonb($1::int)) WHERE singleton`, tc.version)
 			require.NoError(t, err)
-			_, err = frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{CursorKey: []byte(strings.Repeat("s", 32))})
+			_, err = frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 			if tc.valid {
 				require.NoError(t, err)
 			} else {

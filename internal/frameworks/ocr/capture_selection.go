@@ -94,17 +94,11 @@ func captureSelectionWith(ctx context.Context, options *captureOptions, l *ledge
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var file *registry.File
-		for i := range f.Files {
-			if f.Files[i].Path == f.OCR.Source {
-				file = &f.Files[i]
-				break
-			}
-		}
-		if file == nil || read == nil {
+		file, err := f.SelectedOCRSource(reg.ParserTable)
+		if err != nil || read == nil {
 			return nil, errors.New("OCR PDF source missing")
 		}
-		pdf, err := read(*file)
+		pdf, err := read(file)
 		if err != nil {
 			return nil, fmt.Errorf("read OCR PDF: %w", err)
 		}

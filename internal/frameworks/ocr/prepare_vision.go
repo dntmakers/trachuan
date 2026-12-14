@@ -29,10 +29,6 @@ func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap
 	return prepareVisionSource(ctx, managed, work, reg, cap, termsID, images, maxPages, maxUSD, retry, time.Now, nil)
 }
 
-func prepareVision(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
-	return prepareVisionSource(ctx, managed, work, reg, cap, termsID, memoryVisionPages(images), maxPages, maxUSD, retry, clock, client)
-}
-
 func prepareVisionSource(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images visionPages, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) (result error) {
 	if reg == nil || clock == nil || termsID != googleTermsID {
 		return errors.New("invalid vision preparation")
@@ -54,6 +50,10 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	recipeID, err := visionPreparationRecipe(reg, cap, termsID)
 	if err != nil {
 		return err
+	}
+	bound, ok := images.(interface{ sourceSHA256() string })
+	if !ok || bound.sourceSHA256() != cap.SourceSHA256 {
+		return errors.New("rendered source identity mismatch")
 	}
 	recipe, recipeHash, err := encodeVisionRecipeID(recipeID)
 	if err != nil {

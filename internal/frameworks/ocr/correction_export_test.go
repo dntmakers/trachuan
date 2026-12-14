@@ -8,12 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func TestCorrectionExport_RequiresVersionThree(t *testing.T) {
 	s, _, _, _ := testBundleStore(t)
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "example", Version: "1", OCR: &registry.OCR{SchemaVersion: 2}}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "example", Version: "1", OCR: &registry.OCR{SchemaVersion: 2}}}}
 	_, _, err := exportCorrectionLocked(context.Background(), s.ledger, reg, "example", "1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AgentExportOptions{}, time.Now())
 	if err == nil {
 		t.Fatal("accepted version 2")

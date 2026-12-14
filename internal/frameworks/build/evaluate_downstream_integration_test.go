@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,6 +27,7 @@ func TestEvaluate_DownstreamBootstrapPredecessorAndRefusalsPostgreSQL(t *testing
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 		}
@@ -72,6 +75,7 @@ func TestEvaluate_DownstreamBootstrapPredecessorAndRefusalsPostgreSQL(t *testing
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 		}

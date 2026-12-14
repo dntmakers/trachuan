@@ -5,13 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 const waiverDigest = "cb4bc053414a7ce80b4d5f677cf3550b75dd09073afd09e18bfc5eb6e4614d8d"
 
 func waiverFixture() (waiverBinding, validatedCheck, *registry.Registry) {
-	return waiverBinding{Code: "invented", Version: "1", PDFSHA256: strings.Repeat("a", 64), CheckManifestSHA256: strings.Repeat("b", 64)}, validatedCheck{Verdict: "flagged", Coverage: []checkCoverage{{Page: 1, Readable: true}}, Findings: []checkFinding{{Page: 1, Kind: "article_label", OCR: "A<", PDF: "B", AffectsStructure: "not_applicable"}}}, &registry.Registry{Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
+	return waiverBinding{Code: "invented", Version: "1", PDFSHA256: strings.Repeat("a", 64), CheckManifestSHA256: strings.Repeat("b", 64)}, validatedCheck{Verdict: "flagged", Coverage: []checkCoverage{{Page: 1, Readable: true}}, Findings: []checkFinding{{Page: 1, Kind: "article_label", OCR: "A<", PDF: "B", AffectsStructure: "not_applicable"}}}, &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
 }
 func waiverYAML(b waiverBinding, digest, reading, rationale string) []byte {
 	return []byte(fmt.Sprintf("schema_version: 1\nwaivers:\n  - code: %s\n    version: '%s'\n    pdf_sha256: %s\n    check_manifest_sha256: %s\n    findings:\n      - finding_sha256: '%s'\n        page_reading: '%s'\n        rationale: '%s'\n", b.Code, b.Version, b.PDFSHA256, b.CheckManifestSHA256, digest, reading, rationale))

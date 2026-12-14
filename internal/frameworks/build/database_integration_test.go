@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/relate"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -28,7 +30,7 @@ func databaseFixture(t *testing.T) (string, databaseInputs) {
 	work := fixture(t)
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 	base := filepath.Join(work, "20990101")
-	d, err := readDatabaseInputs(base)
+	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	d.edges = relate.TypedEdgesFromLegacy([]relate.Edge{
 		{From: relate.Key{Code: "fw-alpha", Version: "v1", Citation: "A-2"}, To: relate.Key{Code: "fw-beta", Version: "v1", Citation: "A-2"}, Relation: "related", Source: "nist-oscal", Resolved: true, Evidence: &relate.Evidence{Value: "Invented licensed evidence", Requires: []string{"fw:fw-alpha:v1"}}},

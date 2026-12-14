@@ -14,7 +14,8 @@ identify benchmark sections.
 
 Use one [binding](../../internal/frameworks/parse/parse.go) per edition,
 `<code>-<version with dots replaced by hyphens>-pdf`, with revision, exact
-edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Share the state
+edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Resolve every
+identity by the [binding rules](frameworks-cis-binding.md). Share the state
 machine. Run both adapter modes sequentially. Use word boxes to assign regions
 and lines and layout text to preserve literal spacing. Follow the
 [table profiles](frameworks-parser-profiles-tables.md) for geometry checks. All
@@ -76,8 +77,11 @@ After the summary require `Appendix: CIS Controls v8 IG 1` followed on the next
 line by `Mapped Recommendations`. Repeat for IG 2 and IG 3, then
 `Appendix: CIS Controls v8` followed by `Unmapped Recommendations`. Repeat the
 same sequence for v7. These lists overlap. Never count them as new items.
-Require `Date`, `Version` and `Description` in the history header. History
-supplies review context only.
+Require `Date`, `Version` and `Description` in the history header for every
+edition except
+[Azure AI and ML v1.0.0](frameworks-cis-azure-aiml.md#regions-and-closure),
+which ends after the last v7 appendix and a terminal footer. History supplies
+review context only.
 
 ## Two independent inventories
 

@@ -4,6 +4,7 @@ import "fmt"
 
 type cisStyle struct {
 	computeWitness                                     int
+	anchor                                             bool
 	marker, wide, inline, wrap, isolated, proportional bool
 	kind                                               cisBlockKind
 	heading                                            int

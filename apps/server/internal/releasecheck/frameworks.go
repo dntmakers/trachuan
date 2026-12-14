@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -72,14 +74,14 @@ func CheckFrameworks(ctx context.Context, template, name string, client *embeddi
 		return FrameworksSmoke{}, frameworksCheckFailure("create reader pool", err)
 	}
 	defer db.Close()
-	return checkFrameworksDatabase(ctx, db, name, client)
+	return checkFrameworksDatabase(ctx, db, name, client, parse.Default())
 }
 
-func checkFrameworksDatabase(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client) (FrameworksSmoke, error) {
-	return checkFrameworksDatabaseWith(ctx, db, name, client, defaultMappingPageSize, nil)
+func checkFrameworksDatabase(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, table parse.Table) (FrameworksSmoke, error) {
+	return checkFrameworksDatabaseWith(ctx, db, name, client, defaultMappingPageSize, nil, table)
 }
 
-func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, pageSize int, beforeStage func(stage, kind string)) (FrameworksSmoke, error) {
+func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name string, client *embedding.Client, pageSize int, beforeStage func(stage, kind string), table parse.Table) (FrameworksSmoke, error) {
 	conn, err := db.Acquire(ctx)
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("connect reader", err)
@@ -102,7 +104,7 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 		return FrameworksSmoke{}, frameworksCheckFailure("create smoke key", err)
 	}
 	query := embedding.QueryRecipe1()
-	engine, err := serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{CursorKey: key})
+	engine, err := serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{CursorKey: key, ParserTable: table})
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("open engine", err)
 	}

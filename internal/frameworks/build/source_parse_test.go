@@ -52,7 +52,7 @@ func TestParseSource_UsesExtractorAndHidesFailures(t *testing.T) {
 
 func TestParseSource_CatalogDoesNotExtract(t *testing.T) {
 	extractor := &recordingExtractor{fail: true}
-	_, err := ParseSource(context.Background(), registry.Framework{Parser: "nist-oscal-800-53"}, []byte("invented"), extractor)
+	_, err := ParseSourceWithTable(context.Background(), registry.Framework{Parser: "nist-oscal-800-53"}, []byte("invented"), extractor, parse.Default())
 	require.Error(t, err)
 	require.Zero(t, extractor.calls)
 }
@@ -123,7 +123,7 @@ func TestParseSource_RejectsTamperedCatalog(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"a","title":"family","controls":[]}]}}`)
 	count := 1
 	v := registry.Framework{Parser: "nist-oscal-800-53", ExpectedControls: &count, Files: []registry.File{{Path: "x.json", Role: "catalog", Format: "json", Size: int64(len(data)), SHA256: strings.Repeat("0", 64)}}}
-	_, err := ParseSource(context.Background(), v, data, nil)
+	_, err := ParseSourceWithTable(context.Background(), v, data, nil, parse.Default())
 	require.ErrorContains(t, err, "source integrity")
 }
 
@@ -244,7 +244,7 @@ func TestParseSource_RejectsWrongPinnedPDFBeforeExtraction(t *testing.T) {
 	data := []byte("invented amendment")
 	v := testPDFVersion("iso27001-2022-pdf", data, 1)
 	extractor := &recordingExtractor{}
-	_, err := ParseSource(context.Background(), v, data, extractor)
+	_, err := ParseSourceWithTable(context.Background(), v, data, extractor, parse.Default())
 	require.Error(t, err)
 	require.Zero(t, extractor.calls)
 }

@@ -221,7 +221,7 @@ func (c *Client) checkScope(ctx context.Context) error {
 	if !ok || scope.ledger == nil {
 		return errors.New("OCR send requires a locked ledger")
 	}
-	approved, err := c.capRegistry.OCRCapFor(scope.cap.Code, scope.cap.Version, scope.cap.SourceSHA256)
+	approved, err := c.capRegistry.OCRCapFor(scope.cap.Code, scope.cap.Version, scope.cap.SourceSHA256, c.capRegistry.ParserTable)
 	if err != nil {
 		return errors.New("missing approved OCR cap")
 	}

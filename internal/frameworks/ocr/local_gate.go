@@ -34,7 +34,7 @@ func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, c
 		return nil, err
 	}
 	managed := filepath.Join(home, "Library", "Application Support", "trachuan", "frameworks-ocr")
-	read := func(file registry.File) ([]byte, error) { return reg.ReadAt(source, file.Path) }
+	read := func(file registry.File) ([]byte, error) { return reg.ReadAt(source, file.Path, reg.ParserTable) }
 	layout := func(ctx context.Context, data []byte) ([]string, error) {
 		if extractor == nil {
 			return nil, errors.New("OCR eligibility runtime missing")

@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer) int {
+func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr-activate <code> <version>")
 		return 2
@@ -27,7 +29,7 @@ func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1
 	}
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1

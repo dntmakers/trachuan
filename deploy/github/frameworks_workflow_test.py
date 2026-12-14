@@ -62,7 +62,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
             'Delete downloaded frameworks objects': 'b6b20eb9d02548f88da79e5f22281a04dc8ec674ea640ed4c512fd5345326b39',
         }
         job_fingerprints = {
-            'verify-dump': 'b52562d205cbc78a48b3d522b4a084a7fdcaa04c55d4d43be7d882c05d8c9ebe',
+            'verify-dump': 'b14da709a12ea5b58c640fc5d78ec814df58aba8aed77d338c15b54bf645624e',
             'release': 'dd98b42f649a77db959df0693c767a838b8a92ff7c55832e3501f93c187f0c5d',
         }
         credential = re.compile(r'\b(?:secrets\b|github\s*(?:\.\s*token\b|\[\s*[\'\"]token[\'\"]\s*\])|GITHUB_TOKEN\b)', re.I)

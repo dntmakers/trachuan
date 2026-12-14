@@ -12,7 +12,7 @@ type cisAzureBands struct {
 	gapMin, gapMax float64
 }
 
-func (f cisText) azureWords() bool { return f.azure || f.compute }
+func (f cisText) azureWords() bool { return f.azure || f.aiml || f.compute }
 
 func cisAzureTokens(l cisLine) bool {
 	if l.layout == nil || l.layout.second != nil {
@@ -31,13 +31,24 @@ func cisAzureTokens(l cisLine) bool {
 	return i == len(l.words)
 }
 
-func cisAzureMarker(l cisLine) (bool, bool) {
+func (f cisText) azureMarker(l cisLine) (bool, bool) {
 	if len(l.words) < 2 || l.words[0].Text != "•" || !cisAzureTokens(l) {
 		return false, false
 	}
 	raw := strings.TrimLeft(l.layout.raw, " ")
 	rest := strings.TrimPrefix(raw, "•")
 	spaces := len(rest) - len(strings.TrimLeft(rest, " "))
+	if f.aiml {
+		index := l.layout.physical - 10
+		if l.page != 339 || index < 0 || index > 4 {
+			return false, spaces == 1 && len(l.fragments) == 1 && !l.joined && l.fragments[0].words == len(l.words)
+		}
+		if len(l.layout.raw)-len(raw) != 4 || spaces != 4 || !l.joined || len(l.fragments) != 2 {
+			return false, false
+		}
+		a, b := l.fragments[0], l.fragments[1]
+		return true, a.block == 7 && b.block == 8 && a.index == index && b.index == index && a.words == 1 && b.words == len(l.words)-1
+	}
 	if spaces != 1 && spaces != 3 {
 		return false, false
 	}
@@ -62,6 +73,7 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	if f.compute {
 		bands = cisComputeScan()
 	}
+	lastProse := -1
 	for i, w := range l.words {
 		h := w.ymax - w.ymin
 		leadingBullet := f.compute && i == 0 && strings.HasPrefix(strings.TrimLeft(l.layout.raw, " "), "•")
@@ -73,7 +85,7 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 			if i != 0 {
 				return invalid()
 			}
-			s.wide, s.marker = cisAzureMarker(l)
+			s.wide, s.marker = f.azureMarker(l)
 			if !s.marker || f.compute && s.wide != l.joined {
 				return invalid()
 			}
@@ -82,7 +94,7 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 		case f.codeHeight.has(h):
 			small++
 		case f.proseHeight.has(h), f.azureBands.prose.slots[0].has(h), f.azureBands.prose.slots[1].has(h):
-			s.proportional = true
+			lastProse = i
 		default:
 			found := false
 			for j, b := range bands {
@@ -102,7 +114,16 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 		}
 	}
 	n := len(l.words)
-	if _, ok := cisAzureAt(l); !f.compute && ok {
+	s.proportional = lastProse >= 0
+	if s.proportional && len(l.fragments) > 0 {
+		last := l.fragments[len(l.fragments)-1]
+		if f.aiml {
+			s.anchor = lastProse >= n-last.words
+		} else {
+			s.anchor = s.marker || l.block == last.block
+		}
+	}
+	if _, ok := cisAzureAt(l); f.azure && ok {
 		if large != n {
 			return invalid()
 		}
@@ -117,14 +138,21 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	case heading > 0 || small > 0:
 		return invalid()
 	default:
-		if !s.marker && m.labelLeft.position(l, cisLeft) == cisInside {
-			for _, width := range m.labelWidths.active() {
-				if width.position(l, cisWidth) != cisInside {
+		if !s.marker {
+			left := m.labelLeft.position(l, cisLeft) == cisInside
+			for j, width := range m.labelWidths.active() {
+				matches := left && width.position(l, cisWidth) == cisInside
+				if f.aiml && l.text == cisFields()[j].label {
+					s.label = matches && m.labelHeight.position(l, cisHeight) == cisInside
+					s.labelConflict = !s.label
+					break
+				}
+				if !matches {
 					continue
 				}
 				height := m.labelHeight.position(l, cisHeight)
-				s.labelConflict = height == cisStraddles || large > 0 && s.proportional
-				s.label = height == cisInside
+				s.labelConflict = f.aiml || height == cisStraddles || large > 0 && s.proportional
+				s.label = height == cisInside && !f.aiml
 				break
 			}
 		}
@@ -153,11 +181,11 @@ func (a cisAzureBands) validPage(lines []cisLine, m cisMain) bool {
 			prev := lines[i-1]
 			gap := l.ymin - prev.ymax
 			first := l.fragments[0]
-			if l.page != prev.page || l.block != prev.block || first.block != last.block || first.index != last.index+1 || l.layout.physical != prev.layout.physical+1 || !(gap >= a.gapMin && gap <= a.gapMax && gap <= m.paragraphGap) {
+			if l.page != prev.page || l.block != first.block || first.block != last.block || first.index != last.index+1 || l.layout.physical != prev.layout.physical+1 || !(gap >= a.gapMin && gap <= a.gapMax && gap <= m.paragraphGap) {
 				return false
 			}
 		} else {
-			anchored = l.style.proportional
+			anchored = l.style.anchor
 		}
 		last = l.fragments[len(l.fragments)-1]
 	}

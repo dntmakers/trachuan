@@ -9,7 +9,7 @@ import (
 )
 
 func TestCISBenchmark_Citation(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "invented", Version: "v1", CitationScheme: "cis-benchmark", Aliases: []string{"Invented Benchmark"}}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "invented", Version: "v1", CitationScheme: "cis-benchmark", Aliases: []string{"Invented Benchmark"}}}}
 	code, version, ok := ResolveVersion(reg, "invented benchmark", "v1")
 	require.True(t, ok)
 	require.Equal(t, "invented", code)

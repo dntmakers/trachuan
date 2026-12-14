@@ -14,9 +14,26 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
 )
+
+func readTestDatabaseInputs(base string, table parse.Table) (databaseInputs, error) {
+	frozen, err := readSnapshotParseInputs(base, table)
+	if err != nil {
+		return databaseInputs{}, err
+	}
+	return readDatabaseInputs(base, frozen)
+}
+
+func testStepSnapshot(t *testing.T, base string, table parse.Table) *snapshotParseInputs {
+	t.Helper()
+	frozen, err := readSnapshotParseInputs(base, table)
+	require.NoError(t, err)
+	return frozen
+}
 
 func TestDatabaseInputs_RejectsSnapshotRegistryAccessChange(t *testing.T) {
 	work := fixture(t)
@@ -27,7 +44,7 @@ func TestDatabaseInputs_RejectsSnapshotRegistryAccessChange(t *testing.T) {
 	require.NoError(t, err)
 	data = []byte(strings.Replace(string(data), "access: licensed", "access: free", 1))
 	require.NoError(t, os.WriteFile(path, data, 0600))
-	_, err = readDatabaseInputs(base)
+	_, err = readTestDatabaseInputs(base, parse.Default())
 	require.ErrorContains(t, err, "snapshot input changed")
 }
 
@@ -45,12 +62,12 @@ func TestDatabaseInputs_RejectsChangedGoldenAndReview(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{OCRCapture: &fakeCapture{}}), step)
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
 	}
 	changed := strings.Replace(old, "invented query", "changed query", 1)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/trachuan/golden.csv"), []byte(changed), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/trachuan/golden-review.yaml"), []byte(goldenReview(digest([]byte(changed)))), 0600))
-	_, err = readDatabaseInputs(base)
+	_, err = readTestDatabaseInputs(base, parse.Default())
 	require.ErrorContains(t, err, "snapshot input changed")
 }
 
@@ -68,9 +85,9 @@ func TestDatabaseInputs_UsesSameGoldenBytesForReviewAndCases(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{OCRCapture: &fakeCapture{}}), step)
+		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
 	}
-	frozen, err := readSnapshotParseInputs(base, nil)
+	frozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
 	data, err := frozen.read("trachuan/golden.csv", true)
 	require.NoError(t, err)
@@ -126,7 +143,7 @@ func TestArtifactReadsStayInSharedReader(t *testing.T) {
 func TestSnapshotReader_OptionalAbsenceDoesNotSatisfyRequiredRead(t *testing.T) {
 	work := fixture(t)
 	runGoldenSnapshot(t)
-	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), nil)
+	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), parse.Default())
 	require.NoError(t, err)
 	data, err := frozen.read("trachuan/golden.csv", true)
 	require.NoError(t, err)
@@ -146,7 +163,7 @@ func TestSnapshotSeal_RejectsChangedReviewedInputs(t *testing.T) {
 	tmp, target := filepath.Join(parent, "staged"), filepath.Join(parent, "snapshot")
 	require.NoError(t, os.Mkdir(tmp, 0700))
 	stage := newStagedOutputs(tmp)
-	inputs, err := snapshotWithStage(context.Background(), tmp, source, nil, stage)
+	inputs, err := snapshotWithStage(context.Background(), tmp, source, parse.Default(), stage)
 	require.NoError(t, err)
 	changed := "changed reviewed input\n"
 	require.NoError(t, os.WriteFile(filepath.Join(tmp, "trachuan/golden.csv"), []byte(changed), 0600))
@@ -166,10 +183,10 @@ func TestChunkStep_DoesNotReadUnneededSourceBytes(t *testing.T) {
 	req := DatabaseRequest{RunID: "invented"}
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/files/fw-alpha.json"), []byte("changed"), 0600))
-	require.NoError(t, chunkStep(context.Background(), base, t.TempDir()))
+	require.NoError(t, chunkStep(context.Background(), base, t.TempDir(), testStepSnapshot(t, base, parse.Default())))
 }
 
 func TestSnapshotResume_DoesNotRetainUnusedSourceBytes(t *testing.T) {
@@ -181,7 +198,7 @@ func TestSnapshotResume_DoesNotRetainUnusedSourceBytes(t *testing.T) {
 		reg.Frameworks[0].Files = append(reg.Frameworks[0].Files, registry.File{Path: name, Role: "guide", Format: "pdf", Size: int64(len(data)), SHA256: digest(data)})
 	})
 	runGoldenSnapshot(t)
-	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), nil)
+	frozen, err := readSnapshotParseInputs(filepath.Join(work, "20990101"), parse.Default())
 	require.NoError(t, err)
 	inputs, err := snapshotInputsFrozen(frozen)
 	require.NoError(t, err)
@@ -441,8 +458,8 @@ func TestSnapshotResumeVersionThree(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
-	frozen, err := readSnapshotParseInputs(base, nil)
+	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	frozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
 	inputs, err := snapshotInputsFrozen(frozen)
 	require.NoError(t, err)

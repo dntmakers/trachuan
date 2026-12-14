@@ -12,7 +12,7 @@ func (l *ledger) checkDebitBudget(kind string, cap registry.OCRCap, now time.Tim
 	if l.registry == nil {
 		return errors.New("missing OCR cap registry")
 	}
-	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
+	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256, l.registry.ParserTable)
 	if err != nil {
 		return err
 	}

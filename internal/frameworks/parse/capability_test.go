@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestTable_RejectsNil(t *testing.T) {
+	var table Table
+	if table.Clone() != nil || table.Validate() == nil {
+		t.Error("nil table became usable")
+	}
+	if _, ok := table.Requirements("nist-oscal-800-53"); ok {
+		t.Error("nil table resolved a default parser")
+	}
+	if _, _, _, err := table.CISBenchmarkEdition("invented", "1"); err == nil {
+		t.Error("nil table accepted an edition lookup")
+	}
+	if err := table.ValidateCISRegistryBinding("", "invented", "1", nil); err == nil {
+		t.Error("nil table accepted a source lookup")
+	}
+}
+
 func TestTable_NeedsPDF(t *testing.T) {
 	entry := PDFParser{Revision: "1", SourceSHA: strings.Repeat("a", 64), Role: "text", Format: "pdf", Parse: func(PDFInputs, string, *int) (*Result, error) { return nil, nil }}
 	layout := entry
