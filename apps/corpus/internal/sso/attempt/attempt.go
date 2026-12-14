@@ -33,9 +33,18 @@ type Observation struct {
 	Sent                     bool
 	Status                   int
 	Challenge                bool
-	RetryAfter               string
+	Overrun                  bool
+	InvalidBody              bool
+	RetryAfter               []admission.RetryAfter
 	VerifiedNotModified      bool
 	WireBytes, ExpandedBytes int64
+}
+
+func IOInterrupted(err error) bool {
+	if IsSafetyRefusal(err) {
+		return false
+	}
+	return errors.Is(err, admission.ErrWindowClosed) || errors.Is(err, admission.ErrPaused) || errors.Is(err, context.Canceled) || (errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, admission.ErrAttemptTimeout))
 }
 
 func nilValue(value any) bool {
@@ -52,6 +61,17 @@ func nilValue(value any) bool {
 }
 
 func Run(ctx context.Context, permission func(context.Context) error, store Store, gate Gate, reservation ledger.Reservation, transfer func(context.Context) (Observation, error)) error {
+	return run(ctx, permission, store, gate, reservation, transfer, nil)
+}
+
+func RunWithPrepare(ctx context.Context, permission func(context.Context) error, store Store, gate Gate, reservation ledger.Reservation, transfer func(context.Context) (Observation, error), prepare func(context.Context) error) error {
+	if prepare == nil {
+		return errors.New("prepare is required")
+	}
+	return run(ctx, permission, store, gate, reservation, transfer, prepare)
+}
+
+func run(ctx context.Context, permission func(context.Context) error, store Store, gate Gate, reservation ledger.Reservation, transfer func(context.Context) (Observation, error), prepare func(context.Context) error) error {
 	if permission == nil || nilValue(store) || nilValue(gate) || transfer == nil {
 		return errors.New("permission, store, gate and transfer are required")
 	}
@@ -67,6 +87,7 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 	var started time.Time
 	var observation Observation
 	var transferErr error
+	var transferred bool
 	var reserveErr error
 	err = gate.Do(ctx, permission, func(ctx context.Context, at time.Time) error {
 		reservation.StartedAt = at.UTC().Truncate(time.Microsecond)
@@ -82,10 +103,12 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 		return nil
 	}, func(ctx context.Context) (admission.Outcome, error) {
 		observation, transferErr = transfer(ctx)
+		transferred = true
 		return admission.Outcome{Status: observation.Status, Challenge: observation.Challenge, RetryAfter: observation.RetryAfter}, transferErr
 	})
 	denied := observation.Status == 401 || observation.Status == 403 || observation.Status == 429 || observation.Challenge
-	paused := denied || errors.Is(err, admission.ErrPaused) || errors.Is(transferErr, admission.ErrPaused)
+	completeResponse := transferred && transferErr == nil && observation.Sent && observation.Status >= 200 && observation.Status <= 599
+	paused := denied || len(observation.RetryAfter) > 0 || errors.Is(transferErr, admission.ErrPaused) || (!completeResponse && errors.Is(err, admission.ErrPaused))
 	if transferErr != nil && !errors.Is(err, transferErr) {
 		err = errors.Join(err, transferErr)
 	}
@@ -101,6 +124,16 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 		}
 		return err
 	}
+	var prepareErr error
+	if prepare != nil && completeResponse && !denied && !observation.Overrun && !observation.InvalidBody {
+		prepareCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		prepareErr = prepare(prepareCtx)
+		cancel()
+		if prepareErr != nil {
+			paused = true
+			err = errors.Join(sourcegate.ErrSourcePaused, err, fmt.Errorf("prepare: %w", prepareErr), gate.Pause())
+		}
+	}
 	if !observation.Sent && observation.Status != 0 {
 		err = errors.Join(err, errors.New("status reported without a send"))
 	}
@@ -111,12 +144,21 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 	if err == nil && observation.Status != 200 && !validNotModified {
 		err = fmt.Errorf("unsuccessful status: %d", observation.Status)
 	}
-	overrun := observation.WireBytes >= 0 && observation.ExpandedBytes >= 0 && (observation.WireBytes > reservation.MaxBytes || observation.ExpandedBytes > reservation.MaxBytes-observation.WireBytes)
-	if overrun {
+	overrun := observation.Overrun
+	refused := IsSafetyRefusal(transferErr)
+	if overrun || refused || observation.InvalidBody {
 		paused = true
-		err = errors.Join(sourcegate.ErrSourcePaused, ledger.ErrBudget, err, gate.Pause())
+		pauseErr := gate.Pause()
+		if overrun {
+			err = errors.Join(err, ledger.ErrBudget)
+		}
+		err = errors.Join(sourcegate.ErrSourcePaused, err, pauseErr)
 	}
-	completion := ledger.Completion{Sent: observation.Sent, WireBytes: observation.WireBytes, ExpandedBytes: observation.ExpandedBytes, Elapsed: time.Since(started), Paused: paused}
+	interruption := err
+	if transferred {
+		interruption = transferErr
+	}
+	completion := ledger.Completion{Sent: observation.Sent, WireBytes: observation.WireBytes, ExpandedBytes: observation.ExpandedBytes, Elapsed: time.Since(started), Paused: paused, Overrun: overrun}
 	if observation.Sent && observation.Status >= 100 && observation.Status <= 599 {
 		status := int32(observation.Status)
 		completion.Status = &status
@@ -124,9 +166,19 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 	switch {
 	case denied:
 		completion.Outcome = ledger.OutcomeDenied
+	case overrun:
+		completion.Outcome = ledger.OutcomeFailure
+	case refused && observation.Sent:
+		completion.Outcome = ledger.OutcomeFailure
+	case (observation.InvalidBody || prepareErr != nil) && observation.Sent:
+		completion.Outcome = ledger.OutcomeFailure
 	case !observation.Sent:
 		completion.Outcome = ledger.OutcomeRefused
-	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, admission.ErrPaused):
+	case completeResponse && (observation.Status == 200 || validNotModified):
+		completion.Outcome = ledger.OutcomeSuccess
+	case completeResponse:
+		completion.Outcome = ledger.OutcomeFailure
+	case IOInterrupted(interruption):
 		completion.Outcome = ledger.OutcomeInterrupted
 	case err != nil:
 		completion.Outcome = ledger.OutcomeFailure
@@ -142,5 +194,5 @@ func Run(ctx context.Context, permission func(context.Context) error, store Stor
 		}
 		return errors.Join(sourcegate.ErrSourcePaused, err, fmt.Errorf("finish attempt: %w", finishErr), gate.Pause())
 	}
-	return err
+	return errors.Join(err, ctx.Err())
 }

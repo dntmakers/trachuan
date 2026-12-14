@@ -8,6 +8,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class WorkflowsTest(unittest.TestCase):
+    def test_release_installer_pins_oras_archive(self):
+        script = (ROOT / 'deploy/github/install-tools.sh').read_text()
+        self.assertIn('https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_arm64.tar.gz', script)
+        self.assertIn('0791fc200831563e498638d30e8ee8aac20ad1da2610760120fe3f770e12a8a4  oras.tar.gz', script)
+
     def test_opentofu_ci_rules(self):
         text = (ROOT / '.github/workflows/ci.yml').read_text()
         preflight = text.split('\n  schema:\n', 1)[0]

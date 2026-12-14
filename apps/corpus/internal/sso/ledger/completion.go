@@ -33,7 +33,7 @@ func (l *Ledger) Finish(ctx context.Context, id string, c Completion) error {
 		var maxBytes int64
 		var finished bool
 		var same *bool
-		if err := tx.QueryRow(ctx, `SELECT max_bytes, outcome IS NOT NULL, sent=$2 AND status IS NOT DISTINCT FROM $3 AND outcome=$4 AND elapsed_ns=$5 AND wire_bytes=$6 AND expanded_bytes=$7 AND paused=$8 FROM sso_attempt WHERE id=$1 FOR UPDATE`, id, c.Sent, c.Status, c.Outcome, c.Elapsed.Nanoseconds(), c.WireBytes, c.ExpandedBytes, c.Paused).Scan(&maxBytes, &finished, &same); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT max_bytes, outcome IS NOT NULL, sent=$2 AND status IS NOT DISTINCT FROM $3 AND outcome=$4 AND elapsed_ns=$5 AND wire_bytes=$6 AND expanded_bytes=$7 AND paused=$8 AND overrun=$9 FROM sso_attempt WHERE id=$1 FOR UPDATE`, id, c.Sent, c.Status, c.Outcome, c.Elapsed.Nanoseconds(), c.WireBytes, c.ExpandedBytes, c.Paused, c.Overrun).Scan(&maxBytes, &finished, &same); err != nil {
 			return err
 		}
 		if finished {
@@ -42,19 +42,21 @@ func (l *Ledger) Finish(ctx context.Context, id string, c Completion) error {
 			}
 			return ErrConflict
 		}
-		overrun := c.WireBytes > maxBytes || c.ExpandedBytes > maxBytes-c.WireBytes
-		if overrun && (!c.Sent || (c.Outcome != OutcomeFailure && c.Outcome != OutcomeDenied && c.Outcome != OutcomeInterrupted)) {
+		if c.Overrun && (!c.Paused || (c.Outcome != OutcomeFailure && c.Outcome != OutcomeDenied)) {
 			return ErrBudget
 		}
 		refund := int64(0)
-		if !overrun {
+		if !c.Overrun {
+			if c.WireBytes > maxBytes || c.ExpandedBytes > maxBytes-c.WireBytes {
+				return ErrBudget
+			}
 			refund = maxBytes - c.WireBytes - c.ExpandedBytes
 		}
-		_, err := tx.Exec(ctx, `UPDATE sso_attempt SET sent=$2,status=$3,outcome=$4,elapsed_ns=$5,wire_bytes=$6,expanded_bytes=$7,paused=$8 WHERE id=$1`, id, c.Sent, c.Status, c.Outcome, c.Elapsed.Nanoseconds(), c.WireBytes, c.ExpandedBytes, c.Paused)
+		_, err := tx.Exec(ctx, `UPDATE sso_attempt SET sent=$2,status=$3,outcome=$4,elapsed_ns=$5,wire_bytes=$6,expanded_bytes=$7,paused=$8,overrun=$9 WHERE id=$1`, id, c.Sent, c.Status, c.Outcome, c.Elapsed.Nanoseconds(), c.WireBytes, c.ExpandedBytes, c.Paused, c.Overrun)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE sso_budget SET charged_bytes=charged_bytes-$2, sends=sends+$3, wire_bytes=wire_bytes+$4::bigint, expanded_bytes=expanded_bytes+$5::bigint, pauses=pauses+$6, overrun=overrun OR $7 WHERE scope=$1`, scope, refund, boolCount(c.Sent), c.WireBytes, c.ExpandedBytes, boolCount(c.Paused), overrun)
+		_, err = tx.Exec(ctx, `UPDATE sso_budget SET charged_bytes=charged_bytes-$2, sends=sends+$3, wire_bytes=wire_bytes+$4::bigint, expanded_bytes=expanded_bytes+$5::bigint, pauses=pauses+$6, overrun=overrun OR $7 WHERE scope=$1`, scope, refund, boolCount(c.Sent), c.WireBytes, c.ExpandedBytes, boolCount(c.Paused), c.Overrun)
 		return err
 	})
 	if err != nil {

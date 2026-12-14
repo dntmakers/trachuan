@@ -3,11 +3,164 @@ package admission
 import (
 	"context"
 	"errors"
+	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+func TestGate_AttemptTimeoutCause(t *testing.T) {
+	inWindow(t, func(t *testing.T) {
+		g, gateErr := newGate(16, 1)
+		if gateErr != nil {
+			t.Fatal(gateErr)
+		}
+		g.hasMonotonic = func(time.Time) bool { return true }
+		var cause error
+		err := g.Do(context.Background(), allow, reserve, func(ctx context.Context) (Outcome, error) {
+			if startErr := Start(ctx, func() error { return nil }); startErr != nil {
+				return Outcome{}, startErr
+			}
+			<-ctx.Done()
+			cause = context.Cause(ctx)
+			return Outcome{}, ctx.Err()
+		})
+		if !errors.Is(cause, ErrAttemptTimeout) || !errors.Is(err, ErrAttemptTimeout) {
+			t.Fatalf("cause %v error %v", cause, err)
+		}
+	})
+}
+
+func TestAcquireWrite_PauseDuringPermissionCheck(t *testing.T) {
+	inWindow(t, func(t *testing.T) {
+		g, err := newGate(16, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.hasMonotonic = func(time.Time) bool { return true }
+		checks := 0
+		entered := make(chan struct{})
+		done := make(chan error, 1)
+		paused := make(chan struct{})
+		permission := func(ctx context.Context) error {
+			checks++
+			if checks == 1 {
+				return nil
+			}
+			close(entered)
+			<-ctx.Done()
+			return context.Cause(ctx)
+		}
+		client, server := net.Pipe()
+		defer func() { _ = client.Close(); _ = server.Close() }()
+		go func() {
+			done <- g.Do(context.Background(), permission, reserve, func(ctx context.Context) (Outcome, error) {
+				if err := Start(ctx, func() error { return nil }); err != nil {
+					return Outcome{}, err
+				}
+				release, err := AcquireWrite(ctx, client)
+				if release != nil {
+					release()
+				}
+				return Outcome{}, err
+			})
+		}()
+		<-entered
+		go func() { g.stop(ErrPaused); close(paused) }()
+		<-paused
+		if err := <-done; !errors.Is(err, ErrPaused) || errors.Is(err, ErrPermissionRevoked) {
+			t.Fatalf("error %v", err)
+		}
+	})
+}
+
+func TestAcquireWrite_RevocationWithCancellation(t *testing.T) {
+	inWindow(t, func(t *testing.T) {
+		g, gateErr := newGate(16, 1)
+		if gateErr != nil {
+			t.Fatal(gateErr)
+		}
+		g.hasMonotonic = func(time.Time) bool { return true }
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		checks := 0
+		denied := errors.New("permission revoked")
+		permission := func(context.Context) error {
+			checks++
+			if checks == 1 {
+				return nil
+			}
+			cancel()
+			return errors.Join(denied, context.Canceled)
+		}
+		client, server := net.Pipe()
+		defer func() { _ = client.Close(); _ = server.Close() }()
+		err := g.Do(ctx, permission, reserve, func(writeCtx context.Context) (Outcome, error) {
+			if startErr := Start(writeCtx, func() error { return nil }); startErr != nil {
+				return Outcome{}, startErr
+			}
+			release, writeErr := AcquireWrite(writeCtx, client)
+			if release != nil {
+				release()
+			}
+			return Outcome{}, writeErr
+		})
+		if !errors.Is(err, ErrPermissionRevoked) || !errors.Is(err, denied) {
+			t.Fatalf("error %v", err)
+		}
+	})
+}
+
+func TestAcquireWrite_RevokedPermission(t *testing.T) {
+	inWindow(t, func(t *testing.T) {
+		g, err := newGate(16, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.hasMonotonic = func(time.Time) bool { return true }
+		path := filepath.Join(t.TempDir(), "permission")
+		if err = os.WriteFile(path, []byte("approved"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		denied := errors.New("permission revoked")
+		permission := func(context.Context) error {
+			data, readErr := os.ReadFile(path)
+			if readErr != nil || string(data) != "approved" {
+				return denied
+			}
+			return nil
+		}
+		ready, proceed := make(chan struct{}), make(chan struct{})
+		done := make(chan error, 1)
+		client, server := net.Pipe()
+		defer func() { _ = client.Close(); _ = server.Close() }()
+		go func() {
+			done <- g.Do(context.Background(), permission, reserve, func(ctx context.Context) (Outcome, error) {
+				if startErr := Start(ctx, func() error { return nil }); startErr != nil {
+					return Outcome{}, startErr
+				}
+				close(ready)
+				<-proceed
+				release, acquireErr := AcquireWrite(ctx, client)
+				if release != nil {
+					release()
+				}
+				return Outcome{}, acquireErr
+			})
+		}()
+		<-ready
+		if err = os.WriteFile(path, []byte("revoked"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		close(proceed)
+		if err := <-done; !errors.Is(err, denied) {
+			t.Fatalf("revocation error %v", err)
+		}
+	})
+}
 
 func TestStart_PausePreventsDelayedSend(t *testing.T) {
 	inWindow(t, func(t *testing.T) {

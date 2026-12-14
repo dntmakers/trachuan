@@ -82,7 +82,7 @@ func TestLedger_ConcurrentOverrunsPreserveLargeTotals(t *testing.T) {
 	if _, reserveErr := l.Reserve(ctx, r); reserveErr != nil {
 		t.Fatal(reserveErr)
 	}
-	c := Completion{Sent: true, Outcome: OutcomeFailure, WireBytes: math.MaxInt64}
+	c := Completion{Sent: true, Outcome: OutcomeFailure, WireBytes: math.MaxInt64, Paused: true, Overrun: true}
 	results := make(chan error, 2)
 	for _, id := range []string{"first", "second"} {
 		go func() { results <- l.Finish(ctx, id, c) }()
@@ -99,7 +99,7 @@ func TestLedger_ConcurrentOverrunsPreserveLargeTotals(t *testing.T) {
 }
 
 func TestLedger_OverrunExhaustsScope(t *testing.T) {
-	for _, outcome := range []Outcome{OutcomeFailure, OutcomeDenied, OutcomeInterrupted} {
+	for _, outcome := range []Outcome{OutcomeFailure, OutcomeDenied} {
 		t.Run(string(outcome), func(t *testing.T) {
 			ctx := context.Background()
 			pool, err := pgxpool.New(ctx, testdb.New(t))
@@ -112,7 +112,7 @@ func TestLedger_OverrunExhaustsScope(t *testing.T) {
 			if _, reserveErr := l.Reserve(ctx, r); reserveErr != nil {
 				t.Fatal(reserveErr)
 			}
-			c := Completion{Sent: true, Outcome: outcome, WireBytes: 8, ExpandedBytes: 7}
+			c := Completion{Sent: true, Outcome: outcome, WireBytes: 8, ExpandedBytes: 7, Paused: true, Overrun: true}
 			if finishErr := l.Finish(ctx, r.ID, c); finishErr != nil {
 				t.Fatal(finishErr)
 			}

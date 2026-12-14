@@ -144,7 +144,7 @@ verification because `manifest.json` already exists or `create` succeeded.
 ## Immutable signing and registry handoff
 
 Initial signing runs on the workflow's `ubuntu-24.04-arm` Linux runner, with
-Python memfd/fcntl support, pinned Cosign v3.1.4 and ORAS v1.3.6. Reuse
+Python memfd/fcntl support, pinned Cosign v3.1.4 and ORAS v1.4.0. Reuse
 [`verifyBytes`' existing ceilings](../../internal/releaseverify/verify.go):
 manifest at most 1 MiB and bundle at most 2 MiB, checked before decoding. Only
 these two small outputs use memfds; large proof sidecars remain streamed under
