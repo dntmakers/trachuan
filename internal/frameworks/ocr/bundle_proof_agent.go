@@ -14,8 +14,7 @@ import (
 
 func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey string, terms map[string]registry.OCRTerms, prefix *verifiedPrefix, sealed *sealedFileReader, evidenceRoot string) (*boundCheck, error) {
 	v, m := vision.Vision, check.Check
-	vr, vd, err := encodeVisionRecipe()
-	if err != nil || v.Recipe.SHA256 != vd || v.Recipe.Size != int64(len(vr)) {
+	if !knownVisionRecipe(v.Recipe) {
 		return nil, errors.New("invalid vision recipe binding")
 	}
 	recipe, digest, err := encodeAgentCheckerRecipe()

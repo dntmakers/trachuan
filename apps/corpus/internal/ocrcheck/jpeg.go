@@ -11,21 +11,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/internal/pdftext"
 )
 
-// RenderTooLarge reports that rendering exceeded the scratch ceiling.
 const RenderTooLarge renderError = "render_too_large"
 
 func jpegRenderTimeout(pages int) time.Duration {
 	return 30*time.Second + time.Duration(pages)*2*time.Second
 }
 
-// RenderJPEG renders ordered grayscale JPEG files and returns a scratch cleanup function.
 func (p PopplerRenderer) RenderJPEG(ctx context.Context, pdf []byte, pages int) (paths []string, cleanup func(), resultErr error) {
 	return p.RenderJPEGDPI(ctx, pdf, pages, 200)
 }
 
-// RenderJPEGDPI renders ordered JPEG page files at the requested resolution.
 func (p PopplerRenderer) RenderJPEGDPI(ctx context.Context, pdf []byte, pages, dpi int) (paths []string, cleanup func(), resultErr error) {
 	if pages < 1 || pages > maxPages || len(pdf) > 50_000_000 || dpi < 1 || dpi > 200 {
 		return nil, nil, renderFailed
@@ -84,8 +83,11 @@ func (p PopplerRenderer) RenderJPEGDPI(ctx context.Context, pdf []byte, pages, d
 		return nil, cleanup, err
 	}
 	sizes, err := parsePageSizes(metadata.Bytes())
-	if err != nil || len(sizes) != pages {
+	if err != nil || ctx.Err() != nil {
 		return nil, cleanup, renderFailed
+	}
+	if len(sizes) != pages {
+		return nil, cleanup, pdftext.ErrRenderedPageCount
 	}
 	for first := 0; first < pages; {
 		base := rasterArgsDPI(1, sizes[first], dpi)
@@ -113,11 +115,18 @@ func jpegPages(ctx context.Context, dir string, pages int, validate func(string)
 	if validate == nil {
 		validate = validateJPEG
 	}
-	entries, err := os.ReadDir(dir)
+	directory, err := os.Open(dir)
 	if err != nil {
 		return nil, renderFailed
 	}
+	entries, readErr := directory.ReadDir(maxPages + 3)
+	closeErr := directory.Close()
+	if readErr != nil && !errors.Is(readErr, io.EOF) || closeErr != nil || len(entries) > maxPages+2 {
+		return nil, renderFailed
+	}
 	paths := make([]string, pages)
+	seen := make(map[int]bool, len(entries))
+	extra := false
 	for _, entry := range entries {
 		if ctx.Err() != nil {
 			return nil, renderFailed
@@ -136,9 +145,10 @@ func jpegPages(ctx context.Context, dir string, pages int, validate func(string)
 			}
 		}
 		n, err := strconv.Atoi(number)
-		if err != nil || n < 1 || n > pages || paths[n-1] != "" {
+		if err != nil || n < 1 || seen[n] {
 			return nil, renderFailed
 		}
+		seen[n] = true
 		path := filepath.Join(dir, name)
 		validationErr := validate(path)
 		if ctx.Err() != nil {
@@ -147,11 +157,24 @@ func jpegPages(ctx context.Context, dir string, pages int, validate func(string)
 		if validationErr != nil {
 			return nil, validationErr
 		}
-		paths[n-1] = path
+		if n > pages {
+			extra = true
+		} else {
+			paths[n-1] = path
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, renderFailed
+	}
+	if extra {
+		return nil, pdftext.ErrRenderedPageCount
 	}
 	for _, path := range paths {
-		if path == "" {
+		if ctx.Err() != nil {
 			return nil, renderFailed
+		}
+		if path == "" {
+			return nil, pdftext.ErrRenderedPageCount
 		}
 	}
 	if ctx.Err() != nil {
@@ -174,7 +197,6 @@ func validateJPEG(path string) error {
 		return renderFailed
 	}
 	config, configErr := jpeg.DecodeConfig(f)
-	// Poppler 26 writes three components even with -gray, so the color model is not checked.
 	if configErr != nil || config.Width > maxImageSide || config.Height > maxImageSide {
 		_ = f.Close()
 		return renderFailed

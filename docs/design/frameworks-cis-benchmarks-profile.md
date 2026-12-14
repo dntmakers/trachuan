@@ -21,8 +21,8 @@ exceeded [budget](budgets.md#pipeline) fails the parse.
 **Exploration only.** All page numbers in this note are inclusive physical PDF
 pages observed with `pdftotext -layout` 26.12.0. Before accepting either edition
 remeasure every region, field, band and boundary through the pinned sandboxed
-26.11.0 adapter. Review differences against rendered pages. Update the profile
-before enabling a changed boundary.
+[build adapter](frameworks-parsers.md). Review differences against rendered
+pages. Update the profile before enabling a changed boundary.
 
 | Region                                | GCP     | AWS     |
 | ------------------------------------- | ------- | ------- |
