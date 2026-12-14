@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Version     = "26.11.0"
+	Version     = "26.12.0"
 	maxInput    = 50_000_000
 	maxStdout   = 50_000_000
 	maxStderr   = 64_000

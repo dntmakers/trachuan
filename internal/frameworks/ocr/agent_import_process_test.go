@@ -51,7 +51,7 @@ func agentImportProcessBinary(t *testing.T) (string, string) {
 
 type processFixtureRenderer struct{}
 func (processFixtureRenderer) Preflight(context.Context) error { return nil }
-func (processFixtureRenderer) Versions(context.Context) (string, string, error) { return "26.11.0", "26.11.0", nil }
+func (processFixtureRenderer) Versions(context.Context) (string, string, error) { return "26.12.0", "26.12.0", nil }
 func (processFixtureRenderer) RenderJPEG(context.Context, []byte, int) ([]string, func(), error) { return []string{os.Getenv("TEST_AGENT_IMAGE")}, func(){}, nil }`
 	newText = strings.ReplaceAll(newText, `\t`, "\t")
 	newText = strings.ReplaceAll(newText, `\"`, `"`)

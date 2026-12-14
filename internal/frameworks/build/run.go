@@ -160,6 +160,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		parseInputs.projectDownstream = options.projectDownstream
 		parseInputs.inspectRestored = options.inspectRestored
 	}
+	sealedExtractorVersion := ""
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")
 		if captureErr != nil {
@@ -177,6 +178,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if json.Unmarshal(frozenParse.raw, &wire) != nil || steprecipe.ValidateParseRecipeWithTable(wire.Recipe, options.ParserTable) != nil {
 			return fmt.Errorf("inputs or recipe changed")
 		}
+		sealedExtractorVersion, _ = frozenParse.manifest.Recipe.Parameters["pdf_extractor_version"].(string)
 	}
 	r := stepRecipe(step)
 	if step == "build" {
@@ -230,6 +232,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			}
 		}
 		_, pdfRequired = r.Parameters["pdf_runtime_sha256"]
+		if exists && !pdfRequired {
+			r.Parameters["pdf_extractor_version"] = sealedExtractorVersion
+		}
 		if pdfRequired {
 			if verifyErr := options.PDFRuntime.VerifyRuntime(ctx); verifyErr != nil || options.PDFRuntime.RuntimeIdentity() != pdfIdentity {
 				if ctxErr := ctx.Err(); ctxErr != nil {

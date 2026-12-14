@@ -38,13 +38,13 @@ env | grep '^CORPUS_' | grep -v URL | grep -v '=/'
 
 prints nothing when all are absolute.
 
-The OCR cross-check renders PDF pages with `pdftoppm` from poppler
-(`brew install poppler`; 26.11.0 at the time of writing). Only
-`corpus ocr check` needs it; the worker does not. Set `CORPUS_OCR_STORE` to the
-OCR store directory for the `corpus ocr` commands and for a worker that should
-read checked OCR text. Replace `DATA_CHECKOUT` below with the absolute checkout
-path that holds those retained inputs, independently of the pinned worker
-checkout.
+Install Poppler with `brew install poppler` for `corpus ocr check`, frameworks
+OCR preparation, snapshot capture and PDF parsing. Check the
+[current version](../../internal/pdftext/exec.go) with `pdftoppm -v`. The worker
+reads stored OCR text. Set `CORPUS_OCR_STORE` to the OCR store directory for the
+`corpus ocr` commands and for a worker that should read checked OCR text.
+Replace `DATA_CHECKOUT` below with the absolute checkout path that holds those
+retained inputs, independently of the pinned worker checkout.
 
 ```sh
 set -a; . ./.env; set +a

@@ -358,7 +358,7 @@ func testOpenAISettlement(t *testing.T, response string, want attemptState, fail
 		if _, proofErr := proofCheck(l, visionKey, debit.CheckKey, reg.OCRProviderTerms); proofErr != nil {
 			t.Fatalf("verify OpenAI bundle: %v", proofErr)
 		}
-		reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{
+		reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, VisionRecipe: registry.CurrentVisionRecipe, Checkers: []registry.OCRChecker{
 			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},
 			{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID},
 		}}

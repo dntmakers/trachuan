@@ -198,9 +198,17 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 		path := filepath.Join(base, step, "manifest.json")
 		current, err := os.ReadFile(path)
 		require.NoError(t, err)
+		if step == "parse" {
+			normalized := bytes.Replace(current, []byte(`"pdf_extractor_version":"26.12.0"`), []byte(`"pdf_extractor_version":"26.11.0"`), 1)
+			require.NotEqual(t, current, normalized)
+			current = normalized
+		}
 		require.Equal(t, legacy, current)
 		require.NoError(t, os.WriteFile(path, legacy, 0600))
 		originals[step] = legacy
+	}
+	for _, step := range []string{"relate", "chunk", "embed", "build", "evaluate"} {
+		require.NoError(t, os.RemoveAll(filepath.Join(base, step)))
 	}
 	var out bytes.Buffer
 	require.NoError(t, testRun(context.Background(), "20990101", &out))
@@ -210,6 +218,12 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, originals[step], got)
 	}
+	unknown := bytes.Replace(originals["parse"], []byte(`"pdf_extractor_version":"26.11.0"`), []byte(`"pdf_extractor_version":"26.13.0"`), 1)
+	require.NotEqual(t, originals["parse"], unknown)
+	require.NoError(t, os.WriteFile(filepath.Join(base, "parse", "manifest.json"), unknown, 0600))
+	out.Reset()
+	require.ErrorContains(t, testRun(context.Background(), "20990101", &out), "inputs or recipe changed")
+	require.NotContains(t, out.String(), "parse skipped")
 }
 
 func TestRunStepReadsSealedVersionThreePair(t *testing.T) {

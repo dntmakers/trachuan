@@ -7,6 +7,23 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const (
+	VisionRecipeV1      = "vision-ocr/builtin-latest/framework-ocr-vision-1"
+	VisionRecipeV2      = "vision-ocr/builtin-latest/framework-ocr-vision-2"
+	CurrentVisionRecipe = VisionRecipeV2
+)
+
+func VisionRendererVersion(id string) (string, bool) {
+	switch id {
+	case VisionRecipeV1:
+		return "26.11.0", true
+	case VisionRecipeV2:
+		return "26.12.0", true
+	default:
+		return "", false
+	}
+}
+
 type OCRChecker struct {
 	CheckerRecipe string `yaml:"checker_recipe"`
 	CheckerTerms  string `yaml:"checker_terms"`
@@ -132,7 +149,8 @@ func (f Framework) validateOCR(table parse.Table) error {
 		return nil
 	}
 	o := f.OCR
-	if o.VisionRecipe != "vision-ocr/builtin-latest/framework-ocr-vision-1" || !codePattern.MatchString(o.VisionTerms) {
+	_, knownVision := VisionRendererVersion(o.VisionRecipe)
+	if !knownVision || !codePattern.MatchString(o.VisionTerms) {
 		return fmt.Errorf("invalid OCR configuration")
 	}
 	switch o.SchemaVersion {

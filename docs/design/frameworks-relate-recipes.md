@@ -24,6 +24,23 @@ adds recipe 7 readers first while recipe 6 remains the default. The source
 registry and this default change together only after the compatible serving
 image's host release floor is confirmed.
 
+## Benchmark rollout
+
+After the registry 2 and recipe 7 cutover, propose recipe 8 with `edges/3`. Keep
+recipe 7 parameters including `mapping_approval: file/1` and require
+`benchmark_controls: reviewed/1`. Only this pair admits the
+[benchmark source](frameworks-links.md#benchmark-to-controls). Earlier recipes
+reject the new parameter and source. Keep old signed releases and frozen runs on
+their original decoders. No DDL or downstream shape changes.
+
+Ship registry 2 and recipe 8 readers in artifact validation, load, serving,
+restored evaluation and release verification first. Test reading both recipes
+while the writer still selects 7. Deploy the compatible image and verify the
+host release floor at or above its sequence. Only then select 8 for new runs and
+include approved keys in a fresh snapshot. Never upgrade a saved run in place.
+Verify absent keys, wrong recipe pairs and rejected evidence as well as
+byte-identical reduced files after private text mutation.
+
 ## Synthetic acceptance
 
 Resume a saved run with relate recipe 4 and verify its `edges/1` artifact is

@@ -82,8 +82,7 @@ func proofVisionRecords(manifest visionManifest, rows []bundlePage, terms map[st
 	if _, _, err := encodeVisionManifest(manifest); err != nil {
 		return err
 	}
-	recipe, recipeDigest, err := encodeVisionRecipe()
-	if err != nil || manifest.Recipe.SHA256 != recipeDigest || manifest.Recipe.Size != int64(len(recipe)) {
+	if !knownVisionRecipe(manifest.Recipe) {
 		return errors.New("invalid vision recipe binding")
 	}
 	pageHash := sha256.New()

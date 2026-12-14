@@ -7,6 +7,8 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
+
+	"danny.vn/trachuan/internal/pdftext"
 )
 
 type VisionRenderer interface {
@@ -72,7 +74,7 @@ func readRenderedPage(path string) ([]byte, error) {
 	return data, nil
 }
 
-var errRenderedPageCount = errors.New("invalid Vision rendered page count")
+var errRenderedPageCount = pdftext.ErrRenderedPageCount
 
 func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte, count int) (_ *RenderedVisionPages, result error) {
 	if renderer == nil || count < 1 || count > maxPages {
@@ -85,11 +87,16 @@ func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte,
 	if err != nil {
 		return nil, err
 	}
-	recipe, err := decodeVisionRecipeForRender()
-	if err != nil || info != recipe.RendererVersion || raster != recipe.RendererVersion {
+	if info != pdftext.Version || raster != pdftext.Version {
 		return nil, errors.New("vision renderer version mismatch")
 	}
 	paths, cleanup, err := renderer.RenderJPEG(ctx, pdf, count)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		if cleanup != nil {
+			cleanup()
+		}
+		return nil, ctxErr
+	}
 	if err != nil {
 		if cleanup != nil {
 			cleanup()
@@ -124,12 +131,4 @@ func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte,
 		pages.refs[i] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
 	}
 	return pages, nil
-}
-
-func decodeVisionRecipeForRender() (visionRecipe, error) {
-	data, _, err := encodeVisionRecipe()
-	if err != nil {
-		return visionRecipe{}, err
-	}
-	return decodeVisionRecipe(data)
 }

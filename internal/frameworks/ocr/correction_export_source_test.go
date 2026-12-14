@@ -223,7 +223,7 @@ func testCorrectionExportSource(t *testing.T, response string, accept, expired b
 	if err = os.WriteFile(filepath.Join(work, "ocr", "handoff", handoff+".json"), request, 0600); err != nil {
 		t.Fatal(err)
 	}
-	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{jpegBytes.Bytes()}}
+	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{jpegBytes.Bytes()}}
 	opts := AgentExportOptions{ReadPDF: func(registry.File) ([]byte, error) { return pdf, nil }, Count: func(context.Context, []byte) (int, error) { return 1, nil }, Layout: func(context.Context, []byte) ([]string, error) { return []string{""}, nil }, Renderer: renderer}
 	if _, _, err = resolveCorrectionSourceBundle(l, visionKey, hashLine(files["manifest.json"]), strings.Repeat("f", 64), reg.Frameworks[0].OCR.Checkers, reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted another source manifest")

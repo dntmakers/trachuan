@@ -10,10 +10,14 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/pdftext"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func PrepareVision(ctx context.Context, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images *RenderedVisionPages, maxPages int, maxUSD int64, retry bool) error {
+	if images == nil {
+		return errors.New("invalid current render")
+	}
 	home, err := accountHome()
 	if err != nil {
 		return err
@@ -36,6 +40,9 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	if _, err := prepareCheckerSelections(reg, cap); err != nil {
 		return err
 	}
+	if err := validateVisionPages(ctx, images); err != nil {
+		return err
+	}
 	terms, ok := reg.OCRProviderTerms[termsID]
 	if !ok {
 		return errors.New("missing vision terms")
@@ -44,7 +51,11 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	if err != nil {
 		return err
 	}
-	recipe, recipeHash, err := encodeVisionRecipe()
+	recipeID, err := visionPreparationRecipe(reg, cap, termsID)
+	if err != nil {
+		return err
+	}
+	recipe, recipeHash, err := encodeVisionRecipeID(recipeID)
 	if err != nil {
 		return err
 	}
@@ -52,12 +63,18 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	if err != nil {
 		return err
 	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	l, err := openLedgerWithContext(ctx, managed, work, clock)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, l.Close()) }()
 	l.registry = reg
+	if err = checkVisionPageIdentities(l, cap, termsID, hashLine(termsBytes), key, images); err != nil {
+		return err
+	}
 	sequence, err := l.beginWriteSequence()
 	if err != nil {
 		return err
@@ -84,8 +101,11 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 	_, err = os.Lstat(filepath.Join(parent, key))
 	replace := err == nil
 	if replace {
-		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms); err == nil {
+		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms, true); err == nil {
 			return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
+		}
+		if recipeID != registry.CurrentVisionRecipe {
+			return err
 		}
 		if !retry {
 			return err
@@ -102,6 +122,16 @@ func prepareVisionSource(ctx context.Context, managed, work string, reg *registr
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if recipeID != registry.CurrentVisionRecipe {
+		if err = reuseOrRepairVision(l, sequence, cap, termsID, hashLine(termsBytes), key, recipe, recipeHash, images, reg.OCRProviderTerms, false); err != nil {
+			return err
+		}
+		return prepareCheck(ctx, l, key, reg, cap, maxPages, maxUSD, retry, clock, client)
+	}
+	version, _ := registry.VisionRendererVersion(recipeID)
+	if version != pdftext.Version {
+		return errors.New("vision renderer version mismatch")
 	}
 	provider := func(ctx context.Context, image []byte) (string, error) {
 		if client == nil {

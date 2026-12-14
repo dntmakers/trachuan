@@ -63,9 +63,9 @@ func testCaptureClaudeAfterOpenAI(t *testing.T, l *ledger, reg *registry.Registr
 		t.Fatal(err)
 	}
 	reg.Frameworks[0].Parser = "parser"
-	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "input.pdf", VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}, {CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
+	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "input.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}, {CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
 	reg.Frameworks[0].Files = []registry.File{{Path: "input.pdf", SHA256: cap.SourceSHA256}}
-	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.11.0", raster: "26.11.0", pages: [][]byte{pages[0].Image, pages[1].Image}}
+	renderer := &fakePrepareRenderer{dir: t.TempDir(), info: "26.12.0", raster: "26.12.0", pages: [][]byte{pages[0].Image, pages[1].Image}}
 	checkPath := filepath.Join(l.work, "ocr", "check")
 	if err = os.Rename(checkPath, checkPath+"-held"); err != nil {
 		t.Fatal(err)
