@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,6 +27,38 @@ func cisPGClient(program, variable string) string {
 	return program
 }
 
+func cisPGCommand(ctx context.Context, program string, config *pgx.ConnConfig, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, program, append([]string{"-w"}, args...)...)
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+config.Password, "PGOPTIONS=", "PGCONNECT_TIMEOUT=5")
+	return cmd
+}
+
+func TestCISPGClient_ConnectionEnvironment(t *testing.T) {
+	t.Setenv("PGPASSWORD", "inherited-wrong")
+	t.Setenv("PGOPTIONS", "inherited-wrong")
+	t.Setenv("PGCONNECT_TIMEOUT", "99")
+	for _, tc := range []struct{ program, password, name string }{
+		{"pg_dump", "invented-dump-password", "dump"},
+		{"pg_restore", "invented-restore-password", "restore"},
+		{"pg_dump", "", "dump-empty"},
+		{"pg_restore", "", "restore-empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &pgx.ConnConfig{}
+			config.Password = tc.password
+			cmd := cisPGCommand(t.Context(), tc.program, config, "--invented")
+			child := cmd.Environ()
+			require.True(t, slices.Contains(child, "PGPASSWORD="+config.Password), "child password differs from connection")
+			require.True(t, slices.Contains(child, "PGOPTIONS="), "child options are not cleared")
+			require.True(t, slices.Contains(child, "PGCONNECT_TIMEOUT=5"), "child timeout is not set")
+			require.True(t, slices.Contains(cmd.Args, "-w"), "child can prompt for a password")
+			if config.Password != "" {
+				require.False(t, strings.Contains(strings.Join(cmd.Args, " "), config.Password), "password is present in child arguments")
+			}
+		})
+	}
+}
+
 func TestCISBenchmark_RestoredAccessAndEdges(t *testing.T) {
 	ctx := context.Background()
 	body := strings.Repeat("Invented procedure text. ", 3000)
@@ -42,7 +75,7 @@ func TestCISBenchmark_RestoredAccessAndEdges(t *testing.T) {
 	)
 	dump := filepath.Join(t.TempDir(), "invented.dump")
 	config := conn.Config()
-	dumpCmd := exec.CommandContext(ctx, cisPGClient("pg_dump", "CORPUS_PG_DUMP"), "-h", config.Host, "-p", strconv.Itoa(int(config.Port)), "-U", config.User, "-Fc", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
+	dumpCmd := cisPGCommand(ctx, cisPGClient("pg_dump", "CORPUS_PG_DUMP"), config, "-h", config.Host, "-p", strconv.Itoa(int(config.Port)), "-U", config.User, "-Fc", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
 	require.NoError(t, dumpCmd.Run())
 	restore := func(ctx context.Context, _ build.DatabaseRequest, _ string, _ bool, use func(context.Context, *pgx.Conn) error) error {
 		restored, err := pgx.Connect(ctx, testpg.NewDatabase(t))
@@ -51,7 +84,7 @@ func TestCISBenchmark_RestoredAccessAndEdges(t *testing.T) {
 		}
 		defer func() { _ = restored.Close(context.Background()) }()
 		config := restored.Config()
-		cmd := exec.CommandContext(ctx, cisPGClient("pg_restore", "CORPUS_PG_RESTORE"), "-h", config.Host, "-p", strconv.Itoa(int(config.Port)), "-U", config.User, "--no-owner", "--no-privileges", "-d", config.Database, dump)
+		cmd := cisPGCommand(ctx, cisPGClient("pg_restore", "CORPUS_PG_RESTORE"), config, "-h", config.Host, "-p", strconv.Itoa(int(config.Port)), "-U", config.User, "--no-owner", "--no-privileges", "-d", config.Database, dump)
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("restore invented fixture: %w", err)
 		}
