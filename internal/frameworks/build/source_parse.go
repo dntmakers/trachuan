@@ -114,6 +114,9 @@ func parseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, 
 	if !ok {
 		return nil, fmt.Errorf("unknown parser")
 	}
+	if !validCitationBinding(v, entry) {
+		return nil, fmt.Errorf("invalid parser configuration")
+	}
 	if entry.OCRPages && pages == nil {
 		return nil, fmt.Errorf("OCR parser unavailable")
 	}

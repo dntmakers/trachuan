@@ -231,7 +231,7 @@ func resolveVersion(reg *registry.Registry, name, version string) (string, strin
 		major, _, _ := strings.Cut(token, ".")
 		for _, wanted := range []string{token, major} {
 			for _, v := range reg.Frameworks {
-				if v.Code == code && versionToken(v.Version) == wanted {
+				if v.Code == code && versionToken(v.Version) == wanted && (v.CitationScheme != "cis-benchmark" || wanted == token) {
 					return code, v.Version, true
 				}
 			}

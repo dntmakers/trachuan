@@ -3,9 +3,11 @@ package serve
 import (
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 	"golang.org/x/text/unicode/norm"
 )
@@ -62,10 +64,15 @@ func (e *Engine) selectVersions(r Request) []int64 {
 	return ids
 }
 
-type citationRoute struct{ code, citation string }
+type citationRoute struct {
+	code, citation string
+	cisBenchmark   bool
+}
 
 func (e *Engine) citations(query string) []citationRoute {
-	q := strings.ToUpper(strings.TrimSpace(norm.NFC.String(query)))
+	q := strings.ToUpper(norm.NFC.String(query))
+	cisQuery := strings.TrimLeftFunc(q, unicode.IsSpace)
+	q = strings.TrimSpace(q)
 	validator := businesskey.New()
 	var routes []citationRoute
 	seen := map[citationRoute]bool{}
@@ -77,10 +84,22 @@ func (e *Engine) citations(query string) []citationRoute {
 			}
 			for _, name := range names {
 				prefix := strings.ToUpper(name) + " "
-				if strings.HasPrefix(q, prefix) {
-					citation := strings.TrimSpace(strings.TrimPrefix(q, prefix))
-					if validator.Valid(v.info.Code, v.info.Version, citation) {
-						route := citationRoute{v.info.Code, strings.ReplaceAll(citation, " ", "")}
+				candidateQuery := q
+				if v.cisBenchmark {
+					candidateQuery = cisQuery
+				}
+				if strings.HasPrefix(candidateQuery, prefix) {
+					citation := strings.TrimSpace(strings.TrimPrefix(candidateQuery, prefix))
+					if v.cisBenchmark {
+						citation = strings.Trim(strings.TrimPrefix(candidateQuery, prefix), " ")
+					}
+					normalized := strings.ReplaceAll(citation, " ", "")
+					valid := validator.Valid(v.info.Code, v.info.Version, citation)
+					if v.cisBenchmark {
+						valid = parse.ValidCISBenchmarkCitation(normalized)
+					}
+					if valid {
+						route := citationRoute{code: v.info.Code, citation: normalized, cisBenchmark: v.cisBenchmark}
 						if !seen[route] {
 							routes = append(routes, route)
 							seen[route] = true

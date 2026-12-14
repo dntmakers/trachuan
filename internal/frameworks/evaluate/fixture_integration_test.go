@@ -36,6 +36,10 @@ func (queryFixture) Embed(_ context.Context, text string) (embedding.Vector, err
 	return embedding.Vector{Values: v, TokenCount: 1, RecipeHash: embedding.QueryRecipe1().Hash()}, nil
 }
 func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
+	return evaluationFixtureWithSetup(t, nil)
+}
+
+func evaluationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *EvaluationRequest)) (*pgx.Conn, EvaluationRequest) {
 	t.Helper()
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, testpg.NewDatabase(t, "vector"))
@@ -99,7 +103,10 @@ func evaluationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 		require.NoError(t, err)
 		req.Controls = append(req.Controls, Control{Code: v.code, Version: v.version, Citation: "A"})
 	}
-	_, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=true; INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) SELECT id,'cross_version',framework_code,version,'A','fw-beta','1','A','related','invented',id,3,true FROM framework_version WHERE access='licensed'`)
+	if setup != nil {
+		setup(conn, &req)
+	}
+	_, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=true; INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,to_version_id,resolved) SELECT id,'cross_version',framework_code,version,'A','fw-beta','1','A','related','invented',id,3,true FROM framework_version WHERE access='licensed' AND id <= 4`)
 	require.NoError(t, err)
 	req.Cases = []GoldenCase{{ID: "p", Question: "needle", Code: "fw-beta", Version: "1", Target: "fw:fw-beta:1#A", Access: "free", Adjudication: "accepted"}, {ID: "n", Question: "absent", Negative: true, Adjudication: "accepted"}}
 	req.Calibration = &build.CalibrationRecord{Threshold: .5}

@@ -88,10 +88,11 @@ type Engine struct {
 }
 
 type version struct {
-	id      int64
-	handle  string
-	aliases []string
-	info    Framework
+	id           int64
+	handle       string
+	aliases      []string
+	cisBenchmark bool
+	info         Framework
 }
 
 type failure string

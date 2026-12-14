@@ -58,6 +58,7 @@ type PDFInputs struct {
 }
 
 type PDFParser struct {
+	CitationScheme   string
 	Revision         string
 	Legacy           bool
 	Catalog          func([]byte, string, string, *int) (*Result, error)

@@ -59,6 +59,11 @@ func parserRecipeHash(binding map[string]any, identity string, step recipe) (str
 	return fmt.Sprintf("%x", sum), nil
 }
 
+func validCitationBinding(v registry.Framework, entry parse.PDFParser) bool {
+	return (entry.CitationScheme == "cis-benchmark") == (v.CitationScheme == "cis-benchmark") &&
+		(entry.CitationScheme != "cis-benchmark" || entry.MatchesEdition(v.Code, v.Version, v.Amends))
+}
+
 func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Table) (recipe, error) {
 	var table parse.Table
 	if len(tables) > 0 {
@@ -70,7 +75,7 @@ func pdfParseRecipe(reg *registry.Registry, identity string, tables ...parse.Tab
 	selected := map[string]parse.PDFParser{}
 	for _, version := range releaseVersions(reg) {
 		entry, ok := table.Requirements(version.Parser)
-		if !ok || entry.Revision == "" {
+		if !ok || entry.Revision == "" || !validCitationBinding(version, entry) {
 			return recipe{}, fmt.Errorf("invalid parser configuration")
 		}
 		selected[version.Parser] = entry
