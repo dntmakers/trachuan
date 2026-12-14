@@ -33,10 +33,14 @@ binding constants measured from the source, as for the subheads. A stated blank
 line is an empty Layout line with no fragment. Each stated position also keeps
 the role and tokens this profile gives it, such as a list marker, a colon
 ending, a heading, a header or a blank; the numbered markers at `(190,7)` and
-`(190,8)`, the only ones at stated positions, keep their digits-and-period
-shape, not their numbers. A blank that shifts a stated position, a vertical
-move, a block change or a changed role fails. Page-only positions keep their
-page checks.
+`(190,8)`, the only ones at stated positions, keep their shape, not their
+numbers: each line is one fragment whose word 0 is ASCII digits followed by one
+period and nothing else, any digit count and a leading zero included as long as
+the pinned word box holds, and later words carry the payload, with the Layout
+tokens split on ASCII spaces equal to the BBox words in order. The indent and
+the spaces after the marker are not stated; they do not reach the output. A
+blank that shifts a stated position, a vertical move, a block change or a
+changed role fails. Page-only positions keep their page checks.
 
 On 216 the history opener is Layout 0 and the Date, Version and Description
 header Layout 1; on 217–220 the header is Layout 0. Every other non-footer line
