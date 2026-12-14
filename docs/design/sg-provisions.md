@@ -16,24 +16,20 @@ selector contract until recorded.
   entry and body for section 47, enclosing Part and Division, numbering spans,
   nested parentheses, continuing text and amendment notes. Compare the first
   Schedule heading, item labels and any table cells with their outline links.
-- Unverified: On `https://sso.agc.gov.sg/Act/PSA2019`,
-  `https://sso.agc.gov.sg/Act/PSA2019?ValidDate=20200128` and
-  `https://sso.agc.gov.sg/Act/PSA2019?ValidDate=20240404` record the
-  interpretation entries, section 23 and First Schedule items including nested
-  lists. Compare labels, IDs, fragments, version banners and changed or omitted
-  items. On `https://sso.agc.gov.sg/Act/PSA2019?ProvIds=Sc1-` check the fragment
-  wrapper, selected edition, completeness markers and next link against the full
-  page.
+- Unverified: On PSA2019 fixtures 11 to 13 and 23 record interpretation entries,
+  section 23 and First Schedule items including nested lists. Compare labels,
+  IDs, fragments, version banners and changed or omitted items. Check the
+  fragment probe in 14 for wrapper, selected edition, completeness markers and
+  next link against the full page.
 - Unverified: On `https://sso.agc.gov.sg/Act/PDPA2012` record letter-suffixed
   sections around 26, repeal markers, effective notes and internal links. On
   `https://sso.agc.gov.sg/Act/CA2018` record First Schedule row or item labels,
   headers, spans, footnotes and any embedded objects.
-- Unverified: On `https://sso.agc.gov.sg/SL/PSA2019-S810-2019` and
-  `https://sso.agc.gov.sg/SL/PSA2019-S810-2019/Historical/20200128` record each
-  level's wrapper, label, definition list, Schedule and form boundaries, fields,
-  tables and continuations. On `https://sso.agc.gov.sg/SL/PDPA2012-S63-2021` and
-  `https://sso.agc.gov.sg/SL/PDPA2012-S64-2021` compare the printed unit names,
-  indentation, headings, signatures and commencement exceptions.
+- Unverified: On SL fixtures 18 to 21 record each level's wrapper, label,
+  definition list, Schedule and form boundaries, fields, tables and
+  continuations. Compare printed unit names, indentation, headings, signatures
+  and commencement exceptions. Keep absent examples open until a verified SL
+  catalogue link supplies them.
 
 ## From HTML to a tree
 
@@ -119,13 +115,13 @@ Each row needs fixture confirmation before use. Other labels, including
 `Appendix 1`, are gaps. Never convert ordinal words to numerals or use sibling
 position to guess a Schedule. Only a proven sole Schedule may use `sole`.
 
-| Printed marker                        | Anchor component             | Required body heading and outline link                    |
-| ------------------------------------- | ---------------------------- | --------------------------------------------------------- |
-| `Schedule` or `The Schedule`          | `schedule-sole`              | Unverified: `https://sso.agc.gov.sg/SL/PDPA2012-S64-2021` |
-| `First Schedule`                      | `schedule-first`             | Unverified: `https://sso.agc.gov.sg/Act/PSA2019`          |
-| `Second Schedule`                     | `schedule-second`            | Unverified: `https://sso.agc.gov.sg/Act/BA1970`           |
-| `Schedule N`, N matches `[1-9][0-9]*` | `schedule-` plus N           | Unverified: `https://sso.agc.gov.sg/SL/PSA2019-S810-2019` |
-| `Schedule X`, X is one ASCII letter   | `schedule-` plus lowercase X | Unverified: `https://sso.agc.gov.sg/SL/PDPA2012-S63-2021` |
+| Printed marker                        | Anchor component             | Required body heading and outline link           |
+| ------------------------------------- | ---------------------------- | ------------------------------------------------ |
+| `Schedule` or `The Schedule`          | `schedule-sole`              | Unverified: SL with a sole Schedule              |
+| `First Schedule`                      | `schedule-first`             | Unverified: `https://sso.agc.gov.sg/Act/PSA2019` |
+| `Second Schedule`                     | `schedule-second`            | Unverified: `https://sso.agc.gov.sg/Act/BA1970`  |
+| `Schedule N`, N matches `[1-9][0-9]*` | `schedule-` plus N           | Unverified: SL fixtures 18 to 21                 |
+| `Schedule X`, X is one ASCII letter   | `schedule-` plus lowercase X | Unverified: SL with a lettered Schedule          |
 
 For an unnumbered definition use `definition-t` plus the full lowercase SHA-256
 hex of the exact printed term in UTF-8. For other unnumbered entries use `p`

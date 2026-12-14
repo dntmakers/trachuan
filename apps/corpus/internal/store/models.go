@@ -412,6 +412,7 @@ type SsoAttempt struct {
 	WireBytes     *int64
 	ExpandedBytes *int64
 	Paused        pgtype.Bool
+	Overrun       bool
 }
 
 type SsoBudget struct {

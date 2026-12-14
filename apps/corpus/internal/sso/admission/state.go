@@ -13,15 +13,16 @@ import (
 )
 
 type state struct {
-	Version     int       `json:"version"`
-	HighWater   time.Time `json:"high_water"`
-	Open        bool      `json:"open"`
-	Paused      bool      `json:"paused"`
-	RetryAfter  time.Time `json:"retry_after"`
-	NotBefore   time.Time `json:"not_before"`
-	RPS         int       `json:"rps"`
-	Concurrency int       `json:"concurrency"`
-	Profile     string    `json:"profile"`
+	Version          int       `json:"version"`
+	HighWater        time.Time `json:"high_water"`
+	Open             bool      `json:"open"`
+	Paused           bool      `json:"paused"`
+	RetryAfter       time.Time `json:"retry_after"`
+	RetryAfterReview bool      `json:"retry_after_review,omitempty"`
+	NotBefore        time.Time `json:"not_before"`
+	RPS              int       `json:"rps"`
+	Concurrency      int       `json:"concurrency"`
+	Profile          string    `json:"profile"`
 }
 
 func privateDir(dir string) error {
@@ -33,7 +34,7 @@ func privateDir(dir string) error {
 		return fmt.Errorf("stat directory: %w", err)
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.IsDir() || info.Mode().Perm() != 0700 || st.Uid != uint32(os.Geteuid()) {
+	if !ok || !info.IsDir() || info.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0700 || st.Uid != uint32(os.Geteuid()) {
 		return errors.New("unsafe state directory")
 	}
 	return nil
@@ -51,7 +52,7 @@ func openPrivate(path string, flags int) (*os.File, error) {
 		return nil, fmt.Errorf("stat private file: %w", err)
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
+	if !ok || !info.Mode().IsRegular() || info.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0600 || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
 		_ = f.Close()
 		return nil, errors.New("unsafe private file")
 	}
@@ -71,6 +72,9 @@ func syncDir(dir string) error {
 }
 
 func Initialize(dir string) error {
+	if err := CheckLegacy(dir); err != nil {
+		return err
+	}
 	if err := privateDir(dir); err != nil {
 		return err
 	}

@@ -34,7 +34,8 @@ notes cover [interfaces](../design/countries-api.md),
 the [local source cache](../design/sg-cache.md) from new SSO downloads. Keep the
 archived evaluation cases separate from source evidence.
 [Singapore provisions](../design/sg-provisions.md) owns text and date selection.
-Source permission, recorded fixtures and release checks remain open.
+The [terms read on 2026-12-13](../design/sg-permission.md) permit collection.
+The serving readings, recorded fixtures and release checks remain open.
 
 ## Consequences
 
