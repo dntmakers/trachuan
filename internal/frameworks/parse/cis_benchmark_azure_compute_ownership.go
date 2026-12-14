@@ -2,7 +2,7 @@ package parse
 
 import "fmt"
 
-func cisComputeChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan) bool {
+func (s cisSummary) witnessedChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan) bool {
 	if len(lines) == 0 {
 		return false
 	}
@@ -10,6 +10,14 @@ func cisComputeChecklist(lines []cisLine, cols [5][]cisLine, spans []cisRowSpan)
 		if !cisAzureTokens(l) || l.page != lines[0].page {
 			return false
 		}
+	}
+	if s.storage {
+		for _, span := range spans {
+			if span.row.Assessment != "" && len(span.values[1]) < 2 {
+				return false
+			}
+		}
+		return true
 	}
 	if lines[0].page != 425 {
 		return true
@@ -110,7 +118,7 @@ func (w cisComputeWitness) consume(lines []cisLine, i int, owner *cisBodyHeading
 	return &h, nil
 }
 
-func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
+func (f cisText) sectionOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 	if len(rows) != len(heads) {
 		return false
 	}
@@ -123,7 +131,7 @@ func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 		if rows[i].ID != h.ID || rows[i].Assessment != h.Assessment {
 			return false
 		}
-		if h.ID == "6" {
+		if f.compute && h.ID == "6" {
 			if found || !cisComputeSequence(heads, i) || len(h.lines) == 0 || h.lines[len(h.lines)-1].page != 333 {
 				return false
 			}
@@ -135,5 +143,5 @@ func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 			}
 		}
 	}
-	return found
+	return !f.compute || found
 }

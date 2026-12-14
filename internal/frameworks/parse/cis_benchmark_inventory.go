@@ -110,7 +110,7 @@ func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, so
 			return nil, fmt.Errorf("missing benchmark heading")
 		}
 		h := headings[next]
-		if sourceSHA == cisAzureCompute201SHA && cisComputeTitle(h.Title) != cisComputeTitle(r.Title) {
+		if (sourceSHA == cisAzureCompute201SHA || sourceSHA == cisAzureStorage201SHA) && cisComputeTitle(h.Title) != cisComputeTitle(r.Title) {
 			return nil, fmt.Errorf("benchmark title mismatch")
 		}
 		if next > 0 && headings[next-1].Page >= h.Page && (sourceSHA != cisAzureCompute201SHA || !cisComputeSequence(headings, next)) {

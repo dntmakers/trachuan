@@ -66,7 +66,7 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
+	if p.text.storage != (sourceSHA == cisAzureStorage201SHA) || p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
@@ -89,6 +89,9 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if err = p.checkRegions(pages); err != nil {
 		return nil, err
 	}
+	if p.text.storage && !p.storageClosure(pages, in) {
+		return nil, fmt.Errorf("invalid benchmark region closure")
+	}
 	rows, err := cisChecklist(pages[r.summary-1:r.appendices[0]-1], p.geometry, p.summary)
 	if err != nil {
 		return nil, err
@@ -100,9 +103,15 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
+	if p.text.storage && (r.main != 17 || r.summary != 290 || !cisStorageUnmarked(body) || !cisAzureInventory(body, cisStorageMarkers, cisStorageWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
 	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
 	if err != nil {
 		return nil, err
+	}
+	if p.text.storage && !p.storageAppendices(pages, headings) {
+		return nil, fmt.Errorf("invalid benchmark appendix rows")
 	}
 	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")

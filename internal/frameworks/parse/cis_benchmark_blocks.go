@@ -300,6 +300,13 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 				return err
 			}
 		}
+		if f.storage {
+			groups, ok := cisStorageMembership(rows, lines[mappingStart].page)
+			if !ok || b.repeated {
+				return fmt.Errorf("invalid benchmark Controls versions")
+			}
+			lines[mappingStart].layout.header.groups = groups
+		}
 		s.mapping = rows
 	}
 	if f != nil && f.azureWords() && !f.azureBands.validPage(lines, m) {

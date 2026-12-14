@@ -11,14 +11,15 @@ import (
 )
 
 type cisLayout struct {
-	physical int
-	decision *cisPageDecision
-	order    int
-	header   *cisLocalHeader
-	second   *cisLayout
-	raw      string
-	blanks   int
-	starts   []string
+	overOrdinary bool
+	physical     int
+	decision     *cisPageDecision
+	order        int
+	header       *cisLocalHeader
+	second       *cisLayout
+	raw          string
+	blanks       int
+	starts       []string
 }
 
 func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {
@@ -121,7 +122,7 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 		lines = lines[n:]
 		slices.SortFunc(cells, func(a, b cisLine) int { return cmp.Compare(a.xmin, b.xmin) })
 		line := cells[0]
-		if f.azure || body {
+		if f.azure || f.storage || body {
 			line.fragments = make([]cisFragment, len(cells))
 			for k, cell := range cells {
 				line.fragments[k] = cisFragment{cell.block, cell.index, cell.blockSize, len(cell.words)}

@@ -12,7 +12,7 @@ type cisAzureBands struct {
 	gapMin, gapMax float64
 }
 
-func (f cisText) azureWords() bool { return f.azure || f.compute }
+func (f cisText) azureWords() bool { return f.azure || f.compute || f.storage }
 
 func cisAzureTokens(l cisLine) bool {
 	if l.layout == nil || l.layout.second != nil {
@@ -59,12 +59,12 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	s := cisStyle{kind: cisProse}
 	large, small, heading := 0, 0, 0
 	bands := m.heights.active()
-	if f.compute {
-		bands = cisComputeScan()
+	if f.compute || f.storage {
+		bands = f.headingScan()
 	}
 	for i, w := range l.words {
 		h := w.ymax - w.ymin
-		leadingBullet := f.compute && i == 0 && strings.HasPrefix(strings.TrimLeft(l.layout.raw, " "), "•")
+		leadingBullet := (f.compute || f.storage) && i == 0 && strings.HasPrefix(strings.TrimLeft(l.layout.raw, " "), "•")
 		if (w.Text == "•" || leadingBullet) && !f.azureBands.marker.has(h) {
 			return invalid()
 		}
@@ -72,6 +72,12 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 		case f.azureBands.marker.has(h):
 			if i != 0 {
 				return invalid()
+			}
+			if f.storage {
+				indent := len(l.layout.raw) - len(strings.TrimLeft(l.layout.raw, " "))
+				if indent < 3 || indent > 5 || len(l.fragments) != 1 {
+					return invalid()
+				}
 			}
 			s.wide, s.marker = cisAzureMarker(l)
 			if !s.marker || f.compute && s.wide != l.joined {
@@ -102,7 +108,7 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 		}
 	}
 	n := len(l.words)
-	if _, ok := cisAzureAt(l); !f.compute && ok {
+	if _, ok := cisAzureAt(l); f.azure && ok {
 		if large != n {
 			return invalid()
 		}
@@ -113,6 +119,9 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	case heading == n:
 		s.kind = cisHeading
 	case small == n:
+		if f.storage && (l.joined || len(l.fragments) != 1) {
+			return invalid()
+		}
 		s.kind = cisLiteral
 	case heading > 0 || small > 0:
 		return invalid()

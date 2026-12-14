@@ -15,7 +15,7 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	azure, compute          bool
+	azure, compute, storage bool
 	azureBands              cisAzureBands
 	aws, oci                bool
 	tables                  cisMeasuredSet[cisTableBand]
@@ -46,7 +46,7 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, ro
 	if err != nil {
 		return nil, err
 	}
-	if f.compute && !cisComputeOwners(rows, headings) {
+	if (f.compute || f.storage) && !f.sectionOwners(rows, headings) {
 		return nil, fmt.Errorf("invalid benchmark section inventory")
 	}
 	if f.oci && !cisOCIAuditInventory(headings) {
@@ -90,7 +90,7 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			return "", fmt.Errorf("missing benchmark field")
 		}
 		if lines[0].kind != cisLabel || lines[0].label != field.label {
-			if field.optional {
+			if field.optional && (!f.storage || field.label == "Additional Information:") {
 				continue
 			}
 			return "", fmt.Errorf("unexpected benchmark field")

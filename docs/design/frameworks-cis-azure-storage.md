@@ -19,10 +19,10 @@ footer-only page or main-text omission applies.
 
 Content x spans [43.2, 540.184] on the cover and [72.024, 540.184] after it.
 Content y spans [54.255, 747.936]; the header band is [0, 54.254999999999995].
-Line overlap is zero. The history header top is 107.36 with columns [96.504,
-122.508], [154.94, 199.064] and [340.63, 406.738]. The last history row ends on
-page 319 at Layout 32, followed only by the verified footer. The history header
-geometry applies to page 315 only.
+Line overlap is zero. The 315 history header top is 107.36 with columns [96.504,
+122.508], [154.94, 199.064] and [340.63, 406.738]. The main text ends on 289 at
+Layout 30. The last history row ends on page 319 at Layout 32, followed only by
+the verified footer.
 
 All eight appendix lists close with complete rows in IG membership order; the
 last ends on 314 at Layout 30, before the history opener. Appendix rows are
@@ -30,7 +30,65 @@ never emitted. Only the title wraps for 4.1 at `(299,37)`, `(302,37)` and
 `(310,23)` and for 7.2.2 at `(305,17)` and `(313,31)` add a space after a
 line-final hyphen; all other characters agree with the body title. Reject any
 other hyphen-space wrap or character difference, and keep appendix rows out of
-title normalization.
+title normalization. On 297–314 partition appendix rows with the shared
+page-local partition: inclusive title wrap gaps [0.41599999999994,
+0.4500000000000455], row-start gaps [6.655999999999949, 8.819999999999993],
+columns ID [77.184, 110.568], title [161.42, 467.312], Yes [485.98, 496.312] and
+No [518.62, 528.952], cell-center deviation at most 0.5059999999999718 and
+containment at most 1.4880000000000564, with no blank Layout line within or
+between rows. Each row's ID must match its recommendation, its title lines
+joined with one ASCII space must equal the body title except for the space after
+the line-final hyphen at the five stated wraps, and the Yes and No cells must
+each hold exactly one U+2610 word on one line; read the rows only for these
+checks. On 297, 299, 302, 305, 307, 308, 310 and 313 the two-line appendix
+opener is Layout 0–1 and the three-line column header Layout 2–4, so the first
+row starts at Layout 5; on the other appendix pages the header is Layout 0–2 and
+the first row starts at Layout 3. No empty Layout line falls before, inside or
+after the opener or header. Every other non-footer line on 297–314 belongs to
+one complete row, and each page's last row is followed only by empty Layout
+lines and the verified footer; their number is not stated.
+
+Stated positions are the Layout positions this profile names: the main end at
+`(289,30)`, the last line on each appendix page 297–314 at Layout 51, 15, 48,
+57, 16, 48, 57, 25, 52, 14, 41, 52, 34, 52, 57, 6, 51 and 30 in page order, the
+appendix openers and headers, the last line on each history page at `(315,48)`,
+`(316,48)`, `(317,42)`, `(318,46)` and `(319,32)`, the history opener and
+headers, `(79,34)` and `(79,35)`, the list witnesses with their continuations,
+the two unmarked Controls lines, the five appendix wraps and the subheads with
+their neighbors. Check each fragment of each stated line on all its coordinates:
+page, Layout index, block, BBox line, the raw BBox line rectangle, and each
+fragment's full box, word count and every word's box and height in order,
+compared exactly with binding constants measured from the source, as for the
+subheads. Each stated position also keeps the role and tokens this profile gives
+it, such as a list marker, a colon ending, a heading, a header or a blank; the
+numbered markers at `(89,15)`, `(154,17)`, `(154,18)` and `(218,21)`, the only
+ones at stated positions, keep their shape, not their numbers: fragment 0 is one
+word of ASCII digits, any count and a leading zero included, then one period and
+nothing else, and fragment 1 starts the payload, with the Layout tokens split on
+ASCII spaces equal to the BBox words in order. The indent and the spaces after
+the marker are not stated; they do not reach the output. A blank that shifts a
+stated position, a vertical move, a block change or a changed role fails.
+Page-only positions keep their page checks.
+
+On 315 the history opener is Layout 0 and the Date, Version and Description
+header Layout 1; on 316–319 the header is Layout 0 with top 60.66. Every other
+non-footer line on 315–319 belongs to one complete row on its page, and no row
+crosses a page. Exactly one empty Layout line separates the header from the
+first row and each row from the next, except the four on Layout 6–9 between the
+first two rows on 315; no blank falls inside a row, and each page's last row is
+followed only by the verified footer. A row is one Date line in x [77.544,
+138.276], one Version line in [152.42, 179.708] and one or more Description
+lines in [212.45, 533.302]. Line and word heights each lie in
+[13.379999999999995, 13.38000000000011]. Each history line's raw BBox line
+rectangle equals the union of its word boxes exactly. On those line boxes,
+consecutive Description lines of a row are [2.2199999999999704,
+2.4600000000000364] apart; the first Description top is [16.500000000000014,
+16.519999999999996] below the header bottom; each later row's first Description
+top is [18.41599999999994, 18.57000000000002] below the previous row's last
+Description bottom on that page, except exactly 50.46000000000001 between the
+first two rows on 315. Date and Version centers lie within 0.12000000000000455
+of the whole Description by the
+[shared center formula](frameworks-cis-controls-rows.md#page-local-row-boundaries).
 
 ## Heading ownership
 
@@ -82,10 +140,14 @@ paragraph wrap gap is at most 4.314000000000078. Larger words occur inline or in
 anchored wraps with signed gaps [1.0439999999999827, 4.314000000000078]; reject
 isolated larger lines. Apply the Azure Foundations list ownership and
 anchored-wrap rules, keeping the final constituent index for joined numbered
-list items. These positions are regression witnesses for those rules: at
-`(89,15,11)` the fragments are lines 0 and 1 and the wholly larger wrap on
-Layout 16 is line 2. At `(218,21,10)` line 2 continues the payload. At
-`(154,17,1)` lines 16 and 17 precede a fresh item on Layout 18.
+list items. These positions are regression witnesses for those rules. Each of
+`(89,15)`, `(154,17)`, `(154,18)` and `(218,21)` starts a joined numbered item
+of two fragments in one block: `(89,15)` in block 11 on lines 0 and 1, whose
+wholly larger wrap on Layout 16 is line 2; `(154,17)` in block 1 on lines 16 and
+17, followed by the fresh item `(154,18)` on lines 18 and 19; and `(218,21)` in
+block 10 on lines 0 and 1, whose line 2 continues its payload. `(289,30)` is a
+U+2022 list item, one fragment on block 11 line 0, and `(79,34)` is ordinary
+proportional prose, one fragment on block 18 line 0.
 
 On pages 17–289 every leading U+2022 is one fragment with exactly one following
 ASCII space and an indent of 3, 4 or 5 spaces. Reject split markers and wider

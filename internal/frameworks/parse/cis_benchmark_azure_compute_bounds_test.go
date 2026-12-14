@@ -198,14 +198,18 @@ func TestCISBenchmark_AzureComputeLargerWrap(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeTableThresholds(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestAzureThresholds(t, cisAzureCompute201(), 1.4880000000000564, 0.060000000000172804, 4.237500000000068)
+}
+
+func cisTestAzureThresholds(t *testing.T, p cisProfile, overflow, header, split float64) {
+	t.Helper()
 	for _, tc := range []struct {
 		name  string
 		limit float64
 	}{
-		{"summary header", 0}, {"summary center", 0.5190000000000055}, {"summary containment", 1.4880000000000564},
-		{"mapping header", 0.060000000000172804}, {"mapping center", 0.14999999999997726}, {"mapping containment", 0},
-		{"ordinary", 2.6999999999999886}, {"split", 4.237500000000068},
+		{"summary header", 0}, {"summary center", 0.5190000000000055}, {"summary containment", overflow},
+		{"mapping header", header}, {"mapping center", 0.14999999999997726}, {"mapping containment", 0},
+		{"ordinary", 2.6999999999999886}, {"split", split},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, side := range []float64{-1, 1} {
@@ -233,7 +237,7 @@ func TestCISBenchmark_AzureComputeTableThresholds(t *testing.T) {
 					case "summary center", "summary containment":
 						span.xmin, span.xmax = 161, 220
 						cell.xmin, cell.xmax = 77, 84
-						_, err := p.summary.rows([]cisLine{{page: 420, layout: &cisLayout{raw: "1 Tree"}, words: []cisWord{{cell, "1"}, {span, "Tree"}}}}, 0, nil)
+						_, err := p.summary.rows([]cisLine{{page: p.regions.summary, layout: &cisLayout{raw: "1 Tree"}, words: []cisWord{{cell, "1"}, {span, "Tree"}}}}, 0, nil)
 						ok = err == nil
 					case "mapping center", "mapping containment":
 						var cols [5][]cisLine
@@ -259,11 +263,15 @@ func TestCISBenchmark_AzureComputeTableThresholds(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeHeaderAndWrapGaps(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestAzureHeaderAndWrapGaps(t, cisAzureCompute201(), 0.4500000000000455, 3.2565199999999948, 4.548000000000002)
+}
+
+func cisTestAzureHeaderAndWrapGaps(t *testing.T, p cisProfile, headerGap, titleGap, paragraphGap float64) {
+	t.Helper()
 	for _, tc := range []struct {
 		name  string
 		limit float64
-	}{{"header", 0.4500000000000455}, {"title", 3.2565199999999948}, {"paragraph", 4.548000000000002}} {
+	}{{"header", headerGap}, {"title", titleGap}, {"paragraph", paragraphGap}} {
 		for _, gap := range []float64{math.Nextafter(tc.limit, 0), tc.limit, math.Nextafter(tc.limit, math.Inf(1))} {
 			var ok bool
 			switch tc.name {

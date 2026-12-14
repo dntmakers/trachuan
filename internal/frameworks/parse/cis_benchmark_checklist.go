@@ -6,7 +6,7 @@ import (
 )
 
 type cisSummary struct {
-	compute                               bool
+	compute, storage                      bool
 	headerTolerance, containmentTolerance float64
 	pageLocal                             bool
 	gaps                                  cisBandSet
@@ -98,7 +98,7 @@ func (s cisSummary) validHeader(lines []cisLine) bool {
 	return strings.Join(left, " ") == "CIS Benchmark Recommendation" && strings.Join(right, " ") == "Set Correctly" && above <= span.min && cisCentered(yes, span, tolerance) && cisCentered(no, span, tolerance)
 }
 
-func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRowSpan) ([]cisRowSpan, error) {
+func (s cisSummary) columns(lines []cisLine) ([5][]cisLine, error) {
 	var cols [5][]cisLine
 	for _, l := range lines {
 		var cells [4]cisLine
@@ -113,7 +113,7 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 				}
 			}
 			if col < 0 {
-				return nil, fmt.Errorf("crossing benchmark checklist cell")
+				return cols, fmt.Errorf("crossing benchmark checklist cell")
 			}
 			cell := &cells[col]
 			if len(parts[col]) == 0 {
@@ -134,9 +134,17 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 			cols[j] = append(cols[j], cell)
 		}
 	}
+	return cols, nil
+}
+
+func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRowSpan) ([]cisRowSpan, error) {
+	cols, err := s.columns(lines)
+	if err != nil {
+		return nil, err
+	}
 	if s.pageLocal {
 		spans, err := cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
-		if err == nil && s.compute && !cisComputeChecklist(lines, cols, spans) {
+		if err == nil && (s.compute || s.storage) && !s.witnessedChecklist(lines, cols, spans) {
 			return nil, fmt.Errorf("invalid benchmark checklist evidence")
 		}
 		return spans, err

@@ -8,6 +8,7 @@ import (
 )
 
 type cisLocalHeader struct {
+	groups  [8]bool
 	columns cisBandSet
 	lines   []cisTableLine
 }
@@ -82,7 +83,7 @@ func (m cisMapping) anchors(lines []cisLine, projected []cisTableLine) (cisBandS
 }
 
 func (m cisMapping) validLocal(f cisText) bool {
-	if f.aws || f.azure {
+	if f.unmarkedControls() {
 		if !m.pageLocal || !(m.singleTolerance > 0 && m.singleTolerance < m.adjacentMinimum) {
 			return false
 		}

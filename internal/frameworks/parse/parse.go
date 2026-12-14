@@ -81,6 +81,8 @@ type Table map[string]PDFParser
 
 func Default() Table {
 	return Table{
+		"cisbenchazurestorage-v2-0-1-pdf": cisBenchmarkPDF("cisbenchazurestorage", "v2.0.1", "1", cisAzureStorage201SHA, cisAzureStorage201()),
+
 		"cisbenchazurecompute-v2-0-1-pdf": cisBenchmarkPDF("cisbenchazurecompute", "v2.0.1", "1", cisAzureCompute201SHA, cisAzureCompute201()),
 
 		"cisbenchazurefoundations-v7-0-0-pdf": cisBenchmarkPDF("cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700()),
