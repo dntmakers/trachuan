@@ -11,6 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBindCitationSchemes_CustomCISBinding(t *testing.T) {
+	entry := parse.PDFParser{CitationScheme: "cis-benchmark", FirstEdition: true, EditionCode: "alpha", EditionVersion: "1.0", Revision: "1", SourceSHA: strings.Repeat("b", 64), Role: "text", Format: "pdf", Layout: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return nil, nil }}
+	raw, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor("invented-pdf", entry)}, strings.Repeat("a", 64)))
+	require.NoError(t, err)
+	e := &Engine{versions: []version{{ordinal: 1, info: Framework{Code: "alpha", Version: "1.0", Access: "licensed"}}}}
+	table := parse.Table{"invented-pdf": entry}
+	require.True(t, validStep(raw, "parse", table))
+	require.NoError(t, e.bindCitationSchemes(raw, table))
+	require.True(t, e.versions[0].cisBenchmark)
+}
+
 func TestCISBenchmark_HandleCanonical(t *testing.T) {
 	e := testEngine()
 	e.versions[0].cisBenchmark = true
@@ -27,6 +38,56 @@ func TestCISBenchmark_HandleCanonical(t *testing.T) {
 	require.Empty(t, code)
 	_, code = e.readCursor(ReadItem{Handle: "fw:fw-alpha:1#01.1"}, "", projection{})
 	require.Empty(t, code)
+}
+
+func TestCISBenchmark_RestoredBindingCorrespondence(t *testing.T) {
+	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf"} {
+		t.Run(id, func(t *testing.T) {
+			entry, ok := parse.Default().Requirements(id)
+			require.True(t, ok)
+			nist, ok := parse.Default().Requirements("nist-oscal-800-53")
+			require.True(t, ok)
+			cisRaw, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor(id, entry)}, strings.Repeat("a", 64)))
+			require.NoError(t, err)
+			otherRaw, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor("nist-oscal-800-53", nist)}, ""))
+			require.NoError(t, err)
+			v := version{ordinal: 1, info: Framework{Code: entry.EditionCode, Version: entry.EditionVersion, Access: "licensed"}}
+			t.Run("missing binding", func(t *testing.T) {
+				require.ErrorIs(t, (&Engine{versions: []version{v}}).bindCitationSchemes(otherRaw, parse.Default()), ErrUnavailable)
+			})
+			t.Run("extra binding", func(t *testing.T) {
+				require.ErrorIs(t, (&Engine{}).bindCitationSchemes(cisRaw, parse.Default()), ErrUnavailable)
+			})
+			t.Run("ordinal", func(t *testing.T) {
+				bad := v
+				bad.ordinal = 2
+				require.ErrorIs(t, (&Engine{versions: []version{bad}}).bindCitationSchemes(cisRaw, parse.Default()), ErrUnavailable)
+			})
+			t.Run("supersedes", func(t *testing.T) {
+				v.info.Lineage.Supersedes = "fw:" + entry.EditionCode + ":v1"
+				require.ErrorIs(t, (&Engine{versions: []version{v}}).bindCitationSchemes(cisRaw, parse.Default()), ErrUnavailable)
+			})
+		})
+	}
+}
+
+func TestCISBenchmark_RestoredFreeEdition(t *testing.T) {
+	for _, id := range []string{"cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchawsfoundations-v7-1-0-pdf"} {
+		t.Run(id, func(t *testing.T) {
+			entry, ok := parse.Default().Requirements(id)
+			require.True(t, ok)
+			raw, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor(id, entry)}, strings.Repeat("a", 64)))
+			require.NoError(t, err)
+			e := &Engine{versions: []version{{ordinal: 1, info: Framework{Code: entry.EditionCode, Version: entry.EditionVersion, Access: "free"}}}}
+			require.ErrorIs(t, e.bindCitationSchemes(raw, parse.Default()), ErrUnavailable)
+			e.versions[0].info.Access = "licensed"
+			e.versions[0].info.Lineage.Amends = "fw:" + entry.EditionCode + ":v1"
+			require.ErrorIs(t, e.bindCitationSchemes(raw, parse.Default()), ErrUnavailable)
+			e.versions[0].info.Lineage.Amends = ""
+			require.NoError(t, e.bindCitationSchemes(raw, parse.Default()))
+			require.True(t, e.versions[0].cisBenchmark)
+		})
+	}
 }
 
 func TestCISBenchmark_CitationRecipe(t *testing.T) {
@@ -46,12 +107,12 @@ func TestCISBenchmark_CitationRecipe(t *testing.T) {
 		}
 		encoded, marshalErr := json.Marshal(wire)
 		require.NoError(t, marshalErr)
-		e := &Engine{versions: []version{{info: Framework{Code: entry.EditionCode, Version: entry.EditionVersion}}, {info: Framework{Code: entry.EditionCode, Version: "v9"}}}}
-		require.NoError(t, e.bindCitationSchemes(encoded))
+		e := &Engine{versions: []version{{ordinal: 1, info: Framework{Code: entry.EditionCode, Version: entry.EditionVersion, Access: "licensed"}}, {info: Framework{Code: entry.EditionCode, Version: "v9", Access: "free"}}}}
+		require.NoError(t, e.bindCitationSchemes(encoded, parse.Default()))
 		require.True(t, e.versions[0].cisBenchmark)
 		require.False(t, e.versions[1].cisBenchmark)
 	}
-	require.Error(t, (&Engine{}).bindCitationSchemes([]byte(`{}`)))
+	require.Error(t, (&Engine{}).bindCitationSchemes([]byte(`{}`), parse.Default()))
 }
 
 func TestCISBenchmark_CitationMixedSchemes(t *testing.T) {

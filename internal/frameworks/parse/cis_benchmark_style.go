@@ -4,6 +4,7 @@ import "fmt"
 
 type cisStyle struct {
 	computeWitness                                     int
+	anchor                                             bool
 	marker, wide, inline, wrap, isolated, proportional bool
 	kind                                               cisBlockKind
 	heading                                            int
@@ -13,8 +14,8 @@ type cisStyle struct {
 func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
 	if f != nil && f.azureWords() {
 		s, err := f.azureStyle(l, m)
-		if err == nil && (f.compute || f.storage) && s.kind == cisHeading {
-			return f.witnessedHeading(l, m, s)
+		if err == nil && f.usesComputeHeadings() && s.kind == cisHeading {
+			return f.computeHeadingStyle(l, m, s)
 		}
 		return s, err
 	}

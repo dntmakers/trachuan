@@ -123,7 +123,7 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 			if tc.failure {
 				capture.failure = errors.New("capture failure")
 			}
-			opts := RunOptions{OCRCapture: capture, recipePair: tc.pair}
+			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: tc.pair}
 			err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 			require.Equal(t, tc.calls, capture.calls)
 			if tc.failure {
@@ -142,7 +142,7 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 			} else {
 				require.Zero(t, capture.verifyCalls)
 			}
-			frozen, err := readSnapshotParseInputs(base, nil)
+			frozen, err := readSnapshotParseInputs(base, parse.Default())
 			require.NoError(t, err)
 			require.Equal(t, tc.pair.snapshot, frozen.manifest.Recipe.Version)
 			if tc.pair.snapshot == 3 {
@@ -174,7 +174,7 @@ func SelectionSwapWithVerifierForTest(t *testing.T, verify func(string, *registr
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	capture := &fakeCapture{verifyReal: verify, selection: []byte("synthetic original\n")}
-	opts := RunOptions{OCRCapture: capture, recipePair: recipePair{3, 6}}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: recipePair{3, 6}}
 	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.NoError(t, err)
 	capture.verifySwap = true
@@ -193,7 +193,7 @@ func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {
 	require.NoError(t, err)
 	renderErr := errors.New("render OCR PDF failed")
 	capture := &fakeCapture{failure: renderErr}
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: capture, recipePair: recipePair{3, 6}})
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: recipePair{3, 6}})
 	require.ErrorIs(t, err, renderErr)
 	require.Equal(t, 1, capture.calls)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -210,7 +210,7 @@ func TestSnapshotWaiverSizeBound(t *testing.T) {
 			require.NoError(t, os.Mkdir(out, 0700))
 			out, err = checkedDir(out)
 			require.NoError(t, err)
-			_, err = snapshotWithCapture(context.Background(), out, source, work, nil, newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
+			_, err = snapshotWithCapture(context.Background(), out, source, work, parse.Default(), newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
 			if size > 16*1024*1024 {
 				require.Error(t, err)
 			} else {
@@ -229,7 +229,7 @@ func snapshotWithStage(ctx context.Context, dir, source string, table parse.Tabl
 }
 
 func snapshot(ctx context.Context, dir, source string) (map[string]*string, error) {
-	return snapshotWithStage(ctx, dir, source, nil, nil)
+	return snapshotWithStage(ctx, dir, source, parse.Default(), nil)
 }
 
 func legacySnapshotRecipe() recipe {
@@ -246,7 +246,7 @@ func TestNewSnapshotRequiresOCRCapture(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{})
+	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default()})
 	require.ErrorContains(t, err, "OCR capture unavailable")
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
 }

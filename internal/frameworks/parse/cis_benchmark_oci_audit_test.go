@@ -11,6 +11,10 @@ import (
 )
 
 func TestCISBenchmark_OCIAuditRejects(t *testing.T) {
+	nodes, err := cisBenchmarkPagesResolved(cisOCIFixture(), cisOCIFoundations312SHA, cisOCIGridFixture())
+	if err != nil || len(nodes) != 7 {
+		t.Fatalf("intact audit fixture rejected: %v", err)
+	}
 	for _, change := range []string{
 		"missing", "duplicate", "page", "layout line", "block", "extra line", "joined", "previous block", "previous line", "previous style", "following block", "following line", "following style",
 		"blank before", "extra blank", "blank after", "indent", "double space", "trailing space", "disagreement", "not label", "known label", "other unknown",
@@ -118,7 +122,7 @@ func TestCISBenchmark_OCIAuditRejects(t *testing.T) {
 				w[0].Text, w[1].Text, _ = strings.Cut(value, " ")
 				replace("Paper Clock:", value)
 			}
-			if nodes, err := cisBenchmarkPages(in, cisOCIFoundations312SHA, cisOCIGridFixture()); err == nil || nodes != nil || strings.Contains(err.Error(), "Paper") {
+			if nodes, err := cisBenchmarkPagesResolved(in, cisOCIFoundations312SHA, cisOCIGridFixture()); err == nil || nodes != nil || strings.Contains(err.Error(), "Paper") {
 				t.Fatal("invalid witness accepted or disclosed")
 			}
 		})

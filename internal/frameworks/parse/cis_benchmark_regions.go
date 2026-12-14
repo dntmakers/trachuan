@@ -66,9 +66,13 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.storage != (sourceSHA == cisAzureStorage201SHA) || p.text.compute != (sourceSHA == cisAzureCompute201SHA) || p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.azure != (sourceSHA == cisAzureFoundations700SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
+	if !cisBenchmarkProfileMatches(sourceSHA, p) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
+	return cisBenchmarkPagesResolved(in, sourceSHA, p)
+}
+
+func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
 		return nil, err
 	}
@@ -86,7 +90,7 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if err != nil {
 		return nil, err
 	}
-	if err = p.checkRegions(pages); err != nil {
+	if err = p.checkRegions(pages, in); err != nil {
 		return nil, err
 	}
 	if p.text.storage && !p.storageClosure(pages, in) {
@@ -106,12 +110,21 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if p.text.storage && (r.main != 17 || r.summary != 290 || !cisStorageUnmarked(body) || !cisAzureInventory(body, cisStorageMarkers, cisStorageWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
+	if p.text.database && (r.main != 16 || r.summary != 196 || !cisAzureInventory(body, cisDatabaseMarkers, cisDatabaseWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
+	if p.text.aiml && !cisAzureInventory(body, cisAIMLMarkers, cisAIMLWide, nil) {
+		return nil, fmt.Errorf("invalid benchmark marker inventory")
+	}
 	headings, err := cisPrepareFields(p.geometry, p.main, p.text, body, rows)
 	if err != nil {
 		return nil, err
 	}
 	if p.text.storage && !p.storageAppendices(pages, headings) {
 		return nil, fmt.Errorf("invalid benchmark appendix rows")
+	}
+	if p.text.aiml && !cisAIMLAppendixMatches(pages[547:551], headings) {
+		return nil, fmt.Errorf("invalid benchmark appendix closure")
 	}
 	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")
@@ -137,11 +150,20 @@ func (r cisRegions) anchors() []cisAnchor {
 		}
 		anchors = append(anchors, cisAnchor{page, label, second})
 	}
-	return append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
+	if r.history != 0 {
+		anchors = append(anchors, cisAnchor{r.history, "Appendix: Change History", ""})
+	}
+	return anchors
 }
 
-func (p cisProfile) checkRegions(pages [][]cisLine) error {
+func (p cisProfile) checkRegions(pages [][]cisLine, in PDFInputs) error {
 	r := p.regions
+	if len(pages) != r.pages || (r.history == 0) != p.text.aiml {
+		return fmt.Errorf("invalid benchmark region closure")
+	}
+	if p.text.database && (!r.databaseClosure(pages, in) || !cisDatabaseOpening(pages[189])) {
+		return fmt.Errorf("invalid benchmark Database page evidence")
+	}
 	anchors := r.anchors()
 	for i := 1; i < len(anchors); i++ {
 		if anchors[i].page < anchors[i-1].page || (anchors[i].page == anchors[i-1].page && (i < 3 || i > 6)) {
@@ -150,11 +172,25 @@ func (p cisProfile) checkRegions(pages [][]cisLine) error {
 	}
 	cover := pages[0]
 	for _, line := range cover {
-		if cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
+		if p.text.database && !p.geometry.contentLine(line) || cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
 			return fmt.Errorf("numbered benchmark cover")
 		}
 	}
-	for i := 1; i < r.pages; i++ {
+	last := r.pages
+	if p.text.aiml {
+		last--
+		if len(pages[last]) != 1 || pages[last][0].exclusion != cisAzureFurniture || pages[last][0].page != r.pages {
+			return fmt.Errorf("missing terminal benchmark footer")
+		}
+		for _, lines := range pages[:last] {
+			for _, line := range lines {
+				if line.text == "Appendix: Change History" {
+					return fmt.Errorf("unexpected benchmark history")
+				}
+			}
+		}
+	}
+	for i := 1; i < last; i++ {
 		page := i + 1
 		if page >= r.main && page < r.appendices[0] {
 			continue

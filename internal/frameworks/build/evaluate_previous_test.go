@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,6 +21,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 	calls := 0
 	opts := RunOptions{
+		ParserTable:       parse.Default(),
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		projectDownstream: syntheticDownstreamProjector,

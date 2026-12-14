@@ -25,15 +25,15 @@ func TestOpenValidatesRecipePairs(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &fixtures))
 	engine, _ := buildFixture(t, false)
 	ctx := context.Background()
-	open := func(snapshot, parse map[string]any, valid bool) {
+	open := func(snapshot, parseRecipe map[string]any, valid bool) {
 		t.Helper()
 		s, marshalErr := json.Marshal(snapshot)
 		require.NoError(t, marshalErr)
-		p, marshalErr := json.Marshal(parse)
+		p, marshalErr := json.Marshal(parseRecipe)
 		require.NoError(t, marshalErr)
 		_, execErr := engine.db.Exec(ctx, `UPDATE release SET snapshot_recipe=$1::jsonb,parse_recipe=$2::jsonb WHERE singleton`, s, p)
 		require.NoError(t, execErr)
-		_, openErr := Open(ctx, engine.db, syntheticQuery{}, Options{CursorKey: engine.key})
+		_, openErr := Open(ctx, engine.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: engine.key})
 		if valid {
 			require.NoError(t, openErr)
 		} else {

@@ -16,7 +16,7 @@ func TestCISBenchmark_AzureStorageBinding(t *testing.T) {
 	in.Layout[0] = "PrivateSample"
 	for _, e := range []struct{ code, version, revision string }{{"other", "v2.0.1", "1"}, {"cisbenchazurestorage", "v2.0.2", "1"}, {"cisbenchazurestorage", "v2.0.1", "2"}} {
 		binding := cisBenchmarkPDF(e.code, e.version, e.revision, cisAzureStorage201SHA, cisAzureStorage201())
-		if got, err := binding.Parse(in, cisAzureStorage201SHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
+		if got, err := binding.cisBinding.parse(in, cisAzureStorage201SHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
 			t.Errorf("accepted mismatched edition %v", e)
 		}
 	}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"github.com/stretchr/testify/require"
@@ -38,7 +40,7 @@ func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T)
 	code := runFrameworksBuildWith(context.Background(), []string{
 		"20990101",
 		"--law-release=vn/20990101=/tmp/law-vn",
-	}, &out, &errout, nil, func(_ context.Context, r string, opts build.RunOptions) error {
+	}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, r string, opts build.RunOptions) error {
 		calls++
 		gotRel = r
 		gotOpts = opts
@@ -55,7 +57,7 @@ func TestFrameworksBuild_InvalidReleaseUsage(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			var out, errout bytes.Buffer
 			calls := 0
-			code := runFrameworksBuildWith(context.Background(), []string{rel}, &out, &errout, nil, func(context.Context, string, build.RunOptions) error {
+			code := runFrameworksBuildWith(context.Background(), []string{rel}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, string, build.RunOptions) error {
 				calls++
 				return nil
 			})
@@ -90,7 +92,7 @@ func TestFrameworksBuild_MalformedLawReleaseRefusedBeforeWork(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			var out, errout bytes.Buffer
-			code := runFrameworksBuildWith(context.Background(), tc.args, &out, &errout, nil, func(context.Context, string, build.RunOptions) error {
+			code := runFrameworksBuildWith(context.Background(), tc.args, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, string, build.RunOptions) error {
 				calls++
 				return nil
 			})

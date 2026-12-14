@@ -49,11 +49,7 @@ func orderedVersions(versions []registry.Framework) ([]registry.Framework, error
 	return ordered, nil
 }
 
-func validateAmendments(versions []registry.Framework, controls []Control, tables ...parse.Table) error {
-	var table parse.Table
-	if len(tables) > 0 {
-		table = tables[0]
-	}
+func validateAmendments(versions []registry.Framework, controls []Control, table parse.Table) error {
 	if err := table.Validate(); err != nil {
 		return err
 	}

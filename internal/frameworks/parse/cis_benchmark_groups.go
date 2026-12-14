@@ -107,8 +107,6 @@ func (f cisText) common(cells []cisLine, span cisBand) bool {
 	return len(cells) > 0
 }
 
-func (f cisText) unmarkedControls() bool { return f.aws || f.azure || f.storage }
-
 func (f cisText) splitLimit() float64 {
 	if f.mapping.pageLocal {
 		return f.mapping.splitTolerance
@@ -133,7 +131,7 @@ func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout
 		f.baseline = f.splitLimit()
 		layout.second = &raw[1]
 		combined += " " + raw[1].raw
-	} else if f.unmarkedControls() {
+	} else if f.unmarkedOverride() {
 		slots, ok := f.mapping.slots(layout.raw)
 		if !ok {
 			return nil

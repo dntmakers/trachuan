@@ -16,10 +16,10 @@ func cisStoragePositionPages() [][]cisLine {
 	pages := make([][]cisLine, 319)
 	pages[0] = []cisLine{cisStorageSampleLine(1, 0, "v2.0.1 dated 12-10-2026")}
 	for _, w := range cisStoragePositions() {
-		l := cisLine{page: w.page, layout: &cisLayout{physical: w.layout}, joined: len(w.parts) > 1, block: w.parts[0].block, index: w.parts[0].index, pciBox: w.parts[0].box}
+		l := cisLine{page: w.page, layout: &cisLayout{physical: w.layout}, joined: len(w.boxes) > 1, block: w.boxes[0].block, index: w.boxes[0].index, pciBox: w.boxes[0].box}
 		var tokens []string
-		for j, part := range w.parts {
-			boxes := part.wordBoxes(w.page)
+		for j, part := range w.boxes {
+			boxes := w.wordBoxes(j)
 			n := len(boxes)
 			l.fragments = append(l.fragments, cisFragment{part.block, part.index, part.index + 1, n})
 			l.ymin = min(l.ymin, part.box.ymin)
@@ -236,7 +236,7 @@ func TestCISBenchmark_AzureStorageRawEvidence(t *testing.T) {
 		case "subhead missing":
 			subhead = strings.Replace(subhead, "\n\n", "\nElm\n", 1)
 		}
-		_, valid := cisStorageRawLine(raw, words)
+		_, valid := cisAzureRawLine(raw, words)
 		ok := valid && cisStorageBlanks(316, header) && cisStorageBlanks(24, subhead)
 		if ok != (name == "valid") {
 			t.Errorf("raw evidence %s", name)

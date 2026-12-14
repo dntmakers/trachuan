@@ -16,11 +16,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-func readRegistry(path string, tables ...parse.Table) (*registry.Registry, error) {
-	var table parse.Table
-	if len(tables) > 0 {
-		table = tables[0]
-	}
+func readRegistry(path string, table parse.Table) (*registry.Registry, error) {
 	data, err := readFile(path)
 	if err != nil {
 		return nil, err
@@ -127,9 +123,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 				return nil, hide("set source directory", err)
 			}
 			original := file.Path
-			file.Path = name
-			registered := registry.Registry{Frameworks: []registry.Framework{{Files: []registry.File{file}}}}
-			source, readErr := registered.Read(name)
+			source, readErr := reg.ReadResolvedAt(sourceDir, file, name, table)
 			if readErr != nil {
 				return nil, hide("read registered source", readErr)
 			}
@@ -235,11 +229,7 @@ func checkedSourceFile(source, name string) (string, error) {
 	return filepath.ToSlash(name), nil
 }
 
-func snapshotInputs(dir string, tables ...parse.Table) (map[string]*string, error) {
-	var table parse.Table
-	if len(tables) > 0 {
-		table = tables[0]
-	}
+func snapshotInputs(dir string, table parse.Table) (map[string]*string, error) {
 	return snapshotInputsWithMode(dir, table, 2)
 }
 

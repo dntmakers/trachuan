@@ -6,7 +6,8 @@ import (
 )
 
 type cisSummary struct {
-	compute, storage                      bool
+	compute, database, storage            bool
+	adjacentMinimum                       float64
 	headerTolerance, containmentTolerance float64
 	pageLocal                             bool
 	gaps                                  cisBandSet
@@ -70,6 +71,10 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 
 func (s cisSummary) validHeader(lines []cisLine) bool {
 	var left, right []string
+	rightEdge := s.no.max
+	if s.database {
+		rightEdge = cisDatabaseChecklistRight
+	}
 	var yes, no pciBox
 	var above float64
 	for _, l := range lines {
@@ -82,7 +87,7 @@ func (s cisSummary) validHeader(lines []cisLine) bool {
 				yes = box
 			case w.Text == "No" && no.ymax == 0 && s.no.contains(box.xmin, box.xmax):
 				no = box
-			case box.xmin >= s.yes.min && box.xmax <= s.no.max:
+			case box.xmin >= s.yes.min && box.xmax <= rightEdge:
 				right = append(right, w.Text)
 				above = max(above, box.ymax)
 			default:
@@ -143,8 +148,12 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 		return nil, err
 	}
 	if s.pageLocal {
-		spans, err := cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
-		if err == nil && (s.compute || s.storage) && !s.witnessedChecklist(lines, cols, spans) {
+		var owners map[*cisLayout]int
+		if s.database {
+			owners = make(map[*cisLayout]int, len(lines))
+		}
+		spans, err := cisRowSpans(cols, cisRowRules{owners: owners, gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance, containment: s.containmentTolerance}, nil)
+		if err == nil && ((s.compute || s.storage) && !s.witnessedChecklist(lines, cols, spans) || s.database && !cisDatabaseChecklist(lines, spans, owners)) {
 			return nil, fmt.Errorf("invalid benchmark checklist evidence")
 		}
 		return spans, err

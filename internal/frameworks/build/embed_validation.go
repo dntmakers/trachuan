@@ -6,11 +6,7 @@ import (
 	"os"
 )
 
-func validateEmbeddings(ctx context.Context, base, dir string, service Embedder, hash string, staged bool, snapshots ...*snapshotParseInputs) error {
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return err
-	}
+func validateEmbeddings(ctx context.Context, base, dir string, service Embedder, hash string, staged bool, frozen *snapshotParseInputs) error {
 	reg := frozen.registry
 	chunks, err := readStepRows[Chunk](frozen, base, "chunk", "chunks.jsonl")
 	if err != nil {

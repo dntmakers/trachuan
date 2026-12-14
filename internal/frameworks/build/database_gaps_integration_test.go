@@ -80,9 +80,9 @@ func TestBlockedOCRGapReachesEvaluationReport(t *testing.T) {
 		return nil, errors.New("unexpected parser")
 	}}
 	version := registry.Framework{Code: "fw-alpha", Version: "v1", Access: "licensed", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
-	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {}}}}
+	frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: parse.Table{"invented": entry}, Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {}}}}
 	parseDir := t.TempDir()
-	require.NoError(t, parseStepWith(ctx, "", parseDir, nil, parse.Table{"invented": entry}, frozen))
+	require.NoError(t, parseStepWith(ctx, "", parseDir, nil, frozen))
 	gaps := readRows[Gap](t, filepath.Join(parseDir, "gaps.jsonl"))
 	require.Equal(t, []Gap{{Kind: "ocr_blocked", Code: "fw-alpha", Version: "v1", Count: 1}}, gaps)
 	original, err := readFile(filepath.Join(base, "parse", "manifest.json"))
@@ -103,13 +103,13 @@ func TestBlockedOCRGapReachesEvaluationReport(t *testing.T) {
 	}
 	require.NoError(t, os.RemoveAll(filepath.Join(base, "parse")))
 	require.NoError(t, seal(staging, filepath.Join(base, "parse"), parseManifest.Recipe, parseManifest.Inputs, stage))
-	d, err = readDatabaseInputs(base)
+	d, err = readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	require.Contains(t, d.gaps, gaps[0])
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	out := t.TempDir()
-	evalFrozen, err := readSnapshotParseInputs(base, nil)
+	evalFrozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
 	evalFrozen.ocr = &fakeCapture{}
 	evalFrozen.inspectRestored = syntheticRestoredInspector

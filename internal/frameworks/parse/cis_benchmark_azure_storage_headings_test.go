@@ -107,7 +107,7 @@ func TestCISBenchmark_AzureStorageSubheads(t *testing.T) {
 				w := cisComputeWitness{"2", 24, 15, 4, 3, pciBox{72.024, 274.1438, 277.40112, 289.7984}, pciBox{72.024, 227.72, 136.092, 241.1}, pciBox{72.024, 300.59, 189.476, 313.97}}
 				_, err := w.consume(lines, 1, &h, profile.main)
 				h.lines = lines
-				ok = err == nil && profile.text.sectionOwners([]cisChecklistRow{r}, []cisBodyHeading{h})
+				ok = err == nil && profile.text.computeOwners([]cisChecklistRow{r}, []cisBodyHeading{h})
 			} else {
 				ok = false
 			}

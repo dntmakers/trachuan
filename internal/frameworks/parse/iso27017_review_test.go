@@ -18,7 +18,7 @@ func TestISO27017_RejectEmptyLeaf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParsePages("iso27017-2015-pdf", []string{tc.text}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &tc.count)
+			_, err := Default().ParsePages("iso27017-2015-pdf", []string{tc.text}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &tc.count)
 			if err == nil || err.Error() != "missing control body" {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -38,7 +38,7 @@ func TestISO27017_EmptyChildControl(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			count := 4
-			_, err := ParsePages("iso27017-2015-pdf", []string{start + tc.rest}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
+			_, err := Default().ParsePages("iso27017-2015-pdf", []string{start + tc.rest}, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
 			if err == nil || err.Error() != "missing control statement" {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -52,7 +52,7 @@ func TestISO27017_NumericBodyBeforeFooter(t *testing.T) {
 		"5.2   Next\nText.\n" + strings.Repeat(" ", 60) + "Annex A\n" + strings.Repeat(" ", 59) + "Annex B\n",
 	}
 	count := 3
-	got, err := ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
+	got, err := Default().ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestISO27017_FooterRequiresFinalLineAndPageNumber(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pages := []string{"5   Root\n\n5.1   Branch\n" + tc.tail, strings.Repeat(" ", 60) + "Annex A\n" + strings.Repeat(" ", 59) + "Annex B\n"}
 			count := 2
-			got, err := ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
+			got, err := Default().ParsePages("iso27017-2015-pdf", pages, "", "", "baa45e80a596e7eb929fd3450dcf1ea6f96ec07f6cca12aa0efe552c2fe0bf5a", &count)
 			if err != nil {
 				t.Fatal(err)
 			}

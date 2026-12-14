@@ -26,7 +26,7 @@ func TestCISBenchmark_AzureComputeBinding(t *testing.T) {
 		{"other", "v2.0.1", "1"}, {"cisbenchazurecompute", "v2.0.2", "1"}, {"cisbenchazurecompute", "v2.0.1", "2"},
 	} {
 		binding := cisBenchmarkPDF(e.code, e.version, e.revision, cisComputeTestSHA, cisAzureCompute201())
-		if got, err := binding.Parse(in, cisComputeTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
+		if got, err := binding.cisBinding.parse(in, cisComputeTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
 			t.Errorf("accepted mismatched edition %v", e)
 		}
 	}
@@ -46,9 +46,9 @@ func TestCISBenchmark_AzureComputeTitleTokens(t *testing.T) {
 		for _, status := range []cisAssessment{"", "Manual"} {
 			r := cisChecklistRow{ID: "1", Title: tc.title, Page: 420, Assessment: status}
 			h := cisBodyHeading{ID: "1", Title: "Rêve- Blue!", Page: 17, Assessment: status, Profile: status != ""}
-			for _, sha := range []string{cisComputeTestSHA, cisAzureFoundations700SHA} {
+			for _, sha := range []string{cisComputeTestSHA, cisDatabaseTestSHA, cisAzureFoundations700SHA} {
 				nodes, err := cisBenchmarkInventory([]cisChecklistRow{r}, []cisBodyHeading{h}, sha, cisExceptions{})
-				if (err == nil) != (tc.ok || sha != cisComputeTestSHA) || err == nil && (len(nodes) != 1 || nodes[0].PublisherTitle != h.Title) {
+				if (err == nil) != (tc.ok || sha == cisAzureFoundations700SHA) || err == nil && (len(nodes) != 1 || nodes[0].PublisherTitle != h.Title) {
 					t.Errorf("title %q, assessment %q: %v", tc.title, status, err)
 				}
 			}

@@ -71,7 +71,7 @@ func TestCISBenchmark_AzureStorageSingleLimit(t *testing.T) {
 			if (p != nil) != (d <= upper) || p != nil && (p.line.layout.overOrdinary != (d > ordinary) || p.line.layout.raw != "     v7         Pine") {
 				t.Errorf("deviation %g, word=%v", d, onlyWord)
 			}
-			for _, other := range []cisText{cisAzureCompute201().text, cisGCPFoundation501().text, cisOCIFoundations312().text} {
+			for _, other := range []cisText{cisAzureCompute201().text, cisAzureDatabase201().text, cisGCPFoundation501().text, cisOCIFoundations312().text} {
 				if (cisStorageProjection(other, 56, 31, d, onlyWord) != nil) != (d <= other.baseline) || cisStorageProjection(other, 56, 31, math.Nextafter(other.baseline, 3), onlyWord) != nil {
 					t.Errorf("leaked limit %g", d)
 				}
@@ -182,5 +182,30 @@ func TestCISBenchmark_AzureStorageUnmarkedShape(t *testing.T) {
 		if f.projectCandidate(tc.cells, cisBand{0, 12}, []cisLayout{{raw: tc.slots}}) != nil {
 			t.Errorf("accepted shape %q", tc.slots)
 		}
+	}
+}
+
+func TestCISBenchmark_UnmarkedControlsByEdition(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile func() cisProfile
+		limit   float64
+	}{
+		{"AWS", cisAWSFoundations710, 4.2374999999999545}, {"Azure", cisAzureFoundations700, 4.177500000000009}, {"AI ML", cisAzureAIML100, 4.177500000000009}, {"Storage", cisAzureStorage201, 2.7000000000000455},
+		{"GCP", cisGCPFoundation501, 0}, {"OCI", cisOCIFoundations312, 0}, {"Compute", cisAzureCompute201, 0}, {"Database", cisAzureDatabase201, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.profile().text
+			if f.unmarkedOverride() != (tc.limit > 0) || f.mapping.singleTolerance != tc.limit || !f.mapping.validLocal(f) {
+				t.Fatal("wrong single-line limit")
+			}
+			f.mapping.singleTolerance = 0
+			if tc.limit == 0 {
+				f.mapping.singleTolerance = 2.7000000000000455
+			}
+			if f.mapping.validLocal(f) {
+				t.Fatal("accepted foreign single-line limit")
+			}
+		})
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/testwait"
 
 	"danny.vn/trachuan/internal/embedding"
@@ -46,7 +48,7 @@ func TestFrameworksPool_RefusesUnsafeConnectionsAndEngine(t *testing.T) {
 	if pool.Stat().TotalConns() != 0 {
 		t.Fatal("unsafe connection retained")
 	}
-	r := &Resolver{URLTemplate: template, Frameworks: &serve.Options{CursorKey: []byte(strings.Repeat("s", 32))}, EmbedderFor: func(string, embedding.Recipe) retrieval.Embedder { return embedding.Query{} }}
+	r := &Resolver{URLTemplate: template, Frameworks: &serve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))}, EmbedderFor: func(string, embedding.Recipe) retrieval.Embedder { return embedding.Query{} }}
 	entry := &cacheEntry{}
 	r.entries = map[string]*cacheEntry{name: entry}
 	defer r.Close()

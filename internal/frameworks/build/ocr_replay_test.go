@@ -64,7 +64,7 @@ func TestSnapshotCapture_AlteredApprovedTerms(t *testing.T) {
 	require.NoError(t, os.Mkdir(out, 0700))
 	out, err = checkedDir(out)
 	require.NoError(t, err)
-	_, err = snapshotWithCapture(context.Background(), out, source, work, nil, newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
+	_, err = snapshotWithCapture(context.Background(), out, source, work, parse.Default(), newStagedOutputs(out), recipePair{3, 6}, &fakeCapture{}, nil)
 	require.NoError(t, err)
 }
 

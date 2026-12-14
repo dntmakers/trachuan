@@ -35,11 +35,8 @@ func TestCISBenchmark_AzureStorageGeometry(t *testing.T) {
 			t.Error("conflicting Storage limits accepted")
 		}
 	}
-	cisTestAzureThresholds(t, p, 0, 0.07499999999998863, 4.237500000000011)
+	cisTestAzureThresholds(t, p, 0.5190000000000055, 0, 0.07499999999998863, 4.237500000000011)
 	cisTestAzureHeaderAndWrapGaps(t, p, 0.44999999999998863, 3.3565200000000033, 4.314000000000078)
-	cisTestAzureMeasuredAlignment(t, p)
-	cisTestAzureMeasuredGaps(t, p)
-	cisTestAzureIGOffsets(t, p)
 }
 
 func TestCISBenchmark_AzureStorageWordBands(t *testing.T) {

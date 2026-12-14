@@ -117,7 +117,8 @@ type countedVisionPages struct {
 	reads             []int
 }
 
-func (p *countedVisionPages) count() int { return len(p.pages) }
+func (p *countedVisionPages) count() int           { return len(p.pages) }
+func (p *countedVisionPages) sourceSHA256() string { return strings.Repeat("a", 64) }
 func (p *countedVisionPages) reference(i int) (fileReference, error) {
 	return fileReference{SHA256: hashLine(p.pages[i]), Size: int64(len(p.pages[i]))}, nil
 }

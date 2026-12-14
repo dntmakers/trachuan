@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
@@ -247,7 +249,7 @@ func TestTitleImport_FailurePreservesExisting(t *testing.T) {
 	require.NoError(t, err)
 	input := filepath.Join(t.TempDir(), "input.csv")
 	require.NoError(t, os.WriteFile(input, []byte("framework_code,version_label,citation_norm,title\nfw-alpha,v1,A-2,Only one\n"), 0600))
-	require.Error(t, ImportTitles(context.Background(), input))
+	require.Error(t, ImportTitlesWithOptions(context.Background(), input, nil, parse.Default()))
 	after, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, before, after)

@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,7 +12,10 @@ type Caller struct {
 	AccessUnavailable bool
 }
 
-type Options struct{ CursorKey []byte }
+type Options struct {
+	CursorKey   []byte
+	ParserTable parse.Table
+}
 
 type Request struct {
 	Query   string
@@ -89,6 +93,7 @@ type Engine struct {
 
 type version struct {
 	id           int64
+	ordinal      int
 	handle       string
 	aliases      []string
 	cisBenchmark bool

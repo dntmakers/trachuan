@@ -19,7 +19,7 @@ func editRegistry(t *testing.T, edit func(*registry.Registry)) {
 	t.Helper()
 	data, err := os.ReadFile("sources/frameworks.yaml")
 	require.NoError(t, err)
-	reg, err := registry.Parse(bytes.NewReader(data))
+	reg, err := registry.ParseWithTable(bytes.NewReader(data), parse.Default())
 	require.NoError(t, err)
 	edit(reg)
 	data, err = yaml.Marshal(reg)
@@ -196,7 +196,7 @@ func TestValidateAmendments_Controls(t *testing.T) {
 	versions := []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "alpha", Version: "2", Amends: "1"}}
 	target := "4.1"
 	controls := []Control{{Code: "alpha", Version: "1", Citation: target, Kind: "clause"}, {Code: "alpha", Version: "2", Citation: target, Kind: "amendment", Amends: &target}}
-	require.NoError(t, validateAmendments(versions, controls))
+	require.NoError(t, validateAmendments(versions, controls, parse.Default()))
 	for _, edit := range []func([]Control){
 		func(c []Control) { c[1].Amends = nil },
 		func(c []Control) { wrong := "4.2"; c[1].Amends = &wrong },
@@ -205,7 +205,7 @@ func TestValidateAmendments_Controls(t *testing.T) {
 	} {
 		cloned := append([]Control(nil), controls...)
 		edit(cloned)
-		require.Error(t, validateAmendments(versions, cloned))
+		require.Error(t, validateAmendments(versions, cloned, parse.Default()))
 	}
 }
 
@@ -232,7 +232,7 @@ func TestValidateAmendments_RejectsRedirectedParser(t *testing.T) {
 		{Code: "iso27001", Version: "2022", Citation: citation, Kind: "clause"},
 		{Code: "iso27001", Version: "2022-amd1-2024", Citation: citation, Kind: "amendment", Amends: &citation},
 	}
-	require.ErrorContains(t, validateAmendments(versions, controls), "amendment parser target mismatch")
+	require.ErrorContains(t, validateAmendments(versions, controls, parse.Default()), "amendment parser target mismatch")
 }
 
 func TestValidateAmendments_UsesSelectedParserTable(t *testing.T) {
@@ -263,5 +263,5 @@ func TestValidateAmendments_RejectsRelabeledEdition(t *testing.T) {
 	versions := []registry.Framework{{Code: "iso27001", Version: "2022"}, {Code: "iso27001", Version: "wrong-label", Parser: "iso27001-2022-amd1-pdf", Amends: "2022"}}
 	citation := "X"
 	controls := []Control{{Code: "iso27001", Version: "2022", Citation: citation, Kind: "clause"}, {Code: "iso27001", Version: "wrong-label", Citation: citation, Kind: "amendment", Amends: &citation}}
-	require.Error(t, validateAmendments(versions, controls))
+	require.Error(t, validateAmendments(versions, controls, parse.Default()))
 }

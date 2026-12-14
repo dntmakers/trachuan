@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
@@ -19,7 +21,7 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
-func runFrameworkOCRDry(ctx context.Context, args []string) error {
+func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) error {
 	flags := flag.NewFlagSet("ocr", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	pages := flags.String("max-pages", "", "")
@@ -69,19 +71,19 @@ func runFrameworkOCRDry(ctx context.Context, args []string) error {
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeFrameworkOCRWithLimits(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{}, n, maxUSD, *retry)
+	return executeFrameworkOCRWithLimits(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{}, n, maxUSD, *retry, table)
 }
 
-func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error)) error {
-	return executeFrameworkOCR(ctx, source, work, code, version, raw, count, layout, true, nil)
+func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), table parse.Table) error {
+	return executeFrameworkOCR(ctx, source, work, code, version, raw, count, layout, true, nil, table)
 }
 
-func executeFrameworkOCR(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer) error {
-	return executeFrameworkOCRWithLimits(ctx, source, work, code, version, raw, count, layout, dry, renderer, 1, 0, false)
+func executeFrameworkOCR(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer, table parse.Table) error {
+	return executeFrameworkOCRWithLimits(ctx, source, work, code, version, raw, count, layout, dry, renderer, 1, 0, false, table)
 }
 
-func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer, maxPages int, maxUSD int64, retry bool) error {
-	reg, err := registry.Parse(bytes.NewReader(raw))
+func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), dry bool, renderer ocr.VisionRenderer, maxPages int, maxUSD int64, retry bool, table parse.Table) error {
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), table)
 	if err != nil {
 		return fmt.Errorf("parse registry: %w", err)
 	}
@@ -108,20 +110,15 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 			return errors.New("missing OCR checker terms")
 		}
 	}
-	var file registry.File
-	for _, candidate := range selected.Files {
-		if candidate.Path == cfg.Source {
-			file = candidate
-			break
-		}
+	file, err := selected.SelectedOCRSource(table)
+	if err != nil {
+		return fmt.Errorf("select OCR source: %w", err)
 	}
 	name, err := build.CheckedSourceFile(source, file.Path)
 	if err != nil {
 		return fmt.Errorf("check source: %w", err)
 	}
-	file.Path = name
-	reader := registry.Registry{Frameworks: []registry.Framework{{Files: []registry.File{file}}}}
-	pdf, err := reader.ReadAt(source, name)
+	pdf, err := reg.ReadResolvedAt(source, file, name, table)
 	if err != nil {
 		return fmt.Errorf("read source: %w", err)
 	}
@@ -133,9 +130,13 @@ func executeFrameworkOCRWithLimits(ctx context.Context, source, work, code, vers
 		return fmt.Errorf("ineligible PDF: %s", result.Reason)
 	}
 	if dry {
-		return ocr.WriteEstimate(ctx, work, ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount))
+		estimate, estimateErr := ocr.NewEstimate(selected.Code, selected.Version, file.SHA256, result.PageCount, table)
+		if estimateErr != nil {
+			return fmt.Errorf("create OCR estimate: %w", estimateErr)
+		}
+		return ocr.WriteEstimate(ctx, work, estimate, table)
 	}
-	cap, err := reg.OCRCapFor(selected.Code, selected.Version, file.SHA256)
+	cap, err := reg.OCRCapFor(selected.Code, selected.Version, file.SHA256, table)
 	if err != nil {
 		return fmt.Errorf("select OCR cap: %w", err)
 	}

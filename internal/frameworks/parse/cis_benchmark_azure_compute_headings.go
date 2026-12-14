@@ -52,17 +52,7 @@ func cisComputeIsolated(l cisLine, block int, box pciBox) bool {
 	return l.words[0].xmin == box.xmin && l.words[len(l.words)-1].xmax == box.xmax
 }
 
-func (f cisText) headingWitnesses() []cisComputeWitness {
-	if f.storage {
-		return cisStorageWitnesses()
-	}
-	if f.compute {
-		return cisComputeWitnesses()
-	}
-	return nil
-}
-
-func (f cisText) witnessedHeading(l cisLine, m cisMain, s cisStyle) (cisStyle, error) {
+func (f cisText) computeHeadingStyle(l cisLine, m cisMain, s cisStyle) (cisStyle, error) {
 	invalid := func() (cisStyle, error) { return cisStyle{}, fmt.Errorf("invalid benchmark heading evidence") }
 	if !cisAzureTokens(l) {
 		return invalid()
@@ -89,7 +79,7 @@ func (f cisText) witnessedHeading(l cisLine, m cisMain, s cisStyle) (cisStyle, e
 		return s, nil
 	}
 	block := 0
-	if l.page == 17 {
+	if (f.compute || f.storage) && l.page == 17 || f.database && l.page == 16 {
 		block = 1
 	}
 	if m.heights.slots[s.heading].position(l, cisHeight) != cisInside || l.joined || l.block != block {

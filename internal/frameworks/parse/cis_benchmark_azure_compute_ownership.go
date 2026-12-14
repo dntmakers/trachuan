@@ -118,7 +118,7 @@ func (w cisComputeWitness) consume(lines []cisLine, i int, owner *cisBodyHeading
 	return &h, nil
 }
 
-func (f cisText) sectionOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
+func (f cisText) computeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 	if len(rows) != len(heads) {
 		return false
 	}

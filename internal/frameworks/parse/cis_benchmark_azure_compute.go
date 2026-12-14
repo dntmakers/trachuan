@@ -6,14 +6,33 @@ const cisAzureCompute201SHA = "5c74bc72b6e4be26b07507c2756006f8326ab31ca6cebbd68
 const cisComputeMarkers = "380163ec41a4c01a52327c5dd19b88e74773bfa9de69b6ff2edf891c3509bdb2"
 const cisComputeWide = "db45a1ed42d10de85414f4412f0ffb0d6cd17c92d136685a1f3b4f75b4752197"
 
+func (f cisText) usesComputeHeadings() bool { return f.compute || f.database || f.storage }
+
 func (f cisText) headingScan() []cisBand {
-	if f.storage {
-		return []cisBand{{15.65459999999996, 15.654600000000073}, {17.763479999999994, 17.76348000000001}, {17.7954, 17.795400000000008}}
+	if f.database {
+		return cisDatabaseScan()
 	}
-	return []cisBand{{15.65459999999996, 15.654600000000073}, {17.763479999999994, 17.76348000000001}, {17.795399999999972, 17.795400000000008}}
+	lower := 17.795399999999972
+	if f.storage {
+		lower = 17.7954
+	}
+	return []cisBand{{15.65459999999996, 15.654600000000073}, {17.763479999999994, 17.76348000000001}, {lower, 17.795400000000008}}
 }
 
-func (f cisText) validHeadingBands(g cisGeometry, m *cisMain) bool {
+func (f cisText) headingWitnesses() []cisComputeWitness {
+	if f.database {
+		return cisDatabaseWitnesses()
+	}
+	if f.storage {
+		return cisStorageWitnesses()
+	}
+	if f.compute {
+		return cisComputeWitnesses()
+	}
+	return nil
+}
+
+func (f cisText) validComputeBands(g cisGeometry, m *cisMain) bool {
 	scan := f.headingScan()
 	if m == nil || m.heights.count != len(scan) {
 		return false

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func validRegistry() string {
@@ -66,7 +68,7 @@ func TestParse_Validation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse(strings.NewReader(tc.input))
+			_, err := ParseWithTable(strings.NewReader(tc.input), parse.Default())
 			if (err == nil) != tc.ok {
 				t.Fatalf("Parse error = %v, want success %v", err, tc.ok)
 			}
@@ -82,30 +84,30 @@ func TestRead_VerifiesSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	yaml := strings.NewReplacer("alpha.txt", "file.txt", strings.Repeat("a", 64), fmt.Sprintf("%x", sum), "size: 1", fmt.Sprintf("size: %d", len(data))).Replace(validRegistry())
-	reg, err := Parse(strings.NewReader(yaml))
+	reg, err := ParseWithTable(strings.NewReader(yaml), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
-	got, err := reg.Read("file.txt")
+	got, err := reg.Read("file.txt", parse.Default())
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("Read = %q, %v", got, err)
 	}
 	for _, path := range []string{"unknown", "../file.txt", filepath.Join(dir, "file.txt"), "."} {
-		if _, err := reg.Read(path); err == nil {
+		if _, err := reg.Read(path, parse.Default()); err == nil {
 			t.Errorf("Read(%q) succeeded", path)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("wrong"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt"); err == nil {
+	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
 		t.Error("size mismatch accepted")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), bytes.Repeat([]byte("x"), len(data)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt"); err == nil {
+	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
 		t.Error("hash mismatch accepted")
 	}
 	if err := os.Remove(filepath.Join(dir, "file.txt")); err != nil {
@@ -114,7 +116,7 @@ func TestRead_VerifiesSource(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "file.txt"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt"); err == nil {
+	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
 		t.Error("directory accepted")
 	}
 	if err := os.Remove(filepath.Join(dir, "file.txt")); err != nil {
@@ -127,7 +129,7 @@ func TestRead_VerifiesSource(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "file.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt"); err == nil {
+	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
 		t.Error("escaping symlink accepted")
 	}
 }
@@ -138,7 +140,7 @@ func TestParse_RealRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
-	if _, err := Parse(f); err != nil {
+	if _, err := ParseWithTable(f, parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -149,7 +151,7 @@ func TestValidate_MappingParser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
-	reg, err := Parse(f)
+	reg, err := ParseWithTable(f, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +160,7 @@ func TestValidate_MappingParser(t *testing.T) {
 			file := &reg.Frameworks[i].Files[j]
 			if file.Role == "mapping workbook" {
 				file.Parser = ""
-				if reg.Validate() == nil {
+				if reg.ValidateWithTable(parse.Default()) == nil {
 					t.Fatal("missing mapping parser accepted")
 				}
 				return
@@ -172,7 +174,7 @@ func TestParse_AmendmentVersion(t *testing.T) {
 	base := validRegistry()
 	amendment := strings.NewReplacer(`version: "1.0"`, `version: "2.0"`, "    ordinal: 1", "    ordinal: 2", "alpha.txt", "amendment.txt", strings.Repeat("a", 64), strings.Repeat("b", 64)).Replace(strings.TrimPrefix(base, "frameworks:\n"))
 	amendment = strings.Replace(amendment, `version: "2.0"`, "version: \"2.0\"\n    amends: \"1.0\"", 1)
-	reg, err := Parse(strings.NewReader(base + amendment))
+	reg, err := ParseWithTable(strings.NewReader(base+amendment), parse.Default())
 	if err != nil {
 		t.Fatalf("Parse amendment: %v", err)
 	}
@@ -187,7 +189,7 @@ func TestParse_AmendmentVersion(t *testing.T) {
 func TestParse_AmendmentRequiresReleaseDate(t *testing.T) {
 	base := validRegistry()
 	amendment := strings.NewReplacer(`version: "1.0"`, "version: \"2.0\"\n    amends: \"1.0\"", "released: 2020-01-01", "released: null", "ordinal: 1", "ordinal: 2", "alpha.txt", "amendment.txt", strings.Repeat("a", 64), strings.Repeat("b", 64)).Replace(strings.TrimPrefix(base, "frameworks:\n"))
-	if _, err := Parse(strings.NewReader(base + amendment)); err == nil {
+	if _, err := ParseWithTable(strings.NewReader(base+amendment), parse.Default()); err == nil {
 		t.Fatal("amendment without release date accepted")
 	}
 }

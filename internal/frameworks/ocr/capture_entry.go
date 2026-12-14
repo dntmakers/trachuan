@@ -101,7 +101,9 @@ func captureParsedWith(ctx context.Context, reg *registry.Registry, managed, wor
 			}
 		}()
 	}
-	read := func(file registry.File) ([]byte, error) { return reg.ReadAt(filepath.Join(outDir, "files"), file.Path) }
+	read := func(file registry.File) ([]byte, error) {
+		return reg.ReadAt(filepath.Join(outDir, "files"), file.Path, reg.ParserTable)
+	}
 	layout := func(ctx context.Context, data []byte) ([]string, error) {
 		extractor, extractErr := pdftext.NewExtractor(ctx, pdftext.NewLimiter())
 		if extractErr != nil {

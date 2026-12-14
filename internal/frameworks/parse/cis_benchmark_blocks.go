@@ -33,6 +33,7 @@ type cisOwnership struct {
 	label       string
 	list        bool
 	ociAudit    bool
+	v7Marked    bool
 	role        cisTableRole
 	exclusion   string
 	mappingCell *cisTableLine
@@ -306,6 +307,9 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 				return fmt.Errorf("invalid benchmark Controls versions")
 			}
 			lines[mappingStart].layout.header.groups = groups
+		}
+		if f.mapping.pageLocal {
+			lines[mappingStart].v7Marked = cisV7Marked(rows)
 		}
 		s.mapping = rows
 	}

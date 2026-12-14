@@ -13,10 +13,15 @@ func cisComputeEdges(b cisBand) []float64 {
 }
 
 func TestCISBenchmark_AzureComputeGeometry(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestComputeGeometry(t, cisAzureCompute201())
+}
+
+func cisTestComputeGeometry(t *testing.T, p cisProfile) {
+	t.Helper()
+	original := p
 	valid := func() bool { return p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions) == nil }
 	if !valid() {
-		t.Fatal("invalid Compute geometry")
+		t.Fatal("invalid Azure geometry")
 	}
 	for _, r := range p.geometry.relations(&p.main, &p.text, &p.summary, &p.regions) {
 		for _, b := range r.bands {
@@ -41,18 +46,22 @@ func TestCISBenchmark_AzureComputeGeometry(t *testing.T) {
 		func(p *cisProfile) { p.text.azure = true },
 		func(p *cisProfile) { p.text.azureBands.marker = cisBand{15.65459999999996, 15.65459999999996} },
 		func(p *cisProfile) { p.main.heights.slots[0].min = 15.6545999999999 },
-		func(p *cisProfile) { p.summary.compute = false },
+		func(p *cisProfile) { p.summary.compute = false; p.summary.database = false },
 	} {
-		p = cisAzureCompute201()
+		p = original
 		mutate(&p)
 		if valid() {
-			t.Fatal("accepted conflicting Compute limits")
+			t.Fatal("accepted conflicting Azure limits")
 		}
 	}
 }
 
 func TestCISBenchmark_AzureComputeWordBands(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestComputeWordBands(t, cisAzureCompute201(), 13.356000000000023, 15.654600000000073, 17.795399999999972)
+}
+
+func cisTestComputeWordBands(t *testing.T, p cisProfile, smallMax, lowerMax, upperMin float64) {
+	t.Helper()
 	f := p.text
 	for _, tc := range []struct {
 		band         cisBand
@@ -62,12 +71,12 @@ func TestCISBenchmark_AzureComputeWordBands(t *testing.T) {
 		{cisBand{9.188999999999965, 9.189000000000078}, cisLiteral, false, false},
 		{cisBand{10.034999999999968, 10.035000000000082}, cisProse, false, false},
 		{cisBand{12.251999999999953, 12.252000000000066}, cisProse, false, true},
-		{cisBand{13.355999999999995, 13.356000000000023}, cisProse, false, false},
+		{cisBand{13.355999999999995, smallMax}, cisProse, false, false},
 		{cisBand{13.379999999999939, 13.38000000000011}, cisProse, false, false},
 		{cisBand{14.65199999999993, 14.652000000000044}, cisProse, true, false},
-		{cisBand{15.65459999999996, 15.654600000000073}, cisHeading, false, false},
+		{cisBand{15.65459999999996, lowerMax}, cisHeading, false, false},
 		{cisBand{17.763479999999994, 17.76348000000001}, cisHeading, false, false},
-		{cisBand{17.795399999999972, 17.795400000000008}, cisHeading, false, false},
+		{cisBand{upperMin, 17.795400000000008}, cisHeading, false, false},
 	} {
 		for _, v := range cisComputeEdges(tc.band) {
 			line := cisAzureLine(22, 0, 0, "Moss", v)
@@ -91,13 +100,17 @@ func TestCISBenchmark_AzureComputeWordBands(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeBoxLimits(t *testing.T) {
-	g := cisAzureCompute201().geometry
+	cisTestComputeBoxLimits(t, cisAzureCompute201().geometry, 0.33600000000001273, 0.08799999999996544)
+}
+
+func cisTestComputeBoxLimits(t *testing.T, g cisGeometry, baseline, overlap float64) {
+	t.Helper()
 	for _, tc := range []struct {
 		name  string
 		limit float64
 	}{
-		{"baseline", 0.33600000000001273},
-		{"overlap", 0.08799999999996544},
+		{"baseline", baseline},
+		{"overlap", overlap},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, d := range []float64{math.Nextafter(tc.limit, 0), tc.limit, math.Nextafter(tc.limit, math.Inf(1))} {
@@ -113,7 +126,11 @@ func TestCISBenchmark_AzureComputeBoxLimits(t *testing.T) {
 					want = 2
 					page.Blocks = []pdftext.Block{cisFixtureBlock(75, 0, 1, "Amber"), cisFixtureBlock(75, 0, 1, "Pine")}
 					page.Blocks[0].Lines[0].Words[0].YMax = "0.1875"
-					page.Blocks[1].Lines[0].Words[0].YMin = strconv.FormatFloat(0.1875-d, 'f', -1, 64)
+					top := 0.1875 - d
+					if tc.limit == 0 && d > 0 {
+						top = math.Nextafter(0.1875, 0)
+					}
+					page.Blocks[1].Lines[0].Words[0].YMin = strconv.FormatFloat(top, 'f', -1, 64)
 				}
 				lines, err := cisBoxLines(page, 20, g)
 				if (err == nil) != (d <= tc.limit) || err == nil && len(lines) != want {
@@ -125,7 +142,11 @@ func TestCISBenchmark_AzureComputeBoxLimits(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeJoinedBullet(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestComputeJoinedBullet(t, cisAzureCompute201())
+}
+
+func cisTestComputeJoinedBullet(t *testing.T, p cisProfile) {
+	t.Helper()
 	for _, raw := range []string{"•Pine", "   •Pine  Tree"} {
 		l := cisAzureLine(41, 0, 1, raw, 13.38, 13.38)
 		if raw == "•Pine" {
@@ -142,7 +163,11 @@ func TestCISBenchmark_AzureComputeJoinedBullet(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeMarkers(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestComputeMarkers(t, cisAzureCompute201())
+}
+
+func cisTestComputeMarkers(t *testing.T, p cisProfile) {
+	t.Helper()
 	for _, tc := range []struct {
 		raw       string
 		split, ok bool
@@ -179,8 +204,11 @@ func TestCISBenchmark_AzureComputeMarkers(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeLargerWrap(t *testing.T) {
-	p := cisAzureCompute201()
-	gap := cisBand{-0.08799999999996544, 4.548000000000002}
+	cisTestComputeLargerWrap(t, cisAzureCompute201(), cisBand{-0.08799999999996544, 4.548000000000002})
+}
+
+func cisTestComputeLargerWrap(t *testing.T, p cisProfile, gap cisBand) {
+	t.Helper()
 	for _, d := range cisComputeEdges(gap) {
 		a := cisAzureLine(29, 6, 2, "Silver", 13.38)
 		a.fragments[0].count = 2
@@ -198,16 +226,16 @@ func TestCISBenchmark_AzureComputeLargerWrap(t *testing.T) {
 }
 
 func TestCISBenchmark_AzureComputeTableThresholds(t *testing.T) {
-	cisTestAzureThresholds(t, cisAzureCompute201(), 1.4880000000000564, 0.060000000000172804, 4.237500000000068)
+	cisTestAzureThresholds(t, cisAzureCompute201(), 0.5190000000000055, 1.4880000000000564, 0.060000000000172804, 4.237500000000068)
 }
 
-func cisTestAzureThresholds(t *testing.T, p cisProfile, overflow, header, split float64) {
+func cisTestAzureThresholds(t *testing.T, p cisProfile, center, overflow, header, split float64) {
 	t.Helper()
 	for _, tc := range []struct {
 		name  string
 		limit float64
 	}{
-		{"summary header", 0}, {"summary center", 0.5190000000000055}, {"summary containment", overflow},
+		{"summary header", 0}, {"summary center", center}, {"summary containment", overflow},
 		{"mapping header", header}, {"mapping center", 0.14999999999997726}, {"mapping containment", 0},
 		{"ordinary", 2.6999999999999886}, {"split", split},
 	} {
@@ -215,7 +243,9 @@ func cisTestAzureThresholds(t *testing.T, p cisProfile, overflow, header, split 
 			for _, side := range []float64{-1, 1} {
 				for _, d := range []float64{math.Nextafter(tc.limit, 0), tc.limit, math.Nextafter(tc.limit, math.Inf(1))} {
 					var span, cell pciBox
-					if tc.name == "summary containment" || tc.name == "mapping containment" {
+					if tc.name == "summary containment" && d > 1.5 && side > 0 {
+						span, cell = pciBox{ymin: -1, ymax: 0}, pciBox{ymin: -1.75, ymax: d}
+					} else if tc.name == "summary containment" || tc.name == "mapping containment" {
 						span, cell = cisOCIContainmentBoxes(t, side, d)
 					} else {
 						span, cell = cisOCICenteredBoxes(t, side*d)
@@ -237,7 +267,7 @@ func cisTestAzureThresholds(t *testing.T, p cisProfile, overflow, header, split 
 					case "summary center", "summary containment":
 						span.xmin, span.xmax = 161, 220
 						cell.xmin, cell.xmax = 77, 84
-						_, err := p.summary.rows([]cisLine{{page: p.regions.summary, layout: &cisLayout{raw: "1 Tree"}, words: []cisWord{{cell, "1"}, {span, "Tree"}}}}, 0, nil)
+						_, err := p.summary.rows([]cisLine{{page: p.regions.summary, layout: &cisLayout{raw: "1 Tree"}, words: []cisWord{{cell, "1"}, {span, "Tree"}}}}, -2, nil)
 						ok = err == nil
 					case "mapping center", "mapping containment":
 						var cols [5][]cisLine

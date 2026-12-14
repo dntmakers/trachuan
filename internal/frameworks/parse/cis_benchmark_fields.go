@@ -15,15 +15,15 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	azure, compute, storage bool
-	azureBands              cisAzureBands
-	aws, oci                bool
-	tables                  cisMeasuredSet[cisTableBand]
-	margin                  int
-	baseline                float64
-	grid                    cisSmallGrid
-	proseHeight, codeHeight cisBand
-	mapping                 cisMapping
+	azure, compute, database, storage bool
+	azureBands                        cisAzureBands
+	aws, oci, aiml                    bool
+	tables                            cisMeasuredSet[cisTableBand]
+	margin                            int
+	baseline                          float64
+	grid                              cisSmallGrid
+	proseHeight, codeHeight           cisBand
+	mapping                           cisMapping
 }
 
 func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText) ([]cisBodyHeading, error) {
@@ -46,7 +46,7 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, ro
 	if err != nil {
 		return nil, err
 	}
-	if (f.compute || f.storage) && !f.sectionOwners(rows, headings) {
+	if f.usesComputeHeadings() && !f.computeOwners(rows, headings) {
 		return nil, fmt.Errorf("invalid benchmark section inventory")
 	}
 	if f.oci && !cisOCIAuditInventory(headings) {
@@ -82,7 +82,10 @@ func cisFields() [10]cisField {
 func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, error) {
 	blocks := []string{"Assessment Status:\n" + string(h.Assessment)}
 	lines := h.lines
-	for _, field := range cisFields() {
+	for index, field := range cisFields() {
+		if f.database && omission && index != 0 && index != 7 && index != 9 {
+			continue
+		}
 		if f.azure && omission && (field.label == "Remediation:" || field.label == "Default Value:") {
 			continue
 		}
@@ -90,7 +93,7 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			return "", fmt.Errorf("missing benchmark field")
 		}
 		if lines[0].kind != cisLabel || lines[0].label != field.label {
-			if field.optional && (!f.storage || field.label == "Additional Information:") {
+			if field.optional && (!f.aiml && !f.storage || field.label == "Additional Information:") {
 				continue
 			}
 			return "", fmt.Errorf("unexpected benchmark field")

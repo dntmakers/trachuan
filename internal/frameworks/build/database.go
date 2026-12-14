@@ -68,13 +68,9 @@ func denseRecipe() retrieval.DenseRecipe {
 	return retrieval.DenseRecipe{Version: 1, Model: document.Model, Dimensions: document.Dimensions, Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash()}
 }
 
-func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, expected recipe, embedder Embedder, database Database, opener CalibrationOpener, snapshots ...*snapshotParseInputs) error {
+func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, expected recipe, embedder Embedder, database Database, opener CalibrationOpener, frozen *snapshotParseInputs) error {
 	if database == nil {
 		return fmt.Errorf("database builder unavailable")
-	}
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return err
 	}
 	data, err := readDatabaseInputsContext(ctx, base, frozen)
 	if err != nil {

@@ -51,17 +51,13 @@ func RecipeSHA256(value any) string {
 	return digest(raw)
 }
 
-func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest, database Database, snapshots ...*snapshotParseInputs) error {
+func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest, database Database, frozen *snapshotParseInputs) error {
 	evaluator, ok := database.(Evaluator)
 	if !ok {
 		return fmt.Errorf("database evaluator unavailable")
 	}
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return err
-	}
 	state := frozen.artifactState()
-	if _, err = frozen.catalogProvenance(base); err != nil {
+	if _, err := frozen.catalogProvenance(base); err != nil {
 		return err
 	}
 	vb, validateErr := validatedBuildManifest(base, state, buildRecipe())

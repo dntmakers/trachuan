@@ -19,12 +19,7 @@ func cisAzureShift(b pciBox, d, direction float64, outside bool) pciBox {
 	return b
 }
 
-func TestCISBenchmark_AzureTableEdges(t *testing.T) {
-	t.Run("Foundations", func(t *testing.T) { cisTestAzureTableEdges(t, cisAzureFoundations700()) })
-	t.Run("Compute", func(t *testing.T) { cisTestAzureTableEdges(t, cisAzureCompute201()) })
-}
-
-func cisTestAzureTableEdges(t *testing.T, p cisProfile) {
+func cisAzureTableEdges(t *testing.T, p cisProfile) {
 	t.Helper()
 
 	s, m := p.summary, p.text.mapping
@@ -82,8 +77,7 @@ func cisTestAzureTableEdges(t *testing.T, p cisProfile) {
 								b.xmin, b.xmax = col.min, col.max
 								l.words = append(l.words, cisWord{b, []string{"1", "Violet (Manual)", "☐", "☐"}[j]})
 							}
-							cisAzureChecklistTokens(&l)
-							_, err = s.rows([]cisLine{l}, 0, nil)
+							_, err = s.rows(cisAzureBoundRow(l, s), 0, nil)
 						} else {
 							var cols [5][]cisLine
 							for j, col := range m.columns.active() {
@@ -106,12 +100,7 @@ func cisTestAzureTableEdges(t *testing.T, p cisProfile) {
 	}
 }
 
-func TestCISBenchmark_AzureIGOffsets(t *testing.T) {
-	t.Run("Foundations", func(t *testing.T) { cisTestAzureIGOffsets(t, cisAzureFoundations700()) })
-	t.Run("Compute", func(t *testing.T) { cisTestAzureIGOffsets(t, cisAzureCompute201()) })
-}
-
-func cisTestAzureIGOffsets(t *testing.T, p cisProfile) {
+func cisAzureIGOffsets(t *testing.T, p cisProfile) {
 	t.Helper()
 	m := p.text.mapping
 	header := cisTableLine{headerStyle: true, values: [5]string{"Controls Version", "Control", "IG 1", "IG 2", "IG 3"}}
@@ -161,12 +150,7 @@ func cisTestAzureIGOffsets(t *testing.T, p cisProfile) {
 	}
 }
 
-func TestCISBenchmark_AzureMeasuredGaps(t *testing.T) {
-	t.Run("Foundations", func(t *testing.T) { cisTestAzureMeasuredGaps(t, cisAzureFoundations700()) })
-	t.Run("Compute", func(t *testing.T) { cisTestAzureMeasuredGaps(t, cisAzureCompute201()) })
-}
-
-func cisTestAzureMeasuredGaps(t *testing.T, p cisProfile) {
+func cisAzureMeasuredGaps(t *testing.T, p cisProfile) {
 	t.Helper()
 
 	for _, checklist := range []bool{false, true} {
@@ -175,7 +159,7 @@ func cisTestAzureMeasuredGaps(t *testing.T, p cisProfile) {
 			gaps, split = p.summary.gaps, 0
 		}
 		for kind, b := range gaps.active() {
-			for _, d := range []float64{b.min, b.max, math.Nextafter(b.min, math.Inf(-1)), math.Nextafter(b.max, math.Inf(1))} {
+			for _, d := range []float64{b.min, (b.min + b.max) / 2, b.max, math.Nextafter(b.min, math.Inf(-1)), math.Nextafter(b.max, math.Inf(1))} {
 				first, second := &cisLayout{}, &cisLayout{order: 1, blanks: kind}
 				var cols [5][]cisLine
 				cols[1] = []cisLine{{layout: first, pciBox: pciBox{ymin: -15, ymax: 0}}, {layout: second, pciBox: pciBox{ymin: d, ymax: d + 15}}}
@@ -188,12 +172,7 @@ func cisTestAzureMeasuredGaps(t *testing.T, p cisProfile) {
 	}
 }
 
-func TestCISBenchmark_AzureMeasuredAlignment(t *testing.T) {
-	t.Run("Foundations", func(t *testing.T) { cisTestAzureMeasuredAlignment(t, cisAzureFoundations700()) })
-	t.Run("Compute", func(t *testing.T) { cisTestAzureMeasuredAlignment(t, cisAzureCompute201()) })
-}
-
-func cisTestAzureMeasuredAlignment(t *testing.T, p cisProfile) {
+func cisAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 	t.Helper()
 	f := p.text
 	header := cisTableLine{headerStyle: true, values: [5]string{"Controls Version", "Control", "IG 1", "IG 2", "IG 3"}}
@@ -216,7 +195,12 @@ func cisTestAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 		{"split", f.mapping.splitTolerance, []cisLayout{{raw: first}, {raw: second}}},
 	} {
 		for _, dir := range []float64{-1, 1} {
-			for _, outside := range []bool{false, true} {
+			for _, edge := range []string{"inside", "at", "outside"} {
+				outside := edge == "outside"
+				deviation := tc.limit
+				if edge == "inside" {
+					deviation /= 2
+				}
 				var cells []cisLine
 				for j, word := range []string{"v8", "Blue", "●"} {
 					if j == 2 && tc.name == "single" {
@@ -225,7 +209,7 @@ func cisTestAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 					col := f.mapping.columns.slots[j]
 					box := pciBox{xmin: col.min, xmax: col.max, ymin: 8, ymax: 32}
 					if j == 0 {
-						box = cisAzureShift(box, tc.limit, dir, outside)
+						box = cisAzureShift(box, deviation, dir, outside)
 					}
 					cells = append(cells, cisLine{pciBox: box, text: word, words: []cisWord{{box, word}}})
 				}
@@ -234,7 +218,7 @@ func cisTestAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 						cells[0].ymin, cells[0].ymax = 8, 32
 					}
 					if (f.projectCandidate(cells, cisBand{8, 32}, tc.raw) != nil) == outside {
-						t.Errorf("%s side=%g outside=%t word=%t", tc.name, dir, outside, wordOnly)
+						t.Errorf("%s side=%g edge=%s word=%t", tc.name, dir, edge, wordOnly)
 					}
 				}
 			}
@@ -242,12 +226,7 @@ func cisTestAzureMeasuredAlignment(t *testing.T, p cisProfile) {
 	}
 }
 
-func TestCISBenchmark_AzurePhysicalColumns(t *testing.T) {
-	t.Run("Foundations", func(t *testing.T) { cisTestAzurePhysicalColumns(t, cisAzureFoundations700()) })
-	t.Run("Compute", func(t *testing.T) { cisTestAzurePhysicalColumns(t, cisAzureCompute201()) })
-}
-
-func cisTestAzurePhysicalColumns(t *testing.T, p cisProfile) {
+func cisAzurePhysicalColumns(t *testing.T, p cisProfile) {
 	t.Helper()
 
 	s, m := p.summary, p.text.mapping
@@ -273,8 +252,7 @@ func cisTestAzurePhysicalColumns(t *testing.T, p cisProfile) {
 				}
 				var err error
 				if checklist {
-					cisAzureChecklistTokens(&l)
-					_, err = s.rows([]cisLine{l}, 10, nil)
+					_, err = s.rows(cisAzureBoundRow(l, s), 10, nil)
 				} else {
 					_, err = m.project(l)
 				}
@@ -284,6 +262,21 @@ func cisTestAzurePhysicalColumns(t *testing.T, p cisProfile) {
 			}
 		}
 	}
+}
+
+func cisAzureBoundRow(l cisLine, s cisSummary) []cisLine {
+	if !s.storage {
+		cisAzureChecklistTokens(&l)
+		return []cisLine{l}
+	}
+	title := &l.words[1]
+	title.Text, _, _ = strings.Cut(title.Text, " ")
+	next := *title
+	next.Text = "(Manual)"
+	title.ymax = title.ymin + 4
+	next.ymin = title.ymax + 0.4
+	cisAzureChecklistTokens(&l)
+	return []cisLine{l, {page: l.page, layout: &cisLayout{raw: next.Text, order: 1}, words: []cisWord{next}}}
 }
 
 func cisAzureChecklistTokens(l *cisLine) {
@@ -304,4 +297,16 @@ func cisAzureChecklistTokens(l *cisLine) {
 		l.words = append(l.words, a, b)
 	}
 	l.layout.raw = strings.Join(tokens, " ")
+}
+
+func TestCISBenchmark_AzureBounds(t *testing.T) {
+	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201(), "Database": cisAzureDatabase201(), "Storage": cisAzureStorage201()} {
+		t.Run(name, func(t *testing.T) {
+			cisAzureTableEdges(t, p)
+			cisAzureIGOffsets(t, p)
+			cisAzureMeasuredGaps(t, p)
+			cisAzureMeasuredAlignment(t, p)
+			cisAzurePhysicalColumns(t, p)
+		})
+	}
 }

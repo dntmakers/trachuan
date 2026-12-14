@@ -4,7 +4,22 @@ import (
 	"math"
 	"strconv"
 	"testing"
+
+	"danny.vn/trachuan/internal/pdftext"
 )
+
+func cisStorageHistoryPage(lines []cisLine, raw pdftext.Page) bool {
+	if len(lines) == 0 {
+		return false
+	}
+	for i, l := range lines[1:] {
+		l.layout.order = i + 1
+		if !(cisAzurePosition{}).matches(l, raw) {
+			return false
+		}
+	}
+	return cisStorageHistory().page(lines[0].page, lines)
+}
 
 func TestCISBenchmark_AzureStorageHistoryRows(t *testing.T) {
 	for _, change := range []string{"valid", "first gap", "second gap", "other page", "other position", "missing date", "duplicate version", "no description", "shifted date", "wrong column", "wrong height", "misaligned word", "empty page", "header only", "split description", "shared block"} {
@@ -73,22 +88,24 @@ func TestCISBenchmark_AzureStorageHistoryBounds(t *testing.T) {
 		{316, 1, cisBand{18.41599999999994, 18.57000000000002}},
 	} {
 		for i, d := range cisComputeEdges(tc.band) {
-			if cisStorageHistoryGap(tc.page, tc.row, d) != (i > 0 && i < 4) {
+			if cisStorageHistory().startGap(tc.page, tc.row, d) != (i > 0 && i < 4) {
 				t.Errorf("row %d/%d gap %g", tc.page, tc.row, d)
 			}
 		}
 	}
 	for i, d := range cisComputeEdges(cisBand{2.2199999999999704, 2.4600000000000364}) {
-		r := cisStorageHistoryRow{span: cisBand{-14, 0}}
-		if r.wrap(pciBox{213, d, 300, d + 13.38}) != (i > 0 && i < 4) {
+		var cols [5][]cisLine
+		cols[1] = []cisLine{{layout: &cisLayout{}, pciBox: pciBox{213, -14, 300, 0}}, {layout: &cisLayout{order: 1}, pciBox: pciBox{213, d, 300, d + 13.38}}}
+		partition, err := cisPartitionRows(cols, cisStorageHistory().rules(-20))
+		if (err == nil && len(partition.rows) == 1) != (i > 0 && i < 4) {
 			t.Errorf("wrap gap %g", d)
 		}
 	}
-	for col, x := range []cisBand{{77.544, 138.276}, {152.42, 179.708}, {212.45, 533.302}} {
+	for col, x := range []cisBand{{77.544, 138.276}, {212.45, 533.302}, {152.42, 179.708}} {
 		for i, d := range cisComputeEdges(x) {
 			for j, h := range cisComputeEdges(cisBand{13.379999999999995, 13.38000000000011}) {
 				box := pciBox{d, 0, d, h}
-				got := cisStorageHistoryColumn(box, []cisWord{{box, "Leaf"}})
+				got := cisStorageHistory().column(box, []cisWord{{box, "Leaf"}})
 				if (got == col) != (i > 0 && i < 4 && j > 0 && j < 4) {
 					t.Errorf("history column %d x %g height %g", col, d, h)
 				}
@@ -99,10 +116,14 @@ func TestCISBenchmark_AzureStorageHistoryBounds(t *testing.T) {
 	for _, dir := range []float64{-1, 1} {
 		for _, d := range []float64{math.Nextafter(center, 0), center, math.Nextafter(center, 1)} {
 			span, cell := cisOCICenteredBoxes(t, dir*d)
-			for i := range 2 {
-				r := cisStorageHistoryRow{span: cisBand{span.ymin, span.ymax}, cells: [2]pciBox{span, span}}
-				r.cells[i] = cell
-				if r.complete() != (d <= center) {
+			for _, i := range []int{0, 2} {
+				var cols [5][]cisLine
+				layout := &cisLayout{}
+				for _, col := range []int{0, 1, 2} {
+					cols[col] = []cisLine{{layout: layout, pciBox: span}}
+				}
+				cols[i][0].pciBox = cell
+				if cisStorageHistory().complete(cols, 0, true) != (d <= center) {
 					t.Errorf("history center %d at %g", i, dir*d)
 				}
 			}
@@ -156,6 +177,7 @@ func TestCISBenchmark_AzureStorageHistoryOwnership(t *testing.T) {
 			case "empty fragment":
 				lines[3].fragments = nil
 			case "different block":
+				lines[3].block, lines[3].index = 95, 0
 				lines[3].fragments[0].block = 95
 				lines[3].fragments[0].index = 0
 				raw = cisStorageTestBoxes(lines)

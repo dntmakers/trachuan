@@ -22,7 +22,7 @@ func ReadReviewedKeys(reg *registry.Registry, catalogs map[string]*parse.Result,
 	var profiles []registry.DirectMappingSource
 	if reg.Version != 0 && reg.Version != 1 {
 		var profileErr error
-		profiles, profileErr = reg.DirectMappingSources()
+		profiles, profileErr = reg.DirectMappingSources(reg.ParserTable)
 		if profileErr != nil {
 			return nil, profileErr
 		}
@@ -198,10 +198,10 @@ func reviewedOwner(reg *registry.Registry, catalogs map[string]*parse.Result, ke
 		}
 		switch key.Source {
 		case "nist-oscal":
-			file, err := v.SelectedSource()
+			file, err := v.SelectedSourceWithTable(reg.ParserTable)
 			return err == nil && file.Role == "catalog" && file.Format == "oscal-json" && v.Parser == "nist-oscal-800-53" && key.From.Code == key.To.Code && key.From.Version == key.To.Version
 		case "nist-csf-withdrawals", "nist-csf-references":
-			file, err := v.SelectedSource()
+			file, err := v.SelectedSourceWithTable(reg.ParserTable)
 			if err != nil || file.Role != "catalog" || file.Format != "xlsx" || v.Parser != "nist-csf-2-xlsx" {
 				return false
 			}

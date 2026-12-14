@@ -10,7 +10,7 @@ func (p cisProfile) storageClosure(pages [][]cisLine, in PDFInputs) bool {
 		if i == 0 {
 			lines = lines[1:]
 		}
-		if !cisStorageHistoryPage(lines, in.BBox[p.regions.history-1+i]) {
+		if !cisStorageHistory().page(p.regions.history+i, lines) {
 			return false
 		}
 	}

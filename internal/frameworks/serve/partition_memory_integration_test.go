@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +34,7 @@ func TestOpen_RejectsEachPartitionCategoryAcrossBound(t *testing.T) {
 	}
 	reset(t)
 	open := func(limit int64) (*Engine, error) {
-		return openWithPartitionLimit(ctx, e.db, syntheticQuery{}, Options{CursorKey: e.key}, limit)
+		return openWithPartitionLimit(ctx, e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key}, limit)
 	}
 	lo, hi := int64(1), int64(16384)
 	for lo < hi {
