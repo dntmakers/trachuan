@@ -25,7 +25,7 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 	table := parse.Default()
 	entry, ok := table.Requirements(name)
 	require.True(t, ok, "missing benchmark binding")
-	v := registry.Framework{Code: code, Version: version, Parser: name, ParseSource: "invented.pdf"}
+	v := registry.Framework{Code: code, Version: version, Parser: name, CitationScheme: "cis-benchmark", ParseSource: "invented.pdf"}
 	for _, mutation := range []string{"valid", "edition", "code", "amends", "role", "source", "unset", "digest", "format"} {
 		t.Run(mutation, func(t *testing.T) {
 			candidate := v

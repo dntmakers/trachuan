@@ -36,7 +36,7 @@ func TestRequest_IntersectionAndCitationRouting(t *testing.T) {
 	r, err := e.validate(Request{Query: "alpha standard a.5 (1)", Filters: map[string][]string{"frameworks": {"fw-alpha"}, "versions": {"fw:fw-beta:1"}}})
 	require.NoError(t, err)
 	require.Empty(t, e.selectVersions(r))
-	require.Equal(t, []citationRoute{{"fw-alpha", "A.5(1)"}}, e.citations(r.Query))
-	require.Equal(t, []citationRoute{{"fw-alpha", "A.5.1"}}, e.citations("FW-ALPHA A.5.1"))
+	require.Equal(t, []citationRoute{{code: "fw-alpha", citation: "A.5(1)"}}, e.citations(r.Query))
+	require.Equal(t, []citationRoute{{code: "fw-alpha", citation: "A.5.1"}}, e.citations("FW-ALPHA A.5.1"))
 	require.Empty(t, e.citations("questions about FW-ALPHA A.5.1"))
 }

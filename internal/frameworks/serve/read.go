@@ -32,7 +32,7 @@ func (e *Engine) readCursor(item ReadItem, release string, p projection) (contin
 	} else if !utf8.ValidString(item.Handle) || utf8.RuneCountInString(item.Handle) > retrieval.ReadHandleMax || strings.ContainsRune(item.Handle, 0) {
 		return c, "invalid_item"
 	}
-	h, err := parseHandle(c.Handle)
+	h, err := e.parseEditionHandle(c.Handle)
 	if err != nil {
 		if item.Next != "" {
 			return c, "invalid_next"
@@ -70,6 +70,9 @@ func (e *Engine) Read(ctx context.Context, request ReadRequest, caller Caller) (
 			laws = laws || lawErr == nil
 		}
 		c, code := e.readCursor(item, request.Release, p)
+		if code == "invalid_handle" && request.ExpectedHandle != "" && item.Next == "" && item.Handle == request.ExpectedHandle {
+			return response, ErrInvalidHandle
+		}
 		if code == "" && request.ExpectedHandle != "" && c.Handle != request.ExpectedHandle {
 			code = "invalid_next"
 		}
