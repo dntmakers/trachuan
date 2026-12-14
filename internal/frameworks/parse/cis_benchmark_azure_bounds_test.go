@@ -287,7 +287,7 @@ func cisAzureChecklistTokens(l *cisLine) {
 }
 
 func TestCISBenchmark_AzureBounds(t *testing.T) {
-	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201()} {
+	for name, p := range map[string]cisProfile{"Foundations": cisAzureFoundations700(), "AIML": cisAzureAIML100(), "Compute": cisAzureCompute201(), "Database": cisAzureDatabase201()} {
 		t.Run(name, func(t *testing.T) {
 			cisAzureTableEdges(t, p)
 			cisAzureIGOffsets(t, p)

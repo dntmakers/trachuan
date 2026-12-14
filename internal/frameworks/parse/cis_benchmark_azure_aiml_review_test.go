@@ -169,7 +169,7 @@ func TestCISBenchmark_AzureAIMLClosingRow(t *testing.T) {
 			}
 			appendix := cisAIMLTestPages()
 			appendix[3] = cisAIMLTestAppendix(551, lines...)
-			valid := p.checkRegions(pages) == nil && cisAIMLAppendixMatches(appendix, headings)
+			valid := p.checkRegions(pages, PDFInputs{}) == nil && cisAIMLAppendixMatches(appendix, headings)
 			if valid != (mutation == "valid" || mutation == "earlier" || mutation == "v8 only") {
 				t.Fatal("incorrect appendix closure")
 			}

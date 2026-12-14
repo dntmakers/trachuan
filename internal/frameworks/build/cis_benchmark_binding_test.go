@@ -106,6 +106,10 @@ func TestCISBenchmark_AzureCompute(t *testing.T) {
 	cisCheckBenchmarkBinding(t, "cisbenchazurecompute-v2-0-1-pdf", "cisbenchazurecompute", "v2.0.1", "")
 }
 
+func TestCISBenchmark_AzureDatabase(t *testing.T) {
+	cisCheckBenchmarkBinding(t, "cisbenchazuredatabase-v2-0-1-pdf", "cisbenchazuredatabase", "v2.0.1", "")
+}
+
 func TestCISBenchmark_OCI(t *testing.T) {
 	cisCheckBenchmarkBinding(t, "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2", "1")
 }

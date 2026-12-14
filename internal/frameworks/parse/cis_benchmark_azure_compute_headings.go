@@ -52,12 +52,12 @@ func cisComputeIsolated(l cisLine, block int, box pciBox) bool {
 	return l.words[0].xmin == box.xmin && l.words[len(l.words)-1].xmax == box.xmax
 }
 
-func cisComputeHeadingStyle(l cisLine, m cisMain, s cisStyle) (cisStyle, error) {
+func (f cisText) computeHeadingStyle(l cisLine, m cisMain, s cisStyle) (cisStyle, error) {
 	invalid := func() (cisStyle, error) { return cisStyle{}, fmt.Errorf("invalid benchmark heading evidence") }
 	if !cisAzureTokens(l) {
 		return invalid()
 	}
-	for i, w := range cisComputeWitnesses() {
+	for i, w := range f.headingWitnesses() {
 		if l.page != w.page || l.layout.physical != w.layout {
 			continue
 		}
@@ -79,13 +79,13 @@ func cisComputeHeadingStyle(l cisLine, m cisMain, s cisStyle) (cisStyle, error) 
 		return s, nil
 	}
 	block := 0
-	if l.page == 17 {
+	if f.compute && l.page == 17 || f.database && l.page == 16 {
 		block = 1
 	}
 	if m.heights.slots[s.heading].position(l, cisHeight) != cisInside || l.joined || l.block != block {
 		return invalid()
 	}
-	if l.index == 0 && (l.page == 332 || l.page == 334) {
+	if f.compute && l.index == 0 && (l.page == 332 || l.page == 334) {
 		id, box := "5", pciBox{72.024, 54.5562, 250.5366, 72.3516}
 		if l.page == 334 {
 			id, box = "7", pciBox{72.024, 54.5562, 375.91176, 72.3516}

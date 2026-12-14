@@ -13,6 +13,32 @@ func TestCISBenchmark_ComputeBindingIdentity(t *testing.T) {
 	cisCheckBindingIdentity(t, "cisbenchazurecompute-v2-0-1-pdf", "cisbenchazurecompute", "v2.0.1", cisAzureCompute201SHA, cisAzureCompute201())
 }
 
+func TestCISBenchmark_DatabaseBindingIdentity(t *testing.T) {
+	cisCheckBindingIdentity(t, "cisbenchazuredatabase-v2-0-1-pdf", "cisbenchazuredatabase", "v2.0.1", cisAzureDatabase201SHA, cisAzureDatabase201())
+}
+
+func TestCISBenchmark_DatabaseEditionFlags(t *testing.T) {
+	for _, other := range []struct {
+		name    string
+		profile func() cisProfile
+	}{
+		{"AWS", cisAWSFoundations710}, {"OCI", cisOCIFoundations312}, {"Azure", cisAzureFoundations700}, {"AI ML", cisAzureAIML100}, {"Compute", cisAzureCompute201},
+	} {
+		t.Run(other.name, func(t *testing.T) {
+			p := other.profile()
+			p.text.database, p.summary.database = true, true
+			if p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions) == nil {
+				t.Error("accepted overlapping Database flag")
+			}
+		})
+	}
+	p := cisAzureDatabase201()
+	p.summary.database = false
+	if p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions) == nil {
+		t.Error("accepted inconsistent Database flag")
+	}
+}
+
 func cisCheckBindingIdentity(t *testing.T, id, code, version, sha string, profile cisProfile) {
 	t.Helper()
 	t.Run("registered", func(t *testing.T) {

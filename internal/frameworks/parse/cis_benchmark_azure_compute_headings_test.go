@@ -22,7 +22,11 @@ func cisComputeSample(page, layout, block int, box pciBox, text string) cisLine 
 }
 
 func TestCISBenchmark_AzureComputeSubhead(t *testing.T) {
-	p := cisAzureCompute201()
+	cisTestComputeSubhead(t, cisAzureCompute201(), 24, pciBox{72.024, 239.9438, 251.04804, 255.5984})
+}
+
+func cisTestComputeSubhead(t *testing.T, p cisProfile, page int, box pciBox) {
+	t.Helper()
 	for _, tc := range []struct {
 		name   string
 		change func(*cisLine)
@@ -51,7 +55,7 @@ func TestCISBenchmark_AzureComputeSubhead(t *testing.T) {
 		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := cisComputeSample(24, 11, 4, pciBox{72.024, 239.9438, 251.04804, 255.5984}, "Blue Violet")
+			l := cisComputeSample(page, 11, 4, box, "Blue Violet")
 			l.layout.blanks = 3
 			tc.change(&l)
 			if (cisAzureOwn(&l, p.main, p.text) && l.kind == cisProse && !l.list) != tc.ok {

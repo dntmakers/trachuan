@@ -129,6 +129,9 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 	state := cisNewBlockState(&f)
 	for i, page := range in.BBox {
 		number := first + i
+		if f.database && !cisDatabaseBlanks(number, in.Layout[i]) {
+			return nil, fmt.Errorf("invalid benchmark blank line")
+		}
 		boxes, err := cisBoxLines(page, number, g)
 		if err != nil {
 			return nil, err

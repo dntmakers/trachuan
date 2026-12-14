@@ -12,8 +12,15 @@ import (
 )
 
 func TestCISBenchmark_BindingMatrix(t *testing.T) {
-	const id = "cisbenchocifoundations-v3-1-2-pdf"
-	const code, version = "cisbenchocifoundations", "v3.1.2"
+	cisCheckBindingMatrix(t, "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2")
+}
+
+func TestCISBenchmark_DatabaseBindingMatrix(t *testing.T) {
+	cisCheckBindingMatrix(t, "cisbenchazuredatabase-v2-0-1-pdf", "cisbenchazuredatabase", "v2.0.1")
+}
+
+func cisCheckBindingMatrix(t *testing.T, id, code, version string) {
+	t.Helper()
 	entry := parse.Default()[id]
 	syntheticSHA := strings.Repeat("a", 64)
 	genericPDF := func() parse.PDFParser {

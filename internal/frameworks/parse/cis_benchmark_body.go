@@ -32,8 +32,8 @@ func cisNewBlockState(f *cisText) cisBlockState {
 func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
 	var headings []cisBodyHeading
 	var witnesses []cisComputeWitness
-	if f != nil && f.compute {
-		witnesses = cisComputeWitnesses()
+	if f != nil {
+		witnesses = f.headingWitnesses()
 	}
 	consumed := 0
 	state := cisNewBlockState(f)

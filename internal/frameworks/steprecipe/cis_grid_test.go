@@ -17,6 +17,7 @@ func TestCISGrid_RejectsStaleParserRevision(t *testing.T) {
 		"cisbenchazurefoundations-v7-0-0-pdf",
 		"cisbenchazureaiml-v1-0-0-pdf",
 		"cisbenchazurecompute-v2-0-1-pdf",
+		"cisbenchazuredatabase-v2-0-1-pdf",
 	} {
 		t.Run(id, func(t *testing.T) {
 			table := parse.Default()
@@ -45,6 +46,7 @@ func TestCISGrid_SealedRecipes(t *testing.T) {
 		{"cisbenchawsfoundations-v7-1-0-pdf", "2", []string{"1"}},
 		{"cisbenchazureaiml-v1-0-0-pdf", "1", nil},
 		{"cisbenchazurecompute-v2-0-1-pdf", "1", nil},
+		{"cisbenchazuredatabase-v2-0-1-pdf", "1", nil},
 		{"cisbenchazurefoundations-v7-0-0-pdf", "2", []string{"1"}},
 		{"cisbenchgcpfoundation-v5-0-1-pdf", "3", []string{"1", "2"}},
 		{"cisbenchocifoundations-v3-1-2-pdf", "2", []string{"1"}},

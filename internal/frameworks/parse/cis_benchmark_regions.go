@@ -90,7 +90,7 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if err != nil {
 		return nil, err
 	}
-	if err = p.checkRegions(pages); err != nil {
+	if err = p.checkRegions(pages, in); err != nil {
 		return nil, err
 	}
 	rows, err := cisChecklist(pages[r.summary-1:r.appendices[0]-1], p.geometry, p.summary)
@@ -102,6 +102,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
 	if p.text.compute && (r.main != 17 || r.summary != 420 || !cisAzureInventory(body, cisComputeMarkers, cisComputeWide, nil)) {
+		return nil, fmt.Errorf("invalid benchmark style inventory")
+	}
+	if p.text.database && (r.main != 16 || r.summary != 196 || !cisAzureInventory(body, cisDatabaseMarkers, cisDatabaseWide, nil)) {
 		return nil, fmt.Errorf("invalid benchmark style inventory")
 	}
 	if p.text.aiml && !cisAzureInventory(body, cisAIMLMarkers, cisAIMLWide, nil) {
@@ -144,10 +147,13 @@ func (r cisRegions) anchors() []cisAnchor {
 	return anchors
 }
 
-func (p cisProfile) checkRegions(pages [][]cisLine) error {
+func (p cisProfile) checkRegions(pages [][]cisLine, in PDFInputs) error {
 	r := p.regions
 	if len(pages) != r.pages || (r.history == 0) != p.text.aiml {
 		return fmt.Errorf("invalid benchmark region closure")
+	}
+	if p.text.database && (!r.databaseClosure(pages, in) || !cisDatabaseOpening(pages[189])) {
+		return fmt.Errorf("invalid benchmark Database page evidence")
 	}
 	anchors := r.anchors()
 	for i := 1; i < len(anchors); i++ {
@@ -157,7 +163,7 @@ func (p cisProfile) checkRegions(pages [][]cisLine) error {
 	}
 	cover := pages[0]
 	for _, line := range cover {
-		if cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
+		if p.text.database && !p.geometry.contentLine(line) || cisPageNumber(line.text) != "" || p.geometry.footerY.position(line, cisVertical) != cisBefore {
 			return fmt.Errorf("numbered benchmark cover")
 		}
 	}

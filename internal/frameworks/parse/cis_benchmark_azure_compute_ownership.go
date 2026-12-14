@@ -110,7 +110,7 @@ func (w cisComputeWitness) consume(lines []cisLine, i int, owner *cisBodyHeading
 	return &h, nil
 }
 
-func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
+func (f cisText) computeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 	if len(rows) != len(heads) {
 		return false
 	}
@@ -123,7 +123,7 @@ func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 		if rows[i].ID != h.ID || rows[i].Assessment != h.Assessment {
 			return false
 		}
-		if h.ID == "6" {
+		if f.compute && h.ID == "6" {
 			if found || !cisComputeSequence(heads, i) || len(h.lines) == 0 || h.lines[len(h.lines)-1].page != 333 {
 				return false
 			}
@@ -135,5 +135,5 @@ func cisComputeOwners(rows []cisChecklistRow, heads []cisBodyHeading) bool {
 			}
 		}
 	}
-	return found
+	return !f.compute || found
 }

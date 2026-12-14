@@ -12,7 +12,7 @@ type cisAzureBands struct {
 	gapMin, gapMax float64
 }
 
-func (f cisText) azureWords() bool { return f.azure || f.aiml || f.compute }
+func (f cisText) azureWords() bool { return f.azure || f.aiml || f.usesComputeHeadings() }
 
 func cisAzureTokens(l cisLine) bool {
 	if l.layout == nil || l.layout.second != nil {
@@ -70,13 +70,13 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 	s := cisStyle{kind: cisProse}
 	large, small, heading := 0, 0, 0
 	bands := m.heights.active()
-	if f.compute {
-		bands = cisComputeScan()
+	if f.usesComputeHeadings() {
+		bands = f.headingScan()
 	}
 	lastProse := -1
 	for i, w := range l.words {
 		h := w.ymax - w.ymin
-		leadingBullet := f.compute && i == 0 && strings.HasPrefix(strings.TrimLeft(l.layout.raw, " "), "•")
+		leadingBullet := f.usesComputeHeadings() && i == 0 && strings.HasPrefix(strings.TrimLeft(l.layout.raw, " "), "•")
 		if (w.Text == "•" || leadingBullet) && !f.azureBands.marker.has(h) {
 			return invalid()
 		}
@@ -86,7 +86,7 @@ func (f cisText) azureStyle(l cisLine, m cisMain) (cisStyle, error) {
 				return invalid()
 			}
 			s.wide, s.marker = f.azureMarker(l)
-			if !s.marker || f.compute && s.wide != l.joined {
+			if !s.marker || f.usesComputeHeadings() && s.wide != l.joined {
 				return invalid()
 			}
 		case f.azureBands.large.has(h):

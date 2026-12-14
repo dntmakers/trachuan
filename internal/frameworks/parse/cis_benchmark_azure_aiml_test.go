@@ -217,30 +217,30 @@ func cisAIMLRegionFixture(t *testing.T) (cisProfile, [][]cisLine) {
 func TestCISBenchmark_AzureAIMLRegions(t *testing.T) {
 	p, pages := cisAIMLRegionFixture(t)
 	r := p.regions
-	if err := p.checkRegions(pages); err != nil {
+	if err := p.checkRegions(pages, PDFInputs{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, page := range []int{1, 2, 7, 18, 509, 510, 520, 521, 551, 552} {
 		extra := slices.Clone(pages)
 		extra[page-1] = append(slices.Clone(extra[page-1]), cisLine{text: "Appendix: Change History", page: page})
-		if p.checkRegions(extra) == nil {
+		if p.checkRegions(extra, PDFInputs{}) == nil {
 			t.Errorf("accepted history on %d", page)
 		}
 	}
 	for _, page := range r.appendices {
 		short := slices.Clone(pages)
 		short[page-1] = short[page-1][:1]
-		if p.checkRegions(short) == nil {
+		if p.checkRegions(short, PDFInputs{}) == nil {
 			t.Errorf("truncated appendix on %d", page)
 		}
 	}
 	for _, bad := range [][][]cisLine{pages[:551], append(slices.Clone(pages), pages[551])} {
-		if p.checkRegions(bad) == nil {
+		if p.checkRegions(bad, PDFInputs{}) == nil {
 			t.Error("accepted changed document length")
 		}
 	}
 	p.text = cisAzureFoundations700().text
-	if p.checkRegions(pages) == nil {
+	if p.checkRegions(pages, PDFInputs{}) == nil {
 		t.Error("accepted missing history for Foundations")
 	}
 }

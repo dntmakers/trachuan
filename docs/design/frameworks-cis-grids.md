@@ -56,7 +56,8 @@ during a build.
 Use revision 3 for GCP and revision 2 for AWS, OCI and Azure. Retain sealed
 prior recipes for reading. Require a fresh parse and recipe for each changed
 binding and byte-identical canonical records on replay. Reuse the same word
-encoding with edition-specific signed limits for Azure AI and ML and Compute.
+encoding with edition-specific signed limits for Azure AI and ML, Compute and
+Database.
 
 Test both endpoints and the first excluded value on each side, modulo overlap,
 ambiguous assignments, one-point shifts at fixed width, width-only changes,

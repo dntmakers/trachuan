@@ -158,6 +158,9 @@ func (f cisControlPlanner) controlPlan(lines []cisLine, layout []cisLayout, befo
 	if err != nil {
 		return nil, nil, err
 	}
+	if f.database && footer[0].page == 45 && !cisDatabaseWrap(cols[1], owners) {
+		return nil, nil, fmt.Errorf("invalid benchmark Controls boundary")
+	}
 	previous := [2]cisPath{{last: cisPlannedLine{cisBaseline: before}, ways: 1}}
 	for i := range steps {
 		step := &steps[i]
