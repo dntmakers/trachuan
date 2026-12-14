@@ -20,10 +20,12 @@ Keep ordinary opening bands separate. Pin each exception's position, full box,
 word heights and adjacent evidence. Never load private measurement files during
 a build.
 
-Only for this edition, remove the verified citation and assessment columns or
-suffix, then split each title on runs of ASCII spaces and line boundaries.
-Require identical ordered token sequences, including case and punctuation. Do
-not normalize Unicode or join hyphenated words. Keep the main title.
+Only for this edition and the editions whose profile selects this match
+([Database](frameworks-cis-azure-database.md#heading-ownership)), remove the
+verified citation and assessment columns or suffix, then split each title on
+runs of ASCII spaces and line boundaries. Require identical ordered token
+sequences, including case and punctuation. Do not normalize Unicode or join
+hyphenated words. Keep the main title.
 
 ### Section 6
 

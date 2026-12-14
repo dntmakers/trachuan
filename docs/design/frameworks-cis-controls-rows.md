@@ -104,9 +104,9 @@ independently for each edition. Preserve the original line once. Never use this
 limit to join adjacent data lines, change a row boundary or relax a cell or
 header check.
 
-Reject a nonzero single-line limit in GCP, OCI and Azure Compute bindings. Test
-the exact bound and next larger deviation, a displaced word within a plausible
-box, a missing or extra slot, a Version box equally distant from two Control
-lines, an ambiguous split and a crossing row. Reject the same
-over-ordinary-limit geometry in GCP, OCI and Azure Compute, and outside the
-approved Controls data.
+Reject a nonzero single-line limit in GCP, OCI, Azure Compute and Azure Database
+bindings. Test the exact bound and next larger deviation, a displaced word
+within a plausible box, a missing or extra slot, a Version box equally distant
+from two Control lines, an ambiguous split and a crossing row. Reject the same
+over-ordinary-limit geometry in GCP, OCI, Azure Compute and Azure Database, and
+outside the approved Controls data.
