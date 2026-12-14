@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -99,7 +101,7 @@ func TestSelectCorrection_Rule(t *testing.T) {
 		{name: "older reading waiver does not cover newer reading", candidates: []correctionCandidate{testCorrection(9, "verified", blocking()), testCorrection(3, "verified", blocking())}, waiver: correctionWaiver(correctionCheckBinding(3), good), wantSeq: 3, wantFlagged: true},
 		{name: "waiver for another PDF is ignored", candidates: []correctionCandidate{testCorrection(5, "verified", blocking())}, waiver: correctionWaiver(otherPDF, blank)},
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "invented", Version: "1"}}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var waivers *waiverFile

@@ -48,7 +48,7 @@ func csaFixture(t *testing.T, mutate func(*excelize.File)) []byte {
 
 func TestCSAParseInventedWorkbook(t *testing.T) {
 	expected := 2
-	result, err := Parse("csa-ccm-4-1-xlsx", csaFixture(t, nil), "invented", "1", &expected)
+	result, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", csaFixture(t, nil), "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestCSAParseInventedWorkbook(t *testing.T) {
 func TestCSAPreservesInternalWhitespace(t *testing.T) {
 	expected := 2
 	data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", "D5", "  First  second\nthird  ") })
-	result, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	result, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestCSARejectsNonpositiveCount(t *testing.T) {
 		}
 	})
 	expected := 0
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted zero count")
 	}
 }
@@ -99,11 +99,11 @@ func TestCSADeterministicAndIgnoresOtherSheets(t *testing.T) {
 		_, _ = f.NewSheet("Other")
 		_ = f.SetCellValue("Other", "A1", "invented sentinel")
 	})
-	first, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	first, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	second, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil || !reflect.DeepEqual(first, second) {
 		t.Fatal("non-deterministic result")
 	}
@@ -171,7 +171,7 @@ func TestCSAGuards(t *testing.T) {
 		}, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse("csa-ccm-4-1-xlsx", csaFixture(t, tc.mutate), "invented", "1", &tc.count)
+			_, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", csaFixture(t, tc.mutate), "invented", "1", &tc.count)
 			if err == nil {
 				t.Fatal("expected failure")
 			}
@@ -186,7 +186,7 @@ func TestCSARejectsMissingGroupMerges(t *testing.T) {
 		}
 	})
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted missing group merges")
 	}
 }
@@ -208,7 +208,7 @@ func TestCSARejectsOtherRowTwoLabels(t *testing.T) {
 			if address == "A2" || address == "E2" {
 				wantError = "invalid workbook header"
 			}
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil || err.Error() != wantError {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil || err.Error() != wantError {
 				t.Fatalf("expected %s, got %v", wantError, err)
 			}
 		})
@@ -220,7 +220,7 @@ func TestCSARejectsEmptyGroupAnchor(t *testing.T) {
 		t.Run(address, func(t *testing.T) {
 			data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", address, "") })
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil || err.Error() != "invalid workbook header" {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil || err.Error() != "invalid workbook header" {
 				t.Fatalf("expected invalid workbook header, got %v", err)
 			}
 		})
@@ -252,7 +252,7 @@ func TestCSARejectsUnexpectedColumnInTable(t *testing.T) {
 		t.Run(address, func(t *testing.T) {
 			data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", address, "unexpected") })
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted unexpected table column")
 			}
 		})
@@ -262,7 +262,7 @@ func TestCSARejectsUnexpectedColumnInTable(t *testing.T) {
 func TestCSARejectsApplicabilityOnDomainRow(t *testing.T) {
 	data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", "F4", "unexpected") })
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted applicability on domain row")
 	}
 }

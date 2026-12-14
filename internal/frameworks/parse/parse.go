@@ -47,10 +47,6 @@ type Result struct {
 	Duplicates       int
 }
 
-func Parse(name string, data []byte, code, version string, expected *int) (*Result, error) {
-	return Table(nil).ParseCatalog(name, data, code, version, expected)
-}
-
 type PDFInputs struct {
 	Layout       []string
 	BBox         []pdftext.Page
@@ -59,6 +55,7 @@ type PDFInputs struct {
 
 type PDFParser struct {
 	CitationScheme   string
+	FirstEdition     bool
 	Revision         string
 	Legacy           bool
 	Catalog          func([]byte, string, string, *int) (*Result, error)
@@ -75,18 +72,15 @@ type PDFParser struct {
 	AmendsVersion    string
 	ReplacementCount int
 	Parse            func(PDFInputs, string, *int) (*Result, error)
+	parseCallback    func(PDFInputs, string, *int) (*Result, error)
+	catalogCallback  func([]byte, string, string, *int) (*Result, error)
+	cisBinding       *cisBenchmarkBinding
 }
 
 type Table map[string]PDFParser
 
 func Default() Table {
-	return Table{
-		"cisbenchazurefoundations-v7-0-0-pdf": cisBenchmarkPDF("cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700()),
-
-		"cisbenchawsfoundations-v7-1-0-pdf": cisBenchmarkPDF("cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710()),
-
-		"cisbenchgcpfoundation-v5-0-1-pdf":  cisBenchmarkPDF("cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501SHA, cisGCPFoundation501()),
-		"cisbenchocifoundations-v3-1-2-pdf": cisBenchmarkPDF("cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312SHA, cisOCIFoundations312()),
+	table := Table{
 		"pci-dss-4-0-1-pdf": {Revision: "1", SourceSHA: pciSHA, Role: "text", Format: "pdf", BBox: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parsePCIDSS(in.BBox, sha, expected)
 		}},
@@ -134,11 +128,20 @@ func Default() Table {
 			return finish(nodes, err, expected)
 		}},
 	}
+	for name, entry := range table {
+		entry.parseCallback, entry.Parse = entry.Parse, nil
+		entry.catalogCallback, entry.Catalog = entry.Catalog, nil
+		table[name] = entry
+	}
+	for _, spec := range cisKnownBenchmarks() {
+		table[spec.id] = cisBenchmarkPDF(spec.code, spec.version, spec.revision, spec.sha, spec.profile())
+	}
+	return table
 }
 
 func (t Table) Clone() Table {
 	if t == nil {
-		return Default()
+		return nil
 	}
 	copy := make(Table, len(t))
 	for name, entry := range t {
@@ -148,14 +151,19 @@ func (t Table) Clone() Table {
 }
 
 func (p PDFParser) MatchesEdition(code, version, amends string) bool {
+	if _, err := resolveCISBinding(p, cisBindingCheck{code: code, version: version, checkEdition: true}); err != nil {
+		return false
+	}
 	return p.EditionCode == "" || (p.EditionCode == code && p.EditionVersion == version && ((p.AmendsCode == "" && amends == "") || (p.AmendsCode == code && p.AmendsVersion == amends)))
 }
 
 func (p PDFParser) Validate() error {
+	hasPDF := p.Parse != nil || p.parseCallback != nil || p.cisBinding != nil
+	hasCatalog := p.Catalog != nil || p.catalogCallback != nil
 	if (p.EditionCode == "") != (p.EditionVersion == "") || (p.AmendsCode == "") != (p.AmendsVersion == "") || (p.AmendsCode != "" && p.EditionCode == "") {
 		return fmt.Errorf("invalid parser configuration")
 	}
-	if (p.Parse != nil || !p.Legacy || p.SourceSHA != "") && (len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "") {
+	if (hasPDF || !p.Legacy || p.SourceSHA != "") && (len(p.SourceSHA) != 64 || strings.Trim(p.SourceSHA, "0123456789abcdef") != "") {
 		return fmt.Errorf("invalid parser configuration")
 	}
 	if p.Replacement == 0 {
@@ -165,10 +173,13 @@ func (p PDFParser) Validate() error {
 	} else if p.Replacement != '\a' || !p.BBox || p.ReplacementCount <= 0 {
 		return fmt.Errorf("invalid parser configuration")
 	}
-	if p.Revision == "" || (p.Parse == nil) == (p.Catalog == nil) {
+	if _, err := resolveCISBinding(p, cisBindingCheck{}); err != nil {
 		return fmt.Errorf("invalid parser configuration")
 	}
-	if p.Parse != nil {
+	if p.Revision == "" || hasPDF == hasCatalog {
+		return fmt.Errorf("invalid parser configuration")
+	}
+	if hasPDF {
 		if p.Legacy || p.Role != "text" || p.Format != "pdf" || (!p.Layout && !p.BBox && !p.OCRPages) || (p.OCRPages && (p.Layout || p.BBox)) {
 			return fmt.Errorf("invalid parser configuration")
 		}
@@ -180,7 +191,7 @@ func (p PDFParser) Validate() error {
 
 func (t Table) Validate() error {
 	if t == nil {
-		t = Default()
+		return fmt.Errorf("missing parser table")
 	}
 	for name, entry := range t {
 		if name == "" {
@@ -189,32 +200,62 @@ func (t Table) Validate() error {
 		if err := entry.Validate(); err != nil {
 			return err
 		}
+		if _, err := resolveCISBinding(entry, cisBindingCheck{id: name}); err != nil {
+			return fmt.Errorf("invalid parser configuration")
+		}
 	}
 	return nil
 }
 
-func (t Table) Requirements(name string) (PDFParser, bool) {
-	if t == nil {
-		t = Default()
-	}
+func (t Table) parser(name string) (PDFParser, bool) {
 	p, ok := t[name]
-	if ok && p.Validate() != nil {
+	if !ok || p.Validate() != nil {
 		return PDFParser{}, false
 	}
-	return p, ok
+	if _, err := resolveCISBinding(p, cisBindingCheck{id: name}); err != nil {
+		return PDFParser{}, false
+	}
+	return p, true
+}
+
+func (t Table) Requirements(name string) (PDFParser, bool) {
+	p, ok := t.parser(name)
+	if !ok {
+		return PDFParser{}, false
+	}
+	p.Parse, p.Catalog = nil, nil
+	p.parseCallback, p.catalogCallback = nil, nil
+	return p, true
+}
+
+func (t Table) ValidateCISRegistryBinding(name, code, version string, sources []string) error {
+	if t == nil {
+		return fmt.Errorf("missing parser table")
+	}
+	var p PDFParser
+	if name != "" {
+		p, _ = t.parser(name)
+	}
+	check := cisBindingCheck{id: name, code: code, version: version, checkEdition: true}
+	if _, err := resolveCISBinding(p, check); err != nil {
+		return err
+	}
+	for _, sha := range sources {
+		check.sha, check.checkSource = sha, true
+		if _, err := resolveCISBinding(p, check); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t Table) NeedsPDF(name string) bool {
-	p, ok := t.Requirements(name)
-	return ok && p.Parse != nil && (p.Layout || p.BBox)
+	p, ok := t.parser(name)
+	return ok && (p.Parse != nil || p.parseCallback != nil || p.cisBinding != nil) && (p.Layout || p.BBox)
 }
 
 func (t Table) ParseCatalog(name string, data []byte, code, version string, expected *int) (*Result, error) {
-	p, ok := t.Requirements(name)
-	if !ok || p.Catalog == nil {
-		return nil, fmt.Errorf("unknown parser")
-	}
-	return p.Catalog(data, code, version, expected)
+	return t.dispatch(parseRequest{name: name, code: code, version: version, data: data, expected: expected, catalog: true, checkEdition: true})
 }
 
 func ValidateCount(result *Result, expected *int) error {
@@ -243,15 +284,11 @@ func ValidateOCRResult(result *Result, expected *int) error {
 }
 
 func (t Table) ParsePDF(name string, inputs PDFInputs, sourceSHA string, expected *int) (*Result, error) {
-	p, ok := t.Requirements(name)
-	if !ok || p.Parse == nil {
-		return nil, fmt.Errorf("unknown parser")
-	}
-	return p.Parse(inputs, sourceSHA, expected)
+	return t.dispatch(parseRequest{name: name, inputs: inputs, sha: sourceSHA, expected: expected})
 }
 
-func ParsePages(name string, pages []string, code, version, sourceSHA string, expected *int) (*Result, error) {
-	return Table(nil).ParsePDF(name, PDFInputs{Layout: pages}, sourceSHA, expected)
+func (t Table) ParsePages(name string, pages []string, code, version, sourceSHA string, expected *int) (*Result, error) {
+	return t.dispatch(parseRequest{name: name, code: code, version: version, sha: sourceSHA, inputs: PDFInputs{Layout: pages}, expected: expected, checkEdition: true})
 }
 
 func parseISO27002Pages(pages []string, sourceSHA string, expected *int, layout iso27002Layout) (*Result, error) {

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -149,7 +151,7 @@ func testClaudeTokenCalls(t *testing.T, billing bool, incomplete ...bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(data)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +297,7 @@ func TestLedgerAudit_VisionUsesDurableSendRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(data)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +379,7 @@ func TestLedgerAudit_RecordBeforeTLSRequestHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,7 @@ func verifyCatalogTextSources(frozen *snapshotParseInputs, catalogs []catalog) e
 	}
 	needsOCR := false
 	for _, v := range versions {
-		if entry, _ := frozen.table.Requirements(v.Parser); entry.OCRPages {
+		if entry, _ := frozen.registry.ParserTable.Requirements(v.Parser); entry.OCRPages {
 			needsOCR = true
 			break
 		}
@@ -54,11 +54,11 @@ func verifyCatalogTextSources(frozen *snapshotParseInputs, catalogs []catalog) e
 		if c.Code != v.Code || c.Version != v.Version {
 			return fmt.Errorf("catalog editions mismatch")
 		}
-		file, err := v.SelectedSourceWithTable(frozen.table)
+		file, err := v.SelectedSourceWithTable(frozen.registry.ParserTable)
 		if err != nil {
 			return hide("select source", err)
 		}
-		entry, _ := frozen.table.Requirements(v.Parser)
+		entry, _ := frozen.registry.ParserTable.Requirements(v.Parser)
 		var decision OCRGateDecision
 		if entry.OCRPages {
 			var ok bool

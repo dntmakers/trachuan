@@ -14,7 +14,8 @@ identify benchmark sections.
 
 Use one [binding](../../internal/frameworks/parse/parse.go) per edition,
 `<code>-<version with dots replaced by hyphens>-pdf`, with revision, exact
-edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Share the state
+edition pair, file SHA-256, `text`/`pdf`, `Layout` and `BBox`. Resolve every
+identity by the [binding rules](frameworks-cis-binding.md). Share the state
 machine. Run both adapter modes sequentially. Use word boxes to assign regions
 and lines and layout text to preserve literal spacing. Follow the
 [table profiles](frameworks-parser-profiles-tables.md) for geometry checks. All

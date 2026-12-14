@@ -18,14 +18,6 @@ func (blockedDiagnostic) Error() string { return "frameworks command failed" }
 
 func (blockedDiagnostic) PrivateDiagnostic() string { return "ocr_blocked" }
 
-func Run(args []string, out io.Writer) error {
-	return RunWithExtractor(context.Background(), args, out, build.NewLazyPDFRuntime(context.Background()))
-}
-
-func RunWithExtractor(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor) error {
-	return RunWithOptions(ctx, args, out, extractor, nil)
-}
-
 func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
 	return RunWithLocalGate(ctx, args, out, extractor, table, nil)
 }
@@ -105,7 +97,7 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 			}
 			return err
 		}
-		data, err := reg.Read(file.Path)
+		data, err := reg.Read(file.Path, table)
 		if err != nil {
 			if v.Access == "licensed" {
 				return fmt.Errorf("frameworks command failed")
@@ -164,7 +156,7 @@ func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Write
 		if err != nil {
 			return err
 		}
-		data, err := reg.Read(file.Path)
+		data, err := reg.Read(file.Path, table)
 		if err != nil {
 			return fmt.Errorf("read catalog: %w", err)
 		}
@@ -190,7 +182,7 @@ func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Write
 			if file.Role != "mapping workbook" {
 				continue
 			}
-			data, err := reg.Read(file.Path)
+			data, err := reg.Read(file.Path, table)
 			if err != nil {
 				return fmt.Errorf("read mapping workbook: %w", err)
 			}

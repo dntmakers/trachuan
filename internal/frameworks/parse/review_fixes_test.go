@@ -9,7 +9,7 @@ import (
 func TestCSF_RejectsInvalidMappings(t *testing.T) {
 	data := workbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (XX): invented"}, {"", "invented (XX.YY): [Withdrawn: Moved to XX.ZZ, invented narrative]"}, {"", "", "XX.YY-01: invented", "", "ISO/IEC 27001: 2022: Annex A Controls: 9.9\nISO/IEC 27001: 2022: Control 9.8,\nISO/IEC 27001: 2022: Annex A Controls: None\nISO/IEC 27001: 2022: Mandatory Clause: N/A\nISO/IEC 27001: 2022: unknown value\nISO/IEC 27001: 2022: Annex A Controls:\nISO/IEC 27001:\nISO/IEC 27001"}})
 	n := 3
-	r, err := Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
+	r, err := Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCSF_DescribedFunctionReferences(t *testing.T) {
 			}
 			data := workbook(t, "CSF 2.0", [][]string{{}, {}, bare, described})
 			n := 1
-			r, err := Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
+			r, err := Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +52,7 @@ func TestCSF_DescribedFunctionReferences(t *testing.T) {
 func TestOSCAL_ParameterInserts(t *testing.T) {
 	data := []byte(`{"catalog":{"params":[{"id":"global","label":"invented global"}],"groups":[{"id":"xx","controls":[{"id":"xx-1","params":[{"id":"choice","label":"invented choice label","select":{"how-many":"one-or-more","choice":["invented first","invented second"]}},{"id":"assignment","label":"invented assignment"}],"parts":[{"prose":"{{ insert: param, global }}; {{ insert: param, assignment }}; {{ insert: param, choice }}","parts":[{"prose":"{{ insert: param, assignment }}"}]}]}]}]}}`)
 	n := 2
-	r, err := Parse("nist-oscal-800-53", data, "alpha", "1.0", &n)
+	r, err := Default().ParseCatalog("nist-oscal-800-53", data, "alpha", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestReport_NISTReferencePrefix(t *testing.T) {
 func TestOSCAL_ParameterDefinedInAnotherControl(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-1","parts":[{"prose":"{{ insert: param, shared }}"}]},{"id":"xx-2","params":[{"id":"shared","label":"invented shared definition"}]}]}]}}`)
 	n := 3
-	r, err := Parse("nist-oscal-800-53", data, "alpha", "1.0", &n)
+	r, err := Default().ParseCatalog("nist-oscal-800-53", data, "alpha", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}

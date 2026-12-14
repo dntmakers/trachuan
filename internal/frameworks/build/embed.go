@@ -31,15 +31,11 @@ type Embedder interface {
 	Read(context.Context, EmbedArtifact, string, []Chunk, string) ([]Vector, error)
 }
 
-func embedStep(ctx context.Context, base, dir string, service Embedder, snapshots ...*snapshotParseInputs) error {
+func embedStep(ctx context.Context, base, dir string, service Embedder, frozen *snapshotParseInputs) error {
 	if service == nil {
 		return fmt.Errorf("embedder unavailable")
 	}
 	if err := service.Check(ctx); err != nil {
-		return err
-	}
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
 		return err
 	}
 	chunk, err := frozen.artifactState().capture(base, "chunk")

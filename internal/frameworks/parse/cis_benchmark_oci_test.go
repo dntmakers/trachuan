@@ -172,8 +172,15 @@ func TestCISBenchmark_OCI(t *testing.T) {
 	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil {
 		t.Fatal("unbound literal inventory accepted")
 	}
-	table[name] = cisBenchmarkPDF(entry.EditionCode, entry.EditionVersion, entry.Revision, entry.SourceSHA, cisOCIGridFixture())
-	got, err := table.ParsePDF(name, in, entry.SourceSHA, &count)
+	parseFixture := func(expected *int) (*Result, error) {
+		nodes, err := cisBenchmarkPagesResolved(in, entry.SourceSHA, cisOCIGridFixture())
+		result, err := finish(nodes, err, expected)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	got, err := parseFixture(&count)
 	if err != nil || got == nil || len(got.Nodes) != count {
 		t.Fatalf("invented OCI document failed: %v", err)
 	}
@@ -191,12 +198,12 @@ func TestCISBenchmark_OCI(t *testing.T) {
 		}
 	}
 	count++
-	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil {
+	if result, err := parseFixture(&count); err == nil || result != nil {
 		t.Fatal("accepted a wrong inventory total")
 	}
 	count--
 	in.BBox[209].Blocks[5].Lines[0].Words[0].XMax = "501.989"
-	if result, err := table.ParsePDF(name, in, entry.SourceSHA, &count); err == nil || result != nil || strings.Contains(err.Error(), "Paper dial") {
+	if result, err := parseFixture(&count); err == nil || result != nil || strings.Contains(err.Error(), "Paper dial") {
 		t.Fatal("accepted an out-of-band checklist mark or exposed input")
 	}
 }

@@ -36,7 +36,7 @@ func TestCISGrid_SealedRecipes(t *testing.T) {
 					validate := func() error {
 						raw, err := json.Marshal(map[string]any{"name": "parse", "version": version, "parameters": params})
 						require.NoError(t, err)
-						return ValidateParseRecipe(raw)
+						return ValidateParseRecipeWithTable(raw, parse.Default())
 					}
 					require.NoError(t, validate())
 					binding["source_sha256"] = strings.Repeat("0", 64)

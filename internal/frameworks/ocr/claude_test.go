@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -17,7 +19,7 @@ func TestClaudeCheck_RetainsUsageOnInvalidResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(data)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +51,7 @@ func TestClaudeCount_GuardsPageSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(data)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,12 +9,14 @@ import (
 	"io/fs"
 	"os"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writer) int {
+func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
 	if len(args) != 4 || args[2] != "--run-id" {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr correction-import <code> <version> --run-id <id>")
 		return 2
@@ -29,12 +31,12 @@ func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writ
 		failCorrectionImport(errout, "registry-read", err)
 		return 1
 	}
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), table)
 	if err != nil {
 		failCorrectionImport(errout, "registry-parse", err)
 		return 1
 	}
-	_, err = ocr.ImportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source))
+	_, err = ocr.ImportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source, reg))
 	if err != nil {
 		failCorrectionImport(errout, ocr.CorrectionImportPhase(err), err)
 		return 1

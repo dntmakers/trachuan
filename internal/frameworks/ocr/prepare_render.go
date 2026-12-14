@@ -23,19 +23,14 @@ type visionPages interface {
 	reference(int) (fileReference, error)
 }
 
-type memoryVisionPages [][]byte
-
-func (p memoryVisionPages) count() int                         { return len(p) }
-func (p memoryVisionPages) read(i int) ([]byte, func(), error) { return p[i], func() {}, nil }
-func (p memoryVisionPages) reference(i int) (fileReference, error) {
-	return fileReference{SHA256: hashLine(p[i]), Size: int64(len(p[i]))}, nil
-}
-
 type RenderedVisionPages struct {
 	paths   []string
 	refs    []fileReference
+	pdfSHA  string
 	cleanup func()
 }
+
+func (p *RenderedVisionPages) sourceSHA256() string { return p.pdfSHA }
 
 func (p *RenderedVisionPages) count() int { return len(p.paths) }
 func (p *RenderedVisionPages) reference(i int) (fileReference, error) {
@@ -90,6 +85,7 @@ func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte,
 	if info != pdftext.Version || raster != pdftext.Version {
 		return nil, errors.New("vision renderer version mismatch")
 	}
+	pdfSHA := hashLine(pdf)
 	paths, cleanup, err := renderer.RenderJPEG(ctx, pdf, count)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		if cleanup != nil {
@@ -110,7 +106,7 @@ func RenderVisionPages(ctx context.Context, renderer VisionRenderer, pdf []byte,
 		cleanup()
 		return nil, errRenderedPageCount
 	}
-	pages := &RenderedVisionPages{paths: paths, refs: make([]fileReference, count), cleanup: cleanup}
+	pages := &RenderedVisionPages{paths: paths, refs: make([]fileReference, count), pdfSHA: pdfSHA, cleanup: cleanup}
 	defer func() {
 		if result != nil {
 			pages.Close()

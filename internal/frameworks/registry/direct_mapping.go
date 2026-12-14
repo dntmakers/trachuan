@@ -23,11 +23,15 @@ func validateWorkbookOwner(owner Framework, table parse.Table) error {
 	return nil
 }
 
-func (r *Registry) DirectMappingSources() ([]DirectMappingSource, error) {
-	return r.directMappingSources(nil)
-}
-
-func (r *Registry) directMappingSources(table parse.Table) ([]DirectMappingSource, error) {
+func (r *Registry) DirectMappingSources(table parse.Table) ([]DirectMappingSource, error) {
+	if table == nil {
+		return nil, fmt.Errorf("missing parser table")
+	}
+	for _, version := range r.Frameworks {
+		if err := version.validateCISBinding(table); err != nil {
+			return nil, err
+		}
+	}
 	if r.Version == 0 || r.Version == 1 {
 		for _, version := range r.Frameworks {
 			for _, file := range version.Files {
@@ -60,7 +64,7 @@ func (r *Registry) directMappingSources(table parse.Table) ([]DirectMappingSourc
 		}
 		if catalogName != "" {
 			var err error
-			selected, err = version.SelectedSourceWithTable(parse.Default())
+			selected, err = version.SelectedSourceWithTable(table)
 			if err != nil {
 				return nil, fmt.Errorf("invalid selected direct catalog for %s %s: %w", version.Code, version.Version, err)
 			}

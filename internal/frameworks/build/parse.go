@@ -17,22 +17,23 @@ type catalog struct {
 	Nodes      []parse.Node `json:"nodes"`
 }
 
-func parseStep(ctx context.Context, base, dir string) error {
-	frozen, err := readSnapshotParseInputs(base, nil)
+func parseStep(ctx context.Context, base, dir string, table parse.Table) error {
+	frozen, err := readSnapshotParseInputs(base, table)
 	if err != nil {
 		return err
 	}
 	if err = frozen.loadParseInputs(); err != nil {
 		return err
 	}
-	return parseStepWith(ctx, base, dir, nil, nil, frozen)
+	return parseStepWith(ctx, base, dir, nil, frozen)
 }
 
-func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor, table parse.Table, frozen *snapshotParseInputs) error {
-	if frozen == nil {
+func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor, frozen *snapshotParseInputs) error {
+	if frozen == nil || frozen.registry == nil {
 		return fmt.Errorf("snapshot inputs missing")
 	}
 	reg := frozen.registry
+	table := reg.ParserTable
 	titles := map[relate.Key]string{}
 	if frozen.titles != nil {
 		var err error
@@ -142,7 +143,7 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		sort.Slice(rows, func(i, j int) bool { return rows[i].CitationNorm < rows[j].CitationNorm })
 		controls = append(controls, rows...)
 	}
-	if err := validateAmendments(versions, controls, frozen.table); err != nil {
+	if err := validateAmendments(versions, controls, table); err != nil {
 		return err
 	}
 	if err := writeRows(dir, "controls.jsonl", controls, frozen.stage); err != nil {

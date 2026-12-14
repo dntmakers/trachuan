@@ -40,9 +40,6 @@ type RunOptions struct {
 	removeScratch         func(string) error
 }
 
-func Run(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
-	return RunWithOptions(ctx, rel, out, embedder, database, RunOptions{}, calibration...)
-}
 func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
 	options.ParserTable = options.ParserTable.Clone()
 	if err := options.ParserTable.Validate(); err != nil {
@@ -227,7 +224,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 		if options.validateReleaseRecipe {
 			raw, marshalErr := json.Marshal(r)
-			if marshalErr != nil || steprecipe.ValidateParseRecipe(raw) != nil {
+			if marshalErr != nil || steprecipe.ValidateParseRecipeWithTable(raw, options.ParserTable) != nil {
 				return fmt.Errorf("invalid parse recipe")
 			}
 		}
@@ -310,7 +307,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	case "snapshot":
 		inputs, err = snapshotForRun(ctx, base, tmp, source, request, options, stage, pair, registryData)
 	case "parse":
-		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, options.ParserTable, parseInputs)
+		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, parseInputs)
 	case "relate":
 		err = relateStep(ctx, base, tmp, parseInputs)
 	case "chunk":

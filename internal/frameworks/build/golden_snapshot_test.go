@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,7 +29,7 @@ func runGoldenSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	base := filepath.Join(work, "20990101")
 	require.NoError(t, os.MkdirAll(base, 0700))
-	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented"}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented"}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 }
 
 func TestSnapshot_GoldenInputs(t *testing.T) {

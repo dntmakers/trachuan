@@ -192,7 +192,7 @@ func TestTCVN11930_Errors(t *testing.T) {
 			count := 15
 			var err error
 			if tc.sha == "wrong" {
-				_, err = ParsePages("tcvn11930-2017-pdf", pages, "tcvn11930", "2017", tc.sha, &count)
+				_, err = Default().ParsePages("tcvn11930-2017-pdf", pages, "tcvn11930", "2017", tc.sha, &count)
 			} else {
 				_, err = tcvnSyntheticPages(pages, &count)
 			}
