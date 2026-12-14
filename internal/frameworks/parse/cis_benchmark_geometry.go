@@ -100,7 +100,7 @@ func (g cisGeometry) relations(m *cisMain, f *cisText, s *cisSummary, r *cisRegi
 	if f != nil {
 		declare("text.proseHeight", "styles", "height", f.proseHeight)
 		declare("text.codeHeight", "styles", "height", f.codeHeight)
-		if f.azure {
+		if f.azureWords() {
 			measured("text.azureBands.prose", "styles", "height", f.azureBands.prose, 2)
 			declare("text.azureBands.marker", "styles", "height", f.azureBands.marker)
 			declare("text.azureBands.large", "styles", "height", f.azureBands.large)
@@ -149,10 +149,13 @@ func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegio
 		return fmt.Errorf("invalid benchmark summary geometry")
 	}
 	if f != nil {
+		if s != nil && f.compute != s.compute || f.compute && (f.azure || f.oci || !f.validComputeBands(g, m)) {
+			return fmt.Errorf("invalid benchmark Compute geometry")
+		}
 		if !f.grid.valid() {
 			return fmt.Errorf("invalid benchmark literal geometry")
 		}
-		if f.azure && (f.aws || m == nil || !(f.azureBands.gapMin >= -g.lineOverlap && f.azureBands.gapMin <= f.azureBands.gapMax && f.azureBands.gapMax <= m.paragraphGap)) || !f.azure && f.azureBands != (cisAzureBands{}) {
+		if f.azureWords() && (f.aws || m == nil || !(f.azureBands.gapMin >= -g.lineOverlap && f.azureBands.gapMin <= f.azureBands.gapMax && f.azureBands.gapMax <= m.paragraphGap)) || !f.azureWords() && f.azureBands != (cisAzureBands{}) {
 			return fmt.Errorf("invalid benchmark style geometry")
 		}
 		if f.mapping.pageLocal && !cisCellTolerances(f.mapping.centerTolerance, f.mapping.containmentTolerance, f.mapping.headerTolerance) || !f.mapping.validLocal(*f) || !utf8.ValidRune(f.mapping.mark) || !unicode.IsPrint(f.mapping.mark) || f.mapping.mark == ' ' {

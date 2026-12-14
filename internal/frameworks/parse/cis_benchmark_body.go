@@ -31,6 +31,11 @@ func cisNewBlockState(f *cisText) cisBlockState {
 
 func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
 	var headings []cisBodyHeading
+	var witnesses []cisComputeWitness
+	if f != nil && f.compute {
+		witnesses = cisComputeWitnesses()
+	}
+	consumed := 0
 	state := cisNewBlockState(f)
 	for i, aligned := range pages {
 		if len(aligned) == 1 && aligned[0].exclusion == cisAzureFurniture && f != nil && f.azure && aligned[0].page == 109 {
@@ -63,10 +68,27 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 			return nil, fmt.Errorf("orphan benchmark continuation")
 		}
 		h := &headings[len(headings)-1]
-		for _, l := range aligned {
+		for _, l := range aligned[:len(aligned)-len(lines)] {
 			h.starts = append(h.starts, l.layout.starts...)
 		}
-		for _, l := range lines {
+		for j, l := range lines {
+			if l.style.computeWitness != 0 {
+				if consumed >= len(witnesses) || l.style.computeWitness != consumed+1 {
+					return nil, fmt.Errorf("unexpected benchmark heading evidence")
+				}
+				opening, err := witnesses[consumed].consume(lines, j, h, m)
+				if err != nil {
+					return nil, err
+				}
+				consumed++
+				if opening != nil {
+					headings = append(headings, *opening)
+					h = &headings[len(headings)-1]
+					h.starts = append(h.starts, l.layout.starts...)
+					continue
+				}
+			}
+			h.starts = append(h.starts, l.layout.starts...)
 			if l.kind == cisHeading || g.opener(l, "Recommendations") {
 				return nil, fmt.Errorf("unexpected benchmark heading")
 			}
@@ -85,7 +107,7 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 	if err := state.finishMapping(f); err != nil {
 		return nil, err
 	}
-	if len(headings) == 0 || len(state.regions) != 0 || state.previous != nil {
+	if consumed != len(witnesses) || len(headings) == 0 || len(state.regions) != 0 || state.previous != nil {
 		return nil, fmt.Errorf("incomplete benchmark body")
 	}
 	for i := range headings {

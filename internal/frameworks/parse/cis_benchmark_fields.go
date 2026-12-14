@@ -15,7 +15,7 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	azure                   bool
+	azure, compute          bool
 	azureBands              cisAzureBands
 	aws, oci                bool
 	tables                  cisMeasuredSet[cisTableBand]
@@ -45,6 +45,9 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, ro
 	omission, err := f.omissionIndex(rows, headings)
 	if err != nil {
 		return nil, err
+	}
+	if f.compute && !cisComputeOwners(rows, headings) {
+		return nil, fmt.Errorf("invalid benchmark section inventory")
 	}
 	if f.oci && !cisOCIAuditInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark audit inventory")

@@ -116,7 +116,7 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 	if count != 1 {
 		return fmt.Errorf("ambiguous benchmark line ownership")
 	}
-	if f != nil && f.azure && kind == cisProse && !cisAzureTokens(*l) {
+	if f != nil && f.azureWords() && kind == cisProse && !cisAzureTokens(*l) {
 		return fmt.Errorf("invalid benchmark prose tokens")
 	}
 	if (style.marker || style.inline || style.wrap) && (kind != cisProse || style.wrap && result.list) {
@@ -302,7 +302,7 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 		}
 		s.mapping = rows
 	}
-	if f != nil && f.azure && !f.azureBands.validPage(lines, m) {
+	if f != nil && f.azureWords() && !f.azureBands.validPage(lines, m) {
 		return fmt.Errorf("invalid benchmark style continuation")
 	}
 	s.pendingMapping = lines[len(lines)-1].label == "CIS Controls:"
