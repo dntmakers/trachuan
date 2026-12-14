@@ -240,6 +240,9 @@ prompts or the name of the containing field.
   bands. A cross-page row must have a single owner. Reject crossing cells or
   unowned marks. Never duplicate these values into `notes`, `tables` or edges.
 
+Follow the [Controls row rules](frameworks-cis-controls-rows.md) for split
+baselines, IG marks and GCP row boundaries.
+
 Join adjacent blocks of different types with two LF bytes. The
 [chunker](frameworks-build.md#steps) splits the resulting body for retrieval
 without changing the control boundary. No public assessment filter, schema
