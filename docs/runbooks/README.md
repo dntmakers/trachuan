@@ -3,6 +3,7 @@
 Exact operating, verification and recovery procedures for the running system.
 
 - [Restore a local corpus checkpoint](corpus-local.md#restore-from-a-checkpoint)
+- [Record Singapore fixtures](sg-fixtures.md)
 - [Run local OCR and OCR checks](corpus-ocr.md)
 - [Record or restore the batch response contract](corpus-batch-contract.md)
 - [Run the production host](host.md)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +98,7 @@ func TestRun_Accounting(t *testing.T) {
 		{name: "success", created: true, obs: Observation{Sent: true, Status: 200, WireBytes: 3, ExpandedBytes: 4}, want: ledger.OutcomeSuccess, finishes: 1, transfers: 1},
 		{name: "partial cancelled", created: true, obs: Observation{Sent: true, WireBytes: 3}, transferErr: context.Canceled, want: ledger.OutcomeInterrupted, wantErr: context.Canceled, finishes: 1, transfers: 1},
 		{name: "failure", created: true, obs: Observation{Sent: true}, transferErr: failure, want: ledger.OutcomeFailure, wantErr: failure, finishes: 1, transfers: 1},
-		{name: "denial", created: true, obs: Observation{Sent: true, Status: 403, RetryAfter: "120"}, transferErr: admission.ErrWindowClosed, want: ledger.OutcomeDenied, wantErr: sourcegate.ErrSourcePaused, finishes: 1, transfers: 1},
+		{name: "denial", created: true, obs: Observation{Sent: true, Status: 403, RetryAfter: []admission.RetryAfter{{Value: "120", ReceivedAt: time.Now()}}}, transferErr: admission.ErrWindowClosed, want: ledger.OutcomeDenied, wantErr: sourcegate.ErrSourcePaused, finishes: 1, transfers: 1},
 		{name: "challenge", created: true, obs: Observation{Sent: true, Status: 200, Challenge: true}, want: ledger.OutcomeDenied, wantErr: sourcegate.ErrSourcePaused, finishes: 1, transfers: 1},
 	}
 	for _, tc := range cases {
@@ -112,7 +113,7 @@ func TestRun_Accounting(t *testing.T) {
 			if tc.transferErr != nil && !errors.Is(err, tc.transferErr) {
 				t.Fatalf("transfer error %v missing from %v", tc.transferErr, err)
 			}
-			if calls > 0 && (outcome.Status != tc.obs.Status || outcome.Challenge != tc.obs.Challenge || outcome.RetryAfter != tc.obs.RetryAfter) {
+			if calls > 0 && (outcome.Status != tc.obs.Status || outcome.Challenge != tc.obs.Challenge || !reflect.DeepEqual(outcome.RetryAfter, tc.obs.RetryAfter)) {
 				t.Fatalf("gate outcome %+v", outcome)
 			}
 			if calls != tc.transfers || s.finishes != tc.finishes {
@@ -127,6 +128,29 @@ func TestRun_Accounting(t *testing.T) {
 		})
 	}
 }
+func TestRun_RetryAfterValues(t *testing.T) {
+	base := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	values := []admission.RetryAfter{{Value: "60", ReceivedAt: base}, {Value: "", ReceivedAt: base.Add(time.Second)}, {Value: "120", ReceivedAt: base.Add(2 * time.Second)}}
+	var outcome admission.Outcome
+	store := &fakeStore{created: true}
+	err := Run(context.Background(), func(context.Context) error { return nil }, store, fakeGate{now: base, outcome: &outcome}, ledger.Reservation{ID: "a", MaxBytes: 100}, func(context.Context) (Observation, error) {
+		return Observation{Sent: true, Status: 200, RetryAfter: values}, nil
+	})
+	if !errors.Is(err, sourcegate.ErrSourcePaused) || !store.completion.Paused || !reflect.DeepEqual(outcome.RetryAfter, values) {
+		t.Fatalf("outcome %+v error %v", outcome, err)
+	}
+}
+
+func TestRun_AttemptTimeoutIsTransient(t *testing.T) {
+	store := &fakeStore{created: true}
+	err := Run(context.Background(), func(context.Context) error { return nil }, store, fakeGate{now: time.Now()}, ledger.Reservation{ID: "a", MaxBytes: 100}, func(context.Context) (Observation, error) {
+		return Observation{Sent: true}, errors.Join(context.DeadlineExceeded, admission.ErrAttemptTimeout)
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || store.completion.Outcome != ledger.OutcomeFailure {
+		t.Fatalf("error %v completion %+v", err, store.completion)
+	}
+}
+
 func TestRun_TrackFailure(t *testing.T) {
 	failure := errors.New("track")
 	s := &fakeStore{created: true}
@@ -279,12 +303,12 @@ func TestRun_OverrunPausesAndPreservesCounts(t *testing.T) {
 		transferErr    error
 		want           ledger.Outcome
 	}{
-		{60, 50, 200, nil, ledger.OutcomeFailure}, {math.MaxInt64, 1, 200, nil, ledger.OutcomeFailure}, {60, 50, 403, nil, ledger.OutcomeDenied}, {60, 50, 200, context.Canceled, ledger.OutcomeInterrupted},
+		{60, 50, 200, nil, ledger.OutcomeFailure}, {math.MaxInt64, 1, 200, nil, ledger.OutcomeFailure}, {60, 50, 403, nil, ledger.OutcomeDenied}, {60, 50, 200, context.Canceled, ledger.OutcomeFailure},
 	} {
 		s := &fakeStore{created: true}
 		pauses := 0
 		err := Run(context.Background(), func(context.Context) error { return nil }, s, fakeGate{now: time.Now(), pause: func() error { pauses++; return nil }}, ledger.Reservation{ID: "a", MaxBytes: 100}, func(context.Context) (Observation, error) {
-			return Observation{Sent: true, Status: tc.status, WireBytes: tc.wire, ExpandedBytes: tc.expanded}, tc.transferErr
+			return Observation{Sent: true, Status: tc.status, WireBytes: tc.wire, ExpandedBytes: tc.expanded, Overrun: true}, tc.transferErr
 		})
 		if !errors.Is(err, ledger.ErrBudget) || !errors.Is(err, sourcegate.ErrSourcePaused) || pauses != 1 || s.finishes != 1 || !s.completion.Paused || s.completion.Outcome != tc.want || s.completion.WireBytes != tc.wire || s.completion.ExpandedBytes != tc.expanded || (tc.transferErr != nil && !errors.Is(err, tc.transferErr)) {
 			t.Errorf("case %+v err %v pauses %d completion %+v", tc, err, pauses, s.completion)
