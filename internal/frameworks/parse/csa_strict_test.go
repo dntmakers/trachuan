@@ -84,7 +84,7 @@ func TestCSAStrictReader(t *testing.T) {
 			}
 			data = mutateCSAWorksheet(t, data, tc.change)
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted invalid worksheet")
 			}
 		})
@@ -134,7 +134,7 @@ func TestCSAMergedInlineCells(t *testing.T) {
 	}{{"empty", "", true}, {"nonblank", "invented-private-sentinel", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			expected := 2
-			_, err := Parse("csa-ccm-4-1-xlsx", csaInlineMergedFixture(t, tc.value), "invented", "1", &expected)
+			_, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", csaInlineMergedFixture(t, tc.value), "invented", "1", &expected)
 			if tc.want && err != nil || !tc.want && (err == nil || err.Error() != "invalid workbook merge") {
 				t.Fatalf("success = %v, want %v: %v", err == nil, tc.want, err)
 			}
@@ -155,7 +155,7 @@ func TestCSAStrictCellTypes(t *testing.T) {
 				return regexp.MustCompile(`<c r="D5"[^>]*>.*?</c>`).ReplaceAllString(s, tc.replacement)
 			})
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted invalid cell")
 			}
 		})
@@ -168,7 +168,7 @@ func TestCSAOoxmlEscapes(t *testing.T) {
 		return strings.Replace(s, "UNIQUE_ESCAPE_MARKER", "First_x000D_Second_x005F_x000A_", 1)
 	})
 	expected := 2
-	result, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	result, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestCSAOoxmlEscapes(t *testing.T) {
 	data = mutateCSAWorksheet(t, data, func(s string) string {
 		return regexp.MustCompile(`<c r="D5"[^>]*>.*?</c>`).ReplaceAllString(s, `<c r="D5" t="inlineStr"><is><t>Inline_x000D_Text</t></is></c>`)
 	})
-	result, err = Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	result, err = Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil || !strings.HasPrefix(result.Nodes[1].Body, "Inline Text\n\n") {
 		t.Fatalf("inline escape result: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestCSARejectsTrailingXMLAndWrongRoot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := mutateCSAPart(t, csaFixture(t, nil), tc.part, tc.change)
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted invalid XML")
 			}
 		})
@@ -253,7 +253,7 @@ func TestCSARejectsBadWorksheetCRC(t *testing.T) {
 		t.Fatal("worksheet zip entry missing")
 	}
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted invalid worksheet CRC")
 	}
 }
@@ -341,7 +341,7 @@ func TestCSAAllInlineWithoutSharedStrings(t *testing.T) {
 		t.Fatal("fixture did not contain shared strings")
 	}
 	expected := 2
-	result, err := Parse("csa-ccm-4-1-xlsx", out.Bytes(), "invented", "1", &expected)
+	result, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", out.Bytes(), "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestCSAMergedRawZero(t *testing.T) {
 		return strings.Replace(s, `<c r="C4" t="inlineStr"><is><t></t></is></c>`, `<c r="C4"><v>0</v></c>`, 1)
 	})
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted zero inside merge")
 	}
 }
@@ -391,7 +391,7 @@ func TestCSARawWorkbookGuards(t *testing.T) {
 				data = mutateCSAPart(t, data, tc.part, func(s string) string { return strings.Replace(s, `name="Other"`, `name="CCM"`, 1) })
 			}
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted invalid workbook")
 			}
 		})
@@ -410,7 +410,7 @@ func TestCSARawNumberFormat(t *testing.T) {
 		}
 	})
 	expected := 2
-	result, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+	result, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +438,7 @@ func TestCSAMergeRules(t *testing.T) {
 				return strings.Replace(s, `</mergeCells>`, `<mergeCell ref="`+tc.ref+`"/></mergeCells>`, 1)
 			})
 			expected := 2
-			_, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
+			_, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected)
 			if (err == nil) != tc.want {
 				t.Fatalf("success = %v, want %v: %v", err == nil, tc.want, err)
 			}
@@ -469,7 +469,7 @@ func TestCSADomainToken(t *testing.T) {
 				_ = f.SetCellValue("CCM", "C5", tc.id)
 			})
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted invalid domain")
 			}
 		})
@@ -479,7 +479,7 @@ func TestCSADomainToken(t *testing.T) {
 func TestCSAHeaderBeyondW(t *testing.T) {
 	data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", "X2", "unexpected") })
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 		t.Fatal("accepted header beyond W")
 	}
 }
@@ -508,7 +508,7 @@ func TestCSABlankSharedStringBeyondHeader(t *testing.T) {
 	data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", "X2", "unique invented empty marker") })
 	data = mutateCSAPart(t, data, "xl/sharedStrings.xml", func(s string) string { return strings.Replace(s, "unique invented empty marker", "", 1) })
 	expected := 2
-	if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err != nil {
+	if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err != nil {
 		t.Fatalf("blank shared cell rejected: %v", err)
 	}
 }
@@ -519,7 +519,7 @@ func TestCSARejectsNoncanonicalCellReferences(t *testing.T) {
 			data := csaFixture(t, func(f *excelize.File) { _ = f.SetCellValue("CCM", "X5", "invented unexpected value") })
 			data = mutateCSAWorksheet(t, data, func(s string) string { return strings.Replace(s, `r="X5"`, `r="`+ref+`"`, 1) })
 			expected := 2
-			if _, err := Parse("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
+			if _, err := Default().ParseCatalog("csa-ccm-4-1-xlsx", data, "invented", "1", &expected); err == nil {
 				t.Fatal("accepted noncanonical cell reference")
 			}
 		})

@@ -10,7 +10,7 @@ import (
 )
 
 func TestBuild_ResolvesMergesAndProtectsEvidence(t *testing.T) {
-	r := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Ordinal: 1}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed", Ordinal: 1}, {Code: "beta", Version: "2", Parser: "nist-oscal-800-53", Access: "licensed", Ordinal: 2}, {Code: "missing", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Ordinal: 1}}}
+	r := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Ordinal: 1}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed", Ordinal: 1}, {Code: "beta", Version: "2", Parser: "nist-oscal-800-53", Access: "licensed", Ordinal: 2}, {Code: "missing", Version: "1", Parser: "nist-oscal-800-53", Access: "free", Ordinal: 1}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A", Mappings: []parse.Mapping{{TargetFramework: "beta", TargetCitation: "B", Relation: "moved-to"}, {TargetFramework: "missing", TargetCitation: "C", Relation: "related"}}}}}, "beta:2": {Nodes: []parse.Node{{Citation: "B"}}}}
 	inputs := []Input{{From: Key{"alpha", "1", "A"}, To: Key{"beta", "2", "B"}, Relation: "related", Source: "book", Evidence: "invented evidence"}, {From: Key{"alpha", "1", "A"}, To: Key{"beta", "2", "B"}, Relation: "related", Source: "book", Evidence: "second"}}
 	got, stats, err := Build(r, catalogs, inputs)
@@ -52,7 +52,7 @@ func TestReport_OnlyCounts(t *testing.T) {
 }
 
 func TestBuild_EvidenceDependenciesAndMissingSource(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "gamma", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed"}, {Code: "delta", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "gamma", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed"}, {Code: "delta", Version: "1", Parser: "nist-oscal-800-53", Access: "licensed"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "B"}}}, "gamma:1": {Nodes: []parse.Node{{Citation: "C"}}}, "delta:1": {Nodes: []parse.Node{{Citation: "D"}}}}
 	in := []Input{{From: Key{"alpha", "1", "A"}, To: Key{"beta", "1", "B"}, Relation: "related", Source: "book", Evidence: "invented"}, {From: Key{"delta", "1", "D"}, To: Key{"gamma", "1", "C"}, Relation: "related", Source: "book", Evidence: "invented"}, {From: Key{"alpha", "1", "missing"}, To: Key{"beta", "1", "B"}, Relation: "related", Source: "book"}}
 	edges, stats, err := Build(reg, catalogs, in)
@@ -65,7 +65,7 @@ func TestBuild_EvidenceDependenciesAndMissingSource(t *testing.T) {
 }
 
 func TestBuild_CatalogVersionHint(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx"}, {Code: "nist80053", Version: "r5", Aliases: []string{"NIST SP 800-53"}, Ordinal: 1}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-csf-2-xlsx"}, {Code: "nist80053", Version: "r5", Aliases: []string{"NIST SP 800-53"}, Ordinal: 1}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A", Mappings: []parse.Mapping{{TargetFramework: "NIST SP 800-53 Rev 5", TargetCitation: "AC-1", Relation: "related"}}}}}, "nist80053:r5": {Nodes: []parse.Node{{Citation: "AC-1"}}}}
 	edges, _, err := Build(reg, catalogs, nil)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestBuild_CatalogVersionHint(t *testing.T) {
 }
 
 func TestBuild_RejectsUnknownEvidenceAccess(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "nist-oscal-800-53", Access: "free"}, {Code: "beta", Version: "1", Parser: "nist-oscal-800-53"}}}
 	_, _, err := Build(reg, nil, []Input{{From: Key{"alpha", "1", "A"}, To: Key{"beta", "1", "B"}, Relation: "related", Source: "book", Evidence: "invented"}})
 	if err == nil {
 		t.Fatal("unclassified evidence accepted")
@@ -85,7 +85,7 @@ func TestBuild_RejectsUnknownEvidenceAccess(t *testing.T) {
 }
 
 func TestResolveVersion_Tokens(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "r5", Aliases: []string{"Alpha"}}, {Code: "alpha", Version: "r5.2.0", Aliases: []string{"Alpha"}}, {Code: "alpha", Version: "r4", Aliases: []string{"Alpha"}}, {Code: "beta", Version: "v4.0", Aliases: []string{"Beta"}}, {Code: "gamma", Version: "1.1", Aliases: []string{"Gamma"}}, {Code: "delta", Version: "v8", Aliases: []string{"Delta"}}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "r5", Aliases: []string{"Alpha"}}, {Code: "alpha", Version: "r5.2.0", Aliases: []string{"Alpha"}}, {Code: "alpha", Version: "r4", Aliases: []string{"Alpha"}}, {Code: "beta", Version: "v4.0", Aliases: []string{"Beta"}}, {Code: "gamma", Version: "1.1", Aliases: []string{"Gamma"}}, {Code: "delta", Version: "v8", Aliases: []string{"Delta"}}}}
 	for _, tc := range []struct {
 		name, version, code, want string
 		ok                        bool
@@ -100,7 +100,7 @@ func TestResolveVersion_Tokens(t *testing.T) {
 }
 
 func TestBuild_ResolvesPaddedOSCALCitations(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", CitationScheme: "csf-workbook"}, {Code: "beta", Version: "1", CitationScheme: "oscal-catalog"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", CitationScheme: "csf-workbook"}, {Code: "beta", Version: "1", CitationScheme: "oscal-catalog"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "beta:1": {Nodes: []parse.Node{{Citation: "XX"}, {Citation: "XX-2(1)"}}}}
 	inputs := []Input{{From: Key{"alpha", "1", "A"}, To: Key{"beta", "1", "XX-02(01)"}, Relation: "related", Source: "book"}, {From: Key{"beta", "1", "XX-02(01)"}, To: Key{"beta", "1", "XX"}, Relation: "related", Source: "book"}}
 	edges, stats, err := Build(reg, catalogs, inputs)
@@ -115,11 +115,11 @@ func TestBuild_ResolvesPaddedOSCALCitations(t *testing.T) {
 func TestBuild_ResolvesCatalogPaddedOnlyLabels(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-2","props":[{"name":"label","class":"zero-padded","value":"XX-02"}]}]}]}}`)
 	count := 2
-	catalog, err := parse.Parse("nist-oscal-800-53", data, "beta", "1", &count)
+	catalog, err := parse.Default().ParseCatalog("nist-oscal-800-53", data, "beta", "1", &count)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "beta", Version: "1", CitationScheme: "oscal-catalog"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "beta", Version: "1", CitationScheme: "oscal-catalog"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}, "beta:1": catalog}
 	inputs := []Input{{From: Key{"alpha", "1", "A"}, To: Key{"beta", "1", "XX-2"}, Relation: "related", Source: "book"}, {From: Key{"beta", "1", "XX-2"}, To: Key{"alpha", "1", "A"}, Relation: "related", Source: "book"}}
 	edges, stats, err := Build(reg, catalogs, inputs)
@@ -132,7 +132,7 @@ func TestBuild_ResolvesCatalogPaddedOnlyLabels(t *testing.T) {
 }
 
 func TestBuild_UnresolvedDuplicatesCountOnce(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "beta", Version: "1"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1"}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": {Nodes: []parse.Node{{Citation: "A"}}}}
 	in := Input{From: Key{"alpha", "1", "A"}, To: Key{"beta", "1", "B"}, Relation: "related", Source: "book"}
 	edges, stats, err := Build(reg, catalogs, []Input{in, in})
@@ -147,11 +147,11 @@ func TestBuild_UnresolvedDuplicatesCountOnce(t *testing.T) {
 func TestBuild_UnresolvedTargetKeepsCatalogSourceCitation(t *testing.T) {
 	data := []byte(`{"catalog":{"groups":[{"id":"xx","controls":[{"id":"xx-2","props":[{"name":"label","class":"zero-padded","value":"XX-02"}]}]}]}}`)
 	count := 2
-	catalog, err := parse.Parse("nist-oscal-800-53", data, "alpha", "1", &count)
+	catalog, err := parse.Default().ParseCatalog("nist-oscal-800-53", data, "alpha", "1", &count)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", CitationScheme: "oscal-catalog"}, {Code: "beta", Version: "1"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", CitationScheme: "oscal-catalog"}, {Code: "beta", Version: "1"}}}
 	catalogs := map[string]*parse.Result{"alpha:1": catalog}
 	inputs := []Input{{From: Key{"alpha", "1", "XX-2"}, To: Key{"beta", "1", "B"}, Relation: "related", Source: "book"}}
 	edges, stats, err := Build(reg, catalogs, inputs)

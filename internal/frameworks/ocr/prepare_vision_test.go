@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/pdftext"
 )
@@ -344,7 +346,7 @@ func prepareVisionFixture(t *testing.T) (string, string, *registry.Registry, reg
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := registry.Parse(strings.NewReader(string(raw)))
+	source, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

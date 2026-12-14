@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/testframeworks"
 	"danny.vn/trachuan/internal/testpg"
@@ -108,7 +110,9 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 		fixtureGoldenCases(t, root)
 	}
 	var progress bytes.Buffer
-	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, testframeworks.RunOptions(), openFixtureCalibration)
+	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.ParserTable = parse.Default()
+	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	if err == nil && extended {
 		err = extendOperationFixture(ctx, conn, changed)
 	}
@@ -127,7 +131,7 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	require.NoError(t, err)
 	trace.assertProjection(t, nil)
 	trace.reset()

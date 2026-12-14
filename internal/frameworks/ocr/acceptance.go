@@ -126,7 +126,7 @@ func acceptanceEdition(reg *registry.Registry, code, version string) (registry.F
 	if selected == nil || selected.OCR == nil {
 		return registry.Framework{}, registry.File{}, errors.New("edition has no registered OCR source")
 	}
-	file, err := selected.SelectedOCRSource()
+	file, err := selected.SelectedOCRSource(reg.ParserTable)
 	if err != nil {
 		return registry.Framework{}, registry.File{}, err
 	}

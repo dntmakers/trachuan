@@ -18,8 +18,6 @@ func (f Framework) ValidateParserBinding(table parse.Table) error {
 	return f.validateCISBinding(table)
 }
 
-func (f Framework) SelectedSource() (File, error) { return f.SelectedSourceWithTable(nil) }
-
 func (f Framework) SelectedSourceWithTable(table parse.Table) (File, error) {
 	if err := f.validateCISBinding(table); err != nil {
 		return File{}, err

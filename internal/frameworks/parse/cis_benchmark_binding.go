@@ -78,7 +78,7 @@ func resolveCISBinding(p PDFParser, check cisBindingCheck) (bool, error) {
 	}
 	if check.checkRegistry && (found || check.expectedID != "" || p.CitationScheme == "cis-benchmark" || check.scheme == "cis-benchmark") {
 		if check.access != "licensed" || check.scheme != "cis-benchmark" || (check.id != "" && p.CitationScheme != "cis-benchmark") || (check.expectedID != "" && check.id != check.expectedID) ||
-			(p.CitationScheme == "cis-benchmark" && (p.EditionCode != check.code || p.EditionVersion != check.version || (p.FirstEdition && (check.ordinal != 1 || check.amends != "" || check.supersedes != "")))) {
+			(p.CitationScheme == "cis-benchmark" && (p.EditionCode != check.code || p.EditionVersion != check.version || ((p.AmendsCode == "") != (check.amends == "")) || (p.AmendsCode != "" && (p.AmendsCode != check.code || p.AmendsVersion != check.amends)) || (p.FirstEdition && (check.ordinal != 1 || check.amends != "" || check.supersedes != "")))) {
 			return false, fmt.Errorf("invalid benchmark parser binding")
 		}
 	}

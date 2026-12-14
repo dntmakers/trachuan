@@ -37,7 +37,7 @@ func editionVision(ctx context.Context, l *ledger, reg *registry.Registry, code,
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}
-	file, err := edition.SelectedOCRSource()
+	file, err := edition.SelectedOCRSource(reg.ParserTable)
 	if err != nil || options.ReadPDF == nil {
 		return nil, "", bundleContents{}, errors.New("missing OCR PDF")
 	}
@@ -159,7 +159,7 @@ func recoveryVision(l *ledger, reg *registry.Registry, code, version, operation 
 	if err != nil {
 		return nil, "", bundleContents{}, err
 	}
-	file, err := edition.SelectedOCRSource()
+	file, err := edition.SelectedOCRSource(reg.ParserTable)
 	if err != nil || !validHex(file.SHA256, 64) {
 		return nil, "", bundleContents{}, errors.New("missing OCR PDF")
 	}

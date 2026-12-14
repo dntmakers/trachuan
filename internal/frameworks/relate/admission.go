@@ -266,7 +266,7 @@ func registeredDirectSources(reg *registry.Registry) ([]DirectSource, error) {
 	var sources []DirectSource
 	for _, version := range reg.Frameworks {
 		if legacyVersionAccessAllowsDirect(version) && (version.Parser == "nist-csf-2-xlsx" || version.Parser == "nist-oscal-800-53") {
-			selected, err := version.SelectedSource()
+			selected, err := version.SelectedSourceWithTable(reg.ParserTable)
 			if err != nil || (version.Parser == "nist-csf-2-xlsx" && selected.Format != "xlsx") || (version.Parser == "nist-oscal-800-53" && selected.Format != "oscal-json") {
 				return nil, fmt.Errorf("missing registered catalog")
 			}

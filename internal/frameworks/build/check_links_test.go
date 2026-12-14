@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/linkcheck"
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -128,8 +130,9 @@ func TestCheckLinks_NoEntries(t *testing.T) {
 			}
 			var counts lawSeamCounters
 			opts := RunOptions{
-				OCRCapture: &fakeCapture{},
-				law:        refusingLawSeams(&counts),
+				ParserTable: parse.Default(),
+				OCRCapture:  &fakeCapture{},
+				law:         refusingLawSeams(&counts),
 			}
 			var out bytes.Buffer
 			err := CheckLinks(context.Background(), &out, opts)
@@ -174,6 +177,7 @@ func TestCheckLinks_OneAdmittedEntry(t *testing.T) {
 		}, nil
 	}
 	opts := RunOptions{
+		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 		law:         lawOpts,
@@ -291,6 +295,7 @@ func TestCheckLinks_StaleReasons(t *testing.T) {
 				}, nil
 			}
 			opts := RunOptions{
+				ParserTable: parse.Default(),
 				OCRCapture:  &fakeCapture{},
 				LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 				law:         lawOpts,
@@ -352,6 +357,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 			}, nil
 		}
 		opts := RunOptions{
+			ParserTable: parse.Default(),
 			OCRCapture:  &fakeCapture{},
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         lawOpts,
@@ -383,6 +389,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 
 		var counts lawSeamCounters
 		opts := RunOptions{
+			ParserTable: parse.Default(),
 			OCRCapture:  &fakeCapture{},
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         refusingLawSeams(&counts),
@@ -408,8 +415,9 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 		require.NoError(t, os.WriteFile("sources/vn-knowledge.yaml", []byte(syntheticControlLawEntry("link-1", "vn", "vn:vbpl:1", "dieu-5", "A-2", "synthetic exact quote text")), 0600))
 		var counts lawSeamCounters
 		opts := RunOptions{
-			OCRCapture: &fakeCapture{},
-			law:        refusingLawSeams(&counts),
+			ParserTable: parse.Default(),
+			OCRCapture:  &fakeCapture{},
+			law:         refusingLawSeams(&counts),
 		}
 		var out bytes.Buffer
 		err := CheckLinks(context.Background(), &out, opts)
@@ -425,6 +433,7 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 		work := fixture(t)
 		var counts lawSeamCounters
 		opts := RunOptions{
+			ParserTable: parse.Default(),
 			OCRCapture:  &fakeCapture{},
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         refusingLawSeams(&counts),
@@ -460,6 +469,7 @@ func TestCheckLinks_CancellationDuringRestoreCleansScratch(t *testing.T) {
 		return lawinput.Result{}, restoreCtx.Err()
 	}
 	opts := RunOptions{
+		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 		law:         lawOpts,
@@ -513,6 +523,7 @@ func TestCheckLinks_StdoutWriteError(t *testing.T) {
 				}, nil
 			}
 			opts := RunOptions{
+				ParserTable: parse.Default(),
 				OCRCapture:  &fakeCapture{},
 				LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 				law:         lawOpts,
@@ -540,7 +551,8 @@ func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) 
 	predCalls := 0
 	var lawCounts lawSeamCounters
 	opts := RunOptions{
-		OCRCapture: &fakeCapture{},
+		ParserTable: parse.Default(),
+		OCRCapture:  &fakeCapture{},
 		verifyPredecessor: func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
 			predCalls++
 			return nil, errors.New("predecessor verifier reached")

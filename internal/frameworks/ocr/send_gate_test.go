@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -22,7 +24,7 @@ func TestSendGate_RefusesExpiryAtFinalCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestSendGate_ClosesBodyWhenTransportReturnsEarly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestSendGate_ExpiryDuringDialSendsNoBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +147,7 @@ func TestSendGate_ChangedCredentialDuringDialSendsNoBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +190,7 @@ func TestSendGate_RequiresLedgerForRealClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +214,7 @@ func TestSendGate_ZeroLengthReadDoesNotConsumeGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +241,7 @@ func TestSendGate_RefusesChangesDuringConnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +290,7 @@ func TestSendGate_SlowResponseKeepsUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +327,7 @@ func TestClaudeIdentityCheckedOnPreflightBeforeRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

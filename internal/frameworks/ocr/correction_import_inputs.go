@@ -24,7 +24,7 @@ func importCorrectionInputs(ctx context.Context, l *ledger, reg *registry.Regist
 	if edition == nil || edition.OCR == nil || edition.OCR.SchemaVersion != 3 || edition.OCR.Correction == nil || edition.OCR.Correction.Recipe != correctionRecipeID || edition.OCR.Correction.Terms != correctionTermsID {
 		return in, errors.New("invalid correction registry")
 	}
-	file, err := edition.SelectedOCRSource()
+	file, err := edition.SelectedOCRSource(reg.ParserTable)
 	if err != nil || options.ReadPDF == nil {
 		return in, errors.New("missing OCR PDF")
 	}

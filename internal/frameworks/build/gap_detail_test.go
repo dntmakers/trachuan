@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,7 +84,7 @@ func TestReadDatabaseInputs_RefusesInvalidGapDetail(t *testing.T) {
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(parseDir, "manifest.json"), raw, 0600))
-			_, err = readDatabaseInputs(base)
+			_, err = readTestDatabaseInputs(base, parse.Default())
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}

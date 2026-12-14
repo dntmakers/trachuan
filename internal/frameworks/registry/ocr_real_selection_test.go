@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestOCRSelection_ApprovedTCVN2025(t *testing.T) {
@@ -12,7 +14,7 @@ func TestOCRSelection_ApprovedTCVN2025(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := Parse(strings.NewReader(string(data)))
+	reg, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestOCRSelection_ApprovedTCVN2025(t *testing.T) {
 			if file.Role != "text" || file.Format != "pdf" {
 				t.Fatalf("unexpected OCR source: %+v", file)
 			}
-			cap, err := reg.OCRCapFor(framework.Code, framework.Version, file.SHA256)
+			cap, err := reg.OCRCapFor(framework.Code, framework.Version, file.SHA256, parse.Default())
 			if err != nil || cap.VisionRequests != 48 || cap.CheckerUSD != "4.64" || cap.ClaudeUSD != "" || cap.ApprovedOn != "2026-11-28" {
 				t.Fatalf("OCR cap=%+v error=%v", cap, err)
 			}

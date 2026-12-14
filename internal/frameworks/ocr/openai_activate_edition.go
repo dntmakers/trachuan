@@ -50,7 +50,7 @@ func activateOpenAIEdition(ctx context.Context, l *ledger, reg *registry.Registr
 	if selected == nil || selected.OCR == nil || selected.OCR.VisionTerms != googleTermsID {
 		return invalid()
 	}
-	file, err := selected.SelectedOCRSource()
+	file, err := selected.SelectedOCRSource(reg.ParserTable)
 	if err != nil || !validHex(file.SHA256, 64) {
 		return invalid()
 	}

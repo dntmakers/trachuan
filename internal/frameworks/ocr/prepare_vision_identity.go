@@ -8,7 +8,7 @@ import (
 )
 
 func visionPreparationRecipe(reg *registry.Registry, cap registry.OCRCap, termsID string) (string, error) {
-	approved, err := reg.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
+	approved, err := reg.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256, reg.ParserTable)
 	if err != nil || approved != cap {
 		return "", errors.New("invalid vision approval identity")
 	}
@@ -22,7 +22,7 @@ func visionPreparationRecipe(reg *registry.Registry, cap registry.OCRCap, termsI
 		if edition.OCR == nil || edition.OCR.VisionTerms != termsID || edition.Parser != "" && edition.ParseSource != edition.OCR.Source {
 			return "", errors.New("invalid vision registry identity")
 		}
-		file, err := edition.SelectedOCRSource()
+		file, err := edition.SelectedOCRSource(reg.ParserTable)
 		if err != nil || file.SHA256 != cap.SourceSHA256 {
 			return "", errors.New("invalid vision source identity")
 		}

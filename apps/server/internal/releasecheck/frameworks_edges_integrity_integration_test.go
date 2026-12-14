@@ -5,6 +5,8 @@ package releasecheck
 import (
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/testpg"
 )
 
@@ -24,7 +26,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
  VALUES($1,'cross_version','fw-external','9.99','X-1','fw-beta','1','A-2','related','invented-external',NULL,$2,false)`, maxID+1, betaID); err != nil {
 			t.Fatal(err)
 		}
-		_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check edge source version: Go type serve.failure")
 	})
 
@@ -41,7 +43,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
  VALUES($1,'cross_version','fw-alpha','1','MISSING-1','fw-beta','1','A-2','related','invented-cross',NULL,$2,false)`, maxID+1, betaID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("unresolved from_citation in release version failed: %v", err)
 		}
@@ -71,7 +73,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client)
+			_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 			assertSafeRefusal(t, err, "frameworks release-check evidence dependencies: Go type serve.failure")
 		})
 	}
@@ -88,7 +90,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check evidence dependencies: Go type serve.failure")
 	})
 
@@ -101,7 +103,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		_, err = checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check evidence dependencies: Go type serve.failure")
 	})
 
@@ -123,7 +125,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
  VALUES($1,'cross_version','Invented external cross-version quote','{}'::bigint[],NULL)`, extID); err != nil {
 			t.Fatal(err)
 		}
-		_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check evidence dependencies: Go type serve.failure")
 	})
 
@@ -137,7 +139,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
  VALUES($1,'within_version','Invented free within-version quote','{}'::bigint[],NULL)`, withinID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("free-to-free empty evidence failed: %v", err)
 		}
@@ -173,7 +175,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
 			if _, err := admin.Exec(t.Context(), tc.tamper); err != nil {
 				t.Fatal(err)
 			}
-			_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+			_, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 			assertSafeRefusal(t, err, "frameworks release-check control law evidence: Go type serve.failure")
 		})
 	}
@@ -203,7 +205,7 @@ func runFrameworksEdgeIntegritySubtests(t *testing.T, dump []byte, activator, re
 						t.Fatal(execErr)
 					}
 				}
-			})
+			}, parse.Default())
 			assertSafeRefusal(t, err, tc.want)
 		})
 	}

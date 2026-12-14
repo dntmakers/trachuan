@@ -127,7 +127,7 @@ func importAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if err != nil {
 		return output, err
 	}
-	file, err := edition.SelectedOCRSource()
+	file, err := edition.SelectedOCRSource(reg.ParserTable)
 	if err != nil || options.ReadPDF == nil {
 		return output, errors.New("missing OCR PDF")
 	}

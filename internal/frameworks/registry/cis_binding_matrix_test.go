@@ -42,15 +42,15 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 				t.Errorf("invented callback rejected: %v", err)
 			}
 			count := 5
-			if result, err := parse.ParsePages("iso27017-2015-pdf", pages, "invented", "v1", parse.Default()["iso27017-2015-pdf"].SourceSHA, &count); err != nil || result == nil {
+			if result, err := parse.Default().ParsePages("iso27017-2015-pdf", pages, "invented", "v1", parse.Default()["iso27017-2015-pdf"].SourceSHA, &count); err != nil || result == nil {
 				t.Errorf("invented page fixture rejected: %v", err)
 			}
 			f := ocrFramework()
 			f.Code, f.Version, f.CitationScheme = "invented", "v1", "invented"
-			if err := f.validateOCR(nil); err != nil {
+			if err := f.validateOCR(parse.Default()); err != nil {
 				t.Errorf("invented OCR rejected: %v", err)
 			}
-			if err := (&Registry{Frameworks: []Framework{f}}).Validate(); err != nil {
+			if err := (&Registry{Frameworks: []Framework{f}}).ValidateWithTable(parse.Default()); err != nil {
 				t.Errorf("invented registry rejected: %v", err)
 			}
 		}},
@@ -123,34 +123,31 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 				t.Error("source selection accepted mismatched edition")
 			}
 			count := 5
-			if _, err := parse.ParsePages("iso27017-2015-pdf", pages, code, version, parse.Default()["iso27017-2015-pdf"].SourceSHA, &count); err == nil {
+			if _, err := parse.Default().ParsePages("iso27017-2015-pdf", pages, code, version, parse.Default()["iso27017-2015-pdf"].SourceSHA, &count); err == nil {
 				t.Error("pages accepted mismatched edition")
 			}
 			data := []byte(`{"catalog":{"groups":[{"id":"a","title":"Invented","controls":[]}]}}`)
 			count = 1
-			if _, err := parse.Parse("nist-oscal-800-53", data, code, version, &count); err == nil {
-				t.Error("Parse accepted mismatched edition")
-			}
-			if _, err := parse.Table(nil).ParseCatalog("nist-oscal-800-53", data, code, version, &count); err == nil {
+			if _, err := parse.Default().ParseCatalog("nist-oscal-800-53", data, code, version, &count); err == nil {
 				t.Error("catalog accepted mismatched edition")
 			}
 		}},
 		{"unselected foreign source", func(t *testing.T) {
 			f := Framework{Code: code, Version: version, Name: "Invented", Publisher: "Invented", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "cis-benchmark", Parser: id, ParseSource: "selected.pdf", Files: []File{{Path: "selected.pdf", SHA256: entry.SourceSHA, Size: 1, Role: "text", Format: "pdf"}, {Path: "other.pdf", SHA256: syntheticSHA, Size: 1, Role: "guide", Format: "pdf"}}}
-			if _, err := f.SelectedSourceWithTable(nil); err == nil {
+			if _, err := f.SelectedSourceWithTable(parse.Default()); err == nil {
 				t.Error("source selection ignored a foreign source")
 			}
-			if err := f.validateOCR(nil); err == nil {
+			if err := f.validateOCR(parse.Default()); err == nil {
 				t.Error("OCR selection ignored a foreign source")
 			}
-			if err := (&Registry{Frameworks: []Framework{f}}).Validate(); err == nil {
+			if err := (&Registry{Frameworks: []Framework{f}}).ValidateWithTable(parse.Default()); err == nil {
 				t.Error("registry ignored a foreign source")
 			}
 		}},
 		{"known binding cannot use OCR", func(t *testing.T) {
 			f := ocrFramework()
 			f.Parser, f.ParseSource, f.Files[0].SHA256 = id, f.OCR.Source, entry.SourceSHA
-			if _, err := f.SelectedOCRSource(); err == nil {
+			if _, err := f.SelectedOCRSource(parse.Default()); err == nil {
 				t.Error("OCR selector accepted a non-OCR benchmark binding")
 			}
 		}},
@@ -168,30 +165,25 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 				case "duplicate":
 					candidate.Files = append(candidate.Files, candidate.Files[0])
 				}
-				if _, err := candidate.SelectedOCRSource(); err == nil {
+				if _, err := candidate.SelectedOCRSource(parse.Default()); err == nil {
 					t.Errorf("OCR selector accepted invalid %s", change)
 				}
 			}
 		}},
 		{"OCR selector", func(t *testing.T) {
 			f := ocrFramework()
-			selector, ok := any(f).(interface{ SelectedOCRSource() (File, error) })
-			if !ok {
-				t.Fatal("binding-checked OCR selector is missing")
-			}
-			if _, err := selector.SelectedOCRSource(); err == nil {
+			if _, err := f.SelectedOCRSource(parse.Default()); err == nil {
 				t.Error("OCR selector accepted a mismatched benchmark")
 			}
 			f.Code, f.Version, f.CitationScheme = "invented", "v1", "invented"
-			selector = any(f).(interface{ SelectedOCRSource() (File, error) })
-			if file, err := selector.SelectedOCRSource(); err != nil || file.Path != "invented.pdf" {
+			if file, err := f.SelectedOCRSource(parse.Default()); err != nil || file.Path != "invented.pdf" {
 				t.Errorf("valid invented OCR source rejected: %v", err)
 			}
 		}},
 		{"uppercase OCR digest", func(t *testing.T) {
 			f := ocrFramework()
 			f.Code, f.Version, f.CitationScheme, f.Files[0].SHA256 = "invented", "v1", "invented", strings.ToUpper(entry.SourceSHA)
-			if err := f.validateOCR(nil); err == nil {
+			if err := f.validateOCR(parse.Default()); err == nil {
 				t.Error("OCR selection accepted an uppercase digest")
 			}
 		}},
@@ -203,13 +195,13 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 			}
 			f := ocrFramework()
 			f.Files[0].SHA256, f.Files[0].Size = fmt.Sprintf("%x", sha256.Sum256(data)), int64(len(data))
-			if _, err := (&Registry{Frameworks: []Framework{f}}).ReadAt(dir, "invented.pdf"); err == nil {
+			if _, err := (&Registry{Frameworks: []Framework{f}}).ReadAt(dir, "invented.pdf", parse.Default()); err == nil {
 				t.Error("registry read bypassed benchmark binding")
 			}
 		}},
 		{"direct mapping enumeration", func(t *testing.T) {
 			f := ocrFramework()
-			if _, err := (&Registry{Frameworks: []Framework{f}}).DirectMappingSources(); err == nil {
+			if _, err := (&Registry{Frameworks: []Framework{f}}).DirectMappingSources(parse.Default()); err == nil {
 				t.Error("direct mapping enumeration accepted a mismatched benchmark")
 			}
 		}},
@@ -217,26 +209,26 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 			f := ocrFramework()
 			cap := OCRCap{Code: code, Version: version, SourceSHA256: syntheticSHA, ApprovedOn: "2099-01-01", VisionRequests: 1, CheckerUSD: "1.00"}
 			reg := &Registry{Frameworks: []Framework{f}, OCRCaps: []OCRCap{cap}}
-			if _, err := reg.OCRCapFor(code, version, syntheticSHA); err == nil {
+			if _, err := reg.OCRCapFor(code, version, syntheticSHA, parse.Default()); err == nil {
 				t.Error("OCR cap accepted a mismatched benchmark edition")
 			}
 		}},
 		{"empty parser OCR source", func(t *testing.T) {
 			f := ocrFramework()
-			if err := f.validateOCR(nil); err == nil {
+			if err := f.validateOCR(parse.Default()); err == nil {
 				t.Error("OCR selection accepted mismatched edition")
 			}
-			if err := (&Registry{Frameworks: []Framework{f}}).Validate(); err == nil {
+			if err := (&Registry{Frameworks: []Framework{f}}).ValidateWithTable(parse.Default()); err == nil {
 				t.Error("registry accepted mismatched OCR edition")
 			}
 		}},
 		{"known digest in disabled OCR", func(t *testing.T) {
 			f := ocrFramework()
 			f.Code, f.Version, f.Files[0].SHA256 = "invented", "v1", entry.SourceSHA
-			if err := f.validateOCR(nil); err == nil {
+			if err := f.validateOCR(parse.Default()); err == nil {
 				t.Error("OCR selection accepted known digest")
 			}
-			if err := (&Registry{Frameworks: []Framework{f}}).Validate(); err == nil {
+			if err := (&Registry{Frameworks: []Framework{f}}).ValidateWithTable(parse.Default()); err == nil {
 				t.Error("registry accepted known digest")
 			}
 		}},

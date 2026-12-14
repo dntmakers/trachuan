@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/apps/server/internal/migrate"
 	"danny.vn/trachuan/apps/server/internal/release"
 	"danny.vn/trachuan/internal/embedding"
@@ -28,7 +30,7 @@ func TestFrameworkResolver_SeparatePointerAndReleaseFailures(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(auth.Close)
 	template := strings.Replace(database.String(), database.Path, "/{database}", 1)
-	r := &release.Resolver{Auth: frameworksStore{auth}, Clock: time.Now, URLTemplate: template, Frameworks: &frameworkserve.Options{CursorKey: []byte(strings.Repeat("s", 32))}, EmbedderFor: func(string, embedding.Recipe) retrieval.Embedder { return frameworkFixtureQuery{} }}
+	r := &release.Resolver{Auth: frameworksStore{auth}, Clock: time.Now, URLTemplate: template, Frameworks: &frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))}, EmbedderFor: func(string, embedding.Recipe) retrieval.Embedder { return frameworkFixtureQuery{} }}
 	resolver := frameworksResolver{r}
 	t.Cleanup(r.Close)
 	watchFrameworkResolver(t, r)

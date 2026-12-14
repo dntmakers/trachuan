@@ -30,7 +30,7 @@ func TestLoadSourceFiles_SelectedCompletenessAndRepresentation(t *testing.T) {
 		{Path: "other.pdf", Role: "text", Format: "pdf", SHA256: digest([]byte("other.pdf"))},
 	}}
 	db := &sourceFileCapture{}
-	err := loadSourceFiles(context.Background(), db, databaseInputs{versions: []registry.Framework{v}}, databaseIDs{versions: map[string]int64{"invented:1": 1}})
+	err := loadSourceFiles(context.Background(), db, databaseInputs{parserTable: parse.Default(), versions: []registry.Framework{v}}, databaseIDs{versions: map[string]int64{"invented:1": 1}})
 	require.NoError(t, err)
 	require.Len(t, db.rows, 4)
 	for _, row := range db.rows {
@@ -46,7 +46,7 @@ func TestLoadSourceFiles_SelectedCompletenessAndRepresentation(t *testing.T) {
 }
 
 func TestLoadSourceFiles_OnlyConsumedRoles(t *testing.T) {
-	d := databaseInputs{versions: []registry.Framework{{Code: "fw-alpha", Version: "v1", Parser: "nist-oscal-800-53", LicenceKind: "synthetic", Files: []registry.File{
+	d := databaseInputs{parserTable: parse.Default(), versions: []registry.Framework{{Code: "fw-alpha", Version: "v1", Parser: "nist-oscal-800-53", LicenceKind: "synthetic", Files: []registry.File{
 		{Path: "e-change-log.pdf", Role: "change log"},
 		{Path: "d-text.json", Role: "text"},
 		{Path: "a-guide.pdf", Role: "guide"},

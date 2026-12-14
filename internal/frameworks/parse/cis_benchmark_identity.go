@@ -33,7 +33,7 @@ func (t Table) ValidateCISFrameworkBinding(name, code, version, scheme, access, 
 
 func (t Table) CISBenchmarkEdition(code, version string) (string, PDFParser, bool, error) {
 	if t == nil {
-		t = Default()
+		return "", PDFParser{}, false, fmt.Errorf("missing parser table")
 	}
 	for _, spec := range cisKnownBenchmarks() {
 		if spec.code == code && spec.version == version {

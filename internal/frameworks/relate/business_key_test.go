@@ -4,12 +4,14 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"github.com/stretchr/testify/require"
 )
 
 func TestBuild_DropsInvalidEndsBeforeEvidenceAndDuplicates(t *testing.T) {
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Access: "free"}, {Code: "beta", Version: "1", Access: "licensed"}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Access: "free"}, {Code: "beta", Version: "1", Access: "licensed"}}}
 	for _, tc := range []struct {
 		name     string
 		from, to Key

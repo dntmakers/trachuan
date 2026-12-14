@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +24,7 @@ func TestDefaultDownstreamProjector_IsProjectLoadedDatabase(t *testing.T) {
 
 func TestBuildStep_RefusesDatabaseSkippingLoadWithoutTestSeam(t *testing.T) {
 	work := fixture(t)
-	opts := RunOptions{OCRCapture: &fakeCapture{}}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 	require.ErrorContains(t, err, "build")
 	require.ErrorContains(t, err, "downstream identity was not projected")
@@ -457,6 +459,7 @@ func TestBuild_NonBootstrapRunStepReadsBothPredecessorFiles(t *testing.T) {
 	calls := 0
 	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 	opts := RunOptions{
+		ParserTable:       parse.Default(),
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 		projectDownstream: syntheticDownstreamProjector,
@@ -567,7 +570,7 @@ func TestBuild_ResumeAndAlteredDownstreamFiles(t *testing.T) {
 		mData, err := json.Marshal(m)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), append(mData, '\n'), 0600))
-		err = evaluateStep(context.Background(), base, t.TempDir(), DatabaseRequest{Rel: "20990101"}, fakeDatabase{})
+		err = evaluateStep(context.Background(), base, t.TempDir(), DatabaseRequest{Rel: "20990101"}, fakeDatabase{}, testStepSnapshot(t, base, parse.Default()))
 		require.ErrorContains(t, err, "build manifest downstream missing")
 	})
 }

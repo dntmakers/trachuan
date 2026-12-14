@@ -26,18 +26,18 @@ type Estimate struct {
 	CheckerReservationMicroUSD int64  `json:"checker_reservation_microusd"`
 }
 
-func NewEstimate(code, version, hash string, pages int) (Estimate, error) {
-	if err := (parse.Table(nil)).ValidateCISRegistryBinding("", code, version, []string{hash}); err != nil {
+func NewEstimate(code, version, hash string, pages int, table parse.Table) (Estimate, error) {
+	if err := table.ValidateCISRegistryBinding("", code, version, []string{hash}); err != nil {
 		return Estimate{}, err
 	}
 	return Estimate{SchemaVersion: 1, Code: code, Version: version, PDFSHA256: hash, PageCount: pages, VisionRequests: pages, CheckerReservationMicroUSD: claudeReservation}, nil
 }
 
-func WriteEstimate(ctx context.Context, work string, estimate Estimate) error {
+func WriteEstimate(ctx context.Context, work string, estimate Estimate, table parse.Table) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := (parse.Table(nil)).ValidateCISRegistryBinding("", estimate.Code, estimate.Version, []string{estimate.PDFSHA256}); err != nil {
+	if err := table.ValidateCISRegistryBinding("", estimate.Code, estimate.Version, []string{estimate.PDFSHA256}); err != nil {
 		return err
 	}
 	if err := canonicalDirectory(work); err != nil {

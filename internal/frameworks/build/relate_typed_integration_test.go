@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
@@ -32,7 +34,7 @@ func TestRelate_AllThreeKindsEndToEndPostgreSQL(t *testing.T) {
 	})
 	runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
 
-	frozen, err := readSnapshotParseInputs(env.base, nil)
+	frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 	require.NoError(t, err)
 	frozen.ocr = &fakeCapture{}
 	d, err := readDatabaseInputs(env.base, frozen)

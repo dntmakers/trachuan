@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/embedding"
 	"github.com/stretchr/testify/require"
 )
@@ -64,7 +66,7 @@ func TestSearch_StatementCountDoesNotGrowWithRelease(t *testing.T) {
  INSERT INTO public_posting(version_id,chunk_id,token,tf)
  SELECT 3,n,token,1 FROM generate_series(10000,10999) n CROSS JOIN unnest(ARRAY['invented','quartz','safeguard']) token`)
 	require.NoError(t, err)
-	e, err = Open(context.WithValue(ctx, openingTraceKey{}, true), e.db, syntheticQuery{}, Options{CursorKey: e.key})
+	e, err = Open(context.WithValue(ctx, openingTraceKey{}, true), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
 	require.NoError(t, err)
 	search()
 }

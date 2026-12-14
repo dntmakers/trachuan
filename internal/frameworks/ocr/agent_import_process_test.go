@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"gopkg.in/yaml.v3"
 )
@@ -165,12 +167,12 @@ func agentImportProcess(t *testing.T, home, work string, reg *registry.Registry,
 	f.Files = slices.Clone(f.Files)
 	f.Files[0].Role = "guide"
 	f.OCR.VisionRecipe = "vision-ocr/builtin-latest/framework-ocr-vision-1"
-	fixtureReg := registry.Registry{Frameworks: []registry.Framework{f}, OCRProviderTerms: reg.OCRProviderTerms}
+	fixtureReg := registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{f}, OCRProviderTerms: reg.OCRProviderTerms}
 	raw, err := yaml.Marshal(fixtureReg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = registry.Parse(bytes.NewReader(raw)); err != nil {
+	if _, err = registry.ParseWithTable(bytes.NewReader(raw), parse.Default()); err != nil {
 		t.Fatalf("synthetic registry: %v\n%s", err, raw)
 	}
 	if err = os.WriteFile(filepath.Join(sources, "frameworks.yaml"), raw, 0600); err != nil {

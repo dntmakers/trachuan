@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -73,7 +75,7 @@ func TestBuild_ManifestAndResume(t *testing.T) {
 	require.Equal(t, digest([]byte("synthetic dump")), rows[0].Dump.SHA256)
 	require.Equal(t, "build", rows[0].Recipe.Name)
 	require.FileExists(t, filepath.Join(base, "evaluate/report.json"))
-	frozen, err := readSnapshotParseInputs(base, nil)
+	frozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
 	inputs, err := stepInputs(base, "build", &frozen.manifestHash)
 	require.NoError(t, err)
@@ -121,7 +123,7 @@ func TestDatabaseInputs_RejectsUnknownAndDuplicateGaps(t *testing.T) {
 				data = append(data, append(encoded, '\n')...)
 			}
 			require.NoError(t, os.WriteFile(filepath.Join(base, "parse/gaps.jsonl"), data, 0600))
-			_, err := readDatabaseInputs(base)
+			_, err := readTestDatabaseInputs(base, parse.Default())
 			require.Error(t, err)
 		})
 	}
@@ -209,5 +211,5 @@ func TestBuild_ResumeRefusesSchemaOneBuildDirectory(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), append(mData, '\n'), 0600))
 	require.ErrorContains(t, testRun(context.Background(), "20990101", &bytes.Buffer{}), "build: inputs or recipe changed")
-	require.ErrorContains(t, evaluateStep(context.Background(), base, t.TempDir(), DatabaseRequest{Rel: "20990101"}, fakeDatabase{}), "build manifest mismatch")
+	require.ErrorContains(t, evaluateStep(context.Background(), base, t.TempDir(), DatabaseRequest{Rel: "20990101"}, fakeDatabase{}, testStepSnapshot(t, base, parse.Default())), "build manifest mismatch")
 }

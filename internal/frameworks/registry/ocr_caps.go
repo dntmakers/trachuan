@@ -46,8 +46,8 @@ func (c OCRCap) ClaudeMicroUSD() (int64, error) {
 	return whole*1_000_000 + cents*10_000, nil
 }
 
-func (r *Registry) OCRCapFor(code, version, sourceSHA256 string) (OCRCap, error) {
-	if err := (parse.Table(nil)).ValidateCISRegistryBinding("", code, version, []string{sourceSHA256}); err != nil {
+func (r *Registry) OCRCapFor(code, version, sourceSHA256 string, table parse.Table) (OCRCap, error) {
+	if err := table.ValidateCISRegistryBinding("", code, version, []string{sourceSHA256}); err != nil {
 		return OCRCap{}, err
 	}
 	if err := r.validateOCRCaps(); err != nil {
@@ -57,7 +57,7 @@ func (r *Registry) OCRCapFor(code, version, sourceSHA256 string) (OCRCap, error)
 		if cap.Code == code && cap.Version == version && cap.SourceSHA256 == sourceSHA256 {
 			for _, framework := range r.Frameworks {
 				if framework.Code == code && framework.Version == version {
-					if err := framework.validateCISBinding(nil); err != nil {
+					if err := framework.validateCISBinding(table); err != nil {
 						return OCRCap{}, err
 					}
 				}

@@ -137,11 +137,7 @@ func validateOCRNodes(root *yaml.Node) error {
 	return nil
 }
 
-func (f Framework) SelectedOCRSource() (File, error) {
-	return f.selectedOCRSource(nil)
-}
-
-func (f Framework) selectedOCRSource(table parse.Table) (File, error) {
+func (f Framework) SelectedOCRSource(table parse.Table) (File, error) {
 	if err := f.validateCISBinding(table); err != nil {
 		return File{}, err
 	}
@@ -227,7 +223,7 @@ func (f Framework) validateOCR(table parse.Table) error {
 	if f.Parser != "" && (!known || !entry.OCRPages || f.ParseSource != o.Source) {
 		return fmt.Errorf("invalid OCR parser or source")
 	}
-	_, err := f.selectedOCRSource(table)
+	_, err := f.SelectedOCRSource(table)
 	return err
 }
 

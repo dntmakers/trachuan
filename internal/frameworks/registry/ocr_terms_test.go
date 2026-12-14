@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestOCRTerms_RefusesNonProviderDomains(t *testing.T) {
@@ -11,7 +13,7 @@ func TestOCRTerms_RefusesNonProviderDomains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := Parse(strings.NewReader(string(data)))
+	reg, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestCaptureRegistry_RejectsMalformedTermsShape(t *testing.T) {
 		if input == string(data) {
 			t.Fatalf("fixture missing %s", tc.old)
 		}
-		if _, err := ParseForCapture(strings.NewReader(input), nil); err == nil {
+		if _, err := ParseForCapture(strings.NewReader(input), parse.Default()); err == nil {
 			t.Errorf("accepted malformed shape: %q", tc.replacement)
 		}
 	}
@@ -56,7 +58,7 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := Parse(strings.NewReader(string(data)))
+	reg, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +93,7 @@ func TestOCRTerms_RegistryRecords(t *testing.T) {
 		if changed == string(data) {
 			t.Fatalf("missing fixture %q", tc.old)
 		}
-		if _, err := Parse(strings.NewReader(changed)); err == nil {
+		if _, err := ParseWithTable(strings.NewReader(changed), parse.Default()); err == nil {
 			t.Errorf("accepted %s", tc.replacement)
 		}
 	}
@@ -113,7 +115,7 @@ func TestOCRTerms_CorrectionRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := Parse(strings.NewReader(string(data)))
+	reg, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +145,8 @@ func TestOCRTerms_RejectsNullCorrectionOperation(t *testing.T) {
 		t.Fatal("missing correction terms fixture")
 	}
 	for name, parse := range map[string]func() error{
-		"parse":   func() error { _, err := Parse(strings.NewReader(changed)); return err },
-		"capture": func() error { _, err := ParseForCapture(strings.NewReader(changed), nil); return err },
+		"parse":   func() error { _, err := ParseWithTable(strings.NewReader(changed), parse.Default()); return err },
+		"capture": func() error { _, err := ParseForCapture(strings.NewReader(changed), parse.Default()); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := parse(); err == nil {

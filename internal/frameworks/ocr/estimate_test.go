@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/pdftext"
 )
 
@@ -50,17 +52,17 @@ func TestCISBenchmark_BindingMatrix(t *testing.T) {
 		{"malformed", "invented", "v1", "bad"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := NewEstimate(tc.code, tc.version, tc.hash, 1); err == nil {
+			if _, err := NewEstimate(tc.code, tc.version, tc.hash, 1, parse.Default()); err == nil {
 				t.Error("NewEstimate accepted an invalid source identity")
 			}
 			estimate := Estimate{Code: tc.code, Version: tc.version, PDFSHA256: tc.hash}
-			err := WriteEstimate(context.Background(), "", estimate)
+			err := WriteEstimate(context.Background(), "", estimate, parse.Default())
 			if err == nil || !strings.Contains(err.Error(), "benchmark parser binding") {
 				t.Errorf("WriteEstimate did not reject the identity first: %v", err)
 			}
 		})
 	}
-	estimate, err := NewEstimate("invented", "v1", strings.Repeat("a", 64), 1)
+	estimate, err := NewEstimate("invented", "v1", strings.Repeat("a", 64), 1, parse.Default())
 	if err != nil || estimate.Code != "invented" || estimate.PDFSHA256 != strings.Repeat("a", 64) {
 		t.Errorf("valid estimate rejected: %v", err)
 	}
@@ -79,7 +81,7 @@ func TestEstimate_PrivateCanonicalAndNoLedger(t *testing.T) {
 		t.Fatal(mkdirErr)
 	}
 	estimate := Estimate{SchemaVersion: 1, Code: "example", Version: "2025", PDFSHA256: strings.Repeat("a", 64), PageCount: 2, VisionRequests: 2, CheckerReservationMicroUSD: claudeReservation}
-	if writeErr := WriteEstimate(context.Background(), work, estimate); writeErr != nil {
+	if writeErr := WriteEstimate(context.Background(), work, estimate, parse.Default()); writeErr != nil {
 		t.Fatal(writeErr)
 	}
 	entries, err := os.ReadDir(filepath.Join(work, "ocr-estimates"))

@@ -47,10 +47,6 @@ type Result struct {
 	Duplicates       int
 }
 
-func Parse(name string, data []byte, code, version string, expected *int) (*Result, error) {
-	return Table(nil).ParseCatalog(name, data, code, version, expected)
-}
-
 type PDFInputs struct {
 	Layout       []string
 	BBox         []pdftext.Page
@@ -145,7 +141,7 @@ func Default() Table {
 
 func (t Table) Clone() Table {
 	if t == nil {
-		return Default()
+		return nil
 	}
 	copy := make(Table, len(t))
 	for name, entry := range t {
@@ -195,7 +191,7 @@ func (p PDFParser) Validate() error {
 
 func (t Table) Validate() error {
 	if t == nil {
-		t = Default()
+		return fmt.Errorf("missing parser table")
 	}
 	for name, entry := range t {
 		if name == "" {
@@ -212,9 +208,6 @@ func (t Table) Validate() error {
 }
 
 func (t Table) parser(name string) (PDFParser, bool) {
-	if t == nil {
-		t = Default()
-	}
 	p, ok := t[name]
 	if !ok || p.Validate() != nil {
 		return PDFParser{}, false
@@ -236,6 +229,9 @@ func (t Table) Requirements(name string) (PDFParser, bool) {
 }
 
 func (t Table) ValidateCISRegistryBinding(name, code, version string, sources []string) error {
+	if t == nil {
+		return fmt.Errorf("missing parser table")
+	}
 	var p PDFParser
 	if name != "" {
 		p, _ = t.parser(name)
@@ -291,8 +287,8 @@ func (t Table) ParsePDF(name string, inputs PDFInputs, sourceSHA string, expecte
 	return t.dispatch(parseRequest{name: name, inputs: inputs, sha: sourceSHA, expected: expected})
 }
 
-func ParsePages(name string, pages []string, code, version, sourceSHA string, expected *int) (*Result, error) {
-	return Table(nil).dispatch(parseRequest{name: name, code: code, version: version, sha: sourceSHA, inputs: PDFInputs{Layout: pages}, expected: expected, checkEdition: true})
+func (t Table) ParsePages(name string, pages []string, code, version, sourceSHA string, expected *int) (*Result, error) {
+	return t.dispatch(parseRequest{name: name, code: code, version: version, sha: sourceSHA, inputs: PDFInputs{Layout: pages}, expected: expected, checkEdition: true})
 }
 
 func parseISO27002Pages(pages []string, sourceSHA string, expected *int, layout iso27002Layout) (*Result, error) {

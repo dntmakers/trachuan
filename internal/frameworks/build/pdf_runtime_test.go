@@ -62,7 +62,7 @@ func inventedTable() parse.Table {
 }
 
 func TestCatalogParserRecipeIncludesParseVersion(t *testing.T) {
-	binding, actual, err := ParserRecipe("csa-ccm-4-1-xlsx", nil, "")
+	binding, actual, err := ParserRecipe("csa-ccm-4-1-xlsx", parse.Default(), "")
 	require.NoError(t, err)
 	step := stepRecipe("parse")
 	original, err := parserRecipeHash(binding, "", step)
@@ -138,16 +138,28 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	require.ErrorContains(t, err, "inputs or recipe changed")
 }
 
-func TestRunWithOptionsRejectsUnservableCustomRecipe(t *testing.T) {
+func TestRunWithOptions_CustomRecipeUsesCallerTable(t *testing.T) {
 	work := fixture(t)
 	registryData, err := os.ReadFile("sources/frameworks.yaml")
 	require.NoError(t, err)
 	registryData = []byte(strings.Replace(string(pdfFixtureRegistry(registryData)), "iso27002-2022-pdf", "invented-pdf", 1))
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", registryData, 0600))
 	var out bytes.Buffer
-	err = RunWithOptions(context.Background(), "20990101", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: inventedTable(), PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)}})
-	require.ErrorContains(t, err, "invalid parse recipe")
-	require.NoDirExists(t, filepath.Join(work, "20990101", "parse"))
+	table := inventedTable()
+	opts := RunOptions{
+		ParserTable: table, OCRCapture: &fakeCapture{}, PDFRuntime: &fakePDFRuntime{identity: strings.Repeat("a", 64)},
+		projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector,
+	}
+	err = RunWithOptions(t.Context(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts)
+	require.NoError(t, err)
+	raw, err := os.ReadFile(filepath.Join(work, "20990101", "parse", "manifest.json"))
+	require.NoError(t, err)
+	var m struct {
+		Recipe json.RawMessage `json:"recipe"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &m))
+	require.NoError(t, steprecipe.ValidateParseRecipeWithTable(m.Recipe, table))
+	require.Error(t, steprecipe.ValidateParseRecipeWithTable(m.Recipe, parse.Default()))
 }
 
 func TestPDFRuntime_VerifiesAfterFreshParse(t *testing.T) {
@@ -173,21 +185,30 @@ func TestPDFRuntime_VerifiesAfterFreshParse(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(base, "parse"))
 }
 
+func TestParseRecipes_RejectNilTableWithoutBindings(t *testing.T) {
+	if _, err := pdfParseRecipe(&registry.Registry{}, "", nil); err == nil {
+		t.Error("PDF recipe accepted a nil table")
+	}
+	if _, err := parseRecipeOCR(recipe{Parameters: map[string]any{"parsers": []any{}}}, nil, 1); err == nil {
+		t.Error("OCR recipe accepted a nil table")
+	}
+}
+
 func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 	pdf := &registry.Registry{Frameworks: []registry.Framework{{Parser: "iso27002-2022-pdf", ParseSource: "chosen.pdf", Files: []registry.File{{Path: "chosen.pdf", Role: "text", Format: "pdf", SHA256: strings.Repeat("a", 64)}}}}}
-	_, err := pdfParseRecipe(pdf, "")
+	_, err := pdfParseRecipe(pdf, "", parse.Default())
 	require.ErrorContains(t, err, "PDF runtime identity")
 	identity := strings.Repeat("a", 64)
-	current, err := pdfParseRecipe(pdf, identity)
+	current, err := pdfParseRecipe(pdf, identity, parse.Default())
 	require.NoError(t, err)
 	require.Equal(t, identity, current.Parameters["pdf_runtime_sha256"])
-	versionSix, err := parseRecipeOCR(current, nil, 1)
+	versionSix, err := parseRecipeOCR(current, parse.Default(), 1)
 	require.NoError(t, err)
 	require.Equal(t, identity, versionSix.Parameters["pdf_runtime_sha256"])
 	encoded, err := json.Marshal(versionSix)
 	require.NoError(t, err)
-	require.NoError(t, steprecipe.ValidateParseRecipe(encoded))
-	previous, err := pdfParseRecipe(pdf, strings.Repeat("b", 64))
+	require.NoError(t, steprecipe.ValidateParseRecipeWithTable(encoded, parse.Default()))
+	previous, err := pdfParseRecipe(pdf, strings.Repeat("b", 64), parse.Default())
 	require.NoError(t, err)
 	base := t.TempDir()
 	tmp, target := filepath.Join(base, "tmp"), filepath.Join(base, "parse")
@@ -203,7 +224,7 @@ func TestPDFParseRecipe_OnlyEnabledSelectedPDF(t *testing.T) {
 		{Parser: "", Files: []registry.File{{Path: "x.pdf", Role: "text", Format: "pdf"}}},
 		{Parser: "csa-ccm-4-1-xlsx", ParseSource: "x.xlsx", Files: []registry.File{{Path: "x.xlsx", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, {Path: "x.pdf", Role: "text", Format: "pdf", SHA256: strings.Repeat("b", 64)}}},
 	} {
-		got, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{f}}, strings.Repeat("a", 64))
+		got, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{f}}, strings.Repeat("a", 64), parse.Default())
 		require.NoError(t, err)
 		require.NotContains(t, got.Parameters, "pdf_runtime_sha256")
 	}
@@ -212,7 +233,7 @@ func TestPDFParseRecipe_OnlyEnabledSelectedPDF(t *testing.T) {
 func TestPDFParseRecipe_RejectsInvalidIdentity(t *testing.T) {
 	pdf := &registry.Registry{Frameworks: []registry.Framework{{Parser: "iso27002-2022-pdf", ParseSource: "x", Files: []registry.File{{Path: "x", Format: "pdf", Role: "text"}}}}}
 	for _, runtime := range []string{"", "../../private", strings.Repeat("A", 64), strings.Repeat("g", 64)} {
-		_, err := pdfParseRecipe(pdf, runtime)
+		_, err := pdfParseRecipe(pdf, runtime, parse.Default())
 		require.Error(t, err)
 	}
 }
@@ -251,7 +272,7 @@ func TestPDFRuntime_CatalogDoesNotInspectRuntime(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	runtime := &fakePDFRuntime{}
-	opts := RunOptions{OCRCapture: &fakeCapture{}, PDFRuntime: runtime}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, PDFRuntime: runtime}
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse"} {
 		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, nil, nil, opts))
@@ -359,7 +380,7 @@ func TestPDFRuntime_RejectsInvalidTableBeforeResume(t *testing.T) {
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 	}
 	table := parse.Default()
 	table["nist-oscal-800-53"] = parse.PDFParser{Revision: "1", Legacy: true, Role: "catalog"}
@@ -379,12 +400,12 @@ func TestPDFRuntime_RejectsChangedSnapshotInputs(t *testing.T) {
 			require.NoError(t, err)
 			var out bytes.Buffer
 			req := DatabaseRequest{RunID: "invented"}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+			require.NoError(t, runStep(context.Background(), base, "snapshot", req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 			path := filepath.Join(base, "snapshot", name)
 			data, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(path, append(data, '\n'), 0600))
-			err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
+			err = runStep(context.Background(), base, "parse", req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 			require.ErrorContains(t, err, "snapshot input changed")
 		})
 	}

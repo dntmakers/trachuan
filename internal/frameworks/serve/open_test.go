@@ -71,13 +71,13 @@ func TestRelease_RejectsWrongKindSchemaAndUnsealed(t *testing.T) {
 }
 
 func TestStep_RequiresSupportedChunkRepresentation(t *testing.T) {
-	require.True(t, validStep([]byte(`{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}`), "chunk"))
+	require.True(t, validStep([]byte(`{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}`), "chunk", parse.Default()))
 	for _, raw := range []string{
 		`{}`, `null`, `{"name":"chunk","version":1,"parameters":{}}`,
 		`{"name":"chunk","version":2,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}`,
 		`{"name":"chunk","version":1,"parameters":{"schema":"chunks/2","limit":512,"prefix_format_version":1}}`,
 	} {
-		require.False(t, validStep([]byte(raw), "chunk"))
+		require.False(t, validStep([]byte(raw), "chunk", parse.Default()))
 	}
 }
 
@@ -101,22 +101,22 @@ func TestStep_OnlyKnownVersions(t *testing.T) {
 func TestStep_ParseRecipeVersions(t *testing.T) {
 	v4 := `{"name":"parse","version":4,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false}]}}`
 	v5 := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
-	require.True(t, validStep([]byte(v5), "parse"))
-	require.False(t, validStep([]byte(v4), "parse"))
-	require.False(t, validStep([]byte(strings.Replace(v4, `"version":4`, `"version":5`, 1)), "parse"))
-	require.False(t, validStep([]byte(`{"name":"parse","version":5,"parameters":{}}`), "parse"))
-	require.False(t, validStep([]byte(strings.Replace(v5, `,"replacement_count":0`, "", 1)), "parse"))
+	require.True(t, validStep([]byte(v5), "parse", parse.Default()))
+	require.False(t, validStep([]byte(v4), "parse", parse.Default()))
+	require.False(t, validStep([]byte(strings.Replace(v4, `"version":4`, `"version":5`, 1)), "parse", parse.Default()))
+	require.False(t, validStep([]byte(`{"name":"parse","version":5,"parameters":{}}`), "parse", parse.Default()))
+	require.False(t, validStep([]byte(strings.Replace(v5, `,"replacement_count":0`, "", 1)), "parse", parse.Default()))
 	require.False(t, SupportsStepVersion("parse", 4))
 }
 
 func TestStep_ParseRecipeRejectsNullRuntimeOnCatalogOnly(t *testing.T) {
 	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}],"pdf_runtime_sha256":null}}`
-	require.False(t, validStep([]byte(raw), "parse"))
+	require.False(t, validStep([]byte(raw), "parse", parse.Default()))
 }
 
 func TestStep_ParseRecipePDFRequiresCompleteBinding(t *testing.T) {
 	raw := `{"name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"cobit-2019-pdf","revision":"1","layout":true,"bbox":true,"source_sha256":"` + parse.Default()["cobit-2019-pdf"].SourceSHA + `","replacement":7,"replacement_count":1994}],"pdf_runtime_sha256":"` + strings.Repeat("b", 64) + `"}}`
-	require.True(t, validStep([]byte(raw), "parse"))
+	require.True(t, validStep([]byte(raw), "parse", parse.Default()))
 	for _, tc := range []struct{ old, replacement string }{
 		{`"replacement_count":1994`, `"replacement_count":0`},
 		{`"replacement":7,`, ""},
@@ -126,7 +126,7 @@ func TestStep_ParseRecipePDFRequiresCompleteBinding(t *testing.T) {
 		{`"schema":"controls/1"`, `"schema":"controls/2"`},
 		{`"replacement_count":1994`, `"replacement_count":1994,"extra":true`},
 	} {
-		require.False(t, validStep([]byte(strings.Replace(raw, tc.old, tc.replacement, 1)), "parse"))
+		require.False(t, validStep([]byte(strings.Replace(raw, tc.old, tc.replacement, 1)), "parse", parse.Default()))
 	}
 }
 
@@ -138,47 +138,47 @@ func TestStep_ParseRecipeRequiresEveryBindingField(t *testing.T) {
 		require.NoError(t, err)
 		return data
 	}
-	require.True(t, validStep(encode(), "parse"))
+	require.True(t, validStep(encode(), "parse", parse.Default()))
 	for key, value := range binding {
 		delete(binding, key)
-		require.False(t, validStep(encode(), "parse"), key)
+		require.False(t, validStep(encode(), "parse", parse.Default()), key)
 		binding[key] = value
 	}
 	for key, value := range params {
 		delete(params, key)
-		require.False(t, validStep(encode(), "parse"), key)
+		require.False(t, validStep(encode(), "parse", parse.Default()), key)
 		params[key] = value
 	}
 }
 
 func TestStep_ParseRecipeRejectsDuplicateEnvelopeKey(t *testing.T) {
 	raw := `{"name":"parse","name":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
-	require.False(t, validStep([]byte(raw), "parse"))
+	require.False(t, validStep([]byte(raw), "parse", parse.Default()))
 }
 
 func TestStep_RejectsNonObjectParameters(t *testing.T) {
 	for _, raw := range []string{`{"name":"snapshot","version":2,"parameters":[]}`, `{"name":"snapshot","version":2,"parameters":"x"}`} {
-		require.False(t, validStep([]byte(raw), "snapshot"))
+		require.False(t, validStep([]byte(raw), "snapshot", parse.Default()))
 	}
 }
 
 func TestStep_ParseRecipeRejectsCaseVariantEnvelope(t *testing.T) {
 	raw := `{"NAME":"parse","version":5,"parameters":{"schema":"controls/1","csa_normalization":"trim-replace-linebreaks/1","pdf_extractor_version":"26.11.0","pdf_layout_flags":["-layout","-enc","UTF-8","-eol","unix","-","-"],"pdf_bbox_flags":["-bbox-layout","-enc","UTF-8","-eol","unix","-","-"],"parsers":[{"id":"nist-oscal-800-53","revision":"1","layout":false,"bbox":false,"source_sha256":"","replacement":0,"replacement_count":0}]}}`
-	require.False(t, validStep([]byte(raw), "parse"))
+	require.False(t, validStep([]byte(raw), "parse", parse.Default()))
 }
 
 func TestSnapshotVersionThree(t *testing.T) {
 	value := map[string]any{"name": "snapshot", "version": 3, "parameters": map[string]any{"gap_kinds": steprecipe.GapKinds(), "public_floors": "sources/frameworks-floors.yaml", "previous_report": "trachuan/previous-report.json", "ocr_selection": 1}}
 	raw, err := json.Marshal(value)
 	require.NoError(t, err)
-	require.True(t, validStep(raw, "snapshot"))
-	require.False(t, validStep([]byte(strings.Replace(string(raw), `"ocr_selection":1`, `"ocr_selection":2`, 1)), "snapshot"))
-	require.False(t, validStep([]byte(strings.Replace(string(raw), `,"ocr_selection":1`, ``, 1)), "snapshot"))
+	require.True(t, validStep(raw, "snapshot", parse.Default()))
+	require.False(t, validStep([]byte(strings.Replace(string(raw), `"ocr_selection":1`, `"ocr_selection":2`, 1)), "snapshot", parse.Default()))
+	require.False(t, validStep([]byte(strings.Replace(string(raw), `,"ocr_selection":1`, ``, 1)), "snapshot", parse.Default()))
 	params := value["parameters"].(map[string]any)
 	params["gap_kinds"] = map[string]any{}
 	raw, err = json.Marshal(value)
 	require.NoError(t, err)
-	require.False(t, validStep(raw, "snapshot"))
+	require.False(t, validStep(raw, "snapshot", parse.Default()))
 }
 
 func TestSharedRecipePairs(t *testing.T) {
@@ -191,8 +191,8 @@ func TestSharedRecipePairs(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(data, &cases))
 	for _, tc := range cases {
-		require.True(t, validStep(tc.Snapshot, "snapshot"))
-		require.True(t, validStep(tc.Parse, "parse"))
+		require.True(t, validStep(tc.Snapshot, "snapshot", parse.Default()))
+		require.True(t, validStep(tc.Parse, "parse", parse.Default()))
 		var s, p struct {
 			Version int `json:"version"`
 		}

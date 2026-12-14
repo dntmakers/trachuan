@@ -121,7 +121,7 @@ func TestCatalogTextSourcesAtLoad(t *testing.T) {
 	other := registry.Framework{Code: "other", Version: "1", Parser: "catalogish", ParseSource: "other.json", Files: []registry.File{{Path: "other.json", Role: "catalog", Format: "json", SHA256: digest([]byte("other"))}}}
 	unused := func(parse.PDFInputs, string, *int) (*parse.Result, error) { return nil, nil }
 	table := parse.Table{"invented": {Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: unused}, "catalogish": {Revision: "1", SourceSHA: digest([]byte("other")), Role: "catalog", Format: "json", Catalog: func([]byte, string, string, *int) (*parse.Result, error) { return nil, nil }}}
-	reg := &registry.Registry{Frameworks: []registry.Framework{ocrVersion, other}}
+	reg := &registry.Registry{ParserTable: table, Frameworks: []registry.Framework{ocrVersion, other}}
 	key := OCREditionKey{Code: "invented", Version: "1"}
 	for _, tc := range []struct {
 		name     string
@@ -141,7 +141,7 @@ func TestCatalogTextSourcesAtLoad(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capture := &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{key: tc.decision}}
-			frozen := &snapshotParseInputs{registry: reg, table: table, manifest: manifest{Recipe: recipe{Version: 4}}, ocr: capture, outputs: map[string]string{}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
+			frozen := &snapshotParseInputs{registry: reg, manifest: manifest{Recipe: recipe{Version: 4}}, ocr: capture, outputs: map[string]string{}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
 			err := verifyCatalogTextSources(frozen, tc.catalogs)
 			if tc.err == "" {
 				require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestCatalogTextSourcesAtLoad(t *testing.T) {
 			require.ErrorContains(t, err, tc.err)
 		})
 	}
-	frozen := &snapshotParseInputs{registry: reg, table: table, manifest: manifest{Recipe: recipe{Version: 3}}, outputs: map[string]string{}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
+	frozen := &snapshotParseInputs{registry: reg, manifest: manifest{Recipe: recipe{Version: 3}}, outputs: map[string]string{}, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
 	require.NoError(t, verifyCatalogTextSources(frozen, []catalog{{Code: "invented", Version: "1"}, {Code: "other", Version: "1"}}))
 	require.Error(t, verifyCatalogTextSources(frozen, []catalog{{Code: "invented", Version: "1", TextSource: "ocr"}, {Code: "other", Version: "1"}}))
 }

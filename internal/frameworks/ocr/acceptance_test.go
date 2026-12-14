@@ -19,7 +19,7 @@ import (
 
 func TestCISBenchmark_AcceptEditionBinding(t *testing.T) {
 	f := registry.Framework{Code: "cisbenchocifoundations", Version: "v3.1.2", OCR: &registry.OCR{Source: "invented.pdf"}, Files: []registry.File{{Path: "invented.pdf", SHA256: strings.Repeat("a", 64), Size: 1, Role: "text", Format: "pdf"}}}
-	reg := &registry.Registry{Frameworks: []registry.Framework{f}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{f}}
 	if _, _, err := acceptanceEdition(reg, f.Code, f.Version); err == nil {
 		t.Error("acceptance selector admitted a mismatched benchmark source")
 	}

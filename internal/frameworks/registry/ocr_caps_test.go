@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -14,18 +16,18 @@ func TestOCRCaps_ApprovedEdition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := Parse(strings.NewReader(string(data)))
+	reg, err := ParseWithTable(strings.NewReader(string(data)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(reg.OCRCaps) != 1 {
 		t.Fatalf("got %d cap records", len(reg.OCRCaps))
 	}
-	approved, err := reg.OCRCapFor("tcvn14423", "2025", "29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932")
+	approved, err := reg.OCRCapFor("tcvn14423", "2025", "29e90f480e2cf2e2a7e0acd9559e62f6c79e8ca03f435426ecf1adcf08660932", parse.Default())
 	if err != nil || approved.VisionRequests != 48 || approved.CheckerUSD != "4.64" {
 		t.Fatalf("approved cap=%+v error=%v", approved, err)
 	}
-	if _, lookupErr := reg.OCRCapFor("tcvn14423", "2025", strings.Repeat("0", 64)); lookupErr == nil {
+	if _, lookupErr := reg.OCRCapFor("tcvn14423", "2025", strings.Repeat("0", 64), parse.Default()); lookupErr == nil {
 		t.Fatal("accepted unapproved source")
 	}
 	for _, tc := range []struct{ from, to string }{
@@ -38,7 +40,7 @@ func TestOCRCaps_ApprovedEdition(t *testing.T) {
 		if changed == string(data) {
 			t.Fatalf("missing fixture %s", tc.from)
 		}
-		if _, err := Parse(strings.NewReader(changed)); err == nil {
+		if _, err := ParseWithTable(strings.NewReader(changed), parse.Default()); err == nil {
 			t.Errorf("accepted %s", tc.to)
 		}
 	}
@@ -61,7 +63,7 @@ func TestOCRCaps_CheckerAndLegacyShapes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := strings.Replace(string(data), "checker_usd: '4.64'", tc.replacement, 1)
-			reg, err := Parse(strings.NewReader(input))
+			reg, err := ParseWithTable(strings.NewReader(input), parse.Default())
 			if (err == nil) != tc.ok {
 				t.Fatalf("Parse error %v", err)
 			}
@@ -96,7 +98,7 @@ func TestRegistry_OCRYAMLRoundTrip(t *testing.T) {
 		{"v3 checker cap", original},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg, err := Parse(strings.NewReader(tc.input))
+			reg, err := ParseWithTable(strings.NewReader(tc.input), parse.Default())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +106,7 @@ func TestRegistry_OCRYAMLRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			round, err := Parse(strings.NewReader(string(encoded)))
+			round, err := ParseWithTable(strings.NewReader(string(encoded)), reg.ParserTable)
 			if err != nil {
 				t.Fatalf("parse marshaled registry: %v", err)
 			}

@@ -207,7 +207,7 @@ func (l *ledger) checkerOverrunApproval(cap registry.OCRCap) (string, error) {
 	if l.registry == nil {
 		return "", errors.New("missing OCR registry for overrun approval")
 	}
-	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256)
+	registered, err := l.registry.OCRCapFor(cap.Code, cap.Version, cap.SourceSHA256, l.registry.ParserTable)
 	if err != nil {
 		return "", err
 	}

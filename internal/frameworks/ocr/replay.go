@@ -77,7 +77,7 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 		if _, _, err = encodeVisionRecipeID(f.OCR.VisionRecipe); err != nil {
 			return nil, err
 		}
-		file, err := f.SelectedOCRSource()
+		file, err := f.SelectedOCRSource(reg.ParserTable)
 		if err != nil {
 			return nil, err
 		}

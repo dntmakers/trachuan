@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/releaseverify"
 )
@@ -43,7 +45,7 @@ func testSealOpenAIActivation(t *testing.T, l *ledger, reg *registry.Registry, c
 	if _, err = os.Stat(filepath.Join(root, path)); err != nil {
 		t.Fatal(err)
 	}
-	sealedReg := &registry.Registry{OCRProviderTerms: reg.OCRProviderTerms, Frameworks: []registry.Framework{{
+	sealedReg := &registry.Registry{ParserTable: parse.Default(), OCRProviderTerms: reg.OCRProviderTerms, Frameworks: []registry.Framework{{
 		Code: cap.Code, Version: cap.Version, Parser: "parser",
 		OCR: &registry.OCR{SchemaVersion: 2, Source: "input.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{
 			{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID},

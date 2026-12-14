@@ -65,7 +65,7 @@ func exportCorrectionLocked(ctx context.Context, l *ledger, reg *registry.Regist
 	if err != nil {
 		return "", 0, err
 	}
-	file, err := selected.SelectedOCRSource()
+	file, err := selected.SelectedOCRSource(reg.ParserTable)
 	if err != nil || options.ReadPDF == nil {
 		return "", 0, errors.New("missing PDF")
 	}

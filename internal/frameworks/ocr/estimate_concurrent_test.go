@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/testwait"
 	"golang.org/x/sys/unix"
 )
@@ -45,7 +47,7 @@ func TestEstimate_ConcurrentCleanupWaitsForTempLock(t *testing.T) {
 	results := make(chan error, 2)
 	estimate := testEstimate(t)
 	run := func() {
-		results <- WriteEstimate(context.Background(), work, estimate)
+		results <- WriteEstimate(context.Background(), work, estimate, parse.Default())
 	}
 	go run()
 	guard := testwait.Context(t, context.Background())

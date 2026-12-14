@@ -12,14 +12,19 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"github.com/jackc/pgx/v5"
 )
 
-type frameworkDatabase struct{ cfg lawbuild.Config }
+type frameworkDatabase struct {
+	cfg   lawbuild.Config
+	table parse.Table
+}
 
-func newFrameworkDatabase() *frameworkDatabase {
+func newFrameworkDatabase(table parse.Table) *frameworkDatabase {
 	template, dump := os.Getenv("CORPUS_BUILDER_TEMPLATE"), os.Getenv("CORPUS_PG_DUMP")
 	if template == "" {
 		template = "corpus_template"
@@ -27,7 +32,7 @@ func newFrameworkDatabase() *frameworkDatabase {
 	if dump == "" {
 		dump = "pg_dump"
 	}
-	return &frameworkDatabase{cfg: lawbuild.Config{BuilderURL: os.Getenv("CORPUS_BUILDER_DATABASE_URL"), Template: template, PgDump: dump}}
+	return &frameworkDatabase{table: table, cfg: lawbuild.Config{BuilderURL: os.Getenv("CORPUS_BUILDER_DATABASE_URL"), Template: template, PgDump: dump}}
 }
 
 type frameworkDatabaseMarker struct {

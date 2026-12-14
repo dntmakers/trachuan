@@ -39,17 +39,13 @@ func (d databaseInputs) relateRecipeVersion() int {
 	return 0
 }
 
-func readDatabaseInputs(base string, snapshots ...*snapshotParseInputs) (databaseInputs, error) {
-	return readDatabaseInputsContext(context.Background(), base, snapshots...)
+func readDatabaseInputs(base string, frozen *snapshotParseInputs) (databaseInputs, error) {
+	return readDatabaseInputsContext(context.Background(), base, frozen)
 }
 
-func readDatabaseInputsContext(ctx context.Context, base string, snapshots ...*snapshotParseInputs) (databaseInputs, error) {
+func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapshotParseInputs) (databaseInputs, error) {
 	var d databaseInputs
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return d, err
-	}
-	d.parserTable = frozen.table
+	d.parserTable = frozen.registry.ParserTable
 	d.state = frozen.artifactState()
 	reg := frozen.registry
 	policy, err := frozen.read("gap-kinds.json", false)

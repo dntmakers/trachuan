@@ -60,7 +60,7 @@ func exportAgentLocked(ctx context.Context, l *ledger, reg *registry.Registry, c
 	if err != nil {
 		return "", 0, err
 	}
-	file, err := selected.SelectedOCRSource()
+	file, err := selected.SelectedOCRSource(reg.ParserTable)
 	if err != nil || read == nil {
 		return "", 0, errors.New("missing OCR PDF")
 	}
