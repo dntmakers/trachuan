@@ -18,7 +18,7 @@ Cellar is group-writable and `bin/` holds symlinks).
 | Variable        | Tool                                                    | Check before each run                             |
 | --------------- | ------------------------------------------------------- | ------------------------------------------------- |
 | `CORPUS_COSIGN` | Cosign v3.1.4 release binary for the platform           | SHA-256 against the pin embedded in `corpus`      |
-| `CORPUS_ORAS`   | ORAS v1.3.6 release binary                              | version 1.3.6                                     |
+| `CORPUS_ORAS`   | ORAS v1.4.0 release binary                              | version 1.4.0                                     |
 | `CORPUS_AWS`    | AWS CLI v2, official package installed for your account | major version 2; only needed without a local dump |
 
 Download Cosign and ORAS from their GitHub releases and check the binary or

@@ -100,7 +100,7 @@ corpus release-input fetch frameworks <rel> --out <dir>
 ```
 
 The new fetch command resolves `<cc>-<rel>` or `frameworks-<rel>` in the
-policy's channel with ORAS v1.3.6, the same version as the signing runner.
+policy's channel with ORAS v1.4.0, the same version as the signing runner.
 Resolve once, then fetch by digest. Apply the host registry's checks for the
 corpus OCI artifact type, exact manifest and bundle layer names, and advertised
 layer sizes and SHA-256. Use the shared Go verifier with the requested country

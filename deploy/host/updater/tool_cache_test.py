@@ -44,8 +44,9 @@ class ToolCacheTest(unittest.TestCase):
         source = self.script.read_text()
         for pin, data in (
             ('ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2', self.cosign),
-            ('e61243d2c862a5aaf6451914edd8cc089ae91df425201fa9ee7659cbed36e7c0', self.oras),
-            ('b84269e78dfc2d5329a4aab373da3200de95e6c138338cf6c66c10c0a3f248c1', self.tar)):
+            ('17ecd52b18b3ebd3afb07e24229c3fd8b8ca0110f9c460878750a42e45f4241e', self.oras),
+            ('0791fc200831563e498638d30e8ee8aac20ad1da2610760120fe3f770e12a8a4', self.tar)):
+            self.assertEqual(source.count(pin), 1)
             source = source.replace(pin, hashlib.sha256(data).hexdigest())
         self.script.write_text(source)
         self.commands = self.root / 'commands'
@@ -100,7 +101,7 @@ shutil.copyfile(root / 'payloads' / Path(target).name, target)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 requests = (self.root / 'requests').read_text().splitlines()
                 self.assertEqual(len(requests), 1)
-                self.assertIn('cosign-linux-arm64' if damaged == 'cosign' else 'oras_1.3.6_linux_arm64.tar.gz', requests[0])
+                self.assertIn('cosign-linux-arm64' if damaged == 'cosign' else 'oras_1.4.0_linux_arm64.tar.gz', requests[0])
                 self.assertEqual((self.target / damaged).read_bytes(), self.cosign if damaged == 'cosign' else self.oras)
                 self.assertEqual(self.install(offline=True).returncode, 0)
 

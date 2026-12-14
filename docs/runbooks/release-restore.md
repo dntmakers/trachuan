@@ -47,11 +47,21 @@ command -v cosign
 cosign version
 ```
 
-The uploader uses `CORPUS_COSIGN`. The repository commits an ORAS v1.3.6
-checksum only for the `linux_arm64` archive, not a Darwin ARM64 binary, so that
-pin cannot verify the MacBook's ORAS executable. The MacBook copy belongs at
-`$HOME/.local/opt/oras/v1.3.6/oras` and is passed as `CORPUS_ORAS` after its
-Darwin checksum is pinned.
+The uploader uses `CORPUS_COSIGN`. The signing runner pins the ORAS v1.4.0 Linux
+ARM64 archive. The host also checks the extracted Linux executable. On Apple
+silicon, download `oras_1.4.0_darwin_arm64.tar.gz` and
+`oras_1.4.0_checksums.txt` from the
+[official release](https://github.com/oras-project/oras/releases/tag/v1.4.0)
+into an empty private directory. Check the Darwin archive against its checksum
+before extracting `oras`. Install it under the
+[tool path rules](release-inputs.md#tools). Select the same binary for Go
+through `CORPUS_ORAS` and Python through `PATH`.
+
+```sh
+export CORPUS_ORAS="$HOME/.local/opt/oras/v1.4.0/oras"
+export PATH="${CORPUS_ORAS%/*}:$PATH"
+test "$(command -v oras)" = "$CORPUS_ORAS" && oras version
+```
 
 A release compares with the production release from the moment its run is
 created. Before the first `corpus start` with `--previous-report`, restart the
