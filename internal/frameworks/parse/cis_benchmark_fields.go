@@ -15,7 +15,7 @@ type cisTableBand struct {
 }
 
 type cisText struct {
-	aws                                bool
+	aws, oci                           bool
 	tables                             cisMeasuredSet[cisTableBand]
 	margin                             int
 	baseline, pitch, origin, tolerance float64
@@ -39,6 +39,9 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine) ([
 	if err != nil {
 		return nil, err
 	}
+	if f.oci && !cisOCIAuditInventory(headings) {
+		return nil, fmt.Errorf("invalid benchmark audit inventory")
+	}
 	for i := range headings {
 		h := &headings[i]
 		if h.Profile {
@@ -53,18 +56,23 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine) ([
 	return headings, nil
 }
 
-func (f cisText) fields(h cisBodyHeading, m cisMain) (string, error) {
-	labels := [...]struct {
-		label    string
-		optional bool
-	}{
+type cisField struct {
+	label    string
+	optional bool
+}
+
+func cisFields() [10]cisField {
+	return [...]cisField{
 		{"Profile Applicability:", false}, {"Description:", false}, {"Rationale:", false}, {"Impact:", true},
 		{"Audit:", false}, {"Remediation:", false}, {"Default Value:", true}, {"References:", false},
 		{"Additional Information:", true}, {"CIS Controls:", false},
 	}
+}
+
+func (f cisText) fields(h cisBodyHeading, m cisMain) (string, error) {
 	blocks := []string{"Assessment Status:\n" + string(h.Assessment)}
 	lines := h.lines
-	for _, field := range labels {
+	for _, field := range cisFields() {
 		if len(lines) == 0 {
 			return "", fmt.Errorf("missing benchmark field")
 		}
@@ -151,7 +159,7 @@ func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error
 		rawText := l.kind != cisProse
 		if b.Len() > 0 {
 			switch {
-			case l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
+			case l.ociAudit || prev.ociAudit, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
 				b.WriteString("\n\n")
 			case rawText && prev.page != l.page:
 				b.WriteByte('\n')

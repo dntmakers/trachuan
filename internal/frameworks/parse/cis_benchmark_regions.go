@@ -65,7 +65,7 @@ func cisWithinBudget(in PDFInputs) bool {
 }
 
 func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, error) {
-	if p.text.aws != (sourceSHA == cisAWSFoundations710SHA) {
+	if p.text.aws != (sourceSHA == cisAWSFoundations710SHA) || p.text.oci != (sourceSHA == cisOCIFoundations312SHA) {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
@@ -77,6 +77,9 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	r := p.regions
 	if len(in.BBox) != r.pages || r.pages < r.history || in.Replacements != 0 {
 		return nil, fmt.Errorf("invalid benchmark document")
+	}
+	if p.text.oci && !cisOCIAuditBlock(in) {
+		return nil, fmt.Errorf("invalid benchmark audit block")
 	}
 	pages, err := p.text.documentPages(in, 1, p.geometry, r.main, r.summary, p.main)
 	if err != nil {
