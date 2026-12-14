@@ -63,12 +63,13 @@ subheads. Each stated position also keeps the role and tokens this profile gives
 it, such as a list marker, a colon ending, a heading, a header or a blank; the
 numbered markers at `(89,15)`, `(154,17)`, `(154,18)` and `(218,21)`, the only
 ones at stated positions, keep their shape, not their numbers: fragment 0 is one
-word of ASCII digits, any count and a leading zero included, then one period and
-nothing else, and fragment 1 starts the payload, with the Layout tokens split on
-ASCII spaces equal to the BBox words in order. The indent and the spaces after
-the marker are not stated; they do not reach the output. A blank that shifts a
-stated position, a vertical move, a block change or a changed role fails.
-Page-only positions keep their page checks.
+word, ASCII digits followed by one period and nothing else, any digit count and
+a leading zero included as long as the pinned word box holds, and fragment 1
+starts the payload, with the Layout tokens split on ASCII spaces equal to the
+BBox words in order. The indent and the spaces after the marker are not stated;
+they do not reach the output. A blank that shifts a stated position, a vertical
+move, a block change or a changed role fails. Page-only positions keep their
+page checks.
 
 On 315 the history opener is Layout 0 and the Date, Version and Description
 header Layout 1; on 316–319 the header is Layout 0 with top 60.66. Every other
