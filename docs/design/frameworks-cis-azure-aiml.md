@@ -55,7 +55,7 @@ substitute checklist wording or introduce a general dehyphenation rule.
 
 ## Word styles and markers
 
-Reuse
+For pages 18–509 reuse
 [Azure word ownership](frameworks-cis-azure.md#main-text-styles-and-leading-bullets).
 Prose uses the label-height interval plus [10.034999999999968,
 10.035000000000082] and [13.355999999999995, 13.356000000000009]. Larger words
