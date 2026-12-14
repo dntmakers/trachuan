@@ -149,11 +149,11 @@ Store `Automated` or `Manual` without parentheses. The control's lifecycle
 status remains `active`.
 
 The UTF-8 `body` template below uses LF. Each placeholder stands for the
-complete value without leading or trailing blank lines. Profiles use one `• `
-plus the printed value per line. Omit an absent optional block completely. Join
-consecutive retained blocks with exactly two LF bytes. Each label and its value
-have one intervening LF. No initial or final LF, placeholders or empty fields
-survive.
+complete value without leading or trailing blank lines. Profiles use one `•`,
+one space and the printed value per line. Omit an absent optional block
+completely. Join consecutive retained blocks with exactly two LF bytes. Each
+label and its value have one intervening LF. No initial or final LF,
+placeholders or empty fields survive.
 
 ```text
 Assessment Status:
