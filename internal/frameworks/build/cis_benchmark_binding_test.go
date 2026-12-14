@@ -19,6 +19,10 @@ func TestCISBenchmark_AWS(t *testing.T) {
 	cisCheckBenchmarkBinding(t, "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchawsfoundations", "v7.1.0", "old")
 }
 
+func TestCISBenchmark_Azure(t *testing.T) {
+	cisCheckBenchmarkBinding(t, "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchazurefoundations", "v7.0.0", "old")
+}
+
 func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 	t.Helper()
 	const sentinel = "InventedPrivateSentinel"

@@ -122,6 +122,12 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 		lines = lines[n:]
 		slices.SortFunc(cells, func(a, b cisLine) int { return cmp.Compare(a.xmin, b.xmin) })
 		line := cells[0]
+		if f.azure {
+			line.fragments = make([]cisFragment, len(cells))
+			for k, cell := range cells {
+				line.fragments[k] = cisFragment{cell.block, cell.index, cell.blockSize, len(cell.words)}
+			}
+		}
 		line.joined = n > 1
 		line.words = slices.Clone(line.words)
 		var parts []string

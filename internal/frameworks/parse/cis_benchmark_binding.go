@@ -11,7 +11,7 @@ func cisBenchmarkPDF(code, version, revision, sourceSHA string, profile cisProfi
 		CitationScheme: "cis-benchmark", EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
 		Role: "text", Format: "pdf", Layout: true, BBox: true,
 		Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
-			if sha != sourceSHA {
+			if sha != sourceSHA || (profile.text.azure || sha == cisAzureFoundations700SHA) && (code != "cisbenchazurefoundations" || version != "v7.0.0") {
 				return nil, fmt.Errorf("source fingerprint mismatch")
 			}
 			nodes, err := cisBenchmarkPages(in, sha, profile)

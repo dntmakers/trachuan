@@ -15,6 +15,8 @@ type cisTableBand struct {
 }
 
 type cisText struct {
+	azure                              bool
+	azureBands                         cisAzureBands
 	aws                                bool
 	tables                             cisMeasuredSet[cisTableBand]
 	margin                             int
@@ -31,18 +33,22 @@ func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText)
 	if err != nil {
 		return nil, err
 	}
-	return cisPrepareFields(g, m, f, pages)
+	return cisPrepareFields(g, m, f, pages, nil)
 }
 
-func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
+func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, rows []cisChecklistRow) ([]cisBodyHeading, error) {
 	headings, err := cisWalkPrepared(g, m, &f, pages)
+	if err != nil {
+		return nil, err
+	}
+	omission, err := f.omissionIndex(rows, headings)
 	if err != nil {
 		return nil, err
 	}
 	for i := range headings {
 		h := &headings[i]
 		if h.Profile {
-			h.Body, err = f.fields(*h, m)
+			h.Body, err = f.fields(*h, m, i == omission)
 		} else {
 			h.Body, err = f.text(h.lines, m)
 		}
@@ -53,7 +59,7 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine) ([
 	return headings, nil
 }
 
-func (f cisText) fields(h cisBodyHeading, m cisMain) (string, error) {
+func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, error) {
 	labels := [...]struct {
 		label    string
 		optional bool
@@ -65,6 +71,9 @@ func (f cisText) fields(h cisBodyHeading, m cisMain) (string, error) {
 	blocks := []string{"Assessment Status:\n" + string(h.Assessment)}
 	lines := h.lines
 	for _, field := range labels {
+		if omission && (field.label == "Remediation:" || field.label == "Default Value:") {
+			continue
+		}
 		if len(lines) == 0 {
 			return "", fmt.Errorf("missing benchmark field")
 		}
