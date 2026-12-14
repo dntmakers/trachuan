@@ -134,6 +134,20 @@ Keep all counts by kind private.
 | Ubuntu     | Ubuntu 24.04 LTS STIG               | `cisbenchubuntu2404stig`             | v1.0.0  | 2025-06-12 |   189 |
 | Ubuntu     | Ubuntu 26.04 LTS                    | `cisbenchubuntu2604`                 | v1.0.0  | 2026-08-26 |   418 |
 
+### Further families
+
+These observations guide new profiles. Their page ranges identify the Summary
+Table. Do not inherit the priority editions' geometry or required fields.
+
+- Workspace (240–248) has level prefixes and optional references and mappings.
+  Microsoft 365 (600–613) has multiple E3/E5 profile entries and goes directly
+  to change history.
+- Kubernetes (296–305) qualifies levels by node role and uses
+  `Appendix: Change Log`. Ubuntu 24.04 (972–995) includes server and workstation
+  profiles. RHEL 8 STIG (1655–1695) adds `MITRE ATT&CK Mappings:`. Preserve
+  these tables as private text. Debian 9 (420–427) uses Scored and Not Scored, a
+  separate classification. Never translate them into automation status.
+
 ### Private source paths
 
 The right column is relative to `FRAMEWORKS_SOURCE_DIR`. Keep the original

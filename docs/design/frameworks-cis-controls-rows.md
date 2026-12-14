@@ -7,11 +7,12 @@ and
 
 ## Page-local row boundaries
 
-Use this scan for the GCP Foundation v5.0.1, AWS Foundations v7.1.0 and Azure
-Foundations v7.0.0 checklists and Controls tables. Starts and wraps share a left
-edge. Require a complete header on each page. Reject rows split across pages.
-Scan title lines for checklists and Control lines for Controls. Measure disjoint
-wrap and row-start gap bands independently for each edition and table.
+Use this scan for GCP Foundation v5.0.1, AWS Foundations v7.1.0 and each edition
+whose profile explicitly selects it for the checklist and Controls tables.
+Starts and wraps share a left edge. Require a complete header on each page.
+Reject rows split across pages. Scan title lines for checklists and Control
+lines for Controls. Measure disjoint wrap and row-start gap bands independently
+for each edition and table.
 
 The first line starts a row. In one forward pass with one line of lookahead,
 require each vertical gap between successive full boxes to fall in exactly one
@@ -50,26 +51,26 @@ inventory checks in the profile and indentation rules for other checklists.
 
 ## Controls alignment
 
-For both editions each occupied IG slot must contain exactly one `U+25CF`.
-Measure the mark independently for each edition. In Controls data rows only, one
-physical baseline may span two consecutive Layout lines. Require an
-independently matched complete header or verified continuation first. The first
-line contains control text and an optional version. The second contains only IG
-marks. Match each box and Layout token to one measured column. Measure a
-separate Layout slot for each IG mark. Require identical occupied slots and
-identical non-space characters in order within each column. Preserve both lines,
-their spacing and the line break. Require exactly one complete partition of the
-page-local row fragment. Reject crossing, missing, duplicate or ambiguous
-assignments. Never match across a blank line, row or page.
+For each bound edition using this profile, each occupied IG slot must contain
+exactly one `U+25CF`. Measure the mark independently for each edition. In
+Controls data rows only, one physical baseline may span two consecutive Layout
+lines. Require an independently matched complete header or verified continuation
+first. The first line contains control text and an optional version. The second
+contains only IG marks. Match each box and Layout token to one measured column.
+Measure a separate Layout slot for each IG mark. Require identical occupied
+slots and identical non-space characters in order within each column. Preserve
+both lines, their spacing and the line break. Require exactly one complete
+partition of the page-local row fragment. Reject crossing, missing, duplicate or
+ambiguous assignments. Never match across a blank line, row or page.
 
 Use one alignment check for Controls data. Classify a candidate by its Layout
 shape before checking its limit. A two-line candidate uses the split limit. A
-single line of the AWS shape below uses the AWS limit. All other single lines
-use the ordinary limit. The same partition cannot compete under two limits. For
-each candidate compare every box and every word center with the combined
-vertical span of its boxes using the center formula above. Require every
-deviation to be at most the selected limit, with exact projection, slot
-agreement and one row owner. Require exactly one valid partition across all
+single line matching the shape below uses its own edition’s limit when enabled.
+All other single lines use the ordinary limit. The same partition cannot compete
+under two limits. For each candidate compare every box and every word center
+with the combined vertical span of its boxes using the center formula above.
+Require every deviation to be at most the selected limit, with exact projection,
+slot agreement and one row owner. Require exactly one valid partition across all
 three shapes. Retain ordinary alignment outside Controls data.
 
 Measure each limit separately in `geometry.json`. Require each to be finite and
@@ -77,7 +78,7 @@ below the smallest maximum box-center deviation from a common span midpoint for
 any adjacent independent Control lines. Reject overlapping ranges. Keep the
 ordinary adjacent-line check unchanged.
 
-## GCP Foundation v5.0.1, AWS Foundations v7.1.0 and Azure Foundations v7.0.0
+## Page-local Controls headers
 
 Require a complete, independently aligned header on each Controls page. Reject a
 headerless continuation or a row split across pages. Anchor each IG slot to its
@@ -94,20 +95,17 @@ left edges, gaps outside both bands, conflicting separators, shifted header
 slots, a headerless page, a row split across pages with a Version cell on only
 one side and overlapping tolerances.
 
-## AWS single-line alignment
+## Version and Control on one line
 
-Only within verified AWS Controls data, a single Layout line occupying exactly
-Version and Control with no IG marks uses a separate positive limit in the
-shared alignment check. Preserve the original line once. Never use this limit to
-join adjacent data lines, change a row boundary or relax a cell or header check.
+Only in AWS Foundations v7.1.0 and Azure Foundations v7.0.0 Controls data, a
+single Layout line occupying exactly Version and Control with no IG marks uses a
+separate positive limit in the shared alignment check. Measure the limit
+independently for each edition. Preserve the original line once. Never use this
+limit to join adjacent data lines, change a row boundary or relax a cell or
+header check.
 
-Test the exact bound and next larger deviation, a displaced word within a
-plausible box, a missing or extra slot, a Version box equally distant from two
-Control lines, an ambiguous split and a crossing row. Reject the same
-over-ordinary-limit geometry in GCP Controls data and outside AWS Controls data.
-
-## Azure Foundations v7.0.0
-
-Require one U+25CF in each occupied IG slot. Measure all limits independently.
-Use the ordinary and split alignment rules. The AWS single-line limit does not
-apply.
+Reject a nonzero single-line limit in GCP and OCI bindings. Test the exact bound
+and next larger deviation, a displaced word within a plausible box, a missing or
+extra slot, a Version box equally distant from two Control lines, an ambiguous
+split and a crossing row. Reject the same over-ordinary-limit geometry in GCP
+and OCI, and outside the approved Controls data.

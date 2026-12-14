@@ -1,8 +1,11 @@
 # CIS Benchmarks PDF profile
 
-Proposal for GCP Foundation v5.0.1, AWS Foundations v7.1.0 and Azure Foundations
-v7.0.0. The [edition inventory](frameworks-cis-benchmarks.md#edition-inventory)
-owns registry values. The [licensed parser contract](frameworks-parsers.md) owns
+Apply these common rules to each bound edition. The tables give GCP Foundation
+v5.0.1 and AWS Foundations v7.1.0 values. Edition notes provide other values and
+any approved exceptions, including the [OCI profile](frameworks-cis-oci.md) and
+[Azure profile](frameworks-cis-azure.md). The
+[edition inventory](frameworks-cis-benchmarks.md#edition-inventory) owns
+registry values. The [licensed parser contract](frameworks-parsers.md) owns
 selection, extraction bounds, failure handling and private baselines. Use only
 hash-verified PDF bytes. The Controls XLSX parser reads safeguards and cannot
 identify benchmark sections.
@@ -19,21 +22,21 @@ and lines and layout text to preserve literal spacing. Follow the
 exceeded [budget](budgets.md#pipeline) fails the parse.
 
 **Exploration only.** All page numbers in this note are inclusive physical PDF
-pages observed with `pdftotext -layout` 26.12.0. Before accepting an edition
+pages observed with `pdftotext -layout` 26.12.0. Before accepting any edition
 remeasure every region, field, band and boundary through the pinned sandboxed
 [build adapter](frameworks-parsers.md). Review differences against rendered
 pages. Update the profile before enabling a changed boundary.
 
-| Region                                | GCP     | AWS     | Azure   |
-| ------------------------------------- | ------- | ------- | ------- |
-| Cover                                 | 1       | 1       | 1       |
-| `Terms of Use`                        | 2       | 2       | 2       |
-| `Table of Contents`                   | 3–6     | 3–6     | 3–7     |
-| `Overview` through `Acknowledgements` | 7–16    | 7–17    | 8–17    |
-| `Recommendations`                     | 17–365  | 18–415  | 18–638  |
-| `Appendix: Summary Table`             | 366–373 | 416–423 | 639–650 |
-| Controls appendices                   | 374–397 | 424–444 | 651–679 |
-| `Appendix: Change History`            | 398–399 | 445     | 680–696 |
+| Region                                | GCP     | AWS     |
+| ------------------------------------- | ------- | ------- |
+| Cover                                 | 1       | 1       |
+| `Terms of Use`                        | 2       | 2       |
+| `Table of Contents`                   | 3–6     | 3–6     |
+| `Overview` through `Acknowledgements` | 7–16    | 7–17    |
+| `Recommendations`                     | 17–365  | 18–415  |
+| `Appendix: Summary Table`             | 366–373 | 416–423 |
+| Controls appendices                   | 374–397 | 424–444 |
+| `Appendix: Change History`            | 398–399 | 445     |
 
 Store private measurements and rendered-page review evidence with the baseline
 at `FRAMEWORKS_WORK_DIR/cis/<code>/<version>/<source-sha256>/`. Record page
@@ -50,7 +53,7 @@ band needs a revision and fresh review.
 On page 1 expect a cover without a page number. On every later page require
 exactly one footer in the measured bottom-right band, last nonblank line,
 `Page N` with decimal `N` equal to the physical page number minus one. Collapse
-horizontal spaces for this comparison only. Remove only that line. No listed
+horizontal spaces for this comparison only. Remove only that line. No bound
 edition has a repeated running title. Never discard a first line by position
 alone. Accept in word boxes and Layout lines only code points of Unicode general
 categories L, M, N, P and S and the ASCII space. Reject any other code point,
@@ -119,15 +122,15 @@ supplies review context only.
 
 Use
 [page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
-for all three editions.
+for GCP, AWS and each edition whose note selects this scan.
 
 ### Exceptions
 
-The [Azure field and page exceptions](frameworks-cis-azure.md) do not change
+The [Azure field and page exceptions](frameworks-cis-azure.md) change no
 numbering.
 
-Default to failure. GCP, AWS and Azure have **no** numbering or checklist-only
-exceptions. Permit exceptions only through a reviewed edition profile change
+Default to failure. No bound edition currently has a numbering or checklist-only
+exception. Permit exceptions only through a reviewed edition profile change
 pinned to the PDF digest and the exact ID, with physical page evidence and
 neighboring IDs. Keep the rendered proof private. Require a synthetic regression
 test for the accepted shape and a rejection test for any changed precondition.
@@ -149,27 +152,28 @@ qualifies as a numbering exception.
 
 ## Field boundaries and serialization
 
-For the three listed editions accept the following labels in this order. Match
-the whole trimmed line including the colon in the measured field-label band and
+For each bound edition apply the ordered field list in its profile. Match the
+whole trimmed line including the colon in the measured field-label band and
 style, outside code, tables and list continuations. A page break leaves the
 field open. A new verified heading or the summary opener closes the node. Each
 present label occurs once and has a nonempty value. Reject missing required
 labels, empty values, reordering and unexplained labels.
 
-| Label                     | GCP v5.0.1 | AWS v7.1.0 | Azure v7.0.0 |
-| ------------------------- | ---------- | ---------- | ------------ |
-| `Profile Applicability:`  | Required   | Required   | Required     |
-| `Description:`            | Required   | Required   | Required     |
-| `Rationale:`              | Required   | Required   | Required     |
-| `Impact:`                 | Optional   | Optional   | Optional     |
-| `Audit:`                  | Required   | Required   | Required     |
-| `Remediation:`            | Required   | Required   | Required¹    |
-| `Default Value:`          | Optional   | Optional   | Optional     |
-| `References:`             | Required   | Required   | Required     |
-| `Additional Information:` | Optional   | Optional   | Optional     |
-| `CIS Controls:`           | Required   | Required   | Required     |
+| Label                     | GCP v5.0.1 | AWS v7.1.0 |
+| ------------------------- | ---------- | ---------- |
+| `Profile Applicability:`  | Required   | Required   |
+| `Description:`            | Required   | Required   |
+| `Rationale:`              | Required   | Required   |
+| `Impact:`                 | Optional   | Optional   |
+| `Audit:`                  | Required   | Required   |
+| `Remediation:`            | Required   | Required   |
+| `Default Value:`          | Optional   | Optional   |
+| `References:`             | Required   | Required   |
+| `Additional Information:` | Optional   | Optional   |
+| `CIS Controls:`           | Required   | Required   |
 
-¹ See [Azure field order](frameworks-cis-azure.md#field-order).
+See [Azure field order](frameworks-cis-azure.md#field-order) for one verified
+omission.
 
 Store the original heading without number or assessment suffix in private
 `title_original`. Validate the ordered profile bullets (`Level 1` or `Level 2`)
@@ -273,18 +277,8 @@ change or reuse of Controls implementation groups for profile levels.
 
 ## Further families
 
-These observations guide new profiles. Their page ranges identify the Summary
-Table. Do not inherit the priority editions' geometry or required fields.
-
-- OCI Foundations (206–210) uses the cloud fields with varying optional
-  sections. Workspace (240–248) has level prefixes and optional references and
-  mappings. Microsoft 365 (600–613) has multiple E3/E5 profile entries and goes
-  directly to change history.
-- Kubernetes (296–305) qualifies levels by node role and uses
-  `Appendix: Change Log`. Ubuntu 24.04 (972–995) includes server and workstation
-  profiles. RHEL 8 STIG (1655–1695) adds `MITRE ATT&CK Mappings:`. Preserve
-  these tables as private text. Debian 9 (420–427) uses Scored and Not Scored, a
-  separate classification. Never translate them into automation status.
+See the [inventory observations](frameworks-cis-benchmarks.md#further-families)
+before profiling another family.
 
 ## Private acceptance
 
