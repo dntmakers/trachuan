@@ -47,10 +47,10 @@ command -v cosign
 cosign version
 ```
 
-The uploader uses `CORPUS_COSIGN`. The repository commits an ORAS v1.3.6
+The uploader uses `CORPUS_COSIGN`. The repository commits an ORAS v1.4.0
 checksum only for the `linux_arm64` archive, not a Darwin ARM64 binary, so that
 pin cannot verify the MacBook's ORAS executable. The MacBook copy belongs at
-`$HOME/.local/opt/oras/v1.3.6/oras` and is passed as `CORPUS_ORAS` after its
+`$HOME/.local/opt/oras/v1.4.0/oras` and is passed as `CORPUS_ORAS` after its
 Darwin checksum is pinned.
 
 A release compares with the production release from the moment its run is
