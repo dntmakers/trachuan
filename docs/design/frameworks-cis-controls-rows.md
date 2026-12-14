@@ -7,11 +7,11 @@ and
 
 ## Page-local row boundaries
 
-Use this scan for the GCP Foundation v5.0.1 and AWS Foundations v7.1.0
-checklists and Controls tables. Starts and wraps share a left edge. Require a
-complete header on each page. Reject rows split across pages. Scan title lines
-for checklists and Control lines for Controls. Measure disjoint wrap and
-row-start gap bands independently for each edition and table.
+Use this scan for the GCP Foundation v5.0.1, AWS Foundations v7.1.0 and Azure
+Foundations v7.0.0 checklists and Controls tables. Starts and wraps share a left
+edge. Require a complete header on each page. Reject rows split across pages.
+Scan title lines for checklists and Control lines for Controls. Measure disjoint
+wrap and row-start gap bands independently for each edition and table.
 
 The first line starts a row. In one forward pass with one line of lookahead,
 require each vertical gap between successive full boxes to fall in exactly one
@@ -77,7 +77,7 @@ below the smallest maximum box-center deviation from a common span midpoint for
 any adjacent independent Control lines. Reject overlapping ranges. Keep the
 ordinary adjacent-line check unchanged.
 
-## GCP Foundation v5.0.1 and AWS Foundations v7.1.0
+## GCP Foundation v5.0.1, AWS Foundations v7.1.0 and Azure Foundations v7.0.0
 
 Require a complete, independently aligned header on each Controls page. Reject a
 headerless continuation or a row split across pages. Anchor each IG slot to its
@@ -105,3 +105,9 @@ Test the exact bound and next larger deviation, a displaced word within a
 plausible box, a missing or extra slot, a Version box equally distant from two
 Control lines, an ambiguous split and a crossing row. Reject the same
 over-ordinary-limit geometry in GCP Controls data and outside AWS Controls data.
+
+## Azure Foundations v7.0.0
+
+Require one U+25CF in each occupied IG slot. Measure all limits independently.
+Use the ordinary and split alignment rules. The AWS single-line limit does not
+apply.
