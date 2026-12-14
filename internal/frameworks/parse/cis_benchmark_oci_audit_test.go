@@ -118,7 +118,7 @@ func TestCISBenchmark_OCIAuditRejects(t *testing.T) {
 				w[0].Text, w[1].Text, _ = strings.Cut(value, " ")
 				replace("Paper Clock:", value)
 			}
-			if nodes, err := cisBenchmarkPages(in, cisOCIFoundations312SHA, cisOCIFoundations312()); err == nil || nodes != nil || strings.Contains(err.Error(), "Paper") {
+			if nodes, err := cisBenchmarkPages(in, cisOCIFoundations312SHA, cisOCIGridFixture()); err == nil || nodes != nil || strings.Contains(err.Error(), "Paper") {
 				t.Fatal("invalid witness accepted or disclosed")
 			}
 		})

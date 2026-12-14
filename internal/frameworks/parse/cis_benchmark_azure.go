@@ -28,6 +28,7 @@ func cisAzureLargeGrid() cisAzureGrid {
 
 func cisAzureFoundations700() cisProfile {
 	return cisProfile{
+		gridSHA: "5045e5664cfb86482fc0ad8f1cb014899c7b9a7e5b310db63c5878a3e16f27f8",
 		geometry: cisGeometry{
 			width:             612.0,
 			height:            792.0,
@@ -89,10 +90,11 @@ func cisAzureFoundations700() cisProfile {
 			proseHeight: cisBand{13.379999999999939, 13.38000000000011},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.6999999999999886,
-			pitch:       5.4,
-			tolerance:   2.2840000000000877,
-			origin:      83.424,
-			margin:      0,
+			grid: cisSmallGrid{pitch: 5.4, origins: [3]cisGridOrigin{
+				1: {83.424, cisResidual{-0.004000000000075943, 0.07600000000002183}, cisResidual{-0.004000000000047521, 0.07999999999998408}},
+				2: {118.94, cisResidual{-5.684341886080802e-14, 0.07999999999998408}, cisResidual{-4.973799150320701e-14, 0.0800000000000054}},
+			}},
+			margin: 0,
 			mapping: cisMapping{
 				centerTolerance:      0.15000000000009095,
 				containmentTolerance: 0,

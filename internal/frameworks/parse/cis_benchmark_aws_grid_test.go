@@ -7,15 +7,11 @@ import (
 )
 
 func cisAWSGridSample() (cisText, cisLine) {
-	f := cisFixtureText()
-	f.aws = true
-	f.origin = 83.424
-	f.pitch = 5.4
-	f.tolerance = 0.3
-	l := cisLine{page: 304, block: 15, index: 1, layout: &cisLayout{physical: 29, raw: "  abcd、efg、hijk a b c d e f"}}
+	f := cisAWSFoundations710().text
+	l := cisLine{page: 304, block: 15, index: 1, blockSize: 2, fragments: []cisFragment{{15, 1, 2, 7}}, layout: &cisLayout{physical: 29, raw: "  abcd、efg、hijk aa bb ccccc ddddd eeeee f"}}
 	for i, word := range strings.Fields(l.layout.raw) {
-		x := f.origin + float64(16+2*i)*f.pitch
-		b := pciBox{xmin: x, xmax: x + f.pitch, ymin: 522.493, ymax: 531.682}
+		x := []float64{83.424, 166.22, 182.42, 209.45, 247.25, 285.05, 322.85}[i]
+		b := pciBox{xmin: x, xmax: x + float64(len(word))*5.4, ymin: 522.493, ymax: 531.682}
 		if i == 0 {
 			b.xmin = 83.424
 			b.xmax = 160.82
@@ -29,7 +25,7 @@ func cisAWSGridSample() (cisText, cisLine) {
 }
 
 func TestCISBenchmark_AWSGrid(t *testing.T) {
-	for _, name := range []string{"valid", "edition", "layout", "joined", "page", "block", "line", "first word", "left", "right", "top", "bottom", "short", "offset", "missing", "repeated", "leading spaces", "internal spaces", "trailing space", "later edge", "later width", "fewer words"} {
+	for _, name := range []string{"valid", "edition", "layout", "joined", "page", "block", "line", "first word", "left", "right", "top", "bottom", "short", "offset", "missing", "repeated", "leading spaces", "internal spaces", "trailing space", "later edge", "later column", "later width", "fewer words"} {
 		t.Run(name, func(t *testing.T) {
 			f, l := cisAWSGridSample()
 			w := &l.words[0]
@@ -67,19 +63,22 @@ func TestCISBenchmark_AWSGrid(t *testing.T) {
 			case "leading spaces":
 				l.layout.raw = " " + l.layout.raw
 			case "internal spaces":
-				l.layout.raw = strings.Replace(l.layout.raw, " a ", "  a ", 1)
+				l.layout.raw = strings.Replace(l.layout.raw, " aa ", "  aa ", 1)
 			case "trailing space":
 				l.layout.raw += " "
 			case "later edge":
 				l.words[5].xmin++
 				l.words[5].xmax++
+			case "later column":
+				l.words[6].xmin += 5.4
+				l.words[6].xmax += 5.4
 			case "later width":
 				l.words[6].xmax++
 			case "fewer words":
 				l.words = l.words[:6]
 			}
 			if name == "short" || name == "offset" || name == "missing" || name == "repeated" {
-				l.layout.raw = "  " + w.Text + " a b c d e f"
+				l.layout.raw = "  " + w.Text + " aa bb ccccc ddddd eeeee f"
 			}
 			list := -1
 			err := cisOwnLine(&l, cisStyle{kind: cisLiteral}, &f, cisTableMatch{}, &list)
@@ -93,7 +92,7 @@ func TestCISBenchmark_AWSGrid(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := f.text([]cisLine{l}, cisFixtureMain())
-			if err != nil || got != l.layout.raw[2:] {
+			if err != nil || got != l.layout.raw {
 				t.Fatal("literal spacing changed")
 			}
 		})
@@ -117,5 +116,26 @@ func TestCISBenchmark_AWSLiteralInventory(t *testing.T) {
 	p.text.aws = true
 	if got, err := cisBenchmarkPages(in, cisFixtureDigest, p); err == nil || err.Error() != "source fingerprint mismatch" || got != nil {
 		t.Fatal("AWS geometry not pinned to source")
+	}
+}
+
+func TestCISBenchmark_AWSGridAdvances(t *testing.T) {
+	for i, want := range []int{0, 14, 17, 22, 29, 36, 43} {
+		f, l := cisAWSGridSample()
+		grid, ok := f.grid.match(l, true)
+		if !ok || grid.origin != 1 || grid.words[i].column != want {
+			t.Fatal("incorrect corrected column")
+		}
+		if i == 0 {
+			continue
+		}
+		for _, delta := range []float64{5.4, -7.2} {
+			f, l = cisAWSGridSample()
+			l.words[i].xmin += delta
+			l.words[i].xmax += delta
+			if _, ok := f.grid.match(l, true); ok {
+				t.Fatalf("altered advance accepted at %d", i)
+			}
+		}
 	}
 }

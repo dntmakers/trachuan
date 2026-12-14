@@ -15,6 +15,7 @@ type cisRegions struct {
 }
 
 type cisProfile struct {
+	gridSHA    string
 	geometry   cisGeometry
 	main       cisMain
 	summary    cisSummary
@@ -100,7 +101,7 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if err != nil {
 		return nil, err
 	}
-	if p.text.aws && !cisAWSLiteralInventory(headings) {
+	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")
 	}
 	return cisBenchmarkInventory(rows, headings, sourceSHA, p.exceptions)
