@@ -2,6 +2,7 @@ package parse
 
 func cisGCPFoundation501() cisProfile {
 	return cisProfile{
+		gridSHA: "88fdbc4a8e418d2387ec579d910362bae007206206070514baf1100011e2683c",
 		geometry: cisGeometry{
 			width:             612,
 			height:            792,
@@ -62,10 +63,11 @@ func cisGCPFoundation501() cisProfile {
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.7000000000000455,
-			pitch:       5.400154856569055,
-			tolerance:   0.30547,
-			origin:      83.184,
-			margin:      0,
+			grid: cisSmallGrid{pitch: 5.4, origins: [3]cisGridOrigin{
+				0: {83.184, cisResidual{-0.0040000000000048885, 0.0}, cisResidual{-0.0040000000000048885, 0.07600000000002183}},
+				1: {83.424, cisResidual{-0.004000000000075943, 0.07600000000002183}, cisResidual{-0.004000000000075943, 0.07599999999997209}},
+			}},
+			margin: 0,
 			mapping: cisMapping{
 				pageLocal: true,
 				mark:      '\u25cf',

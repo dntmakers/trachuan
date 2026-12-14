@@ -265,7 +265,7 @@ func validateParse6(raw []byte, table parse.Table, gate string) error {
 		delete(binding, "ocr_pages")
 		encoded, marshalErr := json.Marshal(binding)
 		var actual Binding
-		if marshalErr != nil || json.Unmarshal(encoded, &actual) != nil || actual != BindingFor(id, entry) {
+		if marshalErr != nil || json.Unmarshal(encoded, &actual) != nil || !readableParseBinding(actual, BindingFor(id, entry)) {
 			return invalid()
 		}
 	}
@@ -279,4 +279,24 @@ func validateParse6(raw []byte, table parse.Table, gate string) error {
 		return invalid()
 	}
 	return nil
+}
+
+func readableParseBinding(actual, current Binding) bool {
+	if actual == current {
+		return true
+	}
+	switch current.ID {
+	case "cisbenchgcpfoundation-v5-0-1-pdf":
+		if current.Revision != "3" || actual.Revision != "1" && actual.Revision != "2" {
+			return false
+		}
+	case "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchocifoundations-v3-1-2-pdf":
+		if current.Revision != "2" || actual.Revision != "1" {
+			return false
+		}
+	default:
+		return false
+	}
+	current.Revision = actual.Revision
+	return actual == current
 }

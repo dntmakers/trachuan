@@ -81,12 +81,12 @@ type Table map[string]PDFParser
 
 func Default() Table {
 	return Table{
-		"cisbenchazurefoundations-v7-0-0-pdf": cisBenchmarkPDF("cisbenchazurefoundations", "v7.0.0", "1", cisAzureFoundations700SHA, cisAzureFoundations700()),
+		"cisbenchazurefoundations-v7-0-0-pdf": cisBenchmarkPDF("cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700()),
 
-		"cisbenchawsfoundations-v7-1-0-pdf": cisBenchmarkPDF("cisbenchawsfoundations", "v7.1.0", "1", cisAWSFoundations710SHA, cisAWSFoundations710()),
+		"cisbenchawsfoundations-v7-1-0-pdf": cisBenchmarkPDF("cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710()),
 
-		"cisbenchgcpfoundation-v5-0-1-pdf":  cisBenchmarkPDF("cisbenchgcpfoundation", "v5.0.1", "2", cisGCPFoundation501SHA, cisGCPFoundation501()),
-		"cisbenchocifoundations-v3-1-2-pdf": cisBenchmarkPDF("cisbenchocifoundations", "v3.1.2", "1", cisOCIFoundations312SHA, cisOCIFoundations312()),
+		"cisbenchgcpfoundation-v5-0-1-pdf":  cisBenchmarkPDF("cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501SHA, cisGCPFoundation501()),
+		"cisbenchocifoundations-v3-1-2-pdf": cisBenchmarkPDF("cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312SHA, cisOCIFoundations312()),
 		"pci-dss-4-0-1-pdf": {Revision: "1", SourceSHA: pciSHA, Role: "text", Format: "pdf", BBox: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parsePCIDSS(in.BBox, sha, expected)
 		}},

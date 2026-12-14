@@ -3,7 +3,6 @@ package parse
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,7 +121,7 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 		lines = lines[n:]
 		slices.SortFunc(cells, func(a, b cisLine) int { return cmp.Compare(a.xmin, b.xmin) })
 		line := cells[0]
-		if f.azure {
+		if f.azure || body {
 			line.fragments = make([]cisFragment, len(cells))
 			for k, cell := range cells {
 				line.fragments[k] = cisFragment{cell.block, cell.index, cell.blockSize, len(cell.words)}
@@ -179,31 +178,6 @@ func (f cisText) unindent(l cisLine) (string, error) {
 		return "", fmt.Errorf("invalid benchmark layout margin")
 	}
 	return raw[f.margin:], nil
-}
-
-func (f cisText) checkGrid(line cisLine) error {
-	if f.pitch <= 0 || f.tolerance < 0 || f.tolerance >= f.pitch/2 {
-		return fmt.Errorf("invalid benchmark literal style")
-	}
-	mixed := f.aws && cisAWSGridPosition(line)
-	if mixed && !cisAWSGridEvidence(line) {
-		return fmt.Errorf("invalid benchmark literal evidence")
-	}
-	for i, w := range line.words {
-		width := float64(utf8.RuneCountInString(w.Text)) * f.pitch
-		if mixed && i == 0 {
-			width = 11*f.pitch + 2*9
-		} else if f.aws && strings.ContainsRune(w.Text, '\u3001') {
-			return fmt.Errorf("unexpected benchmark literal evidence")
-		}
-		b := w.pciBox
-		delta := b.xmin - f.origin
-		columns := math.Round(delta / f.pitch)
-		if columns < 0 || math.Abs(delta-columns*f.pitch) > f.tolerance || math.Abs(b.xmax-b.xmin-width) > f.tolerance {
-			return fmt.Errorf("invalid benchmark literal grid")
-		}
-	}
-	return nil
 }
 
 func cisSameCharacters(a, b string) bool {

@@ -27,6 +27,7 @@ const (
 )
 
 type cisOwnership struct {
+	grid        *cisGridLine
 	kind        cisBlockKind
 	style       cisStyle
 	label       string
@@ -126,8 +127,10 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 			return fmt.Errorf("invalid benchmark large literal")
 		}
 	} else if kind == cisLiteral {
-		if err := f.checkGrid(*l); err != nil {
-			return err
+		var ok bool
+		result.grid, ok = f.grid.match(*l, f.aws)
+		if !ok {
+			return fmt.Errorf("invalid benchmark literal grid")
 		}
 	}
 	if kind == cisLabel {

@@ -149,6 +149,9 @@ func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegio
 		return fmt.Errorf("invalid benchmark summary geometry")
 	}
 	if f != nil {
+		if !f.grid.valid() {
+			return fmt.Errorf("invalid benchmark literal geometry")
+		}
 		if f.azure && (f.aws || m == nil || !(f.azureBands.gapMin >= -g.lineOverlap && f.azureBands.gapMin <= f.azureBands.gapMax && f.azureBands.gapMax <= m.paragraphGap)) || !f.azure && f.azureBands != (cisAzureBands{}) {
 			return fmt.Errorf("invalid benchmark style geometry")
 		}
