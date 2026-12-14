@@ -182,7 +182,7 @@ func TestCISBenchmark_MutatedBindingMetadata(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, change := range []string{"code", "version", "digest", "unknown digest", "scheme", "layout", "bbox", "amendment", "replacement"} {
 				t.Run(change, func(t *testing.T) {
-					entry := cisBenchmarkPDF(tc.code, tc.version, "1", tc.sha, tc.profile())
+					entry := cisBenchmarkPDF(tc.code, tc.version, Default()[tc.id].Revision, tc.sha, tc.profile())
 					switch change {
 					case "code":
 						entry.EditionCode = "invented"
@@ -218,16 +218,16 @@ func TestCISBenchmark_MutatedBindingMetadata(t *testing.T) {
 
 func TestCISBenchmark_ExactEditionBinding(t *testing.T) {
 	for _, tc := range []struct {
-		name, code, version, sha string
-		profile                  func() cisProfile
+		name, code, version, revision, sha string
+		profile                            func() cisProfile
 	}{
-		{"gcp", "cisbenchgcpfoundation", "v5.0.1", cisGCPFoundation501SHA, cisGCPFoundation501},
-		{"aws", "cisbenchawsfoundations", "v7.1.0", cisAWSFoundations710SHA, cisAWSFoundations710},
-		{"oci", "cisbenchocifoundations", "v3.1.2", cisOCIFoundations312SHA, cisOCIFoundations312},
-		{"azure", "cisbenchazurefoundations", "v7.0.0", cisAzureFoundations700SHA, cisAzureFoundations700},
+		{"gcp", "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501SHA, cisGCPFoundation501},
+		{"aws", "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710},
+		{"oci", "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312SHA, cisOCIFoundations312},
+		{"azure", "cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := cisBenchmarkPDF(tc.code, tc.version, "1", tc.sha, tc.profile()).Validate(); err != nil {
+			if err := cisBenchmarkPDF(tc.code, tc.version, tc.revision, tc.sha, tc.profile()).Validate(); err != nil {
 				t.Fatalf("valid binding rejected: %v", err)
 			}
 			for _, change := range []string{"code", "version", "other profile", "altered profile"} {
@@ -247,7 +247,7 @@ func TestCISBenchmark_ExactEditionBinding(t *testing.T) {
 					case "altered profile":
 						profile.geometry.width++
 					}
-					entry := cisBenchmarkPDF(code, version, "1", tc.sha, profile)
+					entry := cisBenchmarkPDF(code, version, tc.revision, tc.sha, profile)
 					if err := entry.Validate(); err == nil {
 						t.Error("mismatched binding accepted")
 					}

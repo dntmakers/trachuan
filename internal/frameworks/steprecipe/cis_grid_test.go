@@ -9,6 +9,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCISGrid_RejectsStaleParserRevision(t *testing.T) {
+	for _, id := range []string{
+		"cisbenchgcpfoundation-v5-0-1-pdf",
+		"cisbenchawsfoundations-v7-1-0-pdf",
+		"cisbenchocifoundations-v3-1-2-pdf",
+		"cisbenchazurefoundations-v7-0-0-pdf",
+	} {
+		t.Run(id, func(t *testing.T) {
+			table := parse.Default()
+			entry := table[id]
+			if entry.Revision == "3" {
+				entry.Revision = "2"
+			} else {
+				entry.Revision = "1"
+			}
+			table[id] = entry
+			raw, err := json.Marshal(NewParseRecipe([]Binding{BindingFor(id, entry)}, strings.Repeat("1", 64)))
+			require.NoError(t, err)
+			require.Error(t, ValidateParseRecipeWithTable(raw, table))
+		})
+	}
+}
+
 func TestCISGrid_SealedRecipes(t *testing.T) {
 	for _, tc := range []struct {
 		id, current string

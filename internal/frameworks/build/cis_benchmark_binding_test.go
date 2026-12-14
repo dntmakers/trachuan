@@ -11,6 +11,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
@@ -149,8 +150,10 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 		previousTable := table.Clone()
 		entry.Revision = stale
 		previousTable[name] = entry
-		previous, err := pdfParseRecipe(reg, identity, previousTable)
-		require.NoError(t, err)
+		_, err = pdfParseRecipe(reg, identity, previousTable)
+		require.Error(t, err)
+		previous := current
+		previous.Parameters = steprecipe.NewParseParameters([]steprecipe.Binding{steprecipe.BindingFor(name, entry)}, identity).Map()
 		base := t.TempDir()
 		tmp, target := filepath.Join(base, "tmp"), filepath.Join(base, "parse")
 		require.NoError(t, os.Mkdir(tmp, 0700))
