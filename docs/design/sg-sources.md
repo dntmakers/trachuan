@@ -16,56 +16,40 @@ Download the first production inventory and HTML directly from SSO into the
 prior inventory or baseline. Never use archived files, trial results or fixture
 captures as source input or fallback. Keep the 76 private
 [evaluation cases](sg-evaluation.md#old-product-roster) separate. Exclude
-`scope_term_sg.csv`, its status defaults and all banhmi code. Live HTML and
-permission remain unverified.
+`scope_term_sg.csv`, its status defaults and all banhmi code. Live HTML remains
+unverified.
 
 ## Permission before collection and serving
 
-Unverified: On `https://sso.agc.gov.sg/Terms-of-Use` record the complete dated
-terms, especially copyright, permission, required wording and links, electronic
-reproduction, modification, commercial or restricted access, automated use,
-hours, rate and withdrawal. Search summaries suggest electronic reuse with
-credit, a latest-version pointer, revocable permission and non-abusive,
-non-intrusive, non-deceptive extraction only from 03:00 to 07:00 Singapore time.
-Do not rely on clause numbers or treat these summaries as a licence.
-
-Unverified: On `https://sso.agc.gov.sg/Help/FAQ` record the answers on
-authoritative copies, coverage dates, revised editions, historical views,
-commencement and updating. Search summaries describe SSO as unofficial and the
-Gazette as authoritative. Record the linked publication reference and any
-exceptions.
+[Source permission](sg-permission.md) records the terms and FAQ read on
+2026-12-13, the rule each condition sets and the readings AGC has not confirmed.
+The terms allow reproduction of legislation with a notice and automated
+extraction from 3 a.m. to 7 a.m. Singapore time. The site has no `robots.txt`.
 
 Unverified: On `https://sso.agc.gov.sg/` record the footer links to the terms,
-FAQ and copyright notice and the browse menu. Record the applicable access rules
-in `https://sso.agc.gov.sg/robots.txt`. A different destination or a missing
-page leaves the corresponding question open.
+FAQ and copyright notice and the browse menu.
 
 The primary checks permission for collection, storage, indexing, excerpts,
 account access and MCP redistribution before enabling those uses. Preserve the
-reviewed text, URL, capture date, hash and approved uses in the source record.
-Resolve ambiguity with AGC before proceeding. Check for changed terms before
-each collection window. A changed or unavailable policy pauses collection and
-blocks publication until review. On withdrawal or loss of authority apply the
+reviewed text, URL, capture date, hash and approved uses in the private source
+record. Read the terms again before each collection window. A changed or
+unavailable policy pauses collection and blocks publication until review. On
+withdrawal or loss of authority apply the
 [host country hold](countries-release.md#permission-withdrawal).
 
 We propose keeping the existing account requirement for Singapore full text and
-authenticated MCP access if the verified terms allow both.
+authenticated MCP access. Serving waits for the owner's decision on the
+[open readings](sg-permission.md#our-readings).
 
-Show the approved notice beside text and snippets, on public summaries and
-`/sources`, and once per SG API and MCP response page including continuations
-and both MCP copies. Apply
-[envelope accounting](countries-api.md#attribution-and-links). Proposed wording
-pending review follows.
-
-> Copyright Government of Singapore. Reproduced with permission of the
-> Attorney-General's Chambers. For the latest version, see Singapore Statutes
-> Online. This text is unofficial. Consult the Government Gazette for the
-> authoritative text.
+Show the [notice](sg-permission.md#notice) beside text and snippets, on public
+summaries and `/sources`, and once per SG API and MCP response page including
+continuations and both MCP copies. Apply
+[envelope accounting](countries-api.md#attribution-and-links).
 
 Link the latest-version phrase to the canonical instrument and label the
 separate dated source link with its version date. Use the SSO home link on
-multi-document pages and include both links per document. Adopt any prescribed
-wording verbatim before serving. Never assert permission while approval is open.
+multi-document pages and include both links per document. Never show a notice
+the owner has not approved.
 
 [Collection](sg-collection.md) owns the session lock, access window, shared
 limiter, network checks and failure rules for the MacBook worker and fixture

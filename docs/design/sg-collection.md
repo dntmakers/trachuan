@@ -124,12 +124,11 @@ and generation fences across as many windows as needed.
 
 ## One clock and lock
 
-Unverified: Check the automated access hours, rate and concurrency clauses in
-[Terms and FAQ fixtures 3 and 4](sg-sources.md#fixtures-to-record). Enforce the
-reported `[03:00,07:00)` window in `Asia/Singapore` pending verification. The
-window limits when traffic is possible and grants no request rate. Apply a
-stricter condition immediately and review any replacement in this file before
-resuming.
+The [terms](sg-permission.md#conditions-and-rules) allow automated extraction
+only from 3 a.m. to 7 a.m. Singapore time and name no rate or concurrency.
+Enforce the `[03:00,07:00)` window in `Asia/Singapore`. The window limits when
+traffic is possible and grants no request rate. Apply a stricter condition
+immediately and review any replacement in this file before resuming.
 
 Use one machine-wide exclusive session `flock` on
 `$HOME/.cache/trachuan/locks/sso.lock` under one operator account across all

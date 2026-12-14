@@ -45,7 +45,9 @@ Files `apps/corpus/internal/sgreplay/` and `apps/corpus/internal/cli/{cli.go,sg_
 - [x] Test the [shared clock, session, request ledger and cancellation rules](../design/sg-collection.md#one-clock-and-lock) with injected time, transport, crashes, refusal and restart. Prove 16 active transfers cannot cross close or defeat a pause.
 - [x] Implement the admission logic in `apps/corpus/internal/sso/`, workshop ledger migrations under `apps/corpus/migrations/` and fenced batch outcome in `apps/corpus/internal/stage/batch.go`.
 - [x] Require `scripts/itest.sh ./apps/corpus/...` and `make test-proof` under the heavy slot.
-- [ ] Blocked by HTTP 403 for the terms and FAQ. Verify the permitted client, access method and limits. Connect the HTTP transport and sanitization to the shared admission path and verify the [transport checks](../design/sg-collection.md#transport-and-evidence) offline before any live request. Establish the permission record and capture the [23 candidates](../design/sg-sources.md#fixtures-to-record) inside the verified window, at most 30 total attempts. No further automated requests after a refusal without explicit clearance.
+- [x] Read the terms and FAQ in a browser on 2026-12-13 and record them in [source permission](../design/sg-permission.md). The earlier HTTP 403 came from the remote fetch tool, not from the MacBook.
+- [ ] Connect the HTTP transport and sanitization to the shared admission path and verify the [transport checks](../design/sg-collection.md#transport-and-evidence) offline. Build the [fixture recorder](../design/sg-recorder.md).
+- [ ] Capture the [23 candidates](../design/sg-sources.md#fixtures-to-record) inside the window per the [runbook](../runbooks/sg-fixtures.md), at most 30 total attempts. No further automated requests after a refusal without explicit clearance.
 
 ### Task 4. Measured source integration
 
