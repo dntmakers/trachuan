@@ -90,17 +90,49 @@ func (e *Engine) bindCitationSchemes(raw []byte) error {
 	if json.Unmarshal(raw, &recipe) != nil {
 		return ErrUnavailable
 	}
+	bindings := map[string]bool{}
+	table := parse.Default()
 	for _, binding := range recipe.Parameters.Parsers {
-		entry, ok := parse.Table(nil).Requirements(binding.ID)
-		if !ok || entry.CitationScheme != "cis-benchmark" {
+		entry, ok := table.Requirements(binding.ID)
+		if !ok {
+			return ErrUnavailable
+		}
+		if entry.CitationScheme == "cis-benchmark" {
+			bindings[binding.ID] = true
+		}
+	}
+	matched := map[string]bool{}
+	var benchmarkVersions []int
+	for i, v := range e.versions {
+		id, entry, known, err := table.CISBenchmarkEdition(v.info.Code, v.info.Version)
+		if err != nil {
+			return ErrUnavailable
+		}
+		if !known {
 			continue
 		}
-		for i := range e.versions {
-			v := &e.versions[i]
-			if v.info.Code == entry.EditionCode && v.info.Version == entry.EditionVersion {
-				v.cisBenchmark = true
-			}
+		if !bindings[id] || matched[id] {
+			return ErrUnavailable
 		}
+		amends := ""
+		if v.info.Lineage.Amends != "" {
+			h, parseErr := parseHandle(v.info.Lineage.Amends)
+			if parseErr != nil || h.code != v.info.Code || h.citation != "" {
+				return ErrUnavailable
+			}
+			amends = h.version
+		}
+		if table.ValidateCISFrameworkBinding(id, v.info.Code, v.info.Version, entry.CitationScheme, v.info.Access, amends, v.info.Lineage.Supersedes, v.ordinal, nil) != nil {
+			return ErrUnavailable
+		}
+		matched[id] = true
+		benchmarkVersions = append(benchmarkVersions, i)
+	}
+	if len(matched) != len(bindings) {
+		return ErrUnavailable
+	}
+	for _, i := range benchmarkVersions {
+		e.versions[i].cisBenchmark = true
 	}
 	return nil
 }
@@ -157,7 +189,7 @@ func validStep(raw []byte, name string) bool {
 }
 
 func (e *Engine) loadVersions(ctx context.Context) error {
-	rows, err := e.db.Query(ctx, `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,
+	rows, err := e.db.Query(ctx, `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,v.ordinal,
  coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,'')
  FROM framework_version v JOIN framework f ON f.code=v.framework_code
  LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id
@@ -168,7 +200,7 @@ func (e *Engine) loadVersions(ctx context.Context) error {
 	defer rows.Close()
 	for rows.Next() {
 		var v version
-		if rows.Scan(&v.id, &v.info.Code, &v.info.Version, &v.info.Name, &v.info.Publisher, &v.info.Access, &v.aliases, &v.info.Lineage.Supersedes, &v.info.Lineage.Amends) != nil {
+		if rows.Scan(&v.id, &v.info.Code, &v.info.Version, &v.info.Name, &v.info.Publisher, &v.info.Access, &v.aliases, &v.ordinal, &v.info.Lineage.Supersedes, &v.info.Lineage.Amends) != nil {
 			return ErrUnavailable
 		}
 		v.handle = "fw:" + v.info.Code + ":" + v.info.Version

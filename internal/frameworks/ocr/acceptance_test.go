@@ -34,6 +34,7 @@ func TestCISBenchmark_AcceptEditionBinding(t *testing.T) {
 		t.Errorf("AcceptEdition did not reject at binding selection: %v", err)
 	}
 	f.Parser = "cisbenchocifoundations-v3-1-2-pdf"
+	f.Access, f.Ordinal, f.CitationScheme = "licensed", 1, "cis-benchmark"
 	f.ParseSource = f.OCR.Source
 	f.Files[0].SHA256 = parse.Default()[f.Parser].SourceSHA
 	reg.Frameworks[0] = f

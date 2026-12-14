@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+func TestCISBenchmark_FirstEditionCannotBeChanged(t *testing.T) {
+	for _, spec := range cisKnownBenchmarks() {
+		entry := Default()[spec.id]
+		entry.FirstEdition = false
+		if _, ok := (Table{spec.id: entry}).Requirements(spec.id); ok {
+			t.Errorf("accepted mutated first-edition metadata for %s", spec.id)
+		}
+	}
+}
+
 func TestCISBenchmark_DefaultMatchesSpecifications(t *testing.T) {
 	table := Default()
 	for _, spec := range cisKnownBenchmarks() {

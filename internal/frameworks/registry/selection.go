@@ -11,7 +11,11 @@ func (f Framework) validateCISBinding(table parse.Table) error {
 	for _, file := range f.Files {
 		sources = append(sources, file.SHA256)
 	}
-	return table.ValidateCISRegistryBinding(f.Parser, f.Code, f.Version, sources)
+	return table.ValidateCISFrameworkBinding(f.Parser, f.Code, f.Version, f.CitationScheme, f.Access, f.Amends, "", f.Ordinal, sources)
+}
+
+func (f Framework) ValidateParserBinding(table parse.Table) error {
+	return f.validateCISBinding(table)
 }
 
 func (f Framework) SelectedSource() (File, error) { return f.SelectedSourceWithTable(nil) }

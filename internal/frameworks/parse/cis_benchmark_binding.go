@@ -24,8 +24,12 @@ type cisBenchmarkSpec struct {
 }
 
 type cisBindingCheck struct {
-	id, code, version, sha    string
-	checkEdition, checkSource bool
+	id, code, version, sha             string
+	access, scheme, amends, supersedes string
+	expectedID                         string
+	ordinal                            int
+	checkEdition, checkSource          bool
+	checkRegistry                      bool
 }
 
 func cisKnownBenchmarks() [3]cisBenchmarkSpec {
@@ -72,6 +76,12 @@ func resolveCISBinding(p PDFParser, check cisBindingCheck) (bool, error) {
 		}
 		matched, found = spec, true
 	}
+	if check.checkRegistry && (found || check.expectedID != "" || p.CitationScheme == "cis-benchmark" || check.scheme == "cis-benchmark") {
+		if check.access != "licensed" || check.scheme != "cis-benchmark" || (check.id != "" && p.CitationScheme != "cis-benchmark") || (check.expectedID != "" && check.id != check.expectedID) ||
+			(p.CitationScheme == "cis-benchmark" && (p.EditionCode != check.code || p.EditionVersion != check.version || (p.FirstEdition && (check.ordinal != 1 || check.amends != "" || check.supersedes != "")))) {
+			return false, fmt.Errorf("invalid benchmark parser binding")
+		}
+	}
 	if !found {
 		return false, nil
 	}
@@ -80,7 +90,7 @@ func resolveCISBinding(p PDFParser, check cisBindingCheck) (bool, error) {
 		(check.checkEdition && (check.code != matched.code || check.version != matched.version)) ||
 		(check.checkSource && check.sha != matched.sha) ||
 		p.SourceSHA != matched.sha || p.EditionCode != matched.code || p.EditionVersion != matched.version ||
-		p.CitationScheme != "cis-benchmark" || p.Role != "text" || p.Format != "pdf" || !p.Layout || !p.BBox || p.OCRPages ||
+		p.CitationScheme != "cis-benchmark" || !p.FirstEdition || p.Role != "text" || p.Format != "pdf" || !p.Layout || !p.BBox || p.OCRPages ||
 		p.Replacement != 0 || p.ReplacementCount != 0 || p.AmendsCode != "" || p.AmendsVersion != "" ||
 		b == nil || b.sha != matched.sha || b.code != matched.code || b.version != matched.version || !cisBenchmarkProfileMatches(matched.sha, b.profile) {
 		return false, fmt.Errorf("invalid benchmark parser binding")
@@ -132,7 +142,7 @@ func (t Table) dispatch(r parseRequest) (*Result, error) {
 }
 
 func (b *cisBenchmarkBinding) parse(in PDFInputs, sha string, expected *int) (*Result, error) {
-	p := PDFParser{cisBinding: b, CitationScheme: "cis-benchmark", SourceSHA: b.sha, EditionCode: b.code, EditionVersion: b.version, Role: "text", Format: "pdf", Layout: true, BBox: true}
+	p := PDFParser{cisBinding: b, CitationScheme: "cis-benchmark", FirstEdition: true, SourceSHA: b.sha, EditionCode: b.code, EditionVersion: b.version, Role: "text", Format: "pdf", Layout: true, BBox: true}
 	if sha != b.sha {
 		return nil, fmt.Errorf("source fingerprint mismatch")
 	}
@@ -151,7 +161,7 @@ func cisBenchmarkPDF(code, version, revision, sourceSHA string, profile cisProfi
 	binding := &cisBenchmarkBinding{code: code, version: version, sha: sourceSHA, profile: profile}
 	return PDFParser{
 		cisBinding:     binding,
-		CitationScheme: "cis-benchmark", EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
+		CitationScheme: "cis-benchmark", FirstEdition: true, EditionCode: code, EditionVersion: version, Revision: revision, SourceSHA: sourceSHA,
 		Role: "text", Format: "pdf", Layout: true, BBox: true,
 	}
 }

@@ -174,7 +174,7 @@ func TestPDFRuntime_VerifiesAfterFreshParse(t *testing.T) {
 }
 
 func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
-	pdf := &registry.Registry{Frameworks: []registry.Framework{{Parser: "iso27002-2022-pdf", ParseSource: "chosen.pdf", Files: []registry.File{{Path: "chosen.pdf", Role: "text", Format: "pdf"}}}}}
+	pdf := &registry.Registry{Frameworks: []registry.Framework{{Parser: "iso27002-2022-pdf", ParseSource: "chosen.pdf", Files: []registry.File{{Path: "chosen.pdf", Role: "text", Format: "pdf", SHA256: strings.Repeat("a", 64)}}}}}
 	_, err := pdfParseRecipe(pdf, "")
 	require.ErrorContains(t, err, "PDF runtime identity")
 	identity := strings.Repeat("a", 64)
@@ -201,7 +201,7 @@ func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 func TestPDFParseRecipe_OnlyEnabledSelectedPDF(t *testing.T) {
 	for _, f := range []registry.Framework{
 		{Parser: "", Files: []registry.File{{Path: "x.pdf", Role: "text", Format: "pdf"}}},
-		{Parser: "csa-ccm-4-1-xlsx", ParseSource: "x.xlsx", Files: []registry.File{{Path: "x.xlsx", Role: "catalog", Format: "xlsx"}, {Path: "x.pdf", Role: "text", Format: "pdf"}}},
+		{Parser: "csa-ccm-4-1-xlsx", ParseSource: "x.xlsx", Files: []registry.File{{Path: "x.xlsx", Role: "catalog", Format: "xlsx", SHA256: strings.Repeat("a", 64)}, {Path: "x.pdf", Role: "text", Format: "pdf", SHA256: strings.Repeat("b", 64)}}},
 	} {
 		got, err := pdfParseRecipe(&registry.Registry{Frameworks: []registry.Framework{f}}, strings.Repeat("a", 64))
 		require.NoError(t, err)

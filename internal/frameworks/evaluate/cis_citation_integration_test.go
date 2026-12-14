@@ -17,6 +17,11 @@ import (
 
 func cisCitationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	t.Helper()
+	return cisCitationFixtureWithSetup(t, nil)
+}
+
+func cisCitationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *EvaluationRequest)) (*pgx.Conn, EvaluationRequest) {
+	t.Helper()
 	ctx := context.Background()
 	const id = "cisbenchgcpfoundation-v5-0-1-pdf"
 	entry, ok := parse.Default().Requirements(id)
@@ -45,6 +50,9 @@ func cisCitationFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 		_, err = conn.Exec(ctx, `UPDATE release SET framework_count=4,version_count=5,control_count=5,parse_recipe=$1 WHERE singleton`, recipe)
 		require.NoError(t, err)
 		req.Controls = append(req.Controls, Control{Code: entry.EditionCode, Version: entry.EditionVersion, Citation: "1.1"})
+		if setup != nil {
+			setup(conn, req)
+		}
 	})
 	req.Cases = []GoldenCase{{ID: "cis", Question: "Invented Benchmark 1 . 1", Code: entry.EditionCode, Version: entry.EditionVersion, Target: "fw:cisbenchgcpfoundation:v5.0.1#1.1", Access: "licensed", Adjudication: "unverified"}}
 	return conn, req
