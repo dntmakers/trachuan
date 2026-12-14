@@ -15,6 +15,7 @@ type cisChecklistRow struct {
 }
 
 type cisBodyHeading struct {
+	hyphenWrap      int
 	starts          []string
 	ID, Title, Body string
 	Assessment      cisAssessment
@@ -51,6 +52,9 @@ func (e cisEvidence) matches(sha string, before, after cisChecklistRow, headings
 func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, sourceSHA string, exceptions cisExceptions) ([]Node, error) {
 	if len(rows) == 0 || len(headings) == 0 || len(sourceSHA) != 64 || strings.Trim(sourceSHA, "0123456789abcdef") != "" {
 		return nil, fmt.Errorf("invalid benchmark inventory")
+	}
+	if sourceSHA == cisAzureAIML100SHA && !cisAIMLTitle(rows, headings) {
+		return nil, fmt.Errorf("invalid benchmark title wrap")
 	}
 	gaps := make(map[string]cisEvidence)
 	omissions := make(map[string]cisOmission)

@@ -15,13 +15,25 @@ and summary 510–520. In IG 1, IG 2, IG 3 and unmapped order, require v8 on
 521–522, 523–527, 528–533 and 534–536, then v7 on 537–538, 539–542, 543–547 and
 548–551. Require all eight complete two-line openers.
 
-Close the last appendix after content on 551. Require exactly 552 pages and no
-history opener. Only 552 may contain just the verified footer for printed
-page 551. Require one BBox line and one nonblank Layout line in agreement,
-normal footer bands and no other content. Record the exclusion once. Reject a
-missing, extra, moved or repeated empty page, unexpected history, extra ink in
-the extracted text or any incomplete preceding region. No main-text page may be
-empty. Keep the existing history requirement for all prior editions.
+Close the last appendix after a complete final row on 551. On 548–551 the
+appendix rows must be exactly, in body order, the assessed recommendations whose
+v7 Controls rows carry no IG mark. Each row starts with its citation in the
+appendix row geometry and its title lines reproduce the body title token for
+token. The last row ends on 551 and only the verified footer follows. Earlier
+appendices stay bounded by the next verified opener and are not row-checked. On
+548–551 partition appendix rows with inclusive title wrap gaps
+[0.41600000000005366, 0.45000000000001705] and row-start gaps
+[6.656000000000063, 7.740000000000009]; columns [77.184, 113.916], [161.42,
+469.4], [485.98, 496.312] and [518.62, 528.952]; cell-center deviation at most
+0.5040000000001328 and containment at most 1.4880000000000564. Apply the
+page-local midpoint and containment checks, with no blank Layout line within or
+between rows. Read appendix rows only for these checks; never emit them. Require
+exactly 552 pages and no history opener. Only 552 may contain just the verified
+footer for printed page 551. Require one BBox line and one nonblank Layout line
+in agreement, normal footer bands and no other content. Record the exclusion
+once. Reject a missing, extra, moved or repeated empty page, unexpected history,
+extra ink in the extracted text or any incomplete preceding region. No main-text
+page may be empty. Keep the existing history requirement for all prior editions.
 
 ## Measurements
 

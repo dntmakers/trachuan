@@ -153,6 +153,9 @@ func validateParseParameters(raw []byte, table parse.Table) error {
 		if !ok || b.SourceSHA != expected.SourceSHA || b.EditionCode != expected.EditionCode || b.EditionVersion != expected.EditionVersion || b.AmendsCode != expected.AmendsCode || b.AmendsVersion != expected.AmendsVersion {
 			return invalid()
 		}
+		if (entry.CitationScheme == "cis-benchmark" || b.ID == "cis-controls-8-xlsx") && !readableParseBinding(b, expected) {
+			return invalid()
+		}
 		if b.SourceSHA != "" {
 			if !hash.MatchString(b.SourceSHA) || sources[b.SourceSHA] {
 				return invalid()

@@ -134,6 +134,17 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 			return nil, err
 		}
 		body := number >= main && number < summary
+		if f.aiml && number == 552 {
+			if body || i == 0 || i != len(in.Layout)-1 || len(pages[i-1]) == 0 {
+				return nil, fmt.Errorf("invalid terminal benchmark page")
+			}
+			footer, footerErr := f.footerOnly(boxes, in.Layout[i], g, number)
+			if footerErr != nil {
+				return nil, footerErr
+			}
+			pages[i] = []cisLine{footer}
+			continue
+		}
 		if body && f.azure && number == 109 {
 			if i == 0 || i+1 >= len(in.Layout) || number+1 >= summary {
 				return nil, fmt.Errorf("missing benchmark footer neighbors")

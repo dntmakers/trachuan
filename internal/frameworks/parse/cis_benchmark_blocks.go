@@ -33,6 +33,7 @@ type cisOwnership struct {
 	label       string
 	list        bool
 	ociAudit    bool
+	v7Marked    bool
 	role        cisTableRole
 	exclusion   string
 	mappingCell *cisTableLine
@@ -116,7 +117,7 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 	if count != 1 {
 		return fmt.Errorf("ambiguous benchmark line ownership")
 	}
-	if f != nil && f.azure && kind == cisProse && !cisAzureTokens(*l) {
+	if f != nil && f.azureWords() && kind == cisProse && !cisAzureTokens(*l) {
 		return fmt.Errorf("invalid benchmark prose tokens")
 	}
 	if (style.marker || style.inline || style.wrap) && (kind != cisProse || style.wrap && result.list) {
@@ -300,9 +301,12 @@ func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
 				return err
 			}
 		}
+		if f.mapping.pageLocal {
+			lines[mappingStart].v7Marked = cisV7Marked(rows)
+		}
 		s.mapping = rows
 	}
-	if f != nil && f.azure && !f.azureBands.validPage(lines, m) {
+	if f != nil && f.azureWords() && !f.azureBands.validPage(lines, m) {
 		return fmt.Errorf("invalid benchmark style continuation")
 	}
 	s.pendingMapping = lines[len(lines)-1].label == "CIS Controls:"
