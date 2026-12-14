@@ -252,7 +252,7 @@ func TestCISBenchmark_AzureAIMLCrossEdition(t *testing.T) {
 		cisBenchmarkPDF("cisbenchazureaiml", "v1.0.1", "1", cisAzureAIML100SHA, cisAzureAIML100()),
 		cisBenchmarkPDF("other", "v1.0.0", "1", cisAzureAIML100SHA, cisAzureAIML100()),
 	} {
-		if got, err := bad.Parse(in, bad.SourceSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
+		if got, err := bad.cisBinding.parse(in, bad.SourceSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
 			t.Error("invalid binding did not fail before inspecting content")
 		}
 	}

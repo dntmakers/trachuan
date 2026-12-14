@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -203,7 +205,7 @@ func (doubleInspectFailSecondEvaluator) Evaluate(ctx context.Context, req Evalua
 func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("fails closed without seam when callback skipped", func(t *testing.T) {
 		work := fixture(t)
-		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
+		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
 		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, skippingInspectEvaluator{}, opts)
 		require.ErrorIs(t, err, ErrRestoredNotInspected)
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
@@ -214,6 +216,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("fails closed even with seam when callback skipped", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored:   syntheticRestoredInspector,
@@ -227,6 +230,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 		work := fixture(t)
 		calls := 0
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored: func(ctx context.Context, conn *pgx.Conn, data databaseInputs, built buildManifest, buildIDBytes, buildChBytes []byte, previous *downstream.Identity, binding *buildDownstreamPrevious, rel string) (restoredInspection, error) {
@@ -246,6 +250,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("refuses edges pass false from inspector", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored: func(ctx context.Context, conn *pgx.Conn, data databaseInputs, built buildManifest, buildIDBytes, buildChBytes []byte, previous *downstream.Identity, binding *buildDownstreamPrevious, rel string) (restoredInspection, error) {
@@ -262,6 +267,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("refuses downstream pass false from inspector", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored: func(ctx context.Context, conn *pgx.Conn, data databaseInputs, built buildManifest, buildIDBytes, buildChBytes []byte, previous *downstream.Identity, binding *buildDownstreamPrevious, rel string) (restoredInspection, error) {
@@ -277,7 +283,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 
 	t.Run("nil connection reaching real inspector returns hidden evaluate database error", func(t *testing.T) {
 		work := fixture(t)
-		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
+		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
 		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "evaluate database")
@@ -288,6 +294,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("hides non-static error from Evaluate", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored:   syntheticRestoredInspector,
@@ -303,6 +310,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 		work := fixture(t)
 		secret := "SENSITIVE_DRIVER_LEAK_42"
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored: func(context.Context, *pgx.Conn, databaseInputs, buildManifest, []byte, []byte, *downstream.Identity, *buildDownstreamPrevious, string) (restoredInspection, error) {

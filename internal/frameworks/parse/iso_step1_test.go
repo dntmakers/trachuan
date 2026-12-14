@@ -7,7 +7,7 @@ import (
 
 func TestISO27002_Fingerprint(t *testing.T) {
 	count := 2
-	_, err := ParsePages("iso27002-2022-pdf", []string{"SENTINEL"}, "", "", "bad", &count)
+	_, err := Default().ParsePages("iso27002-2022-pdf", []string{"SENTINEL"}, "", "", "bad", &count)
 	if err == nil || err.Error() != "source fingerprint mismatch" {
 		t.Fatalf("error %v", err)
 	}

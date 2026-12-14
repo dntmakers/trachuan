@@ -16,6 +16,9 @@ func (f *correctedFixture) captureRegistry() *registry.Registry {
 	reg := *f.reg
 	reg.Frameworks = slices.Clone(f.reg.Frameworks)
 	reg.Frameworks[0].Parser = "parser"
+	reg.Frameworks[0].ParseSource = reg.Frameworks[0].OCR.Source
+	reg.Frameworks[0].Files = slices.Clone(reg.Frameworks[0].Files)
+	reg.Frameworks[0].Files[0].Role = "text"
 	return &reg
 }
 

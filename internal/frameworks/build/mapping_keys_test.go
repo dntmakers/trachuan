@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
 )
@@ -88,14 +90,14 @@ func TestRelate_DropsInvalidBusinessKeys(t *testing.T) {
 			tmp := filepath.Join(base, "snapshot-tmp")
 			require.NoError(t, os.MkdirAll(tmp, 0700))
 			stage := newStagedOutputs(tmp)
-			inputs, err := snapshotWithStage(context.Background(), tmp, srcDir, nil, stage)
+			inputs, err := snapshotWithStage(context.Background(), tmp, srcDir, parse.Default(), stage)
 			require.NoError(t, err)
 			require.NoError(t, seal(tmp, filepath.Join(base, "snapshot"), legacySnapshotRecipe(), inputs, stage))
-			require.NoError(t, parseStep(context.Background(), base, filepath.Join(base, "parse")))
+			require.NoError(t, parseStep(context.Background(), base, filepath.Join(base, "parse"), parse.Default()))
 			sealTestParseManifest(t, base)
 
 			dir := t.TempDir()
-			require.NoError(t, relateStep(context.Background(), base, dir))
+			require.NoError(t, relateStep(context.Background(), base, dir, testStepSnapshot(t, base, parse.Default())))
 			edges, err := os.ReadFile(filepath.Join(dir, "edges.jsonl"))
 			require.NoError(t, err)
 			require.Empty(t, bytes.TrimSpace(edges))

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +22,7 @@ func TestBuildDownstream_BootstrapWritesIdentityChangesAndResumes(t *testing.T) 
 	ctx := context.Background()
 	conn := frameworkDB(t)
 	var out bytes.Buffer
-	opts := RunOptions{OCRCapture: &fakeCapture{}}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	require.NoError(t, RunWithOptions(ctx, "20990101", &out, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts))
 	require.Contains(t, out.String(), "build complete")
 
@@ -104,6 +106,7 @@ func TestBuildDownstream_WithFrozenPredecessorComparesAndBinds(t *testing.T) {
 	calls := 0
 	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 	opts := RunOptions{
+		ParserTable:       parse.Default(),
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 	}
@@ -152,6 +155,7 @@ func TestBuildDownstream_RefusesTamperedFrozenPredecessorIdentity(t *testing.T) 
 	calls := 0
 	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 	opts := RunOptions{
+		ParserTable:       parse.Default(),
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 	}

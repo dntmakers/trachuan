@@ -39,12 +39,12 @@ func TestParseOCRGate(t *testing.T) {
 			}}}
 			version := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
 			capture := &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {Admitted: tc.admitted, Flagged: tc.flagged, Pages: []string{"one", "", "three"}}}}
-			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: capture}
+			frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: table, Frameworks: []registry.Framework{version}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: capture}
 			if !tc.admitted {
 				frozen.titles = []byte("code,version,citation,title\ninvented,1,A1,Title\n")
 			}
 			out := t.TempDir()
-			err := parseStepWith(context.Background(), "", out, nil, table, frozen)
+			err := parseStepWith(context.Background(), "", out, nil, frozen)
 			if tc.fail {
 				require.Error(t, err)
 				return
@@ -175,8 +175,8 @@ func TestParseOCRGateRejectsInvalidParserResults(t *testing.T) {
 			count := 1
 			entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return tc.result, nil }}
 			v := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
-			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {Admitted: true, Pages: []string{"text"}}}}}
-			require.Error(t, parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen))
+			frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: parse.Table{"invented": entry}, Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {Admitted: true, Pages: []string{"text"}}}}}
+			require.Error(t, parseStepWith(context.Background(), "", t.TempDir(), nil, frozen))
 		})
 	}
 }
@@ -219,8 +219,8 @@ func TestBlockedOCRTitleValidation(t *testing.T) {
 		{name: "malformed csv", rows: "invented,1,\"unterminated\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, titles: []byte("code,version,citation,title\n" + tc.rows), manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {}}}}
-			err := parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen)
+			frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: parse.Table{"invented": entry}, Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, titles: []byte("code,version,citation,title\n" + tc.rows), manifest: manifest{Recipe: recipe{Version: 3}}, ocr: &fakeCapture{gateDecisions: map[OCREditionKey]OCRGateDecision{{Code: "invented", Version: "1"}: {}}}}
+			err := parseStepWith(context.Background(), "", t.TempDir(), nil, frozen)
 			if tc.valid {
 				require.NoError(t, err)
 			} else {
@@ -237,8 +237,8 @@ func TestParseFiveRejectsOCR(t *testing.T) {
 	entry := parse.PDFParser{Revision: "1", SourceSHA: digest(data), Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { calls++; return nil, nil }}
 	v := registry.Framework{Code: "invented", Version: "1", Access: "free", Parser: "invented", ParseSource: "source.pdf", ExpectedControls: &count, Files: []registry.File{{Path: "source.pdf", Role: "text", Format: "pdf", SHA256: digest(data), Size: int64(len(data))}}}
 	capture := &fakeCapture{}
-	frozen := &snapshotParseInputs{registry: &registry.Registry{Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 2}}, ocr: capture}
-	require.ErrorContains(t, parseStepWith(context.Background(), "", t.TempDir(), nil, parse.Table{"invented": entry}, frozen), "OCR parser unavailable")
+	frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: parse.Table{"invented": entry}, Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"source.pdf": data}, manifest: manifest{Recipe: recipe{Version: 2}}, ocr: capture}
+	require.ErrorContains(t, parseStepWith(context.Background(), "", t.TempDir(), nil, frozen), "OCR parser unavailable")
 	require.Zero(t, capture.gateCalls)
 	require.Zero(t, calls)
 }

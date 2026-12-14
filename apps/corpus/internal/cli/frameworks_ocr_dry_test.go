@@ -10,13 +10,15 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestFrameworkOCR_DryRunValidatesRoots(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
 	var out bytes.Buffer
-	got := runFrameworksOCR(context.Background(), []string{"example", "2025", "--max-pages", "1", "--max-usd", "1.00", "--dry-run"}, &out)
+	got := runFrameworksOCR(context.Background(), []string{"example", "2025", "--max-pages", "1", "--max-usd", "1.00", "--dry-run"}, &out, parse.Default())
 	if got != 1 {
 		t.Fatalf("got exit %d, want root validation failure", got)
 	}
@@ -28,7 +30,7 @@ func TestFrameworkOCR_PrepareValidatesRootsBeforeOpeningPDF(t *testing.T) {
 	for _, extra := range [][]string{nil, {"--retry-failed"}} {
 		args := append([]string{"example", "2025", "--max-pages", "1", "--max-usd", "1"}, extra...)
 		var diagnostics bytes.Buffer
-		status := runFrameworksOCR(context.Background(), args, &diagnostics)
+		status := runFrameworksOCR(context.Background(), args, &diagnostics, parse.Default())
 		if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
 			t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
 		}
@@ -102,15 +104,15 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 `, hash, len(pdf))
 			count := func(context.Context, []byte) (int, error) { return 1, nil }
 			layout := func(context.Context, []byte) ([]string, error) { return []string{tc.text}, nil }
-			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), count, layout)
+			runErr := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(reg), count, layout, parse.Default())
 			v2 := strings.Replace(reg, "    schema_version: 1", "    schema_version: 2", 1)
 			v2 = strings.Replace(v2, "    checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n", "", 1)
 			v2 = strings.Replace(v2, "    checker_terms: claude-commercial-2026-11-28", "    checkers:\n      - checker_recipe: claude-opus-5-5/high/framework-ocr-check-1\n        checker_terms: claude-commercial-2026-11-28", 1)
-			v2Err := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(v2), count, layout)
+			v2Err := executeFrameworkOCRDry(context.Background(), source, work, "example", "2025", []byte(v2), count, layout, parse.Default())
 			if (v2Err == nil) != (runErr == nil) || (v2Err != nil && v2Err.Error() != runErr.Error()) {
 				t.Fatalf("version 2 dry run: %v, version 1: %v", v2Err, runErr)
 			}
-			prepareV2Err := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(v2), count, layout, false, &ineligibleRenderer{})
+			prepareV2Err := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(v2), count, layout, false, &ineligibleRenderer{}, parse.Default())
 			wantV2 := "ineligible PDF"
 			if tc.eligible {
 				wantV2 = "select OCR cap"
@@ -120,7 +122,7 @@ func TestFrameworkOCR_DryRunEstimateAndIneligible(t *testing.T) {
 			}
 			if !tc.eligible {
 				renderer := &ineligibleRenderer{}
-				prepareErr := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(reg), count, layout, false, renderer)
+				prepareErr := executeFrameworkOCR(context.Background(), source, work, "example", "2025", []byte(reg), count, layout, false, renderer, parse.Default())
 				if prepareErr == nil || !strings.Contains(prepareErr.Error(), "ineligible PDF") || renderer.called {
 					t.Fatalf("ineligible prepare: %v, renderer called: %v", prepareErr, renderer.called)
 				}
@@ -207,7 +209,7 @@ func TestFrameworkOCR_InitAsEdition(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
 	var diagnostics bytes.Buffer
-	status := runFrameworksOCR(context.Background(), []string{"init", "2025", "--max-pages", "1", "--max-usd", "1", "--dry-run"}, &diagnostics)
+	status := runFrameworksOCR(context.Background(), []string{"init", "2025", "--max-pages", "1", "--max-usd", "1", "--dry-run"}, &diagnostics, parse.Default())
 	if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
 		t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
 	}
@@ -223,7 +225,7 @@ func TestFrameworkOCR_CheckerListReachesSourceValidation(t *testing.T) {
 	}
 	raw := data
 	for _, dry := range []bool{true, false} {
-		err := executeFrameworkOCR(context.Background(), "", "", "tcvn14423", "2025", raw, nil, nil, dry, nil)
+		err := executeFrameworkOCR(context.Background(), "", "", "tcvn14423", "2025", raw, nil, nil, dry, nil, parse.Default())
 		if err == nil || !strings.Contains(err.Error(), "check source") {
 			t.Fatalf("dry=%v error=%v", dry, err)
 		}

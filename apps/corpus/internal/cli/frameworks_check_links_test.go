@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"github.com/stretchr/testify/require"
@@ -23,7 +25,7 @@ func TestFrameworksCheckLinks_FlagsAndExitCodes(t *testing.T) {
 		var out, errout bytes.Buffer
 		code := runFrameworksCheckLinksWith(context.Background(), []string{
 			"--law-release", "vn/20990101=/tmp/law-vn",
-		}, &out, &errout, nil, func(_ context.Context, w io.Writer, opts build.RunOptions) error {
+		}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, w io.Writer, opts build.RunOptions) error {
 			calls++
 			gotOpts = opts
 			_, err := io.WriteString(w, "{\"law_releases\":[],\"records\":[]}\n")
@@ -41,7 +43,7 @@ func TestFrameworksCheckLinks_FlagsAndExitCodes(t *testing.T) {
 		gotOpts = build.RunOptions{}
 		code = runFrameworksCheckLinksWith(context.Background(), []string{
 			"--law-release=vn/20990102=/tmp/law-vn-2",
-		}, &out, &errout, nil, func(_ context.Context, w io.Writer, opts build.RunOptions) error {
+		}, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, w io.Writer, opts build.RunOptions) error {
 			calls++
 			gotOpts = opts
 			_, err := io.WriteString(w, "{\"law_releases\":[],\"records\":[]}\n")
@@ -54,7 +56,7 @@ func TestFrameworksCheckLinks_FlagsAndExitCodes(t *testing.T) {
 
 	t.Run("stale returns exit 1 with report on stdout and empty stderr", func(t *testing.T) {
 		var out, errout bytes.Buffer
-		code := runFrameworksCheckLinksWith(context.Background(), nil, &out, &errout, nil, func(_ context.Context, w io.Writer, _ build.RunOptions) error {
+		code := runFrameworksCheckLinksWith(context.Background(), nil, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, w io.Writer, _ build.RunOptions) error {
 			_, _ = io.WriteString(w, "{\"law_releases\":[],\"records\":[{\"id\":\"l1\",\"kind\":\"control_law_link\",\"target_key\":\"vn:vbpl:1\",\"outcome\":\"stale\",\"reason\":\"1\"}]}\n")
 			return build.ErrLinksStale
 		})
@@ -65,7 +67,7 @@ func TestFrameworksCheckLinks_FlagsAndExitCodes(t *testing.T) {
 
 	t.Run("validation error returns exit 1 with static message on stderr", func(t *testing.T) {
 		var out, errout bytes.Buffer
-		code := runFrameworksCheckLinksWith(context.Background(), nil, &out, &errout, nil, func(context.Context, io.Writer, build.RunOptions) error {
+		code := runFrameworksCheckLinksWith(context.Background(), nil, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, io.Writer, build.RunOptions) error {
 			return errors.New("validate control-law links: *errors.errorString")
 		})
 		require.Equal(t, 1, code)
@@ -97,7 +99,7 @@ func TestFrameworksCheckLinks_UsageAndMalformedFlags(t *testing.T) {
 			}
 			calls := 0
 			var out, errout bytes.Buffer
-			code := runFrameworksCheckLinksWith(context.Background(), tc.args, &out, &errout, nil, func(context.Context, io.Writer, build.RunOptions) error {
+			code := runFrameworksCheckLinksWith(context.Background(), tc.args, &out, &errout, newFrameworkBuildOptions(nil, parse.Default()), func(context.Context, io.Writer, build.RunOptions) error {
 				calls++
 				return nil
 			})
@@ -127,6 +129,7 @@ func TestFrameworksCheckLinks_DoesNotConstructEmbedderOrDatabase(t *testing.T) {
 	databaseCalls := 0
 	checkCalls := 0
 	deps := frameworkBuildDeps{
+		table: parse.Default(),
 		newEmbedder: func() build.Embedder {
 			embedderCalls++
 			t.Fatal("embedder constructor must not be called")

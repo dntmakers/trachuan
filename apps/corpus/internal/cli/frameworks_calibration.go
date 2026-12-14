@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -27,7 +29,7 @@ func newFrameworkQueryEmbedder() (retrieval.Embedder, error) {
 	return embedding.Query{Client: client, RecipeHash: r.Hash(), ExpectedRecipe: &r}, nil
 }
 
-func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
+func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.Table) (build.CalibrationEngine, func(), error) {
 	query, err := newFrameworkQueryEmbedder()
 	if err != nil {
 		return nil, nil, err
@@ -47,7 +49,7 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn) (build.Calibr
 		pool.Close()
 		return nil, nil, fmt.Errorf("create calibration cursor key: %w", &frameworkEmbedError{cause: err})
 	}
-	engine, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: key})
+	engine, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table})
 	if err != nil {
 		pool.Close()
 		return nil, nil, fmt.Errorf("open calibration engine: %w", &frameworkEmbedError{cause: err})

@@ -111,11 +111,7 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 	}
 	return true
 }
-func ValidateParseParameters(raw []byte) error {
-	return validateParseParameters(raw, nil)
-}
-
-func validateParseParameters(raw []byte, table parse.Table) error {
+func ValidateParseParameters(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	canonical, err := CanonicalJSON(raw)
 	if err != nil {
@@ -188,10 +184,6 @@ func validateParseParameters(raw []byte, table parse.Table) error {
 	return nil
 }
 
-func ValidateParseRecipe(raw []byte) error {
-	return ValidateParseRecipeWithTable(raw, nil)
-}
-
 func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	canonical, err := CanonicalJSON(raw)
@@ -221,7 +213,7 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF || p.Name != "parse" || p.Version != ParseVersion {
 		return invalid()
 	}
-	if validateParseParameters(fields["parameters"], table) != nil {
+	if ValidateParseParameters(fields["parameters"], table) != nil {
 		return invalid()
 	}
 	encoded, err := json.Marshal(p)
@@ -278,7 +270,7 @@ func validateParse6(raw []byte, table parse.Table, gate string) error {
 		return invalid()
 	}
 	normalized, err := json.Marshal(fields)
-	if err != nil || validateParseParameters(normalized, table) != nil {
+	if err != nil || ValidateParseParameters(normalized, table) != nil {
 		return invalid()
 	}
 	return nil

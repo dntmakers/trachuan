@@ -31,12 +31,12 @@ func TestCISBenchmark_Azure(t *testing.T) {
 		in.BBox[idx].Blocks[6] = cisFixtureBlock(95, 94, 10, "Clock", "3.2 positions (Manual)")
 		in.BBox[idx].Blocks[6].Lines[1] = cisFixtureBlock(95, 106, 10, "3.2 positions (Manual)").Lines[0]
 		in.Layout[idx] = strings.Replace(in.Layout[idx], "1   Clock (Manual)  ☐  ☐", "Clock\n1   ☐  ☐\n3.2 positions (Manual)", 1)
-		fixture := Table{name: cisBenchmarkPDF(code, version, "1", cisFixtureDigest, p)}
-		got, err := fixture.ParsePDF(name, in, cisFixtureDigest, new(1))
+		fixture := Table{"invented": cisBenchmarkPDF("invented", "v1", "1", cisFixtureDigest, p)}
+		got, err := fixture.ParsePDF("invented", in, cisFixtureDigest, new(1))
 		if err != nil || got == nil || len(got.Nodes) != 1 || got.Nodes[0].Body != want || got.Nodes[0].CitationNorm != "1" {
 			t.Fatalf("lost optional field boundaries or numeric wrap: %v", err)
 		}
-		if bad, err := fixture.ParsePDF(name, in, cisFixtureDigest, new(2)); err == nil || bad != nil {
+		if bad, err := fixture.ParsePDF("invented", in, cisFixtureDigest, new(2)); err == nil || bad != nil {
 			t.Fatal("accepted wrong total")
 		}
 	})
@@ -47,7 +47,7 @@ func TestCISBenchmark_Azure(t *testing.T) {
 		}
 		for _, tc := range []struct{ code, version string }{{"other", version}, {code, "v7.0.1"}} {
 			entry := cisBenchmarkPDF(tc.code, tc.version, "1", sha, p)
-			if got, e := entry.Parse(in, sha, new(1)); e == nil || got != nil {
+			if got, e := entry.cisBinding.parse(in, sha, new(1)); e == nil || got != nil {
 				t.Error("accepted another Azure edition")
 			}
 		}

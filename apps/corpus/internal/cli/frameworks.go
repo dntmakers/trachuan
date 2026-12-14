@@ -8,6 +8,9 @@ import (
 	"os"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"github.com/jackc/pgx/v5"
+
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkcommand "danny.vn/trachuan/internal/frameworks/command"
@@ -19,11 +22,11 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func newFrameworkBuildOptions(runtime build.PDFRuntime) build.RunOptions {
-	return build.RunOptions{PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}, OCRPageCounter: ocrcheck.CountPages}
+func newFrameworkBuildOptions(runtime build.PDFRuntime, table parse.Table) build.RunOptions {
+	return build.RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}, OCRPageCounter: ocrcheck.CountPages}
 }
 
-func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer) int {
+func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer, parse.Table) int {
 	if len(args) < 2 || args[0] != "ocr" {
 		return nil
 	}
@@ -39,6 +42,7 @@ func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.W
 }
 
 type frameworkBuildDeps struct {
+	table       parse.Table
 	newEmbedder func() build.Embedder
 	newDatabase func() build.Database
 	calibration build.CalibrationOpener
@@ -48,20 +52,23 @@ type frameworkBuildDeps struct {
 	runExport   func(context.Context, frameworkexport.Request) error
 }
 
-func defaultFrameworkBuildDeps() frameworkBuildDeps {
+func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
 	return frameworkBuildDeps{
+		table:       table,
 		newEmbedder: func() build.Embedder { return newFrameworkEmbedder() },
-		newDatabase: func() build.Database { return newFrameworkDatabase() },
-		calibration: openFrameworkCalibration,
-		runBuild:    build.RunWithOptions,
-		checkLinks:  build.CheckLinks,
-		draftLinks:  build.DraftLinks,
-		runExport:   frameworkexport.Export,
+		newDatabase: func() build.Database { return newFrameworkDatabase(table) },
+		calibration: func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
+			return openFrameworkCalibration(ctx, conn, table)
+		},
+		runBuild:   build.RunWithOptions,
+		checkLinks: build.CheckLinks,
+		draftLinks: build.DraftLinks,
+		runExport:  frameworkexport.Export,
 	}
 }
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
-	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps())
+	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps(parse.Default()))
 }
 
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
@@ -104,22 +111,22 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	}
 	if isOCR {
 		if args[0] == "ocr-activate" {
-			return runFrameworkOCRActivate(ctx, args[1:], out, errout)
+			return runFrameworkOCRActivate(ctx, args[1:], out, errout, deps.table)
 		}
 		if run := runIDCommand(args); run != nil {
-			status := run(ctx, args[2:], out, errout)
+			status := run(ctx, args[2:], out, errout, deps.table)
 			if status == 0 {
 				gate.Classify(false)
 			}
 			return status
 		}
 		if len(args) > 1 && args[1] == "agent-import" {
-			return runAgentImport(ctx, args[2:], out, errout)
+			return runAgentImport(ctx, args[2:], out, errout, deps.table)
 		}
 		if len(args) > 1 && args[1] == "correction-import" {
-			return runCorrectionImport(ctx, args[2:], out, errout)
+			return runCorrectionImport(ctx, args[2:], out, errout, deps.table)
 		}
-		return runFrameworksOCR(ctx, args[1:], errout)
+		return runFrameworksOCR(ctx, args[1:], errout, deps.table)
 	}
 	if len(args) > 0 && args[0] == "export" {
 		runExport := deps.runExport
@@ -136,9 +143,9 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
 		var err error
 		if args[0] == "check-titles" {
-			err = build.CheckTitlesWithLocalGate(ctx, runtime, nil, localGate)
+			err = build.CheckTitlesWithLocalGate(ctx, runtime, deps.table, localGate)
 		} else {
-			err = build.ImportTitlesWithLocalGate(ctx, args[2], runtime, nil, localGate)
+			err = build.ImportTitlesWithLocalGate(ctx, args[2], runtime, deps.table, localGate)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(errout, "frameworks titles command failed")
@@ -150,7 +157,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return runFrameworksReleaseRow(ctx, args[1], errout)
 	}
 	if len(args) > 0 && args[0] == "check-links" {
-		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, out io.Writer, options build.RunOptions) error {
+		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, out io.Writer, options build.RunOptions) error {
 			err := deps.checkLinks(ctx, out, options)
 			if err != nil && !errors.Is(err, build.ErrLinksStale) {
 				gate.RecordError(err)
@@ -159,7 +166,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) > 0 && args[0] == "draft-links" {
-		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
+		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
 			err := deps.draftLinks(ctx, path, out, errOut, options)
 			if err != nil && !errors.Is(err, build.ErrDraftLinksFailed) {
 				gate.RecordError(err)
@@ -168,7 +175,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
-		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, nil, localGate); err != nil {
+		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, deps.table, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
 				_ = writeFrameworkDiagnostics(work, []byte(diagnostic.PrivateDiagnostic()+"\n"))
 			}
@@ -181,7 +188,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
 		return 2
 	}
-	return runFrameworksBuildWith(ctx, args[1:], out, errout, runtime, func(ctx context.Context, rel string, options build.RunOptions) error {
+	return runFrameworksBuildWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, rel string, options build.RunOptions) error {
 		err := deps.runBuild(ctx, rel, out, deps.newEmbedder(), deps.newDatabase(), options, deps.calibration)
 		if err != nil {
 			gate.RecordError(err)
@@ -265,7 +272,7 @@ func parseFrameworkDraftLinksArgs(args []string) (string, []lawinput.Selection, 
 	return parseFrameworkLawReleaseArgs(args, true)
 }
 
-func runFrameworksDraftLinksWith(ctx context.Context, args []string, out, errout io.Writer, runtime build.PDFRuntime, runDraft func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error) int {
+func runFrameworksDraftLinksWith(ctx context.Context, args []string, out, errout io.Writer, options build.RunOptions, runDraft func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error) int {
 	draftsPath, selections, usageErr, err := parseFrameworkDraftLinksArgs(args)
 	if usageErr {
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
@@ -275,7 +282,6 @@ func runFrameworksDraftLinksWith(ctx context.Context, args []string, out, errout
 		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
-	options := newFrameworkBuildOptions(runtime)
 	options.LawReleases = selections
 	if err = runDraft(ctx, draftsPath, out, errout, options); err != nil {
 		if errors.Is(err, build.ErrDraftLinksFailed) {
@@ -287,7 +293,7 @@ func runFrameworksDraftLinksWith(ctx context.Context, args []string, out, errout
 	return 0
 }
 
-func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout io.Writer, runtime build.PDFRuntime, runCheck func(context.Context, io.Writer, build.RunOptions) error) int {
+func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout io.Writer, options build.RunOptions, runCheck func(context.Context, io.Writer, build.RunOptions) error) int {
 	selections, usageErr, err := parseFrameworkCheckLinksArgs(args)
 	if usageErr {
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
@@ -297,7 +303,6 @@ func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout
 		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
-	options := newFrameworkBuildOptions(runtime)
 	options.LawReleases = selections
 	if err := runCheck(ctx, out, options); err != nil {
 		if errors.Is(err, build.ErrLinksStale) {
@@ -309,7 +314,7 @@ func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout
 	return 0
 }
 
-func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, errout io.Writer, runtime build.PDFRuntime, runBuild func(context.Context, string, build.RunOptions) error) int {
+func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, errout io.Writer, options build.RunOptions, runBuild func(context.Context, string, build.RunOptions) error) int {
 	rel, selections, usageErr, err := parseFrameworkBuildArgs(args)
 	if usageErr {
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
@@ -319,7 +324,6 @@ func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, err
 		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
-	options := newFrameworkBuildOptions(runtime)
 	options.LawReleases = selections
 	if err := runBuild(ctx, rel, options); err != nil {
 		_, _ = fmt.Fprintln(errout, err)

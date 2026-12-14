@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,7 +39,7 @@ func TestDatabaseInputs_RejectsMismatchedRelateSchema(t *testing.T) {
 	work := fixture(t)
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 	base := filepath.Join(work, "20990101")
-	_, err := readDatabaseInputs(base)
+	_, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	path := filepath.Join(base, "relate", "manifest.json")
 	m := readRows[manifest](t, path)[0]
@@ -45,7 +47,7 @@ func TestDatabaseInputs_RejectsMismatchedRelateSchema(t *testing.T) {
 	raw, err := json.Marshal(m)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, raw, 0600))
-	_, err = readDatabaseInputs(base)
+	_, err = readTestDatabaseInputs(base, parse.Default())
 	require.ErrorContains(t, err, "unsupported relate recipe")
 }
 

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -48,7 +50,7 @@ func evaluationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *EvaluationR
 	require.NoError(t, schema.Apply(ctx, conn, 1024))
 	hash := strings.Repeat("a", 64)
 	req := EvaluationRequest{DatabaseRequest: build.DatabaseRequest{Rel: "20990101"}, RecipeHashes: map[string]string{}, InputHashes: map[string]string{}, CaseFileSHA256: hash}
-	snapshotRecipe, parseRecipe := testfixture.Recipes()
+	snapshotRecipe, parseRecipe := testfixture.Recipes(parse.Default())
 	steps := map[string]any{}
 	for _, name := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		version := 1
@@ -128,7 +130,7 @@ func fixtureQueryOpener(ctx context.Context, conn *pgx.Conn, key []byte, query r
 		return nil, nil, err
 	}
 	engine, err := OpenWithFailureCauses(ctx, func(ctx context.Context) (Engine, error) {
-		return serve.Open(ctx, pool, query, serve.Options{CursorKey: key})
+		return serve.Open(ctx, pool, query, serve.Options{ParserTable: parse.Default(), CursorKey: key})
 	})
 	if err != nil {
 		pool.Close()

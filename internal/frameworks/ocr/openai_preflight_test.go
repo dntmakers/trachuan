@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -18,7 +20,7 @@ func TestOpenAIPreflight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestOpenAIBodylessGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := registry.Parse(strings.NewReader(string(raw)))
+	reg, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/stretchr/testify/require"
@@ -132,7 +134,8 @@ func TestSnapshotPredecessor_BootstrapLeavesKeysNull(t *testing.T) {
 	require.NoError(t, err)
 	calls := 0
 	opts := RunOptions{
-		OCRCapture: &fakeCapture{},
+		ParserTable: parse.Default(),
+		OCRCapture:  &fakeCapture{},
 		verifyPredecessor: func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error) {
 			calls++
 			return nil, errors.New("must not verify on bootstrap")
@@ -163,6 +166,7 @@ func TestSnapshotPredecessor_FreezesExactVerifiedBytesAndResumes(t *testing.T) {
 	calls := 0
 	m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 	opts := RunOptions{
+		ParserTable:       parse.Default(),
 		OCRCapture:        &fakeCapture{},
 		verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, verifiedManifest, verifiedBundle, &calls),
 	}
@@ -210,6 +214,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		}
@@ -230,6 +235,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		}
@@ -250,6 +256,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		}
@@ -268,6 +275,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		require.NoError(t, err)
 		calls := 0
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, "20990101", nil, nil, nil, &calls),
 		}
@@ -291,6 +299,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		calls := 0
 		m := fakePredecessorManifest(pred.rel, digest(pred.report), digest(pred.identity))
 		opts := RunOptions{
+			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
 			verifyPredecessor: fakePredecessorVerifier(t, pred.rel, m, nil, nil, &calls),
 		}
@@ -671,7 +680,7 @@ func TestSnapshotPredecessor_RefusalsLeaveNoSnapshotAndLeakNoContent(t *testing.
 			verifier := tc.setup(t, source, checkedWork, &calls)
 			base := filepath.Join(checkedWork, "20990102")
 			require.NoError(t, os.MkdirAll(base, 0700))
-			opts := RunOptions{OCRCapture: &fakeCapture{}, verifyPredecessor: verifier}
+			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, verifyPredecessor: verifier}
 			request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
 			err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 			require.ErrorContains(t, err, tc.wantErr)
@@ -798,7 +807,7 @@ func TestLegacySnapshots_AllowPreviousReportAlone(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-report.json"), previous, 0600))
 			base := filepath.Join(checkedWork, "20990102")
 			require.NoError(t, os.MkdirAll(base, 0700))
-			opts := RunOptions{OCRCapture: &fakeCapture{}, recipePair: pair}
+			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: pair}
 			request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
 			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			frozen, err := os.ReadFile(filepath.Join(base, "snapshot", "trachuan", "previous-report.json"))

@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 )
 
-func runAcceptance(ctx context.Context, args []string, out, errout io.Writer) int {
+func runAcceptance(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr acceptance <code> <version>")
 		return 2
@@ -19,12 +21,12 @@ func runAcceptance(ctx context.Context, args []string, out, errout io.Writer) in
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	reg, err := build.SourceRegistry(nil)
+	reg, err := build.SourceRegistry(table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, err := ocr.AcceptEdition(ctx, source, work, reg, args[0], args[1], agentOptions(source))
+	run, err := ocr.AcceptEdition(ctx, source, work, reg, args[0], args[1], agentOptions(source, reg))
 	return reportAcceptance(out, errout, run, err)
 }
 

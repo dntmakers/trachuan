@@ -47,7 +47,7 @@ func TestParsers_TreesAndValidation(t *testing.T) {
 	for _, f := range fixtures {
 		t.Run(f.name, func(t *testing.T) {
 			n := len(f.kinds)
-			got, err := Parse(f.name, f.data, "example", "1.0", &n)
+			got, err := Default().ParseCatalog(f.name, f.data, "example", "1.0", &n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,10 +60,10 @@ func TestParsers_TreesAndValidation(t *testing.T) {
 				}
 			}
 			wrong := n + 1
-			if _, err = Parse(f.name, f.data, "example", "1.0", &wrong); err == nil {
+			if _, err = Default().ParseCatalog(f.name, f.data, "example", "1.0", &wrong); err == nil {
 				t.Error("count mismatch accepted")
 			}
-			if _, err = Parse(f.name, f.data, "example", "1.0", nil); err == nil {
+			if _, err = Default().ParseCatalog(f.name, f.data, "example", "1.0", nil); err == nil {
 				t.Error("unset count accepted")
 			}
 			if f.name != "cis-controls-8-xlsx" && len(got.Nodes[n-1].Mappings)+len(got.Nodes[1].Mappings) == 0 {
@@ -110,7 +110,7 @@ func TestParsers_RejectDuplicateAndInvalidCitations(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			n := 3
-			result, err := Parse(tc.name, tc.data, "example", "1.0", &n)
+			result, err := Default().ParseCatalog(tc.name, tc.data, "example", "1.0", &n)
 			if err == nil || (err.Error() != "invalid category row" && result != nil && result.InvalidCitations == 0 && result.Duplicates == 0) {
 				t.Error("invalid fixture accepted")
 			}
@@ -121,7 +121,7 @@ func TestParsers_RejectDuplicateAndInvalidCitations(t *testing.T) {
 func TestCSF_WithdrawnWithoutCategory(t *testing.T) {
 	data := workbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (AA): invented"}, {"", "", "AA.BB-01: [Withdrawn: Moved to AA.CC-01]", "invented example"}})
 	n := 2
-	result, err := Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
+	result, err := Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestCSF_WithdrawnWithoutCategory(t *testing.T) {
 func TestCSF_ReferenceAndMissingParent(t *testing.T) {
 	data := workbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (AA): invented"}, {"", "invented (AA.BB): invented"}, {"", "", "AA.BB-01: invented detail", "", "ISO/IEC 27001: 2022: Annex A Controls: 9.9"}})
 	n := 3
-	result, err := Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
+	result, err := Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestCSF_ReferenceAndMissingParent(t *testing.T) {
 		t.Error("reference or publisher title lost")
 	}
 	data = workbook(t, "CSF 2.0", [][]string{{}, {}, {"EXAMPLE (AA): invented"}, {"", "", "AA.BB-01: invented detail"}})
-	if _, err = Parse("nist-csf-2-xlsx", data, "alpha", "1.0", &n); err == nil {
+	if _, err = Default().ParseCatalog("nist-csf-2-xlsx", data, "alpha", "1.0", &n); err == nil {
 		t.Error("missing active parent accepted")
 	}
 }
@@ -153,21 +153,23 @@ func TestTable_RejectsInvalidParserEntries(t *testing.T) {
 		mutate func(*PDFParser)
 	}{
 		{"missing callback", func(p *PDFParser) { p.Parse = nil }},
-		{"both callbacks", func(p *PDFParser) { p.Catalog = Default()["nist-oscal-800-53"].Catalog }},
+		{"both callbacks", func(p *PDFParser) {
+			p.Catalog = func([]byte, string, string, *int) (*Result, error) { return nil, nil }
+		}},
 		{"missing modes", func(p *PDFParser) { p.Layout = false; p.BBox = false }},
 		{"wrong role", func(p *PDFParser) { p.Role = "catalog" }},
 		{"wrong format", func(p *PDFParser) { p.Format = "xlsx" }},
 		{"missing revision", func(p *PDFParser) { p.Revision = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			table := Default()
-			entry := table["iso27002-2022-pdf"]
+			table := Table{"invented": {Revision: "1", SourceSHA: cisFixtureDigest, Role: "text", Format: "pdf", Layout: true, Parse: func(PDFInputs, string, *int) (*Result, error) { return nil, nil }}}
+			entry := table["invented"]
 			tc.mutate(&entry)
-			table["iso27002-2022-pdf"] = entry
+			table["invented"] = entry
 			if err := table.Validate(); err == nil {
 				t.Fatal("invalid parser accepted")
 			}
-			if _, err := table.ParsePDF("iso27002-2022-pdf", PDFInputs{}, "", nil); err == nil {
+			if _, err := table.ParsePDF("invented", PDFInputs{}, cisFixtureDigest, nil); err == nil {
 				t.Fatal("invalid parser dispatched")
 			}
 		})

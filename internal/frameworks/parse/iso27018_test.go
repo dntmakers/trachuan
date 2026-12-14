@@ -11,7 +11,7 @@ const iso27018TestSHA = "83e63bb508e90238d101d964d6b0d00eabe1e564e32a697181a7dc2
 func TestISO27018_Headings(t *testing.T) {
 	pages := []string{"5 Contents ........ 1\n\n5 Domain\n\n5.1 First\n\n5.1.1 Child\nWords.\n\n6 Root\nA reference.\n\n                                               Annex A\n\nA.1 Domain\nA.1.1 Child\nControl\nWords.\n\n                                           Bibliography\n"}
 	count := 6
-	got, err := ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
+	got, err := Default().ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,12 +23,12 @@ func TestISO27018_Headings(t *testing.T) {
 			t.Fatalf("node %d has wrong identity or parent", i)
 		}
 	}
-	again, err := ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
+	again, err := Default().ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
 	if err != nil || !reflect.DeepEqual(got, again) {
 		t.Fatal("nondeterministic result")
 	}
 	count++
-	_, err = ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
+	_, err = Default().ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
 	if err == nil || err.Error() != "control count mismatch" {
 		t.Fatalf("unexpected count error: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestISO27018_Errors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			count := 3
-			_, err := ParsePages("iso27018-2019-pdf", []string{tc.page}, "", "", tc.sha, &count)
+			_, err := Default().ParsePages("iso27018-2019-pdf", []string{tc.page}, "", "", tc.sha, &count)
 			if err == nil || err.Error() != tc.want || strings.Contains(err.Error(), "SECRET") {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -55,7 +55,7 @@ func TestISO27018_Errors(t *testing.T) {
 func TestISO27018_HeadingBoundaries(t *testing.T) {
 	page := "5 Root\n\n5.1 First\n5.2 Inline reference\n\n5.3 Sentence.\n\n5.4 Contents .... 2\n                                               Annex A\n\nA.1 Domain\n\nA.1.1 Reference\nNot a control label.\n                                           Bibliography\n"
 	count := 3
-	got, err := ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
+	got, err := Default().ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestISO27018_Bodies(t *testing.T) {
 		"Continued on another page.\na) First item\nwrapped item\n— Second item\nNOTE An invented note\ncontinues.\nEXAMPLE An example.\n                                               Annex A\nannex preamble\n\nA.1 Domain\nDomain introduction.\n\nA.1.1 Child\nControl\nA statement\ncontinues.\n\nOther information for cloud PII\nExtra information.\n                                           Bibliography\nbibliography entry\n",
 	}
 	count := 4
-	got, err := ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
+	got, err := Default().ParsePages("iso27018-2019-pdf", pages, "", "", iso27018TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestISO27018_EmptyRequiredBody(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			count := 4
 			page := tc.main + "                                               Annex A\n\n" + tc.annex + "                                           Bibliography\n"
-			_, err := ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
+			_, err := Default().ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
 			if err == nil || err.Error() != "missing required body" {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -107,7 +107,7 @@ func TestISO27018_EmptyRequiredBody(t *testing.T) {
 func TestISO27018_ListMarkers(t *testing.T) {
 	page := "5 Root\n\n5.1 First\nAlpha\n1) Numeric\n• Bullet\nb) Letter\n— Dash\n                                               Annex A\n\nA.1 Domain\nA.1.1 Child\nControl\nStatement.\n                                           Bibliography\n"
 	count := 4
-	got, err := ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
+	got, err := Default().ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestISO27018_ZeroWidthFurniture(t *testing.T) {
 	bom := string(rune(0xfeff))
 	page := "5 Root\n\n5.1 First\nAlpha" + bom + " beta.\n" + bom + "\n                                               Annex A\n\nA.1 Domain\nA.1.1 Child\nControl\nStatement.\n                                           Bibliography\n"
 	count := 4
-	got, err := ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
+	got, err := Default().ParsePages("iso27018-2019-pdf", []string{page}, "", "", iso27018TestSHA, &count)
 	if err != nil {
 		t.Fatal(err)
 	}

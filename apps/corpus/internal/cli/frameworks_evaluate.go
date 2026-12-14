@@ -7,6 +7,8 @@ import (
 	"os"
 	"regexp"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/evaluate"
@@ -26,7 +28,7 @@ func (d *frameworkDatabase) Evaluate(ctx context.Context, req build.EvaluationRe
 		return build.EvaluationResult{}, err
 	}
 	open := func(ctx context.Context, conn *pgx.Conn, key []byte) (evaluate.Engine, func(), error) {
-		return openFrameworkEvaluation(ctx, conn, key, cache)
+		return openFrameworkEvaluation(ctx, conn, key, cache, d.table)
 	}
 	return evaluate.Restored(ctx, req, d.restore, open)
 }
@@ -65,7 +67,7 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 	return nil
 }
 
-func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, query retrieval.Embedder) (evaluate.Engine, func(), error) {
+func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, query retrieval.Embedder, table parse.Table) (evaluate.Engine, func(), error) {
 	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure evaluation database: %w", &frameworkEmbedError{cause: err})
@@ -78,7 +80,7 @@ func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, qu
 		return nil, nil, fmt.Errorf("open evaluation database: %w", &frameworkEmbedError{cause: err})
 	}
 	engine, err := evaluate.OpenWithFailureCauses(ctx, func(ctx context.Context) (evaluate.Engine, error) {
-		return serve.Open(ctx, pool, query, serve.Options{CursorKey: key})
+		return serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table})
 	})
 	if err != nil {
 		pool.Close()

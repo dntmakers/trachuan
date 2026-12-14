@@ -15,9 +15,24 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/pdftext"
 )
+
+type memoryVisionPages [][]byte
+
+func (p memoryVisionPages) count() int                         { return len(p) }
+func (p memoryVisionPages) read(i int) ([]byte, func(), error) { return p[i], func() {}, nil }
+func (p memoryVisionPages) reference(i int) (fileReference, error) {
+	return fileReference{SHA256: hashLine(p[i]), Size: int64(len(p[i]))}, nil
+}
+func (p memoryVisionPages) sourceSHA256() string { return strings.Repeat("a", 64) }
+
+func prepareVision(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, termsID string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
+	return prepareVisionSource(ctx, managed, work, reg, cap, termsID, memoryVisionPages(images), maxPages, maxUSD, retry, clock, client)
+}
 
 func prepareVisionForTest(ctx context.Context, managed, work string, reg *registry.Registry, cap registry.OCRCap, terms string, images [][]byte, maxPages int, maxUSD int64, retry bool, clock func() time.Time, client *Client) error {
 	err := prepareVision(ctx, managed, work, reg, cap, terms, images, maxPages, 0, retry, clock, client)
@@ -331,7 +346,7 @@ func prepareVisionFixture(t *testing.T) (string, string, *registry.Registry, reg
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := registry.Parse(strings.NewReader(string(raw)))
+	source, err := registry.ParseWithTable(strings.NewReader(string(raw)), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

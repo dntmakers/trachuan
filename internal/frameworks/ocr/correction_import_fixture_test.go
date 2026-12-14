@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"gopkg.in/yaml.v3"
 )
@@ -70,7 +72,7 @@ func newCorrectionFixtureKind(t *testing.T, texts []string, findingPages []int, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceRegistry, err := registry.Parse(bytes.NewReader(rawRegistry))
+	sourceRegistry, err := registry.ParseWithTable(bytes.NewReader(rawRegistry), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +81,12 @@ func newCorrectionFixtureKind(t *testing.T, texts []string, findingPages []int, 
 	e := f.publishEdition(t, s, v, files, texts, strings.Repeat("5", 32), kind, findingPages)
 	f.vision, f.visionKey, f.source = e.vision, e.visionKey, e.source
 	visionTerms := fixtureVisionTerms()
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Name: "Synthetic", Publisher: "Example", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "shared", Aliases: []string{"Synthetic Standard"}, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionRecipe: "vision-ocr/builtin-latest/framework-ocr-vision-1", VisionTerms: f.vision.Vision.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "agent-sol/framework-ocr-check-corrected-1", CheckerTerms: correctionTermsID}}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: f.vision.Vision.PDFSHA256, Size: int64(len(f.pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{f.vision.Vision.TermsID: visionTerms, agentTermsID: f.agentTerms, correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: v.Code, Version: v.Version, Name: "Synthetic", Publisher: "Example", Language: "en", Access: "licensed", Ordinal: 1, CitationScheme: "shared", Aliases: []string{"Synthetic Standard"}, OCR: &registry.OCR{SchemaVersion: 3, Source: "source.pdf", VisionRecipe: "vision-ocr/builtin-latest/framework-ocr-vision-1", VisionTerms: f.vision.Vision.TermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}}, Correction: &registry.OCRCorrection{Recipe: correctionRecipeID, Terms: correctionTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "agent-sol/framework-ocr-check-corrected-1", CheckerTerms: correctionTermsID}}}}, Files: []registry.File{{Path: "source.pdf", Format: "pdf", Role: "guide", SHA256: f.vision.Vision.PDFSHA256, Size: int64(len(f.pdf))}}}}, OCRProviderTerms: map[string]registry.OCRTerms{f.vision.Vision.TermsID: visionTerms, agentTermsID: f.agentTerms, correctionTermsID: sourceRegistry.OCRProviderTerms[correctionTermsID]}}
 	encoded, err := yaml.Marshal(reg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.reg, err = registry.Parse(bytes.NewReader(encoded)); err != nil {
+	if f.reg, err = registry.ParseWithTable(bytes.NewReader(encoded), parse.Default()); err != nil {
 		t.Fatalf("synthetic registry: %v", err)
 	}
 	layout := make([]string, len(texts))

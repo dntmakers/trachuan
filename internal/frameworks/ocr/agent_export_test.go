@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
 func TestAgentExport_RefusesMissingPair(t *testing.T) {
 	s, work, _, _ := testBundleStore(t)
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "example", Version: "1", OCR: &registry.OCR{SchemaVersion: 2}}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "example", Version: "1", OCR: &registry.OCR{SchemaVersion: 2}}}}
 	_, _, err := exportAgentLocked(context.Background(), s.ledger, reg, "example", "1", func(registry.File) ([]byte, error) { t.Fatal("read PDF before checking pair"); return nil, nil }, nil, nil, nil, time.Now())
 	if err == nil {
 		t.Fatal("accepted missing pair")
