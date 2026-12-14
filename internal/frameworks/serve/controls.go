@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 type control struct {
@@ -23,6 +24,12 @@ const controlsSQL = `SELECT id,version_id,parent_id,ordinal,citation,citation_no
 
 func (e *Engine) loadControls(ctx context.Context) error {
 	result := map[int64]*control{}
+	cisVersions := map[int64]bool{}
+	for _, v := range e.versions {
+		if v.cisBenchmark {
+			cisVersions[v.id] = true
+		}
+	}
 	rows, err := e.db.Query(ctx, controlsSQL)
 	if err != nil {
 		return ErrUnavailable
@@ -31,6 +38,9 @@ func (e *Engine) loadControls(ctx context.Context) error {
 	for rows.Next() {
 		c := &control{}
 		if rows.Scan(&c.id, &c.versionID, &c.parent, &c.ordinal, &c.citation, &c.norm, &c.kind, &c.title, &c.status, &c.supersedes, &c.amends) != nil {
+			return ErrUnavailable
+		}
+		if cisVersions[c.versionID] && (!parse.ValidCISBenchmarkCitation(c.citation) || c.norm != c.citation) {
 			return ErrUnavailable
 		}
 		if err := e.reserveControlMemory(c); err != nil {

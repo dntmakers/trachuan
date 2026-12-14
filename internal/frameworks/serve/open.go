@@ -9,6 +9,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -68,10 +69,40 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	if err = e.loadVersions(ctx); err != nil {
 		return nil, err
 	}
+	if err = e.bindCitationSchemes(steps[2]); err != nil {
+		return nil, err
+	}
 	if err = e.loadPartitions(ctx); err != nil {
 		return nil, err
 	}
 	return e, nil
+}
+
+func (e *Engine) bindCitationSchemes(raw []byte) error {
+	if steprecipe.ValidateParseRecipe(raw) != nil {
+		return ErrUnavailable
+	}
+	var recipe struct {
+		Parameters struct {
+			Parsers []steprecipe.Binding `json:"parsers"`
+		} `json:"parameters"`
+	}
+	if json.Unmarshal(raw, &recipe) != nil {
+		return ErrUnavailable
+	}
+	for _, binding := range recipe.Parameters.Parsers {
+		entry, ok := parse.Table(nil).Requirements(binding.ID)
+		if !ok || entry.CitationScheme != "cis-benchmark" {
+			continue
+		}
+		for i := range e.versions {
+			v := &e.versions[i]
+			if v.info.Code == entry.EditionCode && v.info.Version == entry.EditionVersion {
+				v.cisBenchmark = true
+			}
+		}
+	}
+	return nil
 }
 
 func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {

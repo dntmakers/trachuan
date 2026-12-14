@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/relate"
 )
@@ -56,11 +57,18 @@ func MapGoldenCases(input io.Reader, reg *registry.Registry, controls []Control)
 		}
 	}
 	registered := map[string]bool{}
+	cisVersions := map[relate.VersionKey]bool{}
 	for _, v := range reg.Frameworks {
 		registered[v.Code] = true
+		if v.CitationScheme == "cis-benchmark" {
+			cisVersions[relate.VersionKey{Code: v.Code, Version: v.Version}] = true
+		}
 	}
 	targets := map[relate.Key]string{}
 	for _, c := range controls {
+		if cisVersions[relate.VersionKey{Code: c.Code, Version: c.Version}] && (!parse.ValidCISBenchmarkCitation(c.Citation) || c.CitationNorm != c.Citation) {
+			return nil, fmt.Errorf("invalid golden target")
+		}
 		key := relate.Key{Code: c.Code, Version: c.Version, Citation: c.CitationNorm}
 		if _, exists := targets[key]; exists {
 			return nil, fmt.Errorf("duplicate golden target")
@@ -129,7 +137,7 @@ func MapGoldenCases(input io.Reader, reg *registry.Registry, controls []Control)
 				}
 				key := relate.Key{Code: c.Code, Version: c.Version, Citation: get("citation_norm")}
 				key.Citation = relate.NormalizeCitation(reg, key)
-				if !validator.Valid(key.Code, key.Version, key.Citation) || targets[key] == "" {
+				if !validator.Valid(key.Code, key.Version, key.Citation) || (matched.CitationScheme == "cis-benchmark" && !parse.ValidCISBenchmarkCitation(key.Citation)) || targets[key] == "" {
 					return fail("unresolved citation")
 				}
 				c.Target, c.Access = targets[key], matched.Access

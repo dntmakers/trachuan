@@ -131,6 +131,10 @@ func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, so
 }
 
 func cisCitation(id string) bool {
+	return ValidCISBenchmarkCitation(id)
+}
+
+func ValidCISBenchmarkCitation(id string) bool {
 	if len(id) == 0 || len(id) > 64 {
 		return false
 	}

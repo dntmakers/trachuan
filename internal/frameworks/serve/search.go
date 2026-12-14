@@ -91,14 +91,23 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 }
 
 func (e *Engine) lookup(query string, controls map[int64]*control) []ranked {
-	versions := map[int64]string{}
+	versions := map[int64]version{}
 	for _, v := range e.versions {
-		versions[v.id] = v.info.Code
+		versions[v.id] = v
 	}
-	for _, route := range e.citations(query) {
+	routes := e.citations(query)
+	routeSet := make(map[citationRoute]bool, len(routes))
+	for _, route := range routes {
+		routeSet[route] = true
+	}
+	for _, route := range routes {
 		var result []ranked
 		for _, c := range controls {
-			if versions[c.versionID] == route.code && c.norm == route.citation {
+			v := versions[c.versionID]
+			if v.info.Code != route.code || c.norm != route.citation {
+				continue
+			}
+			if routeSet[citationRoute{code: route.code, citation: route.citation, cisBenchmark: v.cisBenchmark}] {
 				result = append(result, ranked{controlID: c.id})
 			}
 		}

@@ -20,7 +20,7 @@ func (e *Engine) validateMappings(r MappingsRequest) (MappingsRequest, error) {
 		values = []string{r.From, r.To}
 	}
 	for _, raw := range values {
-		h, err := parseHandle(raw)
+		h, err := e.parseEditionHandle(raw)
 		if err != nil {
 			return r, err
 		}

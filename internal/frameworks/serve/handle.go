@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -27,6 +28,17 @@ func parseHandle(raw string) (handle, error) {
 			return handle{}, ErrInvalidHandle
 		}
 		h.citation = citation
+	}
+	return h, nil
+}
+
+func (e *Engine) parseEditionHandle(raw string) (handle, error) {
+	h, err := parseHandle(raw)
+	if err != nil {
+		return handle{}, err
+	}
+	if v, ok := e.versionFor(h); ok && v.cisBenchmark && h.citation != "" && !parse.ValidCISBenchmarkCitation(h.citation) {
+		return handle{}, ErrInvalidHandle
 	}
 	return h, nil
 }
