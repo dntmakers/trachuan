@@ -98,6 +98,10 @@ func TestCISBenchmark_Azure(t *testing.T) {
 	cisCheckBenchmarkBinding(t, "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchazurefoundations", "v7.0.0", "1")
 }
 
+func TestCISBenchmark_AzureAIML(t *testing.T) {
+	cisCheckBenchmarkBinding(t, "cisbenchazureaiml-v1-0-0-pdf", "cisbenchazureaiml", "v1.0.0", "")
+}
+
 func TestCISBenchmark_OCI(t *testing.T) {
 	cisCheckBenchmarkBinding(t, "cisbenchocifoundations-v3-1-2-pdf", "cisbenchocifoundations", "v3.1.2", "1")
 }
@@ -148,10 +152,17 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 		current, err := pdfParseRecipe(reg, identity, table)
 		require.NoError(t, err)
 		previousTable := table.Clone()
-		entry.Revision = stale
+		if stale == "" {
+			entry.Revision = "99"
+		} else {
+			entry.Revision = stale
+		}
 		previousTable[name] = entry
 		_, err = pdfParseRecipe(reg, identity, previousTable)
 		require.Error(t, err)
+		if stale == "" {
+			return
+		}
 		previous := current
 		previous.Parameters = steprecipe.NewParseParameters([]steprecipe.Binding{steprecipe.BindingFor(name, entry)}, identity).Map()
 		base := t.TempDir()

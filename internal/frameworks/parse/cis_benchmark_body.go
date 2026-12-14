@@ -144,6 +144,9 @@ func (m cisMain) heading(lines []cisLine, top cisBand) (cisBodyHeading, int, err
 		}
 	}
 	h.Title = strings.Join(title, " ")
+	if n == 2 && len(first.words) > 1 && strings.HasSuffix(first.text, "-") {
+		h.hyphenWrap = len(first.text) - len(h.ID) - 1
+	}
 	if h.Title == "" || strings.Contains(h.Title, "(Manual)") || strings.Contains(h.Title, "(Automated)") {
 		return cisBodyHeading{}, 0, fmt.Errorf("invalid benchmark heading title")
 	}
@@ -153,6 +156,9 @@ func (m cisMain) heading(lines []cisLine, top cisBand) (cisBodyHeading, int, err
 func (m cisMain) separator(prev, l cisLine) string {
 	if l.list {
 		return "\n"
+	}
+	if l.style.wrap {
+		return " "
 	}
 	if l.page == prev.page && (l.block != prev.block || l.ymin-prev.ymax > m.paragraphGap) {
 		return "\n\n"

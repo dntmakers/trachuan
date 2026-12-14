@@ -3,6 +3,7 @@ package parse
 import "fmt"
 
 type cisStyle struct {
+	anchor                                             bool
 	marker, wide, inline, wrap, isolated, proportional bool
 	kind                                               cisBlockKind
 	heading                                            int
@@ -10,7 +11,7 @@ type cisStyle struct {
 }
 
 func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
-	if f != nil && f.azure {
+	if f != nil && f.azureWords() {
 		return f.azureStyle(l, m)
 	}
 	var style cisStyle

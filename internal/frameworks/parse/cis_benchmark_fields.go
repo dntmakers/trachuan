@@ -17,7 +17,7 @@ type cisTableBand struct {
 type cisText struct {
 	azure                   bool
 	azureBands              cisAzureBands
-	aws, oci                bool
+	aws, oci, aiml          bool
 	tables                  cisMeasuredSet[cisTableBand]
 	margin                  int
 	baseline                float64
@@ -87,7 +87,7 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			return "", fmt.Errorf("missing benchmark field")
 		}
 		if lines[0].kind != cisLabel || lines[0].label != field.label {
-			if field.optional {
+			if field.optional && (!f.aiml || field.label == "Additional Information:") {
 				continue
 			}
 			return "", fmt.Errorf("unexpected benchmark field")

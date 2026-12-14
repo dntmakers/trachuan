@@ -2,6 +2,7 @@ package parse
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -16,15 +17,24 @@ func (f cisText) azureFooter(boxes []cisLine, layout string, g cisGeometry, stat
 	if last.page != 108 || last.kind != cisMappingRow || last.role != cisRowCell {
 		return invalid()
 	}
-	text := strings.Trim(layout, " \n")
-	if cisPageNumber(text) != "108" || strings.Contains(text, "\n") {
-		return invalid()
-	}
-	ls, err := f.alignLines(boxes, []cisLayout{{raw: text}})
-	if err != nil || len(ls) != 1 || !g.validFooter(ls[0], 109) {
+	footer, err := f.footerOnly(boxes, layout, g, 109)
+	if err != nil {
 		return invalid()
 	}
 	state.mapping = nil
+	return footer, nil
+}
+
+func (f cisText) footerOnly(boxes []cisLine, layout string, g cisGeometry, page int) (cisLine, error) {
+	invalid := func() (cisLine, error) { return cisLine{}, fmt.Errorf("invalid benchmark footer-only page") }
+	text := strings.Trim(layout, " \n")
+	if len(boxes) != 1 || boxes[0].page != page || cisPageNumber(text) != strconv.Itoa(page-1) || strings.Contains(text, "\n") {
+		return invalid()
+	}
+	ls, err := f.alignLines(boxes, []cisLayout{{raw: text}})
+	if err != nil || len(ls) != 1 || !g.validFooter(ls[0], page) {
+		return invalid()
+	}
 	ls[0].exclusion = cisAzureFurniture
 	return ls[0], nil
 }

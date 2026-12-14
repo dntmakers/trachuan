@@ -5,10 +5,37 @@ import (
 	"testing"
 )
 
+func TestCISBenchmark_AIMLBindingIdentity(t *testing.T) {
+	const id = "cisbenchazureaiml-v1-0-0-pdf"
+	profile := cisAzureAIML100()
+	t.Run("registered", func(t *testing.T) {
+		entry, ok := Default().Requirements(id)
+		if !ok || entry.Revision != "1" || entry.SourceSHA != cisAzureAIML100SHA || entry.EditionCode != "cisbenchazureaiml" || entry.EditionVersion != "v1.0.0" {
+			t.Fatal("missing AI/ML binding")
+		}
+	})
+	t.Run("fake profile", func(t *testing.T) {
+		entry := cisBenchmarkPDF("invented", "v1", "1", cisFixtureDigest, profile)
+		if _, ok := (Table{"invented": entry}).Requirements("invented"); ok {
+			t.Fatal("accepted AI/ML profile with fake identity")
+		}
+	})
+	t.Run("unknown source", func(t *testing.T) {
+		altered := profile
+		altered.geometry.width++
+		if cisBenchmarkProfileMatches(cisFixtureDigest, altered) {
+			t.Fatal("accepted AI/ML flag with unknown source")
+		}
+	})
+}
+
 func TestCISBenchmark_CurrentBindingOnly(t *testing.T) {
 	for _, spec := range cisKnownBenchmarks() {
 		t.Run(spec.id, func(t *testing.T) {
 			stale := "1"
+			if spec.revision == "1" {
+				stale = "99"
+			}
 			if spec.revision == "3" {
 				stale = "2"
 			}
