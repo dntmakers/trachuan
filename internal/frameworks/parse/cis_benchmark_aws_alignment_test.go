@@ -126,11 +126,11 @@ func TestCISBenchmark_ExactDeviation(t *testing.T) {
 				cells = append(cells, line(315, 0, 4*test.limit, "X"), line(415, 0, 4*test.limit, "X"))
 			}
 			span := cisBand{0, 4 * test.limit}
-			if f.controlCandidate(cells, span, test.raw) != (d == test.limit) {
+			if (f.projectCandidate(cells, span, test.raw) != nil) != (d == test.limit) {
 				t.Errorf("%s lost the inclusive boundary at %g", test.name, d)
 			}
 			cells[0].ymax = 4 * test.limit
-			if f.controlCandidate(cells, span, test.raw) != (d == test.limit) {
+			if (f.projectCandidate(cells, span, test.raw) != nil) != (d == test.limit) {
 				t.Errorf("%s lost the word boundary at %g", test.name, d)
 			}
 		}

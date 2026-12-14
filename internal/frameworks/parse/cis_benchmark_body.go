@@ -101,6 +101,10 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 	return headings, nil
 }
 
+func cisAfterHeading(l, last cisLine) bool {
+	return l.block != last.block && l.ymin >= last.ymax
+}
+
 func (m cisMain) heading(lines []cisLine, top cisBand) (cisBodyHeading, int, error) {
 	first := lines[0]
 	if first.kind != cisHeading || first.index != 0 || top.position(first, cisTop) != cisInside || m.left.position(first, cisLeft) != cisInside || !cisCitation(first.words[0].Text) {
@@ -116,7 +120,7 @@ func (m cisMain) heading(lines []cisLine, top cisBand) (cisBodyHeading, int, err
 		n++
 	}
 	for _, l := range lines[n:] {
-		if l.block == first.block || l.ymin < lines[n-1].ymax {
+		if !cisAfterHeading(l, lines[n-1]) {
 			return cisBodyHeading{}, 0, fmt.Errorf("ambiguous benchmark heading boundary")
 		}
 	}

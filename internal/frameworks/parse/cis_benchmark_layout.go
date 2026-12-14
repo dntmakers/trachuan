@@ -82,25 +82,41 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 
 	for i := 0; i < len(raw); {
 		text := raw[i].raw
-		controls := owner != nil && owner.mappingStart >= 0 && f.mapping.layoutColumns.count == 5 && i < len(raw)-1
-		cells, span, used := f.group(lines, raw[i:], body, controls)
+		if owner != nil && owner.mappingStart >= 0 && f.mapping.layoutColumns.count == 5 && i < len(raw)-1 {
+			planner := cisControlPlanner{cisText: f, main: owner.m, geometry: owner.geometry}
+			for k := skip; k < len(result) && result[k].kind == cisHeading; k++ {
+				planner.heading = &result[k]
+			}
+			plan, rows, err := planner.controlPlan(lines, raw[i:], cisBaseline{previousCells, previous}, owner.scan.pending)
+			if err != nil {
+				return nil, err
+			}
+			owner.checkedRows = rows
+			for len(plan) > 0 {
+				selected := plan[0]
+				result = append(result, *selected.line)
+				previous, previousCells = selected.span, selected.cells
+				lines = lines[len(selected.cells):]
+				plan = plan[selected.used:]
+				i += selected.used
+			}
+			continue
+		}
+		cells, span, used := f.group(lines, raw[i:], body)
 		n := len(cells)
 		if n == 0 {
 			return nil, fmt.Errorf("unmatched benchmark layout")
 		}
 		if used == 2 {
 			raw[i].second = &raw[i+1]
-		} else if !controls && !f.common(cells, span) {
+		} else if !f.common(cells, span) {
 			return nil, fmt.Errorf("ambiguous benchmark baseline")
 		}
 		if n > 1 {
 			cells = slices.Clone(cells)
 		}
-		if i > 0 {
-			shared := cisBand{min(previous.min, span.min), max(previous.max, span.max)}
-			if f.common(previousCells, shared) && f.common(cells, shared) {
-				return nil, fmt.Errorf("ambiguous benchmark baseline")
-			}
+		if i > 0 && !f.separated(cisBaseline{previousCells, previous}, cisBaseline{cells, span}) {
+			return nil, fmt.Errorf("ambiguous benchmark baseline")
 		}
 		previous, previousCells = span, cells
 		lines = lines[n:]

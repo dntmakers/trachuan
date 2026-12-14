@@ -2,6 +2,7 @@ package parse
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -113,11 +114,17 @@ func (f cisText) splitLimit() float64 {
 	return f.baseline
 }
 
-func (f cisText) controlCandidate(cells []cisLine, span cisBand, raw []cisLayout) bool {
+type cisProjection struct {
+	line  cisLine
+	table cisTableLine
+}
+
+func (f cisText) projectCandidate(cells []cisLine, span cisBand, raw []cisLayout) *cisProjection {
 	if len(cells) == 0 {
-		return false
+		return nil
 	}
-	layout := cisLayout{raw: raw[0].raw}
+	layout := raw[0]
+	layout.second = nil
 	combined := layout.raw
 	if len(raw) == 2 {
 		f.baseline = f.splitLimit()
@@ -126,7 +133,7 @@ func (f cisText) controlCandidate(cells []cisLine, span cisBand, raw []cisLayout
 	} else if f.aws {
 		slots, ok := f.mapping.slots(layout.raw)
 		if !ok {
-			return false
+			return nil
 		}
 		if slots[0] != "" && slots[1] != "" && slots[2] == "" && slots[3] == "" && slots[4] == "" {
 			f.baseline = f.mapping.singleTolerance
@@ -135,35 +142,38 @@ func (f cisText) controlCandidate(cells []cisLine, span cisBand, raw []cisLayout
 	for _, c := range cells {
 		for _, w := range c.words {
 			if !cisCentered(w.pciBox, span, f.baseline) {
-				return false
+				return nil
 			}
 		}
 	}
-	merged, err := f.alignLines(cells, []cisLayout{{raw: combined}})
+	merged, err := f.alignLines(slices.Clone(cells), []cisLayout{{raw: combined}})
 	if err != nil || len(merged) != 1 {
-		return false
+		return nil
 	}
 	projected, err := f.mapping.project(merged[0])
-	return err == nil && f.mapping.agree(&layout, &projected) == nil
+	if err != nil || f.mapping.agree(&layout, &projected) != nil {
+		return nil
+	}
+	line := merged[0]
+	layout.starts = line.layout.starts
+	if layout.second != nil {
+		for first := range strings.FieldsSeq(layout.second.raw) {
+			layout.starts = append(layout.starts, first)
+			break
+		}
+	}
+	line.layout = &layout
+	return &cisProjection{line, projected}
 }
 
-func (f cisText) group(lines []cisLine, raw []cisLayout, body, controls bool) ([]cisLine, cisBand, int) {
+func (f cisText) group(lines []cisLine, raw []cisLayout, body bool) ([]cisLine, cisBand, int) {
 	size := len(raw[0].raw) - strings.Count(raw[0].raw, " ")
-	one, first := cisGroup(lines, size)
-	if body && (!f.mapping.pageLocal || controls) && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
+	if body && !f.mapping.pageLocal && len(raw) > 1 && f.mapping.splitShape(raw[0], raw[1]) {
 		cells, span := cisGroup(lines, size+len(raw[1].raw)-strings.Count(raw[1].raw, " "))
-		if f.controlCandidate(cells, span, raw[:2]) {
-			if len(one) > 0 && !f.common(cells, span) && f.controlCandidate(one, first, raw[:1]) {
-				rest, second := cisGroup(cells[len(one):], len(raw[1].raw)-strings.Count(raw[1].raw, " "))
-				if f.controlCandidate(rest, second, raw[1:2]) {
-					return nil, cisBand{}, 0
-				}
-			}
+		if f.projectCandidate(cells, span, raw[:2]) != nil {
 			return cells, span, 2
 		}
 	}
-	if controls && !f.controlCandidate(one, first, raw[:1]) {
-		return nil, cisBand{}, 0
-	}
+	one, first := cisGroup(lines, size)
 	return one, first, 1
 }

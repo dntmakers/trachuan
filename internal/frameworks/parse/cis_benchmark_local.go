@@ -106,9 +106,9 @@ func (m cisMapping) validLocal(f cisText) bool {
 	return true
 }
 
-func (m cisMapping) localRows(cols [5][]cisLine, headerBottom float64) ([]cisRowSpan, error) {
+func (m cisMapping) localRows(cols [5][]cisLine, headerBottom float64, owners map[*cisLayout]int) ([]cisRowSpan, error) {
 	if headerBottom <= 0 || len(cols[1]) == 0 {
 		return nil, fmt.Errorf("missing benchmark table evidence")
 	}
-	return cisRowSpans(cols, cisRowRules{headerBottom: headerBottom, tolerance: m.centerTolerance, containment: m.containmentTolerance, gaps: m.gaps, splitTolerance: m.splitTolerance}, nil)
+	return cisRowSpans(cols, cisRowRules{owners: owners, headerBottom: headerBottom, tolerance: m.centerTolerance, containment: m.containmentTolerance, gaps: m.gaps, splitTolerance: m.splitTolerance}, nil)
 }
