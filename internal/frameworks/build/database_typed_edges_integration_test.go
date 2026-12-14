@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -299,7 +301,7 @@ func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(manifestPath, rawManifest, 0600))
 
-	d, err := readDatabaseInputs(base)
+	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 
 	conn := frameworkDB(t)

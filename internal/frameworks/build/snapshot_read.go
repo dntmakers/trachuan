@@ -43,7 +43,6 @@ type snapshotParseInputs struct {
 	files             map[string][]byte
 	hashes            map[string]string
 	loaded            map[string]bool
-	table             parse.Table
 	registry          *registry.Registry
 	titles            []byte
 	sources           map[string][]byte
@@ -179,7 +178,7 @@ func readSnapshotWithManifest(base string, table parse.Table, data []byte) (*sna
 	if err != nil {
 		return nil, err
 	}
-	result := &snapshotParseInputs{dir: dir, manifestHash: digest(data), manifestData: data, outputs: m.Outputs, manifest: m, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}, table: table, sources: map[string][]byte{}}
+	result := &snapshotParseInputs{dir: dir, manifestHash: digest(data), manifestData: data, outputs: m.Outputs, manifest: m, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}, sources: map[string][]byte{}}
 	data, err = result.read("sources/frameworks.yaml", false)
 	if err != nil {
 		return nil, err
@@ -211,7 +210,7 @@ func (result *snapshotParseInputs) loadParseInputs() error {
 		return err
 	}
 	for _, version := range releaseVersions(result.registry) {
-		file, selectErr := version.SelectedSourceWithTable(result.table)
+		file, selectErr := version.SelectedSourceWithTable(result.registry.ParserTable)
 		if selectErr != nil {
 			return hide("select source", selectErr)
 		}
@@ -235,13 +234,6 @@ func (s *snapshotParseInputs) artifactState() *runState {
 		s.state = &runState{}
 	}
 	return s.state
-}
-
-func snapshotForStep(base string, snapshots ...*snapshotParseInputs) (*snapshotParseInputs, error) {
-	if len(snapshots) > 0 && snapshots[0] != nil {
-		return snapshots[0], nil
-	}
-	return readSnapshotParseInputs(base, nil)
 }
 
 func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, error) {

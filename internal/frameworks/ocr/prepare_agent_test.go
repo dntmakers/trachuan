@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -11,7 +13,7 @@ func TestPrepareCheckerKeys_AgentUsesOnlyAPIFallbacks(t *testing.T) {
 	agent := registry.OCRChecker{CheckerRecipe: agentRecipeID, CheckerTerms: agentTermsID}
 	claude := registry.OCRChecker{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}
 	openai := registry.OCRChecker{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "code", Version: "1", OCR: &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{agent}}}}, OCRProviderTerms: map[string]registry.OCRTerms{claudeTermsID: {}, openAITermsID: {}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "code", Version: "1", OCR: &registry.OCR{SchemaVersion: 2, Checkers: []registry.OCRChecker{agent}}}}, OCRProviderTerms: map[string]registry.OCRTerms{claudeTermsID: {}, openAITermsID: {}}}
 	cap := registry.OCRCap{Code: "code", Version: "1"}
 	_, err := prepareCheckerKeys(reg, cap, strings.Repeat("a", 64))
 	if err == nil || !strings.Contains(err.Error(), "agent-export") || !strings.Contains(err.Error(), "agent-import") {

@@ -9,6 +9,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCISBenchmark_V5ExtractionBinding(t *testing.T) {
+	id := "cisbenchocifoundations-v3-1-2-pdf"
+	entry, ok := parse.Default().Requirements(id)
+	require.True(t, ok)
+	for _, tc := range []struct {
+		name   string
+		change func(*Binding)
+	}{
+		{"layout", func(b *Binding) { b.Layout = false }},
+		{"bbox", func(b *Binding) { b.BBox = false }},
+		{"replacement", func(b *Binding) { b.Replacement, b.ReplacementCount = 7, 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			binding := BindingFor(id, entry)
+			tc.change(&binding)
+			raw, err := json.Marshal(NewParseRecipe([]Binding{binding}, strings.Repeat("a", 64)))
+			require.NoError(t, err)
+			require.Error(t, ValidateParseRecipeWithTable(raw, parse.Default()))
+		})
+	}
+	valid, err := json.Marshal(NewParseRecipe([]Binding{BindingFor(id, entry)}, strings.Repeat("a", 64)))
+	require.NoError(t, err)
+	require.NoError(t, ValidateParseRecipeWithTable(valid, parse.Default()))
+}
+
 func TestParseRecipe_ExtractorVersions(t *testing.T) {
 	for _, tc := range []struct {
 		version string
@@ -25,7 +50,7 @@ func TestParseRecipe_ExtractorVersions(t *testing.T) {
 			recipe.Parameters.ExtractorVersion = tc.version
 			raw, err := json.Marshal(recipe)
 			require.NoError(t, err)
-			require.Equal(t, tc.valid, ValidateParseRecipe(raw) == nil)
+			require.Equal(t, tc.valid, ValidateParseRecipeWithTable(raw, parse.Default()) == nil)
 		})
 	}
 }
@@ -40,7 +65,7 @@ func TestParseParameters_MapMatchesTypedJSON(t *testing.T) {
 		mapped, err := json.Marshal(p.Map())
 		require.NoError(t, err)
 		require.JSONEq(t, string(typed), string(mapped))
-		require.NoError(t, ValidateParseParameters(typed))
+		require.NoError(t, ValidateParseParameters(typed, parse.Default()))
 	}
 }
 
@@ -48,7 +73,7 @@ func TestValidateParseParameters_RejectsNoncanonical(t *testing.T) {
 	p := NewParseParameters([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
 	canonical, err := json.Marshal(p.Map())
 	require.NoError(t, err)
-	require.NoError(t, ValidateParseParameters(canonical))
+	require.NoError(t, ValidateParseParameters(canonical, parse.Default()))
 	tests := map[string][]byte{}
 	empty := p
 	empty.Parsers = []Binding{}
@@ -66,7 +91,7 @@ func TestValidateParseParameters_RejectsNoncanonical(t *testing.T) {
 	tests["duplicate top-level"] = []byte(strings.Replace(string(canonical), `"schema":"controls/1"`, `"schema":"controls/1","schema":"controls/1"`, 1))
 	tests["duplicate binding"] = []byte(strings.Replace(string(canonical), `"id":"nist-oscal-800-53"`, `"id":"nist-oscal-800-53","id":"nist-oscal-800-53"`, 1))
 	for name, raw := range tests {
-		t.Run(name, func(t *testing.T) { require.Error(t, ValidateParseParameters(raw)) })
+		t.Run(name, func(t *testing.T) { require.Error(t, ValidateParseParameters(raw, parse.Default())) })
 	}
 }
 
@@ -76,7 +101,7 @@ func TestValidateParseParameters_AcceptsJSONBObjectOrder(t *testing.T) {
 	require.NoError(t, err)
 	reordered := strings.Replace(string(raw), `"bbox":false,"id":"nist-oscal-800-53"`, `"id":"nist-oscal-800-53", "bbox":false`, 1)
 	require.NotEqual(t, string(raw), reordered)
-	require.NoError(t, ValidateParseParameters([]byte(reordered)))
+	require.NoError(t, ValidateParseParameters([]byte(reordered), parse.Default()))
 }
 
 func TestValidateParseParameters_CatalogPins(t *testing.T) {
@@ -95,7 +120,7 @@ func TestValidateParseParameters_CatalogPins(t *testing.T) {
 		p := NewParseParameters([]Binding{{ID: tc.id, Revision: "1", SourceSHA: tc.sha}}, "")
 		raw, err := json.Marshal(p.Map())
 		require.NoError(t, err)
-		require.Equal(t, tc.ok, ValidateParseParameters(raw) == nil)
+		require.Equal(t, tc.ok, ValidateParseParameters(raw, parse.Default()) == nil)
 	}
 }
 
@@ -111,13 +136,13 @@ func TestValidateParseParameters_RejectsDuplicatePDFSource(t *testing.T) {
 	table["iso27002-2022-pdf"] = entry
 	raw, err := json.Marshal(p.Map())
 	require.NoError(t, err)
-	require.Error(t, validateParseParameters(raw, table))
+	require.Error(t, ValidateParseParameters(raw, table))
 	p.Parsers[1].SourceSHA = strings.Repeat("c", 64)
 	entry.SourceSHA = p.Parsers[1].SourceSHA
 	table["iso27002-2022-pdf"] = entry
 	raw, err = json.Marshal(p.Map())
 	require.NoError(t, err)
-	require.NoError(t, validateParseParameters(raw, table))
+	require.NoError(t, ValidateParseParameters(raw, table))
 }
 
 func TestValidateParseParameters_AmendmentEditionPins(t *testing.T) {
@@ -126,7 +151,7 @@ func TestValidateParseParameters_AmendmentEditionPins(t *testing.T) {
 	check := func(b Binding) error {
 		raw, err := json.Marshal(NewParseParameters([]Binding{b}, strings.Repeat("b", 64)).Map())
 		require.NoError(t, err)
-		return ValidateParseParameters(raw)
+		return ValidateParseParameters(raw, parse.Default())
 	}
 	require.NoError(t, check(binding))
 	for _, edit := range []func(*Binding){
@@ -155,7 +180,7 @@ func TestValidateParseRecipeVersionSix(t *testing.T) {
 	params["parsers"].([]any)[0].(map[string]any)["ocr_pages"] = false
 	raw, err = json.Marshal(recipe)
 	require.NoError(t, err)
-	require.NoError(t, ValidateParseRecipe(raw))
+	require.NoError(t, ValidateParseRecipeWithTable(raw, parse.Default()))
 	for _, tc := range []struct{ old, replacement string }{
 		{`"ocr_gate":1`, `"ocr_gate":2`},
 		{`"ocr_waivers":1,`, ``},
@@ -165,7 +190,7 @@ func TestValidateParseRecipeVersionSix(t *testing.T) {
 	} {
 		changed := strings.Replace(string(raw), tc.old, tc.replacement, 1)
 		require.NotEqual(t, string(raw), changed)
-		require.Error(t, ValidateParseRecipe([]byte(changed)))
+		require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 	}
 }
 
@@ -216,7 +241,7 @@ func TestParseSixRejectsBindingDifferentFromParser(t *testing.T) {
 			}
 			data, marshalErr := json.Marshal(recipe)
 			require.NoError(t, marshalErr)
-			require.Error(t, ValidateParseRecipe(data))
+			require.Error(t, ValidateParseRecipeWithTable(data, parse.Default()))
 			binding[tc.field] = original
 			delete(params, "pdf_runtime_sha256")
 		})
@@ -235,7 +260,7 @@ func TestValidateParseRecipeVersionSeven(t *testing.T) {
 	params["parsers"].([]any)[0].(map[string]any)["ocr_pages"] = false
 	raw, err = json.Marshal(recipe)
 	require.NoError(t, err)
-	require.NoError(t, ValidateParseRecipe(raw))
+	require.NoError(t, ValidateParseRecipeWithTable(raw, parse.Default()))
 	for _, tc := range []struct{ old, replacement string }{
 		{`"ocr_gate":2`, `"ocr_gate":1`},
 		{`"ocr_waivers":1,`, ``},
@@ -245,7 +270,7 @@ func TestValidateParseRecipeVersionSeven(t *testing.T) {
 	} {
 		changed := strings.Replace(string(raw), tc.old, tc.replacement, 1)
 		require.NotEqual(t, string(raw), changed)
-		require.Error(t, ValidateParseRecipe([]byte(changed)))
+		require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 	}
 }
 

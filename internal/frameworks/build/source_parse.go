@@ -93,10 +93,6 @@ func (r *LazyPDFRuntime) ExtractWithReplacement(ctx context.Context, data []byte
 	return inputs, err
 }
 
-func ParseSource(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor) (*parse.Result, error) {
-	return ParseSourceWithTable(ctx, v, data, extractor, nil)
-}
-
 func ParseSourceWithTable(ctx context.Context, v registry.Framework, data []byte, extractor PDFExtractor, table parse.Table) (*parse.Result, error) {
 	return parseSourceWithOCR(ctx, v, data, extractor, table, nil)
 }
@@ -114,7 +110,7 @@ func parseSourceWithOCR(ctx context.Context, v registry.Framework, data []byte, 
 	if !ok {
 		return nil, fmt.Errorf("unknown parser")
 	}
-	if !validCitationBinding(v, entry) {
+	if err := v.ValidateParserBinding(table); err != nil {
 		return nil, fmt.Errorf("invalid parser configuration")
 	}
 	if entry.OCRPages && pages == nil {

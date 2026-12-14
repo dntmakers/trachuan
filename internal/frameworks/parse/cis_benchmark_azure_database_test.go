@@ -16,7 +16,7 @@ func TestCISBenchmark_AzureDatabaseBinding(t *testing.T) {
 	}
 	in, other := cisFixtureDocument()
 	in.Layout[0] = "PrivateSample"
-	for _, sha := range []string{cisAzureFoundations700SHA, cisAzureCompute201SHA, cisDatabaseTestSHA} {
+	for _, sha := range []string{cisAzureFoundations700SHA, cisAzureAIML100SHA, cisAzureCompute201SHA, cisDatabaseTestSHA} {
 		got, err := table.ParsePDF(name, in, sha, new(1))
 		if got != nil || err == nil || strings.Contains(err.Error(), in.Layout[0]) || (sha != cisDatabaseTestSHA) != (err.Error() == "source fingerprint mismatch") {
 			t.Fatal("wrong fingerprint gate or exposed content")
@@ -26,7 +26,7 @@ func TestCISBenchmark_AzureDatabaseBinding(t *testing.T) {
 		{"other", "v2.0.1", "1"}, {"cisbenchazuredatabase", "v2.0.2", "1"}, {"cisbenchazuredatabase", "v2.0.1", "2"},
 	} {
 		binding := cisBenchmarkPDF(e.code, e.version, e.revision, cisDatabaseTestSHA, cisAzureDatabase201())
-		if got, err := binding.Parse(in, cisDatabaseTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
+		if got, err := binding.cisBinding.parse(in, cisDatabaseTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
 			t.Errorf("accepted mismatched edition %v", e)
 		}
 	}

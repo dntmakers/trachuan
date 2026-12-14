@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/build"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,7 +40,7 @@ func openFixtureCalibration(ctx context.Context, conn *pgx.Conn) (build.Calibrat
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := Open(ctx, pool, syntheticQuery{}, Options{CursorKey: []byte(strings.Repeat("c", 32))})
+	engine, err := Open(ctx, pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("c", 32))})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err

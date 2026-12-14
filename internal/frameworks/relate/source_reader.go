@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -13,7 +12,7 @@ func readDirectSources(reg *registry.Registry, reader SourceReader) ([]DirectSou
 	var profiles []registry.DirectMappingSource
 	var err error
 	if reg.Version != 0 && reg.Version != 1 {
-		profiles, err = reg.DirectMappingSources()
+		profiles, err = reg.DirectMappingSources(reg.ParserTable)
 		if err != nil {
 			return nil, err
 		}
@@ -60,7 +59,7 @@ func readDirectSources(reg *registry.Registry, reader SourceReader) ([]DirectSou
 			return nil, versionErr
 		}
 		if source.File.Role == "catalog" {
-			selected, selectErr := version.SelectedSource()
+			selected, selectErr := version.SelectedSourceWithTable(reg.ParserTable)
 			if selectErr != nil || selected != source.File {
 				return nil, fmt.Errorf("source is not selected catalog")
 			}
@@ -81,7 +80,7 @@ func readDirectSources(reg *registry.Registry, reader SourceReader) ([]DirectSou
 		}
 		source.Data = data
 		if source.File.Role == "catalog" {
-			parsed, parseErr := parse.Parse(version.Parser, data, version.Code, version.Version, version.ExpectedControls)
+			parsed, parseErr := reg.ParserTable.ParseCatalog(version.Parser, data, version.Code, version.Version, version.ExpectedControls)
 			if parseErr != nil {
 				return nil, fmt.Errorf("parse registered source: %w", parseErr)
 			}

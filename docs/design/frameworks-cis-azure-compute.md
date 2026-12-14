@@ -16,9 +16,12 @@ a failed opening or discard an unmatched candidate.
 On physical pages 17–419 scan heading heights in the inclusive bands
 [15.65459999999996, 15.654600000000073], [17.763479999999994, 17.76348000000001]
 and [17.795399999999972, 17.795400000000008]. Freeze these bands in the binding.
-Keep ordinary opening bands separate. Pin each exception's position, full box,
-word heights and adjacent evidence. Never load private measurement files during
-a build.
+Keep ordinary opening bands separate. Pin each heading exception, the section 6
+opening with its first prose and the unnumbered subheads, on its page, Layout
+index, block, BBox line, the box spanned by its first and last words, every word
+height and its adjacent evidence; the raw BBox line rectangle and inner word
+positions are not pinned. Check the other positions this profile states at the
+precision it states them. Never load private measurement files during a build.
 
 Only for this edition and the editions whose profile selects this match
 ([Database](frameworks-cis-azure-database.md#heading-ownership)), remove the
@@ -34,14 +37,15 @@ page 425 require data rows 14, 15 and 16 at Layout 53, 55 and 57, with the
 measured ID and title columns, separate rows and no assessment. Match each full
 title independently.
 
-Section 5 opens at `(332,0,0)`. Require its direct content through Layout 27,
-including the subhead at 20 and the verified one-space list item in block 10,
-line 0 at 27. Require blank line 28. Section 6 alone opens midpage at
-`(332,29,11)`, line 0, an isolated single fragment in the measured 16-point
-family. Require its first direct prose at Layout 30, block 12, line 0. Preserve
-ownership through page 333. Section 7 opens at `(334,0,0)`. Reject an open
-field, table or literal across this boundary. Close section 5 before emitting
-section 6. Never move prior content to the new owner.
+Section 5 opens at `(332,0,0)`, a `(page, Layout, block)` tuple as below.
+Require its direct content through Layout 27, including the subhead at 20 and
+the verified one-space list item in block 10, line 0 at 27. Require blank
+line 28. Section 6 alone opens midpage at `(332,29,11)`, line 0, an isolated
+single fragment with height in [17.795399999999972, 17.795400000000008]. Require
+its first direct prose at Layout 30, block 12, line 0. Preserve ownership
+through page 333. Section 7 opens at `(334,0,0)`. Reject an open field, table or
+literal across this boundary. Close section 5 before emitting section 6. Never
+move prior content to the new owner.
 
 ### Unnumbered subheads
 

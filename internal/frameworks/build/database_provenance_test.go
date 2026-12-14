@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"github.com/stretchr/testify/require"
@@ -29,7 +31,7 @@ func TestDatabaseInputs_ReadsStepRecipesAndInputHashes(t *testing.T) {
 	work := fixture(t)
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 	base := filepath.Join(work, "20990101")
-	d, err := readDatabaseInputs(base)
+	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)
 	require.Len(t, d.steps, 5)
 	for step, provenance := range d.steps {

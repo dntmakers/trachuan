@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +82,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 
 	t.Run("smoke_passes_all_three_kinds", func(t *testing.T) {
 		r, _, pool, client := restoredFixtureFromDump(t, dump, dumper.activator, dumper.reader)
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("smoke failed: %v", err)
 		}
@@ -118,7 +120,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
  VALUES($1,'within_version','fw-beta','1','A 1/2:3','fw-beta','1','A-2','related','nist-oscal',$2,$2,true)`, maxMappingID+1, betaID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("encoded citation smoke failed: %v", err)
 		}
@@ -156,7 +158,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
  VALUES($1,'cross_version','Invented licensed cross-version quote',ARRAY[$2::bigint],NULL)`, inRelID, alphaID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("in-release priority smoke failed: %v", err)
 		}
@@ -183,7 +185,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
  VALUES($1,'cross_version','fw-alpha','1','A-1','fw-external','9.99','X-1','related','invented-external',$2,NULL,false)`, extID, alphaID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+		report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 		if err != nil {
 			t.Fatalf("external cross-version smoke failed: %v", err)
 		}
@@ -212,7 +214,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
  VALUES($1,'cross_version','fw-alpha','1','A-1','fw-beta','1','A-2','related','invented-cross',$2,$3,true)`, maxID+1, alphaID, betaID); err != nil {
 			t.Fatal(err)
 		}
-		report, err := checkFrameworksDatabaseWith(t.Context(), pool, r.name, client, 1, nil)
+		report, err := checkFrameworksDatabaseWith(t.Context(), pool, r.name, client, 1, nil, parse.Default())
 		if err != nil {
 			t.Fatalf("paged smoke failed: %v", err)
 		}
@@ -237,7 +239,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 			if _, err := admin.Exec(t.Context(), `DELETE FROM control_mapping WHERE kind=$1`, tc.kind); err != nil {
 				t.Fatal(err)
 			}
-			report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client)
+			report, err := checkFrameworksDatabase(t.Context(), pool, r.name, client, parse.Default())
 			if err != nil {
 				t.Fatalf("smoke %s failed: %v", tc.name, err)
 			}
@@ -260,7 +262,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 						t.Fatal(execErr)
 					}
 				}
-			})
+			}, parse.Default())
 			assertSafeRefusal(t, err, "frameworks release-check mappings handle result: Go type serve.failure")
 		})
 	}
@@ -277,7 +279,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 						t.Fatal(execErr)
 					}
 				}
-			})
+			}, parse.Default())
 			assertSafeRefusal(t, err, "frameworks release-check mappings pair result: Go type serve.failure")
 		})
 	}
@@ -305,7 +307,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 					t.Fatal(execErr)
 				}
 			}
-		})
+		}, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check mappings absent handle: Go type serve.failure")
 	})
 
@@ -328,7 +330,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 					t.Fatal(execErr)
 				}
 			}
-		})
+		}, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check mappings absent pair: Go type serve.failure")
 	})
 
@@ -354,7 +356,7 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
 					t.Fatal(execErr)
 				}
 			}
-		})
+		}, parse.Default())
 		assertSafeRefusal(t, err, "frameworks release-check mappings absent pair: Go type serve.failure")
 	})
 

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -66,7 +68,7 @@ func TestParserApproval_VisionReading(t *testing.T) {
 			if err != nil || s.row.correction != nil {
 				t.Fatalf("seal Vision: %v", err)
 			}
-			if registeredOCRPDF(reg.Frameworks[0]) != f.vision.Vision.PDFSHA256 {
+			if registeredOCRPDF(reg.Frameworks[0], parse.Default()) != f.vision.Vision.PDFSHA256 {
 				t.Fatal("fixture PDF digest differs from the registry")
 			}
 			gate, err := ocrGateVersion(s.out, reg, s.bound(), nil, 2)

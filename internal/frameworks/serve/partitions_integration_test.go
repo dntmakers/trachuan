@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +37,7 @@ func TestSearch_ReducedCallerNeverTouchesLicensedBodyPartitions(t *testing.T) {
 func TestOpen_LoadsEveryPartitionWithoutPrivateText(t *testing.T) {
 	e, trace := buildOperationsFixture(t, false)
 	trace.reset()
-	reopened, err := Open(context.WithValue(context.Background(), openingTraceKey{}, true), e.db, syntheticQuery{}, Options{CursorKey: e.key})
+	reopened, err := Open(context.WithValue(context.Background(), openingTraceKey{}, true), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
 	require.NoError(t, err)
 	require.Len(t, trace.snapshot(), 11)
 	trace.assertProjection(t, nil)

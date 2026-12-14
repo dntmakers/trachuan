@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/relate"
 	"danny.vn/trachuan/internal/knowledge"
@@ -238,7 +240,7 @@ func setupTypedRelateEnv(t *testing.T, cfg typedRelateConfig) typedRelateEnv {
 		require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan/mapping-edges.jsonl"), []byte(cfg.reviewedEdges), 0600))
 	}
 
-	opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
 	if cfg.knowledgeYAML != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(root, "sources/vn-knowledge.yaml"), []byte(cfg.knowledgeYAML), 0600))
 		lawDir := filepath.Join(root, "law-vn")
@@ -663,7 +665,7 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			err := runStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 			require.ErrorContains(t, err, tc.wantErr)
 
-			frozen, err := readSnapshotParseInputs(env.base, nil)
+			frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 			require.NoError(t, err)
 			frozen.ocr = &fakeCapture{}
 			_, err = readDatabaseInputs(env.base, frozen)
@@ -750,7 +752,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		require.NoError(t, err)
 		infoBefore, err := os.Stat(edgesPath)
 		require.NoError(t, err)
-		opts := RunOptions{OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector, state: &runState{}}
+		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector, state: &runState{}}
 		var out bytes.Buffer
 		require.NoError(t, runStep(context.Background(), realBase, "relate", DatabaseRequest{WorkDir: realWork, Rel: "20990101", RunID: "r4"}, realSource, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 		require.Contains(t, out.String(), "relate skipped")
@@ -785,7 +787,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		require.NoError(t, err)
 		require.Equal(t, v2Raw, gotBytes)
 
-		frozen, err := readSnapshotParseInputs(env.base, nil)
+		frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 		require.NoError(t, err)
 		frozen.ocr = &fakeCapture{}
 		d, err := readDatabaseInputs(env.base, frozen)
@@ -872,7 +874,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-tamper"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, tc.wantErr)
 
-				frozen, err := readSnapshotParseInputs(env.base, nil)
+				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 				require.NoError(t, err)
 				frozen.ocr = &fakeCapture{}
 				_, err = readDatabaseInputs(env.base, frozen)
@@ -921,7 +923,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-c1"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, tc.wantErr)
 
-				frozen, err := readSnapshotParseInputs(env.base, nil)
+				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 				require.NoError(t, err)
 				frozen.ocr = &fakeCapture{}
 				_, err = readDatabaseInputs(env.base, frozen)
@@ -957,7 +959,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 				err = runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "bad-dispatch"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, "unsupported relate recipe")
 
-				frozen, err := readSnapshotParseInputs(env.base, nil)
+				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
 				require.NoError(t, err)
 				frozen.ocr = &fakeCapture{}
 				_, err = readDatabaseInputs(env.base, frozen)
@@ -1004,7 +1006,7 @@ func TestRelate_MissingFrozenDirectSourceFails(t *testing.T) {
 	require.NoError(t, os.WriteFile(parsePath, append(pmRaw, '\n'), 0600))
 
 	outDir := t.TempDir()
-	err = relateStep(context.Background(), env.base, outDir)
+	err = relateStep(context.Background(), env.base, outDir, testStepSnapshot(t, env.base, parse.Default()))
 	require.ErrorContains(t, err, "frozen direct source missing")
 	entries, err := os.ReadDir(outDir)
 	require.NoError(t, err)

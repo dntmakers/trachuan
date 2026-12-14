@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -376,7 +378,7 @@ func TestEmbed_RejectsStagedArtifactChangedAfterValidation(t *testing.T) {
 }
 
 func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
-	opts := RunOptions{OCRCapture: &fakeCapture{}}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
 		opts.projectDownstream = syntheticDownstreamProjector
 		opts.inspectRestored = syntheticRestoredInspector

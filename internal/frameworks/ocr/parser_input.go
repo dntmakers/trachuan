@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
@@ -37,12 +39,12 @@ func parserInputs(policy parserInputPolicy, reg *registry.Registry, decisions ma
 		if !ok {
 			return nil, errors.New("OCR decision for an unregistered edition")
 		}
-		inputs[key] = parserInput(policy, edition, decision)
+		inputs[key] = parserInput(policy, edition, decision, reg.ParserTable)
 	}
 	return inputs, nil
 }
 
-func parserInput(policy parserInputPolicy, edition registry.Framework, decision GateDecision) GateDecision {
+func parserInput(policy parserInputPolicy, edition registry.Framework, decision GateDecision, table parse.Table) GateDecision {
 	if !decision.Admitted {
 		return GateDecision{}
 	}
@@ -50,21 +52,17 @@ func parserInput(policy parserInputPolicy, edition registry.Framework, decision 
 		return decision
 	}
 	approval, ok := policy.approvals[EditionKey{Code: edition.Code, Version: edition.Version}]
-	pdf := registeredOCRPDF(edition)
+	pdf := registeredOCRPDF(edition, table)
 	if !ok || pdf == "" || approval.PDFSHA256 != pdf || !validHex(decision.PagesSHA256, 64) || approval.PagesSHA256 != decision.PagesSHA256 {
 		return GateDecision{}
 	}
 	return decision
 }
 
-func registeredOCRPDF(edition registry.Framework) string {
-	if edition.OCR == nil {
+func registeredOCRPDF(edition registry.Framework, table parse.Table) string {
+	file, err := edition.SelectedOCRSource(table)
+	if err != nil {
 		return ""
 	}
-	for _, file := range edition.Files {
-		if file.Path == edition.OCR.Source {
-			return file.SHA256
-		}
-	}
-	return ""
+	return file.SHA256
 }

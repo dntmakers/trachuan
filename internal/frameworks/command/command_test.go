@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"danny.vn/trachuan/internal/frameworks/parse"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestRun_SyntheticSourceOutput(t *testing.T) {
@@ -40,18 +42,18 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 	})
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
 	var out bytes.Buffer
-	if err := Run([]string{"alpha", "1.0"}, &out); err != nil {
+	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := Run([]string{"edges"}, &out); err != nil {
+	if err := RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 {
 		t.Fatal("licensed edge statistics must be silent")
 	}
 	out.Reset()
-	if err := Run([]string{"alpha", "1.0"}, &out); err != nil {
+	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "controls: 1\n" {
@@ -63,12 +65,12 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.Reset()
-		err := Run([]string{"alpha", "1.0"}, &out)
+		err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic error and no output: %v", err)
 		}
 		out.Reset()
-		err = Run([]string{"edges"}, &out)
+		err = RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic edge error and no output: %v", err)
 		}
@@ -89,7 +91,7 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.Reset()
-		err := Run([]string{"alpha", "1.0"}, &out)
+		err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic error and no output: %v", err)
 		}
@@ -102,17 +104,17 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := Run([]string{"alpha", "1.0"}, &out); err != nil || !strings.Contains(out.String(), "invalid citations:") {
+	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "invalid citations:") {
 		t.Fatal("free diagnostic lost details")
 	}
 	out.Reset()
-	if err := Run([]string{"edges"}, &out); err != nil || !strings.Contains(out.String(), "resolved:") {
+	if err := RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "resolved:") {
 		t.Fatal("free edges lost details")
 	}
 }
 
 func TestRun_UsageNamesBothForms(t *testing.T) {
-	err := Run(nil, &bytes.Buffer{})
+	err := RunWithOptions(t.Context(), nil, &bytes.Buffer{}, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 	if err == nil || !strings.Contains(err.Error(), "frameworks <code> <version>") || !strings.Contains(err.Error(), "frameworks edges") {
 		t.Fatal("usage omits command forms")
 	}
@@ -126,6 +128,33 @@ func (e *inventedExtractor) Extract(_ context.Context, _ []byte, layout, bbox bo
 		return parse.PDFInputs{}, fmt.Errorf("wrong inputs")
 	}
 	return parse.PDFInputs{Layout: []string{"invented"}}, nil
+}
+
+func TestRun_CustomCISBinding(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
+	if err := os.Mkdir("sources", 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("invented")
+	sum := sha256.Sum256(data)
+	if err := os.WriteFile("fixture.pdf", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw := fmt.Sprintf("frameworks:\n  - code: alpha\n    version: '1.0'\n    name: Invented\n    publisher: Invented\n    language: en\n    access: licensed\n    ordinal: 1\n    citation_scheme: cis-benchmark\n    parser: invented-pdf\n    parse_source: fixture.pdf\n    expected_controls: 1\n    files:\n      - path: fixture.pdf\n        sha256: %x\n        size: %d\n        role: text\n        format: pdf\n", sum, len(data))
+	if err := os.WriteFile("sources/frameworks.yaml", []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	table := parse.Default()
+	table["invented-pdf"] = parse.PDFParser{CitationScheme: "cis-benchmark", FirstEdition: true, EditionCode: "alpha", EditionVersion: "1.0", Revision: "1", SourceSHA: fmt.Sprintf("%x", sum), Role: "text", Format: "pdf", Layout: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) {
+		return &parse.Result{Nodes: []parse.Node{{Citation: "1", CitationNorm: "1", Parent: -1}}}, nil
+	}}
+	for _, args := range [][]string{{"alpha", "1.0"}, {"edges"}} {
+		if err := RunWithOptions(context.Background(), args, &bytes.Buffer{}, &inventedExtractor{}, table); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
 }
 
 func TestRun_InventedPDF(t *testing.T) {

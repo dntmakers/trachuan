@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/internal/testwait"
 
 	"golang.org/x/sys/unix"
+	"gopkg.in/yaml.v3"
 )
 
 func captureRegistry() string {
@@ -44,7 +45,7 @@ func captureRegistry() string {
 }
 
 func captureForManaged(ctx context.Context, raw []byte, managed, workRoot, outDir string, pageCounter func(context.Context, []byte) (int, error)) ([]CapturedFile, error) {
-	reg, err := registry.Parse(bytes.NewReader(raw))
+	reg, err := registry.ParseWithTable(bytes.NewReader(raw), parse.Default())
 	if err != nil {
 		return nil, err
 	}
@@ -52,9 +53,51 @@ func captureForManaged(ctx context.Context, raw []byte, managed, workRoot, outDi
 }
 
 func TestCapture_RejectsInvalidRegistryBytes(t *testing.T) {
-	_, err := Capture(context.Background(), []byte("not a registry"), nil, t.TempDir(), t.TempDir(), nil, nil)
+	_, err := Capture(context.Background(), []byte("not a registry"), parse.Default(), t.TempDir(), t.TempDir(), nil, nil)
 	if err == nil {
 		t.Fatal("accepted invalid registry bytes")
+	}
+}
+
+func TestCapture_CustomCISBinding(t *testing.T) {
+	store, work, _, _ := testBundleStore(t)
+	managed := store.ledger.lock.path
+	if err := store.ledger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out := privateOutput(t)
+	if mkdirErr := os.Mkdir(filepath.Join(out, "files"), 0700); mkdirErr != nil {
+		t.Fatal(mkdirErr)
+	}
+	data := []byte("invented")
+	if writeErr := os.WriteFile(filepath.Join(out, "files", "source.pdf"), data, 0600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	sha := hashLine(data)
+	table := parse.Table{"invented-ocr": {CitationScheme: "cis-benchmark", FirstEdition: true, EditionCode: "invented", EditionVersion: "v1", Revision: "1", SourceSHA: sha, Role: "text", Format: "pdf", OCRPages: true, Parse: func(parse.PDFInputs, string, *int) (*parse.Result, error) { return nil, nil }}}
+	f := registry.Framework{
+		Code: "invented", Version: "v1", Name: "Invented", Publisher: "Example", Language: "en",
+		Parser: "invented-ocr", ParseSource: "source.pdf", Access: "licensed", Ordinal: 1, CitationScheme: "cis-benchmark",
+		OCR:   &registry.OCR{SchemaVersion: 1, Source: "source.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: "vision", CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: "checker"},
+		Files: []registry.File{{Path: "source.pdf", SHA256: sha, Size: int64(len(data)), Role: "text", Format: "pdf"}},
+	}
+	raw, err := yaml.Marshal(registry.Registry{
+		Frameworks: []registry.Framework{f},
+		OCRCaps:    []registry.OCRCap{{Code: f.Code, Version: f.Version, SourceSHA256: sha, ApprovedOn: "2026-01-01", VisionRequests: 1, CheckerUSD: "1.00"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.ParseForCapture(bytes.NewReader(raw), table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, capErr := reg.OCRCapFor(f.Code, f.Version, sha, reg.ParserTable); capErr != nil {
+		t.Errorf("custom-table cap failed: %v", capErr)
+	}
+	_, err = captureParsedWith(t.Context(), reg, managed, work, out, nil, nil, nil, 1)
+	if err != nil {
+		t.Fatalf("custom-table capture failed: %v", err)
 	}
 }
 
@@ -145,7 +188,7 @@ func TestCapture_NoRootWritesEmptySelection(t *testing.T) {
 	if err != nil || len(data) != 0 {
 		t.Fatalf("selection: %q %v", data, err)
 	}
-	reg, err := registry.Parse(bytes.NewReader([]byte(captureRegistry())))
+	reg, err := registry.ParseWithTable(bytes.NewReader([]byte(captureRegistry())), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +234,7 @@ func TestSealCapture_SelectionSizeBoundary(t *testing.T) {
 			if e != nil || len(data) != 16*1024*1024 {
 				t.Fatalf("selection size %d: %v", len(data), e)
 			}
-			reg := &registry.Registry{Frameworks: []registry.Framework{{Code: code, Version: "1", Parser: "synthetic", OCR: &registry.OCR{SchemaVersion: 1, Source: "file.pdf", VisionRecipe: registry.VisionRecipeV1}, Files: []registry.File{{Path: "file.pdf", SHA256: base.PDFSHA256}}}}}
+			reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: code, Version: "1", Parser: "synthetic", OCR: &registry.OCR{SchemaVersion: 1, Source: "file.pdf", VisionRecipe: registry.VisionRecipeV1}, Files: []registry.File{{Path: "file.pdf", Role: "text", Format: "pdf", SHA256: base.PDFSHA256}}}}}
 			if _, e = VerifyReplay(root, reg, testSealedBindings(t, root)); e != nil {
 				t.Fatal(e)
 			}
@@ -218,7 +261,7 @@ func TestReplay_RejectsUnknownOCRVersionWithoutVerifiedBundle(t *testing.T) {
 	if _, err = sealCapture([]captureRow{row}, nil, nil, nil, out); err != nil {
 		t.Fatal(err)
 	}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "a", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 4, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", SHA256: row.PDFSHA256}}}}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "a", Version: "1", Parser: "parser", OCR: &registry.OCR{SchemaVersion: 4, Source: "file.pdf"}, Files: []registry.File{{Path: "file.pdf", Role: "text", Format: "pdf", SHA256: row.PDFSHA256}}}}}
 	if _, err = VerifyReplay(root, reg, testSealedBindings(t, root)); err == nil {
 		t.Fatal("accepted unknown OCR version")
 	}
@@ -326,7 +369,7 @@ func TestCapture_NoRootMarksOCREditionsMissing(t *testing.T) {
 	}
 	vision := registry.OCRTerms{Provider: "google-vision", AccountProfile: "google-vision-trachuan", Operations: []registry.OCROperation{{Origin: "https://vision.googleapis.com", Method: "POST", Path: "/v1/images:annotate"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://cloud.google.com/vision"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
 	checker := registry.OCRTerms{Provider: "claude", AccountProfile: "claude-commercial-standard", Operations: []registry.OCROperation{{Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages"}, {Origin: "https://api.anthropic.com", Method: "POST", Path: "/v1/messages/count_tokens"}}, Payload: "synthetic", TrainingUse: "none", Retention: "synthetic", Exceptions: "synthetic", TermsURLs: []string{"https://www.anthropic.com"}, ReadOn: "2026-11-27", ApprovedOn: "2026-11-28", ReviewUntil: "2026-12-01"}
-	reg := &registry.Registry{Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "invented", OCR: &registry.OCR{SchemaVersion: 1, Source: "alpha.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "alpha.pdf", Size: int64(len(pdf)), SHA256: hashLine(pdf)}}}}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": vision, "checker": checker}}
+	reg := &registry.Registry{ParserTable: parse.Default(), Frameworks: []registry.Framework{{Code: "alpha", Version: "1", Parser: "invented", OCR: &registry.OCR{SchemaVersion: 1, Source: "alpha.pdf", VisionRecipe: registry.VisionRecipeV1, VisionTerms: "vision", CheckerTerms: "checker"}, Files: []registry.File{{Path: "alpha.pdf", Role: "text", Format: "pdf", Size: int64(len(pdf)), SHA256: hashLine(pdf)}}}}, OCRProviderTerms: map[string]registry.OCRTerms{"vision": vision, "checker": checker}}
 	_, err = captureParsed(context.Background(), reg, filepath.Join(root, "managed"), work, output, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -362,7 +405,7 @@ func TestCapture_EmptySelectionDoesNotAccessHome(t *testing.T) {
 	if err = os.Chmod(out, 0700); err != nil {
 		t.Fatal(err)
 	}
-	files, err := Capture(context.Background(), []byte(captureRegistry()), nil, t.TempDir(), out, nil, nil)
+	files, err := Capture(context.Background(), []byte(captureRegistry()), parse.Default(), t.TempDir(), out, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +419,7 @@ func TestCapture_EmptySelectionDoesNotAccessHome(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(home, "Library")); !os.IsNotExist(err) {
 		t.Fatalf("managed path accessed: %v", err)
 	}
-	reg, err := registry.Parse(bytes.NewReader([]byte(captureRegistry())))
+	reg, err := registry.ParseWithTable(bytes.NewReader([]byte(captureRegistry())), parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

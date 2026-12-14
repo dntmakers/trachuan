@@ -76,9 +76,7 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 		if err != nil {
 			return nil, "", err
 		}
-		file.Path = name
-		selected := registry.Registry{Frameworks: []registry.Framework{{Files: []registry.File{file}}}}
-		data, err := selected.ReadAt(source, name)
+		data, err := reg.ReadResolvedAt(source, file, name, table)
 		if err != nil {
 			return nil, "", hide("read source", err)
 		}
@@ -111,14 +109,6 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 		return nil, "", err
 	}
 	return catalog, dir, nil
-}
-
-func ImportTitles(ctx context.Context, input string) error {
-	return ImportTitlesWithExtractor(ctx, input, nil)
-}
-
-func ImportTitlesWithExtractor(ctx context.Context, input string, extractor PDFExtractor) error {
-	return ImportTitlesWithOptions(ctx, input, extractor, nil)
 }
 
 func ImportTitlesWithOptions(ctx context.Context, input string, extractor PDFExtractor, table parse.Table) error {
@@ -234,14 +224,6 @@ func ImportTitlesWithLocalGate(ctx context.Context, input string, extractor PDFE
 		return hide("replace titles", err)
 	}
 	return nil
-}
-
-func CheckTitles(ctx context.Context) error {
-	return CheckTitlesWithExtractor(ctx, nil)
-}
-
-func CheckTitlesWithExtractor(ctx context.Context, extractor PDFExtractor) error {
-	return CheckTitlesWithOptions(ctx, extractor, nil)
 }
 
 func CheckTitlesWithOptions(ctx context.Context, extractor PDFExtractor, table parse.Table) error {

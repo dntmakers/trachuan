@@ -81,8 +81,10 @@ func (m cisMapping) anchors(lines []cisLine, projected []cisTableLine) (cisBandS
 	return columns, cisDisjoint(true, columns.active()...)
 }
 
+func (f cisText) unmarkedOverride() bool { return f.aws || f.azure || f.aiml }
+
 func (m cisMapping) validLocal(f cisText) bool {
-	if f.aws || f.azure {
+	if f.unmarkedOverride() {
 		if !m.pageLocal || !(m.singleTolerance > 0 && m.singleTolerance < m.adjacentMinimum) {
 			return false
 		}

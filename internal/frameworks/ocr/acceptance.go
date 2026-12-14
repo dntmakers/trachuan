@@ -126,12 +126,11 @@ func acceptanceEdition(reg *registry.Registry, code, version string) (registry.F
 	if selected == nil || selected.OCR == nil {
 		return registry.Framework{}, registry.File{}, errors.New("edition has no registered OCR source")
 	}
-	for _, file := range selected.Files {
-		if file.Path == selected.OCR.Source {
-			return *selected, file, nil
-		}
+	file, err := selected.SelectedOCRSource(reg.ParserTable)
+	if err != nil {
+		return registry.Framework{}, registry.File{}, err
 	}
-	return registry.Framework{}, registry.File{}, errors.New("OCR PDF source missing")
+	return *selected, file, nil
 }
 
 type acceptanceReading struct {

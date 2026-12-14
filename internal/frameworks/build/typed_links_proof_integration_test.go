@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/knowledge"
@@ -504,7 +506,7 @@ func setupCSFFixtureEnv(t *testing.T, describedFirst bool) typedRelateEnv {
 		source: realSource,
 		work:   realWork,
 		base:   filepath.Join(realWork, "20990101"),
-		opts:   RunOptions{OCRCapture: &fakeCapture{}},
+		opts:   RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}},
 	}
 }
 

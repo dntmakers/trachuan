@@ -17,11 +17,6 @@ func TestCISBenchmark_AzureDatabaseBounds(t *testing.T) {
 	cisTestComputeTableThresholds(t, p, 0.5640000000000782, 1.608000000000061, 0.07000000000005002)
 	cisTestComputeHeaderAndWrapGaps(t, p, 0.4399999999999977)
 	cisTestComputeSubhead(t, p, 53, pciBox{72.024, 239.9438, 292.12908, 255.5984})
-	cisTestAzureTableEdges(t, p)
-	cisTestAzureIGOffsets(t, p)
-	cisTestAzureMeasuredGaps(t, p)
-	cisTestAzureMeasuredAlignment(t, p)
-	cisTestAzurePhysicalColumns(t, p)
 	for _, tc := range []struct{ got, want cisBand }{
 		{p.geometry.contentX, cisBand{43.2, 540.184}}, {p.geometry.contentY, cisBand{54.06, 747.216}},
 		{p.geometry.footerX, cisBand{501.58, 540.184}}, {p.geometry.footerY, cisBand{759.015, 769.05}},

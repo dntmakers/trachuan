@@ -5,11 +5,7 @@ import (
 	"path/filepath"
 )
 
-func relateStep(ctx context.Context, base, dir string, snapshots ...*snapshotParseInputs) error {
-	frozen, err := snapshotForStep(base, snapshots...)
-	if err != nil {
-		return err
-	}
+func relateStep(ctx context.Context, base, dir string, frozen *snapshotParseInputs) error {
 	derived, err := deriveRelate(ctx, frozen, base)
 	if err != nil {
 		return err

@@ -40,6 +40,7 @@ type cisRowRules struct {
 	gaps                   cisBandSet
 	splitTolerance         float64
 	headerless             bool
+	noBlankRows            bool
 	rowStartLeft, wrapLeft cisBand
 	headerBottom           float64
 	checklist              bool
@@ -212,7 +213,7 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 		}
 		for l, id := range owners {
 			if l == first[id] {
-				if id > 0 && l.blanks == 0 {
+				if id > 0 && (l.blanks == 0) != rules.noBlankRows {
 					return fail()
 				}
 			} else if l.blanks > 0 {

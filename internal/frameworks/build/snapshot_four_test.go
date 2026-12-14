@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
@@ -18,7 +20,7 @@ func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
 	t.Helper()
 	work := fixture(t)
 	var out bytes.Buffer
-	opts := RunOptions{OCRCapture: capture, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
 	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Contains(t, out.String(), "snapshot complete")
 	require.Contains(t, out.String(), "parse complete")
@@ -80,7 +82,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 		base, err = checkedDir(base)
 		require.NoError(t, err)
 		request := DatabaseRequest{RunID: "invented", WorkDir: work}
-		opts := RunOptions{OCRCapture: &fakeCapture{}}
+		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 		m := snapshotManifestMap(t, base)
 		inputs := m["inputs"].(map[string]any)
@@ -116,7 +118,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 				base, err = checkedDir(base)
 				require.NoError(t, err)
 				request := DatabaseRequest{RunID: "invented", WorkDir: work}
-				opts := RunOptions{OCRCapture: &fakeCapture{}}
+				opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 				err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 				if size > 16*1024*1024 {
 					require.Error(t, err)
@@ -181,7 +183,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 				require.NoError(t, os.MkdirAll(base, 0700))
 				base, err = checkedDir(base)
 				require.NoError(t, err)
-				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}})
+				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 				require.Error(t, err)
 				require.NoDirExists(t, filepath.Join(base, "snapshot"))
 			})
@@ -201,7 +203,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 			require.NoError(t, os.MkdirAll(base, 0700))
 			base, err = checkedDir(base)
 			require.NoError(t, err)
-			require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{OCRCapture: &fakeCapture{}}))
+			require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 			m := snapshotManifestMap(t, base)
 			require.Equal(t, digest(edgeBytes), m["inputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
 			require.Equal(t, digest(edgeBytes), m["outputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
@@ -227,7 +229,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			base, err = checkedDir(base)
 			require.NoError(t, err)
 			request := DatabaseRequest{RunID: "invented", WorkDir: work}
-			opts := RunOptions{OCRCapture: &fakeCapture{}}
+			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			m := snapshotManifestMap(t, base)
 			delete(m["inputs"].(map[string]any), key)
@@ -441,7 +443,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
-	opts := RunOptions{OCRCapture: &fakeCapture{}}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	baseline, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
 	require.NoError(t, err)
@@ -453,7 +455,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			tc.mutate(m)
 			raw, marshalErr := json.Marshal(m)
 			require.NoError(t, marshalErr)
-			_, readErr := readSnapshotWithManifest(base, nil, raw)
+			_, readErr := readSnapshotWithManifest(base, parse.Default(), raw)
 			if tc.valid {
 				require.NoError(t, readErr)
 			} else {
@@ -469,13 +471,13 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 		m["law_releases"] = []any{e}
 		raw, marshalErr := json.Marshal(m)
 		require.NoError(t, marshalErr)
-		_, readErr := readSnapshotWithManifest(base, nil, raw)
+		_, readErr := readSnapshotWithManifest(base, parse.Default(), raw)
 		require.Error(t, readErr)
 
 		addLawKeys(m, "vn", e["manifest_sha256"].(string))
 		raw, marshalErr = json.Marshal(m)
 		require.NoError(t, marshalErr)
-		_, readErr = readSnapshotWithManifest(base, nil, raw)
+		_, readErr = readSnapshotWithManifest(base, parse.Default(), raw)
 		require.NoError(t, readErr)
 		require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 		for _, step := range []string{"snapshot", "parse"} {
@@ -501,7 +503,7 @@ func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {
 			require.NoError(t, os.MkdirAll(base, 0700))
 			base, err = checkedDir(base)
 			require.NoError(t, err)
-			opts := RunOptions{OCRCapture: &fakeCapture{}, recipePair: pair}
+			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: pair}
 			request := DatabaseRequest{RunID: "invented", WorkDir: work}
 			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			baseline, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
@@ -520,7 +522,7 @@ func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {
 				m["inputs"].(map[string]any)[key] = nil
 				raw, marshalErr := json.Marshal(m)
 				require.NoError(t, marshalErr)
-				_, readErr := readSnapshotWithManifest(base, nil, raw)
+				_, readErr := readSnapshotWithManifest(base, parse.Default(), raw)
 				require.Error(t, readErr, key)
 
 				var withOut map[string]any
@@ -528,7 +530,7 @@ func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {
 				withOut["outputs"].(map[string]any)[key] = strings.Repeat("a", 64)
 				raw, marshalErr = json.Marshal(withOut)
 				require.NoError(t, marshalErr)
-				_, readErr = readSnapshotWithManifest(base, nil, raw)
+				_, readErr = readSnapshotWithManifest(base, parse.Default(), raw)
 				require.Error(t, readErr, key)
 			}
 			var withLaw map[string]any
@@ -536,7 +538,7 @@ func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {
 			withLaw["law_releases"] = []any{}
 			raw, err := json.Marshal(withLaw)
 			require.NoError(t, err)
-			_, err = readSnapshotWithManifest(base, nil, raw)
+			_, err = readSnapshotWithManifest(base, parse.Default(), raw)
 			require.Error(t, err)
 		})
 	}

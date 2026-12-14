@@ -8,6 +8,9 @@ import (
 )
 
 func parseRecipeOCR(r recipe, table parse.Table, gate int) (recipe, error) {
+	if table == nil {
+		return recipe{}, fmt.Errorf("missing parser table")
+	}
 	data, err := json.Marshal(r.Parameters)
 	if err != nil {
 		return recipe{}, err

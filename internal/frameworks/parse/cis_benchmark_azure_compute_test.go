@@ -26,7 +26,7 @@ func TestCISBenchmark_AzureComputeBinding(t *testing.T) {
 		{"other", "v2.0.1", "1"}, {"cisbenchazurecompute", "v2.0.2", "1"}, {"cisbenchazurecompute", "v2.0.1", "2"},
 	} {
 		binding := cisBenchmarkPDF(e.code, e.version, e.revision, cisComputeTestSHA, cisAzureCompute201())
-		if got, err := binding.Parse(in, cisComputeTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
+		if got, err := binding.cisBinding.parse(in, cisComputeTestSHA, new(1)); err == nil || got != nil || err.Error() != "source fingerprint mismatch" {
 			t.Errorf("accepted mismatched edition %v", e)
 		}
 	}
