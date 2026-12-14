@@ -91,11 +91,15 @@ func TestCISBenchmark_BandRelations(t *testing.T) {
 	_, p := cisFixtureDocument()
 	p.text.tables = cisMeasuredSet[cisTableBand]{count: 1, slots: [10]cisTableBand{{page: 9, header: []string{"A", "B"}, vertical: cisBand{100, 200}, columns: cisBandSet{count: 2, slots: [10]cisBand{{30, 90}, {100, 200}}}}}}
 	declared := map[string]bool{}
-	for _, r := range p.geometry.relations(&p.main, &p.text, &p.summary, &p.regions) {
-		if r.set == "" && r.parent == "" {
-			t.Errorf("missing relation for %s", r.field)
+	_, local := cisLocalFixture()
+	for i, f := range []cisText{p.text, local} {
+		s := []cisSummary{p.summary, cisLocalSummary()}[i]
+		for _, r := range p.geometry.relations(&p.main, &f, &s, &p.regions) {
+			if r.set == "" && r.parent == "" {
+				t.Errorf("missing relation for %s", r.field)
+			}
+			declared[r.field] = true
 		}
-		declared[r.field] = true
 	}
 	if !cisVisitBands(reflect.TypeFor[cisProfile](), "", declared) {
 		t.Error("invalid band field or undeclared band")

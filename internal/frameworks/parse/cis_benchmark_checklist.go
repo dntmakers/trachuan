@@ -6,6 +6,8 @@ import (
 )
 
 type cisSummary struct {
+	pageLocal                bool
+	gaps                     cisBandSet
 	rowStartLeft, wrapLeft   cisBand
 	bottom, continuation     cisBand
 	id, title, yes, no       cisBand
@@ -35,7 +37,7 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 			return nil, fmt.Errorf("invalid benchmark summary header")
 		}
 		var previous *cisRowSpan
-		if len(result) > 0 {
+		if !s.pageLocal && len(result) > 0 {
 			previous = &result[len(result)-1]
 		}
 		spans, err := s.rows(lines[n:], band.max, previous)
@@ -109,7 +111,7 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 			}
 			cell := &cells[col]
 			if len(parts[col]) == 0 {
-				*cell = cisLine{pciBox: box, page: l.page}
+				*cell = cisLine{pciBox: box, page: l.page, layout: l.layout}
 			} else {
 				cell.xmax = box.xmax
 				cell.ymin = min(cell.ymin, box.ymin)
@@ -125,6 +127,9 @@ func (s cisSummary) rows(lines []cisLine, headerBottom float64, previous *cisRow
 			cell.text = strings.Join(words, " ")
 			cols[j] = append(cols[j], cell)
 		}
+	}
+	if s.pageLocal {
+		return cisRowSpans(cols, cisRowRules{gaps: s.gaps, checklist: true, headerBottom: headerBottom, tolerance: s.centerTolerance}, nil)
 	}
 	return cisRowSpans(cols, cisRowRules{rowStartLeft: s.rowStartLeft, wrapLeft: s.wrapLeft, checklist: true, headerBottom: headerBottom, gap: s.wrapGap, tolerance: s.centerTolerance, bottom: s.bottom, continuation: s.continuation}, previous)
 }

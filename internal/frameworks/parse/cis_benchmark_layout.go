@@ -12,9 +12,13 @@ import (
 )
 
 type cisLayout struct {
-	raw    string
-	blanks int
-	starts []string
+	decision *cisPageDecision
+	order    int
+	header   *cisLocalHeader
+	second   *cisLayout
+	raw      string
+	blanks   int
+	starts   []string
 }
 
 func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {
@@ -57,36 +61,47 @@ func cisLayoutContent(page string, number, maxLines int) ([]cisLayout, error) {
 }
 
 func (f cisText) alignLines(lines []cisLine, raw []cisLayout) ([]cisLine, error) {
+	return f.alignPage(lines, raw, false)
+}
+
+func (f cisText) alignPage(lines []cisLine, raw []cisLayout, body bool) ([]cisLine, error) {
+	return f.alignOwned(lines, raw, body, nil, 0)
+}
+
+func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *cisBlockPage, skip int) ([]cisLine, error) {
+	if owner != nil {
+		owner.f = &f
+	}
 	cisOrderLines(lines)
 	var result []cisLine
 	var previous cisBand
 	var previousCells []cisLine
-	for i := range raw {
+
+	for i := 0; i < len(raw); {
 		text := raw[i].raw
-		if len(lines) == 0 {
+		cells, span, used := f.group(lines, raw[i:], body)
+		n := len(cells)
+		if n == 0 {
 			return nil, fmt.Errorf("unmatched benchmark layout")
 		}
-		remaining := len(text) - strings.Count(text, " ")
-		n := 0
-		span := cisBand{lines[0].ymin, lines[0].ymax}
-		for n < len(lines) && remaining > 0 {
-			cell := lines[n]
-			span.min = min(span.min, cell.ymin)
-			span.max = max(span.max, cell.ymax)
-			remaining -= len(cell.text) - strings.Count(cell.text, " ")
-			n++
+		tolerance := f.baseline
+		if used == 2 {
+			tolerance = f.splitLimit()
+			raw[i].second = &raw[i+1]
+			for _, cell := range cells {
+				for _, w := range cell.words {
+					if !cisCentered(w.pciBox, span, tolerance) {
+						return nil, fmt.Errorf("ambiguous benchmark baseline")
+					}
+				}
+			}
 		}
-		if remaining != 0 || n == 0 {
-			return nil, fmt.Errorf("unmatched benchmark layout")
-		}
-		cells := lines[:n:n]
 		if n > 1 {
 			cells = slices.Clone(cells)
 		}
 		if i > 0 {
 			shared := cisBand{min(previous.min, span.min), max(previous.max, span.max)}
-			outside := func(c cisLine) bool { return !cisCentered(c.pciBox, shared, f.baseline) }
-			if !slices.ContainsFunc(previousCells, outside) && !slices.ContainsFunc(cells, outside) {
+			if f.common(previousCells, shared) && f.common(cells, shared) {
 				return nil, fmt.Errorf("ambiguous benchmark baseline")
 			}
 		}
@@ -97,7 +112,7 @@ func (f cisText) alignLines(lines []cisLine, raw []cisLayout) ([]cisLine, error)
 		line.words = slices.Clone(line.words)
 		var parts []string
 		for j, c := range cells {
-			if !cisCentered(c.pciBox, span, f.baseline) {
+			if !cisCentered(c.pciBox, span, tolerance) {
 				return nil, fmt.Errorf("ambiguous benchmark baseline")
 			}
 			if j > 0 && cells[j-1].xmax > c.xmin {
@@ -116,15 +131,24 @@ func (f cisText) alignLines(lines []cisLine, raw []cisLayout) ([]cisLine, error)
 			}
 		}
 		line.text = strings.Join(parts, " ")
-		if !cisSameCharacters(text, line.text) {
+		if used == 1 && !cisSameCharacters(text, line.text) {
 			return nil, fmt.Errorf("benchmark layout mismatch")
 		}
-		for first := range strings.FieldsSeq(text) {
-			raw[i].starts = append(raw[i].starts, first)
-			break
+		for _, part := range raw[i : i+used] {
+			for first := range strings.FieldsSeq(part.raw) {
+				raw[i].starts = append(raw[i].starts, first)
+				break
+			}
 		}
+		raw[i].order = i
 		line.layout = &raw[i]
+		i += used
 		result = append(result, line)
+		if owner != nil && len(result) > skip && i < len(raw) {
+			if err := owner.advance(result[skip:]); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if len(lines) != 0 || len(result) == 0 {
 		return nil, fmt.Errorf("unmatched benchmark boxes")

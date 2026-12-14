@@ -75,7 +75,7 @@ func cisBenchmarkPages(in PDFInputs, sourceSHA string, p cisProfile) ([]Node, er
 	if len(in.BBox) != r.pages || r.pages < r.history || in.Replacements != 0 {
 		return nil, fmt.Errorf("invalid benchmark document")
 	}
-	pages, err := p.text.alignedPages(in, 1, p.geometry)
+	pages, err := p.text.documentPages(in, 1, p.geometry, r.main, r.summary, p.main)
 	if err != nil {
 		return nil, err
 	}

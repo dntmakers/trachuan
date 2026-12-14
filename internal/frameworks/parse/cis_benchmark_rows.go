@@ -34,6 +34,8 @@ type cisRowPage struct {
 }
 
 type cisRowRules struct {
+	gaps                   cisBandSet
+	splitTolerance         float64
 	headerless             bool
 	rowStartLeft, wrapLeft cisBand
 	headerBottom           float64
@@ -64,14 +66,38 @@ func cisRowSpans(cols [5][]cisLine, rules cisRowRules, previous *cisRowSpan) ([]
 
 func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) {
 	fail := func() (cisRowPage, error) { return cisRowPage{}, fmt.Errorf("ambiguous benchmark row ownership") }
-	if !cisDisjoint(false, rules.rowStartLeft, rules.wrapLeft) {
+	local := rules.gaps.count == 2
+	if !local && !cisDisjoint(false, rules.rowStartLeft, rules.wrapLeft) {
 		return fail()
 	}
 	var bounds []cisBand
+	owners := make(map[*cisLayout]int)
 	leading := false
 	for i, l := range cols[1] {
 		if i > 0 && l.ymin <= cols[1][i-1].ymax {
 			return fail()
+		}
+		if local {
+			if l.layout == nil {
+				return fail()
+			}
+			start := i == 0
+			if i > 0 {
+				prev := cols[1][i-1]
+				gap := l.ymin - prev.ymax
+				span := cisBand{prev.ymin, l.ymax}
+				start = rules.gaps.slots[1].has(gap)
+				if start == rules.gaps.slots[0].has(gap) || cisCentered(prev.pciBox, span, rules.splitTolerance) && cisCentered(l.pciBox, span, rules.splitTolerance) {
+					return fail()
+				}
+			}
+			if start {
+				bounds = append(bounds, cisBand{l.ymin, l.ymax})
+			} else {
+				bounds[len(bounds)-1].max = l.ymax
+			}
+
+			continue
 		}
 		switch {
 		case rules.rowStartLeft.has(l.xmin):
@@ -95,7 +121,20 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 	var prefix cisRowSpan
 	prefix.top = math.Inf(1)
 	var marks []pciBox
-	if !leading {
+	own := func(l cisLine, id int) bool {
+		if l.layout == nil {
+			return !local
+		}
+		if !local && l.layout.second == nil {
+			return true
+		}
+		if prev, exists := owners[l.layout]; exists {
+			return prev == id
+		}
+		owners[l.layout] = id
+		return true
+	}
+	if !leading && !local {
 		for col, lines := range cols {
 			for len(lines) > 0 && (len(bounds) == 0 || lines[0].ymax < bounds[0].min) {
 				l := lines[0]
@@ -103,6 +142,9 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 					return fail()
 				}
 				marks = append(marks, l.pciBox)
+				if !own(l, -1) {
+					return fail()
+				}
 				prefix.add(col, l)
 				lines = lines[1:]
 			}
@@ -145,7 +187,27 @@ func cisPartitionRows(cols [5][]cisLine, rules cisRowRules) (cisRowPage, error) 
 			if l.ymin < band.min-rules.tolerance || l.ymax > band.max+rules.tolerance || col != 1 && !cisCentered(l.pciBox, band, rules.tolerance) {
 				return fail()
 			}
+			if !own(l, i) {
+				return fail()
+			}
 			spans[i].add(col, l)
+		}
+	}
+	if local {
+		first := make([]*cisLayout, len(spans))
+		for l, id := range owners {
+			if first[id] == nil || l.order < first[id].order {
+				first[id] = l
+			}
+		}
+		for l, id := range owners {
+			if l == first[id] {
+				if id > 0 && l.blanks == 0 {
+					return fail()
+				}
+			} else if l.blanks > 0 {
+				return fail()
+			}
 		}
 	}
 	page.rows = spans

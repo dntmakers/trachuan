@@ -111,6 +111,10 @@ func cisOrderLines(lines []cisLine) {
 }
 
 func (f cisText) alignedPages(in PDFInputs, first int, g cisGeometry) ([][]cisLine, error) {
+	return f.documentPages(in, first, g, first, first+len(in.Layout), cisMain{})
+}
+
+func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, summary int, m cisMain) ([][]cisLine, error) {
 	if len(in.Layout) != len(in.BBox) || len(in.BBox) == 0 {
 		return nil, fmt.Errorf("incomplete benchmark input")
 	}
@@ -118,27 +122,56 @@ func (f cisText) alignedPages(in PDFInputs, first int, g cisGeometry) ([][]cisLi
 		return nil, err
 	}
 	pages := make([][]cisLine, len(in.BBox))
+	state := cisNewBlockState(&f)
 	for i, page := range in.BBox {
 		number := first + i
 		boxes, err := cisBoxLines(page, number, g)
 		if err != nil {
 			return nil, err
 		}
-		raw, err := cisLayoutContent(in.Layout[i], number, len(boxes))
+		body := number >= main && number < summary
+		limit := len(boxes)
+		if body {
+			limit *= 2
+		}
+		raw, err := cisLayoutContent(in.Layout[i], number, limit)
 		if err != nil {
 			return nil, err
 		}
-		lines, err := f.alignLines(boxes, raw)
+		var owner *cisBlockPage
+		skip, top := 0, m.top
+		if body && f.mapping.pageLocal {
+			owner = state.begin(number, m, &f)
+			if number == main {
+				skip, top = 1, m.firstTop
+			}
+		}
+		lines, err := f.alignOwned(boxes, raw, body, owner, skip)
 		if err != nil {
 			return nil, err
 		}
 		if number != 1 {
+			if lines[len(lines)-1].layout.second != nil || number == main && lines[0].layout.second != nil {
+				return nil, fmt.Errorf("unexpected benchmark split")
+			}
 			lines, err = cisPageContent(lines, number, g)
 			if err != nil {
 				return nil, err
 			}
 		}
+		if owner != nil {
+			if len(lines) <= skip {
+				return nil, fmt.Errorf("missing benchmark body content")
+			}
+			if err := owner.finish(lines[skip:], top); err != nil {
+				return nil, err
+			}
+			lines[skip].layout.decision = &cisPageDecision{state.opening, state.openingLines}
+		}
 		pages[i] = lines
+	}
+	if f.mapping.pageLocal && (len(state.regions) != 0 || state.previous != nil || state.pendingMapping) {
+		return nil, fmt.Errorf("incomplete benchmark body")
 	}
 	return pages, nil
 }

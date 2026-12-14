@@ -11,7 +11,8 @@ func cisFixtureText() cisText {
 	return cisText{
 		margin: 2, baseline: 2, proseHeight: cisBand{9, 12},
 		codeHeight: cisBand{7, 8}, pitch: 4, origin: 30, tolerance: 0.25,
-		mapping: cisMapping{continuation: cisBand{20, 25}, bottom: cisBand{590, 600}, rowStartLeft: cisBand{124, 126}, wrapLeft: cisBand{149, 151}, columns: cisBandSet{count: 5, slots: [10]cisBand{{30, 110}, {120, 300}, {310, 350}, {360, 400}, {410, 450}}},
+		mapping: cisMapping{mark: 'X', layoutColumns: cisBandSet{count: 5, slots: [10]cisBand{{0, 9}, {10, 29}, {30, 32}, {35, 38}, {42, 44}}},
+			continuation: cisBand{20, 25}, bottom: cisBand{590, 600}, rowStartLeft: cisBand{124, 126}, wrapLeft: cisBand{149, 151}, columns: cisBandSet{count: 5, slots: [10]cisBand{{30, 110}, {120, 300}, {310, 350}, {360, 400}, {410, 450}}},
 			headerHeight: cisBand{9, 11}, headerGap: 4, rowGap: 6, centerTolerance: 2},
 	}
 }

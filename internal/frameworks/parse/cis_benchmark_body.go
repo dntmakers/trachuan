@@ -13,8 +13,12 @@ type cisMain struct {
 	wrapGap, paragraphGap  float64
 }
 
-func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
-	var headings []cisBodyHeading
+type cisPageDecision struct {
+	opening      *cisBodyHeading
+	openingLines int
+}
+
+func cisNewBlockState(f *cisText) cisBlockState {
 	state := cisBlockState{regions: make(map[int][]cisTableBand)}
 	if f != nil {
 		for _, band := range f.tables.active() {
@@ -22,6 +26,12 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 			state.regions[band.page] = append(bands, band)
 		}
 	}
+	return state
+}
+
+func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([]cisBodyHeading, error) {
+	var headings []cisBodyHeading
+	state := cisNewBlockState(f)
 	for i, aligned := range pages {
 		lines := aligned
 		top := m.top
@@ -35,7 +45,11 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 		if len(lines) == 0 {
 			return nil, fmt.Errorf("missing benchmark body content")
 		}
-		if err := state.ownBlocks(lines, m, f, top); err != nil {
+		if lines[0].layout != nil && lines[0].layout.decision != nil {
+			decided := lines[0].layout.decision
+			state.opening, state.openingLines = decided.opening, decided.openingLines
+			state.regions = nil
+		} else if err := state.ownBlocks(lines, m, f, top); err != nil {
 			return nil, err
 		}
 		if state.opening != nil {

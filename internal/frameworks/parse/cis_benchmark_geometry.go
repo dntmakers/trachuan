@@ -2,8 +2,11 @@ package parse
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type cisGeometry struct {
@@ -83,10 +86,14 @@ func (g cisGeometry) relations(m *cisMain, f *cisText, s *cisSummary, r *cisRegi
 		declare("summary.title", "summary columns", x, s.title)
 		declare("summary.yes", "summary columns", x, s.yes)
 		declare("summary.no", "summary columns", x, s.no)
-		declare("summary.rowStartLeft", "summary indentation", "summary.title", s.rowStartLeft)
-		declare("summary.wrapLeft", "summary indentation", "summary.title", s.wrapLeft)
-		declare("summary.continuation", "summary break", y, s.continuation)
-		declare("summary.bottom", "summary break", y, s.bottom)
+		if s.pageLocal {
+			measured("summary.gaps", "summary gaps", "height", s.gaps, 2)
+		} else {
+			declare("summary.rowStartLeft", "summary indentation", "summary.title", s.rowStartLeft)
+			declare("summary.wrapLeft", "summary indentation", "summary.title", s.wrapLeft)
+			declare("summary.continuation", "summary break", y, s.continuation)
+			declare("summary.bottom", "summary break", y, s.bottom)
+		}
 		declare("summary.firstHeader", "", y, s.firstHeader)
 		declare("summary.header", "", y, s.header)
 	}
@@ -98,12 +105,21 @@ func (g cisGeometry) relations(m *cisMain, f *cisText, s *cisSummary, r *cisRegi
 			measured("text.tables.columns", "table columns "+strconv.Itoa(i), x, table.columns, len(table.header))
 		}
 		t := &f.mapping
+		if t.pageLocal {
+			measured("text.mapping.layoutColumns", "mapping layout columns", "layout", t.layoutColumns, 2)
+			measured("text.mapping.offsets", "", "layout", t.offsets, 3)
+			measured("text.mapping.gaps", "mapping gaps", "height", t.gaps, 2)
+		} else {
+			measured("text.mapping.layoutColumns", "mapping layout columns", "layout", t.layoutColumns, 5)
+
+			declare("text.mapping.rowStartLeft", "mapping indentation", "text.mapping.columns[1]", t.rowStartLeft)
+			declare("text.mapping.wrapLeft", "mapping indentation", "text.mapping.columns[1]", t.wrapLeft)
+
+			declare("text.mapping.continuation", "mapping break", y, t.continuation)
+			declare("text.mapping.bottom", "mapping break", y, t.bottom)
+		}
 		measured("text.mapping.columns", "mapping columns", x, t.columns, 5)
-		declare("text.mapping.rowStartLeft", "mapping indentation", "text.mapping.columns[1]", t.rowStartLeft)
-		declare("text.mapping.wrapLeft", "mapping indentation", "text.mapping.columns[1]", t.wrapLeft)
 		declare("text.mapping.headerHeight", "", "text.proseHeight", t.headerHeight)
-		declare("text.mapping.continuation", "mapping break", y, t.continuation)
-		declare("text.mapping.bottom", "mapping break", y, t.bottom)
 	}
 	if r != nil {
 		measured("regions.introTop", "", y, r.introTop, len(r.intro))
@@ -117,10 +133,21 @@ func (g cisGeometry) relations(m *cisMain, f *cisText, s *cisSummary, r *cisRegi
 
 func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegions) error {
 	parents := map[string]cisBand{
-		"pageX": {0, g.width}, "pageY": {0, g.height},
+		"layout": {0, 50_000_000}, "pageX": {0, g.width}, "pageY": {0, g.height},
 		"height": {0, g.contentY.max - g.contentY.min}, "width": {0, g.contentX.max - g.contentX.min},
 	}
+	if s != nil && (s.pageLocal && (s.rowStartLeft != (cisBand{}) || s.wrapLeft != (cisBand{}) || s.bottom != (cisBand{}) || s.continuation != (cisBand{}) || s.wrapGap != 0) || !s.pageLocal && s.gaps != (cisBandSet{})) {
+		return fmt.Errorf("invalid benchmark summary geometry")
+	}
 	if f != nil {
+		if !f.mapping.validLocal(*f) || !utf8.ValidRune(f.mapping.mark) || !unicode.IsPrint(f.mapping.mark) || f.mapping.mark == ' ' {
+			return fmt.Errorf("invalid benchmark mapping geometry")
+		}
+		for _, slot := range f.mapping.layoutColumns.active() {
+			if slot.min != math.Trunc(slot.min) || slot.max != math.Trunc(slot.max) {
+				return fmt.Errorf("invalid benchmark mapping geometry")
+			}
+		}
 		if !f.tables.valid(0, func(t cisTableBand) bool {
 			return t.page == 0 && !t.closed && !t.continued && t.vertical == (cisBand{}) && t.columns == (cisBandSet{}) && t.header == nil
 		}) {

@@ -80,6 +80,7 @@ type Table map[string]PDFParser
 
 func Default() Table {
 	return Table{
+		"cisbenchgcpfoundation-v5-0-1-pdf": cisBenchmarkPDF("cisbenchgcpfoundation", "v5.0.1", "1", cisGCPFoundation501SHA, cisGCPFoundation501()),
 		"pci-dss-4-0-1-pdf": {Revision: "1", SourceSHA: pciSHA, Role: "text", Format: "pdf", BBox: true, Parse: func(in PDFInputs, sha string, expected *int) (*Result, error) {
 			return parsePCIDSS(in.BBox, sha, expected)
 		}},

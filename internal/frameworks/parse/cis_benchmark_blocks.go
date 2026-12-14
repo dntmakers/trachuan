@@ -68,6 +68,9 @@ func (s *cisBlockState) finishMapping(f *cisText) error {
 
 func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, listBlock *int) error {
 	table, mapping := match.band != nil, match.mapping != nil
+	if l.layout != nil && l.layout.second != nil && (!mapping || match.header) {
+		return fmt.Errorf("unexpected benchmark split")
+	}
 	ordinary := !table && !mapping
 	result := cisOwnership{style: style, mappingCell: match.mapping}
 	if ordinary && style.kind == cisProse {
@@ -132,84 +135,115 @@ func cisOwnLine(l *cisLine, style cisStyle, f *cisText, match cisTableMatch, lis
 	return nil
 }
 
-func (s *cisBlockState) ownBlocks(lines []cisLine, m cisMain, f *cisText, top cisBand) error {
+type cisBlockPage struct {
+	state                   *cisBlockState
+	m                       cisMain
+	f                       *cisText
+	bands                   []cisTableBand
+	previous, active        *cisTableBand
+	listBlock, mappingStart int
+	data                    bool
+	repeated                bool
+	scan                    cisHeaderScan
+}
+
+func (s *cisBlockState) begin(page int, m cisMain, f *cisText) *cisBlockPage {
+	b := &cisBlockPage{state: s, m: m, f: f, bands: s.regions[page], previous: s.previous, listBlock: -1, mappingStart: -1}
 	s.opening = nil
-	page := lines[0].page
-	bands := s.regions[page]
-	delete(s.regions, page)
-	listBlock, mappingStart := -1, -1
-	previous := s.previous
+	s.openingLines = 0
 	s.previous = nil
-	var active *cisTableBand
-	var data bool
-	styles := make([]cisStyle, len(lines))
+	delete(s.regions, page)
+	return b
+}
+
+func (b *cisBlockPage) advance(lines []cisLine) error {
+	i := len(lines) - 1
+	l := &lines[i]
+	style, err := cisStyleKind(*l, b.m, b.f)
+	if err != nil {
+		return err
+	}
+	opener := i == 0 && style.kind == cisHeading
+	if i == 0 && b.previous != nil && !opener {
+		if len(b.bands) == 0 || !b.bands[0].continued || b.previous.page+1 != l.page || b.bands[0].vertical.position(*l, cisVertical) != cisInside || b.previous.columns != b.bands[0].columns || !slices.Equal(b.previous.header, b.bands[0].header) {
+			return fmt.Errorf("missing benchmark continuation evidence")
+		}
+	}
+	if b.active != nil && b.active.vertical.position(*l, cisVertical) == cisAfter {
+		if !b.data {
+			return fmt.Errorf("empty benchmark table")
+		}
+		b.active = nil
+	}
+	start := false
+	if b.active == nil && len(b.bands) > 0 && b.bands[0].vertical.position(*l, cisVertical) != cisBefore {
+		b.active = &b.bands[0]
+		b.bands = b.bands[1:]
+		if b.active.continued && (i != 0 || b.previous == nil) {
+			return fmt.Errorf("unverified benchmark table continuation")
+		}
+		start, b.data = true, false
+	}
+	if b.active != nil && b.active.vertical.position(*l, cisVertical) != cisInside {
+		return fmt.Errorf("straddling benchmark table line")
+	}
+	if b.mappingStart < 0 && b.f != nil && (i == 0 && (b.state.pendingMapping || b.state.mapping != nil && !opener) || i > 0 && lines[i-1].label == "CIS Controls:") {
+		b.mappingStart = i
+		b.repeated = i == 0 && b.state.mapping != nil
+	}
+	if b.mappingStart >= 0 {
+		if b.active != nil || style.kind == cisHeading {
+			return fmt.Errorf("ambiguous benchmark line ownership")
+		}
+		b.scan.styles = append(b.scan.styles, style)
+		if b.f.mapping.pageLocal && b.f.mapping.layoutColumns.count == 2 {
+			b.scan.advance(lines[b.mappingStart:], b.f)
+		}
+		return nil
+	}
+	if err = cisOwnLine(l, style, b.f, cisTableMatch{band: b.active, start: start}, &b.listBlock); err != nil {
+		return err
+	}
+	if l.kind == cisTableRow && l.role == cisRowCell {
+		b.data = true
+	}
+	return nil
+}
+
+func (s *cisBlockState) ownBlocks(lines []cisLine, m cisMain, f *cisText, top cisBand) error {
+	b := s.begin(lines[0].page, m, f)
 	for i := range lines {
-		style, err := cisStyleKind(lines[i], m, f)
+		if err := b.advance(lines[:i+1]); err != nil {
+			return err
+		}
+	}
+	return b.finish(lines, top)
+}
+
+func (b *cisBlockPage) finish(lines []cisLine, top cisBand) error {
+	s, m, f, mappingStart := b.state, b.m, b.f, b.mappingStart
+	if mappingStart >= 0 {
+		data := lines[mappingStart:]
+		mapping, n, err := f.mapping.classify(data, b.scan.styles, b.repeated)
 		if err != nil {
 			return err
 		}
-		styles[i] = style
-	}
-	var mapping []cisTableLine
-	var headerLines int
-	var repeated bool
-	for i := range lines {
-		l, style := &lines[i], styles[i]
-		opener := i == 0 && style.kind == cisHeading
-		if i == 0 && previous != nil && !opener {
-			if len(bands) == 0 || !bands[0].continued || previous.page+1 != page || bands[0].vertical.position(*l, cisVertical) != cisInside || previous.columns != bands[0].columns || !slices.Equal(previous.header, bands[0].header) {
-				return fmt.Errorf("missing benchmark continuation evidence")
-			}
-		}
-		if active != nil && active.vertical.position(*l, cisVertical) == cisAfter {
-			if !data {
-				return fmt.Errorf("empty benchmark table")
-			}
-			active = nil
-		}
-		start := false
-		if active == nil && len(bands) > 0 && bands[0].vertical.position(*l, cisVertical) != cisBefore {
-			active = &bands[0]
-			bands = bands[1:]
-			if active.continued && (i != 0 || previous == nil) {
-				return fmt.Errorf("unverified benchmark table continuation")
-			}
-			start, data = true, false
-		}
-		if active != nil && active.vertical.position(*l, cisVertical) != cisInside {
-			return fmt.Errorf("straddling benchmark table line")
-		}
-		if mappingStart < 0 && f != nil && (i == 0 && (s.pendingMapping || s.mapping != nil && !opener) || i > 0 && lines[i-1].label == "CIS Controls:") {
-			mappingStart = i
-			repeated = i == 0 && s.mapping != nil
-			var err error
-			mapping, headerLines, err = f.mapping.classify(lines[i:], styles[i:], repeated)
-			if err != nil {
+		for i := range data {
+			match := cisTableMatch{mapping: &mapping[i], header: i < n, repeated: b.repeated}
+			if err := cisOwnLine(&data[i], b.scan.styles[i], f, match, &b.listBlock); err != nil {
 				return err
 			}
 		}
-		match := cisTableMatch{band: active, start: start}
-		if mappingStart >= 0 {
-			match.mapping = &mapping[i-mappingStart]
-			match.header = i-mappingStart < headerLines
-			match.repeated = repeated
-		}
-		if err := cisOwnLine(l, style, f, match, &listBlock); err != nil {
-			return err
-		}
-		if l.kind == cisTableRow && l.role == cisRowCell {
-			data = true
-		}
 	}
-	if active != nil {
-		if !data {
+	if b.active != nil {
+		if !b.data {
 			return fmt.Errorf("empty benchmark table")
 		}
-		if !active.closed {
-			s.previous = active
+		if !b.active.closed {
+			s.previous = b.active
 		}
 	}
-	if len(bands) != 0 {
+	if len(b.bands) != 0 {
 		return fmt.Errorf("unmatched benchmark table band")
 	}
 	if lines[0].kind == cisHeading {

@@ -6,6 +6,11 @@ import (
 )
 
 type cisMapping struct {
+	pageLocal                          bool
+	gaps, offsets                      cisBandSet
+	splitTolerance, adjacentMinimum    float64
+	mark                               rune
+	layoutColumns                      cisBandSet
 	rowStartLeft, wrapLeft             cisBand
 	columns                            cisBandSet
 	headerHeight, bottom, continuation cisBand
@@ -100,15 +105,34 @@ func (m cisMapping) header(lines []cisTableLine) int {
 
 func (m cisMapping) classify(lines []cisLine, styles []cisStyle, repeated bool) ([]cisTableLine, int, error) {
 	page := make([]cisTableLine, len(lines))
-	for i, l := range lines {
-		row, err := m.project(l)
+	n := 0
+	if m.pageLocal {
+		if len(lines) == 0 || lines[0].layout == nil || lines[0].layout.header == nil {
+			return nil, 0, fmt.Errorf("missing benchmark table evidence")
+		}
+		header := lines[0].layout.header
+		n = len(header.lines)
+		if n == 0 || n > len(lines) {
+			return nil, 0, fmt.Errorf("invalid benchmark table header")
+		}
+		for _, style := range styles[:n] {
+			if !style.header {
+				return nil, 0, fmt.Errorf("invalid benchmark table header")
+			}
+		}
+		copy(page, header.lines)
+	}
+	for i := n; i < len(lines); i++ {
+		row, err := m.project(lines[i])
 		if err != nil {
 			return nil, 0, err
 		}
 		row.headerStyle = styles[i].header
 		page[i] = row
 	}
-	n := m.header(page)
+	if !m.pageLocal {
+		n = m.header(page)
+	}
 	if n == 0 && (!repeated || styles[0].kind != cisProse || styles[0].label && page[0].values[1] == "") {
 		return nil, 0, fmt.Errorf("missing benchmark table evidence")
 	}
@@ -131,12 +155,33 @@ func (m cisMapping) rows(lines []cisLine, previous *cisRowSpan) ([]cisRowSpan, e
 		case cisRowCell:
 			for col, text := range l.values {
 				if text != "" {
-					cols[col] = append(cols[col], cisLine{pciBox: l.boxes[col], text: text, page: line.page})
+					cols[col] = append(cols[col], cisLine{pciBox: l.boxes[col], text: text, page: line.page, layout: line.layout})
 				}
 			}
 		default:
 			return nil, fmt.Errorf("unknown benchmark mapping role")
 		}
 	}
-	return cisRowSpans(cols, cisRowRules{headerless: headerBottom == 0, rowStartLeft: m.rowStartLeft, wrapLeft: m.wrapLeft, headerBottom: headerBottom, gap: m.rowGap, tolerance: m.centerTolerance, bottom: m.bottom, continuation: m.continuation}, previous)
+	var rows []cisRowSpan
+	var err error
+	if m.pageLocal {
+		if len(lines) == 0 || lines[0].layout == nil || lines[0].layout.header == nil {
+			return nil, fmt.Errorf("missing benchmark table evidence")
+		}
+		m.layoutColumns = lines[0].layout.header.columns
+		rows, err = m.localRows(cols, headerBottom)
+	} else {
+		rows, err = cisRowSpans(cols, cisRowRules{headerless: headerBottom == 0, rowStartLeft: m.rowStartLeft, wrapLeft: m.wrapLeft, headerBottom: headerBottom, gap: m.rowGap, tolerance: m.centerTolerance, bottom: m.bottom, continuation: m.continuation}, previous)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range lines {
+		if l.role == cisRowCell {
+			if err := m.agree(l.layout, l.mappingCell); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return rows, nil
 }

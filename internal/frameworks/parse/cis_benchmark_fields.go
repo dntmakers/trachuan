@@ -26,7 +26,7 @@ func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText)
 	if err := g.validate(&m, &f, nil, nil); err != nil {
 		return nil, err
 	}
-	pages, err := f.alignedPages(in, first, g)
+	pages, err := f.documentPages(in, first, g, first, first+len(in.Layout), m)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +166,14 @@ func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error
 				return "", err
 			}
 			b.WriteString(raw)
+			if second := l.layout.second; second != nil {
+				extra, err := f.unindent(cisLine{layout: second})
+				if err != nil {
+					return "", err
+				}
+				b.WriteByte('\n')
+				b.WriteString(extra)
+			}
 		} else {
 			b.WriteString(l.text)
 		}

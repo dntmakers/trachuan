@@ -160,8 +160,21 @@ func (c cisBreakCase) table(mutation string) cisBreakFixture {
 				l.ymax += 600 + float64(c.gap) - y[0]
 			}
 			l.words[0].pciBox = l.pciBox
-			l.layout = &cisLayout{raw: "  " + l.text}
-			f.layout = append(f.layout, l.text)
+			padding := 2
+			if !c.summary {
+				switch l.xmin {
+				case 125, 150:
+					padding = 12
+				case 315:
+					padding = 31
+				case 365:
+					padding = 37
+				case 415:
+					padding = 43
+				}
+			}
+			l.layout = &cisLayout{raw: strings.Repeat(" ", padding) + l.text}
+			f.layout = append(f.layout, l.layout.raw[2:])
 		}
 	}
 	return f
