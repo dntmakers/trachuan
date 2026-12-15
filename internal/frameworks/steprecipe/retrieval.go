@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
@@ -147,8 +148,9 @@ func ValidRetrieval(r Retrieval) bool {
 		if len(r.Families) == 0 || !validThreshold(r.Abstention.EntitledThreshold) {
 			return false
 		}
+		validator := businesskey.New()
 		for i, pair := range r.Families {
-			if pair[0] == "" || (i > 0 && pair[0] <= r.Families[i-1][0]) || (pair[1] != pair[0] && pair[1] != RetrievalFamily(pair[0], true)) {
+			if !validator.Valid(pair[0], "1", "X") || (i > 0 && pair[0] <= r.Families[i-1][0]) || (pair[1] != pair[0] && pair[1] != RetrievalFamily(pair[0], true)) {
 				return false
 			}
 		}

@@ -29,6 +29,7 @@ func TestDecodeRetrieval_ClosedRecipe(t *testing.T) {
 		{`"status":"measured"`, `"status":"diagnostic"`}, {`"recipe_version":3`, `"recipe_version":4`},
 		{`"source":{`, `"source":{"extra":true,`}, {`"abstention":{`, `"abstention":{"extra":true,`}, {`"rrf":{`, `"rrf":{"extra":true,`}, {`"version":4`, `"version":4,"extra":true`},
 		{`["alpha","alpha"]`, `["alpha","alpha",""]`}, {`["alpha","alpha"]`, `["alpha","cis:linux"]`}, {`["alpha","alpha"]`, `["alpha","alpha"],["alpha","alpha"]`},
+		{`["alpha","alpha"]`, `["bad code","bad code"]`}, {`["alpha","alpha"]`, `["bad--code","bad--code"]`},
 		{`["alpha","alpha"]`, `["zeta","zeta"]`}, {`"families"`, `"Families"`}, {`"families"`, `"unknown"`},
 	} {
 		mutated := strings.Replace(fourFixture, change[0], change[1], 1)

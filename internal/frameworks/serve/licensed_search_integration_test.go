@@ -28,39 +28,80 @@ func TestSearch_LicensedSnippetUsesEarliestDenseWinner(t *testing.T) {
 }
 
 func TestSearch_LicensedFiltersExcludeEditionsBeforeScan(t *testing.T) {
-	base, trace := buildFixture(t, false)
-	e, err := openFourFixture(t, base, fourWire(t))
+	base, oldTrace := buildFixture(t, false)
+	old, err := openFourFixture(t, base, fourWire(t))
 	require.NoError(t, err)
-	old := *e
-	old.versions = slices.DeleteFunc(slices.Clone(e.versions), func(v version) bool { return v.handle == "fw:fw-alpha:1" })
-	mixed := fakeCaller("fw-gamma")
-	for _, scope := range []string{"fw:fw-beta:1", "fw:fw-gamma:1"} {
-		var selected []int64
-		for _, v := range e.versions {
-			if v.handle == scope {
-				selected = append(selected, v.id)
+	expanded, trace := buildFixtureWithCases(t, false, false, false, fixtureEdition{"fw-alpha", "3", "licensed"})
+	e, err := openFourFixture(t, expanded, fourWire(t))
+	require.NoError(t, err)
+	require.Len(t, e.versions, len(old.versions)+1)
+	publicChunk := func(engine *Engine) indexChunk {
+		t.Helper()
+		for _, v := range engine.versions {
+			if v.handle != "fw:fw-alpha:1" {
+				continue
+			}
+			part := engine.partitions[v.id]
+			for _, chunk := range part.public.chunks {
+				if chunk.controlID == part.citations["A-1"].id {
+					return chunk
+				}
 			}
 		}
-		require.Len(t, selected, 1)
-		r := Request{Query: "quartz", Limit: 1, Filters: map[string][]string{"frameworks": {"fw-beta", "fw-gamma"}, "versions": {scope, "fw:fw-alpha:2"}}}
+		t.Fatal("missing public chunk")
+		return indexChunk{}
+	}
+	original, added := publicChunk(old), publicChunk(e)
+	require.NotEqual(t, original.postings, added.postings)
+	require.NotEmpty(t, original.localPostings)
+	require.Equal(t, original.localPostings, added.localPostings)
+	mixed := fakeCaller("fw-gamma")
+	for _, codes := range [][]string{{"fw-alpha", "fw-beta"}, {"fw-beta", "fw-gamma"}, {"fw-beta"}, {"fw-gamma"}} {
+		r := Request{Query: "quartz", Limit: 1, Filters: map[string][]string{
+			"frameworks": codes,
+			"versions":   {"fw:fw-alpha:1", "fw:fw-alpha:2", "fw:fw-beta:1", "fw:fw-gamma:1"},
+		}}
+		scans := func(engine *Engine) projection {
+			var want projection
+			for _, v := range engine.versions {
+				if v.handle == "fw:fw-alpha:3" || !slices.Contains(codes, v.info.Code) {
+					continue
+				}
+				if v.info.Code == "fw-alpha" {
+					want.reduced = append(want.reduced, v.id)
+				} else {
+					want.readable = append(want.readable, v.id)
+				}
+			}
+			return want
+		}
+		oldScan, newScan := scans(old), scans(e)
+		seen := map[string]bool{}
 		pages := 0
 		for {
+			oldTrace.reset()
 			before, oldErr := old.Search(t.Context(), r, mixed)
 			require.NoError(t, oldErr)
+			oldTrace.assertSearchScan(t, oldScan)
 			trace.reset()
 			after, searchErr := e.Search(t.Context(), r, mixed)
 			require.NoError(t, searchErr)
-			trace.assertSearchScan(t, projection{readable: selected})
+			trace.assertSearchScan(t, newScan)
 			require.Equal(t, responseBytes(t, before, nil), responseBytes(t, after, nil))
 			require.Len(t, after.Hits, 1)
 			require.True(t, after.Abstain)
-			require.Equal(t, before.Abstain, after.Abstain)
-			require.Equal(t, before.NextCursor == "", after.NextCursor == "")
+			for _, fw := range after.Frameworks {
+				seen[fw.Code] = true
+			}
 			pages++
 			if after.NextCursor == "" {
 				break
 			}
 			r.Cursor = after.NextCursor
+		}
+		require.Len(t, seen, len(codes))
+		for _, code := range codes {
+			require.True(t, seen[code])
 		}
 		require.Greater(t, pages, 1)
 	}

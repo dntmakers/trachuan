@@ -50,6 +50,13 @@ func TestTerminal_PunctuationAndKindMatrix(t *testing.T) {
 	check("  Explain: FW-ALPHA   control  A.5.1!  ", 10)
 	check("  alpha guide   SECTION   a.5.1 ", 20)
 	check("Explain fw-alpha A.5.1?", 10, 20)
+	for _, prefix := range []string{"123 ", "!!! ", "  123   ", "  #$%   "} {
+		for _, punctuation := range []string{"", "?", ".", "!"} {
+			check(prefix + "fw-alpha control A.5.1" + punctuation)
+			check(prefix + "fw-alpha A.5.1" + punctuation)
+		}
+	}
+	check("   fw-alpha control A.5.1", 10)
 	check("Explain FW-ALPHA A.5.1!", 10, 20)
 	for _, q := range []string{"Explain fw-alpha wrong A.5.1?", "Explain FW-ALPHA and Alpha Guide A.5.1?", "Explain FW-BETA Alpha Guide A.5.1?", "Explain fw-alpha A.5.1.9?", "Explain fw-alpha A.5.1??", "Explain fw-alpha\tA.5.1?", "Explain fw-alpha control\tA.5.1?", "Explain fw-alpha control A.5.1 extra", "Explain xfw-alpha A.5.1?", "Explain _fw-alpha A.5.1?", "Explain -fw-alpha A.5.1?", "Explain 2fw-alpha A.5.1?", "Explain Áfw-alpha A.5.1?", "123 fw-alpha A.5.1?", " fw-alpha A.5.1?"} {
 		check(q)

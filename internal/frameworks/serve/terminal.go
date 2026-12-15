@@ -109,8 +109,12 @@ func (e *Engine) terminalPins(query string, controls map[int64]*control) []ranke
 	if suffix == "" {
 		return nil
 	}
+	prefix := strings.Trim(q[:name.start], " ")
+	if prefix != "" && strings.IndexFunc(prefix, unicode.IsLetter) < 0 {
+		return nil
+	}
 	suffixes := []string{suffix}
-	if strings.IndexFunc(q[:name.start], unicode.IsLetter) >= 0 && strings.ContainsAny(suffix[len(suffix)-1:], "?.!") {
+	if prefix != "" && strings.ContainsAny(suffix[len(suffix)-1:], "?.!") {
 		suffixes = append(suffixes, strings.TrimRight(suffix[:len(suffix)-1], " "))
 	}
 	byVersion := map[int64][]*control{}
