@@ -35,7 +35,7 @@ rule on the bucket.
 
 `scripts/corpus-upload.sh [--dry-run] --repository <owner/name> frameworks <rel>`
 takes the run's files from `FRAMEWORKS_WORK_DIR/<rel>/` with the law uploader's
-lock, AWS CLI settings, size receipts and no-overwrite rule:
+lock, settings, size receipts, held-file checks and no-overwrite rule:
 
 | Object            | Source                                                                   |
 | ----------------- | ------------------------------------------------------------------------ |

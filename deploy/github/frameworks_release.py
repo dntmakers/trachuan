@@ -6,6 +6,7 @@ from typing import NamedTuple
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
+from frameworks_recipe_shapes import check, exact, hash64, text
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from manifest import require_match
 
@@ -29,6 +30,7 @@ class Facts(NamedTuple):
     build_sha256: str
     files: dict
     downstream: dict
+    retrieval_recipe: dict
     downstream_previous: dict | None = None
 
 
@@ -137,6 +139,23 @@ def same_json(left, right):
     return type(left) is type(right) and left == right
 
 
+def check_retrieval(value, version, measured):
+    def weight(expected):
+        return lambda actual: type(actual) in (int, Decimal) and actual == expected
+
+    abstention = dict(statistic=exact('first-hit-best-permitted-cosine'),
+                      threshold=exact(Decimal('0.5297041131124263')), status=exact('bootstrap-from-law'))
+    if measured:
+        abstention.update(status=exact('measured'), calibration_sha256=hash64,
+                          threshold=lambda n: type(n) in (int, Decimal) and -1 <= n <= 2)
+    check(value, dict(version=exact(version), status=exact('measured' if measured else 'placeholder'),
+                      dense_depth=exact(50), lexical_depth=exact(50),
+                      rrf=dict(k=exact(60), dense_weight=weight(1), lexical_weight=weight(Decimal('0.5')),
+                               routed_lexical_weight=weight(1)),
+                      abstention=abstention, source=dict(release=text, recipe_version=exact(3), calibration_sha256=hash64)),
+          'retrieval')
+
+
 def check_signable_pair(recipe, draft, measured, row):
     sources = (recipe, draft, measured, row)
     if any(not isinstance(source, dict) or type(source.get('version')) is not int for source in sources):
@@ -144,6 +163,11 @@ def check_signable_pair(recipe, draft, measured, row):
     pair = (recipe['version'], measured['version'])
     if pair not in SIGNABLE_PAIRS or draft['version'] != pair[1] or row['version'] != pair[1]:
         raise ValueError('frameworks recipe pair is not signable')
+    check_retrieval(draft, pair[1], False)
+    check_retrieval(measured, pair[1], True)
+    check_retrieval(row, pair[1], True)
+    if not same_json(draft['source'], measured['source']):
+        raise ValueError('frameworks retrieval source differs from draft')
 
 
 def validate_release(rel, paths):
@@ -181,6 +205,11 @@ def validate_release(rel, paths):
             raise ValueError(field)
     check_signable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
                         comparison_row['retrieval_recipe'])
+    abstention = comparison_build['retrieval_recipe']['abstention']
+    if (build.get('calibration_sha256') != abstention['calibration_sha256'] or
+            report.get('calibration_sha256') != abstention['calibration_sha256'] or
+            not same_json(parse(report_bytes, parse_float=Decimal).get('threshold'), abstention['threshold'])):
+        raise ValueError('frameworks calibration differs from measured retrieval recipe')
     version = schema_version(comparison_row['schema_version'])
     if schema_version(parameters['schema_version']) != version:
         raise ValueError('schema_version')
@@ -207,4 +236,4 @@ def validate_release(rel, paths):
     files['identity.jsonl'] = (identity_sha256, identity_size)
     files['changes.jsonl'] = (changes_sha256, changes_size)
     return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files, downstream,
-                 downstream_previous)
+                 comparison_row['retrieval_recipe'], downstream_previous)

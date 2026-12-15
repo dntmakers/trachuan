@@ -53,7 +53,7 @@ func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseI
 	return persistCalibration(ctx, conn, dir, r, d.retrievalVersion, stage)
 }
 
-func validateCalibration(raw []byte, m buildManifest) error {
+func validateCalibration(raw []byte, m buildManifest, caseHash string) error {
 	version := m.Recipe.Version
 	if !steprecipe.SupportsRetrieval(version) || !sameRecipe(m.Recipe, buildRecipeFor(version)) {
 		return fmt.Errorf("build manifest mismatch")
@@ -64,7 +64,12 @@ func validateCalibration(raw []byte, m buildManifest) error {
 		if digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &r) != nil || r.Version != 1 || !matchesCalibrationEngine(r, version) {
 			return fmt.Errorf("calibration record mismatch")
 		}
+		if caseHash == "" || r.CaseFileSHA256 != caseHash {
+			return fmt.Errorf("calibration case file mismatch")
+		}
 		expected = measuredRetrievalRecipe(version, r.Threshold, m.CalibrationSHA256)
+	} else if caseHash != "" {
+		return fmt.Errorf("calibration case file mismatch")
 	}
 	a, _ := json.Marshal(expected)
 	b, _ := json.Marshal(m.RetrievalRecipe)

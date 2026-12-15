@@ -274,11 +274,12 @@ shared dense formats stay unchanged.
    and rollback. Share valid and invalid fixtures. Advertise both versions via
    the unchanged [frameworks probe](frameworks-release.md#host). Keep old
    writers and prove retained results, cursors and calibration unchanged. A
-   local measurement may build with writer 3 only through an explicit trial
-   option. The uploader and the signing job share one signable set of version
-   pairs, build 2 with retrieval 2 until the enabling commit adds build 3 with
-   retrieval 3, and refuse any other pair, so a trial build cannot be uploaded
-   or signed early.
+   local measurement may build with writer 3 only through
+   `corpus frameworks build <rel> --trial-retrieval-3`; a resumed trial run
+   passes the same option. Uploader and signer share one signable set of version
+   pairs, 2/2 until the enabling commit adds 3/3, and refuse any other pair in
+   the sidecars or the dump's release row, so no trial build is uploaded or
+   signed early.
 2. Record green commit and signed image sequence. In a separate ordinary release
    [raise and confirm the floor](release-floor.md#contract-rollout) with old
    writers. Prove interrupted recovery and refusal below the floor.

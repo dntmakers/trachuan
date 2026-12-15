@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,5 +46,5 @@ func TestBuild_PlaceholderHasNoCalibration(t *testing.T) {
 	require.Empty(t, m.CalibrationSHA256)
 	require.Equal(t, "placeholder", m.RetrievalRecipe["status"])
 	require.NoFileExists(t, filepath.Join(dir, "calibration.json"))
-	require.NoError(t, validateBuild(filepath.Dir(dir), &runState{}, buildRecipe()))
+	require.NoError(t, validateBuild(filepath.Dir(dir), testStepSnapshot(t, filepath.Dir(dir), parse.Default()), buildRecipe()))
 }

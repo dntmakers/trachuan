@@ -79,7 +79,7 @@ func TestBuildRecipe_RejectsMixedRetrievalAndDraft(t *testing.T) {
 		m.Recipe.Version = pair[0]
 		m.Recipe.Parameters["retrieval_recipe"].(map[string]any)["version"] = pair[1]
 		m.RetrievalRecipe["version"] = pair[2]
-		err := validateCalibration(nil, m)
+		err := validateCalibration(nil, m, "")
 		if pair == [3]int{2, 2, 2} || pair == [3]int{3, 3, 3} {
 			require.NoError(t, err, "pair %v", pair)
 		} else {
@@ -94,15 +94,24 @@ func TestBuildRecipe_CalibrationBindsEngineAndMeasuredVersion(t *testing.T) {
 		require.NoError(t, err)
 		var r steprecipe.Retrieval
 		require.NoError(t, json.Unmarshal(draft, &r))
-		record := CalibrationRecord{Version: 1, Threshold: .5, EngineRecipeSHA256: steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1()), QueryEmbedderRecipeSHA256: embedding.QueryRecipe1().Hash()}
+		record := CalibrationRecord{Version: 1, Threshold: .5, CaseFileSHA256: digest([]byte("invented cases")), EngineRecipeSHA256: steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1()), QueryEmbedderRecipeSHA256: embedding.QueryRecipe1().Hash()}
 		raw, err := json.Marshal(record)
 		require.NoError(t, err)
 		hash := digest(raw)
 		m := buildManifest{Recipe: buildRecipeFor(version), RetrievalRecipe: measuredRetrievalRecipe(version, .5, hash), CalibrationSHA256: hash}
-		require.NoError(t, validateCalibration(raw, m))
+		require.NoError(t, validateCalibration(raw, m, record.CaseFileSHA256))
+		for _, other := range []string{"", digest([]byte("other invented cases"))} {
+			changed := record
+			changed.CaseFileSHA256 = other
+			unbound, err := json.Marshal(changed)
+			require.NoError(t, err)
+			unboundHash := digest(unbound)
+			unboundBuild := buildManifest{Recipe: m.Recipe, RetrievalRecipe: measuredRetrievalRecipe(version, .5, unboundHash), CalibrationSHA256: unboundHash}
+			require.ErrorContains(t, validateCalibration(unbound, unboundBuild, record.CaseFileSHA256), "calibration case file mismatch")
+		}
 		m.RetrievalRecipe = measuredRetrievalRecipe(5-version, .5, hash)
-		require.Error(t, validateCalibration(raw, m))
+		require.Error(t, validateCalibration(raw, m, record.CaseFileSHA256))
 		m.Recipe = buildRecipeFor(5 - version)
-		require.ErrorContains(t, validateCalibration(raw, m), "calibration record mismatch")
+		require.ErrorContains(t, validateCalibration(raw, m, record.CaseFileSHA256), "calibration record mismatch")
 	}
 }

@@ -64,7 +64,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if err != nil {
 		return err
 	}
-	vb, validateErr := validatedBuildManifest(base, state, buildStepInput.manifest.Recipe)
+	vb, validateErr := validatedBuildManifest(base, frozen, buildStepInput.manifest.Recipe)
 	if validateErr != nil {
 		return validateErr
 	}

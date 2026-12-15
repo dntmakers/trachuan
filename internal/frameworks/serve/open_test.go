@@ -40,6 +40,28 @@ func TestRecipe_InvalidParametersFailClosed(t *testing.T) {
 	require.NoError(t, r.validate())
 }
 
+func TestRecipe_RequiresFixedRankingParameters(t *testing.T) {
+	for _, version := range []int{2, 3} {
+		for name, mutate := range map[string]func(*recipe){
+			"overflow":       func(r *recipe) { r.RRF.K = math.MaxInt },
+			"k":              func(r *recipe) { r.RRF.K++ },
+			"dense depth":    func(r *recipe) { r.DenseDepth-- },
+			"lexical depth":  func(r *recipe) { r.LexicalDepth++ },
+			"dense weight":   func(r *recipe) { r.RRF.DenseWeight = math.MaxFloat64 },
+			"lexical weight": func(r *recipe) { r.RRF.LexicalWeight = 1 },
+			"routed weight":  func(r *recipe) { r.RRF.RoutedLexicalWeight = .5 },
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := rankRecipe()
+				r.Version = version
+				require.NoError(t, r.validate())
+				mutate(&r)
+				require.ErrorIs(t, r.validate(), ErrUnavailable, "version %d", version)
+			})
+		}
+	}
+}
+
 func TestRecipe_RefusesPreFusionFilters(t *testing.T) {
 	r := rankRecipe()
 	r.Version = 1
