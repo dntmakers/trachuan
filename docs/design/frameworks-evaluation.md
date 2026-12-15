@@ -103,9 +103,8 @@ in Git.
 The [ranking proposal](frameworks-ranking.md#proof-before-adoption) adds private
 growth comparisons before adoption. Every release still needs the gates here.
 
-Only the abstention threshold is measured. The fusion constant, arm weights and
-depths keep the law release's values: 33 free-version positives cannot tune more
-parameters without fitting noise; they are revisited when the case set grows.
+Fit only abstention thresholds. Keep law weights, depths and fusion constant
+until more than 33 free positives support revisiting them.
 
 `build` calibrates after loading and indexing and before it writes the release
 row and the dump, the way the law build does ([calibration](calibration.md)):
@@ -129,6 +128,49 @@ writes the `placeholder` recipe instead and `quality_pass` stays false. A retry
 of `build` recomputes the calibration inside the same atomic step; `evaluate`
 always runs on the dump that step published. Calibrating on the scored case set
 biases its abstention result; the report says so.
+
+### Proposed retrieval 4 calibration
+
+Calibrate both paths on the same open public cases and free-only projection,
+even on all-free builds. Only offline calibration may force the
+[licensed path](frameworks-ranking.md#which-ranking-applies) without access to
+licensed bodies. Keep the first hit's best permitted cosine, lookup and empty
+rules, threshold search and ties above. Count pins as lookups. Fail either
+error. Reproduce both records exactly in each invariant comparison.
+
+Build, serving and evaluation share one serializer. Keep the
+[current compact draft](../../internal/frameworks/serve/calibration.go) field
+order, blank both status strings and omit `abstention.calibration_sha256`. For
+hashing only, write `abstention.threshold` as JSON null. In retrieval 4 append
+`families` to the recipe and write `entitled_threshold` immediately after
+`threshold` as null. Retrieval 2 omits it and keeps its exact bytes. Stored
+recipes require numbers for every applicable threshold, including placeholders.
+Reject missing, null, extra or swapped values.
+
+Set `D` to SHA-256 of those bytes. Retrieval 2 retains its single record and hex
+`D`. Retrieval 4 wraps two current records in a closed object with `version: 2`,
+`public`, `entitled`. Each `engine_recipe_sha256` is lowercase hex SHA-256 of
+ASCII `public` or `entitled` respectively, one byte `0x00`, then 32 raw bytes of
+`D`. Verify `threshold` against `public` and `entitled_threshold` against
+`entitled`. Report the public threshold and bind the whole file through
+`abstention.calibration_sha256`. Share byte fixtures for both versions.
+
+### Proposed paired abstention check
+
+For each [growth comparison](frameworks-ranking.md#proof-before-adoption),
+compare `cases[].case_sets` separately for `public` and `licensed` using
+[membership](../../internal/frameworks/build/evaluate_metrics.go) in both
+reports. Require accepted status, equal ID, target and label, and identical
+frozen questions. Exclude licensed positives from public even when free-only
+outcomes exist. Report changes apart. Newly accepted cases enter current gates
+only. Never pair rejected, out-of-release or unverified rows. Fail missing or
+errored outcomes on eligible pairs. Require open balanced accuracy on paired
+positives and negatives to hold or improve in each set. Report both component
+rates and individual flips by class and mode (negatives open only). Diagnose
+route, leader and threshold changes by replaying the old threshold. A single
+flip has no separate veto. This frameworks gate uses the metric in
+[ADR 0010](../adr/0010-retrieval-evaluation-for-agents.md#decision) and keeps
+the current floors.
 
 ## Release invariant check
 

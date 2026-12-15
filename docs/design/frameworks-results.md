@@ -42,24 +42,23 @@ filter is part of the query, not a step after it. That defines the timing class:
 which structures a request reads depends only on the access set and public
 fields.
 
-The engine reads each version's index partitions once per release, when it opens
-the release and for every version alike: controls with their public fields and
-mapping counts, and per index the postings and statistics. They live in server
-memory, keyed by version. A request then uses only the partitions of the
-versions its projection allows; no request loads, waits on or warms a partition,
-so neither the work nor the timing of a request depends on what another caller
-can read. Body text, original titles, notes, tables, evidence and text gaps stay
-in the database and are read per request under the projection filter, as above.
-The partitions are bounded: the engine counts their size while loading (entries
-times a fixed per-entry cost plus string bytes), and a release whose partitions
-would exceed 256 MiB does not open; frameworks are then `unavailable` and law
-serving is untouched. A release is opened in the background when the server
-starts or the frameworks pointer changes, never inside a request: until it has
-opened, frameworks requests answer `unavailable` at once, and a release whose
-open failed is not retried until the pointer changes or the server restarts. The
-public-field index keeps one set of statistics across versions; each version's
-body index keeps its own. The measured heap is in
-[host budgets](budgets-host.md).
+At release open the engine builds each version's in-memory partitions of public
+fields, mapping counts and encoded postings. Requests use only the partitions
+their projection allows. No request loads, waits on or warms a partition. Work
+and timing stay independent of other callers' access. Body text, original
+titles, notes, tables, evidence and text gaps stay in the database and follow
+the same projection filter. The partitions are bounded: the engine counts their
+size while loading (entries times a fixed per-entry cost plus string bytes), and
+a release whose partitions would exceed 256 MiB does not open; frameworks are
+then `unavailable` and law serving is untouched. A release is opened in the
+background when the server starts or the frameworks pointer changes, never
+inside a request: until it has opened, frameworks requests answer `unavailable`
+at once, and a release whose open failed is not retried until the pointer
+changes or the server restarts. The body statistics stay per version. Retrieval
+2 shares public BM25 statistics across versions. Proposed
+[retrieval 4](frameworks-ranking.md#which-ranking-applies) keeps that encoding
+for free-only callers and adds per-version public BM25 vectors for callers with
+licensed access. See [host budgets](budgets-host.md).
 
 ## Handles and identity
 
@@ -104,8 +103,9 @@ built after resolution, for authorized versions only.
 
 ## Search
 
-[Framework ranking](frameworks-ranking.md) proposes citation priority and a
-change to fusion for retrieval 3. The rules below describe retrieval 2.
+[Retrieval 4](frameworks-ranking.md) proposes terminal citation pins with ranked
+fill and separate calibration for licensed access. The rules below describe
+retrieval 2.
 
 Top level: `release`, `abstain`, `reason`, `message`, `frameworks`, `hits`,
 `gaps`, `next_cursor`, `access_set_version` and `access_unavailable` when set.

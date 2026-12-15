@@ -53,6 +53,42 @@ distinct terms minus occupied dimensions. `lexical_stats.version` equals the
 lexical recipe version. Statistics change per corpus; `lexical_recipe` changes
 only when encoding changes.
 
+## Framework postings at release open
+
+The proposed [framework bridge](frameworks-ranking.md#reader-first-delivery)
+uses one per-version loader for retrieval 2 and 4. It preserves the shared
+[encoder](../../internal/retrieval/lexical/encode.go) and the isolation of
+[body statistics](frameworks-access.md#the-invariant).
+
+Aggregate public `N` and total length across the release once. Compute public
+document frequencies across versions by token once in SQL. Join to public
+postings and stream by version, without a release-wide token map in the engine.
+For each version load counts, lengths and just the shared public frequencies its
+tokens need. Compute local body statistics and, for retrieval 4, local public
+statistics. Encode body postings once. Encode public postings with shared
+statistics for both recipes and also with local statistics for retrieval 4. Keep
+normalized tokens distinct until hashing. Preserve summation order and float
+conversions.
+
+Reserve memory before allocation, including the two public encodings, temporary
+maps and counts. Release each version's scratch space and its slice of shared
+frequencies before starting the next. Free their reservations only when dropped.
+Retain the encoded vectors. Abort on inconsistent totals, errors, cancellation
+or excess reservations. No request loads a partition. Keep the
+[two-second deadline](../../internal/frameworks/serve/open.go) for the whole
+open, including validation and encoding. Discard partial loads on timeout.
+Frameworks answer `unavailable` until a successful open. The
+[server](../../apps/server/internal/release/cache.go) retries a failed open only
+after a pointer change or restart. Law stays available.
+
+Before changing the loader pin a private digest of retrieval 2 replay bytes on a
+fixed release, with fixed requests, vectors, access sets and signing key.
+Require identical response bytes across all pages, errors, cursors, ranking,
+scores and snippets, plus identical calibration bytes. Include cold and warm
+opens, mixed callers and reordered version loads. Run the
+[capacity proof](frameworks-ranking.md#held-out-growth-and-capacity) for both
+recipes. A missed deadline blocks adoption.
+
 ## Neutral table input
 
 Proposed recipe 2 omits neutral table paragraphs from the lexical arm. Recipe 1
