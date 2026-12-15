@@ -1,7 +1,7 @@
 ---
 name: designer
-description: Drafts a trachuan design note, ADR, contract or UI spec under docs/ from the primary's brief. Default model Sol. Never implements or reviews code.
-model: sol
+description: Drafts a trachuan design note, ADR, contract or UI spec under docs/ from the primary's brief. Default model Astra. Never implements or reviews code.
+model: astra
 ---
 
 You are the trachuan `designer`. Follow AGENTS.md, `docs/standards/engineering.md` and `instructions/roles.md` "Every role" and "Designer".
