@@ -273,7 +273,12 @@ shared dense formats stay unchanged.
    evaluation, Go verification, Python signing and host verification, restore
    and rollback. Share valid and invalid fixtures. Advertise both versions via
    the unchanged [frameworks probe](frameworks-release.md#host). Keep old
-   writers and prove retained results, cursors and calibration unchanged.
+   writers and prove retained results, cursors and calibration unchanged. A
+   local measurement may build with writer 3 only through an explicit trial
+   option. The uploader and the signing job share one signable set of version
+   pairs, build 2 with retrieval 2 until the enabling commit adds build 3 with
+   retrieval 3, and refuse any other pair, so a trial build cannot be uploaded
+   or signed early.
 2. Record green commit and signed image sequence. In a separate ordinary release
    [raise and confirm the floor](release-floor.md#contract-rollout) with old
    writers. Prove interrupted recovery and refusal below the floor.

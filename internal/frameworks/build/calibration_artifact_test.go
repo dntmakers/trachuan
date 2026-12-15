@@ -19,7 +19,7 @@ func TestCalibration_PublishesMeasuredRecipeAndHashedRecord(t *testing.T) {
 	}}
 	r, err := CalibrateCases(context.Background(), e, calibrationCases(), strings.Repeat("b", 64))
 	require.NoError(t, err)
-	hash, recipe, err := persistCalibration(context.Background(), db, dir, r)
+	hash, recipe, err := persistCalibration(context.Background(), db, dir, r, 2)
 	require.NoError(t, err)
 	raw, err := os.ReadFile(filepath.Join(dir, "calibration.json"))
 	require.NoError(t, err)

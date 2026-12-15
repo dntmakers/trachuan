@@ -7,27 +7,10 @@ import (
 	"io"
 	"math"
 
-	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-type recipe struct {
-	Version      int                 `json:"version"`
-	Status       string              `json:"status"`
-	DenseDepth   int                 `json:"dense_depth"`
-	LexicalDepth int                 `json:"lexical_depth"`
-	RRF          retrieval.RRFRecipe `json:"rrf"`
-	Abstention   struct {
-		Statistic         string   `json:"statistic"`
-		Threshold         *float64 `json:"threshold"`
-		Status            string   `json:"status"`
-		CalibrationSHA256 string   `json:"calibration_sha256,omitempty"`
-	} `json:"abstention"`
-	Source struct {
-		Release           string `json:"release"`
-		RecipeVersion     int    `json:"recipe_version"`
-		CalibrationSHA256 string `json:"calibration_sha256"`
-	} `json:"source"`
-}
+type recipe steprecipe.Retrieval
 
 const retrievalRecipeVersion = 2
 
@@ -43,7 +26,7 @@ func decodeRecipe(raw []byte, out any) error {
 }
 
 func (r recipe) validate() error {
-	if r.Version != retrievalRecipeVersion || r.DenseDepth < 1 || r.DenseDepth > 200 || r.LexicalDepth < 1 || r.LexicalDepth > 100 || r.RRF.K < 1 || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || r.Abstention.Threshold == nil || r.Source.Release == "" || r.Source.RecipeVersion != 3 {
+	if !steprecipe.SupportsRetrieval(r.Version) || r.DenseDepth < 1 || r.DenseDepth > 200 || r.LexicalDepth < 1 || r.LexicalDepth > 100 || r.RRF.K < 1 || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || r.Abstention.Threshold == nil || r.Source.Release == "" || r.Source.RecipeVersion != 3 {
 		return ErrUnavailable
 	}
 	switch r.Status {

@@ -31,6 +31,33 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                                 changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
+    def test_only_production_recipe_pair_is_signable(self):
+        self.check()
+        for build, retrieval in [(3, 3), (2, 3), (3, 2), (1, 1), (4, 4), (2.0, 2), (2, 2.0)]:
+            with self.subTest(build=build, retrieval=retrieval):
+                value = state()
+                value['build']['recipe']['version'] = build
+                value['build']['recipe']['parameters']['retrieval_recipe']['version'] = retrieval
+                value['build']['retrieval_recipe']['version'] = retrieval
+                value['row']['retrieval_recipe']['version'] = retrieval
+                with self.assertRaisesRegex(ValueError, 'signable'):
+                    self.check(bind(value))
+
+    def test_requires_every_recipe_version(self):
+        for index in range(4):
+            for invalid in [None, 3, 2.0, '2', True]:
+                with self.subTest(index=index, invalid=invalid):
+                    value = state()
+                    recipe = value['build']['recipe']
+                    source = (recipe, recipe['parameters']['retrieval_recipe'], value['build']['retrieval_recipe'],
+                              value['row']['retrieval_recipe'])[index]
+                    if invalid is None:
+                        del source['version']
+                    else:
+                        source['version'] = invalid
+                    with self.assertRaises(ValueError):
+                        self.check(bind(value))
+
     def refuse(self, change, pattern):
         value = state()
         change(value)
@@ -70,7 +97,7 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def test_build_and_evaluate_recipes_bind_their_own_files(self):
         self.refuse(lambda v: v['evaluate']['recipe'].update(version=2), '^evaluate recipe differs from report$')
         value = state()
-        value['build']['recipe']['version'] = 2
+        value['build']['recipe']['parameters']['loader_version'] = 9
         rebind_build(value)
         with self.assertRaisesRegex(ValueError, '^build recipe differs from report$'):
             self.check(value)

@@ -30,6 +30,10 @@ func (e *Engine) less(a, b *control) bool {
 			}
 		}
 	}
+	return lessWithinVersion(a, b)
+}
+
+func lessWithinVersion(a, b *control) bool {
 	if compared := slices.Compare(a.order, b.order); compared != 0 {
 		return compared < 0
 	}
@@ -41,34 +45,7 @@ func (e *Engine) rank(chunks []candidate, controls map[int64]*control) []ranked 
 	for _, c := range chunks {
 		byControl[c.controlID] = append(byControl[c.controlID], c)
 	}
-	dense, lex := []candidate{}, []candidate{}
-	for _, cs := range byControl {
-		d, l := cs[0], cs[0]
-		for _, c := range cs[1:] {
-			if c.cosine > d.cosine || (c.cosine == d.cosine && c.ordinal < d.ordinal) {
-				d = c
-			}
-			if c.bm25 > l.bm25 || (c.bm25 == l.bm25 && c.ordinal < l.ordinal) {
-				l = c
-			}
-		}
-		dense = append(dense, d)
-		if l.bm25 > 0 {
-			lex = append(lex, l)
-		}
-	}
-	sort.Slice(dense, func(i, j int) bool {
-		if dense[i].cosine != dense[j].cosine {
-			return dense[i].cosine > dense[j].cosine
-		}
-		return e.less(controls[dense[i].controlID], controls[dense[j].controlID])
-	})
-	sort.Slice(lex, func(i, j int) bool {
-		if lex[i].bm25 != lex[j].bm25 {
-			return lex[i].bm25 > lex[j].bm25
-		}
-		return e.less(controls[lex[i].controlID], controls[lex[j].controlID])
-	})
+	dense, lex := sortedArms(chunks, func(a, b int64) bool { return e.less(controls[a], controls[b]) })
 	fused := map[int64]*ranked{}
 	chunkScores := map[int64]map[int64]float64{}
 	add := func(arm []candidate, depth int, weight float64) {
@@ -115,4 +92,40 @@ func (e *Engine) abstention(response *Response, hits []ranked) {
 	} else if hits[0].cosine < *e.recipe.Abstention.Threshold {
 		response.Abstain, response.Reason = true, "low_confidence"
 	}
+}
+
+type maxima struct{ dense, lex candidate }
+
+func sortedArms(chunks []candidate, less func(int64, int64) bool) ([]candidate, []candidate) {
+	best := make(map[int64]maxima)
+	for _, c := range chunks {
+		m, ok := best[c.controlID]
+		if !ok || c.cosine > m.dense.cosine || c.cosine == m.dense.cosine && c.ordinal < m.dense.ordinal {
+			m.dense = c
+		}
+		if !ok || c.bm25 > m.lex.bm25 || c.bm25 == m.lex.bm25 && c.ordinal < m.lex.ordinal {
+			m.lex = c
+		}
+		best[c.controlID] = m
+	}
+	dense, lex := make([]candidate, 0, len(best)), make([]candidate, 0, len(best))
+	for _, m := range best {
+		dense = append(dense, m.dense)
+		if m.lex.bm25 > 0 {
+			lex = append(lex, m.lex)
+		}
+	}
+	sort.Slice(dense, func(i, j int) bool {
+		if dense[i].cosine != dense[j].cosine {
+			return dense[i].cosine > dense[j].cosine
+		}
+		return less(dense[i].controlID, dense[j].controlID)
+	})
+	sort.Slice(lex, func(i, j int) bool {
+		if lex[i].bm25 != lex[j].bm25 {
+			return lex[i].bm25 > lex[j].bm25
+		}
+		return less(lex[i].controlID, lex[j].controlID)
+	})
+	return dense, lex
 }

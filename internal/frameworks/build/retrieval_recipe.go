@@ -1,11 +1,16 @@
 package build
 
-import "danny.vn/trachuan/internal/retrieval"
+import (
+	"encoding/json"
 
-func bootstrapRetrievalRecipe() map[string]any {
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/retrieval"
+)
+
+func bootstrapRetrievalRecipe(version int) map[string]any {
 	law := retrieval.Recipe3()
 	return map[string]any{
-		"version": 2, "status": "placeholder", "dense_depth": law.DenseDepth, "lexical_depth": law.LexicalDepth,
+		"version": version, "status": "placeholder", "dense_depth": law.DenseDepth, "lexical_depth": law.LexicalDepth,
 		"rrf": law.RRF,
 		"abstention": map[string]any{
 			"statistic": "first-hit-best-permitted-cosine", "threshold": 0.5297041131124263,
@@ -18,10 +23,22 @@ func bootstrapRetrievalRecipe() map[string]any {
 	}
 }
 
-func measuredRetrievalRecipe(threshold float64, calibrationHash string) map[string]any {
-	r := bootstrapRetrievalRecipe()
+func measuredRetrievalRecipe(version int, threshold float64, calibrationHash string) map[string]any {
+	r := bootstrapRetrievalRecipe(version)
 	r["status"] = "measured"
 	a := r["abstention"].(map[string]any)
 	a["threshold"], a["calibration_sha256"], a["status"] = threshold, calibrationHash, "measured"
 	return r
+}
+
+func validBuildVersions(root map[string]json.RawMessage) bool {
+	var build, parameters, draft, measured map[string]json.RawMessage
+	if json.Unmarshal(root["recipe"], &build) != nil || json.Unmarshal(build["parameters"], &parameters) != nil ||
+		json.Unmarshal(parameters["retrieval_recipe"], &draft) != nil || json.Unmarshal(root["retrieval_recipe"], &measured) != nil {
+		return false
+	}
+	var version, placeholder, stored int
+	return json.Unmarshal(build["version"], &version) == nil && steprecipe.SupportsRetrieval(version) &&
+		json.Unmarshal(draft["version"], &placeholder) == nil && placeholder == version &&
+		json.Unmarshal(measured["version"], &stored) == nil && stored == version
 }

@@ -10,6 +10,7 @@ import (
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/downstream"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
@@ -47,10 +48,14 @@ type buildManifest struct {
 const buildSchemaVersion = 2
 
 func buildRecipe() recipe {
-	return recipe{Name: "build", Version: 2, Parameters: databaseRecipe()}
+	return buildRecipeFor(2)
 }
 
-func databaseRecipe() map[string]any {
+func buildRecipeFor(version int) recipe {
+	return recipe{Name: "build", Version: version, Parameters: databaseRecipe(version)}
+}
+
+func databaseRecipe(version int) map[string]any {
 	hash, _ := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 	return map[string]any{
 		"schema_version": buildSchemaVersion, "schema_sha256": hash,
@@ -58,7 +63,7 @@ func databaseRecipe() map[string]any {
 		"gap_kinds": gapKinds(), "loader_version": 2,
 		"source_provenance": "source-selection/2",
 		"lexical_runtime":   lexicalRuntime(),
-		"retrieval_recipe":  bootstrapRetrievalRecipe(), "calibration": "public-free-only-open/2",
+		"retrieval_recipe":  bootstrapRetrievalRecipe(version), "calibration": "public-free-only-open/2",
 		"query_recipe_hash": embedding.QueryRecipe1().Hash(),
 	}
 }
@@ -79,7 +84,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err = writableRecipePair(data.steps); err != nil {
 		return err
 	}
-	if !sameRecipe(buildRecipe(), expected) {
+	if !steprecipe.SupportsRetrieval(expected.Version) || !sameRecipe(buildRecipeFor(expected.Version), expected) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	previousIdentity, previousBinding, err := readFrozenPredecessor(frozen)
@@ -93,7 +98,8 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err = writeRows(dir, "cases.jsonl", data.cases, stage); err != nil {
 		return err
 	}
-	calibrationHash, retrievalRecipe := "", bootstrapRetrievalRecipe()
+	data.retrievalVersion = expected.Version
+	calibrationHash, retrievalRecipe := "", bootstrapRetrievalRecipe(data.retrievalVersion)
 	var projected *downstream.Identity
 	err = database.Build(ctx, request, func(ctx context.Context, conn *pgx.Conn) error {
 		if loadErr := loadDatabase(ctx, conn, base, request.Rel, data, embedder); loadErr != nil {

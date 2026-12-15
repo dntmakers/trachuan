@@ -59,7 +59,7 @@ func TestReleaseRecipes_PassSigningShapes(t *testing.T) {
 	require.NoError(t, err)
 	recipes, err := json.Marshal(map[string]any{
 		"dense": denseRecipe(), "chunk": stepRecipe("chunk"), "lexical": lexical.Recipe1(),
-		"retrieval": measuredRetrievalRecipe(0.5, strings.Repeat("a", 64)),
+		"retrieval": measuredRetrievalRecipe(2, 0.5, strings.Repeat("a", 64)),
 	})
 	require.NoError(t, err)
 	script := `import sys

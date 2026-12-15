@@ -15,6 +15,7 @@ HASH = r'[0-9a-f]{64}'
 LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
           'report.json': 16 * 1024**2, 'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
           'release.json': 16 * 1024**2}
+SIGNABLE_PAIRS = frozenset({(2, 2)})
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
 
@@ -136,6 +137,15 @@ def same_json(left, right):
     return type(left) is type(right) and left == right
 
 
+def check_signable_pair(recipe, draft, measured, row):
+    sources = (recipe, draft, measured, row)
+    if any(not isinstance(source, dict) or type(source.get('version')) is not int for source in sources):
+        raise ValueError('missing or invalid signable recipe version')
+    pair = (recipe['version'], measured['version'])
+    if pair not in SIGNABLE_PAIRS or draft['version'] != pair[1] or row['version'] != pair[1]:
+        raise ValueError('frameworks recipe pair is not signable')
+
+
 def validate_release(rel, paths):
     release_id(rel)
     if set(paths) != set(LIMITS):
@@ -169,6 +179,8 @@ def validate_release(rel, paths):
         if (not isinstance(source, dict) or field not in source or field not in comparison_row
                 or not same_json(comparison_row[field], source[field])):
             raise ValueError(field)
+    check_signable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
+                        comparison_row['retrieval_recipe'])
     version = schema_version(comparison_row['schema_version'])
     if schema_version(parameters['schema_version']) != version:
         raise ValueError('schema_version')

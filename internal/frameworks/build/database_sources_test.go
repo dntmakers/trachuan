@@ -18,7 +18,7 @@ func (db *sourceFileCapture) Exec(_ context.Context, _ string, args ...any) (pgc
 }
 
 func TestSourceProvenanceRecipe(t *testing.T) {
-	require.Equal(t, "source-selection/2", databaseRecipe()["source_provenance"])
+	require.Equal(t, "source-selection/2", databaseRecipe(2)["source_provenance"])
 	require.NotContains(t, stepRecipe("parse").Parameters, "csa_parser")
 }
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,7 +16,7 @@ import (
 )
 
 func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T) {
-	rel, raw, err := parseFrameworkBuildFlags([]string{
+	rel, raw, trial, err := parseFrameworkBuildFlags([]string{
 		"20990101",
 		"--law-release", "vn/20990101=/tmp/law-vn",
 		"--law-release=la/20990102=/tmp/law-la",
@@ -24,14 +25,7 @@ func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T)
 	require.Equal(t, "20990101", rel)
 	require.Equal(t, []string{"vn/20990101=/tmp/law-vn", "la/20990102=/tmp/law-la"}, raw)
 
-	rel, selections, usageErr, err := parseFrameworkBuildArgs([]string{
-		"20990101",
-		"--law-release", "vn/20990101=/tmp/law-vn",
-	})
-	require.NoError(t, err)
-	require.False(t, usageErr)
-	require.Equal(t, "20990101", rel)
-	require.Equal(t, []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}}, selections)
+	require.False(t, trial)
 
 	var gotRel string
 	var gotOpts build.RunOptions
@@ -112,4 +106,29 @@ func TestFrameworksBuild_MalformedLawReleaseRefusedBeforeWork(t *testing.T) {
 	require.Equal(t, 2, code)
 	_, statErr := os.Stat(work)
 	require.True(t, os.IsNotExist(statErr))
+}
+
+func TestFrameworksBuild_TrialOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		args  []string
+		code  int
+		trial bool
+	}{
+		{[]string{"20990101"}, 0, false},
+		{[]string{"20990101", "--trial-retrieval-3"}, 0, true},
+		{[]string{"--trial-retrieval-3", "20990101", "--law-release", "vn/20990101=/invented"}, 0, true},
+		{[]string{"20990101", "--trial-retrieval-3", "--trial-retrieval-3"}, 2, false},
+		{[]string{"20990101", "--trial-retrieval-3=false"}, 2, false},
+	} {
+		called := false
+		code := runFrameworksBuildWith(t.Context(), tc.args, io.Discard, io.Discard, newFrameworkBuildOptions(nil, parse.Default()), func(_ context.Context, _ string, opts build.RunOptions) error {
+			called = true
+			require.Equal(t, tc.trial, opts.TrialRetrieval3)
+			return nil
+		})
+		require.Equal(t, tc.code, code, tc.args)
+		require.Equal(t, tc.code == 0, called)
+	}
+	_, _, _, err := parseFrameworkLawReleaseArgs([]string{"--trial-retrieval-3"}, false)
+	require.Error(t, err)
 }

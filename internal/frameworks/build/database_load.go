@@ -27,7 +27,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 		return hide("begin frameworks load", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err = initializeRelease(ctx, tx, rel, d.steps); err != nil {
+	if err = initializeRelease(ctx, tx, rel, d.steps, d.retrievalVersion); err != nil {
 		return err
 	}
 	ids := databaseIDs{versions: map[string]int64{}, controls: map[relate.Key]int64{}}

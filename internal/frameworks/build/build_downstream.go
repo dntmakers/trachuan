@@ -198,6 +198,9 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 	if err = dec.Decode(&m); err != nil {
 		return buildManifest{}, hide("decode build manifest", err)
 	}
+	if !validBuildVersions(root) {
+		return buildManifest{}, fmt.Errorf("build manifest mismatch")
+	}
 	m.Downstream = down
 	return m, nil
 }

@@ -18,18 +18,19 @@ type stepProvenance struct {
 }
 
 type databaseInputs struct {
-	parserTable parse.Table
-	versions    []registry.Framework
-	controls    []Control
-	chunks      []Chunk
-	edges       []relate.TypedEdge
-	lawReleases []lawRelease
-	gaps        []Gap
-	textSources map[string]string
-	steps       map[string]stepProvenance
-	cases       []GoldenCase
-	caseHash    string
-	state       *runState
+	retrievalVersion int
+	parserTable      parse.Table
+	versions         []registry.Framework
+	controls         []Control
+	chunks           []Chunk
+	edges            []relate.TypedEdge
+	lawReleases      []lawRelease
+	gaps             []Gap
+	textSources      map[string]string
+	steps            map[string]stepProvenance
+	cases            []GoldenCase
+	caseHash         string
+	state            *runState
 }
 
 func (d databaseInputs) relateRecipeVersion() int {
@@ -44,7 +45,7 @@ func readDatabaseInputs(base string, frozen *snapshotParseInputs) (databaseInput
 }
 
 func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapshotParseInputs) (databaseInputs, error) {
-	var d databaseInputs
+	d := databaseInputs{retrievalVersion: 2}
 	d.parserTable = frozen.registry.ParserTable
 	d.state = frozen.artifactState()
 	reg := frozen.registry

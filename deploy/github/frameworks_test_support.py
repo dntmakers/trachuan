@@ -298,7 +298,7 @@ def changes_bytes(rel=REL, previous=None, records=()):
 
 
 def step(name, **parameters):
-    return dict(name=name, version=1, parameters=parameters)
+    return dict(name=name, version=2 if name == 'build' else 1, parameters=parameters)
 
 
 def vector_values():
@@ -333,6 +333,7 @@ def state(rel=REL, schema_version=2):
                              downstream=dict(version=1, identity_sha256=digest(identity),
                                              changes_sha256=digest(changes), previous=None),
                              recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
+                                         retrieval_recipe=vector_values()['step_build']['parameters']['retrieval_recipe'],
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
                              retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), notes=SENTINEL),
