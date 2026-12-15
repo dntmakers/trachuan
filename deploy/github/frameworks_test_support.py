@@ -245,16 +245,26 @@ def schema_sql(version, evidence=None, sources=None, release=None):
             '    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY[' + sources + '])))\n);\n')
 
 
-def release_sql(version, rows=None):
+def release_sql(version, rows=None, rel=REL, versions=3, controls=1612):
+    recipes, steps = release_recipes(), valid_steps()
     if rows is None:
-        retrieval = json.dumps(release_recipes()['retrieval'])
-        rows = [f't\tframeworks\t{version}\t{retrieval}']
-    return ('COPY public.release (singleton, kind, schema_version, retrieval_recipe) FROM stdin;\n' + '\n'.join(rows) + '\n\\.\n\n')
+        rows = [f't\tframeworks\t{version}\t' + json.dumps(recipes['retrieval'])]
+    expanded = []
+    for row in rows:
+        columns = row.split('\t')
+        if len(columns) == 4:
+            columns = (columns[:2] + [rel, columns[2], str(versions), str(controls)]
+                       + [json.dumps(steps[name]) for name in ('snapshot', 'parse', 'relate', 'embed')]
+                       + [json.dumps(recipes[name]) for name in ('dense', 'chunk', 'lexical')] + columns[3:])
+        expanded.append('\t'.join(columns))
+    return ('COPY public.release (singleton, kind, rel, schema_version, version_count, control_count, snapshot_recipe, parse_recipe, relate_recipe, embed_recipe, '
+            'dense_recipe, chunk_recipe, lexical_recipe, retrieval_recipe) FROM stdin;\n'
+            + '\n'.join(expanded) + '\n\\.\n\n')
 
 
-def fake_dump(version, schema=None, data=None):
+def fake_dump(version, schema=None, data=None, rel=REL):
     return (b'FAKE-PG-ARCHIVE\n' + (schema if schema is not None else schema_sql(version)).encode() + b'\n-- FAKE DATA --\n'
-            + (data if data is not None else release_sql(version)).encode() + b'\n-- FAKE END --\n' + SENTINEL.encode())
+            + (data if data is not None else release_sql(version, rel=rel)).encode() + b'\n-- FAKE END --\n' + SENTINEL.encode())
 
 
 def digest(data):
@@ -310,6 +320,13 @@ def vector_values():
     return {item['name']: item['value'] for item in json.loads(VECTORS.read_text())['vectors']}
 
 
+def valid_steps():
+    cases = json.loads(VECTORS.read_text())['step_cases']
+    versions = {'snapshot': 2, 'parse': 5, 'relate': 4, 'chunk': 1, 'embed': 1}
+    return {name: json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
+            for name, version in versions.items()}
+
+
 def release_recipes():
     values = vector_values()
     parameters = values['step_build']['parameters']
@@ -322,19 +339,17 @@ def release_recipes():
 
 def state(rel=REL, schema_version=2):
     from frameworks_release import SCHEMA_SHA256
-    recipes = release_recipes()
+    recipes, steps = release_recipes(), valid_steps()
     row = dict(kind='frameworks', rel=rel, schema_version=schema_version, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],
                lexical_recipe=recipes['lexical'], retrieval_recipe=recipes['retrieval'],
-               snapshot_recipe=step('snapshot', public_floors='sources/frameworks-floors.yaml'),
-               parse_recipe=step('parse', schema='controls/1'),
-               relate_recipe=step('relate', schema='edges/1', forms=['<a>&b']),
-               embed_recipe=step('embed', embedding_recipe_hash='d' * 64),
+               snapshot_recipe=steps['snapshot'], parse_recipe=steps['parse'], relate_recipe=steps['relate'],
+               embed_recipe=steps['embed'],
                framework_count=2, version_count=3, control_count=1612, versions_sealed=True,
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
     identity = identity_bytes(rel)
     changes = changes_bytes(rel)
     abstention = recipes['retrieval']['abstention']
-    result = dict(row=row, dump=fake_dump(schema_version), identity=identity, changes=changes,
+    result = dict(row=row, dump=fake_dump(schema_version, rel=rel), identity=identity, changes=changes,
                   build=dict(dump=dict(sha256='', size=0), calibration_sha256=abstention['calibration_sha256'],
                              downstream=dict(version=1, identity_sha256=digest(identity),
                                              changes_sha256=digest(changes), previous=None),

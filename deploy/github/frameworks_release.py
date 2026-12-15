@@ -1,13 +1,14 @@
 from datetime import date
-from decimal import Decimal
 import hashlib
 from typing import NamedTuple
 
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
-from frameworks_recipe_shapes import check, exact, families, hash64, text
+from frameworks_numbers import parse_float, same_json
+from frameworks_recipe_shapes import check_index, check_retrieval
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
+from frameworks_steps import check_steps
 from manifest import require_match
 
 BUCKET = 'trachuan-frameworks-releases'
@@ -32,6 +33,8 @@ class Facts(NamedTuple):
     downstream: dict
     retrieval_recipe: dict
     downstream_previous: dict | None = None
+    dump_projection_sha256: str | None = None
+    dump_recipes_plain: bool | None = None
 
 
 def release_id(rel):
@@ -63,6 +66,7 @@ def object_size(path, name):
 def read_json(paths, name):
     object_size(paths[name], name)
     data = paths[name].read_bytes()
+    parse(data, parse_float=parse_float)
     value, numbers = decode(data), decode_floats(data)
     if not isinstance(value, dict):
         raise ValueError('invalid JSON object: ' + name)
@@ -129,49 +133,10 @@ def check_recipes(report, row_numbers, build_numbers, evaluate_numbers):
             raise ValueError(name + ' recipe differs from report')
 
 
-def same_json(left, right):
-    if isinstance(left, dict) and isinstance(right, dict):
-        return left.keys() == right.keys() and all(same_json(left[key], right[key]) for key in left)
-    if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
-    if type(left) in (int, Decimal) and type(right) in (int, Decimal):
-        return left == right
-    return type(left) is type(right) and left == right
-
-
-def check_retrieval(value, version, measured):
-    def weight(expected):
-        return lambda actual: type(actual) in (int, Decimal) and actual == expected
-
-    def valid_threshold(n):
-        return type(n) in (int, Decimal) and -1 <= n <= 2 and Decimal(repr(float(n))) == n
-    abstention = dict(statistic=exact('first-hit-best-permitted-cosine'),
-                      threshold=exact(Decimal('0.5297041131124263')), status=exact('bootstrap-from-law'))
-    if measured:
-        abstention.update(status=exact('measured'), calibration_sha256=hash64, threshold=valid_threshold)
-    shape = dict(version=exact(version), status=exact('measured' if measured else 'placeholder'),
-                 dense_depth=exact(50), lexical_depth=exact(50),
-                 rrf=dict(k=exact(60), dense_weight=weight(1), lexical_weight=weight(Decimal('0.5')),
-                          routed_lexical_weight=weight(1)),
-                 abstention=abstention, source=dict(release=text, recipe_version=exact(3), calibration_sha256=hash64))
-    if version == 4:
-        abstention['entitled_threshold'] = valid_threshold
-        abstention['threshold'] = abstention['entitled_threshold']
-        shape['families'] = families
-    check(value, shape, 'retrieval')
-
-
 def require_signable_retrieval(retrieval):
     if (not isinstance(retrieval, dict) or type(retrieval.get('version')) is not int
             or (retrieval['version'], retrieval['version']) not in SIGNABLE_PAIRS):
         raise ValueError('frameworks recipe pair is not signable')
-
-
-def check_signable_pair(recipe, draft, measured, row):
-    if (not isinstance(recipe, dict) or not isinstance(measured, dict)
-            or (recipe.get('version'), measured.get('version')) not in SIGNABLE_PAIRS):
-        raise ValueError('frameworks recipe pair is not signable')
-    check_readable_pair(recipe, draft, measured, row)
 
 
 def check_readable_pair(recipe, draft, measured, row):
@@ -214,10 +179,16 @@ def validate_release(rel, paths):
         raise ValueError('release identity differs from request')
     if row.get('kind') != 'frameworks':
         raise ValueError('release row is not a frameworks release')
-    comparison_row = parse(row_bytes, parse_float=Decimal)
-    comparison_build = parse(build_bytes, parse_float=Decimal)
+    comparison_row = parse(row_bytes, parse_float=parse_float)
+    check_steps({name: comparison_row.get(name + '_recipe') for name in ROW_STEPS})
+    comparison_build = parse(build_bytes, parse_float=parse_float)
     recipe = comparison_build.get('recipe')
     parameters = recipe.get('parameters') if isinstance(recipe, dict) else None
+    for field in ('dense_recipe', 'lexical_recipe'):
+        if not isinstance(parameters, dict) or field not in parameters or field not in comparison_row:
+            raise ValueError(field)
+    check_index(comparison_row['dense_recipe'], comparison_row['lexical_recipe'])
+    check_index(parameters['dense_recipe'], parameters['lexical_recipe'])
     for field in ('schema_version', 'dense_recipe', 'lexical_recipe', 'retrieval_recipe'):
         source = comparison_build if field == 'retrieval_recipe' else parameters
         if (not isinstance(source, dict) or field not in source or field not in comparison_row
@@ -228,7 +199,7 @@ def validate_release(rel, paths):
     abstention = comparison_build['retrieval_recipe']['abstention']
     if (build.get('calibration_sha256') != abstention['calibration_sha256'] or
             report.get('calibration_sha256') != abstention['calibration_sha256'] or
-            not same_json(parse(report_bytes, parse_float=Decimal).get('threshold'), abstention['threshold'])):
+            not same_json(parse(report_bytes, parse_float=parse_float).get('threshold'), abstention['threshold'])):
         raise ValueError('frameworks calibration differs from measured retrieval recipe')
     version = schema_version(comparison_row['schema_version'])
     if schema_version(parameters['schema_version']) != version:

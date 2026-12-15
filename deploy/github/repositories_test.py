@@ -483,9 +483,11 @@ class FrameworksChannelTest(DualPolicyTest):
         self.directory = self.path / 'release'
         self.value = support.state()
         support.write_objects(self.directory / 'objects', self.value)
+        from frameworks_verified import row_sha256
         patcher = patch.dict(os.environ, dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'],
                                               VERIFIED_DUMP_SHA256=self.support.digest(self.value['dump']),
-                                              VERIFIED_SCHEMA_VERSION='2',
+                                              VERIFIED_SCHEMA_VERSION='2', VERIFIED_ROW_SHA256=row_sha256(self.value['row']),
+                                              VERIFIED_RECIPES_PLAIN='1',
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.path / 'registry')))
         patcher.start()
         self.addCleanup(patcher.stop)

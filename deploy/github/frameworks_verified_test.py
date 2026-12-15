@@ -25,7 +25,8 @@ class FrameworksVerifiedTest(unittest.TestCase):
     def test_verify_outputs_the_dump_digest_and_schema_version(self):
         value = state(schema_version=2)
         output = self.module.verify(REL, report_hash(value), self.objects(value))
-        self.assertEqual(output, f"dump_sha256={digest(value['dump'])}\nschema_version=2\n")
+        self.assertEqual(output, f"dump_sha256={digest(value['dump'])}\nschema_version=2\n"
+                                 f"row_sha256={self.module.row_sha256(value['row'])}\nrecipes_plain=1\n")
         schema_one = state(schema_version=1)
         schema_one['build']['recipe']['parameters']['schema_sha256'] = 'fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15'
         bind(schema_one)
@@ -48,8 +49,82 @@ class FrameworksVerifiedTest(unittest.TestCase):
         value['dump'] = fake_dump(2, data=release_sql(2, [row]))
         bind(value)
         self.assertEqual(self.module.verify(REL, report_hash(value), self.objects(value)),
-                         f"dump_sha256={digest(value['dump'])}\nschema_version=2\n")
+                         f"dump_sha256={digest(value['dump'])}\nschema_version=2\n"
+                         f"row_sha256={self.module.row_sha256(value['row'])}\nrecipes_plain=1\n")
         self.module.compare(REL, report_hash(value), self.objects(value), self.verified(value))
+
+    def test_signing_refuses_nonplain_dump_numbers_but_verification_accepts(self):
+        for token, number in (('1e0', 1.0), ('1E0', 1.0), ('-0.0', 0.0), ('-0', 0.0), ('1e-7', 1e-7)):
+            value = state()
+            value['row']['retrieval_recipe']['abstention']['threshold'] = number
+            value['build']['retrieval_recipe']['abstention']['threshold'] = number
+            value['report']['threshold'] = number
+            dumped = json.dumps(value['row']['retrieval_recipe'])
+            old = '"threshold": ' + json.dumps(number)
+            self.assertIn(old, dumped)
+            dumped = dumped.replace(old, '"threshold": ' + token, 1)
+            value['dump'] = fake_dump(2, data=release_sql(2, ['t\tframeworks\t2\t' + dumped]))
+            bind(value)
+            directory = self.objects(value)
+            output = self.module.verify(REL, report_hash(value), directory)
+            verified = dict(line.split('=', 1) for line in output.splitlines())
+            with self.subTest(token=token):
+                self.assertEqual(verified.get('recipes_plain'), '0')
+                env = self.verified(value, VERIFIED_ROW_SHA256=verified['row_sha256'], VERIFIED_RECIPES_PLAIN='0')
+                with self.assertRaisesRegex(ValueError, 'plain'):
+                    self.module.signable(REL, report_hash(value), directory, env)
+
+    def test_verify_refuses_dump_count_mismatch(self):
+        value = state()
+        value['dump'] = fake_dump(2, data=release_sql(2, controls=99))
+        bind(value)
+        directory = self.objects(value)
+        with self.assertRaisesRegex(ValueError, 'release row'):
+            self.module.verify(REL, report_hash(value), directory)
+
+    def test_signing_refuses_nonplain_step_numbers(self):
+        value = state()
+        old, new = b'"citation_min_bytes": 1', b'"citation_min_bytes": 1e0'
+        self.assertIn(old, value['dump'])
+        value['dump'] = value['dump'].replace(old, new, 1)
+        bind(value)
+        directory = self.objects(value)
+        output = self.module.verify(REL, report_hash(value), directory)
+        verified = dict(line.split('=', 1) for line in output.splitlines())
+        self.assertEqual(verified['recipes_plain'], '0')
+        env = self.verified(value, VERIFIED_ROW_SHA256=verified['row_sha256'], VERIFIED_RECIPES_PLAIN='0')
+        with self.assertRaisesRegex(ValueError, 'plain'):
+            self.module.signable(REL, report_hash(value), directory, env)
+
+    def test_signable_requires_plain_verified_dump(self):
+        value = state()
+        directory = self.objects(value)
+        for plain in (None, '', '0', 'true', '01'):
+            with self.subTest(plain=plain), self.assertRaisesRegex(ValueError, 'not plain'):
+                self.module.signable(REL, report_hash(value), directory, self.verified(value, VERIFIED_RECIPES_PLAIN=plain))
+
+    def test_signable_requires_verified_pair(self):
+        from frameworks_test_support import state_four
+        value = state_four()
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.module.signable(REL, report_hash(value), self.objects(value), self.verified(value))
+        value = state()
+        self.module.signable(REL, report_hash(value), self.objects(value), self.verified(value))
+
+    def test_signable_refuses_dump_and_export_with_different_recipe_bytes(self):
+        value = state()
+        value['row']['retrieval_recipe']['abstention']['threshold'] = 0.0
+        value['build']['retrieval_recipe']['abstention']['threshold'] = 0.0
+        value['report']['threshold'] = 0.0
+        dumped = json.loads(json.dumps(value['row']['retrieval_recipe']))
+        dumped['abstention']['threshold'] = 0
+        value['dump'] = fake_dump(2, data=release_sql(2, ['t\tframeworks\t2\t' + json.dumps(dumped)]))
+        bind(value)
+        directory = self.objects(value)
+        output = self.module.verify(REL, report_hash(value), directory)
+        verified = self.verified(value, VERIFIED_ROW_SHA256=dict(line.split('=', 1) for line in output.splitlines())['row_sha256'])
+        with self.assertRaisesRegex(ValueError, 'release row differs'):
+            self.module.signable(REL, report_hash(value), directory, verified)
 
     def test_verify_refuses_consistent_metadata_over_a_dump_of_another_schema(self):
         value = state(schema_version=2)
@@ -64,8 +139,10 @@ class FrameworksVerifiedTest(unittest.TestCase):
                          (b'"k": 60', b'"k": 61')]:
             with self.subTest(field=old):
                 value = state()
-                self.assertIn(old, value['dump'])
-                value['dump'] = value['dump'].replace(old, new)
+                recipe = json.dumps(value['row']['retrieval_recipe']).encode()
+                self.assertIn(old, recipe)
+                self.assertIn(recipe, value['dump'])
+                value['dump'] = value['dump'].replace(recipe, recipe.replace(old, new), 1)
                 bind(value)
                 with self.assertRaisesRegex(ValueError, 'dump retrieval recipe'):
                     self.module.verify(REL, report_hash(value), self.objects(value))
@@ -97,8 +174,8 @@ class FrameworksVerifiedTest(unittest.TestCase):
                 function('0' * 64)
 
     def verified(self, value, **changes):
-        return dict(dict(VERIFIED_DUMP_SHA256=digest(value['dump']), VERIFIED_SCHEMA_VERSION=str(value['row']['schema_version'])),
-                    **changes)
+        return dict(dict(VERIFIED_DUMP_SHA256=digest(value['dump']), VERIFIED_SCHEMA_VERSION=str(value['row']['schema_version']),
+                         VERIFIED_ROW_SHA256=self.module.row_sha256(value['row']), VERIFIED_RECIPES_PLAIN='1'), **changes)
 
     def test_compare_accepts_only_the_verified_dump_and_schema(self):
         value = state(schema_version=2)

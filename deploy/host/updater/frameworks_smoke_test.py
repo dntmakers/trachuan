@@ -7,7 +7,7 @@ from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_frameworks_steps import SAFE, STEPS
 from updater.deploy_io import command, CommandError, describe
 from updater.deploy_release_target import LockLost
-from updater.frameworks_steps_test import StepsFixture
+from updater.frameworks_steps_test import StepsFixture, step_recipes
 from updater.frameworks_verify_test import rules
 
 
@@ -24,8 +24,18 @@ class FrameworksValidateTest(StepsFixture, unittest.TestCase):
                        'SELECT pg_catalog.json_build_object(', 'pg_catalog.json_build_object(\'versions\''):
             self.assertIn(column, sql)
 
+    def test_validate_accepts_and_checks_restored_step_recipes(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
+                        kind='frameworks', steps=step_recipes())
+        self.responses['validate'] = json.dumps(expected).encode()
+        self.steps.validate(self.row)
+        expected['steps']['snapshot']['parameters']['public_floors'] = 'changed'
+        self.responses['validate'] = json.dumps(expected).encode()
+        with self.assertRaises(ValueError):
+            self.steps.validate(self.row)
+
     def test_validate_refuses_any_difference_from_manifest(self):
-        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks')
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
         changes = [dict(expected, rel='20990101'), dict(expected, schema_version=1), dict(expected, kind='law'),
                    {key: value for key, value in expected.items() if key != 'kind'},
                    dict(expected, counts=dict(expected['counts'], versions=expected['counts']['versions'] + 1)),
@@ -35,6 +45,61 @@ class FrameworksValidateTest(StepsFixture, unittest.TestCase):
             self.responses['validate'] = value
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'release row'):
                 self.steps.validate(self.row)
+
+    def test_validate_refuses_rounded_recipe_number(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        expected['recipes']['retrieval']['abstention']['threshold'] = 0.75
+        for old, new in ((b'"threshold": 0.75', b'"threshold": 0.75000000000000001'),
+                         (b'"k1": 1.2', b'"k1": 1.20000000000000001'),
+                         (b'"lexical_weight": 0.5', b'"lexical_weight": 0.50000000000000001'),
+                         (b'"dense_depth": 50', b'"dense_depth": 50.0')):
+            raw = json.dumps(expected).encode()
+            self.assertIn(old, raw)
+            self.responses['validate'] = raw.replace(old, new)
+            with self.subTest(field=old), self.assertRaisesRegex(ValueError, 'release row'):
+                self.steps.validate(self.row)
+
+    def test_validate_refuses_noninteger_row_metadata(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        raw = json.dumps(expected).encode()
+        for old, new in ((b'"schema_version": 2', b'"schema_version": 2.0'),
+                         (b'"versions": 3', b'"versions": 3e0')):
+            self.assertIn(old, raw)
+            self.responses['validate'] = raw.replace(old, new)
+            with self.subTest(field=old), self.assertRaises(ValueError):
+                self.steps.validate(self.row)
+
+    def test_validate_refuses_zero_with_exponent_over_400(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        expected['recipes']['retrieval']['abstention']['threshold'] = 0.0
+        self.responses['validate'] = json.dumps(expected).encode().replace(b'"threshold": 0.0', b'"threshold": 0e400')
+        self.steps.validate(self.row)
+        for token in (b'0e401', b'0e999999999999999999', b'0e9999999999999999999'):
+            self.responses['validate'] = json.dumps(expected).encode().replace(b'"threshold": 0.0', b'"threshold": ' + token)
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                self.steps.validate(self.row)
+
+    def test_validate_accepts_integer_and_decimal_float_equivalence(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        expected['recipes']['retrieval']['abstention']['threshold'] = 1.0
+        self.responses['validate'] = json.dumps(expected).encode().replace(b'"threshold": 1.0', b'"threshold": 1')
+        self.steps.validate(self.row)
+
+    def test_validate_accepts_signed_zero_equivalence(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        expected['recipes']['retrieval']['abstention']['threshold'] = 0.0
+        raw = json.dumps(expected).encode()
+        for token in (b'-0', b'-0.0', b'0'):
+            self.responses['validate'] = raw.replace(b'"threshold": 0.0', b'"threshold": ' + token)
+            with self.subTest(token=token):
+                self.steps.validate(self.row)
+
+    def test_validate_refuses_decimal_exponent_outside_parser_range(self):
+        expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
+        raw = json.dumps(expected).encode().replace(b'"k1": 1.2', b'"k1": 1e9999999999999999999999')
+        self.responses['validate'] = raw
+        with self.assertRaises(ValueError):
+            self.steps.validate(self.row)
 
     def test_validate_refuses_law_names_before_any_session(self):
         with self.assertRaisesRegex(ValueError, 'invalid frameworks database name'):

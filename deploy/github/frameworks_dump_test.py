@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from frameworks_test_support import (SENTINEL, VECTORS, fake_dump, release_recipes, release_sql, schema_sql, use_fake_pg_restore,
-                                     write_pg_restore)
+                                     valid_steps, write_pg_restore)
 
 
 COREFOUNDATION_CHILD_VARIABLES = {'__CF_USER_TEXT_ENCODING'}
@@ -66,6 +66,21 @@ class FrameworksDumpTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, message) as caught:
             self.module.check_dump(self.dump(data), version, self.retrieval)
         self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_dump_accepts_copy_escaped_parser_revision(self):
+        original = valid_steps()['parse']
+        updated = json.loads(json.dumps(original))
+        updated['parameters']['parsers'][0]['revision'] = 'future\\revision'
+        escaped = json.dumps(updated).replace('\\', '\\\\')
+        script = release_sql(2).replace(json.dumps(original), escaped, 1)
+        self.module.check_row(script, 2, self.retrieval)
+
+    def test_dump_rejects_invalid_step_recipe(self):
+        cases = json.loads(VECTORS.read_text())['step_cases']
+        raw = next(case['recipe'] for case in cases if case['name'] == 'snapshot/2/parameters.public_floors')
+        script = release_sql(2).replace(json.dumps(valid_steps()['snapshot']), raw)
+        with self.assertRaises(ValueError):
+            self.module.check_row(script, 2, self.retrieval)
 
     def test_dump_retrieval_four_vectors(self):
         vectors = json.loads(VECTORS.read_text())['retrieval_four']['measured_json']
@@ -125,16 +140,20 @@ class FrameworksDumpTest(unittest.TestCase):
 
     def test_dump_requires_one_unambiguous_retrieval_recipe(self):
         original = release_sql(2)
+        recipe = json.dumps(release_recipes()['retrieval'])
+        def changed(old, new):
+            self.assertIn(old, recipe)
+            return original.replace(recipe, recipe.replace(old, new, 1), 1)
         for name, sql in {
-            'missing': original.replace('retrieval_recipe', 'other'),
-            'duplicate': original.replace('kind', 'retrieval_recipe'),
-            'unknown': original.replace('"version": 2', '"version": 4'),
-            'decimal': original.replace('"version": 2', '"version": 2.0'),
-            'null': original.split('\t{')[0] + '\t' + r'\N' + '\n\\.\n',
-            'boolean': original.replace('"dense_weight": 1', '"dense_weight": true'),
-            'duplicate key': original.replace('"version": 2', '"version": 4, "version": 2'),
-            'malformed': original.replace('"version": 2', SENTINEL),
-            'extra field': original.replace('"version": 2', '"version": 2, "unknown": 0'),
+            'missing': original.replace('retrieval_recipe', 'other', 1),
+            'duplicate': original.replace('kind, rel', 'retrieval_recipe, rel', 1),
+            'unknown': changed('"version": 2', '"version": 4'),
+            'decimal': changed('"version": 2', '"version": 2.0'),
+            'null': original.rsplit('\t', 1)[0] + '\t' + r'\N' + '\n\\.\n',
+            'boolean': changed('"dense_weight": 1', '"dense_weight": true'),
+            'duplicate key': changed('"version": 2', '"version": 4, "version": 2'),
+            'malformed': changed('"version": 2', SENTINEL),
+            'extra field': changed('"version": 2', '"version": 2, "unknown": 0'),
         }.items():
             with self.subTest(name=name):
                 self.refused(fake_dump(2, data=sql), 2, 'dump retrieval recipe')

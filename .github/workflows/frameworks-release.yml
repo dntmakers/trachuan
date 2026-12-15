@@ -26,6 +26,8 @@ jobs:
     outputs:
       dump_sha256: ${{ steps.verify.outputs.dump_sha256 }}
       schema_version: ${{ steps.verify.outputs.schema_version }}
+      row_sha256: ${{ steps.verify.outputs.row_sha256 }}
+      recipes_plain: ${{ steps.verify.outputs.recipes_plain }}
     env:
       REL: ${{ inputs.rel }}
       REPORT_SHA256: ${{ inputs.report_sha256 }}
@@ -142,7 +144,10 @@ jobs:
           ACTOR: ${{ github.actor }}
           VERIFIED_DUMP_SHA256: ${{ needs.verify-dump.outputs.dump_sha256 }}
           VERIFIED_SCHEMA_VERSION: ${{ needs.verify-dump.outputs.schema_version }}
+          VERIFIED_ROW_SHA256: ${{ needs.verify-dump.outputs.row_sha256 }}
+          VERIFIED_RECIPES_PLAIN: ${{ needs.verify-dump.outputs.recipes_plain }}
         run: |
+          python3 deploy/github/frameworks_verified.py signable "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"
           printf '%s' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin
           trap 'oras logout ghcr.io' EXIT
           python3 deploy/github/frameworks_publish.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR"

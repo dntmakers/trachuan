@@ -26,6 +26,14 @@ GUARD = tuple("pg_catalog.current_setting('" + name + "') OPERATOR(pg_catalog.<>
                                   ('log_min_duration_statement', '-1'), ('log_statement', 'none')))
 
 
+def step_recipes():
+    path = Path(__file__).resolve().parents[2] / 'github/testdata/frameworks-recipe-vectors.json'
+    cases = json.loads(path.read_text())['step_cases']
+    versions = {'snapshot': 2, 'parse': 5, 'relate': 4, 'chunk': 1, 'embed': 1}
+    return {name: json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
+            for name, version in versions.items()}
+
+
 def classify(args, text):
     joined = ' '.join(args)
     if 'auth_owner' in args:
@@ -78,7 +86,7 @@ class StepsFixture:
             exists=b'f\n', owner=b'activator\n', configure=b'configured\n', effective=b'panic,panic,-1,none\n',
             restored=b'f\n', list=(HEADER + DATA + EXECUTABLE).encode(),
             validate=json.dumps(dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
-                                     kind='frameworks')).encode(),
+                                     kind='frameworks', steps=step_recipes())).encode(),
             check=b'ok\n', strays=b'f\n', protected=b'[]', catalog=b'{}', connections=b'f\n', shared=b'f\n',
             **{'release-check': b'{"status":"ok","search_hits":1,"read_items":1,"mapping_handle_checks":3,"mapping_pair_checks":2,"edge_kinds_present":3}\n', 'end-backends': b'0\nf\n',
                'target-oid': b'16400\n'})

@@ -111,6 +111,18 @@ class FrameworksUploadTest(UploadCase):
         self.assertIn('not signable', result.stderr)
         self.assert_nothing_uploaded()
 
+    def test_malformed_versions_are_refused_before_upload(self):
+        for version in ([2], 2.0, '2', True):
+            value = state()
+            value['build']['recipe']['parameters']['retrieval_recipe']['version'] = version
+            value['build']['retrieval_recipe']['version'] = version
+            value['row']['retrieval_recipe']['version'] = version
+            self.save(bind(value))
+            result = self.upload()
+            with self.subTest(version=version):
+                self.assert_refused(result)
+                self.assert_nothing_uploaded()
+
     def test_aws_failure_reports_filtered_operation(self):
         result = self.upload(FAKE_FAIL_ON='list-objects-v2')
         self.assert_refused(result)
@@ -434,7 +446,8 @@ class FrameworksConfinementTest(UploadCase):
 
     def test_replacing_dump_for_inspection_cannot_upload_a_mismatch(self):
         original = self.base / OBJECTS['frameworks.dump']
-        mismatched = self.value['dump'].replace(b'"version": 2', b'"version": 4')
+        recipe = json.dumps(self.value['row']['retrieval_recipe']).encode()
+        mismatched = self.value['dump'].replace(recipe, recipe.replace(b'"version": 2', b'"version": 4'), 1)
         self.assertNotEqual(mismatched, self.value['dump'])
         replacement = self.path / 'replacement.dump'
         replacement.write_bytes(self.value['dump'])
@@ -461,8 +474,9 @@ esac
 
     def test_mismatched_dump_with_production_sidecars_is_never_uploaded(self):
         value = state()
-        self.assertIn(b'"version": 2', value['dump'])
-        value['dump'] = value['dump'].replace(b'"version": 2', b'"version": 4')
+        recipe = json.dumps(value['row']['retrieval_recipe']).encode()
+        self.assertIn(recipe, value['dump'])
+        value['dump'] = value['dump'].replace(recipe, recipe.replace(b'"version": 2', b'"version": 4'), 1)
         self.save(bind(value))
         result = self.upload()
         self.assert_refused(result)

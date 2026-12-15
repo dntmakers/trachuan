@@ -74,6 +74,8 @@ def grants(name, reader='corpus_reader'):
 def release_row():
     return guard() + ("SELECT pg_catalog.json_build_object('kind',kind,'rel',rel,'schema_version',schema_version,"
                       "'counts',pg_catalog.json_build_object('versions',version_count,'controls',control_count),"
+                      "'steps',pg_catalog.json_build_object('snapshot',snapshot_recipe,'parse',parse_recipe,"
+                      "'relate',relate_recipe,'chunk',chunk_recipe,'embed',embed_recipe),"
                       "'recipes',pg_catalog.json_build_object('dense',dense_recipe,'chunk',chunk_recipe,"
                       "'lexical',lexical_recipe,'retrieval',retrieval_recipe)) FROM public.release WHERE singleton;")
 

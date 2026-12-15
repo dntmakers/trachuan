@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json_parse
 import math
@@ -19,6 +19,8 @@ def parse(data, **options):
                           parse_constant=invalid_constant, **options)
     except RecursionError as error:
         raise ValueError('JSON nesting too deep') from error
+    except InvalidOperation as error:
+        raise ValueError('invalid JSON number') from error
 
 
 def decode(data):
