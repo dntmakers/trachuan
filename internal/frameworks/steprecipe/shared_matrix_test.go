@@ -19,8 +19,8 @@ func TestSharedRecipeMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	var file map[string]json.RawMessage
-	if err := json.Unmarshal(data, &file); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(data, &file); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	if len(file["step_cases"]) == 0 && os.Getenv("UPDATE_FRAMEWORKS_RECIPE_VECTORS") != "1" {
 		t.Fatal("shared step cases missing")
@@ -41,27 +41,27 @@ func TestSharedRecipeMatrix(t *testing.T) {
 		file["recipe_matrix"] = generated
 		file["number_cases"] = numbers
 		file["step_cases"] = steps
-		updated, err := json.MarshalIndent(file, "", "  ")
-		if err != nil {
-			t.Fatal(err)
+		updated, indentErr := json.MarshalIndent(file, "", "  ")
+		if indentErr != nil {
+			t.Fatal(indentErr)
 		}
-		tmp, err := os.CreateTemp("", "frameworks-recipe-vectors-*.json")
-		if err != nil {
-			t.Fatal(err)
+		tmp, createErr := os.CreateTemp("", "frameworks-recipe-vectors-*.json")
+		if createErr != nil {
+			t.Fatal(createErr)
 		}
 		defer func() { _ = os.Remove(tmp.Name()) }()
-		if _, err := tmp.Write(append(updated, '\n')); err != nil {
-			t.Fatal(err)
+		if _, writeErr := tmp.Write(append(updated, '\n')); writeErr != nil {
+			t.Fatal(writeErr)
 		}
-		if err := tmp.Close(); err != nil {
-			t.Fatal(err)
+		if closeErr := tmp.Close(); closeErr != nil {
+			t.Fatal(closeErr)
 		}
-		if err := os.Rename(tmp.Name(), path); err != nil {
-			t.Fatal(err)
+		if renameErr := os.Rename(tmp.Name(), path); renameErr != nil {
+			t.Fatal(renameErr)
 		}
 	}
 	var stepCasesFromFile []stepCase
-	if err := json.Unmarshal(file["step_cases"], &stepCasesFromFile); err != nil {
+	if decodeErr := json.Unmarshal(file["step_cases"], &stepCasesFromFile); decodeErr != nil {
 		t.Fatal("missing step cases; regenerate recipe vectors")
 	}
 	actualSteps, err := json.Marshal(stepCasesFromFile)
@@ -76,7 +76,7 @@ func TestSharedRecipeMatrix(t *testing.T) {
 		})
 	}
 	var numberCases []testfixture.NumberCase
-	if err := json.Unmarshal(file["number_cases"], &numberCases); err != nil {
+	if decodeErr := json.Unmarshal(file["number_cases"], &numberCases); decodeErr != nil {
 		t.Fatal("missing number cases; run UPDATE_FRAMEWORKS_RECIPE_VECTORS=1 go test ./internal/frameworks/steprecipe -run TestSharedRecipeMatrix")
 	}
 	numberActual, err := json.Marshal(numberCases)
@@ -91,7 +91,7 @@ func TestSharedRecipeMatrix(t *testing.T) {
 		})
 	}
 	var cases []testfixture.MatrixCase
-	if err := json.Unmarshal(file["recipe_matrix"], &cases); err != nil {
+	if decodeErr := json.Unmarshal(file["recipe_matrix"], &cases); decodeErr != nil {
 		t.Fatal("missing recipe matrix; run UPDATE_FRAMEWORKS_RECIPE_VECTORS=1 go test ./internal/frameworks/steprecipe -run TestSharedRecipeMatrix")
 	}
 	actual, err := json.Marshal(cases)

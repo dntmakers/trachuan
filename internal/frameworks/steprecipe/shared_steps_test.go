@@ -114,13 +114,13 @@ func mutateLeaf(value any, target, prefix string, wrongType bool) any {
 		if wrongType {
 			return nil
 		}
-		switch value.(type) {
+		switch item := value.(type) {
 		case bool:
-			return !value.(bool)
+			return !item
 		case json.Number:
 			return json.Number("999")
 		case string:
-			return value.(string) + "-changed"
+			return item + "-changed"
 		default:
 			return "changed"
 		}
