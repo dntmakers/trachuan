@@ -104,6 +104,9 @@ built after resolution, for authorized versions only.
 
 ## Search
 
+[Framework ranking](frameworks-ranking.md) proposes citation priority and a
+change to fusion for retrieval 3. The rules below describe retrieval 2.
+
 Top level: `release`, `abstain`, `reason`, `message`, `frameworks`, `hits`,
 `gaps`, `next_cursor`, `access_set_version` and `access_unavailable` when set.
 `frameworks` is keyed by version handle: `code`, `version`, `name`, `publisher`,
