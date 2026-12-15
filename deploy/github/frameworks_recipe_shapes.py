@@ -47,12 +47,51 @@ CHUNK_1 = {'name': exact('chunk'), 'version': exact(1),
            'parameters': {'limit': integer, 'prefix_format_version': integer, 'schema': exact('chunks/1')}}
 LEXICAL_1 = {'version': exact(1), 'algorithm': text, 'input': text, 'normalization': text, 'tokenizer': text, 'hash': text,
              'dimensions': integer, 'k1': number, 'b': number, 'query': text, 'collision': text}
-RETRIEVAL_2 = {'version': exact(2), 'status': exact('measured'), 'dense_depth': integer, 'lexical_depth': integer,
-               'rrf': {'k': integer, 'dense_weight': number, 'lexical_weight': number, 'routed_lexical_weight': number},
-               'abstention': {'statistic': text, 'threshold': number, 'status': exact('measured'),
-                              'calibration_sha256': hash64},
-               'source': {'release': text, 'recipe_version': integer, 'calibration_sha256': hash64}}
-VERSIONS = {'dense': {1: DENSE_1}, 'chunk': {1: CHUNK_1}, 'lexical': {1: LEXICAL_1}, 'retrieval': {2: RETRIEVAL_2}}
+
+
+def families(value):
+    if not isinstance(value, list) or not value:
+        return False
+    previous = ''
+    for pair in value:
+        if not isinstance(pair, list) or len(pair) != 2:
+            return False
+        code, group = pair
+        if not isinstance(code, str) or re.fullmatch(r'[a-z][a-z0-9]*(-[a-z0-9]+)*', code) is None or code <= previous:
+            return False
+        family = code
+        if code.startswith(tuple('cisbench' + stem for stem in ('debian', 'rhel', 'ubuntu'))):
+            family = 'cis:linux'
+        elif code.startswith(tuple('cisbench' + stem for stem in ('kubernetes', 'gke', 'eks', 'aks', 'oke', 'openshift'))):
+            family = 'cis:kubernetes'
+        if group != code and group != family:
+            return False
+        previous = code
+    return True
+
+
+def threshold(value):
+    return number(value) and -1 <= value <= 2
+
+
+def weight(expected):
+    return lambda value: number(value) and value == expected
+
+
+RETRIEVAL_2 = {'version': exact(2), 'status': exact('measured'), 'dense_depth': exact(50), 'lexical_depth': exact(50),
+               'rrf': {'k': exact(60), 'dense_weight': weight(1), 'lexical_weight': weight(0.5),
+                       'routed_lexical_weight': weight(1)},
+               'abstention': {'statistic': exact('first-hit-best-permitted-cosine'), 'threshold': threshold,
+                              'status': exact('measured'), 'calibration_sha256': hash64},
+               'source': {'release': text, 'recipe_version': exact(3), 'calibration_sha256': hash64}}
+RETRIEVAL_4 = {'version': exact(4), 'status': exact('measured'), 'dense_depth': exact(50), 'lexical_depth': exact(50),
+               'rrf': {'k': exact(60), 'dense_weight': weight(1), 'lexical_weight': weight(0.5),
+                       'routed_lexical_weight': weight(1)},
+               'abstention': {'statistic': exact('first-hit-best-permitted-cosine'), 'threshold': threshold,
+                              'entitled_threshold': threshold, 'status': exact('measured'), 'calibration_sha256': hash64},
+               'source': {'release': text, 'recipe_version': exact(3), 'calibration_sha256': hash64}, 'families': families}
+VERSIONS = {'dense': {1: DENSE_1}, 'chunk': {1: CHUNK_1}, 'lexical': {1: LEXICAL_1},
+            'retrieval': {2: RETRIEVAL_2, 4: RETRIEVAL_4}}
 
 
 def check(value, shape, path):

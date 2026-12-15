@@ -8,7 +8,7 @@ from frameworks_cli import guarded
 from frameworks_manifest import document, read_manifest
 from frameworks_previous import require_signed
 from frameworks_registry import PRODUCTION, WORKFLOW, production, tagged_release
-from frameworks_release import LIMITS, report_id, validate_release
+from frameworks_release import LIMITS, report_id, require_signable_retrieval, validate_release
 from frameworks_verified import require_verified
 from manifest import canonical
 from publish import push
@@ -41,6 +41,7 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
         raise ValueError('dispatch frameworks release from main')
     report_id(report_sha256)
     facts = validate_release(rel, {name: directory / 'objects' / name for name in LIMITS})
+    require_signable_retrieval(facts.retrieval_recipe)
     if facts.report_sha256 != report_sha256:
         raise ValueError('report differs from the dispatched SHA-256')
     require_verified(facts)
@@ -62,6 +63,7 @@ def publish(directory, current_directory, ref, commit, repository):
         raise ValueError('dispatch frameworks release from main')
     path = directory / 'manifest.json'
     obj = read_manifest(path.read_bytes())
+    require_signable_retrieval(obj['recipes']['retrieval'])
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
     tag = 'frameworks-' + obj['rel']

@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from frameworks_test_support import (COMMIT, PREVIOUS, REL, SENTINEL, bind, calls, canonical, digest, install_fakes,
                                      link_previous, manifest_object, object_bytes, publish_tag, rebind_build,
-                                     report_hash, state, write_objects)
+                                     report_hash, state, state_four, write_objects)
 
 MAIN = 'refs/heads/main'
 REPOSITORY = 'ghcr.io/dannyota/trachuan-corpus-release'
@@ -51,6 +51,21 @@ class FrameworksPublishTest(unittest.TestCase):
 
     def pushed(self, tag):
         return json.loads((self.registry / tag / 'manifest.json').read_bytes())
+
+    def test_four_pair_is_refused_before_signing(self):
+        self.value = state_four()
+        write_objects(self.directory / 'objects', self.value)
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.run_release()
+        self.assertEqual(calls(self.log), [])
+
+    def test_four_manifest_is_refused_by_direct_publisher(self):
+        sign_dir = self.directory / 'direct-sign'
+        sign_dir.mkdir()
+        (sign_dir / 'manifest.json').write_bytes(canonical(manifest_object(state_four(), sequence=5)))
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+        self.assertEqual(calls(self.log), [])
 
     def test_signs_pushes_both_tags_and_keeps_signing_directory_clean(self):
         self.run_release()

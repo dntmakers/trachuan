@@ -349,6 +349,22 @@ def state(rel=REL, schema_version=2):
     return bind(result)
 
 
+def state_four():
+    value = state()
+    vectors = json.loads(VECTORS.read_text())['retrieval_four']
+    measured = json.loads(vectors['measured_json']['valid'])
+    value['build']['recipe']['version'] = 4
+    value['build']['recipe']['parameters']['retrieval_recipe'] = json.loads(vectors['draft_json'])
+    value['build']['retrieval_recipe'] = copy.deepcopy(measured)
+    value['row']['retrieval_recipe'] = copy.deepcopy(measured)
+    value['build']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+    value['report']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+    value['report']['threshold'] = measured['abstention']['threshold']
+    row = 't\tframeworks\t2\t' + json.dumps(measured)
+    value['dump'] = fake_dump(2, data=release_sql(2, [row]))
+    return bind(value)
+
+
 def bind(value):
     from frameworks_recipes import recipe_sha256
     value['build']['dump'] = dict(sha256=digest(value['dump']), size=len(value['dump']))

@@ -11,7 +11,7 @@ import unittest
 from repositories_test_support import enable_dual_policy
 from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, changes_bytes, digest,
                                      encoded, fake_dump, install_fakes, link_previous, manifest_object, object_bytes,
-                                     publish_tag, rebind_build, report_hash, state, write_run)
+                                     publish_tag, rebind_build, report_hash, state, state_four, write_run)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/corpus-upload.sh'
@@ -103,6 +103,14 @@ sys.stdout.buffer.write(Path(args[5]).read_bytes())
 
 
 class FrameworksUploadTest(UploadCase):
+    def test_four_pair_is_refused_before_upload(self):
+        self.value = state_four()
+        self.save()
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertIn('not signable', result.stderr)
+        self.assert_nothing_uploaded()
+
     def test_aws_failure_reports_filtered_operation(self):
         result = self.upload(FAKE_FAIL_ON='list-objects-v2')
         self.assert_refused(result)

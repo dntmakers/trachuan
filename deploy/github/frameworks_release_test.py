@@ -1,11 +1,12 @@
+from decimal import Decimal
 import importlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, bind, changes_bytes, digest, link_previous,
-                                     object_bytes, rebind_build, state, write_objects)
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, VECTORS, bind, changes_bytes, digest, link_previous,
+                                     object_bytes, rebind_build, state, state_four, write_objects)
 
 
 class FrameworksReleaseChecksTest(unittest.TestCase):
@@ -31,6 +32,62 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                                 changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
+    def test_four_pair_can_be_verified_but_is_not_signable(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        value = state()
+        draft = json.loads(vectors['draft_json'])
+        measured = json.loads(vectors['measured_json']['valid'])
+        value['build']['recipe']['version'] = 4
+        value['build']['recipe']['parameters']['retrieval_recipe'] = draft
+        value['build']['retrieval_recipe'] = measured
+        value['row']['retrieval_recipe'] = measured
+        value['build']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['threshold'] = measured['abstention']['threshold']
+        self.check(bind(value))
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.module.check_signable_pair(value['build']['recipe'], draft, measured, measured)
+
+    def test_four_retrieval_shared_vectors(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        self.module.check_retrieval(json.loads(vectors['draft_json'], parse_float=Decimal), 4, False)
+        for name, raw in vectors['measured_json'].items():
+            with self.subTest(name=name):
+                recipe = json.loads(raw, parse_float=Decimal)
+                if name == 'valid':
+                    self.module.check_retrieval(recipe, 4, True)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.module.check_retrieval(recipe, 4, True)
+
+    def test_four_calibration_hash_and_public_threshold_are_bound(self):
+        for side, field, mismatch in [('build', 'calibration_sha256', 'b' * 64),
+                                      ('report', 'calibration_sha256', 'b' * 64), ('report', 'threshold', 0.75)]:
+            value = state_four()
+            value[side][field] = mismatch
+            with self.subTest(side=side, field=field), self.assertRaisesRegex(ValueError, 'calibration'):
+                self.check(bind(value))
+
+    def test_four_draft_families_are_bound_to_measured(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        draft = json.loads(vectors['draft_json'], parse_float=Decimal)
+        measured = json.loads(vectors['measured_json']['valid'], parse_float=Decimal)
+        draft['families'] = [['fw-other', 'fw-other']]
+        with self.assertRaisesRegex(ValueError, 'families differ'):
+            self.module.check_readable_pair({'version': 4}, draft, measured, measured)
+
+    def test_four_refuses_threshold_that_rounds_in_go(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        measured = json.loads(vectors['measured_json']['valid'], parse_float=Decimal)
+        measured['abstention']['entitled_threshold'] = Decimal('0.75000000000000001')
+        with self.assertRaises(ValueError):
+            self.module.check_retrieval(measured, 4, True)
+
+    def test_signable_retrieval_version_requires_integer(self):
+        for version in (2.0, True, '2'):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'not signable'):
+                self.module.require_signable_retrieval({'version': version})
+
     def test_only_production_recipe_pair_is_signable(self):
         self.check()
         for build, retrieval in [(3, 3), (2, 3), (3, 2), (1, 1), (4, 4), (2.0, 2), (2, 2.0)]:
@@ -41,7 +98,9 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                 value['build']['retrieval_recipe']['version'] = retrieval
                 value['row']['retrieval_recipe']['version'] = retrieval
                 with self.assertRaisesRegex(ValueError, 'signable'):
-                    self.check(bind(value))
+                    self.module.check_signable_pair(value['build']['recipe'],
+                                                    value['build']['recipe']['parameters']['retrieval_recipe'],
+                                                    value['build']['retrieval_recipe'], value['row']['retrieval_recipe'])
 
     def test_requires_every_recipe_version(self):
         for index in range(4):

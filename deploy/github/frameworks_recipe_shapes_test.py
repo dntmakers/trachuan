@@ -1,6 +1,7 @@
 import copy
 import importlib
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -75,14 +76,14 @@ class RecipeShapesTest(unittest.TestCase):
     def test_numbers_outside_float_range_are_refused_with_field_path(self):
         for number in (9007199254740992, -9007199254740992, int(sys.float_info.max), -int(sys.float_info.max), sys.float_info.max):
             recipes = copy.deepcopy(self.recipes)
-            recipes['retrieval']['rrf']['dense_weight'] = number
+            recipes['lexical']['k1'] = number
             with self.subTest(number=number):
                 self.module.check_recipe_shapes(recipes)
         for number in (9007199254740993, -9007199254740993, 10**400, -(10**400), int(sys.float_info.max) + 1, -int(sys.float_info.max) - 1):
             recipes = copy.deepcopy(self.recipes)
-            recipes['retrieval']['rrf']['dense_weight'] = number
+            recipes['lexical']['k1'] = number
             with self.subTest(number=number), self.assertRaisesRegex(
-                    ValueError, '^invalid frameworks recipe value: retrieval.rrf.dense_weight$'):
+                    ValueError, '^invalid frameworks recipe value: lexical.k1$'):
                 self.module.check_recipe_shapes(recipes)
 
     def test_only_a_measured_retrieval_recipe_can_be_signed(self):
@@ -90,6 +91,30 @@ class RecipeShapesTest(unittest.TestCase):
         self.refused(lambda recipes: recipes.update(retrieval=placeholder))
         self.refused(lambda recipes: recipes['retrieval'].update(status='placeholder'))
         self.refused(lambda recipes: recipes['retrieval']['abstention'].update(status='bootstrap-from-law'))
+
+    def test_retrieval_two_rejects_values_outside_go_contract(self):
+        changes = [lambda r: r.update(dense_depth=51), lambda r: r.update(lexical_depth=49),
+                   lambda r: r['rrf'].update(k=61), lambda r: r['rrf'].update(dense_weight=2),
+                   lambda r: r['rrf'].update(lexical_weight=1), lambda r: r['rrf'].update(routed_lexical_weight=0),
+                   lambda r: r['abstention'].update(statistic='other'), lambda r: r['abstention'].update(threshold=3),
+                   lambda r: r['source'].update(recipe_version=4)]
+        for index, change in enumerate(changes):
+            recipes = copy.deepcopy(self.recipes)
+            change(recipes['retrieval'])
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                self.module.check_recipe_shapes(recipes)
+
+    def test_retrieval_four_shared_vectors(self):
+        vectors = json.loads((Path(__file__).parent / 'testdata' / 'frameworks-recipe-vectors.json').read_text())
+        for name, raw in vectors['retrieval_four']['measured_json'].items():
+            recipes = copy.deepcopy(self.recipes)
+            recipes['retrieval'] = json.loads(raw)
+            with self.subTest(name=name):
+                if name == 'valid':
+                    self.module.check_recipe_shapes(recipes)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.module.check_recipe_shapes(recipes)
 
     def test_the_recipe_set_is_closed(self):
         self.refused(lambda recipes: recipes.pop('chunk'))

@@ -8,7 +8,7 @@ from frameworks_cli import guarded
 from frameworks_manifest import document
 from frameworks_paths import private_directory, release_directory, source_file
 from frameworks_previous import require_active
-from frameworks_release import BUCKET, object_key, release_id
+from frameworks_release import BUCKET, object_key, release_id, require_signable_retrieval
 from frameworks_verified import verified_release
 from object_store import s3_endpoint
 from repositories import require_listed, write_repository
@@ -52,6 +52,7 @@ def s3_command(endpoint):
 
 def upload(rel, base, paths, facts, endpoint, repository):
     require_listed(repository)
+    require_signable_retrieval(facts.retrieval_recipe)
     from local_verifier import local_verifier
     verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'frameworks')
     os.umask(0o077)
@@ -80,6 +81,7 @@ def run(rel, dry_run, repository):
     base = release_directory(rel)
     paths = {name: source_file(base, relative) for name, relative in SOURCES.items()}
     with verified_release(rel, paths) as (facts, held):
+        require_signable_retrieval(facts.retrieval_recipe)
         document(repository, '0' * 40, 1, rel, facts)
         if dry_run:
             print_plan(rel, facts.report_sha256, repository)

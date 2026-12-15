@@ -1,11 +1,12 @@
 import importlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import (PREVIOUS, REL, SENTINEL, bind, changes_bytes, digest, fake_dump, link_previous,
-                                     report_hash, state, use_fake_pg_restore, write_objects)
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, VECTORS, bind, changes_bytes, digest, fake_dump, link_previous,
+                                     release_sql, report_hash, state, use_fake_pg_restore, write_objects)
 
 
 class FrameworksVerifiedTest(unittest.TestCase):
@@ -30,6 +31,25 @@ class FrameworksVerifiedTest(unittest.TestCase):
         bind(schema_one)
         with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
             self.module.verify(REL, report_hash(schema_one), self.objects(schema_one))
+
+    def test_verify_reads_four_pair_and_dump(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        value = state()
+        draft = json.loads(vectors['draft_json'])
+        measured = json.loads(vectors['measured_json']['valid'])
+        value['build']['recipe']['version'] = 4
+        value['build']['recipe']['parameters']['retrieval_recipe'] = draft
+        value['build']['retrieval_recipe'] = measured
+        value['row']['retrieval_recipe'] = measured
+        value['build']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['threshold'] = measured['abstention']['threshold']
+        row = 't\tframeworks\t2\t' + json.dumps(measured)
+        value['dump'] = fake_dump(2, data=release_sql(2, [row]))
+        bind(value)
+        self.assertEqual(self.module.verify(REL, report_hash(value), self.objects(value)),
+                         f"dump_sha256={digest(value['dump'])}\nschema_version=2\n")
+        self.module.compare(REL, report_hash(value), self.objects(value), self.verified(value))
 
     def test_verify_refuses_consistent_metadata_over_a_dump_of_another_schema(self):
         value = state(schema_version=2)

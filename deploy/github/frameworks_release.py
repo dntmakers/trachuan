@@ -6,7 +6,7 @@ from typing import NamedTuple
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
-from frameworks_recipe_shapes import check, exact, hash64, text
+from frameworks_recipe_shapes import check, exact, families, hash64, text
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from manifest import require_match
 
@@ -143,31 +143,51 @@ def check_retrieval(value, version, measured):
     def weight(expected):
         return lambda actual: type(actual) in (int, Decimal) and actual == expected
 
+    def valid_threshold(n):
+        return type(n) in (int, Decimal) and -1 <= n <= 2 and Decimal(repr(float(n))) == n
     abstention = dict(statistic=exact('first-hit-best-permitted-cosine'),
                       threshold=exact(Decimal('0.5297041131124263')), status=exact('bootstrap-from-law'))
     if measured:
-        abstention.update(status=exact('measured'), calibration_sha256=hash64,
-                          threshold=lambda n: type(n) in (int, Decimal) and -1 <= n <= 2)
-    check(value, dict(version=exact(version), status=exact('measured' if measured else 'placeholder'),
-                      dense_depth=exact(50), lexical_depth=exact(50),
-                      rrf=dict(k=exact(60), dense_weight=weight(1), lexical_weight=weight(Decimal('0.5')),
-                               routed_lexical_weight=weight(1)),
-                      abstention=abstention, source=dict(release=text, recipe_version=exact(3), calibration_sha256=hash64)),
-          'retrieval')
+        abstention.update(status=exact('measured'), calibration_sha256=hash64, threshold=valid_threshold)
+    shape = dict(version=exact(version), status=exact('measured' if measured else 'placeholder'),
+                 dense_depth=exact(50), lexical_depth=exact(50),
+                 rrf=dict(k=exact(60), dense_weight=weight(1), lexical_weight=weight(Decimal('0.5')),
+                          routed_lexical_weight=weight(1)),
+                 abstention=abstention, source=dict(release=text, recipe_version=exact(3), calibration_sha256=hash64))
+    if version == 4:
+        abstention['entitled_threshold'] = valid_threshold
+        abstention['threshold'] = abstention['entitled_threshold']
+        shape['families'] = families
+    check(value, shape, 'retrieval')
+
+
+def require_signable_retrieval(retrieval):
+    if (not isinstance(retrieval, dict) or type(retrieval.get('version')) is not int
+            or (retrieval['version'], retrieval['version']) not in SIGNABLE_PAIRS):
+        raise ValueError('frameworks recipe pair is not signable')
 
 
 def check_signable_pair(recipe, draft, measured, row):
+    if (not isinstance(recipe, dict) or not isinstance(measured, dict)
+            or (recipe.get('version'), measured.get('version')) not in SIGNABLE_PAIRS):
+        raise ValueError('frameworks recipe pair is not signable')
+    check_readable_pair(recipe, draft, measured, row)
+
+
+def check_readable_pair(recipe, draft, measured, row):
     sources = (recipe, draft, measured, row)
     if any(not isinstance(source, dict) or type(source.get('version')) is not int for source in sources):
         raise ValueError('missing or invalid signable recipe version')
     pair = (recipe['version'], measured['version'])
-    if pair not in SIGNABLE_PAIRS or draft['version'] != pair[1] or row['version'] != pair[1]:
+    if pair not in {(2, 2), (4, 4)} or draft['version'] != pair[1] or row['version'] != pair[1]:
         raise ValueError('frameworks recipe pair is not signable')
     check_retrieval(draft, pair[1], False)
     check_retrieval(measured, pair[1], True)
     check_retrieval(row, pair[1], True)
     if not same_json(draft['source'], measured['source']):
         raise ValueError('frameworks retrieval source differs from draft')
+    if pair == (4, 4) and not same_json(draft['families'], measured['families']):
+        raise ValueError('frameworks retrieval families differ from draft')
 
 
 def validate_release(rel, paths):
@@ -203,7 +223,7 @@ def validate_release(rel, paths):
         if (not isinstance(source, dict) or field not in source or field not in comparison_row
                 or not same_json(comparison_row[field], source[field])):
             raise ValueError(field)
-    check_signable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
+    check_readable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
                         comparison_row['retrieval_recipe'])
     abstention = comparison_build['retrieval_recipe']['abstention']
     if (build.get('calibration_sha256') != abstention['calibration_sha256'] or

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import (SENTINEL, fake_dump, release_recipes, release_sql, schema_sql, use_fake_pg_restore,
+from frameworks_test_support import (SENTINEL, VECTORS, fake_dump, release_recipes, release_sql, schema_sql, use_fake_pg_restore,
                                      write_pg_restore)
 
 
@@ -66,6 +66,18 @@ class FrameworksDumpTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, message) as caught:
             self.module.check_dump(self.dump(data), version, self.retrieval)
         self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_dump_retrieval_four_vectors(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']['measured_json']
+        for name, raw in vectors.items():
+            retrieval = json.loads(raw, parse_float=Decimal)
+            script = release_sql(2, ['t\tframeworks\t2\t' + raw])
+            with self.subTest(name=name):
+                if name == 'valid':
+                    self.module.check_row(script, 2, retrieval)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.module.check_row(script, 2, retrieval)
 
     def test_versions_match_the_signer_digests(self):
         self.assertEqual(set(self.module.FACTS), set(importlib.import_module('frameworks_release').SCHEMA_SHA256))
