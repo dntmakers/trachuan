@@ -268,3 +268,14 @@ accuracy on either cohort.
   the restored text. Fixed-input contract tests cover the route. The 89 existing
   old product cases keep their expectations. Item 4 allows the restoration-only
   recipe change at equal recall and MRR.
+- 2026-12-15 (proposed, pending owner approval). For item 4, carry the MRR@8
+  high-water mark and tolerance eligibility across complete dense pairs in one
+  approved [patch class](../design/embedding-runtime-upgrades.md#identity).
+  Require the
+  [vector proof](../design/embedding-runtime-upgrades.md#proof-before-admission)
+  before admission. Resetting the baseline on a byte-identical patch could hide
+  cumulative rank loss. Keep exact report hashes, strict recall and all other
+  [tolerance conditions](../design/evaluation-mrr-tolerance.md#when-the-tolerance-applies).
+  This requires approval together with
+  [ADR 0009](0009-dense-embedding-recipe.md#history) and
+  [ADR 0011](0011-embedder-services.md#history).

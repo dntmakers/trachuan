@@ -137,14 +137,16 @@ the run.
    rollback within the seven-day window and is exempt. The proposed
    [signed recovery exception](corpus-release-recovery.md#host-transition) binds
    the actual source separately and preserves the evaluated predecessor.
-3. Check compatibility: the
-   [bounded helper](updater-processes.md#cgroup-boundary) runs the deployed
+3. The [bounded helper](updater-processes.md#cgroup-boundary) runs the deployed
    server's `release-check`, which prints its served schema versions and recipes
-   and the running query embedder's recipe. A recipe difference is status
-   `waiting` ([recipe changes](corpus-release-changes.md#recipe-changes)),
-   alarmed after 24 hours. A pinned image/corpus pair uses that coordinated path
-   and its [recovery journal](paired-activation-recovery.md), not an independent
-   corpus conclusion. Refuse below the free memory and disk thresholds in
+   and the running query embedder's recipe. Only the
+   [proposed patch rule](embedding-recipe-readers.md#one-registry) permits a
+   different stored pair. Check both hashes even for document-only changes. A
+   well-formed unknown or incompatible pair returns `waiting` under
+   [recipe changes](corpus-release-changes.md#recipe-changes). A pinned
+   image/corpus pair uses that coordinated path and its
+   [recovery journal](paired-activation-recovery.md), not an independent corpus
+   conclusion. Refuse below the free memory and disk thresholds in
    [host budgets](budgets-host.md#host-memory-estimates).
 4. `new`: download the dump through the instance principal with the OCI Python
    SDK into `/srv/trachuan/data/releases/<cc>-<rel>/`; require size and SHA-256
@@ -176,7 +178,7 @@ waited more than 24 hours, and within minutes on an
 
 Unit tests: a wrong workflow identity, an unprotected signer (a dispatch from a
 branch), a dump hash or size mismatch, a report for another dump, a report
-without `quality_pass`, an older sequence, a recipe mismatch (waiting), a
+without `quality_pass`, an older sequence, an incompatible recipe (waiting), a
 restored `release` row that differs, and a crash after each journal step with
 resume and abort, a retained database with a different dump digest, an extension
 outside the allowlist, an abort or prune that targets the active or a retained

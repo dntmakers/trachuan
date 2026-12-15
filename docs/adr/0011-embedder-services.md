@@ -114,3 +114,12 @@ Retain prior artifacts for rollback.
 - 2026-12-05: clarified that the image reads a local model mount. Proposed
   [signed distribution](../design/query-model-distribution.md) replaces manual
   host provisioning while keeping queryembed free of runtime downloads.
+- 2026-12-15 (proposed, pending owner approval). Allow the serving query hash to
+  differ from the evaluated hash only for complete pairs admitted under
+  [ADR 0009](0009-dense-embedding-recipe.md#history) and the
+  [runtime proof](../design/embedding-runtime-upgrades.md#proof-before-admission).
+  Keep the active vectors and evaluation. Bind each request to the image's exact
+  service hash. New builds, calibration and cache reuse remain exact. The
+  existing match and rebuild rules apply until the owner approves this revision,
+  ADR 0009 and [ADR 0010](0010-retrieval-evaluation-for-agents.md#history)
+  together.

@@ -132,9 +132,11 @@ and exact search. Never infer English fit from Vietnam scores.
 Keep one signed query model. A failed gate blocks SG. A model replacement needs
 owner revisions to ADRs 0009 and 0011, compliance with ADR 0016, new affected
 builds and evaluations, and an extended [atomic pair](corpus-release-changes.md)
-covering every incompatible law country and frameworks. Never mix query hashes
-or start a second model implicitly. Reuse document vectors only for unchanged
-inputs and document recipes.
+covering every incompatible law country and frameworks. All serving engines must
+use one live query hash. Only the
+[proposed patch rule](embedding-recipe-readers.md#one-registry) allows stored
+hashes to differ from it. Never start a second model implicitly. Reuse document
+vectors only for unchanged inputs and document recipes.
 
 ### SG candidate pools
 
