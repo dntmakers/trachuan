@@ -21,6 +21,9 @@ func (e *Engine) Search(ctx context.Context, request Request, caller Caller) (Re
 
 func (e *Engine) search(ctx context.Context, request Request, caller Caller, observation *calibrationObservation) (Response, error) {
 	p := e.project(caller)
+	if observation != nil && observation.entitled {
+		p.licensedPath = true
+	}
 	response := Response{Release: e.release, AccessSetVersion: p.version, AccessUnavailable: caller.AccessUnavailable}
 	r, err := e.validate(request)
 	if err != nil {
@@ -44,35 +47,55 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 		return response, ErrUnavailable
 	}
 	ids := e.selectVersions(r)
+	if p.licensedPath {
+		p = p.restrict(ids)
+	}
 	controls := e.controlsFor(ids)
-	lookup := e.lookup(r.Query, controls)
-	rankedHits := lookup
-	if len(lookup) == 0 {
+	rankedHits := e.lookup(r.Query, controls)
+	lookup := len(rankedHits) > 0
+	if !lookup {
+		var pins []ranked
+		scanControls := controls
+		if p.licensedPath {
+			pins = e.terminalPins(r.Query, controls)
+		} else {
+			scanControls = e.controlsFor(e.selectVersions(Request{}))
+		}
 		vector, embedErr := e.embed(ctx, r.Query)
 		if embedErr != nil {
 			return response, embedErr
 		}
-		allIDs := e.selectVersions(Request{})
-		allControls := e.controlsFor(allIDs)
-		chunks, collectErr := e.collect(ctx, tx, allIDs, p, vector.Values, r.Query, allControls)
+		chunks, collectErr := e.collect(ctx, tx, p, vector.Values, r.Query, scanControls)
 		if collectErr != nil {
 			return response, collectErr
 		}
-		rankedHits = e.rankFiltered(chunks, allControls, controls)
-		if observation == nil {
-			e.abstention(&response, rankedHits)
-		} else if len(rankedHits) > 0 {
-			observation.cosine = &rankedHits[0].cosine
+		if p.licensedPath {
+			rankedHits = prependPins(pins, e.rankLicensed(chunks, controls))
+			lookup = len(pins) > 0
+		} else {
+			rankedHits = e.rankFiltered(chunks, scanControls, controls)
+		}
+		if ctx.Err() != nil {
+			return response, ErrUnavailable
 		}
 	}
 	if observation != nil {
-		observation.lookup = len(lookup) > 0
+		observation.lookup = lookup
+		if !lookup && len(rankedHits) > 0 {
+			observation.cosine = &rankedHits[0].cosine
+		}
+	} else if !lookup {
+		if p.licensedPath {
+			abstainBelow(&response, rankedHits, *e.recipe.Abstention.EntitledThreshold)
+		} else {
+			e.abstention(&response, rankedHits)
+		}
 	}
 	if position > len(rankedHits) {
 		return response, ErrInvalidRequest
 	}
 	page := rankedHits[position:min(len(rankedHits), position+r.Limit)]
-	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p, len(lookup) > 0)
+	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p)
 	if err != nil {
 		return response, err
 	}
@@ -108,7 +131,7 @@ func (e *Engine) lookup(query string, controls map[int64]*control) []ranked {
 				continue
 			}
 			if routeSet[citationRoute{code: route.code, citation: route.citation, cisBenchmark: v.cisBenchmark}] {
-				result = append(result, ranked{controlID: c.id})
+				result = append(result, ranked{controlID: c.id, lookup: true})
 			}
 		}
 		if len(result) > 0 {

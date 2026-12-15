@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
-	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 	"golang.org/x/text/unicode/norm"
 )
@@ -93,11 +92,7 @@ func (e *Engine) citations(query string) []citationRoute {
 					if v.cisBenchmark {
 						citation = strings.Trim(strings.TrimPrefix(candidateQuery, prefix), " ")
 					}
-					normalized := strings.ReplaceAll(citation, " ", "")
-					valid := validator.Valid(v.info.Code, v.info.Version, citation)
-					if v.cisBenchmark {
-						valid = parse.ValidCISBenchmarkCitation(normalized)
-					}
+					normalized, valid := lookupCitation(v, citation, validator)
 					if valid {
 						route := citationRoute{code: v.info.Code, citation: normalized, cisBenchmark: v.cisBenchmark}
 						if !seen[route] {

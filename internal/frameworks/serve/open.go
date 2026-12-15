@@ -41,7 +41,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	if schema.CheckSchema(ctx, db, schemaVersion) != nil {
 		return nil, ErrUnavailable
 	}
-	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.recipe.validate() != nil || e.lexical != lexical.Recipe1() {
+	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.lexical != lexical.Recipe1() {
 		return nil, ErrUnavailable
 	}
 	for i, name := range []string{"chunk", "snapshot", "parse", "relate", "embed"} {
@@ -70,6 +70,9 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 		return nil, err
 	}
 	if err = e.bindCitationSchemes(steps[2], options.ParserTable); err != nil {
+		return nil, err
+	}
+	if err = e.validateFamilies(); err != nil {
 		return nil, err
 	}
 	if err = e.loadPartitions(ctx); err != nil {
