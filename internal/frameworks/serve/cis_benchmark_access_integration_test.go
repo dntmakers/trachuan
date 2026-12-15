@@ -52,8 +52,8 @@ func TestCISBenchmark_RestoredEditionAccess(t *testing.T) {
 				doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
 				dense := retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()}
 				chunk := map[string]any{"name": "chunk", "version": 1, "parameters": map[string]any{"schema": "chunks/1", "limit": 512, "prefix_format_version": 1}}
-				relate := map[string]any{"name": "relate", "version": 4, "parameters": map[string]any{}}
-				embed := map[string]any{"name": "embed", "version": 1, "parameters": map[string]any{}}
+				relate := steprecipe.Relate(4)
+				embed := steprecipe.Embed()
 				hash := strings.Repeat("a", 64)
 				ranking := rankRecipe()
 				ranking.Source.Release, ranking.Source.CalibrationSHA256 = "vn/20990101", hash

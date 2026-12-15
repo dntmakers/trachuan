@@ -161,12 +161,16 @@ For each [growth comparison](frameworks-ranking.md#proof-before-adoption),
 compare `cases[].case_sets` separately for `public` and `licensed` using
 [membership](../../internal/frameworks/build/evaluate_metrics.go) in both
 reports. Require accepted status, equal ID, target and label, and identical
-frozen questions. Exclude licensed positives from public even when free-only
-outcomes exist. Report changes apart. Newly accepted cases enter current gates
-only. Never pair rejected, out-of-release or unverified rows. Fail missing or
-errored outcomes on eligible pairs. Require open balanced accuracy on paired
-positives and negatives to hold or improve in each set. Report both component
-rates and individual flips by class and mode (negatives open only). Diagnose
+frozen questions: equal case-file hashes, or equal bytes in the predecessor's
+[`previous/golden.csv`](frameworks-snapshot.md), else fail. Exclude licensed
+positives from public even when free-only outcomes exist. Report changes apart.
+Newly accepted cases enter current gates only. Never pair rejected,
+out-of-release or unverified rows. Fail missing or errored outcomes on eligible
+pairs. Require open balanced accuracy on paired positives and negatives to hold
+or improve in each set. The result feeds `previous_diff.pass` and
+`quality_pass`; `report.json` keeps its shape. Write component rates and flips
+by ID, class, mode and direction (negatives open only, no text) to
+`evaluate/paired-abstention.json`, mode 0600, never uploaded or signed. Diagnose
 route, leader and threshold changes by replaying the old threshold. A single
 flip has no separate veto. This frameworks gate uses the metric in
 [ADR 0010](../adr/0010-retrieval-evaluation-for-agents.md#decision) and keeps

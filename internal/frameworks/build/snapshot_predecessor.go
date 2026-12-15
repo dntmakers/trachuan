@@ -26,10 +26,11 @@ const (
 type predecessorVerifier func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error)
 
 type verifiedPredecessor struct {
-	report   []byte
-	identity []byte
-	manifest []byte
-	bundle   []byte
+	rel, caseHash string
+	report        []byte
+	identity      []byte
+	manifest      []byte
+	bundle        []byte
 }
 
 func resolvePredecessorVerifier(verify predecessorVerifier) predecessorVerifier {
@@ -103,7 +104,7 @@ func verifyStagedPredecessor(ctx context.Context, root *os.Root, sourceDir, work
 	if err != nil {
 		return nil, hide("read previous report", err)
 	}
-	ref, _, err := parsePreviousReport(reportBytes, "")
+	ref, previous, err := parsePreviousReport(reportBytes, "")
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +144,7 @@ func verifyStagedPredecessor(ctx context.Context, root *os.Root, sourceDir, work
 		return nil, fmt.Errorf("previous identity release mismatch")
 	}
 	return &verifiedPredecessor{
+		rel: ref.Rel, caseHash: previous.CaseFileSHA256,
 		report:   reportBytes,
 		identity: identityBytes,
 		manifest: bytes.Clone(verified.ManifestBytes),

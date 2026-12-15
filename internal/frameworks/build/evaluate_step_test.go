@@ -155,15 +155,27 @@ func TestRun_EvaluationFailureAfterResultDoesNotPublish(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(work, "20990101/evaluate"))
 }
 
-type returnedResultEvaluator struct{ fakeDatabase }
+type returnedResultEvaluator struct {
+	fakeDatabase
+	invalid bool
+}
 
-func (returnedResultEvaluator) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
+func (d returnedResultEvaluator) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
 	if req.InspectRestored != nil {
 		if err := req.InspectRestored(ctx, nil); err != nil {
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{Restored: true, Cases: []CaseResult{{ID: "original"}}, CaseSets: map[string]CaseSetMetrics{}, Gaps: []GapTotal{}}, nil
+	result, err := syntheticEvaluation(req)
+	if err != nil {
+		return result, err
+	}
+	if d.invalid {
+		result.Cases = []CaseResult{{ID: "unexpected"}}
+	} else {
+		result.Invariant.Callers[0].Failures = []InvariantFailure{{Operation: "original", Class: "all"}}
+	}
+	return result, nil
 }
 
 func TestRun_EvaluationStoresReturnedResult(t *testing.T) {
@@ -171,6 +183,13 @@ func TestRun_EvaluationStoresReturnedResult(t *testing.T) {
 	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, returnedResultEvaluator{}))
 	rows := readRows[EvaluationReport](t, filepath.Join(work, "20990101/evaluate/report.json"))
 	require.Len(t, rows, 1)
-	require.Len(t, rows[0].Cases, 1)
-	require.Equal(t, "original", rows[0].Cases[0].ID)
+	require.Len(t, rows[0].Invariant.Callers[0].Failures, 1)
+	require.Equal(t, "original", rows[0].Invariant.Callers[0].Failures[0].Operation)
+}
+
+func TestRun_RefusesUnboundPlaceholder(t *testing.T) {
+	work := fixture(t)
+	err := testDefaultRun(t.Context(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, returnedResultEvaluator{invalid: true})
+	require.ErrorContains(t, err, "evaluation report mismatch")
+	require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 }

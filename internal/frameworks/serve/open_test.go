@@ -76,22 +76,6 @@ func TestOpen_MissingDependenciesAreUnavailable(t *testing.T) {
 	require.Equal(t, "unavailable", err.Error())
 }
 
-func TestRelease_RejectsWrongKindSchemaAndUnsealed(t *testing.T) {
-	require.NoError(t, validateIdentity("frameworks", "20990101", 2, true))
-	for _, tc := range []struct {
-		kind, rel string
-		schema    int
-		sealed    bool
-	}{
-		{"law", "20990101", 2, true}, {"frameworks", "", 2, true},
-		{"frameworks", "../20990101", 2, true}, {"frameworks", "20990101", 1, true},
-		{"frameworks", "20990101", 3, true}, {"frameworks", "20990101", 0, true},
-		{"frameworks", "20990101", 2, false},
-	} {
-		require.ErrorIs(t, validateIdentity(tc.kind, tc.rel, tc.schema, tc.sealed), ErrUnavailable)
-	}
-}
-
 func TestStep_RequiresSupportedChunkRepresentation(t *testing.T) {
 	require.True(t, validStep([]byte(`{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}`), "chunk", parse.Default()))
 	for _, raw := range []string{

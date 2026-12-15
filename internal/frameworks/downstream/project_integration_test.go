@@ -5,7 +5,6 @@ package downstream_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,7 +12,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/downstream"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -33,16 +32,13 @@ func openSchemaDB(t *testing.T, schemaVersion int) *pgx.Conn {
 
 func insertReleaseRow(t *testing.T, conn *pgx.Conn, rel string, schemaVersion int, fwCount, verCount, ctrlCount int) {
 	t.Helper()
-	raw, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, ""))
-	require.NoError(t, err)
-	_, err = conn.Exec(context.Background(), `INSERT INTO release(
- singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
- snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,
+	set := testfixture.RecipeFixture(t, "retrieval", 2)
+	_, err := conn.Exec(t.Context(), `INSERT INTO release(
+ singleton,kind,rel,schema_version,snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,dense_recipe,lexical_recipe,retrieval_recipe,
  snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
  framework_count,version_count,control_count,built_at)
- VALUES(true,'frameworks',$1,$2,'{}','{}','{}','{}','{}',$3::jsonb,'{}','{}',
- repeat('a',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64),$4,$5,$6,now())`,
-		rel, schemaVersion, string(raw), fwCount, verCount, ctrlCount)
+ VALUES(true,'frameworks',$9,$10,$1,$2,$3,$4,$5,$6,$7,$8,
+ repeat('a',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64),$11,$12,$13,now())`, append(set.Columns(), rel, schemaVersion, fwCount, verCount, ctrlCount)...)
 	require.NoError(t, err)
 }
 
@@ -784,5 +780,16 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 		cancel()
 		_, err = downstream.Project(canceledCtx, tx, "20990102")
 		require.True(t, errors.Is(err, context.Canceled))
+	})
+}
+
+func TestProject_RecipeReader(t *testing.T) {
+	conn := openSchemaDB(t, 2)
+	seedFullSchema2(t, conn, syntheticSeedOptions{})
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
+		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
+		require.NoError(t, err)
+		_, err = projectReadOnly(t, conn, "20990102")
+		return err
 	})
 }

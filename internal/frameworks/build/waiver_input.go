@@ -52,7 +52,7 @@ func privateInputLimit(name string) int64 {
 		return MaxOCRApprovalBytes
 	case mappingEdgesInput:
 		return MaxMappingEdgesBytes
-	case previousReportInput:
+	case previousReportInput, previousGoldenInput:
 		return MaxPreviousReportBytes
 	case previousIdentityInput:
 		return MaxPreviousIdentityBytes

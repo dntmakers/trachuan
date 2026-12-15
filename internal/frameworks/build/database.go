@@ -10,6 +10,7 @@ import (
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/downstream"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
@@ -63,10 +64,7 @@ func databaseRecipe() map[string]any {
 	}
 }
 
-func denseRecipe() retrieval.DenseRecipe {
-	document, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
-	return retrieval.DenseRecipe{Version: 1, Model: document.Model, Dimensions: document.Dimensions, Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash()}
-}
+func denseRecipe() retrieval.DenseRecipe { return steprecipe.Dense() }
 
 func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, expected recipe, embedder Embedder, database Database, opener CalibrationOpener, frozen *snapshotParseInputs) error {
 	if database == nil {
@@ -104,7 +102,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 		if calibrationErr != nil {
 			return calibrationErr
 		}
-		id, projectErr := resolveDownstreamProjector(project)(ctx, conn, request.Rel)
+		id, projectErr := resolveDownstreamProjector(project)(ctx, conn, request.Rel, data.parserTable)
 		if projectErr != nil {
 			return projectErr
 		}
@@ -121,7 +119,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 		if project == nil {
 			return fmt.Errorf("downstream identity was not projected")
 		}
-		id, projectErr := project(ctx, nil, request.Rel)
+		id, projectErr := project(ctx, nil, request.Rel, data.parserTable)
 		if projectErr != nil {
 			return hide("project downstream identity", projectErr)
 		}
@@ -189,10 +187,11 @@ func syncDump(path string) error {
 }
 
 type validatedBuild struct {
-	manifest      buildManifest
-	raw           []byte
-	identityBytes []byte
-	changesBytes  []byte
+	public, entitled *CalibrationRecord
+	manifest         buildManifest
+	raw              []byte
+	identityBytes    []byte
+	changesBytes     []byte
 }
 
 func validateBuild(base string, frozen *snapshotParseInputs, expected recipe) error {
@@ -239,11 +238,19 @@ func validatedBuildManifest(base string, frozen *snapshotParseInputs, expected r
 			return validatedBuild{}, err
 		}
 	}
-	if err = validateCalibration(calibration, m, frozen.outputs["trachuan/golden.csv"]); err != nil {
+	public, entitled, err := readCalibration(calibration, m, frozen.outputs["trachuan/golden.csv"])
+	if err != nil {
 		return validatedBuild{}, err
+	}
+	if public != nil {
+		if err = validateCalibrationCases(base, frozen, public, m); err != nil {
+			return validatedBuild{}, err
+		}
 	}
 	return validatedBuild{
 		manifest:      m,
+		public:        public,
+		entitled:      entitled,
 		raw:           data,
 		identityBytes: identityRaw,
 		changesBytes:  changesRaw,

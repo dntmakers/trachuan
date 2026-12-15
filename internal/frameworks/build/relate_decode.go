@@ -16,17 +16,13 @@ func readRelateRows(frozen *snapshotParseInputs, base string) ([]relate.TypedEdg
 	if err != nil {
 		return nil, err
 	}
-	if step.manifest.Recipe.Name != "relate" {
-		return nil, fmt.Errorf("unsupported relate recipe")
-	}
-	schema, _ := step.manifest.Recipe.Parameters["schema"].(string)
 	var decode func([]byte) ([]relate.TypedEdge, error)
-	switch {
-	case step.manifest.Recipe.Version == 4 && schema == "edges/1":
+	switch step.manifest.Recipe.Version {
+	case 4:
 		decode = decodeEdgesV1
-	case step.manifest.Recipe.Version == 5 && schema == "edges/2":
+	case 5:
 		decode = decodeEdgesV2
-	case step.manifest.Recipe.Version == 6 && schema == "edges/3":
+	case 6:
 		decode = decodeEdgesV3
 	default:
 		return nil, fmt.Errorf("unsupported relate recipe")

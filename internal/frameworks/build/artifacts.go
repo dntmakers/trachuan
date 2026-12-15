@@ -13,13 +13,11 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-type recipe struct {
-	Name       string         `json:"name"`
-	Version    int            `json:"version"`
-	Parameters map[string]any `json:"parameters"`
-}
+type recipe = steprecipe.Step
 
 type manifest struct {
 	Recipe      recipe             `json:"recipe"`
@@ -246,18 +244,10 @@ func validate(dir string, expected recipe, inputs map[string]*string) error {
 		return err
 	}
 	var m manifest
-	if err = json.Unmarshal(data, &m); err != nil {
-		return hide("invalid manifest", err)
+	if err = decodeStepManifest(data, &m, expected.Name, nil); err != nil {
+		return fmt.Errorf("inputs or recipe changed: %w", err)
 	}
-	a, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	b, err := json.Marshal(m.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, m.Inputs) {
+	if !sameRecipe(expected, m.Recipe) || !reflect.DeepEqual(inputs, m.Inputs) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	outputs, err := outputHashes(dir)
@@ -270,13 +260,7 @@ func validate(dir string, expected recipe, inputs map[string]*string) error {
 	return nil
 }
 
-func equalJSON(a, b []byte) bool {
-	var left, right any
-	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
-		return false
-	}
-	return reflect.DeepEqual(left, right)
-}
+func equalJSON(a, b []byte) bool { return steprecipe.EqualJSON(a, b) }
 
 func syncDirectory(path string) error {
 	path, err := checkedDir(path)

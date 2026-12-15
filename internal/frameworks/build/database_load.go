@@ -7,6 +7,7 @@ import (
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -35,7 +36,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE release SET versions_sealed=true`); err != nil {
+	if err = releaserow.SealVersions(ctx, tx); err != nil {
 		return hide("seal framework versions", err)
 	}
 	if err = loadControls(ctx, tx, d, &ids); err != nil {
@@ -56,7 +57,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err = schema.ApplyIndexesVersion(ctx, tx, buildSchemaVersion); err != nil {
 		return hide("apply frameworks indexes", err)
 	}
-	if _, err = tx.Exec(ctx, `UPDATE release SET framework_count=$1,version_count=$2,control_count=$3`, frameworkCount, len(d.versions), len(d.controls)); err != nil {
+	if err = releaserow.SetCounts(ctx, tx, frameworkCount, len(d.versions), len(d.controls)); err != nil {
 		return hide("finalize frameworks release", err)
 	}
 	if err = tx.Commit(ctx); err != nil {

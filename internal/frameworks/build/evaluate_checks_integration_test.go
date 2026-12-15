@@ -43,13 +43,7 @@ func (d restoredEvalDatabase) Evaluate(ctx context.Context, req EvaluationReques
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{
-		Restored:              true,
-		RetrievalRecipeStatus: "placeholder",
-		CaseSets:              map[string]CaseSetMetrics{},
-		Cases:                 []CaseResult{},
-		Gaps:                  []GapTotal{},
-	}, nil
+	return syntheticEvaluation(req)
 }
 
 func setupAllThreeKindsRun(t *testing.T, staleOnly bool) (typedRelateEnv, string) {

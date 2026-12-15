@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
-
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,14 +68,7 @@ func TestReadRelate_RecipeDispatch(t *testing.T) {
 		{"unknown recipe", 99, "edges/1", v1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := t.TempDir()
-			dir := filepath.Join(base, "relate")
-			require.NoError(t, os.Mkdir(dir, 0700))
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "edges.jsonl"), tc.data, 0600))
-			m := manifest{Recipe: recipe{Name: "relate", Version: tc.version, Parameters: map[string]any{"schema": tc.schema}}, Outputs: map[string]string{"edges.jsonl": digest(tc.data)}}
-			raw, err := json.Marshal(m)
-			require.NoError(t, err)
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0600))
+			base := writeRawRelateArtifact(t, "relate", tc.version, tc.schema, tc.data)
 			rows, err := readRelateRows(&snapshotParseInputs{}, base)
 			if !tc.valid {
 				require.ErrorContains(t, err, "unsupported relate recipe")

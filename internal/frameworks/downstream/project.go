@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -25,7 +27,11 @@ func hideProjectErr(ctx context.Context, operation string, err error) error {
 }
 
 func Project(ctx context.Context, tx pgx.Tx, rel string) (Identity, error) {
-	if err := checkRelease(ctx, tx, rel); err != nil {
+	return ProjectWithTable(ctx, tx, rel, parse.Default())
+}
+
+func ProjectWithTable(ctx context.Context, tx pgx.Tx, rel string, table parse.Table) (Identity, error) {
+	if err := checkRelease(ctx, tx, rel, table); err != nil {
 		return Identity{}, err
 	}
 	versions, versionAccess, freeCount, licensedCount, err := projectVersions(ctx, tx)
@@ -83,52 +89,22 @@ func Project(ctx context.Context, tx pgx.Tx, rel string) (Identity, error) {
 	return id, nil
 }
 
-func checkRelease(ctx context.Context, tx pgx.Tx, rel string) error {
+func checkRelease(ctx context.Context, tx pgx.Tx, rel string, table parse.Table) error {
 	if tx == nil {
 		return errors.New("nil transaction")
 	}
 	if !validFrameworksRel(rel) {
 		return errors.New("invalid expected rel")
 	}
-	rows, err := tx.Query(ctx, releaseCheckSQL)
+	row, err := releaserow.Read(ctx, tx, table, releaserow.Recipes)
+	if errors.Is(err, releaserow.ErrSchema) {
+		return err
+	}
 	if err != nil {
-		return hideProjectErr(ctx, "query release", err)
+		return hideProjectErr(ctx, "read release", err)
 	}
-	defer rows.Close()
-
-	var count int
-	for rows.Next() {
-		var singleton, sealed bool
-		var kind, gotRel string
-		var schemaVersion int
-		if scanErr := rows.Scan(&singleton, &kind, &gotRel, &schemaVersion, &sealed); scanErr != nil {
-			return hideProjectErr(ctx, "scan release", scanErr)
-		}
-		count++
-		if count > 1 {
-			return errors.New("multiple release rows")
-		}
-		if !singleton {
-			return errors.New("release row is not singleton")
-		}
-		if kind != "frameworks" {
-			return errors.New("unexpected release kind")
-		}
-		if gotRel != rel {
-			return errors.New("release rel mismatch")
-		}
-		if schemaVersion != requiredSchemaVersion {
-			return errors.New("unsupported schema version")
-		}
-		if !sealed {
-			return errors.New("release versions are not sealed")
-		}
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return hideProjectErr(ctx, "read release rows", rowsErr)
-	}
-	if count != 1 {
-		return errors.New("missing release row")
+	if row.Rel != rel {
+		return errors.New("release rel mismatch")
 	}
 	if err = schema.CheckSchema(ctx, tx, requiredSchemaVersion); err != nil {
 		return hideProjectErr(ctx, "verify schema version 2", err)

@@ -3,6 +3,7 @@ package evaluate
 import (
 	"context"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/serve"
 )
@@ -94,17 +95,7 @@ func scoreCases(ctx context.Context, e EvaluationEngine, request EvaluationReque
 			if len(r.Results) > 0 && (caseSet == "licensed" || r.Access == "free" || r.Negative) {
 				r.CaseSets[caseSet] = r.Results[caseSetCaller(caseSet)]
 			}
-			r.Filter[caseSet] = "not_applicable"
-			if c.Negative || r.Adjudication != "accepted" || (caseSet != "licensed" && r.Access != "free") {
-				continue
-			}
-			a, b := r.Results[caseSetCaller(caseSet)]["open"], r.Results[caseSetCaller(caseSet)]["filtered"]
-			r.Filter[caseSet] = "pass"
-			if a.Error || b.Error {
-				r.Filter[caseSet] = "unavailable"
-			} else if a.Rank > 0 && b.Rank == 0 {
-				r.Filter[caseSet] = "fail"
-			}
+			r.Filter[caseSet] = build.CaseFilter(r, caseSet)
 		}
 		results = append(results, r)
 	}

@@ -8,8 +8,9 @@ import (
 
 func openingProjectionRules() map[string]statementRule {
 	rules := []statementRule{
-		{"release", `SELECT kind,rel,schema_version,versions_sealed,dense_recipe,lexical_recipe,retrieval_recipe,
- chunk_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe FROM release WHERE singleton`},
+		{"release", `SELECT singleton,kind,rel,schema_version,versions_sealed,
+ snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
+ dense_recipe,lexical_recipe,retrieval_recipe FROM public.release r`},
 		{"catalog", `SELECT atttypmod FROM pg_attribute WHERE attrelid=$1::regclass AND attname='embedding' AND NOT attisdropped`},
 		{"catalog", `SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)
  ||CASE WHEN a.attcollation=t.typcollation THEN '' ELSE ' COLLATE '||a.attcollation::regcollation END||' '||a.attnotnull

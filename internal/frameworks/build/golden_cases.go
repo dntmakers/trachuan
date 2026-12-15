@@ -34,8 +34,7 @@ type caseFailure struct {
 func (e *caseFailure) Error() string { return fmt.Sprintf("case %q: %s", e.id, e.operation) }
 func (e *caseFailure) Unwrap() error { return e.cause }
 
-func MapGoldenCases(input io.Reader, reg *registry.Registry, controls []Control) ([]GoldenCase, error) {
-	r := csv.NewReader(input)
+func goldenColumns(r *csv.Reader) (map[string]int, error) {
 	header, err := r.Read()
 	if err != nil {
 		return nil, hide("read golden header", err)
@@ -55,6 +54,15 @@ func MapGoldenCases(input io.Reader, reg *registry.Registry, controls []Control)
 		if _, ok := columns[name]; !ok {
 			return nil, fmt.Errorf("invalid golden header")
 		}
+	}
+	return columns, nil
+}
+
+func MapGoldenCases(input io.Reader, reg *registry.Registry, controls []Control) ([]GoldenCase, error) {
+	r := csv.NewReader(input)
+	columns, err := goldenColumns(r)
+	if err != nil {
+		return nil, err
 	}
 	registered := map[string]bool{}
 	cisVersions := map[relate.VersionKey]bool{}

@@ -18,7 +18,7 @@ import (
 )
 
 func syntheticRestoredInspector(ctx context.Context, _ *pgx.Conn, data databaseInputs, built buildManifest, buildIDBytes, buildChBytes []byte, previous *downstream.Identity, binding *buildDownstreamPrevious, rel string) (restoredInspection, error) {
-	projected, err := syntheticDownstreamProjector(ctx, nil, rel)
+	projected, err := syntheticDownstreamProjector(ctx, nil, rel, data.parserTable)
 	if err != nil {
 		return restoredInspection{}, err
 	}

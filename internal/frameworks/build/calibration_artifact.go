@@ -7,6 +7,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,7 @@ func persistCalibration(ctx context.Context, db schema.DB, dir string, record Ca
 	}
 	hash := digest(raw)
 	r := measuredRetrievalRecipe(record.Threshold, hash)
-	if _, err = db.Exec(ctx, `UPDATE release SET retrieval_recipe=$1`, r); err != nil {
+	if err = releaserow.SetRetrieval(ctx, db, r); err != nil {
 		return "", nil, hide("store measured retrieval recipe", err)
 	}
 	return hash, r, nil
@@ -54,31 +55,17 @@ func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseI
 }
 
 func validateCalibration(raw []byte, m buildManifest, caseHash string) error {
-	expected := bootstrapRetrievalRecipe()
-	if m.CalibrationSHA256 != "" {
-		var r CalibrationRecord
-		if digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &r) != nil || r.Version != 1 || !matchesCalibrationEngine(r) {
-			return fmt.Errorf("calibration record mismatch")
-		}
-		if caseHash == "" || r.CaseFileSHA256 != caseHash {
-			return fmt.Errorf("calibration case file mismatch")
-		}
-		expected = measuredRetrievalRecipe(r.Threshold, m.CalibrationSHA256)
-	} else if caseHash != "" {
-		return fmt.Errorf("calibration case file mismatch")
-	}
-	a, _ := json.Marshal(expected)
-	b, _ := json.Marshal(m.RetrievalRecipe)
-	if !equalJSON(a, b) {
-		return fmt.Errorf("build retrieval recipe mismatch")
-	}
-	return nil
+	_, _, err := readCalibration(raw, m, caseHash)
+	return err
 }
 
 func matchesCalibrationEngine(record CalibrationRecord) bool {
 	raw, err := json.Marshal(bootstrapRetrievalRecipe())
-	var draft steprecipe.Retrieval
-	if err != nil || json.Unmarshal(raw, &draft) != nil {
+	if err != nil {
+		return false
+	}
+	draft, err := steprecipe.DecodeRetrieval(raw)
+	if err != nil {
 		return false
 	}
 	return record.QueryEmbedderRecipeSHA256 == embedding.QueryRecipe1().Hash() && record.EngineRecipeSHA256 == steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())

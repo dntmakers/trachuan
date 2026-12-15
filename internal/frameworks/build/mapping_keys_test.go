@@ -23,7 +23,10 @@ func sealTestParseManifest(t *testing.T, base string) {
 	_ = os.Remove(path)
 	outputs, err := outputHashes(dir)
 	require.NoError(t, err)
-	raw, err := json.Marshal(manifest{Recipe: stepRecipe("parse"), Outputs: outputs})
+	frozen := testStepSnapshot(t, base, parse.Default())
+	r, err := pdfParseRecipe(frozen.registry, "", parse.Default())
+	require.NoError(t, err)
+	raw, err := json.Marshal(manifest{Recipe: r, Outputs: outputs})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, raw, 0600))
 }

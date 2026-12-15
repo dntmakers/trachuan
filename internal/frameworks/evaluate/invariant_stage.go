@@ -26,8 +26,7 @@ func compareMutationClass(name, class string, before, after, fullBefore, fullAft
 }
 
 func recalibrate(ctx context.Context, engine Engine, req EvaluationRequest, r *InvariantCaller, class string) bool {
-	calibration, err := build.CalibrateCases(ctx, engine, req.Cases, req.CaseFileSHA256)
-	if err != nil || req.Calibration == nil || calibration.Threshold != req.Calibration.Threshold {
+	if err := checkCalibration(ctx, engine, req); err != nil {
 		r.Pass = false
 		r.Calibration = "fail"
 		r.Failures = append(r.Failures, InvariantFailure{Operation: "recalibration", Class: class, Cause: build.IdentifyFailure(err)})

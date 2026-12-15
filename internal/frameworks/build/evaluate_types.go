@@ -2,22 +2,27 @@ package build
 
 import (
 	"context"
+	"encoding/json"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/jackc/pgx/v5"
 )
 
 type EvaluationRequest struct {
 	DatabaseRequest
-	Cases             []GoldenCase
-	CaseFileSHA256    string
-	Calibration       *CalibrationRecord
-	CalibrationSHA256 string
-	RecipeHashes      map[string]string
-	InputHashes       map[string]string
-	RetrievalRecipe   map[string]any
-	Controls          []Control
-	ProbeTargets      []string
-	InspectRestored   func(context.Context, *pgx.Conn) error
+	ParserTable         parse.Table
+	Cases               []GoldenCase
+	CaseFileSHA256      string
+	Calibration         *CalibrationRecord
+	EntitledCalibration *CalibrationRecord
+	CalibrationSHA256   string
+	StepRecipes         map[string]json.RawMessage
+	RecipeHashes        map[string]string
+	InputHashes         map[string]string
+	RetrievalRecipe     map[string]any
+	Controls            []Control
+	ProbeTargets        []string
+	InspectRestored     func(context.Context, *pgx.Conn) error
 }
 
 type Evaluator interface {

@@ -74,7 +74,7 @@ func TestRunStepCorrectedOCRUsesSnapshotFour(t *testing.T) {
 			frozen, err := readSnapshotParseInputs(base, opts.ParserTable)
 			require.NoError(t, err)
 			require.Equal(t, 4, frozen.manifest.Recipe.Version)
-			require.EqualValues(t, 2, frozen.manifest.Recipe.Parameters["ocr_selection"])
+			require.Equal(t, json.Number("2"), frozen.manifest.Recipe.Parameters["ocr_selection"])
 			require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Equal(t, 2, capture.gateSelection)
 			require.Equal(t, 2, capture.verifyVersion)

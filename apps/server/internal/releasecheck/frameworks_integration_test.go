@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"danny.vn/trachuan/internal/frameworks/parse"
-
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -59,8 +59,8 @@ func frameworkSmokeFixtureVersion(t *testing.T, version int, textSource string) 
  framework_count,version_count,control_count,built_at)
  VALUES(true,'frameworks','20990101',$6,$1,'{"name":"chunk","version":1,"parameters":{"schema":"chunks/1","limit":512,"prefix_format_version":1}}',$2,$3,
  $4,$5,
- '{"name":"relate","version":4,"parameters":{}}','{"name":"embed","version":1,"parameters":{}}',
- repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(snapshotRecipe), marshal(parseRecipe), version)
+ $7,$8,
+ repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),repeat('a',64),1,1,1,now())`, marshal(dense), marshal(lexical.Recipe1()), marshal(recipe), marshal(snapshotRecipe), marshal(parseRecipe), version, marshal(steprecipe.Relate(4)), marshal(steprecipe.Embed()))
 	if err != nil {
 		t.Fatal(err)
 	}

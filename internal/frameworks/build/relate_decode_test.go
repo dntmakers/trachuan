@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,8 +18,15 @@ func writeRawRelateArtifact(t *testing.T, recipeName string, version int, schema
 	dir := filepath.Join(base, "relate")
 	require.NoError(t, os.Mkdir(dir, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "edges.jsonl"), data, 0600))
+	r := steprecipe.Relate(version)
+	r.Name = recipeName
+	r.Version = version
+	if r.Parameters == nil {
+		r.Parameters = map[string]any{}
+	}
+	r.Parameters["schema"] = schema
 	m := manifest{
-		Recipe:  recipe{Name: recipeName, Version: version, Parameters: map[string]any{"schema": schema}},
+		Recipe:  r,
 		Outputs: map[string]string{"edges.jsonl": digest(data)},
 	}
 	raw, err := json.Marshal(m)

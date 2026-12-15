@@ -11,6 +11,8 @@ import (
 	"regexp"
 
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -102,17 +104,16 @@ func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string) ([]by
 		return nil, errors.New("open frameworks release metadata failed")
 	}
 	defer db.Close()
-	var raw []byte
-	if err = db.QueryRow(ctx, `SELECT to_jsonb(r)-'singleton' FROM release r WHERE singleton`).Scan(&raw); err != nil {
+	release, err := releaserow.Read(ctx, db, parse.Default(), releaserow.Metadata)
+	if err != nil {
 		return nil, errors.New("read frameworks release metadata failed")
 	}
-	row := map[string]json.RawMessage{}
-	if err = json.Unmarshal(raw, &row); err != nil {
-		return nil, errors.New("decode frameworks release metadata failed")
-	}
-	var kind, rowRel string
-	if json.Unmarshal(row["kind"], &kind) != nil || json.Unmarshal(row["rel"], &rowRel) != nil || kind != "frameworks" || rowRel != rel {
+	if release.Rel != rel {
 		return nil, errors.New("frameworks release metadata identity mismatch")
+	}
+	var row map[string]json.RawMessage
+	if json.Unmarshal(release.JSON, &row) != nil {
+		return nil, errors.New("decode frameworks release metadata failed")
 	}
 	rows, err := db.Query(ctx, `SELECT extname,extversion FROM pg_extension WHERE extname<>'plpgsql' ORDER BY extname`)
 	if err != nil {

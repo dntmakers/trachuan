@@ -32,7 +32,7 @@
   "integer-4300.json": {
     "accept": true,
     "rel": "20990101",
-    "sha256": "a86da517fe447f5ec0b230063a9c7bc5161428664492c897cefcefc55409fed7"
+    "sha256": "1fbb983eaf71b2a37a3c69dbd2e44377d2776e7b8019e7d4ddfc91433582172c"
   },
   "integer-4301.json": {
     "accept": false,
@@ -192,12 +192,12 @@
   "valid-previous-suffix.json": {
     "accept": true,
     "rel": "20990102_1",
-    "sha256": "43ffc6d0ddb5acabc2ed14aa64850cc69fd7f45ae5e8ce3051deb172d39c0b57"
+    "sha256": "61a5aa350bebc6319c4c1be7de137ea3e83ab836d54cc801e3f31866a98a3069"
   },
   "valid.json": {
     "accept": true,
     "rel": "20990101",
-    "sha256": "f701e74731a69711432b4b22ca373b40a7e05a936b65bbbead72d0baa0e1dd8e"
+    "sha256": "2da22adedde9dcf4bfd4641733de7cdf1d686232cd2887330007a0bc078240e0"
   },
   "wrong-kind.json": {
     "accept": false,

@@ -19,6 +19,7 @@ import (
 )
 
 type runState struct {
+	parserTable      parse.Table
 	snapshotManifest []byte
 	steps            map[string]*frozenStep
 }
@@ -88,7 +89,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if _, err = rand.Read(id); err != nil {
 		return hide("create run id", err)
 	}
-	options.state = &runState{}
+	options.state = &runState{parserTable: options.ParserTable}
 	options.validateReleaseRecipe = true
 	request := DatabaseRequest{WorkDir: work, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
@@ -109,6 +110,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	if options.state == nil {
 		options.state = &runState{}
 	}
+	options.state.parserTable = options.ParserTable
 	target, err := checkedDir(filepath.Join(base, step))
 	if err != nil {
 		return err
@@ -166,15 +168,6 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if !steprecipe.ValidPair(parseInputs.manifest.Recipe.Version, frozenParse.manifest.Recipe.Version) {
 			return fmt.Errorf("inputs or recipe changed")
 		}
-		var wire struct {
-			Recipe json.RawMessage `json:"recipe"`
-		}
-		if _, canonicalErr := steprecipe.CanonicalJSON(frozenParse.raw); canonicalErr != nil {
-			return fmt.Errorf("inputs or recipe changed")
-		}
-		if json.Unmarshal(frozenParse.raw, &wire) != nil || steprecipe.ValidateParseRecipeWithTable(wire.Recipe, options.ParserTable) != nil {
-			return fmt.Errorf("inputs or recipe changed")
-		}
 		sealedExtractorVersion, _ = frozenParse.manifest.Recipe.Parameters["pdf_extractor_version"].(string)
 	}
 	r := stepRecipe(step)
@@ -183,6 +176,12 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return schemaErr
 		}
 		r = buildRecipe()
+		if exists {
+			r, err = storedBuildRecipe(base, parseInputs)
+			if err != nil {
+				return fmt.Errorf("inputs or recipe changed: %w", err)
+			}
+		}
 	}
 	var registryData []byte
 	if step == "snapshot" && !exists {
@@ -224,7 +223,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 		if options.validateReleaseRecipe {
 			raw, marshalErr := json.Marshal(r)
-			if marshalErr != nil || steprecipe.ValidateParseRecipeWithTable(raw, options.ParserTable) != nil {
+			if _, decodeErr := steprecipe.DecodeStep("parse", raw, options.ParserTable); marshalErr != nil || decodeErr != nil {
 				return fmt.Errorf("invalid parse recipe")
 			}
 		}
@@ -248,7 +247,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if embedder == nil {
 			return fmt.Errorf("embedder unavailable")
 		}
-		r.Parameters["law_stage_recipe_hash"] = embedder.Recipe()
+		if embedder.Recipe() != r.Parameters["law_stage_recipe_hash"] {
+			return fmt.Errorf("embed: inputs or recipe changed")
+		}
 	}
 	if exists {
 		switch step {
@@ -276,6 +277,11 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 		if step == "build" {
 			if err = validateBuild(base, parseInputs, r); err != nil {
+				return err
+			}
+		}
+		if step == "evaluate" {
+			if err = validateStoredEvaluation(ctx, base, request.Rel, parseInputs); err != nil {
 				return err
 			}
 		}

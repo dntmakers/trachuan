@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/downstream"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5"
@@ -32,7 +33,7 @@ type buildDownstream struct {
 	Previous       *buildDownstreamPrevious `json:"previous"`
 }
 
-type downstreamProjector func(context.Context, *pgx.Conn, string) (downstream.Identity, error)
+type downstreamProjector func(context.Context, *pgx.Conn, string, parse.Table) (downstream.Identity, error)
 
 func resolveDownstreamProjector(project downstreamProjector) downstreamProjector {
 	if project != nil {
@@ -41,7 +42,7 @@ func resolveDownstreamProjector(project downstreamProjector) downstreamProjector
 	return projectLoadedDatabase
 }
 
-func projectLoadedDatabase(ctx context.Context, conn *pgx.Conn, rel string) (downstream.Identity, error) {
+func projectLoadedDatabase(ctx context.Context, conn *pgx.Conn, rel string, table parse.Table) (downstream.Identity, error) {
 	if conn == nil {
 		return downstream.Identity{}, fmt.Errorf("database connection unavailable")
 	}
@@ -50,7 +51,7 @@ func projectLoadedDatabase(ctx context.Context, conn *pgx.Conn, rel string) (dow
 		return downstream.Identity{}, hide("begin downstream projection", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	id, err := downstream.Project(ctx, tx, rel)
+	id, err := downstream.ProjectWithTable(ctx, tx, rel, table)
 	if err != nil {
 		return downstream.Identity{}, hide("project downstream identity", err)
 	}
@@ -192,14 +193,15 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 	if err != nil {
 		return buildManifest{}, err
 	}
+	if !validBuildVersions(root) {
+		return buildManifest{}, fmt.Errorf("build manifest mismatch")
+	}
 	var m buildManifest
 	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	dec.DisallowUnknownFields()
 	if err = dec.Decode(&m); err != nil {
 		return buildManifest{}, hide("decode build manifest", err)
-	}
-	if !validBuildVersions(root) {
-		return buildManifest{}, fmt.Errorf("build manifest mismatch")
 	}
 	m.Downstream = down
 	return m, nil

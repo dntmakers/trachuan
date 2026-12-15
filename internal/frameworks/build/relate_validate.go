@@ -6,35 +6,12 @@ import (
 	"fmt"
 	"slices"
 
-	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-func relateRecipeV4() recipe {
-	return recipe{
-		Name:    "relate",
-		Version: 4,
-		Parameters: map[string]any{
-			"schema":             "edges/1",
-			"mapping_scope":      "cross-version/2",
-			"gap_counts":         "kind-version-subject/1",
-			"business_key_forms": businesskey.Forms(),
-		},
-	}
-}
-
-func relateRecipeV5() recipe {
-	return recipe{
-		Name:    "relate",
-		Version: 5,
-		Parameters: map[string]any{
-			"schema":             "edges/2",
-			"mapping_scope":      "cross-version/2",
-			"gap_counts":         "kind-version-subject/1",
-			"business_key_forms": businesskey.Forms(),
-		},
-	}
-}
+func relateRecipeV4() recipe { return steprecipe.Relate(4) }
+func relateRecipeV5() recipe { return steprecipe.Relate(5) }
 
 func validateExistingRelate(ctx context.Context, frozen *snapshotParseInputs, base string, inputs map[string]*string) error {
 	state := frozen.artifactState()
@@ -42,21 +19,7 @@ func validateExistingRelate(ctx context.Context, frozen *snapshotParseInputs, ba
 	if err != nil {
 		return err
 	}
-	if f.manifest.Recipe.Name != "relate" {
-		return fmt.Errorf("unsupported relate recipe")
-	}
-	schema, _ := f.manifest.Recipe.Parameters["schema"].(string)
-	var expected recipe
-	switch {
-	case f.manifest.Recipe.Version == 4 && schema == "edges/1":
-		expected = relateRecipeV4()
-	case f.manifest.Recipe.Version == 5 && schema == "edges/2":
-		expected = relateRecipeV5()
-	case f.manifest.Recipe.Version == 6 && schema == "edges/3":
-		expected = stepRecipe("relate")
-	default:
-		return fmt.Errorf("unsupported relate recipe")
-	}
+	expected := f.manifest.Recipe
 	if err = state.validateStep(base, "relate", expected, inputs); err != nil {
 		return err
 	}

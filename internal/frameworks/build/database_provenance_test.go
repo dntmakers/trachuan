@@ -39,7 +39,9 @@ func TestDatabaseInputs_ReadsStepRecipesAndInputHashes(t *testing.T) {
 			data, readErr := readFile(filepath.Join(base, step, "manifest.json"))
 			require.NoError(t, readErr)
 			var m manifest
-			require.NoError(t, json.Unmarshal(data, &m))
+			decoder := json.NewDecoder(bytes.NewReader(data))
+			decoder.UseNumber()
+			require.NoError(t, decoder.Decode(&m))
 			require.Equal(t, m.Recipe, provenance.Recipe)
 			canonical, marshalErr := json.Marshal(m.Inputs)
 			require.NoError(t, marshalErr)

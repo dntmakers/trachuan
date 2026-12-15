@@ -66,7 +66,7 @@ func checkProjection(reads []queryRead, classes map[string]relationClass, readab
 }
 
 func checkRuleSources(rule statementRule, classes map[string]relationClass) error {
-	sources := regexp.MustCompile(`\b(?:FROM|JOIN) ([a-z_][a-z0-9_]*)\b`).FindAllStringSubmatch(normalizeSQL(rule.sql), -1)
+	sources := regexp.MustCompile(`\b(?:FROM|JOIN) (?:public\.)?([a-z_][a-z0-9_]*)\b`).FindAllStringSubmatch(normalizeSQL(rule.sql), -1)
 	for _, source := range sources {
 		name := source[1]
 		if rule.kind == "catalog" && (name == "pg_attribute" || name == "pg_catalog") {
