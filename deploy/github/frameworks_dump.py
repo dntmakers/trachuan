@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+from decimal import Decimal, InvalidOperation
 import os
 import re
 import selectors
@@ -5,6 +7,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
+
+from frameworks_recipes import parse
+from frameworks_release import check_retrieval, same_json
 
 LIMIT = 16 * 1024**2
 TIMEOUT = 600
@@ -55,17 +60,14 @@ def collect(process, clock=time.monotonic, selector=selectors.DefaultSelector):
 
 
 def run(args, dump=None):
-    if dump is not None:
-        try:
-            path = Path(dump).resolve(strict=True)
-        except OSError:
-            raise ValueError('invalid frameworks dump') from None
-        if not path.is_file():
+    if isinstance(dump, (str, os.PathLike)):
+        dump = Path(dump)
+        if not dump.is_file():
             raise ValueError('invalid frameworks dump')
-        args = [*args, str(path)]
     try:
-        process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   env=environment())
+        with dump.open('rb') if dump is not None else nullcontext(subprocess.DEVNULL) as source:
+            process = subprocess.Popen(args, stdin=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       env=environment())
     except OSError:
         raise ValueError('pg_restore 18 or newer is required') from None
     try:
@@ -115,7 +117,7 @@ def schema_facts(script):
     return sorted(found)
 
 
-def row_version(script):
+def check_row(script, version, retrieval):
     copies = re.findall(r'^COPY public\.release \(([a-z_, ]+)\) FROM stdin;\n(.*?)\n\\\.$', script, re.M | re.S)
     if len(copies) != 1:
         raise ValueError('frameworks dump release row differs from release schema version')
@@ -124,16 +126,27 @@ def row_version(script):
     if len(rows) != 1 or columns.count('schema_version') != 1 or len(values) != len(columns):
         raise ValueError('frameworks dump release row differs from release schema version')
     value = values[columns.index('schema_version')]
-    if not re.fullmatch(r'[1-9][0-9]{0,8}', value):
+    if value != str(version):
         raise ValueError('frameworks dump release row differs from release schema version')
-    return int(value)
+    message = 'frameworks dump retrieval recipe differs from release row'
+    if columns.count('retrieval_recipe') != 1:
+        raise ValueError(message)
+    raw = values[columns.index('retrieval_recipe')]
+    if '\\' in raw:
+        raise ValueError(message)
+    try:
+        actual = parse(raw.encode(), parse_float=Decimal)
+        check_retrieval(actual, retrieval['version'], True)
+    except (ValueError, InvalidOperation):
+        raise ValueError(message) from None
+    if not same_json(actual, retrieval):
+        raise ValueError(message)
 
 
-def check_dump(path, version):
+def check_dump(path, version, retrieval):
     if type(version) is not int or version not in FACTS:
         raise ValueError('unsupported frameworks schema version')
     restore = program()
     if schema_facts(run([restore, '--schema-only', '--file=-'], path)) != FACTS[version]:
         raise ValueError('frameworks dump schema differs from release schema version')
-    if row_version(run([restore, '--data-only', '--table=release', '--file=-'], path)) != version:
-        raise ValueError('frameworks dump release row differs from release schema version')
+    check_row(run([restore, '--data-only', '--table=release', '--file=-'], path), version, retrieval)

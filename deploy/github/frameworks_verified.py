@@ -1,4 +1,5 @@
 import argparse
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 
@@ -6,16 +7,22 @@ from frameworks_cli import guarded
 from frameworks_dump import check_dump
 from frameworks_release import HASH, LIMITS, report_id, validate_release
 from manifest import require_match
+from upload_source import held_file
 
 
 def objects(directory):
     return {name: Path(directory) / name for name in LIMITS}
 
 
+@contextmanager
 def verified_release(rel, paths):
-    facts = validate_release(rel, paths)
-    check_dump(paths['frameworks.dump'], facts.row['schema_version'])
-    return facts
+    with ExitStack() as stack:
+        held = {name: stack.enter_context(held_file(path)) for name, path in paths.items()}
+        dump = held['frameworks.dump']
+        facts = validate_release(rel, held)
+        check_dump(dump, facts.row['schema_version'], facts.retrieval_recipe)
+        dump.stat()
+        yield facts, held
 
 
 def dispatched(facts, report_sha256):
@@ -26,8 +33,9 @@ def dispatched(facts, report_sha256):
 
 def verify(rel, report_sha256, directory):
     report_id(report_sha256)
-    facts = dispatched(verified_release(rel, objects(directory)), report_sha256)
-    return f"dump_sha256={facts.dump_sha256}\nschema_version={facts.row['schema_version']}\n"
+    with verified_release(rel, objects(directory)) as (facts, _):
+        dispatched(facts, report_sha256)
+        return f"dump_sha256={facts.dump_sha256}\nschema_version={facts.row['schema_version']}\n"
 
 
 def require_verified(facts, environ=None):

@@ -48,15 +48,6 @@ if [[ $frameworks == true ]]; then
   exec python3 "$root/deploy/github/frameworks_upload.py" --repository "$repository" "$rel"
 fi
 if [[ $dry_run == true ]]; then
-  files=$(python3 "$root/deploy/github/corpus_manifest.py" validate "$country" "$rel" "$build_dir" "$report" --list-files)
-  prefix="$country/$rel/"
-  printf 'Require report previous rel and SHA-256 to equal the verified %s-production manifest\n' "$country"
-  printf 'Require release of https://trachuan.vn/api/v1/public/status to equal that rel\n'
-  printf 'Verify previous signed manifest and report SHA-256; recompute comparisons before upload\n'
-  printf 'Check empty prefix s3://trachuan-releases/%s with profile trachuan-release-upload\n' "$prefix"
-  while IFS= read -r file; do
-    printf 'Upload and verify size and ETag: s3://trachuan-releases/%s%s\n' "$prefix" "$file"
-  done <<< "$files"
   exec python3 "$root/deploy/github/corpus_upload.py" --dry-run --repository "$repository" "$country" "$rel" "$build_dir" "$report"
 fi
 
@@ -67,5 +58,4 @@ export AWS_CONFIG_FILE="$directory/config"
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 printf '%s\n' '[profile trachuan-release-upload]' 'region = ap-singapore-1' \
   's3 =' '    addressing_style = path' '    signature_version = s3v4' > "$AWS_CONFIG_FILE"
-cp "$report" "$directory/report.json"
-python3 "$root/deploy/github/corpus_upload.py" --repository "$repository" "$country" "$rel" "$build_dir" "$directory/report.json"
+python3 "$root/deploy/github/corpus_upload.py" --repository "$repository" "$country" "$rel" "$build_dir" "$report"

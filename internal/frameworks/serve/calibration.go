@@ -2,9 +2,8 @@ package serve
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type calibrationObservation struct {
@@ -22,14 +21,5 @@ func (e *Engine) CalibrationSearch(ctx context.Context, query string) (*float64,
 }
 
 func (e *Engine) CalibrationRecipeHash() string {
-	r := e.recipe
-	r.Status, r.Abstention.Status = "", ""
-	r.Abstention.Threshold, r.Abstention.CalibrationSHA256 = nil, ""
-	encoded, _ := json.Marshal(struct {
-		Retrieval recipe `json:"retrieval"`
-		Dense     any    `json:"dense"`
-		Lexical   any    `json:"lexical"`
-	}{r, e.dense, e.lexical})
-	hash := sha256.Sum256(encoded)
-	return hex.EncodeToString(hash[:])
+	return steprecipe.CalibrationHash(steprecipe.Retrieval(e.recipe), e.dense, e.lexical)
 }

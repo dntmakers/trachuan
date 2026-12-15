@@ -3,6 +3,7 @@
 package releasecheck
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,21 +14,24 @@ import (
 
 const frameworksDumpScript = `import sys
 sys.path.insert(0,sys.argv[1])
+from decimal import Decimal
 from frameworks_dump import check_dump
+from frameworks_recipes import parse
 try:
-    check_dump(sys.argv[2], int(sys.argv[3]))
+    check_dump(sys.argv[2], int(sys.argv[3]), parse(sys.stdin.buffer.read(), parse_float=Decimal))
     print('ok')
 except ValueError as error:
     print(error)
 `
 
-func frameworksDumpCheck(t *testing.T, restorePath, dump string, version int) string {
+func frameworksDumpCheck(t *testing.T, restorePath, dump string, version int, retrieval []byte) string {
 	t.Helper()
 	root, err := filepath.Abs("../../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", frameworksDumpScript, filepath.Join(root, "deploy/github"), dump, strconv.Itoa(version))
+	cmd.Stdin = bytes.NewReader(retrieval)
 	cmd.Env = append(os.Environ(), "CORPUS_PG_RESTORE="+restorePath)
 	output, err := cmd.Output()
 	if err != nil {
@@ -61,11 +65,15 @@ func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			var retrieval []byte
+			if err := source.QueryRow(t.Context(), `SELECT retrieval_recipe FROM release WHERE singleton`).Scan(&retrieval); err != nil {
+				t.Fatal(err)
+			}
 			config := source.Config().ConnConfig
 			dump := filepath.Join(t.TempDir(), "frameworks.dump")
 			pgCommand(t, config, dumpPath, nil, "-Fc", "-Z", "zstd:1", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
 			for version, want := range map[int]string{1: unsupported, 2: tc.wantTwo} {
-				if got := frameworksDumpCheck(t, restorePath, dump, version); got != want {
+				if got := frameworksDumpCheck(t, restorePath, dump, version, retrieval); got != want {
 					t.Fatalf("dump of %s checked as schema %d: got %q, want %q", tc.name, version, got, want)
 				}
 			}

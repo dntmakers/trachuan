@@ -8,6 +8,7 @@ import re
 from manifest import canonical, positive, require_match
 from repositories import workflow
 from signing import unique_object
+from upload_source import HeldFile
 from corpus_build_schema import validate_gap_contract, verified_knowledge_report, verified_schema
 from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review
@@ -28,6 +29,8 @@ from corpus_warning import validate_authorized
 
 
 def sha256(path):
+    if isinstance(path, HeldFile):
+        return path.preflight[0]
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
@@ -151,7 +154,8 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     positive(run.get('expected_items'), 'expected items')
     extensions(row.get('extensions'))
     positive(row.get('schema_version'), 'schema version')
-    dump_hash = sha256(directory / 'corpus.dump')
+    dump = directory / 'corpus.dump'
+    dump_hash = sha256(dump)
     manifest_path = directory / 'MANIFEST.sha256'
     manifest_bytes = manifest_path.read_bytes()
     build_hash = hashlib.sha256(manifest_bytes).hexdigest()
@@ -164,7 +168,7 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
                   if re.fullmatch(r'[0-9a-f]{64}  corpus\.dump', line)]
     if dump_lines != [dump_hash + '  corpus.dump']:
         raise ValueError('build manifest must name the dump hash exactly once')
-    dump_size = (directory / 'corpus.dump').stat().st_size
+    dump_size = dump.stat().st_size
     positive(dump_size, 'dump size')
     data = {'report.json': report_bytes, 'release.json': row_bytes}
     expected = {name: (hashlib.sha256(value).hexdigest(), len(value)) for name, value in data.items()}

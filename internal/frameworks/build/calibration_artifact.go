@@ -6,6 +6,9 @@ import (
 	"fmt"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -44,17 +47,25 @@ func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseI
 	if err != nil {
 		return "", nil, err
 	}
+	if !matchesCalibrationEngine(r) {
+		return "", nil, fmt.Errorf("calibration engine recipe mismatch")
+	}
 	return persistCalibration(ctx, conn, dir, r, stage)
 }
 
-func validateCalibration(raw []byte, m buildManifest) error {
+func validateCalibration(raw []byte, m buildManifest, caseHash string) error {
 	expected := bootstrapRetrievalRecipe()
 	if m.CalibrationSHA256 != "" {
 		var r CalibrationRecord
-		if digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &r) != nil || r.Version != 1 {
+		if digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &r) != nil || r.Version != 1 || !matchesCalibrationEngine(r) {
 			return fmt.Errorf("calibration record mismatch")
 		}
+		if caseHash == "" || r.CaseFileSHA256 != caseHash {
+			return fmt.Errorf("calibration case file mismatch")
+		}
 		expected = measuredRetrievalRecipe(r.Threshold, m.CalibrationSHA256)
+	} else if caseHash != "" {
+		return fmt.Errorf("calibration case file mismatch")
 	}
 	a, _ := json.Marshal(expected)
 	b, _ := json.Marshal(m.RetrievalRecipe)
@@ -62,4 +73,13 @@ func validateCalibration(raw []byte, m buildManifest) error {
 		return fmt.Errorf("build retrieval recipe mismatch")
 	}
 	return nil
+}
+
+func matchesCalibrationEngine(record CalibrationRecord) bool {
+	raw, err := json.Marshal(bootstrapRetrievalRecipe())
+	var draft steprecipe.Retrieval
+	if err != nil || json.Unmarshal(raw, &draft) != nil {
+		return false
+	}
+	return record.QueryEmbedderRecipeSHA256 == embedding.QueryRecipe1().Hash() && record.EngineRecipeSHA256 == steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())
 }

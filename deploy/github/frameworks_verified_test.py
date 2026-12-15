@@ -2,6 +2,7 @@ import importlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from frameworks_test_support import (PREVIOUS, REL, SENTINEL, bind, changes_bytes, digest, fake_dump, link_previous,
                                      report_hash, state, use_fake_pg_restore, write_objects)
@@ -37,6 +38,36 @@ class FrameworksVerifiedTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^frameworks dump schema differs from release schema version$') as caught:
             self.module.verify(REL, report_hash(value), self.objects(value))
         self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_verification_refuses_rebound_dump_with_another_retrieval_recipe(self):
+        for old, new in [(b'"version": 2', b'"version": 4'), (b'"threshold": 0.5', b'"threshold": 0.50000000000000001'),
+                         (b'"k": 60', b'"k": 61')]:
+            with self.subTest(field=old):
+                value = state()
+                self.assertIn(old, value['dump'])
+                value['dump'] = value['dump'].replace(old, new)
+                bind(value)
+                with self.assertRaisesRegex(ValueError, 'dump retrieval recipe'):
+                    self.module.verify(REL, report_hash(value), self.objects(value))
+
+    def test_verify_inspects_the_archive_that_was_hashed(self):
+        value = state()
+        production = value['dump']
+        value['dump'] = production.replace(b'"version": 2', b'"version": 4')
+        self.assertNotEqual(production, value['dump'])
+        directory = self.objects(bind(value))
+        validate = self.module.validate_release
+
+        def replace_after_hash(*args):
+            facts = validate(*args)
+            replacement = self.path / 'replacement'
+            replacement.write_bytes(production)
+            replacement.replace(directory / 'frameworks.dump')
+            return facts
+
+        with patch.object(self.module, 'validate_release', side_effect=replace_after_hash):
+            with self.assertRaises(ValueError):
+                self.module.verify(REL, report_hash(value), directory)
 
     def test_verify_and_compare_require_the_dispatched_report(self):
         value = state()

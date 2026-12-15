@@ -31,6 +31,94 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                                 changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
+    def test_only_production_recipe_pair_is_signable(self):
+        self.check()
+        for build, retrieval in [(3, 3), (2, 3), (3, 2), (1, 1), (4, 4), (2.0, 2), (2, 2.0)]:
+            with self.subTest(build=build, retrieval=retrieval):
+                value = state()
+                value['build']['recipe']['version'] = build
+                value['build']['recipe']['parameters']['retrieval_recipe']['version'] = retrieval
+                value['build']['retrieval_recipe']['version'] = retrieval
+                value['row']['retrieval_recipe']['version'] = retrieval
+                with self.assertRaisesRegex(ValueError, 'signable'):
+                    self.check(bind(value))
+
+    def test_requires_every_recipe_version(self):
+        for index in range(4):
+            for invalid in [None, 3, 2.0, '2', True]:
+                with self.subTest(index=index, invalid=invalid):
+                    value = state()
+                    recipe = value['build']['recipe']
+                    source = (recipe, recipe['parameters']['retrieval_recipe'], value['build']['retrieval_recipe'],
+                              value['row']['retrieval_recipe'])[index]
+                    if invalid is None:
+                        del source['version']
+                    else:
+                        source['version'] = invalid
+                    with self.assertRaises(ValueError):
+                        self.check(bind(value))
+
+    def test_draft_must_be_complete_and_closed(self):
+        for section in (None, 'rrf', 'abstention', 'source'):
+            draft = self.value['build']['recipe']['parameters']['retrieval_recipe']
+            for key in (*list(draft[section] if section else draft), 'extra'):
+                with self.subTest(section=section, key=key):
+                    value = state()
+                    candidate = value['build']['recipe']['parameters']['retrieval_recipe']
+                    target = candidate[section] if section else candidate
+                    if key == 'extra':
+                        target[key] = SENTINEL
+                    else:
+                        del target[key]
+                    with self.assertRaises(ValueError):
+                        self.check(bind(value))
+
+    def test_draft_matches_fixed_ranking_and_measured_recipe(self):
+        for section, field, invalid in (
+                (None, 'dense_depth', 51), (None, 'lexical_depth', 50.0), (None, 'status', 'unknown'),
+                ('rrf', 'k', 2 ** 63 - 1), ('rrf', 'k', 60.0), ('rrf', 'dense_weight', True),
+                ('rrf', 'lexical_weight', 1), ('rrf', 'routed_lexical_weight', 0), ('source', 'recipe_version', 2),
+                ('source', 'release', ''), ('source', 'calibration_sha256', 'invalid'),
+                ('abstention', 'threshold', None), ('abstention', 'statistic', 'unknown'),
+                ('abstention', 'status', 'unknown')):
+            for side in ('draft', 'measured', 'both'):
+                with self.subTest(section=section, field=field, side=side):
+                    value = state()
+                    draft = value['build']['recipe']['parameters']['retrieval_recipe']
+                    targets = [] if side == 'measured' else [draft]
+                    if side != 'draft':
+                        targets.extend([value['build']['retrieval_recipe'], value['row']['retrieval_recipe']])
+                    for recipe in targets:
+                        (recipe[section] if section else recipe)[field] = invalid
+                    with self.assertRaises(ValueError):
+                        self.check(bind(value))
+
+    def test_draft_and_measured_bind_the_same_source(self):
+        value = state()
+        value['build']['recipe']['parameters']['retrieval_recipe']['source']['release'] = 'vn/20990101'
+        with self.assertRaisesRegex(ValueError, 'source differs'):
+            self.check(bind(value))
+
+    def test_calibration_metadata_matches_the_measured_recipe(self):
+        for side, field, mismatch in [('build', 'calibration_sha256', 'a' * 64),
+                                      ('report', 'calibration_sha256', 'b' * 64), ('report', 'threshold', 0.51)]:
+            for bad in (None, mismatch, False, 'missing'):
+                with self.subTest(side=side, field=field, bad=bad):
+                    value = state()
+                    if bad == 'missing':
+                        value[side].pop(field, None)
+                    else:
+                        value[side][field] = bad
+                    with self.assertRaisesRegex(ValueError, 'calibration'):
+                        self.check(bind(value))
+
+    def test_report_threshold_is_compared_without_rounding(self):
+        paths = write_objects(self.path / 'objects', self.value)
+        report = paths['report.json']
+        report.write_bytes(report.read_bytes().replace(b'"threshold": 0.5', b'"threshold": 0.50000000000000001'))
+        with self.assertRaisesRegex(ValueError, 'calibration'):
+            self.module.validate_release(REL, paths)
+
     def refuse(self, change, pattern):
         value = state()
         change(value)
@@ -70,7 +158,7 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def test_build_and_evaluate_recipes_bind_their_own_files(self):
         self.refuse(lambda v: v['evaluate']['recipe'].update(version=2), '^evaluate recipe differs from report$')
         value = state()
-        value['build']['recipe']['version'] = 2
+        value['build']['recipe']['parameters']['loader_version'] = 9
         rebind_build(value)
         with self.assertRaisesRegex(ValueError, '^build recipe differs from report$'):
             self.check(value)

@@ -195,12 +195,13 @@ type validatedBuild struct {
 	changesBytes  []byte
 }
 
-func validateBuild(base string, state *runState, expected recipe) error {
-	_, err := validatedBuildManifest(base, state, expected)
+func validateBuild(base string, frozen *snapshotParseInputs, expected recipe) error {
+	_, err := validatedBuildManifest(base, frozen, expected)
 	return err
 }
 
-func validatedBuildManifest(base string, state *runState, expected recipe) (validatedBuild, error) {
+func validatedBuildManifest(base string, frozen *snapshotParseInputs, expected recipe) (validatedBuild, error) {
+	state := frozen.artifactState()
 	data, err := state.read(base, "build", "build.json")
 	if err != nil {
 		return validatedBuild{}, err
@@ -238,7 +239,7 @@ func validatedBuildManifest(base string, state *runState, expected recipe) (vali
 			return validatedBuild{}, err
 		}
 	}
-	if err = validateCalibration(calibration, m); err != nil {
+	if err = validateCalibration(calibration, m, frozen.outputs["trachuan/golden.csv"]); err != nil {
 		return validatedBuild{}, err
 	}
 	return validatedBuild{

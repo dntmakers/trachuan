@@ -275,7 +275,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			}
 		}
 		if step == "build" {
-			if err = validateBuild(base, options.state, r); err != nil {
+			if err = validateBuild(base, parseInputs, r); err != nil {
 				return err
 			}
 		}

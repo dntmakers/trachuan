@@ -60,7 +60,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if _, err := frozen.catalogProvenance(base); err != nil {
 		return err
 	}
-	vb, validateErr := validatedBuildManifest(base, state, buildRecipe())
+	vb, validateErr := validatedBuildManifest(base, frozen, buildRecipe())
 	if validateErr != nil {
 		return validateErr
 	}

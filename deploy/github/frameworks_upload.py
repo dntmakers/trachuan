@@ -79,12 +79,12 @@ def run(rel, dry_run, repository):
     endpoint = s3_endpoint()
     base = release_directory(rel)
     paths = {name: source_file(base, relative) for name, relative in SOURCES.items()}
-    facts = verified_release(rel, paths)
-    document(repository, '0' * 40, 1, rel, facts)
-    if dry_run:
-        print_plan(rel, facts.report_sha256, repository)
-    else:
-        upload(rel, base, paths, facts, endpoint, repository)
+    with verified_release(rel, paths) as (facts, held):
+        document(repository, '0' * 40, 1, rel, facts)
+        if dry_run:
+            print_plan(rel, facts.report_sha256, repository)
+        else:
+            upload(rel, base, held, facts, endpoint, repository)
 
 
 def main():
