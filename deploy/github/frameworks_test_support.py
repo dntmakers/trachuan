@@ -110,6 +110,10 @@ if name == 'aws':
         part = remote / '.parts' / key / option('--part-number')
         part.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(option('--body'), part)
+        if option('--part-number') == '1' and os.getenv('FAKE_CHANGE_NEXT_PART'):
+            with Path(os.environ['FAKE_CHANGE_NEXT_PART']).open('r+b') as dump:
+                dump.seek(part.stat().st_size)
+                dump.write(b'!')
         print(json.dumps(dict(ETag=etag(part.read_bytes()))))
     elif 'complete-multipart-upload' in args:
         numbers = [item['PartNumber'] for item in json.loads(option('--multipart-upload'))['Parts']]
@@ -188,8 +192,7 @@ def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False,
         lines.append('printf %s "$$" > ' + shlex.quote(str(pid)))
     if fail:
         lines.append('exit 1')
-    lines += ['for archive; do :; done',
-              'case " $* " in *" --schema-only "*) printing=1 ;; *) printing=0 ;; esac',
+    lines += ['case " $* " in *" --schema-only "*) printing=1 ;; *) printing=0 ;; esac',
               '{',
               '  IFS= read -r line && [ "$line" = FAKE-PG-ARCHIVE ] || exit 1',
               '  while IFS= read -r line; do',
@@ -199,7 +202,7 @@ def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False,
               '    esac',
               '    [ $printing = 1 ] && printf \'%s\\n\' "$line"',
               '  done',
-              '} < "$archive"']
+              '}']
     if linger:
         lines.append('exec sleep 60')
     path.write_text('\n'.join(lines) + '\n')
@@ -243,8 +246,10 @@ def schema_sql(version, evidence=None, sources=None, release=None):
 
 
 def release_sql(version, rows=None):
-    rows = rows if rows is not None else [f't\tframeworks\t{version}']
-    return ('COPY public.release (singleton, kind, schema_version) FROM stdin;\n' + '\n'.join(rows) + '\n\\.\n\n')
+    if rows is None:
+        retrieval = json.dumps(release_recipes()['retrieval'])
+        rows = [f't\tframeworks\t{version}\t{retrieval}']
+    return ('COPY public.release (singleton, kind, schema_version, retrieval_recipe) FROM stdin;\n' + '\n'.join(rows) + '\n\\.\n\n')
 
 
 def fake_dump(version, schema=None, data=None):
@@ -298,7 +303,7 @@ def changes_bytes(rel=REL, previous=None, records=()):
 
 
 def step(name, **parameters):
-    return dict(name=name, version=1, parameters=parameters)
+    return dict(name=name, version=2 if name == 'build' else 1, parameters=parameters)
 
 
 def vector_values():
@@ -328,16 +333,19 @@ def state(rel=REL, schema_version=2):
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
     identity = identity_bytes(rel)
     changes = changes_bytes(rel)
+    abstention = recipes['retrieval']['abstention']
     result = dict(row=row, dump=fake_dump(schema_version), identity=identity, changes=changes,
-                  build=dict(dump=dict(sha256='', size=0),
+                  build=dict(dump=dict(sha256='', size=0), calibration_sha256=abstention['calibration_sha256'],
                              downstream=dict(version=1, identity_sha256=digest(identity),
                                              changes_sha256=digest(changes), previous=None),
                              recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
+                                         retrieval_recipe=vector_values()['step_build']['parameters']['retrieval_recipe'],
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
                              retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), notes=SENTINEL),
                   evaluate=dict(recipe=step('evaluate', limit=8), inputs={}, outputs={}),
-                  report=dict(version=1, rel=rel, quality_pass=True, previous=None, cases=[dict(question=SENTINEL)]))
+                  report=dict(version=1, rel=rel, quality_pass=True, previous=None, calibration_sha256=abstention['calibration_sha256'],
+                              threshold=abstention['threshold'], cases=[dict(question=SENTINEL)]))
     return bind(result)
 
 

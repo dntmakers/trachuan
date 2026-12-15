@@ -43,7 +43,8 @@ func decodeRecipe(raw []byte, out any) error {
 }
 
 func (r recipe) validate() error {
-	if r.Version != retrievalRecipeVersion || r.DenseDepth < 1 || r.DenseDepth > 200 || r.LexicalDepth < 1 || r.LexicalDepth > 100 || r.RRF.K < 1 || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || r.Abstention.Threshold == nil || r.Source.Release == "" || r.Source.RecipeVersion != 3 {
+	law := retrieval.Recipe3()
+	if r.Version != retrievalRecipeVersion || r.DenseDepth != law.DenseDepth || r.LexicalDepth != law.LexicalDepth || r.RRF != law.RRF || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || r.Abstention.Threshold == nil || r.Source.Release == "" || r.Source.RecipeVersion != 3 {
 		return ErrUnavailable
 	}
 	switch r.Status {
@@ -62,11 +63,6 @@ func (r recipe) validate() error {
 	hash, err := hex.DecodeString(r.Source.CalibrationSHA256)
 	if err != nil || len(hash) != 32 {
 		return ErrUnavailable
-	}
-	for _, value := range []float64{r.RRF.DenseWeight, r.RRF.LexicalWeight, r.RRF.RoutedLexicalWeight} {
-		if !finite(value) || value <= 0 {
-			return ErrUnavailable
-		}
 	}
 	if threshold := *r.Abstention.Threshold; !finite(threshold) || threshold < -1 || threshold > 2 {
 		return ErrUnavailable

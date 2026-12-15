@@ -18,6 +18,27 @@ class CorpusUploadPartsTest(unittest.TestCase):
         self.path = Path(self.temp.name) / 'corpus.dump'
         self.path.write_bytes(b'abcdefg')
 
+    def test_held_file_pins_the_original_artifact_before_the_first_read(self):
+        from upload_source import held_file
+        directory = self.path.parent / 'build'
+        directory.mkdir()
+        source_path = directory / self.path.name
+        source_path.write_bytes(b'original')
+        with held_file(source_path) as source:
+            directory.rename(self.path.parent / 'previous')
+            directory.mkdir()
+            source_path.write_bytes(b'changed')
+            self.assertEqual(source.read_bytes(), b'original')
+
+    def test_optional_knowledge_report_can_be_absent_but_never_a_symlink(self):
+        from upload_source import HeldDirectory
+        with contextlib.ExitStack() as stack:
+            held = HeldDirectory(self.path.parent, stack)
+            self.assertFalse((held / 'knowledge-report.json').exists())
+        (self.path.parent / 'knowledge-report.json').symlink_to(self.path)
+        with contextlib.ExitStack() as stack, self.assertRaises(OSError):
+            (HeldDirectory(self.path.parent, stack) / 'knowledge-report.json').exists()
+
     def test_uploads_use_create_only_conditions(self):
         for part_size in (100, 3):
             calls = []
@@ -113,15 +134,16 @@ class CorpusUploadPartsTest(unittest.TestCase):
         data = self.path.read_bytes()
         return hashlib.sha256(data).hexdigest(), len(data)
 
-    def test_law_upload_without_expected_values_sends_the_file_itself(self):
+    def test_single_part_without_expected_values_still_uses_checked_bytes(self):
         calls = []
 
         def client(args):
-            calls.append(args)
+            self.path.write_bytes(b'changed')
+            calls.append(Path(args[args.index('--body') + 1]).read_bytes())
             return {'ETag': '"own-upload"'}
 
         self.module.upload_file(self.path, 'vn/20990102_1/corpus.dump', client)
-        self.assertEqual(calls[0][calls[0].index('--body') + 1], str(self.path))
+        self.assertEqual(calls, [b'abcdefg'])
 
     def test_expected_small_upload_sends_a_checked_private_copy(self):
         bodies = []
@@ -167,13 +189,48 @@ class CorpusUploadPartsTest(unittest.TestCase):
                                     part_size=3, expected=(self.expected()[0], 8))
         self.assertEqual(calls, [])
 
-    def test_changed_multipart_stream_aborts_before_completion(self):
+    def test_wrong_multipart_digest_starts_no_upload(self):
         calls = []
         with self.assertRaisesRegex(ValueError, 'frameworks.dump'):
             self.module.upload_file(self.path, 'frameworks/20990102/frameworks.dump', self.multipart_client(calls),
                                     part_size=3, expected=('0' * 64, 7))
-        self.assertIn('abort-multipart-upload', calls[-1])
-        self.assertFalse(any('complete-multipart-upload' in call for call in calls))
+        self.assertEqual(calls, [])
+
+    def test_changed_part_size_or_digest_aborts_before_sending_that_part(self):
+        for changed, sent in [(b'abcXefg', [b'abc']), (b'abcde', [b'abc']), (b'abc', [b'abc']),
+                              (b'abcdefgMORE', [b'abc', b'def']), (b'abcdefX', [b'abc', b'def'])]:
+            with self.subTest(changed=changed):
+                self.path.write_bytes(b'abcdefg')
+                received, calls = [], []
+
+                def client(args):
+                    if args[0] == 'upload-part':
+                        received.append(Path(args[args.index('--body') + 1]).read_bytes())
+                        if len(received) == 1:
+                            self.path.write_bytes(changed)
+                    return self.multipart_client(calls)(args)
+
+                with self.assertRaisesRegex(ValueError, 'corpus.dump'):
+                    self.module.upload_file(self.path, 'vn/20990102_1/corpus.dump', client, part_size=3,
+                                            expected=self.expected())
+                self.assertEqual(received, sent)
+                self.assertEqual(calls[-1][0], 'abort-multipart-upload')
+                self.assertNotIn('complete-multipart-upload', [args[0] for args in calls])
+
+    def test_growth_while_sending_the_last_full_part_prevents_completion(self):
+        self.path.write_bytes(b'abcdef')
+        calls = []
+
+        def client(args):
+            if args[0] == 'upload-part' and args[args.index('--part-number') + 1] == '2':
+                with self.path.open('ab') as stream:
+                    stream.write(b'new')
+            return self.multipart_client(calls)(args)
+
+        with self.assertRaisesRegex(ValueError, 'corpus.dump'):
+            self.module.upload_file(self.path, 'vn/20990102_1/corpus.dump', client, part_size=3, expected=self.expected())
+        self.assertEqual([args[0] for args in calls], ['create-multipart-upload', 'upload-part', 'upload-part',
+                                                      'abort-multipart-upload'])
 
     def test_bucket_defaults_to_law_and_can_be_named(self):
         calls = []
