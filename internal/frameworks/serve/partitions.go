@@ -17,13 +17,13 @@ type partition struct {
 
 type indexPartition struct {
 	chunks map[int64]indexChunk
-	stats  lexical.Stats
 }
 
 type indexChunk struct {
 	controlID       int64
 	ordinal, length int
 	postings        lexical.Vector
+	localPostings   lexical.Vector
 }
 
 const mappingCountsSQL = `SELECT ends.code,ends.version,ends.citation,count(*) FILTER (WHERE ends.version_id IS NOT NULL),
