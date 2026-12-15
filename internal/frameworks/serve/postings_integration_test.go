@@ -76,7 +76,8 @@ func TestLoadPartitions_PublicEncodings(t *testing.T) {
 	}
 }
 
-func TestLoadPartitions_ReleasesScratchBetweenVersions(t *testing.T) {
+func postingMemoryFixture(t *testing.T) *Engine {
+	t.Helper()
 	e, _ := buildFixture(t, false)
 	_, err := e.db.Exec(t.Context(), partitionBoundaryFixtureSQL+`;
  DELETE FROM body_posting; DELETE FROM body_chunk; DELETE FROM public_posting; DELETE FROM public_chunk;
@@ -89,13 +90,61 @@ func TestLoadPartitions_ReleasesScratchBetweenVersions(t *testing.T) {
  INSERT INTO body_posting SELECT version_id,id,version_id||repeat('x',500)||n,1 FROM control CROSS JOIN generate_series(1,64) n;
  INSERT INTO public_posting SELECT version_id,chunk_id,token,tf FROM body_posting`)
 	require.NoError(t, err)
+	return e
+}
+
+func TestOpen_CountsRetainedVectorsAgainstLaterScratch(t *testing.T) {
+	e := postingMemoryFixture(t)
+	_, err := e.db.Exec(t.Context(), `DELETE FROM body_posting; DELETE FROM body_chunk`)
+	require.NoError(t, err)
+	open := func(limit int64) (*Engine, error) {
+		return openWithPartitionLimit(t.Context(), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key}, limit)
+	}
+	populate := func(first, second int) {
+		t.Helper()
+		_, execErr := e.db.Exec(t.Context(), `DELETE FROM public_posting; DELETE FROM public_chunk`)
+		require.NoError(t, execErr)
+		_, execErr = e.db.Exec(t.Context(), `INSERT INTO public_chunk(id,version_id,control_id,content,input_sha256,token_count,embedding)
+ SELECT id,version_id,id,'Invented safeguard',repeat('a',64),n,array_prepend(1::real,array_fill(0::real,ARRAY[1023]))::vector
+ FROM control JOIN (VALUES (3,$1::integer),(4,$2::integer)) terms(version_id,n) USING (version_id) WHERE n>0`, first, second)
+		require.NoError(t, execErr)
+		_, execErr = e.db.Exec(t.Context(), `INSERT INTO public_posting SELECT version_id,id,version_id||repeat('x',500)||n,1
+ FROM public_chunk CROSS JOIN LATERAL generate_series(1,token_count) n`)
+		require.NoError(t, execErr)
+	}
+	populate(1, 64)
+	lo, hi := int64(1), int64(136<<10)
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if _, openErr := open(mid); openErr != nil {
+			require.ErrorIs(t, openErr, ErrUnavailable)
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	for _, sizes := range [][2]int{{64, 0}, {0, 64}, {1, 64}, {64, 1}} {
+		populate(sizes[0], sizes[1])
+		_, openErr := open(lo)
+		require.NoError(t, openErr)
+	}
+	populate(64, 64)
+	loaded, err := open(lo)
+	require.ErrorIs(t, err, ErrUnavailable)
+	require.Nil(t, loaded)
+	_, err = open(136 << 10)
+	require.NoError(t, err)
+}
+
+func TestLoadPartitions_ReleasesScratchBetweenVersions(t *testing.T) {
+	e := postingMemoryFixture(t)
 	var retained int64
 	for _, version := range []int{2, 4} {
 		load := func(limit int64) (*Engine, error) {
 			loaded := &Engine{db: e.db, versions: e.versions, lexical: e.lexical, recipe: recipe{Version: version}, partitionLimit: limit}
 			return loaded, loaded.loadPartitions(t.Context())
 		}
-		_, err = load(64 << 10)
+		_, err := load(64 << 10)
 		require.ErrorIs(t, err, ErrUnavailable)
 		loaded, loadErr := load(136 << 10)
 		require.NoError(t, loadErr)

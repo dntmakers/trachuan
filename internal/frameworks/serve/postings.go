@@ -216,12 +216,12 @@ func (b *postingBatch) finish(ctx context.Context, e *Engine) error {
 			return ErrUnavailable
 		}
 		var err error
-		chunk.postings, err = encodePostings(counts, chunk.length, stats, e.lexical)
+		chunk.postings, err = encodePostings(ctx, counts, chunk.length, stats, e.lexical)
 		if err != nil {
 			return err
 		}
 		if dual {
-			chunk.localPostings, err = encodePostings(counts, chunk.length, b.local, e.lexical)
+			chunk.localPostings, err = encodePostings(ctx, counts, chunk.length, b.local, e.lexical)
 			if err != nil {
 				return err
 			}
@@ -237,15 +237,19 @@ func (b *postingBatch) finish(ctx context.Context, e *Engine) error {
 	return nil
 }
 
-func encodePostings(counts map[string]int, length int, stats lexical.Stats, recipe lexical.Recipe) (lexical.Vector, error) {
-	total := 0
+func encodePostings(ctx context.Context, counts map[string]int, length int, stats lexical.Stats, recipe lexical.Recipe) (lexical.Vector, error) {
+	total, terms := 0, 0
 	for _, tf := range counts {
+		if terms%128 == 0 && ctx.Err() != nil {
+			return nil, ErrUnavailable
+		}
 		total += tf
+		terms++
 	}
 	if total != length {
 		return nil, ErrUnavailable
 	}
-	document, err := lexical.DocumentCounts(counts, stats, recipe)
+	document, err := lexical.DocumentCountsContext(ctx, counts, stats, recipe)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
