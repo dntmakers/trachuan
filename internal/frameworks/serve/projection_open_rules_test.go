@@ -33,8 +33,10 @@ func openingProjectionRules() map[string]statementRule {
  AS ends(code,version,citation,version_id,outgoing) WHERE ends.code IS NOT NULL GROUP BY ends.code,ends.version,ends.citation`},
 		{"openIndex", `SELECT id,version_id,control_id,ordinal,token_count FROM body_chunk`},
 		{"public", `SELECT id,version_id,control_id,0,token_count FROM public_chunk`},
-		{"openIndex", `SELECT version_id,chunk_id,token,tf FROM body_posting`},
-		{"public", `SELECT version_id,chunk_id,token,tf FROM public_posting`},
+		{"openIndex", `SELECT version_id,chunk_id,token,tf FROM body_posting ORDER BY version_id`},
+		{"public", `SELECT p.version_id,p.chunk_id,p.token,p.tf,f.df FROM public_posting p
+ JOIN (SELECT token,count(*) AS df FROM public_posting GROUP BY token) f USING (token)
+ ORDER BY p.version_id`},
 	}
 	indexed := map[string]statementRule{}
 	for _, rule := range rules {
