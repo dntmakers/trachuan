@@ -100,6 +100,9 @@ in Git.
 
 ## The measured recipe
 
+The [ranking proposal](frameworks-ranking.md#proof-before-adoption) adds private
+growth comparisons before adoption. Every release still needs the gates here.
+
 Only the abstention threshold is measured. The fusion constant, arm weights and
 depths keep the law release's values: 33 free-version positives cannot tune more
 parameters without fitting noise; they are revisited when the case set grows.
