@@ -93,6 +93,8 @@ func retainedStepArtifact(step, name string) bool {
 			return true
 		}
 		return false
+	case "evaluate":
+		return name == "report.json" || name == pairedAbstentionOutput
 	case "build":
 		return name == "build.json" || name == "cases.jsonl" || name == "calibration.json" || name == downstreamIdentityOutput || name == downstreamChangesOutput
 	default:

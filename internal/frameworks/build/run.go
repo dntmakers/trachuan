@@ -183,6 +183,12 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return schemaErr
 		}
 		r = buildRecipe()
+		if exists {
+			r, err = storedBuildRecipe(base, parseInputs)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	var registryData []byte
 	if step == "snapshot" && !exists {
@@ -276,6 +282,11 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		}
 		if step == "build" {
 			if err = validateBuild(base, parseInputs, r); err != nil {
+				return err
+			}
+		}
+		if step == "evaluate" {
+			if err = validateStoredEvaluation(ctx, base, request.Rel, parseInputs); err != nil {
 				return err
 			}
 		}

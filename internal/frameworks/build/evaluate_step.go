@@ -60,7 +60,11 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if _, err := frozen.catalogProvenance(base); err != nil {
 		return err
 	}
-	vb, validateErr := validatedBuildManifest(base, frozen, buildRecipe())
+	expected, err := storedBuildRecipe(base, frozen)
+	if err != nil {
+		return err
+	}
+	vb, validateErr := validatedBuildManifest(base, frozen, expected)
 	if validateErr != nil {
 		return validateErr
 	}
@@ -116,17 +120,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 			return nil
 		},
 	}
-	if built.CalibrationSHA256 != "" {
-		calibrationRaw, readErr := state.read(base, "build", "calibration.json")
-		if readErr != nil {
-			return readErr
-		}
-		var record CalibrationRecord
-		if err = json.Unmarshal(calibrationRaw, &record); err != nil {
-			return hide("decode evaluation calibration", err)
-		}
-		req.Calibration = &record
-	}
+	req.Calibration, req.EntitledCalibration = vb.public, vb.entitled
 	for name, step := range data.steps {
 		req.RecipeHashes[name] = RecipeSHA256(step.Recipe)
 		req.InputHashes[name] = step.InputHash
@@ -197,7 +191,15 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	for _, caseSet := range []string{"public", "licensed"} {
 		report.Floors[caseSet] = checkFloors(baselines[caseSet], floorHashes[caseSet], result.CaseSets[caseSet])
 	}
-	report.PreviousDiff = comparePrevious(previous, previousData, result.Cases, report.CaseCounts)
+	four := built.Recipe.Version == 4
+	if four && !validFourReport(report, request.Rel, vb, data, frozen.outputs["trachuan/golden-review.yaml"]) {
+		return fmt.Errorf("evaluation report mismatch")
+	}
+	if evidence := compareRelease(frozen, previousData, &report, data.cases, four); evidence != nil {
+		if err := writeJSON(dir, pairedAbstentionOutput, evidence, frozen.stage); err != nil {
+			return err
+		}
+	}
 	report.QualityPass = qualityPass(report)
 	if err := writeFile(dir, downstreamIdentityOutput, inspected.identityBytes, frozen.stage); err != nil {
 		return err

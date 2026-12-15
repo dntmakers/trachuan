@@ -182,26 +182,8 @@ contents (compared by an ordered export), not the dump's bytes, which carry
 
 ## Snapshot manifest
 
-Amend snapshot 4 in place before the first release. New runs use snapshot 4 and
-parse 7, including runs without an OCR page parser. This amendment changes no
-other step recipe number. Later steps bind the snapshot through input hashes.
-
-Snapshot 4 requires `law_releases`, an array sorted by country and empty when no
-law release is selected. Each entry records `country`, `rel`, `sequence`,
-`manifest_sha256`, `dump_sha256`, `dump_size` and `schema_version` from the
-verified release. Freeze the exact knowledge file, both verified buffers and the
-restored projection. Record their SHA-256 in `inputs` and `outputs` under
-`sources/<cc>-knowledge.yaml`, `law/<cc>/manifest.json`,
-`law/<cc>/manifest.sigstore.json` and `law/<cc>/projection.json`, respectively.
-Keep the dump and scratch database out of the snapshot.
-
-Require `inputs` keys for `trachuan/mapping-edges.jsonl`,
-`trachuan/previous-identity.jsonl`, `previous/manifest.json` and
-`previous/manifest.sigstore.json`. The existing `trachuan/previous-report.json`
-key binds the predecessor report. For each of these files, record its SHA-256
-when present and null when absent. Record the same digest in `outputs` when
-present. Resume and replay refuse a snapshot 4 manifest missing a required key.
-Snapshot 2 and 3 forbid the new keys and retain their original reader pairs.
+[Snapshot manifest](frameworks-snapshot.md) owns snapshot 4's keys, including
+the law and predecessor inputs.
 
 ## Runs, resume and failure
 

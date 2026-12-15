@@ -108,7 +108,7 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("open engine", err)
 	}
-	if "frameworks_"+engine.Release() != name {
+	if "frameworks_"+engine.Release() != name || !engine.ReleaseRecipeReady() {
 		return FrameworksSmoke{}, frameworksCheckFailure("engine release identity", serve.ErrUnavailable)
 	}
 	if beforeStage != nil {

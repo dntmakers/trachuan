@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func checkSnapshotTree(dir string) error {
@@ -250,6 +251,12 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 	}
 	version := frozen.manifest.Recipe.Version
 	names := fixedSnapshotInputs(version)
+	if version == 4 && frozen.manifest.Inputs[previousGoldenInput] != nil {
+		if _, err = frozen.read(previousGoldenInput, false); err != nil {
+			return nil, err
+		}
+		names = append(names, previousGoldenInput)
+	}
 	for _, v := range releaseVersions(frozen.registry) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -333,4 +340,35 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 		return fmt.Errorf("output validation failed")
 	}
 	return nil
+}
+
+func previousGolden(work, rel, expected string) ([]byte, error) {
+	if !releaseverify.ValidFrameworksRelease(rel) || !isLowerHex64(expected) {
+		return nil, fmt.Errorf("invalid previous golden identity")
+	}
+	checked, err := checkedDir(work)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(checked)
+	if err != nil {
+		return nil, hide("open previous work directory", err)
+	}
+	defer func() { _ = root.Close() }()
+	name := filepath.Join(rel, "snapshot", "trachuan", "golden.csv")
+	present, err := inspectPrivateInput(root, checked, name)
+	if err != nil || !present {
+		return nil, err
+	}
+	raw, err := readPrivateInputFile(root, name, MaxPreviousReportBytes, "previous golden")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, hide("read previous golden", err)
+	}
+	if digest(raw) != expected {
+		return nil, nil
+	}
+	return raw, nil
 }

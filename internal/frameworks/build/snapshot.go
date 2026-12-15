@@ -197,6 +197,9 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 	if inputErr != nil {
 		return nil, inputErr
 	}
+	if goldenErr := freezePreviousGolden(work, dir, stage, predecessor, inputs); goldenErr != nil {
+		return nil, goldenErr
+	}
 	if pair.snapshot == 4 && stage != nil {
 		if addErr := addFrozenLawInputs(dir, inputs, stage.lawReleases); addErr != nil {
 			return nil, addErr

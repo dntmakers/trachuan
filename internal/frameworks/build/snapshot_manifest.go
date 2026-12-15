@@ -42,6 +42,7 @@ func predecessorInputs() []string {
 func snapshotFourExtraInputs() []string {
 	return []string{
 		mappingEdgesInput,
+		previousGoldenInput,
 		previousIdentityInput,
 		previousManifestInput,
 		previousSigstoreInput,
@@ -150,6 +151,11 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			if m.Inputs[key] != nil {
 				present++
 			}
+		}
+		_, bound := m.Inputs[previousGoldenInput]
+		_, output := m.Outputs[previousGoldenInput]
+		if bound != output || bound && (present == 0 || m.Inputs[previousGoldenInput] == nil) {
+			return manifest{}, fmt.Errorf("snapshot previous golden input mismatch")
 		}
 		if present != 0 && present != len(predecessorInputs()) {
 			return manifest{}, fmt.Errorf("snapshot predecessor inputs incomplete")

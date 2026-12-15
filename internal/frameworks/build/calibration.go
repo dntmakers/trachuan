@@ -38,11 +38,15 @@ type CalibrationRecord struct {
 	BalancedAccuracy          float64                  `json:"balanced_accuracy"`
 }
 
+func calibrationMember(c GoldenCase) bool {
+	return c.Adjudication == "accepted" && (c.Negative || c.Access == "free")
+}
+
 func CalibrateCases(ctx context.Context, engine CalibrationEngine, cases []GoldenCase, caseHash string) (CalibrationRecord, error) {
 	var public []GoldenCase
 	positives, negatives := 0, 0
 	for _, c := range cases {
-		if c.Adjudication != "accepted" || (!c.Negative && c.Access != "free") {
+		if !calibrationMember(c) {
 			continue
 		}
 		public = append(public, c)
@@ -59,8 +63,6 @@ func CalibrateCases(ctx context.Context, engine CalibrationEngine, cases []Golde
 		return CalibrationRecord{}, fmt.Errorf("calibration engine unavailable")
 	}
 	r := CalibrationRecord{Version: 1, CaseFileSHA256: caseHash, EngineRecipeSHA256: engine.CalibrationRecipeHash(), QueryEmbedderRecipeSHA256: embedding.QueryRecipe1().Hash()}
-	scores := make([]abstention.Score, 0, len(public))
-	fittedPositives, fittedNegatives := 0, 0
 	for _, c := range public {
 		if err := ctx.Err(); err != nil {
 			return CalibrationRecord{}, &caseFailure{id: c.ID, operation: "calibration canceled", cause: err}
@@ -69,30 +71,45 @@ func CalibrateCases(ctx context.Context, engine CalibrationEngine, cases []Golde
 		if err != nil {
 			return CalibrationRecord{}, &caseFailure{id: c.ID, operation: "calibration execution failed", cause: err}
 		}
-		score := abstention.Score{Negative: c.Negative, Empty: value == nil}
 		if value != nil {
 			if math.IsNaN(*value) || math.IsInf(*value, 0) {
 				return CalibrationRecord{}, &caseFailure{id: c.ID, operation: "non-finite calibration cosine"}
 			}
 			clamped := max(-1, min(1, *value))
 			value = &clamped
-			score.Value = clamped
 		}
 		if lookup {
-			r.LookupCount++
 			value = nil
-		} else {
-			scores = append(scores, score)
-			if c.Negative {
-				fittedNegatives++
-			} else {
-				fittedPositives++
-			}
 		}
 		r.Scores = append(r.Scores, CalibrationObservation{CaseID: c.ID, Negative: c.Negative, Cosine: value, Lookup: lookup})
 	}
+	if err := fitCalibration(&r); err != nil {
+		return CalibrationRecord{}, err
+	}
+	return r, nil
+}
+
+func fitCalibration(r *CalibrationRecord) error {
+	scores := make([]abstention.Score, 0, len(r.Scores))
+	fittedPositives, fittedNegatives := 0, 0
+	for _, obs := range r.Scores {
+		if obs.Lookup {
+			r.LookupCount++
+			continue
+		}
+		score := abstention.Score{Negative: obs.Negative, Empty: obs.Cosine == nil}
+		if obs.Cosine != nil {
+			score.Value = *obs.Cosine
+		}
+		scores = append(scores, score)
+		if obs.Negative {
+			fittedNegatives++
+		} else {
+			fittedPositives++
+		}
+	}
 	if fittedPositives == 0 || fittedNegatives == 0 {
-		return CalibrationRecord{}, fmt.Errorf("missing calibration class")
+		return fmt.Errorf("missing calibration class")
 	}
 	r.Threshold, r.Candidates = abstention.Threshold(scores)
 	for _, c := range r.Candidates {
@@ -103,5 +120,5 @@ func CalibrateCases(ctx context.Context, engine CalibrationEngine, cases []Golde
 			break
 		}
 	}
-	return r, nil
+	return nil
 }

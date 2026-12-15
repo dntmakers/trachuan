@@ -9,6 +9,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -60,6 +61,9 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 			return err
 		}
 		result.Invariant = checkInvariant(ctx, req, engine, invariantCopies{restore: restore, open: open, mutate: mutateClass}, key, status)
+		if fourRequest(req) {
+			checkRetention(ctx, engine, req, result.Cases, &result.Invariant)
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -105,8 +109,12 @@ func verifyRestored(ctx context.Context, conn *pgx.Conn, req EvaluationRequest) 
 		}
 	}
 	expected, _ := json.Marshal(req.RetrievalRecipe)
-	if !equalJSON(retrievalRecipe, expected) {
+	r, decodeErr := steprecipe.DecodeRetrieval(retrievalRecipe)
+	if decodeErr != nil || !equalJSON(retrievalRecipe, expected) {
 		return fmt.Errorf("restored retrieval recipe mismatch")
+	}
+	if r.Version == 4 && (r.Status != "measured" || req.Calibration == nil || req.EntitledCalibration == nil || req.CalibrationSHA256 != r.Abstention.CalibrationSHA256 || *r.Abstention.Threshold != req.Calibration.Threshold || *r.Abstention.EntitledThreshold != req.EntitledCalibration.Threshold) {
+		return fmt.Errorf("restored calibration mismatch")
 	}
 	var violations int
 	if err = conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM control c LEFT JOIN control_text t ON t.control_id=c.id WHERE t.control_id IS NULL)`).Scan(&violations); err != nil {

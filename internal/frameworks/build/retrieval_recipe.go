@@ -38,7 +38,15 @@ func validBuildVersions(root map[string]json.RawMessage) bool {
 		return false
 	}
 	var version, placeholder, stored int
-	return json.Unmarshal(build["version"], &version) == nil && steprecipe.SupportsRetrieval(version) &&
-		json.Unmarshal(draft["version"], &placeholder) == nil && placeholder == version &&
-		json.Unmarshal(measured["version"], &stored) == nil && stored == version
+	if json.Unmarshal(build["version"], &version) != nil || !steprecipe.SupportsRetrieval(version) ||
+		json.Unmarshal(draft["version"], &placeholder) != nil || placeholder != version ||
+		json.Unmarshal(measured["version"], &stored) != nil || stored != version {
+		return false
+	}
+	if version == 2 {
+		return true
+	}
+	r, err := steprecipe.DecodeRetrieval(root["retrieval_recipe"])
+	var hash string
+	return err == nil && r.Status == "measured" && json.Unmarshal(root["calibration_sha256"], &hash) == nil && hash == r.Abstention.CalibrationSHA256 && exactWire(root["recipe"], expectedFourBuild(r.Families)) && exactWire(root["retrieval_recipe"], r)
 }

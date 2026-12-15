@@ -69,23 +69,8 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	if d.textSources, err = frozen.catalogProvenance(base); err != nil {
 		return d, err
 	}
-	caseData, err := frozen.read("trachuan/golden.csv", true)
-	if err != nil {
+	if d.cases, d.caseHash, err = frozen.goldenCases(d.controls); err != nil {
 		return d, err
-	}
-	review, err := frozen.read("trachuan/golden-review.yaml", true)
-	if err != nil {
-		return d, err
-	}
-	if err = validateGoldenReviewData(caseData, review); err != nil {
-		return d, err
-	}
-	if caseData != nil {
-		d.cases, err = MapGoldenCases(bytes.NewReader(caseData), reg, d.controls)
-		if err != nil {
-			return d, err
-		}
-		d.caseHash = digest(caseData)
 	}
 
 	if d.chunks, err = readStepRows[Chunk](frozen, base, "chunk", "chunks.jsonl"); err != nil {
@@ -164,4 +149,26 @@ func gapSubject(g Gap) string {
 		return *g.Citation
 	}
 	return "fw:" + g.Code + ":" + g.Version
+}
+
+func (frozen *snapshotParseInputs) goldenCases(controls []Control) ([]GoldenCase, string, error) {
+	caseData, err := frozen.read("trachuan/golden.csv", true)
+	if err != nil {
+		return nil, "", err
+	}
+	review, err := frozen.read("trachuan/golden-review.yaml", true)
+	if err != nil {
+		return nil, "", err
+	}
+	if err = validateGoldenReviewData(caseData, review); err != nil {
+		return nil, "", err
+	}
+	if caseData == nil {
+		return nil, "", nil
+	}
+	cases, err := MapGoldenCases(bytes.NewReader(caseData), frozen.registry, controls)
+	if err != nil {
+		return nil, "", err
+	}
+	return cases, digest(caseData), nil
 }

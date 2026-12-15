@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
@@ -36,7 +37,11 @@ type retrievalWire[T any] struct {
 	Families [][2]string `json:"families,omitempty"`
 }
 
-func SupportsRetrieval(version int) bool { return version == 2 }
+func SupportedRetrievalVersions() []int { return []int{2, 4} }
+
+func SupportsRetrieval(version int) bool {
+	return slices.Contains(SupportedRetrievalVersions(), version)
+}
 
 func CalibrationHash(r Retrieval, dense retrieval.DenseRecipe, lex lexical.Recipe) string {
 	return calibrationHash(r, dense, lex, "public")

@@ -189,10 +189,11 @@ func syncDump(path string) error {
 }
 
 type validatedBuild struct {
-	manifest      buildManifest
-	raw           []byte
-	identityBytes []byte
-	changesBytes  []byte
+	public, entitled *CalibrationRecord
+	manifest         buildManifest
+	raw              []byte
+	identityBytes    []byte
+	changesBytes     []byte
 }
 
 func validateBuild(base string, frozen *snapshotParseInputs, expected recipe) error {
@@ -239,11 +240,19 @@ func validatedBuildManifest(base string, frozen *snapshotParseInputs, expected r
 			return validatedBuild{}, err
 		}
 	}
-	if err = validateCalibration(calibration, m, frozen.outputs["trachuan/golden.csv"]); err != nil {
+	public, entitled, err := readCalibration(calibration, m, frozen.outputs["trachuan/golden.csv"])
+	if err != nil {
 		return validatedBuild{}, err
+	}
+	if m.Recipe.Version == 4 {
+		if err = validateCalibrationCases(base, frozen, public, m); err != nil {
+			return validatedBuild{}, err
+		}
 	}
 	return validatedBuild{
 		manifest:      m,
+		public:        public,
+		entitled:      entitled,
 		raw:           data,
 		identityBytes: identityRaw,
 		changesBytes:  changesRaw,

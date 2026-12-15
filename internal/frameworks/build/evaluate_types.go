@@ -8,16 +8,17 @@ import (
 
 type EvaluationRequest struct {
 	DatabaseRequest
-	Cases             []GoldenCase
-	CaseFileSHA256    string
-	Calibration       *CalibrationRecord
-	CalibrationSHA256 string
-	RecipeHashes      map[string]string
-	InputHashes       map[string]string
-	RetrievalRecipe   map[string]any
-	Controls          []Control
-	ProbeTargets      []string
-	InspectRestored   func(context.Context, *pgx.Conn) error
+	Cases               []GoldenCase
+	CaseFileSHA256      string
+	Calibration         *CalibrationRecord
+	EntitledCalibration *CalibrationRecord
+	CalibrationSHA256   string
+	RecipeHashes        map[string]string
+	InputHashes         map[string]string
+	RetrievalRecipe     map[string]any
+	Controls            []Control
+	ProbeTargets        []string
+	InspectRestored     func(context.Context, *pgx.Conn) error
 }
 
 type Evaluator interface {

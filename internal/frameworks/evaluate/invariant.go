@@ -81,6 +81,9 @@ func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationE
 		for _, class := range privateClasses() {
 			c.Classes[class] = InvariantClass{Status: "not_applicable", Pass: true}
 		}
+		if fourRequest(req) {
+			r.Pass = recalibrate(ctx, base, req, &c, "all")
+		}
 		r.Callers = append(r.Callers, c)
 		return r
 	}

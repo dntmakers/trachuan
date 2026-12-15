@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 func validateFrameworks(m map[string]any, country, rel string, p policy) error {
@@ -64,6 +66,11 @@ func frameworkRecipes(value any) bool {
 		"lexical":   shape{"version": json.Number("1"), "algorithm": text, "input": text, "normalization": text, "tokenizer": text, "hash": text, "dimensions": integer, "k1": number, "b": number, "query": text, "collision": text},
 		"retrieval": shape{"version": json.Number("2"), "status": "=measured", "dense_depth": integer, "lexical_depth": integer, "rrf": shape{"k": integer, "dense_weight": number, "lexical_weight": number, "routed_lexical_weight": number}, "abstention": shape{"statistic": text, "threshold": number, "status": "=measured", "calibration_sha256": digest}, "source": shape{"release": text, "recipe_version": integer, "calibration_sha256": digest}},
 	}
+	recipes, _ := value.(map[string]any)
+	retrieval, _ := recipes["retrieval"].(map[string]any)
+	if retrieval["version"] == json.Number("4") {
+		schema["retrieval"] = "retrieval-four"
+	}
 	return checkShape(value, schema)
 }
 func checkShape(value any, expected any) bool {
@@ -85,6 +92,13 @@ func checkShape(value any, expected any) bool {
 		return ok && n == spec
 	case string:
 		switch spec {
+		case "retrieval-four":
+			raw, err := json.Marshal(value)
+			if err != nil {
+				return false
+			}
+			r, err := steprecipe.DecodeRetrieval(raw)
+			return err == nil && r.Version == 4 && r.Status == "measured"
 		case "text":
 			return matches(value, `[ -~]{1,200}`)
 		case "hash":

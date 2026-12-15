@@ -54,25 +54,35 @@ func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseI
 }
 
 func validateCalibration(raw []byte, m buildManifest, caseHash string) error {
+	_, _, err := readCalibration(raw, m, caseHash)
+	return err
+}
+
+func readCalibration(raw []byte, m buildManifest, caseHash string) (*CalibrationRecord, *CalibrationRecord, error) {
+	if m.Recipe.Version == 4 {
+		return readFourCalibration(raw, m, caseHash)
+	}
+	var record *CalibrationRecord
 	expected := bootstrapRetrievalRecipe()
 	if m.CalibrationSHA256 != "" {
 		var r CalibrationRecord
 		if digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &r) != nil || r.Version != 1 || !matchesCalibrationEngine(r) {
-			return fmt.Errorf("calibration record mismatch")
+			return nil, nil, fmt.Errorf("calibration record mismatch")
 		}
 		if caseHash == "" || r.CaseFileSHA256 != caseHash {
-			return fmt.Errorf("calibration case file mismatch")
+			return nil, nil, fmt.Errorf("calibration case file mismatch")
 		}
+		record = &r
 		expected = measuredRetrievalRecipe(r.Threshold, m.CalibrationSHA256)
 	} else if caseHash != "" {
-		return fmt.Errorf("calibration case file mismatch")
+		return nil, nil, fmt.Errorf("calibration case file mismatch")
 	}
 	a, _ := json.Marshal(expected)
 	b, _ := json.Marshal(m.RetrievalRecipe)
 	if !equalJSON(a, b) {
-		return fmt.Errorf("build retrieval recipe mismatch")
+		return nil, nil, fmt.Errorf("build retrieval recipe mismatch")
 	}
-	return nil
+	return record, nil, nil
 }
 
 func matchesCalibrationEngine(record CalibrationRecord) bool {

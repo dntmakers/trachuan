@@ -12,9 +12,11 @@ import (
 
 type recipe steprecipe.Retrieval
 
-const retrievalRecipeVersion = 2
+func SupportedRetrievalRecipeVersions() []int { return steprecipe.SupportedRetrievalVersions() }
 
-func SupportedRetrievalRecipeVersions() []int { return []int{retrievalRecipeVersion} }
+func (e *Engine) ReleaseRecipeReady() bool {
+	return e.recipe.Version == 2 || e.recipe.Version == 4 && e.recipe.Status == "measured"
+}
 
 func decodeRecipe(raw []byte, out any) error {
 	if target, ok := out.(*recipe); ok {
