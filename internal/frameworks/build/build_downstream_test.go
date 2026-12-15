@@ -52,6 +52,60 @@ func TestDecodeBuildManifest_ValidAndRefusals(t *testing.T) {
 		}
 	}
 
+	t.Run("closed build and retrieval versions", func(t *testing.T) {
+		for _, field := range []string{"build", "draft", "measured"} {
+			for _, tc := range []struct {
+				name  string
+				value any
+				valid bool
+			}{
+				{"integer", 2, true}, {"decimal", json.Number("2.0"), false},
+				{"precise decimal", json.Number("2.00000000000000001"), false},
+				{"string", "2", false}, {"null", json.RawMessage("null"), false},
+				{"missing", nil, false}, {"unsupported", 3, false},
+			} {
+				t.Run(field+"/"+tc.name, func(t *testing.T) {
+					value := base(nil)
+					r := buildRecipe()
+					draft := r.Parameters["retrieval_recipe"].(map[string]any)
+					measured := value["retrieval_recipe"].(map[string]any)
+					switch field {
+					case "build":
+						raw, err := json.Marshal(r)
+						require.NoError(t, err)
+						var object map[string]any
+						require.NoError(t, json.Unmarshal(raw, &object))
+						if tc.value == nil {
+							delete(object, "version")
+						} else {
+							object["version"] = tc.value
+						}
+						value["recipe"] = object
+					case "draft", "measured":
+						target := draft
+						if field == "measured" {
+							target = measured
+						}
+						if tc.value == nil {
+							delete(target, "version")
+						} else {
+							target["version"] = tc.value
+						}
+						value["recipe"] = r
+					}
+					raw, err := json.Marshal(value)
+					require.NoError(t, err)
+					_, err = decodeBuildManifest(raw)
+					if tc.valid {
+						require.NoError(t, err)
+					} else {
+						require.Error(t, err)
+					}
+				})
+			}
+		}
+	})
+
 	t.Run("accepts bootstrap", func(t *testing.T) {
 		raw, err := json.Marshal(base(nil))
 		require.NoError(t, err)

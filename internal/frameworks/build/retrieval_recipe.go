@@ -1,6 +1,11 @@
 package build
 
-import "danny.vn/trachuan/internal/retrieval"
+import (
+	"encoding/json"
+
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/retrieval"
+)
 
 func bootstrapRetrievalRecipe() map[string]any {
 	law := retrieval.Recipe3()
@@ -24,4 +29,16 @@ func measuredRetrievalRecipe(threshold float64, calibrationHash string) map[stri
 	a := r["abstention"].(map[string]any)
 	a["threshold"], a["calibration_sha256"], a["status"] = threshold, calibrationHash, "measured"
 	return r
+}
+
+func validBuildVersions(root map[string]json.RawMessage) bool {
+	var build, parameters, draft, measured map[string]json.RawMessage
+	if json.Unmarshal(root["recipe"], &build) != nil || json.Unmarshal(build["parameters"], &parameters) != nil ||
+		json.Unmarshal(parameters["retrieval_recipe"], &draft) != nil || json.Unmarshal(root["retrieval_recipe"], &measured) != nil {
+		return false
+	}
+	var version, placeholder, stored int
+	return json.Unmarshal(build["version"], &version) == nil && steprecipe.SupportsRetrieval(version) &&
+		json.Unmarshal(draft["version"], &placeholder) == nil && placeholder == version &&
+		json.Unmarshal(measured["version"], &stored) == nil && stored == version
 }
