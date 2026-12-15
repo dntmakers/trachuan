@@ -45,9 +45,9 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	}
 	ids := e.selectVersions(r)
 	controls := e.controlsFor(ids)
-	lookup := e.lookup(r.Query, controls)
-	rankedHits := lookup
-	if len(lookup) == 0 {
+	rankedHits := e.lookup(r.Query, controls)
+	lookupCount := len(rankedHits)
+	if lookupCount == 0 {
 		vector, embedErr := e.embed(ctx, r.Query)
 		if embedErr != nil {
 			return response, embedErr
@@ -58,21 +58,30 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 		if collectErr != nil {
 			return response, collectErr
 		}
-		rankedHits = e.rankFiltered(chunks, allControls, controls)
-		if observation == nil {
-			e.abstention(&response, rankedHits)
-		} else if len(rankedHits) > 0 {
-			observation.cosine = &rankedHits[0].cosine
+		if e.recipe.Version == 3 {
+			pin := e.pin(r.Query, allControls, controls)
+			rankedHits = e.rankEditions(chunks, allControls, controls, pin)
+			if pin != nil {
+				lookupCount = 1
+			}
+		} else {
+			rankedHits = e.rankFiltered(chunks, allControls, controls)
 		}
 	}
 	if observation != nil {
-		observation.lookup = len(lookup) > 0
+		observation.lookup = lookupCount > 0
+		if !observation.lookup && len(rankedHits) > 0 {
+			observation.cosine = &rankedHits[0].cosine
+		}
+	} else if lookupCount == 0 {
+		e.abstention(&response, rankedHits)
 	}
 	if position > len(rankedHits) {
 		return response, ErrInvalidRequest
 	}
 	page := rankedHits[position:min(len(rankedHits), position+r.Limit)]
-	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p, len(lookup) > 0)
+	pageLookups := min(len(page), max(0, lookupCount-position))
+	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p, pageLookups)
 	if err != nil {
 		return response, err
 	}

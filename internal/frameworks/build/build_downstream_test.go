@@ -41,7 +41,7 @@ func TestDecodeBuildManifest_ValidAndRefusals(t *testing.T) {
 		return map[string]any{
 			"dump":             map[string]any{"sha256": hexA, "size": 14},
 			"recipe":           buildRecipe(),
-			"retrieval_recipe": bootstrapRetrievalRecipe(),
+			"retrieval_recipe": bootstrapRetrievalRecipe(2),
 			"case_counts":      []any{},
 			"downstream": map[string]any{
 				"version":         1,
@@ -52,6 +52,26 @@ func TestDecodeBuildManifest_ValidAndRefusals(t *testing.T) {
 		}
 	}
 
+	t.Run("closed build and retrieval versions", func(t *testing.T) {
+		for _, tc := range []struct {
+			build           int
+			draft, measured any
+			valid           bool
+		}{
+			{2, 2, 2, true}, {3, 3, 3, true}, {2, 3, 2, false}, {3, 3, 2, false}, {2, 2, nil, false}, {4, 4, 4, false},
+			{2, json.Number("2.0"), 2, false}, {2, 2, json.Number("2.00000000000000001"), false},
+		} {
+			value := base(nil)
+			r := buildRecipeFor(tc.build)
+			r.Parameters["retrieval_recipe"].(map[string]any)["version"] = tc.draft
+			value["recipe"] = r
+			value["retrieval_recipe"].(map[string]any)["version"] = tc.measured
+			raw, err := json.Marshal(value)
+			require.NoError(t, err)
+			_, err = decodeBuildManifest(raw)
+			require.Equal(t, tc.valid, err == nil, "%+v", tc)
+		}
+	})
 	t.Run("accepts bootstrap", func(t *testing.T) {
 		raw, err := json.Marshal(base(nil))
 		require.NoError(t, err)

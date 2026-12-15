@@ -24,6 +24,7 @@ type runState struct {
 }
 
 type RunOptions struct {
+	TrialRetrieval3       bool
 	state                 *runState
 	PDFRuntime            PDFRuntime
 	OCRCapture            OCRCapture
@@ -183,6 +184,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			return schemaErr
 		}
 		r = buildRecipe()
+		if options.TrialRetrieval3 {
+			r = buildRecipeFor(3)
+		}
 	}
 	var registryData []byte
 	if step == "snapshot" && !exists {
@@ -275,7 +279,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 			}
 		}
 		if step == "build" {
-			if err = validateBuild(base, options.state, r); err != nil {
+			if err = validateBuild(base, parseInputs, r); err != nil {
 				return err
 			}
 		}

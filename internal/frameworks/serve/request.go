@@ -94,11 +94,7 @@ func (e *Engine) citations(query string) []citationRoute {
 						citation = strings.Trim(strings.TrimPrefix(candidateQuery, prefix), " ")
 					}
 					normalized := strings.ReplaceAll(citation, " ", "")
-					valid := validator.Valid(v.info.Code, v.info.Version, citation)
-					if v.cisBenchmark {
-						valid = parse.ValidCISBenchmarkCitation(normalized)
-					}
-					if valid {
+					if validCitation(validator, v, citation, normalized) {
 						route := citationRoute{code: v.info.Code, citation: normalized, cisBenchmark: v.cisBenchmark}
 						if !seen[route] {
 							routes = append(routes, route)
@@ -110,4 +106,11 @@ func (e *Engine) citations(query string) []citationRoute {
 		}
 	}
 	return routes
+}
+
+func validCitation(validator businesskey.Validator, v version, citation, normalized string) bool {
+	if v.cisBenchmark {
+		return parse.ValidCISBenchmarkCitation(normalized)
+	}
+	return validator.Valid(v.info.Code, v.info.Version, citation)
 }

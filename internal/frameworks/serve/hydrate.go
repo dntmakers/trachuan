@@ -8,40 +8,49 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls map[int64]*control, p projection, lookup bool) ([]Hit, map[string]Framework, error) {
+func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls map[int64]*control, p projection, lookups int) ([]Hit, map[string]Framework, error) {
 	versions := map[int64]version{}
 	for _, v := range e.versions {
 		versions[v.id] = v
 	}
 	frameworks := map[string]Framework{}
 	hits := make([]Hit, 0, len(page))
-	readableIDs, chunkIDs := []int64{}, []int64{}
-	for _, r := range page {
+	lookupIDs, readableIDs, chunkIDs := []int64{}, []int64{}, []int64{}
+	for i, r := range page {
 		c := controls[r.controlID]
 		v := versions[c.versionID]
 		info := v.info
 		info.Readable = p.allowed[v.id]
 		frameworks[v.handle] = info
 		hit := Hit{Handle: v.handle + "#" + encodeCitation(c.citation), Citation: c.citation, Kind: c.kind, Title: c.title, Status: c.status, Path: slices.Clone(c.path), Mappings: c.mappings, TextWithheld: !info.Readable}
-		if lookup {
+		if i < lookups {
 			value := true
 			hit.Lookup = &value
 		} else {
 			value := r.score
 			hit.Score = &value
 		}
-		if info.Readable {
+		if info.Readable && i < lookups {
+			lookupIDs = append(lookupIDs, c.id)
+		} else if info.Readable {
 			readableIDs = append(readableIDs, c.id)
 			chunkIDs = append(chunkIDs, r.chunkID)
 		}
 		hits = append(hits, hit)
 	}
-	if len(readableIDs) == 0 {
-		return hits, frameworks, nil
+	var lookupTexts, texts map[int64]controlText
+	var err error
+	if len(lookupIDs) > 0 {
+		lookupTexts, err = hydrateText(ctx, tx, p.readable, lookupIDs, nil, true)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	texts, err := hydrateText(ctx, tx, p.readable, readableIDs, chunkIDs, lookup)
-	if err != nil {
-		return nil, nil, err
+	if len(readableIDs) > 0 {
+		texts, err = hydrateText(ctx, tx, p.readable, readableIDs, chunkIDs, false)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	for i, r := range page {
 		c := controls[r.controlID]
@@ -49,6 +58,9 @@ func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls
 			continue
 		}
 		text, ok := texts[c.id]
+		if i < lookups {
+			text, ok = lookupTexts[c.id]
+		}
 		if !ok {
 			return nil, nil, ErrUnavailable
 		}

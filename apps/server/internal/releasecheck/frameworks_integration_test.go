@@ -49,8 +49,9 @@ func frameworkSmokeFixtureVersion(t *testing.T, version int, textSource string) 
 	}
 	query, document := embedding.QueryRecipe1(), embedding.DocumentRecipe1()
 	dense := retrieval.DenseRecipe{Version: 1, Model: query.Model, Dimensions: query.Dimensions, Query: query, QueryHash: query.Hash(), Document: document, DocumentHash: document.Hash()}
-	recipe := map[string]any{"version": 2, "status": "placeholder", "dense_depth": 10, "lexical_depth": 10, "rrf": retrieval.Recipe3().RRF,
-		"abstention": map[string]any{"statistic": "first-hit-best-permitted-cosine", "threshold": 0.1, "status": "bootstrap-from-law"},
+	law := retrieval.Recipe3()
+	recipe := map[string]any{"version": 2, "status": "measured", "dense_depth": law.DenseDepth, "lexical_depth": law.LexicalDepth, "rrf": law.RRF,
+		"abstention": map[string]any{"statistic": "first-hit-best-permitted-cosine", "threshold": 0.1, "status": "measured", "calibration_sha256": strings.Repeat("b", 64)},
 		"source":     map[string]any{"release": "invented", "recipe_version": 3, "calibration_sha256": strings.Repeat("a", 64)}}
 	snapshotRecipe, parseRecipe := testfixture.Recipes(parse.Default())
 	_, err = admin.Exec(ctx, `INSERT INTO release(singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,

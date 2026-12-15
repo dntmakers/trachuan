@@ -89,12 +89,17 @@ local upload while it is held. Uploads use S3
 [`PutObject`](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html)
 or
 [multipart uploads](https://docs.aws.amazon.com/cli/latest/reference/s3api/complete-multipart-upload.html)
-with 64 MiB parts, retaining each returned ETag and the local byte count. After
-all uploads, every object's HEAD size and ETag must still match that receipt
-before dispatch. ETags are opaque identifiers, not content hashes. A part upload
-that fails is retried up to three times with backoff, with the same upload ID,
-part number and retained bytes; the bytes count once and the ETag of the
-successful attempt is kept. A failed AWS CLI call reports its operation, its
+with 64 MiB parts, retaining each returned ETag and the local byte count. The
+uploader holds each file open from validation through upload, records each
+part's SHA-256 and size during the whole-file hash pass, checks each part before
+sending it, single-part uploads included, and verifies the whole-file digest
+before completion. Dry-run and upload open every artifact with `O_NOFOLLOW`,
+require a regular file and validate its contents through the held descriptor.
+After all uploads, every object's HEAD size and ETag must still match that
+receipt before dispatch. ETags are opaque identifiers, not content hashes. A
+part upload that fails is retried up to three times with backoff, with the same
+upload ID, part number and retained bytes; the bytes count once and the ETag of
+the successful attempt is kept. A failed AWS CLI call reports its operation, its
 error code or network error class and a bounded message filtered of headers and
 signatures, never raw debug output. The upload user cannot abort a multipart
 upload, so OpenTofu grants Object Storage the lifecycle permission on the

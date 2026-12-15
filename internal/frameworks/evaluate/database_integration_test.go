@@ -232,3 +232,26 @@ func TestRestored_InvokesInspectRestoredAndPreservesStaticErrors(t *testing.T) {
 	require.Contains(t, result.CaseSets, "public")
 	require.Contains(t, result.CaseSets, "licensed")
 }
+
+func TestRestored_RetrievalThree(t *testing.T) {
+	ctx := t.Context()
+	conn, req := evaluationFixture(t)
+	req.RetrievalRecipe["version"] = 3
+	require.Error(t, verifyRestored(ctx, conn, req))
+	restore := func(ctx context.Context, _ build.DatabaseRequest, _ string, temporary bool, use func(context.Context, *pgx.Conn) error) error {
+		db := conn
+		if temporary {
+			db, _ = evaluationFixture(t)
+		}
+		if _, err := db.Exec(ctx, `UPDATE release SET retrieval_recipe=$1`, req.RetrievalRecipe); err != nil {
+			return err
+		}
+		return use(ctx, db)
+	}
+	result, err := Restored(ctx, req, restore, fixtureOpener)
+	require.NoError(t, err)
+	require.True(t, result.Restored)
+	require.Equal(t, "measured", result.RetrievalRecipeStatus)
+	require.Len(t, result.Cases, len(req.Cases))
+	require.True(t, result.Invariant.Pass, "%+v", result.Invariant)
+}

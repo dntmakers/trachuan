@@ -38,7 +38,7 @@ func TestDatabase_ReleaseRowRefusesAVersionOtherThanTheAppliedDDL(t *testing.T) 
 		t.Run(strconv.Itoa(applied), func(t *testing.T) {
 			conn := frameworkDB(t)
 			require.NoError(t, schema.ApplyTablesVersion(ctx, conn, applied, embedding.DocumentRecipe1().Dimensions))
-			err := initializeRelease(ctx, conn, "20990101", d.steps)
+			err := initializeRelease(ctx, conn, "20990101", d.steps, 2)
 			if applied == buildSchemaVersion {
 				require.NoError(t, err)
 				var stored int

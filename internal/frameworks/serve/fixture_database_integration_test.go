@@ -89,6 +89,11 @@ func buildFixtureMode(t *testing.T, changed, extended bool) (*Engine, *queryTrac
 
 func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*Engine, *queryTrace) {
 	t.Helper()
+	return buildFixtureRecipe(t, changed, extended, calibrated, false)
+}
+
+func buildFixtureRecipe(t *testing.T, changed, extended, calibrated, trial bool) (*Engine, *queryTrace) {
+	t.Helper()
 	ctx := context.Background()
 	template := testpg.NewBuilder(t)
 	admin, base, err := testpg.OpenAdministrator(ctx)
@@ -112,6 +117,7 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
 	fixtureOptions.ParserTable = parse.Default()
+	fixtureOptions.TrialRetrieval3 = trial
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	if err == nil && extended {
 		err = extendOperationFixture(ctx, conn, changed)

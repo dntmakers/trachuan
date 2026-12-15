@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,7 +20,7 @@ func TestCalibration_PublishesMeasuredRecipeAndHashedRecord(t *testing.T) {
 	}}
 	r, err := CalibrateCases(context.Background(), e, calibrationCases(), strings.Repeat("b", 64))
 	require.NoError(t, err)
-	hash, recipe, err := persistCalibration(context.Background(), db, dir, r)
+	hash, recipe, err := persistCalibration(context.Background(), db, dir, r, 2)
 	require.NoError(t, err)
 	raw, err := os.ReadFile(filepath.Join(dir, "calibration.json"))
 	require.NoError(t, err)
@@ -45,5 +46,5 @@ func TestBuild_PlaceholderHasNoCalibration(t *testing.T) {
 	require.Empty(t, m.CalibrationSHA256)
 	require.Equal(t, "placeholder", m.RetrievalRecipe["status"])
 	require.NoFileExists(t, filepath.Join(dir, "calibration.json"))
-	require.NoError(t, validateBuild(filepath.Dir(dir), &runState{}, buildRecipe()))
+	require.NoError(t, validateBuild(filepath.Dir(dir), testStepSnapshot(t, filepath.Dir(dir), parse.Default()), buildRecipe()))
 }
