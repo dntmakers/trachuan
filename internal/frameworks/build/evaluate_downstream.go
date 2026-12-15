@@ -39,7 +39,7 @@ func inspectRestoredDatabase(ctx context.Context, conn *pgx.Conn, data databaseI
 	if err != nil {
 		return restoredInspection{}, err
 	}
-	projected, err := downstream.Project(ctx, tx, rel)
+	projected, err := downstream.ProjectWithTable(ctx, tx, rel, data.parserTable)
 	if err != nil {
 		return restoredInspection{}, hide("project restored downstream identity", err)
 	}

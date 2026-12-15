@@ -17,37 +17,69 @@ type calibrationPair struct {
 	Entitled CalibrationRecord `json:"entitled"`
 }
 
-func readFourCalibration(raw []byte, m buildManifest, caseHash string) (*CalibrationRecord, *CalibrationRecord, error) {
-	var pair calibrationPair
-	if !isLowerHex64(caseHash) || digest(raw) != m.CalibrationSHA256 || json.Unmarshal(raw, &pair) != nil || pair.Version != 2 || !exactWire(raw, pair) {
-		return nil, nil, fmt.Errorf("calibration record mismatch")
-	}
+func readCalibration(raw []byte, m buildManifest, caseHash string) (*CalibrationRecord, *CalibrationRecord, error) {
+	mismatch := fmt.Errorf("calibration record mismatch")
 	data, err := json.Marshal(m.RetrievalRecipe)
 	if err != nil {
-		return nil, nil, hide("encode measured recipe", err)
+		return nil, nil, mismatch
 	}
 	r, err := steprecipe.DecodeRetrieval(data)
-	if err != nil || r.Version != 4 || r.Status != "measured" || !sameRecipe(m.Recipe, expectedFourBuild(r.Families)) || r.Abstention.CalibrationSHA256 != m.CalibrationSHA256 ||
-		*r.Abstention.Threshold != pair.Public.Threshold || *r.Abstention.EntitledThreshold != pair.Entitled.Threshold || len(pair.Public.Scores) != len(pair.Entitled.Scores) {
+	if err != nil || r.Version != m.Recipe.Version {
 		return nil, nil, fmt.Errorf("build retrieval recipe mismatch")
 	}
-	draft := m.Recipe.Parameters["retrieval_recipe"]
-	draftData, err := json.Marshal(draft)
-	if err != nil {
-		return nil, nil, hide("encode draft recipe", err)
+	expected := buildRecipe()
+	if r.Version == 4 {
+		expected = expectedFourBuild(r.Families)
 	}
-	d, err := steprecipe.DecodeRetrieval(draftData)
-	if err != nil || steprecipe.CalibrationHash(d, denseRecipe(), lexical.Recipe1()) != steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1()) {
+	if !sameRecipe(m.Recipe, expected) {
 		return nil, nil, fmt.Errorf("calibration draft mismatch")
+	}
+	if m.CalibrationSHA256 == "" {
+		if caseHash != "" {
+			return nil, nil, fmt.Errorf("calibration case file mismatch")
+		}
+		if len(raw) != 0 || r.Version != 2 || !steprecipe.MatchesJSON(data, bootstrapRetrievalRecipe()) {
+			return nil, nil, mismatch
+		}
+		return nil, nil, nil
+	}
+	if digest(raw) != m.CalibrationSHA256 || r.Status != "measured" || r.Abstention.CalibrationSHA256 != m.CalibrationSHA256 {
+		return nil, nil, mismatch
+	}
+	var pair calibrationPair
+	if r.Version == 2 {
+		if json.Unmarshal(raw, &pair.Public) != nil || !steprecipe.MatchesJSON(raw, pair.Public) {
+			return nil, nil, mismatch
+		}
+	} else if json.Unmarshal(raw, &pair) != nil || pair.Version != 2 || !steprecipe.MatchesJSON(raw, pair) {
+		return nil, nil, mismatch
+	}
+	if !isLowerHex64(caseHash) || pair.Public.CaseFileSHA256 != caseHash {
+		return nil, nil, fmt.Errorf("calibration case file mismatch")
+	}
+	draftData, err := json.Marshal(expected.Parameters["retrieval_recipe"])
+	if err != nil {
+		return nil, nil, mismatch
+	}
+	draft, err := steprecipe.DecodeRetrieval(draftData)
+	if err != nil {
+		return nil, nil, mismatch
+	}
+	publicHash := steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())
+	if steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1()) != publicHash || !validRecord(pair.Public, caseHash, publicHash) || *r.Abstention.Threshold != pair.Public.Threshold {
+		return nil, nil, mismatch
+	}
+	if r.Version == 2 {
+		return &pair.Public, nil, nil
+	}
+	if !validRecord(pair.Entitled, caseHash, steprecipe.EntitledCalibrationHash(draft, denseRecipe(), lexical.Recipe1())) || *r.Abstention.EntitledThreshold != pair.Entitled.Threshold || len(pair.Public.Scores) != len(pair.Entitled.Scores) {
+		return nil, nil, mismatch
 	}
 	for i, p := range pair.Public.Scores {
 		e := pair.Entitled.Scores[i]
 		if p.CaseID != e.CaseID || p.Negative != e.Negative {
 			return nil, nil, fmt.Errorf("calibration cases differ")
 		}
-	}
-	if !validRecord(pair.Public, caseHash, steprecipe.CalibrationHash(d, denseRecipe(), lexical.Recipe1())) || !validRecord(pair.Entitled, caseHash, steprecipe.EntitledCalibrationHash(d, denseRecipe(), lexical.Recipe1())) {
-		return nil, nil, fmt.Errorf("calibration path mismatch")
 	}
 	return &pair.Public, &pair.Entitled, nil
 }

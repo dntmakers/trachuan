@@ -6,13 +6,9 @@ import (
 	"context"
 
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/testframeworks"
 )
 
 func (d fixtureDatabase) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
-	if req.InspectRestored != nil {
-		if err := req.InspectRestored(ctx, d.conn); err != nil {
-			return build.EvaluationResult{}, err
-		}
-	}
-	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
+	return testframeworks.Evaluate(ctx, d.conn, req)
 }

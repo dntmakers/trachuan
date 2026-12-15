@@ -1,9 +1,6 @@
 package serve
 
 import (
-	"bytes"
-	"encoding/json"
-	"io"
 	"math"
 	"slices"
 
@@ -18,20 +15,12 @@ func (e *Engine) ReleaseRecipeReady() bool {
 	return e.recipe.Version == 2 || e.recipe.Version == 4 && e.recipe.Status == "measured"
 }
 
-func decodeRecipe(raw []byte, out any) error {
-	if target, ok := out.(*recipe); ok {
-		decoded, err := steprecipe.DecodeRetrieval(raw)
-		if err != nil {
-			return ErrUnavailable
-		}
-		*target = recipe(decoded)
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
+func decodeRecipe(raw []byte, out *recipe) error {
+	decoded, err := steprecipe.DecodeRetrieval(raw)
+	if err != nil {
 		return ErrUnavailable
 	}
+	*out = recipe(decoded)
 	return nil
 }
 

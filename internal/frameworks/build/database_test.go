@@ -20,7 +20,7 @@ type fakeDatabase struct{ failure error }
 
 func (fakeDatabase) syntheticDownstream() bool { return true }
 
-func syntheticDownstreamProjector(_ context.Context, _ *pgx.Conn, rel string) (downstream.Identity, error) {
+func syntheticDownstreamProjector(_ context.Context, _ *pgx.Conn, rel string, _ parse.Table) (downstream.Identity, error) {
 	return downstream.Identity{
 		Header: downstream.IdentityHeader{
 			Version:  downstream.FormatVersion,
@@ -171,7 +171,7 @@ func (d fakeDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (Eval
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", CaseSets: map[string]CaseSetMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
+	return syntheticEvaluation(req)
 }
 
 type finalPingFailureDatabase struct{ fakeDatabase }

@@ -9,6 +9,8 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/stretchr/testify/require"
 )
@@ -64,6 +66,27 @@ func TestFrameworksRestore_RetrievalFourThenRetainedTwo(t *testing.T) {
 			require.Equal(t, release.version, version)
 			_, checkErr := checkFrameworksDatabase(ctx, pool, r.name, client, parse.Default())
 			require.NoError(t, checkErr)
+		})
+	}
+}
+
+func TestFrameworksSmoke_ExactSteps(t *testing.T) {
+	admin, db, name := frameworkSmokeFixture(t)
+	client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
+	for _, reader := range []string{"serve", "releasecheck"} {
+		t.Run(reader, func(t *testing.T) {
+			testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
+				ctx := t.Context()
+				_, err := admin.Exec(ctx, testfixture.UpdateRecipes, set.Columns()...)
+				require.NoError(t, err)
+				if reader == "serve" {
+					q := embedding.QueryRecipe1()
+					_, err = serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: q.Hash(), ExpectedRecipe: &q}, serve.Options{CursorKey: make([]byte, 32), ParserTable: parse.Default()})
+				} else {
+					_, err = checkFrameworksDatabase(ctx, db, name, client, parse.Default())
+				}
+				return err
+			})
 		})
 	}
 }

@@ -2,6 +2,7 @@ package evaluate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 
@@ -22,7 +23,7 @@ func (e entitledPath) CalibrationSearch(ctx context.Context, q string) (*float64
 
 func fourRequest(req EvaluationRequest) bool {
 	version := req.RetrievalRecipe["version"]
-	return req.EntitledCalibration != nil || version == 4 || version == float64(4)
+	return req.EntitledCalibration != nil || version == json.Number("4") || version == 4 || version == float64(4)
 }
 
 func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest) error {

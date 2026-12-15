@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,9 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type frozenStep struct {
@@ -32,6 +36,40 @@ func (s *runState) capture(base, step string) (*frozenStep, error) {
 	return s.captureBytes(base, step, raw)
 }
 
+func decodeStepManifest(raw []byte, m *manifest, name string, table parse.Table) error {
+	canonical, err := steprecipe.CanonicalJSON(raw)
+	if err != nil {
+		return fmt.Errorf("invalid step manifest")
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(canonical, &fields) != nil {
+		return fmt.Errorf("invalid step manifest")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(canonical))
+	decoder.UseNumber()
+	if err = decoder.Decode(m); err != nil {
+		return fmt.Errorf("invalid step manifest")
+	}
+	switch name {
+	case "snapshot", "parse", "relate", "chunk", "embed":
+		if table == nil && name == "parse" {
+			table = parse.Default()
+		}
+		m.Recipe, err = steprecipe.DecodeStep(name, fields["recipe"], table)
+		if err != nil {
+			if name == "relate" {
+				return err
+			}
+			return fmt.Errorf("inputs or recipe changed: %w", err)
+		}
+	default:
+		if !steprecipe.MatchesJSON(fields["recipe"], m.Recipe) {
+			return fmt.Errorf("invalid step recipe")
+		}
+	}
+	return nil
+}
+
 func (s *runState) captureBytes(base, step string, raw []byte) (*frozenStep, error) {
 	if s.steps == nil {
 		s.steps = map[string]*frozenStep{}
@@ -40,8 +78,8 @@ func (s *runState) captureBytes(base, step string, raw []byte) (*frozenStep, err
 		return prior, nil
 	}
 	var m manifest
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, hide("invalid step manifest", err)
+	if err := decodeStepManifest(raw, &m, step, s.parserTable); err != nil {
+		return nil, err
 	}
 	f := &frozenStep{raw: append([]byte(nil), raw...), hash: digest(raw), manifest: m}
 	f.data = &snapshotParseInputs{dir: filepath.Join(base, step), outputs: m.Outputs, files: map[string][]byte{}, hashes: map[string]string{}, loaded: map[string]bool{}}
@@ -107,15 +145,7 @@ func (s *runState) validateStep(base, step string, expected recipe, inputs map[s
 	if err != nil {
 		return err
 	}
-	a, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	b, err := json.Marshal(f.manifest.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, f.manifest.Inputs) {
+	if !sameRecipe(expected, f.manifest.Recipe) || !reflect.DeepEqual(inputs, f.manifest.Inputs) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}
@@ -300,15 +330,7 @@ func (s *runState) capturePublished(base, step string, expected recipe, inputs m
 	if err != nil {
 		return err
 	}
-	want, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	actual, err := json.Marshal(f.manifest.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(want, actual) || !reflect.DeepEqual(inputs, f.manifest.Inputs) {
+	if !sameRecipe(expected, f.manifest.Recipe) || !reflect.DeepEqual(inputs, f.manifest.Inputs) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	return nil

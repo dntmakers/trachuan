@@ -10,12 +10,10 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 )
 
-type stepProvenance struct {
-	Recipe    recipe
-	InputHash string
-}
+type stepProvenance = releaserow.Provenance
 
 type databaseInputs struct {
 	parserTable parse.Table
@@ -47,6 +45,7 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	var d databaseInputs
 	d.parserTable = frozen.registry.ParserTable
 	d.state = frozen.artifactState()
+	d.state.parserTable = d.parserTable
 	reg := frozen.registry
 	policy, err := frozen.read("gap-kinds.json", false)
 	if err != nil {
@@ -95,24 +94,16 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	}
 	seen := map[string]bool{}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		var raw []byte
-		if step == "snapshot" {
-			raw = frozen.manifestData
-		} else {
-			var stepArtifact *frozenStep
-			stepArtifact, err = d.state.capture(base, step)
-			if err == nil {
-				raw = stepArtifact.raw
+		m := frozen.manifest
+		if step != "snapshot" {
+			artifact, captureErr := d.state.capture(base, step)
+			if captureErr != nil {
+				return d, captureErr
 			}
+			m = artifact.manifest
 		}
-		if err != nil {
-			return d, err
-		}
-		var m manifest
-		if err = json.Unmarshal(raw, &m); err != nil {
-			return d, hide("decode step provenance", err)
-		}
-		d.steps[step] = stepProvenance{m.Recipe, stepInputHash(m.Inputs)}
+		var raw []byte
+		d.steps[step] = stepProvenance{Recipe: m.Recipe, InputHash: stepInputHash(m.Inputs)}
 		var gaps []Gap
 		if step == "snapshot" {
 			raw, err = frozen.read("gaps.jsonl", false)

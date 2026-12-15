@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -146,7 +147,7 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tc.pair.snapshot, frozen.manifest.Recipe.Version)
 			if tc.pair.snapshot == 3 {
-				require.Equal(t, float64(1), frozen.manifest.Recipe.Parameters["ocr_selection"])
+				require.Equal(t, json.Number("1"), frozen.manifest.Recipe.Parameters["ocr_selection"])
 				require.Equal(t, digest(nil), frozen.manifest.Outputs["ocr/selection.jsonl"])
 				require.Equal(t, digest([]byte("synthetic")), frozen.manifest.Outputs["ocr/evidence"])
 				registryBytes, readErr := os.ReadFile(filepath.Join(base, "snapshot", "sources", "frameworks.yaml"))

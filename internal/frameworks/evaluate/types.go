@@ -2,7 +2,7 @@ package evaluate
 
 import (
 	"context"
-	"encoding/json"
+
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -50,13 +50,6 @@ func (e *hiddenError) Error() string { return fmt.Sprintf("%T", e.cause) }
 func (e *hiddenError) Unwrap() error { return e.cause }
 func hide(operation string, err error) error {
 	return fmt.Errorf("%s: %w", operation, &hiddenError{err})
-}
-func equalJSON(a, b []byte) bool {
-	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return false
-	}
-	return build.RecipeSHA256(x) == build.RecipeSHA256(y)
 }
 func caseSetCaller(caseSet string) string {
 	if caseSet == "public" {

@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math/big"
+
 	"slices"
 	"strings"
 
@@ -84,64 +84,15 @@ func calibrationHash(r Retrieval, dense retrieval.DenseRecipe, lex lexical.Recip
 
 func DecodeRetrieval(raw []byte) (Retrieval, error) {
 	var r Retrieval
-	canonical, err := CanonicalJSON(raw)
-	if err != nil || json.Unmarshal(canonical, &r) != nil || !ValidRetrieval(r) || !closedRetrieval(canonical, r) {
+	if json.Unmarshal(raw, &r) != nil || !ValidRetrieval(r) || !MatchesJSON(raw, r) {
 		return Retrieval{}, fmt.Errorf("invalid retrieval recipe")
 	}
 	return r, nil
 }
 
-func closedRetrieval(raw []byte, r Retrieval) bool {
-	var root, rrf, abstention, source map[string]json.RawMessage
-	if json.Unmarshal(raw, &root) != nil || json.Unmarshal(root["rrf"], &rrf) != nil || json.Unmarshal(root["abstention"], &abstention) != nil || json.Unmarshal(root["source"], &source) != nil {
-		return false
-	}
-	if !requiredStruct(root, r) || !requiredStruct(rrf, r.RRF) || !requiredStruct(abstention, r.Abstention) || !requiredStruct(source, r.Source) || len(rrf) != 4 || len(source) != 3 {
-		return false
-	}
-	for key, weight := range map[string]float64{"dense_weight": r.RRF.DenseWeight, "lexical_weight": r.RRF.LexicalWeight, "routed_lexical_weight": r.RRF.RoutedLexicalWeight} {
-		value, ok := new(big.Rat).SetString(string(rrf[key]))
-		if !ok || value.Cmp(new(big.Rat).SetFloat64(weight)) != 0 {
-			return false
-		}
-	}
-	for _, key := range []string{"threshold", "entitled_threshold"} {
-		if rawThreshold, exists := abstention[key]; exists {
-			value, ok := new(big.Rat).SetString(string(rawThreshold))
-			if !ok || value.Cmp(big.NewRat(-1, 1)) < 0 || value.Cmp(big.NewRat(2, 1)) > 0 {
-				return false
-			}
-		}
-	}
-	keys, akeys := 7, 3
-	if r.Status == "measured" {
-		if !required(abstention, "calibration_sha256") {
-			return false
-		}
-		akeys++
-	}
-	if r.Version == 4 {
-		if !required(abstention, "entitled_threshold") {
-			return false
-		}
-		var families [][]string
-		if json.Unmarshal(root["families"], &families) != nil {
-			return false
-		}
-		for _, pair := range families {
-			if len(pair) != 2 {
-				return false
-			}
-		}
-		keys++
-		akeys++
-	}
-	return len(root) == keys && len(abstention) == akeys
-}
-
 func ValidRetrieval(r Retrieval) bool {
 	law := retrieval.Recipe3()
-	if r.DenseDepth != law.DenseDepth || r.LexicalDepth != law.LexicalDepth || r.RRF != law.RRF || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || !validThreshold(r.Abstention.Threshold) || r.Source.Release == "" || r.Source.RecipeVersion != 3 || !retrievalDigest(r.Source.CalibrationSHA256) {
+	if r.DenseDepth != law.DenseDepth || r.LexicalDepth != law.LexicalDepth || r.RRF != law.RRF || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || !validThreshold(r.Abstention.Threshold) || !validSourceRelease(r.Source.Release) || r.Source.RecipeVersion != 3 || !retrievalDigest(r.Source.CalibrationSHA256) {
 		return false
 	}
 	switch r.Version {
@@ -169,6 +120,18 @@ func ValidRetrieval(r Retrieval) bool {
 		return r.Abstention.Status == "measured" && retrievalDigest(r.Abstention.CalibrationSHA256)
 	}
 	return false
+}
+
+func validSourceRelease(s string) bool {
+	if len(s) == 0 || len(s) > 200 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 func validThreshold(t *float64) bool { return t != nil && *t >= -1 && *t <= 2 }

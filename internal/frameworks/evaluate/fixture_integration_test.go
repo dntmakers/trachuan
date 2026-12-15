@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"danny.vn/trachuan/internal/frameworks/parse"
-
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -49,27 +49,24 @@ func evaluationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *EvaluationR
 	t.Cleanup(func() { require.NoError(t, conn.Close(context.Background())) })
 	require.NoError(t, schema.Apply(ctx, conn, 1024))
 	hash := strings.Repeat("a", 64)
-	req := EvaluationRequest{DatabaseRequest: build.DatabaseRequest{Rel: "20990101"}, RecipeHashes: map[string]string{}, InputHashes: map[string]string{}, CaseFileSHA256: hash}
+	req := EvaluationRequest{ParserTable: parse.Default(), DatabaseRequest: build.DatabaseRequest{Rel: "20990101"}, StepRecipes: map[string]json.RawMessage{}, RecipeHashes: map[string]string{}, InputHashes: map[string]string{}, CaseFileSHA256: hash}
 	snapshotRecipe, parseRecipe := testfixture.Recipes(parse.Default())
 	steps := map[string]any{}
 	for _, name := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		version := 1
-		parameters := map[string]any{}
-		switch name {
-		case "snapshot":
-			version = 2
-		case "relate":
-			version = 4
-		case "chunk":
-			parameters = map[string]any{"schema": "chunks/1", "limit": 512, "prefix_format_version": 1}
-		}
-		steps[name] = map[string]any{"name": name, "version": version, "parameters": parameters}
 		switch name {
 		case "snapshot":
 			steps[name] = snapshotRecipe
 		case "parse":
 			steps[name] = parseRecipe
+		case "chunk":
+			steps[name] = steprecipe.Chunk()
+		case "embed":
+			steps[name] = steprecipe.Embed()
+		case "relate":
+			steps[name] = steprecipe.Relate(4)
 		}
+		req.StepRecipes[name], err = json.Marshal(steps[name])
+		require.NoError(t, err)
 		req.RecipeHashes[name] = build.RecipeSHA256(steps[name])
 		req.InputHashes[name] = hash
 	}
@@ -112,6 +109,7 @@ func evaluationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *EvaluationR
 	require.NoError(t, err)
 	req.Cases = []GoldenCase{{ID: "p", Question: "needle", Code: "fw-beta", Version: "1", Target: "fw:fw-beta:1#A", Access: "free", Adjudication: "accepted"}, {ID: "n", Question: "absent", Negative: true, Adjudication: "accepted"}}
 	req.Calibration = &build.CalibrationRecord{Threshold: .5}
+	req.CalibrationSHA256 = hash
 	return conn, req
 }
 func fixtureOpener(ctx context.Context, conn *pgx.Conn, key []byte) (Engine, func(), error) {

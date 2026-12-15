@@ -3,16 +3,14 @@ package serve
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"time"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
-	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,36 +25,17 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	e := &Engine{db: db, embedder: embedder, key: append([]byte(nil), options.CursorKey...), partitionLimit: limit}
-	var kind string
-	var schemaVersion int
-	var sealed bool
-	var dense, lex, retrievalRecipe []byte
-	var steps [5]json.RawMessage
-	err := db.QueryRow(ctx, `SELECT kind,rel,schema_version,versions_sealed,dense_recipe,lexical_recipe,retrieval_recipe,
- chunk_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe FROM release WHERE singleton`).Scan(
-		&kind, &e.release, &schemaVersion, &sealed, &dense, &lex, &retrievalRecipe, &steps[0], &steps[1], &steps[2], &steps[3], &steps[4])
-	if err != nil || validateIdentity(kind, e.release, schemaVersion, sealed) != nil {
+	row, err := releaserow.Read(ctx, db, options.ParserTable, releaserow.Recipes)
+	if err != nil {
 		return nil, ErrUnavailable
 	}
-	if schema.CheckSchema(ctx, db, schemaVersion) != nil {
+	if schema.CheckSchema(ctx, db, row.SchemaVersion) != nil {
 		return nil, ErrUnavailable
 	}
-	if decodeRecipe(dense, &e.dense) != nil || decodeRecipe(lex, &e.lexical) != nil || decodeRecipe(retrievalRecipe, &e.recipe) != nil || e.lexical != lexical.Recipe1() {
-		return nil, ErrUnavailable
-	}
-	for i, name := range []string{"chunk", "snapshot", "parse", "relate", "embed"} {
-		if !validStep(steps[i], name, options.ParserTable) {
-			return nil, ErrUnavailable
-		}
-	}
-	var snapshot, parseStep struct {
-		Version int `json:"version"`
-	}
-	if json.Unmarshal(steps[1], &snapshot) != nil || json.Unmarshal(steps[2], &parseStep) != nil || !steprecipe.ValidPair(snapshot.Version, parseStep.Version) {
-		return nil, ErrUnavailable
-	}
+	e.release = row.Rel
+	e.dense, e.lexical, e.recipe = row.Index.Dense, row.Index.Lexical, recipe(row.Index.Retrieval)
 	running, err := embedder.Recipe(ctx)
-	if err != nil || e.dense.Document != embedding.DocumentRecipe1() || e.dense.Query != embedding.QueryRecipe1() {
+	if err != nil {
 		return nil, ErrUnavailable
 	}
 	for _, table := range []string{"public.body_chunk", "public.public_chunk"} {
@@ -69,7 +48,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 	if err = e.loadVersions(ctx); err != nil {
 		return nil, err
 	}
-	if err = e.bindCitationSchemes(steps[2], options.ParserTable); err != nil {
+	if err = e.bindValidatedCitationSchemes(row.Recipes[1], options.ParserTable); err != nil {
 		return nil, err
 	}
 	if err = e.validateFamilies(); err != nil {
@@ -82,9 +61,12 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 }
 
 func (e *Engine) bindCitationSchemes(raw []byte, table parse.Table) error {
-	if steprecipe.ValidateParseRecipeWithTable(raw, table) != nil {
+	if _, err := steprecipe.DecodeStep("parse", raw, table); err != nil {
 		return ErrUnavailable
 	}
+	return e.bindValidatedCitationSchemes(raw, table)
+}
+func (e *Engine) bindValidatedCitationSchemes(raw []byte, table parse.Table) error {
 	var recipe struct {
 		Parameters struct {
 			Parsers []steprecipe.Binding `json:"parsers"`
@@ -139,55 +121,13 @@ func (e *Engine) bindCitationSchemes(raw []byte, table parse.Table) error {
 	return nil
 }
 
-func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {
-	if kind != "frameworks" || !slices.Contains(schema.SupportedSchemaVersions(), schemaVersion) || !sealed || !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
-		return ErrUnavailable
-	}
-	return nil
-}
-
 func SupportsStepVersion(name string, version int) bool {
-	accepted := map[string][]int{
-		"chunk": {1}, "snapshot": {2, 3, 4}, "parse": {steprecipe.ParseVersion, 6, 7}, "relate": {4, 5, 6}, "embed": {1},
-	}
-	for _, supported := range accepted[name] {
-		if version == supported {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(steprecipe.StepVersions(name), version)
 }
 
 func validStep(raw []byte, name string, table parse.Table) bool {
-	var step struct {
-		Name       string          `json:"name"`
-		Version    int             `json:"version"`
-		Parameters json.RawMessage `json:"parameters"`
-	}
-	if decodeRecipe(raw, &step) != nil || step.Name != name || len(step.Parameters) == 0 || string(step.Parameters) == "null" {
-		return false
-	}
-	var params map[string]json.RawMessage
-	if json.Unmarshal(step.Parameters, &params) != nil || params == nil {
-		return false
-	}
-	if !SupportsStepVersion(name, step.Version) {
-		return false
-	}
-	if name == "snapshot" {
-		return steprecipe.ValidateSnapshotRecipe(raw) == nil
-	}
-	if name == "parse" {
-		return steprecipe.ValidateParseRecipeWithTable(raw, table) == nil
-	}
-	if name == "chunk" {
-		var schemaName string
-		var limit, prefix int
-		return json.Unmarshal(params["schema"], &schemaName) == nil && schemaName == "chunks/1" &&
-			json.Unmarshal(params["limit"], &limit) == nil && limit == 512 &&
-			json.Unmarshal(params["prefix_format_version"], &prefix) == nil && prefix == 1
-	}
-	return true
+	_, err := steprecipe.DecodeStep(name, raw, table)
+	return err == nil
 }
 
 func (e *Engine) loadVersions(ctx context.Context) error {

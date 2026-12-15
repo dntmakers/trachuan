@@ -38,7 +38,9 @@ func (frameworkFixtureQuery) Embed(_ context.Context, text string) (embedding.Ve
 
 type frameworkFixtureEmbedder struct{}
 
-func (frameworkFixtureEmbedder) Recipe() string              { return "invented-frameworks/1" }
+func (frameworkFixtureEmbedder) Recipe() string {
+	return embedding.StageRecipeHash(embedding.DocumentRecipe1())
+}
 func (frameworkFixtureEmbedder) Check(context.Context) error { return nil }
 
 func (frameworkFixtureEmbedder) Build(_ context.Context, _ string, chunks []build.Chunk, _ string) (build.EmbedResult, error) {

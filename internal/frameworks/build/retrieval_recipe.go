@@ -32,21 +32,32 @@ func measuredRetrievalRecipe(threshold float64, calibrationHash string) map[stri
 }
 
 func validBuildVersions(root map[string]json.RawMessage) bool {
-	var build, parameters, draft, measured map[string]json.RawMessage
-	if json.Unmarshal(root["recipe"], &build) != nil || json.Unmarshal(build["parameters"], &parameters) != nil ||
-		json.Unmarshal(parameters["retrieval_recipe"], &draft) != nil || json.Unmarshal(root["retrieval_recipe"], &measured) != nil {
+	var build, parameters map[string]json.RawMessage
+	if json.Unmarshal(root["recipe"], &build) != nil || json.Unmarshal(build["parameters"], &parameters) != nil {
 		return false
 	}
-	var version, placeholder, stored int
-	if json.Unmarshal(build["version"], &version) != nil || !steprecipe.SupportsRetrieval(version) ||
-		json.Unmarshal(draft["version"], &placeholder) != nil || placeholder != version ||
-		json.Unmarshal(measured["version"], &stored) != nil || stored != version {
+	index, err := steprecipe.DecodeIndex(parameters["dense_recipe"], parameters["lexical_recipe"], parameters["retrieval_recipe"])
+	if err != nil {
 		return false
-	}
-	if version == 2 {
-		return true
 	}
 	r, err := steprecipe.DecodeRetrieval(root["retrieval_recipe"])
+	if err != nil {
+		return false
+	}
+	var version int
+	if json.Unmarshal(build["version"], &version) != nil || version != index.Retrieval.Version || version != r.Version {
+		return false
+	}
+	expected := buildRecipe()
+	if version == 4 {
+		expected = expectedFourBuild(r.Families)
+	}
+	if !steprecipe.MatchesJSON(root["recipe"], expected) {
+		return false
+	}
+	if r.Status == "placeholder" {
+		return version == 2 && steprecipe.MatchesJSON(root["retrieval_recipe"], bootstrapRetrievalRecipe())
+	}
 	var hash string
-	return err == nil && r.Status == "measured" && json.Unmarshal(root["calibration_sha256"], &hash) == nil && hash == r.Abstention.CalibrationSHA256 && exactWire(root["recipe"], expectedFourBuild(r.Families)) && exactWire(root["retrieval_recipe"], r)
+	return json.Unmarshal(root["calibration_sha256"], &hash) == nil && hash == r.Abstention.CalibrationSHA256
 }

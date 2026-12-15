@@ -2,17 +2,21 @@ package build
 
 import (
 	"context"
+	"encoding/json"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/jackc/pgx/v5"
 )
 
 type EvaluationRequest struct {
 	DatabaseRequest
+	ParserTable         parse.Table
 	Cases               []GoldenCase
 	CaseFileSHA256      string
 	Calibration         *CalibrationRecord
 	EntitledCalibration *CalibrationRecord
 	CalibrationSHA256   string
+	StepRecipes         map[string]json.RawMessage
 	RecipeHashes        map[string]string
 	InputHashes         map[string]string
 	RetrievalRecipe     map[string]any

@@ -54,7 +54,7 @@ func TestCalibration_RejectsDifferentEngineHash(t *testing.T) {
 		raw, marshalErr := json.Marshal(record)
 		require.NoError(t, marshalErr)
 		hash := digest(raw)
-		m := buildManifest{CalibrationSHA256: hash, RetrievalRecipe: measuredRetrievalRecipe(record.Threshold, hash)}
+		m := buildManifest{Recipe: buildRecipe(), CalibrationSHA256: hash, RetrievalRecipe: measuredRetrievalRecipe(record.Threshold, hash)}
 		validateErr := validateCalibration(raw, m, caseHash)
 		if valid {
 			require.NoError(t, validateErr)
@@ -68,6 +68,11 @@ func TestCalibration_RejectsDifferentEngineHash(t *testing.T) {
 	require.ErrorContains(t, err, "calibration engine recipe mismatch")
 	record.EngineRecipeSHA256 = validEngine
 	check(record, true)
+	for _, change := range []func(*CalibrationRecord){func(r *CalibrationRecord) { r.Threshold += 0.01 }, func(r *CalibrationRecord) { r.BalancedAccuracy += 0.01 }, func(r *CalibrationRecord) { r.LookupCount++ }, func(r *CalibrationRecord) { r.Candidates = nil }} {
+		altered := record
+		change(&altered)
+		check(altered, false)
+	}
 	record.QueryEmbedderRecipeSHA256 = strings.Repeat("c", 64)
 	check(record, false)
 }

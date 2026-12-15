@@ -1,6 +1,7 @@
 package releaseverify
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -26,6 +27,15 @@ func TestManifest_SharedSchemaFixtures(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join("testdata", tc.name+".json"))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.name == "frameworks-valid" {
+				shared, readErr := os.ReadFile("../../deploy/testdata/release-manifests/frameworks/valid.json")
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				if !bytes.Equal(data, shared) {
+					t.Fatal("frameworks manifest fixtures differ")
+				}
 			}
 			_, err = parseManifest(data, tc.kind, tc.country, tc.rel)
 			if (err == nil) != tc.accept {

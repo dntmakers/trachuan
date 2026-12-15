@@ -47,6 +47,33 @@ func TestSnapshotPreviousGolden_FrozenOnceWhenNeeded(t *testing.T) {
 			require.NoError(t, run())
 			snap, err := readSnapshotParseInputs(base, parse.Default())
 			require.NoError(t, err)
+			if mode == "different" || mode == "same" {
+				path := filepath.Join(base, "snapshot", "manifest.json")
+				original, readErr := os.ReadFile(path)
+				require.NoError(t, readErr)
+				goldPath := filepath.Join(base, "snapshot", previousGoldenInput)
+				corrupt := []byte("wrong content")
+				if mode == "same" {
+					corrupt = []byte(current)
+				}
+				require.NoError(t, os.WriteFile(goldPath, corrupt, 0600))
+				rebound := digest(corrupt)
+				m := snap.manifest
+				m.Inputs[previousGoldenInput] = &rebound
+				m.Outputs[previousGoldenInput] = rebound
+				raw, marshalErr := json.Marshal(m)
+				require.NoError(t, marshalErr)
+				require.NoError(t, os.WriteFile(path, raw, 0600))
+				require.Error(t, run(), "accepted a rehashed unexpected previous CSV")
+				require.NoError(t, os.WriteFile(path, original, 0600))
+				if mode == "same" {
+					require.NoError(t, os.Remove(goldPath))
+				} else {
+					require.NoError(t, os.WriteFile(goldPath, []byte(old), 0600))
+				}
+				snap, err = readSnapshotParseInputs(base, parse.Default())
+				require.NoError(t, err)
+			}
 			if mode == "different" {
 				require.Equal(t, hash, *snap.manifest.Inputs[previousGoldenInput])
 				require.Equal(t, hash, snap.outputs[previousGoldenInput])

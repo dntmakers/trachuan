@@ -2,7 +2,7 @@ package build
 
 import (
 	"crypto/sha256"
-	"encoding/json"
+
 	"errors"
 	"fmt"
 	"io"
@@ -233,6 +233,9 @@ func (result *snapshotParseInputs) loadParseInputs() error {
 func (s *snapshotParseInputs) artifactState() *runState {
 	if s.state == nil {
 		s.state = &runState{}
+		if s.registry != nil {
+			s.state.parserTable = s.registry.ParserTable
+		}
 	}
 	return s.state
 }
@@ -252,7 +255,11 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 	version := frozen.manifest.Recipe.Version
 	names := fixedSnapshotInputs(version)
 	if version == 4 && frozen.manifest.Inputs[previousGoldenInput] != nil {
-		if _, err = frozen.read(previousGoldenInput, false); err != nil {
+		_, prev, reportErr := readPreviousReportFrozen(frozen, "")
+		if reportErr != nil {
+			return nil, reportErr
+		}
+		if _, err = frozen.boundPreviousGolden(frozen.outputs["trachuan/golden.csv"], prev.CaseFileSHA256); err != nil {
 			return nil, err
 		}
 		names = append(names, previousGoldenInput)
@@ -292,23 +299,11 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 	if selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version); selection != 0 {
 		expected.Parameters["ocr_selection"] = selection
 	}
-	raw, err := json.Marshal(frozen.manifest.Recipe)
-	if err != nil || steprecipe.ValidateSnapshotRecipe(raw) != nil {
-		return fmt.Errorf("invalid snapshot recipe")
-	}
-	a, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	b, err := json.Marshal(frozen.manifest.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version, frozen.manifest.LawReleases), frozen.manifest.LawReleases) {
+	if !sameRecipe(expected, frozen.manifest.Recipe) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version, frozen.manifest.LawReleases), frozen.manifest.LawReleases) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}
-	err = filepath.WalkDir(frozen.dir, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(frozen.dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return hide("inspect outputs", walkErr)
 		}

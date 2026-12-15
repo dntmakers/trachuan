@@ -62,9 +62,6 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			return manifest{}, fmt.Errorf("invalid snapshot manifest")
 		}
 	}
-	if steprecipe.ValidateSnapshotRecipe(root["recipe"]) != nil {
-		return manifest{}, fmt.Errorf("invalid snapshot recipe")
-	}
 	var rawOutputs map[string]json.RawMessage
 	if err := json.Unmarshal(root["outputs"], &rawOutputs); err != nil {
 		return manifest{}, fmt.Errorf("invalid snapshot manifest")
@@ -75,8 +72,8 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 		}
 	}
 	var m manifest
-	if err := json.Unmarshal(data, &m); err != nil {
-		return manifest{}, hide("invalid snapshot manifest", err)
+	if err := decodeStepManifest(data, &m, "snapshot", nil); err != nil {
+		return manifest{}, fmt.Errorf("invalid snapshot recipe")
 	}
 	if m.Recipe.Version == 4 {
 		if len(root) != 4 {

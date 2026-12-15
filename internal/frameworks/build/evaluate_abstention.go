@@ -48,12 +48,12 @@ func pairedAbstention(frozen *snapshotParseInputs, prev previousReport, r Evalua
 		return result
 	}
 	var same map[string]bool
-	if prev.CaseFileSHA256 != r.CaseFileSHA256 {
-		raw, err := frozen.read(previousGoldenInput, true)
-		if err != nil || raw == nil || digest(raw) != prev.CaseFileSHA256 {
-			result.Reason = "Missing or mismatched previous golden CSV."
-			return result
-		}
+	raw, err := frozen.boundPreviousGolden(r.CaseFileSHA256, prev.CaseFileSHA256)
+	if err != nil || prev.CaseFileSHA256 != r.CaseFileSHA256 && raw == nil {
+		result.Reason = "Missing, unexpected or mismatched previous golden CSV."
+		return result
+	}
+	if raw != nil {
 		same = matchingQuestions(raw, cases, prev.Cases)
 		if same == nil {
 			result.Reason = "Incomplete frozen question evidence."

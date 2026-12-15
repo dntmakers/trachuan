@@ -1,7 +1,6 @@
 package build
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -9,19 +8,6 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
-
-func exactWire(raw []byte, want any) bool {
-	data, err := json.Marshal(want)
-	if err != nil {
-		return false
-	}
-	expected, err := steprecipe.CanonicalJSON(data)
-	if err != nil {
-		return false
-	}
-	actual, err := steprecipe.CanonicalJSON(raw)
-	return err == nil && bytes.Equal(actual, expected)
-}
 
 func expectedFourBuild(families [][2]string) recipe {
 	expected := buildRecipe()
@@ -66,19 +52,21 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 	if err != nil {
 		return recipe{}, err
 	}
+	expected := buildRecipe()
 	switch step.manifest.Recipe.Version {
 	case 2:
-		return buildRecipe(), nil
 	case 4:
-		families, err := registryFamilies(frozen.registry)
-		if err != nil {
-			return recipe{}, err
+		families, familyErr := registryFamilies(frozen.registry)
+		if familyErr != nil {
+			return recipe{}, familyErr
 		}
-		expected := expectedFourBuild(families)
-		var root map[string]json.RawMessage
-		if _, err = steprecipe.CanonicalJSON(step.raw); err == nil && json.Unmarshal(step.raw, &root) == nil && exactWire(root["recipe"], expected) && sameRecipe(step.manifest.Recipe, expected) {
-			return expected, nil
-		}
+		expected = expectedFourBuild(families)
+	default:
+		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
-	return recipe{}, fmt.Errorf("build step recipe mismatch")
+	var root map[string]json.RawMessage
+	if _, err = steprecipe.CanonicalJSON(step.raw); err != nil || json.Unmarshal(step.raw, &root) != nil || !steprecipe.MatchesJSON(root["recipe"], expected) {
+		return recipe{}, fmt.Errorf("build manifest mismatch")
+	}
+	return expected, nil
 }

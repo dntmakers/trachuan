@@ -2,6 +2,7 @@ package evaluate
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -26,7 +27,10 @@ func TestInvariant_RequiresBothCompleteRecords(t *testing.T) {
 	record, err := build.CalibrateCases(t.Context(), e, req.Cases, req.CaseFileSHA256)
 	require.NoError(t, err)
 	req.Calibration = &record
-	require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all"))
+	for _, version := range []any{4, json.Number("4")} {
+		req.RetrievalRecipe["version"] = version
+		require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all"))
+	}
 	entitled := record
 	entitled.EngineRecipeSHA256 = "entitled"
 	req.EntitledCalibration = &entitled

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"danny.vn/trachuan/internal/frameworks/parse"
-
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
@@ -91,13 +91,12 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("log settings", err)
 	}
-	var rel string
-	var version int
-	if err = db.QueryRow(ctx, `SELECT rel,schema_version FROM release WHERE singleton`).Scan(&rel, &version); err != nil {
-		return FrameworksSmoke{}, frameworksCheckFailure("release row", err)
-	}
-	if !validFrameworksIdentity(name, rel, version) {
+	row, rowErr := releaserow.Read(ctx, db, table, releaserow.Recipes)
+	if errors.Is(rowErr, releaserow.ErrSchema) || errors.Is(rowErr, releaserow.ErrIdentity) || rowErr == nil && !validFrameworksIdentity(name, row.Rel, row.SchemaVersion) {
 		return FrameworksSmoke{}, frameworksCheckFailure("release identity or schema", serve.ErrUnavailable)
+	}
+	if rowErr != nil {
+		return FrameworksSmoke{}, frameworksCheckFailure("release row", rowErr)
 	}
 	key := make([]byte, 32)
 	if _, err = rand.Read(key); err != nil {

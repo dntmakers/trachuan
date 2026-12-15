@@ -41,7 +41,9 @@ func (syntheticQuery) Embed(_ context.Context, text string) (embedding.Vector, e
 
 type syntheticEmbedder struct{}
 
-func (syntheticEmbedder) Recipe() string              { return "invented-framework-embedder/1" }
+func (syntheticEmbedder) Recipe() string {
+	return embedding.StageRecipeHash(embedding.DocumentRecipe1())
+}
 func (syntheticEmbedder) Check(context.Context) error { return nil }
 
 type syntheticIndex struct {

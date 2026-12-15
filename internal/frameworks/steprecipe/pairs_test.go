@@ -55,14 +55,7 @@ func TestRecipeVersionsRejectInvalidUnicode(t *testing.T) {
 		require.NotEqual(t, string(compact), changed)
 		_, err = CanonicalJSON([]byte(changed))
 		require.NoError(t, err)
-		var version struct {
-			Version int `json:"version"`
-		}
-		require.NoError(t, json.Unmarshal(tc.Parse, &version))
-		if version.Version == 5 {
-			require.NoError(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
-		} else {
-			require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
-		}
+		require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
+
 	}
 }

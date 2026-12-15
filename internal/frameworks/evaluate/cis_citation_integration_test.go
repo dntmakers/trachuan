@@ -4,6 +4,7 @@ package evaluate
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -30,6 +31,9 @@ func cisCitationFixtureWithSetup(t *testing.T, setup func(*pgx.Conn, *Evaluation
 	require.True(t, ok)
 	recipe := steprecipe.NewParseRecipe([]steprecipe.Binding{steprecipe.BindingFor(id, entry), steprecipe.BindingFor("nist-oscal-800-53", catalog)}, strings.Repeat("a", 64))
 	conn, req := evaluationFixtureWithSetup(t, func(conn *pgx.Conn, req *EvaluationRequest) {
+		rawStep, marshalErr := json.Marshal(recipe)
+		require.NoError(t, marshalErr)
+		req.StepRecipes["parse"] = rawStep
 		req.RecipeHashes["parse"] = build.RecipeSHA256(recipe)
 		_, err := conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(5,'cisbenchgcpfoundation','Invented Benchmark','Invented',ARRAY['Invented Benchmark'])`)
 		require.NoError(t, err)

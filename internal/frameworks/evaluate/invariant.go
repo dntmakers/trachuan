@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
-	"slices"
+
 	"strings"
 	"sync"
 
@@ -13,7 +13,7 @@ import (
 )
 
 func privateClasses() []string {
-	return []string{"control_text", "body_index", "mapping_evidence", "text_gaps", "source_files"}
+	return build.InvariantClasses()
 }
 func operationClass(op string) string {
 	switch op {
@@ -63,19 +63,11 @@ func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationE
 	codes := []string{}
 	for h, v := range status.Versions {
 		if v.Access == "licensed" {
-			code := versionCode(h)
-			if !slices.Contains(codes, code) {
-				codes = append(codes, code)
-			}
+			codes = append(codes, versionCode(h))
 		}
 	}
-	slices.Sort(codes)
-	r := InvariantResult{Pass: true, MixedCoverage: "not_applicable", Callers: []InvariantCaller{}}
-	callers := []string{"free-only"}
-	if len(codes) >= 2 {
-		r.MixedCoverage = "evaluated"
-		callers = append(callers, codes...)
-	}
+	callers, mixed := build.InvariantCallers(codes)
+	r := InvariantResult{Pass: true, MixedCoverage: mixed, Callers: []InvariantCaller{}}
 	if len(codes) == 0 {
 		c := InvariantCaller{Caller: callers[0], Classes: map[string]InvariantClass{}, Calibration: "not_applicable", Failures: []InvariantFailure{}, Pass: true}
 		for _, class := range privateClasses() {

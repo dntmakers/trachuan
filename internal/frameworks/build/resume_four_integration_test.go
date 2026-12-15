@@ -20,10 +20,14 @@ import (
 type fourDatabase struct{ sourceTestDatabase }
 
 func (d fourDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (EvaluationResult, error) {
-	if req.Calibration == nil || req.EntitledCalibration == nil || req.Calibration.EngineRecipeSHA256 == req.EntitledCalibration.EngineRecipeSHA256 {
+	if req.Calibration == nil || req.RetrievalRecipe["version"] == json.Number("4") && (req.EntitledCalibration == nil || req.Calibration.EngineRecipeSHA256 == req.EntitledCalibration.EngineRecipeSHA256) {
 		return EvaluationResult{}, fmt.Errorf("missing calibration binding")
 	}
 	result, err := d.sourceTestDatabase.Evaluate(ctx, req)
+	if err != nil {
+		return result, err
+	}
+	result.Gaps, err = ReadEvaluationGaps(ctx, d.conn)
 	if err != nil {
 		return result, err
 	}
@@ -41,25 +45,37 @@ func (d fourDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (Eval
 			row.CaseSets[set] = modes
 			row.Results[callerFor(set)] = modes
 		}
+		row.Filter = map[string]string{"public": CaseFilter(row, "public"), "licensed": CaseFilter(row, "licensed")}
 		result.Cases = append(result.Cases, row)
 	}
+	for _, set := range []string{"public", "licensed"} {
+		result.CaseSets[set] = ComputeMetrics(result.Cases, set, map[string]int{"fw-alpha": 1, "fw-beta": 1})
+	}
+	caller := InvariantCaller{Caller: "free-only", Calibration: "pass", Pass: true, Classes: map[string]InvariantClass{}, Failures: []InvariantFailure{}}
+	for _, class := range []string{"control_text", "body_index", "mapping_evidence", "text_gaps", "source_files"} {
+		caller.Classes[class] = InvariantClass{Status: "evaluated", Pass: true, PositiveControl: true}
+	}
+	result.Invariant = InvariantResult{Pass: true, MixedCoverage: "not_applicable", Callers: []InvariantCaller{caller}}
 	return result, nil
 }
 
 func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	work := fixture(t)
 	_, opener := inventedCalibration(t)
+	floors := "baselines:\n" + floorEntry(50, "")
+	goldenInput(t, "floors.yaml", floors)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte(floors), 0600))
 	db := sourceTestDatabase{conn: frameworkDB(t)}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	const rel = "20990101"
 	run := func(d Database) error {
 		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
 	}
+	require.NoError(t, run(fourDatabase{db}))
 	require.NoError(t, run(db))
 	base := filepath.Join(work, rel)
 	dir := filepath.Join(base, "build")
 	eval := filepath.Join(base, "evaluate")
-	require.NoError(t, os.Rename(eval, filepath.Join(base, "original-evaluate")))
 	replace := func(dir, name string, value any) []byte {
 		t.Helper()
 		raw, err := json.Marshal(value)
@@ -67,8 +83,115 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), raw, 0600))
 		return raw
 	}
+	checkTampering := func(version int) {
+		original := readRows[EvaluationReport](t, filepath.Join(eval, "report.json"))[0]
+		require.NotEmpty(t, original.Gaps)
+		require.False(t, original.QualityPass)
+		require.True(t, original.Invariant.Pass)
+		if version == 2 {
+			require.True(t, original.PreviousDiff.Pass)
+			require.True(t, original.Floors["public"].Pass)
+			require.True(t, original.Floors["licensed"].Pass)
+		}
+		for _, what := range []string{"caller", "class", "positive", "calibration", "metric", "outcome", "filter", "filter-case", "baseline", "drop-gap", "gap-count", "gap-blocks", "edge-count", "evidence-count", "law-count", "edge-pass", "downstream-pass", "downstream-digest", "restored", "previous", "diff", "recipe", "recipe-hash", "record", "threshold", "report-hash", "quality", "invariant", "raw-proof"} {
+			t.Run(fmt.Sprintf("%d-%s", version, what), func(t *testing.T) {
+				r := readRows[EvaluationReport](t, filepath.Join(eval, "report.json"))[0]
+				switch what {
+				case "raw-proof":
+					r.Noise = "altered"
+				case "drop-gap":
+					r.Gaps = []GapTotal{}
+					r.QualityPass = qualityPass(r)
+				case "gap-count":
+					r.Gaps[0].Count++
+				case "gap-blocks":
+					r.Gaps[0].Blocks = !r.Gaps[0].Blocks
+					r.QualityPass = qualityPass(r)
+				case "edge-count":
+					r.RestoredEdges.EdgeCount++
+				case "evidence-count":
+					r.RestoredEdges.EvidenceCount++
+				case "law-count":
+					r.RestoredEdges.LawBasisCount++
+				case "edge-pass":
+					r.RestoredEdges.Pass = false
+				case "downstream-pass":
+					r.Downstream.Pass = false
+				case "downstream-digest":
+					r.Downstream.IdentitySHA256 = digest(nil)
+				case "restored":
+					r.Restored = false
+				case "previous":
+					r.Previous = &previousReference{Rel: "20990102", ReportSHA256: digest(nil)}
+				case "diff":
+					r.PreviousDiff.Pass = !r.PreviousDiff.Pass
+				case "recipe":
+					r.RetrievalRecipeStatus = "placeholder"
+				case "recipe-hash":
+					r.RecipeHashes["relate"] = digest(nil)
+				case "record":
+					r.CalibrationSHA256 = digest(nil)
+				case "threshold":
+					*r.Threshold += .1
+				case "report-hash":
+					r.BuildManifestSHA256 = digest(nil)
+				case "quality":
+					r.QualityPass = !r.QualityPass
+				case "invariant":
+					r.Invariant.Pass = false
+				case "caller":
+					r.Invariant.Callers = nil
+				case "class":
+					delete(r.Invariant.Callers[0].Classes, "text_gaps")
+				case "positive":
+					r.Invariant.Callers[0].Classes["text_gaps"] = InvariantClass{Pass: true, Status: "evaluated"}
+				case "calibration":
+					r.Invariant.Callers[0].Calibration = "unavailable"
+				case "metric":
+					delete(r.CaseSets["licensed"].Modes, "open")
+				case "outcome":
+					for _, c := range r.Cases {
+						if !c.Negative {
+							delete(c.Results["full"], "filtered")
+							delete(c.CaseSets["licensed"], "filtered")
+						}
+					}
+				case "filter-case":
+					r.Cases[0].Filter["public"] = "changed"
+				case "filter":
+					v := r.CaseSets["public"]
+					v.Filter.Gains++
+					r.CaseSets["public"] = v
+				case "baseline":
+					r.Floors["public"].Checks[0].Percent++
+				}
+				replace(eval, "report.json", r)
+				if what != "raw-proof" {
+					resealStepManifest(t, eval)
+				}
+				err := run(db)
+				replace(eval, "report.json", original)
+				resealStepManifest(t, eval)
+				require.Error(t, err)
+			})
+		}
+	}
+	checkTampering(2)
+	require.NoError(t, os.Rename(eval, filepath.Join(base, "original-evaluate")))
 	built := readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
 	require.Equal(t, 2, built.Recipe.Version)
+	prior := readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]
+	originalID := prior.Scores[0].CaseID
+	prior.Scores[0].CaseID = "changed"
+	changed := built
+	changed.CalibrationSHA256 = digest(replace(dir, "calibration.json", prior))
+	changed.RetrievalRecipe = measuredRetrievalRecipe(prior.Threshold, changed.CalibrationSHA256)
+	replace(dir, "build.json", changed)
+	resealStepManifest(t, dir)
+	require.ErrorContains(t, run(db), "calibration case mapping mismatch")
+	prior = readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]
+	prior.Scores[0].CaseID = originalID
+	replace(dir, "calibration.json", prior)
 	families := [][2]string{{"fw-alpha", "fw-alpha"}, {"fw-beta", "fw-beta"}}
 	built.Recipe = expectedFourBuild(families)
 	raw, err := json.Marshal(built.Recipe.Parameters["retrieval_recipe"])
@@ -94,6 +217,7 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	resealStepManifest(t, dir)
 	require.NoError(t, run(fourDatabase{db}))
 	require.NoError(t, run(db))
+	checkTampering(4)
 	report := readRows[EvaluationReport](t, filepath.Join(eval, "report.json"))[0]
 	require.False(t, report.QualityPass)
 	require.False(t, report.PreviousDiff.Pass)
@@ -113,5 +237,58 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	require.ErrorContains(t, run(db), "calibration case mapping mismatch")
 	step.Recipe = expectedFourBuild([][2]string{{"fw-alpha", "fw-alpha"}})
 	replace(dir, "manifest.json", step)
-	require.ErrorContains(t, run(db), "build step recipe mismatch")
+	require.ErrorContains(t, run(db), "build manifest mismatch")
+}
+
+func TestRetrievalTwo_ResumePassingReport(t *testing.T) {
+	work := fixture(t)
+	_, opener := inventedCalibration(t)
+	goldenInput(t, "titles.csv", "code,version,citation,title\nfw-alpha,v1,A,Family\nfw-alpha,v1,A-2,Control\nfw-alpha,v1,A-2(1),Child\n")
+	floors := "baselines:\n" + floorEntry(50, "")
+	goldenInput(t, "floors.yaml", floors)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte(floors), 0600))
+	db := sourceTestDatabase{conn: frameworkDB(t)}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	const rel = "20990101"
+	run := func(d Database) error {
+		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
+	}
+	require.NoError(t, run(fourDatabase{db}))
+	file := filepath.Join(work, rel, "evaluate", "report.json")
+	require.True(t, readRows[EvaluationReport](t, file)[0].QualityPass)
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NoError(t, run(db))
+	after, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.Equal(t, digest(raw), digest(after))
+}
+
+func TestPlaceholder_ResumeBindings(t *testing.T) {
+	work := fixture(t)
+	const rel = "20990101"
+	run := func() error { return testRun(t.Context(), rel, io.Discard) }
+	require.NoError(t, run())
+	require.NoError(t, run())
+	dir := filepath.Join(work, rel, "evaluate")
+	file := filepath.Join(dir, "report.json")
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	for name, change := range map[string]func(*EvaluationReport){"release": func(r *EvaluationReport) { r.Release = "20990102" }, "build": func(r *EvaluationReport) { r.BuildManifestSHA256 = digest(nil) }, "dump": func(r *EvaluationReport) { r.DumpSHA256 = digest(nil) }, "edge": func(r *EvaluationReport) { r.RestoredEdges.EdgeCount++ }, "gap": func(r *EvaluationReport) { r.Gaps = []GapTotal{{Kind: "unknown", Count: 1}} }, "floor": func(r *EvaluationReport) { delete(r.Floors, "licensed") }, "recipe": func(r *EvaluationReport) { delete(r.RecipeHashes, "parse") }, "hash": func(r *EvaluationReport) { r.Noise = "altered" }} {
+		t.Run(name, func(t *testing.T) {
+			var report EvaluationReport
+			require.NoError(t, json.Unmarshal(raw, &report))
+			change(&report)
+			altered, encodeErr := json.Marshal(report)
+			require.NoError(t, encodeErr)
+			require.NoError(t, os.WriteFile(file, altered, 0600))
+			if name != "hash" {
+				resealStepManifest(t, dir)
+			}
+			resumeErr := run()
+			require.NoError(t, os.WriteFile(file, raw, 0600))
+			resealStepManifest(t, dir)
+			require.Error(t, resumeErr)
+		})
+	}
 }
