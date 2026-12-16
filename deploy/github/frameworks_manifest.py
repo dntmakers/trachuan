@@ -1,4 +1,4 @@
-from frameworks_numbers import parse_float
+from recipe_numbers import parse_float
 from frameworks_recipe_shapes import check_recipe_shapes
 from frameworks_recipes import parse
 from frameworks_release import HASH, object_key, release_id, schema_version

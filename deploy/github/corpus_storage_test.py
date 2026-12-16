@@ -73,9 +73,23 @@ class CorpusStorageTest(unittest.TestCase):
             with self.subTest(fault=fault), patch.dict(os.environ, self.env | fault, clear=True), self.assertRaises(ValueError):
                 self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / f'bad-{index}')
 
+    def test_download_preflight_and_snapshot_use_the_same_directory(self):
+        from artifact_snapshot import SnapshotDirectory
+        output = self.path / 'spool'
+        original = tempfile.TemporaryFile
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch('object_store.shutil.disk_usage', return_value=SimpleNamespace(free=16 * 1024**3)) as usage, \
+                patch('artifact_snapshot.tempfile.TemporaryFile', wraps=original) as spool:
+            self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), output)
+            with SnapshotDirectory(output, {'report.json': 16 * 1024**2}) as snapshot:
+                self.assertTrue((snapshot / 'report.json').read_bytes())
+            self.assertEqual(usage.call_args.args[0], output)
+            self.assertEqual(spool.call_args.kwargs.get('dir'), usage.call_args.args[0])
+
     def test_report_and_release_are_the_first_objects_fetched(self):
         with patch.dict(os.environ, self.env, clear=True):
             self.storage.download('vn', '20990102_1', self.report_sha256(), self.release_sha256(), self.path / 'first')
+        self.assertEqual((self.path / 'first').stat().st_mode & 0o777, 0o700)
         self.assertEqual(self.gets()[:2], ['vn/20990102_1/report.json', 'vn/20990102_1/release.json'])
 
     def test_release_with_another_hash_stops_before_any_other_object(self):

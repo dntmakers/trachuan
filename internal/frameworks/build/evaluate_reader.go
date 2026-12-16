@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func compareRelease(frozen *snapshotParseInputs, prev previousReport, report *EvaluationReport, cases []GoldenCase, four bool) *pairedEvidence {
@@ -44,7 +44,7 @@ func validateStoredEvaluation(ctx context.Context, base, rel string, frozen *sna
 		return err
 	}
 	var report EvaluationReport
-	if json.Unmarshal(raw, &report) != nil || !steprecipe.MatchesJSON(raw, report) {
+	if json.Unmarshal(raw, &report) != nil || !exactjson.MatchesJSON(raw, report) {
 		return fmt.Errorf("evaluation report mismatch")
 	}
 	if err = bindReport(frozen, report, rel, vb, data); err != nil {
@@ -72,7 +72,7 @@ func validateStoredEvaluation(ctx context.Context, base, rel string, frozen *sna
 	evidence := compareRelease(frozen, prev, &report, data.cases, four)
 	if four {
 		sidecar, readErr := state.read(base, "evaluate", pairedAbstentionOutput)
-		if readErr != nil || !steprecipe.MatchesJSON(sidecar, evidence) {
+		if readErr != nil || !exactjson.MatchesJSON(sidecar, evidence) {
 			return fmt.Errorf("evaluation comparison mismatch")
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/corpuscompat"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type Kind string
@@ -26,6 +27,27 @@ var ErrUnsupportedKind = errors.New("unsupported release kind")
 
 type Manifest map[string]any
 
+func DecodeManifestJSON(data []byte) (Manifest, error) {
+	return decodeManifestJSON(data, false)
+}
+
+func decodeManifestJSON(data []byte, limitIntegers bool) (Manifest, error) {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	value, err := readValueDepth(d, 0, limitIntegers)
+	if err != nil {
+		return nil, errors.New("invalid manifest JSON")
+	}
+	if _, err = d.Token(); err != io.EOF {
+		return nil, errors.New("invalid manifest JSON")
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, errors.New("invalid manifest")
+	}
+	return Manifest(object), nil
+}
+
 func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error) {
 	if kind == Image {
 		return imageManifestFor(data, country, rel)
@@ -36,20 +58,16 @@ func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error
 	if len(data) == 0 || len(data) > 1024*1024 {
 		return nil, errors.New("invalid manifest size")
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber()
-	v, err := readValue(d)
+	if kind == Law {
+		if err := exactjson.CheckRecipeEnvelope(data, 900, false, []string{"recipes", "dense"}, []string{"recipes", "chunk"}, []string{"recipes", "lexical"}, []string{"recipes", "retrieval"}); err != nil {
+			return nil, invalid()
+		}
+	}
+	m, err := decodeManifestJSON(data, true)
 	if err != nil {
-		return nil, errors.New("invalid manifest JSON")
+		return nil, err
 	}
-	if _, err = d.Token(); err != io.EOF {
-		return nil, errors.New("invalid manifest JSON")
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil, errors.New("invalid manifest")
-	}
-	out, err := canonical(m)
+	out, err := canonical(map[string]any(m))
 	if err != nil || !bytes.Equal(out, data) {
 		return nil, errors.New("noncanonical manifest")
 	}
@@ -69,10 +87,10 @@ func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error
 }
 
 func readValue(d *json.Decoder) (any, error) {
-	return readValueDepth(d, 0)
+	return readValueDepth(d, 0, true)
 }
 
-func readValueDepth(d *json.Decoder, depth int) (any, error) {
+func readValueDepth(d *json.Decoder, depth int, limitIntegers bool) (any, error) {
 	if depth > 900 {
 		return nil, errors.New("JSON nesting limit")
 	}
@@ -80,7 +98,7 @@ func readValueDepth(d *json.Decoder, depth int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if number, ok := tok.(json.Number); ok {
+	if number, ok := tok.(json.Number); ok && limitIntegers {
 		value := string(number)
 		if !strings.ContainsAny(value, ".eE") && len(strings.TrimPrefix(value, "-")) > 4300 {
 			return nil, errors.New("JSON integer too long")
@@ -105,7 +123,7 @@ func readValueDepth(d *json.Decoder, depth int) (any, error) {
 			if _, exists := m[key]; exists {
 				return nil, errors.New("duplicate key")
 			}
-			v, valueErr := readValueDepth(d, depth+1)
+			v, valueErr := readValueDepth(d, depth+1, limitIntegers)
 			if valueErr != nil {
 				return nil, valueErr
 			}
@@ -116,7 +134,7 @@ func readValueDepth(d *json.Decoder, depth int) (any, error) {
 	case '[':
 		a := []any{}
 		for d.More() {
-			v, valueErr := readValueDepth(d, depth+1)
+			v, valueErr := readValueDepth(d, depth+1, limitIntegers)
 			if valueErr != nil {
 				return nil, valueErr
 			}
@@ -236,6 +254,10 @@ func validateLaw(m map[string]any, country, rel string, p policy) error {
 	for _, v := range recipes {
 		obj, ok := v.(map[string]any)
 		if !ok || len(obj) == 0 {
+			return invalid()
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil || !exactjson.ValidRecipe(raw) {
 			return invalid()
 		}
 	}

@@ -91,7 +91,7 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(filepath.Join(dir, "build.json"), raw, 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(dir, "build.json"), []byte(buildRecipeFixture(t, string(raw))), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if sidecar == nil {
@@ -118,7 +118,7 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 			s.release = func(context.Context, stage.Env, stage.Run) (*pgxpool.Pool, func(), error) {
 				return pool, func() {}, nil
 			}
-			err = s.checkProjection(ctx, stage.Env{}, run, frozenInputs{buildDir: dir}, dir)
+			err = s.checkProjection(ctx, stage.Env{}, run, frozenInputs{buildDir: dir, buildRecord: record}, dir)
 			if kind == "valid" {
 				if err != nil {
 					t.Fatal(err)

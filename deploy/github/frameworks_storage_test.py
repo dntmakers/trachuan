@@ -68,6 +68,18 @@ class FrameworksStorageTest(unittest.TestCase):
         self.assertIn('aws-cli/2.40.0', output.getvalue())
         self.assertNotIn(SENTINEL, output.getvalue())
 
+    def test_download_preflight_and_snapshot_use_the_same_directory(self):
+        from artifact_snapshot import SnapshotDirectory
+        directory = self.path / 'objects'
+        original = tempfile.TemporaryFile
+        with patch('object_store.shutil.disk_usage', return_value=SimpleNamespace(free=16 * 1024**3)) as usage, \
+                patch('artifact_snapshot.tempfile.TemporaryFile', wraps=original) as spool:
+            self.download()
+            with SnapshotDirectory(directory, {'report.json': 16 * 1024**2}) as snapshot:
+                self.assertTrue((snapshot / 'report.json').read_bytes())
+            self.assertEqual(usage.call_args.args[0], directory)
+            self.assertEqual(spool.call_args.kwargs.get('dir'), usage.call_args.args[0])
+
     def test_forged_report_stops_before_the_dump_is_fetched(self):
         with self.assertRaisesRegex(ValueError, '^report differs from the dispatched SHA-256$'):
             self.download('forged', report_sha256='0' * 64)
@@ -84,6 +96,16 @@ class FrameworksStorageTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, '^object exceeds download limit: ' + name.replace('.', '\\.') + '$'):
                 self.download('limit-' + name, FAKE_HEAD_SIZES=json.dumps({name: limit + 1}))
             self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
+
+    def test_preflight_reserves_download_and_snapshot_spool(self):
+        from object_store import require_free_space
+        objects = {'corpus.dump': (100, 'etag'), 'findings.json': (70, 'etag'), 'identity.json': (60, 'etag')}
+        limits = {'corpus.dump': 1000, 'findings.json': 700, 'identity.json': 600, 'optional.json': 500}
+        total = 2 * 1024**3 + 230 + 1800 + 2 * 1024**2
+        with patch('shutil.disk_usage', return_value=SimpleNamespace(free=total)), self.assertRaises(ValueError):
+            require_free_space(objects, self.path, 'corpus', limits, digest_only=('corpus.dump',), generated=2 * 1024**2)
+        with patch('shutil.disk_usage', return_value=SimpleNamespace(free=total + 1)):
+            require_free_space(objects, self.path, 'corpus', limits, digest_only=('corpus.dump',), generated=2 * 1024**2)
 
     def test_refuses_when_free_disk_would_fall_below_the_reserve(self):
         total = sum(map(len, self.objects.values()))

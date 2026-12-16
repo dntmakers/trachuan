@@ -13,6 +13,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/eval"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"danny.vn/trachuan/internal/knowledge"
@@ -21,7 +22,9 @@ import (
 func schema3AuthorityFixture(t *testing.T) (*fixture, schema3Input) {
 	t.Helper()
 	f := newFixture(t, noneDecision())
-	f.stage.evalCheck = func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) error { return nil }
+	f.stage.evalCheck = func(ctx context.Context, env stage.Env, _ stage.Run, _ stage.Item, art artifact.Result) ([]byte, []byte, error) {
+		return eval.ReadVerifiedEvalInputs(ctx, env.Artifacts.Abs(art.Path), art.SHA256)
+	}
 	registry, recipe, err := detector.GapProfilePins("observe")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +53,7 @@ func schema3AuthorityFixture(t *testing.T) (*fixture, schema3Input) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.build = f.publish("build", strings.Repeat("3", 64), map[string]string{"build.json": string(buildData)})
+	f.build = f.publish("build", strings.Repeat("3", 64), map[string]string{"build.json": buildRecipeFixture(t, string(buildData))})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.report["dump_sha256"] = strings.Repeat("d", 64)
 	report, err := json.Marshal(f.report)
@@ -170,12 +173,51 @@ func TestSchema3PlanChecksPredecessorBeforeBuild(t *testing.T) {
 	}
 }
 
+func TestSchema3AuthoritiesUsesVerifiedBuildRecord(t *testing.T) {
+	f, _ := schema3AuthorityFixture(t)
+	f.stage.lookup = func(_ context.Context, env stage.Env, _ store.Querier, _ stage.Run) (artifact.Result, error) {
+		path := filepath.Join(env.Artifacts.Abs(f.build.Path), "build.json")
+		if err := os.Chmod(path, 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		if err := os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		return f.build, nil
+	}
+	if _, err := f.stage.prepareSchema3Authorities(context.Background(), f.env, f.run); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSchema3AuthoritiesUsesResolvedReportBytes(t *testing.T) {
+	f, _ := schema3AuthorityFixture(t)
+	original := f.stage.evalCheck
+	f.stage.evalCheck = func(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) ([]byte, []byte, error) {
+		report, inventory, err := original(ctx, env, run, item, art)
+		if err != nil {
+			return nil, nil, err
+		}
+		path := filepath.Join(env.Artifacts.Abs(art.Path), "report.json")
+		if err = os.Chmod(path, 0600); err != nil {
+			return nil, nil, err
+		}
+		if err = os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+			return nil, nil, err
+		}
+		return report, inventory, nil
+	}
+	if _, err := f.stage.prepareSchema3Authorities(context.Background(), f.env, f.run); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSchema3AuthoritiesRequireEvalResolve(t *testing.T) {
 	f, _ := schema3AuthorityFixture(t)
 	calls := 0
-	f.stage.evalCheck = func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) error {
+	f.stage.evalCheck = func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) ([]byte, []byte, error) {
 		calls++
-		return fmt.Errorf("synthetic eval mismatch")
+		return nil, nil, fmt.Errorf("synthetic eval mismatch")
 	}
 	if _, err := f.stage.prepareSchema3Authorities(context.Background(), f.env, f.run); err == nil || !strings.Contains(err.Error(), "synthetic eval mismatch") || calls != 1 {
 		t.Fatalf("eval verification not enforced: calls=%d err=%v", calls, err)
@@ -231,7 +273,7 @@ func configureAuthorityKnowledge(t *testing.T, f *fixture, profile releasechange
 	if err != nil {
 		t.Fatal(err)
 	}
-	members := map[string]string{"build.json": string(buildData), "knowledge.yaml": string(knowledgeBytes)}
+	members := map[string]string{"build.json": buildRecipeFixture(t, string(buildData)), "knowledge.yaml": string(knowledgeBytes)}
 	if !omitReport {
 		members["knowledge-report.json"] = string(report)
 	}

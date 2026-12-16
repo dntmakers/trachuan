@@ -59,7 +59,7 @@ func InvariantConcurrency() int {
 	return max(1, runtime.GOMAXPROCS(0)/2)
 }
 
-func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationEngine, copies invariantCopies, key []byte, status serve.StatusResponse) InvariantResult {
+func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationEngine, copies invariantCopies, key []byte, status serve.StatusResponse, version int) InvariantResult {
 	codes := []string{}
 	for h, v := range status.Versions {
 		if v.Access == "licensed" {
@@ -73,8 +73,8 @@ func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationE
 		for _, class := range privateClasses() {
 			c.Classes[class] = InvariantClass{Status: "not_applicable", Pass: true}
 		}
-		if fourRequest(req) {
-			r.Pass = recalibrate(ctx, base, req, &c, "all")
+		if version == 4 {
+			r.Pass = recalibrate(ctx, base, req, &c, "all", version)
 		}
 		r.Callers = append(r.Callers, c)
 		return r
@@ -90,7 +90,7 @@ func checkInvariant(ctx context.Context, req EvaluationRequest, base EvaluationE
 				if name != "free-only" {
 					caller = serve.Caller{Readable: func(code, access string) bool { return access == "free" || code == name }}
 				}
-				r.Callers[i] = runCallerInvariant(ctx, req, base, copies, key, caller, name, i)
+				r.Callers[i] = runCallerInvariant(ctx, req, base, copies, key, caller, name, i, version)
 			}
 		})
 	}

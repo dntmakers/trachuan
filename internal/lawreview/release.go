@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/knowledge"
 	"danny.vn/trachuan/internal/pgrestore"
 	"golang.org/x/sys/unix"
@@ -51,7 +52,7 @@ func Freeze(ctx context.Context, release Release, links []knowledge.ControlLawLi
 	}
 	for _, raw := range []json.RawMessage{release.Recipes.Dense, release.Recipes.Chunk, release.Recipes.Lexical, release.Recipes.Retrieval} {
 		var object map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &object); err != nil || len(object) == 0 {
+		if err := json.Unmarshal(raw, &object); err != nil || len(object) == 0 || !exactjson.ValidRecipe(raw) {
 			return nil, fmt.Errorf("invalid verified release recipes")
 		}
 	}

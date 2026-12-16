@@ -2,7 +2,8 @@ package evaluation
 
 import (
 	"encoding/json"
-	"reflect"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func sameMRRRecipes(a, b *Report) bool {
@@ -20,18 +21,24 @@ func sameMRRRecipes(a, b *Report) bool {
 		return false
 	}
 	y, ok := comparisonRecipe(before)
-	return ok && reflect.DeepEqual(x, y)
+	return ok && exactjson.EqualJSON(x, y)
 }
 
-func comparisonRecipe(data json.RawMessage) (map[string]any, bool) {
-	var fields map[string]any
-	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+func comparisonRecipe(data json.RawMessage) (json.RawMessage, bool) {
+	var fields map[string]json.RawMessage
+	if !exactjson.EqualJSON(data, data) || json.Unmarshal(data, &fields) != nil || fields == nil {
 		return nil, false
 	}
-	abstention, ok := fields["abstention"].(map[string]any)
-	if !ok {
+	var abstention map[string]json.RawMessage
+	if json.Unmarshal(fields["abstention"], &abstention) != nil || abstention == nil {
 		return nil, false
 	}
 	delete(abstention, "calibration_sha256")
-	return fields, true
+	encoded, err := json.Marshal(abstention)
+	if err != nil {
+		return nil, false
+	}
+	fields["abstention"] = encoded
+	encoded, err = json.Marshal(fields)
+	return encoded, err == nil
 }

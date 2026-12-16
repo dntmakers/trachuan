@@ -18,11 +18,11 @@ class StepRecipeParityTest(unittest.TestCase):
                     sys.path.insert(0, root)
                 self.steps = importlib.import_module('updater.deploy_frameworks_step_recipes')
                 self.shapes = importlib.import_module('updater.deploy_frameworks_recipe_shapes')
-                self.numbers = importlib.import_module('updater.deploy_frameworks_numbers')
+                self.numbers = importlib.import_module('updater.deploy_recipe_numbers')
             else:
                 self.steps = importlib.import_module('frameworks_steps')
                 self.shapes = importlib.import_module('frameworks_recipe_shapes')
-                self.numbers = importlib.import_module('frameworks_numbers')
+                self.numbers = importlib.import_module('recipe_numbers')
         except ImportError as error:
             self.fail('step recipe validator unavailable: ' + str(error))
         self.recipes = json.loads(json.dumps(release_recipes()), parse_float=self.numbers.parse_float)

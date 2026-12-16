@@ -1,6 +1,7 @@
 package evaluation
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -253,6 +254,17 @@ func preservesAlternatives(previous, current [][]Alternative) bool {
 	return true
 }
 
+func previousNumber(value any) bool {
+	switch n := value.(type) {
+	case float64:
+		return true
+	case json.Number:
+		v, err := n.Float64()
+		return err == nil && !math.IsInf(v, 0) && !math.IsNaN(v)
+	}
+	return false
+}
+
 func validatePreviousMRR(value any) error {
 	switch fields := value.(type) {
 	case map[string]any:
@@ -266,7 +278,7 @@ func validatePreviousMRR(value any) error {
 				if fields[key] == nil && fields["status"] != "pass" && key != "tolerance" {
 					continue
 				}
-				if _, ok := fields[key].(float64); !ok {
+				if !previousNumber(fields[key]) {
 					return fmt.Errorf("invalid previous MRR %s", key)
 				}
 			}
@@ -302,12 +314,12 @@ func validatePreviousRevision(value any) error {
 	if !ok {
 		return fmt.Errorf("invalid previous revision")
 	}
-	if _, ok = fields["cases"].(float64); !ok {
+	if !previousNumber(fields["cases"]) {
 		return fmt.Errorf("invalid previous revision cases")
 	}
 	if v, present := fields["value"]; !present {
 		return fmt.Errorf("previous revision missing value")
-	} else if _, isNumber := v.(float64); v != nil && !isNumber {
+	} else if v != nil && !previousNumber(v) {
 		return fmt.Errorf("invalid previous revision value")
 	}
 	revised, ok := fields["revised"].([]any)

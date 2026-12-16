@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 
 from .deploy_corpus_verify import bundle_shape, decode_strict
-from .deploy_frameworks_numbers import parse_float
+from .deploy_recipe_numbers import parse_float
 from .deploy_frameworks_recipe_shapes import check_recipe_shapes
 from .deploy_io import canonical, JSON_LIMIT, parse_json, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive

@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func validateResultPages(data []byte) error {
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	if _, err := exactjson.CanonicalJSON(data); err != nil {
 		return errors.New("invalid checker result")
 	}
 	var result struct {

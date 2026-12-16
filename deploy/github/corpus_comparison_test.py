@@ -77,6 +77,54 @@ class CorpusComparisonTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(candidate, previous)
 
+    def test_refuses_float64_overflow_in_current_and_previous_report_calibration(self):
+        for target in ('current', 'previous'):
+            for value in (10**309 - 1, -(10**309 - 1)):
+                with self.subTest(target=target, negative=value < 0):
+                    previous, candidate = reports()
+                    (candidate if target == 'current' else previous)['calibration'] = {'primary_threshold': value}
+                    with self.assertRaisesRegex(ValueError, 'non-finite report value'):
+                        self.validate(candidate, previous)
+
+    def test_exempt_retrieval_recipe_is_typed_for_every_report_version(self):
+        from recipe_numbers import parse_law_float
+        from report_numbers import finite_report_values
+        for version in range(1, 6):
+            with self.subTest(version=version):
+                recipe = recipe_fixture()[0]['retrieval_recipe']
+                token = parse_law_float('0.5')
+                recipe['rrf']['lexical_weight'] = token
+                report = {'version': version, 'retrieval_recipe': recipe}
+                finite_report_values(report)
+                self.assertIs(report['retrieval_recipe']['rrf']['lexical_weight'], token)
+                for change in ('overflow', 'nonfinite', 'inexact', 'missing', 'unknown', 'null'):
+                    bad = copy.deepcopy(report)
+                    if change == 'overflow':
+                        bad['retrieval_recipe']['dense_depth'] = 10**309 - 1
+                    elif change == 'nonfinite':
+                        bad['retrieval_recipe']['rrf']['lexical_weight'] = float('inf')
+                    elif change == 'inexact':
+                        bad['retrieval_recipe']['rrf']['lexical_weight'] = parse_law_float('0.50000000000000001')
+                    elif change == 'missing':
+                        del bad['retrieval_recipe']['dense_depth']
+                    elif change == 'unknown':
+                        bad['retrieval_recipe']['opaque'] = 10**399
+                    else:
+                        bad['retrieval_recipe'] = None
+                    with self.subTest(change=change), self.assertRaises(ValueError):
+                        finite_report_values(bad)
+        finite_report_values({'version': 1})
+        with self.assertRaisesRegex(ValueError, 'non-finite report value'):
+            finite_report_values({'calibration': {'retrieval_recipe': {'opaque': 10**309 - 1}}})
+
+    def test_report_number_helpers_refuse_large_integer_without_overflow(self):
+        from corpus_floors import number as floor_number
+        from corpus_watermark import finite as watermark_number
+        for check in (floor_number, watermark_number):
+            with self.subTest(check=check.__module__):
+                self.assertTrue(check(10**308))
+                self.assertFalse(check(10**309 - 1))
+
     def test_refuses_forged_fields_and_nonfinite_values(self):
         for field, value in [('high_water', .99), ('status', 'fail'), ('previous', .99),
                              ('tolerance', .01), ('within_tolerance', False), ('losses', []),
@@ -301,12 +349,14 @@ class CorpusComparisonTest(unittest.TestCase):
         previous, candidate = reports()
         self.assertTrue(same_recipes(candidate, previous))
         for name, change in (('version', lambda r: r.update(version=float(r['version']))),
-                             ('default', lambda r: r.update(default_in_force_only=1)),
-                             ('rrf weight', lambda r: r['rrf'].update(dense_weight=float(r['rrf']['dense_weight'])))):
+                             ('default', lambda r: r.update(default_in_force_only=1))):
             changed = copy.deepcopy(candidate)
             change(changed['retrieval_recipe'])
             with self.subTest(change=name):
                 self.assertFalse(same_recipes(changed, previous))
+        changed = copy.deepcopy(candidate)
+        changed['retrieval_recipe']['rrf']['dense_weight'] = 1.0
+        self.assertTrue(same_recipes(changed, previous))
 
 
 if __name__ == '__main__':

@@ -12,12 +12,12 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY = 'dannyota/trachuan'
 CHANNEL = 'ghcr.io/dannyota/trachuan-corpus-release'
 EXEMPT = {'commit', 'sequence', 'heading_review'}
-TRAPPED = ('corpus_manifest', 'corpus_previous', 'corpus_storage', 'object_store', 'corpus_fixture_history',
+TRAPPED = ('report_numbers', 'artifact_snapshot', 'corpus_manifest', 'corpus_previous', 'corpus_storage', 'object_store', 'corpus_fixture_history',
            'corpus_warning', 'corpus_comparison', 'corpus_revision', 'corpus_revision_support', 'corpus_period',
            'corpus_floors', 'corpus_old_product', 'corpus_report_contract', 'corpus_cohorts', 'corpus_rules',
            'corpus_build_schema', 'corpus_evidence', 'corpus_gap_policy', 'corpus_gap_observation',
            'corpus_gap_coverage', 'corpus_gap_review', 'corpus_gap_wire', 'gap_profile', 'corpus_production',
-           'corpus_publish', 'corpus_upload')
+           'corpus_publish', 'corpus_upload', 'corpus_dump', 'corpus_verified', 'frameworks_dump')
 FINDINGS = {'20990101_1': b'{"schema":2}', '20990102_1': b'{"schema":3,"gap_policy":{"knowledge_stale":"observe"}}'}
 
 COSIGN = '''#!{python}

@@ -44,7 +44,7 @@ func TestCheckProjection_RejectsMismatchedRecordBeforeDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "build.json"), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "build.json"), []byte(buildRecipeFixture(t, string(raw))), 0600); err != nil {
 		t.Fatal(err)
 	}
 	change := releasechange.ChangesHeader{Schema: 1, Baseline: true}
@@ -55,7 +55,7 @@ func TestCheckProjection_RejectsMismatchedRecordBeforeDatabase(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, changesFile), append(raw, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err = New(Config{}).checkProjection(context.Background(), stage.Env{}, run, frozenInputs{buildDir: dir}, dir)
+	err = New(Config{}).checkProjection(context.Background(), stage.Env{}, run, frozenInputs{buildDir: dir, buildRecord: record}, dir)
 	var refusal *releasechange.InputError
 	if !errors.As(err, &refusal) || !strings.Contains(err.Error(), "sidecar projection") {
 		t.Fatalf("error=%v", err)

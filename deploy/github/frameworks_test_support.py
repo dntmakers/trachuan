@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import tempfile
 from unittest.mock import patch
 
 REL = '20990102'
@@ -18,6 +20,7 @@ OBJECTS = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/buil
 STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 
 FAKE = r'''#!/usr/bin/env python3
+import base64
 import hashlib
 import json
 import os
@@ -55,10 +58,14 @@ def table(variable):
 
 def artifact(directory):
     kind = os.getenv('FAKE_ARTIFACT_TYPE', 'application/vnd.trachuan.corpus-release.v1')
-    layers = [dict(digest='sha256:' + sha((directory / title).read_bytes()), size=(directory / title).stat().st_size,
+    layers = [dict(mediaType=media, digest='sha256:' + sha((directory / title).read_bytes()),
+                   size=(directory / title).stat().st_size,
                    annotations={'org.opencontainers.image.title': title})
-              for title in ('manifest.json', 'manifest.sigstore.json')]
-    return json.dumps(dict(artifactType=kind, layers=layers), sort_keys=True).encode()
+              for title, media in (('manifest.json', 'application/json'),
+                                   ('manifest.sigstore.json', 'application/vnd.dev.sigstore.bundle.v0.3+json'))]
+    repository = json.loads((directory / 'manifest.json').read_bytes())['repository']
+    return json.dumps(dict(artifactType=kind, layers=layers,
+                           annotations={'org.opencontainers.image.source': 'https://github.com/' + repository}), sort_keys=True).encode()
 
 
 def tags():
@@ -161,8 +168,14 @@ elif name == 'oras':
             title = layer.split(':', 1)[0]
             if title.startswith('manifest'):
                 shutil.copyfile(title, directory / title)
+        if '--format' in args and option('--format') == 'json':
+            print(json.dumps({'digest': 'sha256:' + sha(artifact(directory))}))
     elif args[0] == 'tag':
-        source = registry / args[1].rsplit(':', 1)[1]
+        if '@sha256:' in args[1]:
+            wanted = args[1].split('@sha256:', 1)[1]
+            source = next(directory for directory in tags() if sha(artifact(directory)) == wanted)
+        else:
+            source = registry / args[1].rsplit(':', 1)[1]
         target = registry / args[2]
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(source, target)
@@ -172,14 +185,40 @@ elif name == 'cosign':
     if os.getenv('FAKE_BAD_SIGNATURE') and args[0] == 'verify-blob':
         sys.exit(1)
     if args[0] == 'sign-blob':
-        Path(option('--bundle')).write_bytes(
-            b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json",'
-            b'"verificationMaterial":{"certificate":{},"tlogEntries":[{}]},"messageSignature":{}}')
+        signed = Path(args[-1]).read_bytes()
+        bundle = {'mediaType': 'application/vnd.dev.sigstore.bundle.v0.3+json',
+                  'verificationMaterial': {'certificate': {}, 'tlogEntries': [{}]},
+                  'messageSignature': {'messageDigest': {'algorithm': 'SHA2_256',
+                                       'digest': base64.b64encode(hashlib.sha256(signed).digest()).decode()}}}
+        Path(option('--bundle')).write_text(json.dumps(bundle))
         print('SIGNATURE-ON-STDOUT')
 elif name == 'gh':
     if os.getenv('FAKE_FAIL_DISPATCH'):
         sys.exit(1)
 '''
+
+
+def fake_sealed(root, registry, data, target_channel, tag, repository, ref, commit, *, workflow):
+    from corpus_sealed import PublishedArtifact
+    from publish import push
+    from signing import sign
+    with tempfile.TemporaryDirectory(dir=root) as temporary:
+        stage = Path(temporary)
+        path = stage / 'manifest.json'
+        path.write_bytes(data)
+        sign(path, stage / 'manifest.sigstore.json', repository, workflow, ref, commit, stdout=subprocess.DEVNULL)
+        push(stage, target_channel, tag, 'application/vnd.trachuan.corpus-release.v1', repository)
+    directory = Path(registry) / tag
+    layers = []
+    for title, media in (('manifest.json', 'application/json'),
+                         ('manifest.sigstore.json', 'application/vnd.dev.sigstore.bundle.v0.3+json')):
+        content = (directory / title).read_bytes()
+        layers.append(dict(mediaType=media, digest='sha256:' + hashlib.sha256(content).hexdigest(), size=len(content),
+                           annotations={'org.opencontainers.image.title': title}))
+    artifact = json.dumps(dict(artifactType='application/vnd.trachuan.corpus-release.v1', layers=layers,
+                               annotations={'org.opencontainers.image.source': 'https://github.com/' + repository}), sort_keys=True).encode()
+    return PublishedArtifact('sha256:' + hashlib.sha256(artifact).hexdigest(), hashlib.sha256(data).hexdigest(),
+                             hashlib.sha256((directory / 'manifest.sigstore.json').read_bytes()).hexdigest())
 
 
 def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False, pid=''):

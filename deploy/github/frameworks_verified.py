@@ -3,12 +3,14 @@ from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 
+from artifact_snapshot import SnapshotDirectory
 from frameworks_cli import guarded
 from frameworks_dump import check_dump
 from frameworks_release import HASH, LIMITS, report_id, require_signable_retrieval, validate_release
 from frameworks_release_projection import projection_sha256, row_projection
 from manifest import require_match
-from upload_source import held_file
+from upload_source import held_file, verify_digest
+from recipe_spelling import frameworks as require_recipe_spelling
 
 
 def objects(directory):
@@ -23,7 +25,7 @@ def verified_release(rel, paths):
         facts = validate_release(rel, held)
         row_sha256, recipes_plain = check_dump(dump, facts.row['schema_version'], facts.retrieval_recipe, facts.row)
         facts = facts._replace(dump_projection_sha256=row_sha256, dump_recipes_plain=recipes_plain)
-        dump.stat()
+        verify_digest(dump, facts.dump_sha256)
         yield facts, held
 
 
@@ -57,9 +59,9 @@ def row_sha256(row):
 def require_verified_projection(facts, environ=None):
     environ = os.environ if environ is None else environ
     value = environ.get('VERIFIED_ROW_SHA256')
-    require_match(HASH, value, 'verified row SHA-256')
     if environ.get('VERIFIED_RECIPES_PLAIN') != '1':
         raise ValueError('frameworks dump recipe numbers are not plain')
+    require_match(HASH, value, 'verified row SHA-256')
     if value != row_sha256(facts.row):
         raise ValueError('frameworks release row differs from verified dump')
 
@@ -71,10 +73,13 @@ def compare(rel, report_sha256, directory, environ=None):
 
 def signable(rel, report_sha256, directory, environ=None):
     report_id(report_sha256)
-    facts = dispatched(validate_release(rel, objects(directory)), report_sha256)
-    require_verified(facts, environ)
-    require_signable_retrieval(facts.retrieval_recipe)
-    require_verified_projection(facts, environ)
+    with SnapshotDirectory(directory, LIMITS, digest_only=('frameworks.dump',)) as snapshot:
+        paths = {name: snapshot / name for name in LIMITS}
+        facts = dispatched(validate_release(rel, paths), report_sha256)
+        require_verified(facts, environ)
+        require_signable_retrieval(facts.retrieval_recipe)
+        require_verified_projection(facts, environ)
+        require_recipe_spelling(paths)
 
 
 def main():

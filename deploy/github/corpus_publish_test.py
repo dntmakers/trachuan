@@ -1,5 +1,6 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
+import copy
 import hashlib
 import importlib
 import json
@@ -36,15 +37,36 @@ class CorpusPublishTest(unittest.TestCase):
         warning_git_patch = patch('corpus_warning.git', side_effect=warning_git)
         warning_git_patch.start()
         self.addCleanup(warning_git_patch.stop)
-        history = patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(repository))
+        fixture_history = FixtureHistory(repository)
+        fixture_history.load()
+        history = patch('corpus_manifest.FixtureHistory', return_value=fixture_history)
         history.start()
         self.addCleanup(history.stop)
+        from corpus_old_product import LEGACY, OLD_PRODUCT
+        older_histories = {name: FixtureHistory(repository, name) for name in (LEGACY, OLD_PRODUCT)}
+        for item in older_histories.values():
+            item.load()
+        old_history = patch('corpus_old_product.FixtureHistory', side_effect=lambda root, name: older_histories[name])
+        old_history.start()
+        self.addCleanup(old_history.stop)
         for target in ('corpus_manifest.validate_authorized', 'corpus_production.validate_authorized'):
             authorization = patch(target, side_effect=lambda report, country, **kwargs: validate_authorized(
                 report, country, root=repository, **kwargs))
             authorization.start()
             self.addCleanup(authorization.stop)
         self.current = json.loads((self.path / 'previous-manifest.json').read_bytes()) | {'sequence': 3}
+        from corpus_dump import projection
+        from manifest import canonical
+        row_projection = dict(country=self.row['country'], rel=self.row['rel'], schema_version=self.row['schema_version'],
+                              recipes={name: self.row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')})
+        verified = patch.dict(os.environ, VERIFIED_DUMP_SHA256=hashlib.sha256((self.path / 'corpus.dump').read_bytes()).hexdigest(),
+                              VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection(row_projection))).hexdigest(),
+                              VERIFIED_RECIPES_PLAIN='1', GITHUB_RUN_NUMBER='7')
+        verified.start()
+        self.addCleanup(verified.stop)
+        previous = patch('corpus_previous.check_remote', return_value=None)
+        previous.start()
+        self.addCleanup(previous.stop)
 
     def report_sha256(self):
         return hashlib.sha256((self.path / 'report.json').read_bytes()).hexdigest()
@@ -53,6 +75,7 @@ class CorpusPublishTest(unittest.TestCase):
         return hashlib.sha256((self.path / 'release.json').read_bytes()).hexdigest()
 
     def manifest(self, sequence):
+        os.environ['GITHUB_RUN_NUMBER'] = str(sequence)
         (self.path / 'manifest.json').write_bytes(create('dannyota/trachuan', self.commit, sequence, 'vn', '20990102_1',
                                                        self.path, self.path / 'report.json'))
 
@@ -67,12 +90,50 @@ class CorpusPublishTest(unittest.TestCase):
                 patch('corpus_sealed.require_tag_digest'), \
                 patch('corpus_sealed.advance_production_tag') as advance, \
                 patch('corpus_production.production', return_value=current or self.current), \
-                patch('corpus_production.existing_release', return_value=None), \
-                patch('publish.subprocess.run') as run:
+                patch('corpus_production.existing_release', return_value=None):
             self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main', self.commit,
                                 'dannyota/trachuan')
-        run.assert_not_called()
         return sealed, advance
+
+    def test_publish_rejects_replaced_release_after_preparation(self):
+        self.manifest(7)
+        report_sha256, release_sha256 = self.report_sha256(), self.release_sha256()
+        release = self.path / 'release.json'
+        release.write_bytes(release.read_bytes() + b'\n')
+        with patch('corpus_sealed.publish_sealed') as sealed, \
+                self.assertRaisesRegex(ValueError, 'release.json differs from the dispatched SHA-256'):
+            self.module.publish(report_sha256, release_sha256, self.path, 'refs/heads/main', self.commit,
+                                'dannyota/trachuan')
+        sealed.assert_not_called()
+
+    def test_publish_rejects_rebuilt_manifest_for_replaced_report_and_predecessor(self):
+        self.manifest(7)
+        report_sha256, release_sha256 = self.report_sha256(), self.release_sha256()
+        report = json.loads((self.path / 'report.json').read_bytes())
+        report['previous_diff']['previous']['rel'] = '20981231_1'
+        save_fixture(self.path, self.row, report)
+        self.manifest(7)
+        from corpus_dump import projection
+        from manifest import canonical
+        replacement = json.loads((self.path / 'manifest.json').read_bytes())
+        self.assertEqual(replacement['dump']['sha256'], os.environ['VERIFIED_DUMP_SHA256'])
+        self.assertEqual(hashlib.sha256(canonical(projection(replacement))).hexdigest(), os.environ['VERIFIED_ROW_SHA256'])
+        with patch('corpus_sealed.publish_sealed') as sealed, \
+                self.assertRaisesRegex(ValueError, 'report differs from the dispatched SHA-256'):
+            self.module.publish(report_sha256, release_sha256, self.path, 'refs/heads/main', self.commit,
+                                'dannyota/trachuan')
+        sealed.assert_not_called()
+
+    def test_publish_rechecks_predecessor_before_signing(self):
+        self.manifest(7)
+        with patch('corpus_previous.check_remote', side_effect=ValueError('predecessor changed')) as previous, \
+                patch('corpus_production.production', return_value=self.current), \
+                patch('corpus_production.existing_release', return_value=None), \
+                patch('corpus_sealed.publish_sealed') as sealed, self.assertRaisesRegex(ValueError, 'predecessor changed'):
+            self.module.publish(self.report_sha256(), self.release_sha256(), self.path, 'refs/heads/main', self.commit,
+                                'dannyota/trachuan')
+        previous.assert_called_once()
+        sealed.assert_not_called()
 
     def test_policy_gate_requires_findings_matching_signed_evidence(self):
         self.manifest(7)
@@ -137,7 +198,6 @@ class CorpusPublishTest(unittest.TestCase):
     def assert_refused_before_signing(self, report_sha256=None, release_sha256=None, **patches):
         with patch('corpus_sealed.publish_sealed') as sealed, \
                 patch('corpus_sealed.advance_production_tag') as advance, \
-                patch('publish.subprocess.run') as run, \
                 patch('corpus_production.production', **patches.get('production', dict(return_value=self.current))), \
                 patch('corpus_production.existing_release', **patches.get('existing', dict(return_value=None))):
             with self.assertRaises(ValueError):
@@ -146,7 +206,31 @@ class CorpusPublishTest(unittest.TestCase):
                                     self.path, 'refs/heads/main', self.commit, 'dannyota/trachuan')
         sealed.assert_not_called()
         advance.assert_not_called()
-        run.assert_not_called()
+
+    def test_each_dump_projection_field_is_bound_before_signing(self):
+        from manifest import canonical
+        self.manifest(7)
+        path = self.path / 'manifest.json'
+        original = json.loads(path.read_bytes())
+        changes = [('country', 'us'), ('rel', '20990103_1'), ('schema_version', 7),
+                   ('dense', {'query_hash': 'f' * 64}), ('chunk', {'version': 99}),
+                   ('lexical', {'version': 99}), ('retrieval', {'version': 99})]
+        for field, value in changes:
+            changed = copy.deepcopy(original)
+            if field in changed['recipes']:
+                changed['recipes'][field] = value
+            else:
+                changed[field] = value
+                if field == 'rel':
+                    changed['database'] = 'corpus_vn_' + value
+                    changed['dump']['object'] = 'vn/' + value + '/corpus.dump'
+            path.write_bytes(canonical(changed))
+            with self.subTest(field=field):
+                self.assert_refused_before_signing()
+        changed = copy.deepcopy(original)
+        changed['recipes']['retrieval']['rrf']['dense_weight'] = 1.0
+        path.write_bytes(canonical(changed))
+        self.assert_refused_before_signing()
 
     def test_refused_comparison_leaves_no_signature_or_tag(self):
         self.manifest(7)
@@ -160,6 +244,88 @@ class CorpusPublishTest(unittest.TestCase):
     def test_unverified_existing_release_never_signs(self):
         self.manifest(7)
         self.assert_refused_before_signing(existing=dict(side_effect=ValueError('signature')))
+
+    def test_publish_opens_each_artifact_once(self):
+        from collections import Counter
+        self.manifest(7)
+        names = ('manifest.json', 'release.json', 'report.json', 'corpus.dump', 'MANIFEST.sha256', 'build.json',
+                 'findings.json', 'identity.jsonl', 'changes.jsonl')
+        paths = {str(self.path / name) for name in names}
+        counts = Counter()
+        original_path_open, original_os_open = Path.open, os.open
+        def path_open(path, *args, **kwargs):
+            if str(path) in paths and (not args or 'r' in args[0]):
+                counts[str(path)] += 1
+            return original_path_open(path, *args, **kwargs)
+        def os_open(path, flags, *args, **kwargs):
+            if os.fspath(path) in paths and flags & os.O_ACCMODE == os.O_RDONLY:
+                counts[os.fspath(path)] += 1
+            return original_os_open(path, flags, *args, **kwargs)
+        report_hash, release_hash = self.report_sha256(), self.release_sha256()
+        with patch('pathlib.Path.open', path_open), patch('os.open', os_open), \
+                patch('corpus_sealed.publish_sealed', side_effect=self.fake_published), \
+                patch('corpus_sealed.require_tag_digest'), patch('corpus_sealed.advance_production_tag'), \
+                patch('corpus_production.production', return_value=self.current), \
+                patch('corpus_production.existing_release', return_value=None):
+            self.module.publish(report_hash, release_hash, self.path, 'refs/heads/main', self.commit, 'dannyota/trachuan')
+        self.assertEqual(counts, Counter({path: 1 for path in paths}))
+
+    def test_publish_uses_captured_release_when_source_is_swapped(self):
+        self.manifest(7)
+        path = self.path / 'release.json'
+        import recipe_spelling
+        original = recipe_spelling.law
+        def swap(*args):
+            result = original(*args)
+            path.write_bytes(path.read_bytes().replace(b'"dense_weight": 1', b'"dense_weight": 1.0', 1))
+            return result
+        with patch.object(recipe_spelling, 'law', side_effect=swap):
+            sealed, _ = self.publish()
+        sealed.assert_called_once()
+
+    def test_publish_rebuilds_every_nonprojection_field(self):
+        from manifest import canonical
+        self.manifest(7)
+        path = self.path / 'manifest.json'
+        original = json.loads(path.read_bytes())
+        cases = {
+            'previous': lambda value: value.update(previous='20981231_1'),
+            'dump size': lambda value: value['dump'].update(size=value['dump']['size'] + 1),
+            'build hash': lambda value: value.update(build_artifact_sha256='f' * 64),
+            'extension': lambda value: value['extensions'].update(ltree='1.4'),
+            'identity hash': lambda value: value['evidence'].update(identity_sha256='f' * 64),
+            'changes hash': lambda value: value['evidence'].update(changes_sha256='f' * 64),
+        }
+        for name, mutate in cases.items():
+            changed = copy.deepcopy(original)
+            mutate(changed)
+            path.write_bytes(canonical(changed))
+            with self.subTest(field=name):
+                self.assert_refused_before_signing()
+
+    def test_publish_refuses_manifest_with_another_workflow_sequence(self):
+        self.manifest(7)
+        with patch.dict(os.environ, GITHUB_RUN_NUMBER='8'):
+            self.assert_refused_before_signing()
+
+    def test_publish_refuses_prepared_manifest_with_changed_build_hash(self):
+        from manifest import canonical
+        self.manifest(7)
+        path = self.path / 'manifest.json'
+        obj = json.loads(path.read_bytes())
+        obj['build_artifact_sha256'] = 'f' * 64
+        path.write_bytes(canonical(obj))
+        with patch('corpus_sealed.require_tag_digest'):
+            self.assert_refused_before_signing()
+
+    def test_publish_refuses_prepared_manifest_with_changed_report_hash(self):
+        from manifest import canonical
+        self.manifest(7)
+        path = self.path / 'manifest.json'
+        obj = json.loads(path.read_bytes())
+        obj['report']['sha256'] = 'f' * 64
+        path.write_bytes(canonical(obj))
+        self.assert_refused_before_signing()
 
     def test_report_file_must_be_the_signed_manifest_report(self):
         self.manifest(7)
@@ -451,7 +617,7 @@ else:
         repo_dir = self.path / 'repository'
         policy = Path(__file__).resolve().parents[1] / 'policy/repositories.json'
         env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                   GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit,
+                   GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit, GITHUB_RUN_NUMBER='7',
                    GITHUB_REPOSITORY='dannyota/trachuan',
                    PYTHONPATH=str(Path(__file__).resolve().parent))
         script = (
@@ -460,6 +626,7 @@ else:
             'from unittest.mock import patch\n'
             'import corpus_publish, repositories\n'
             'from corpus_warning import WARNING_PATH, validate_authorized\n'
+            'from corpus_fixture_history import FixtureHistory\n'
             'from corpus_test_support import git\n'
             f'repo = Path({str(repo_dir)!r})\n'
             f'commit = {self.commit!r}\n'
@@ -468,6 +635,10 @@ else:
             'with patch.object(repositories, "POLICY", Path("/dev/null")), '
             'patch("repositories.listed", return_value=("dannyota/trachuan",)), '
             'patch("corpus_warning.git", return_value=fixture), '
+            'patch("corpus_previous.check_remote", return_value=None), '
+            'patch("corpus_manifest.FixtureHistory", side_effect=lambda: FixtureHistory(repo)), '
+            'patch("corpus_manifest.validate_authorized", '
+            'side_effect=lambda r, c, **kw: validate_authorized(r, c, root=repo, **kw)), '
             'patch("corpus_production.validate_authorized", '
             'side_effect=lambda r, c, **kw: validate_authorized(r, c, root=repo, **kw)):\n'
             '    sys.argv = ["corpus_publish.py", sys.argv[1], sys.argv[2], sys.argv[3]]\n'
@@ -500,70 +671,36 @@ class CorpusPublishRealEntryPointTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.commit = 'c' * 40
         self.repository = 'dannyota/trachuan'
         self.prev_rel = '20990101_1'
         self.rel = '20990102_1'
-        self.prev_report_sha = 'b' * 64
-        self.findings_bytes = b'{"schema":2}'
-        self.findings_sha = hashlib.sha256(self.findings_bytes).hexdigest()
-        self.report_obj = {
-            'version': 5,
-            'country': 'vn',
-            'rel': self.rel,
-            'fixture_hashes': {'Warnings': hashlib.sha256(b'[]\n').hexdigest()},
-            'warning_cases': [],
-            'not_run': {'warning_cases': 'not_run'},
-            'previous_diff': {'previous': {'country': 'vn', 'rel': self.prev_rel,
-                                           'report_sha256': self.prev_report_sha}},
-        }
-        self.report_bytes = json.dumps(self.report_obj, separators=(',', ':'), sort_keys=True).encode()
-        self.report_sha = hashlib.sha256(self.report_bytes).hexdigest()
-        self.release_obj = {
-            'country': 'vn',
-            'rel': self.rel,
-            'run': {
-                'eval_report_sha256': self.report_sha,
-                'previous_report_sha256': self.prev_report_sha,
-                'findings_sha256': self.findings_sha,
-            },
-        }
-        self.release_bytes = json.dumps(self.release_obj, separators=(',', ':'), sort_keys=True).encode()
-        self.release_sha = hashlib.sha256(self.release_bytes).hexdigest()
-        self.manifest_bytes = self._canonical_manifest(self.rel, 7, self.prev_rel, self.report_sha)
-        self.prev_manifest_bytes = self._canonical_manifest(self.prev_rel, 3, '20990101', self.prev_report_sha)
         self.release_dir = self.root / 'release'
         self.release_dir.mkdir(mode=0o700)
+        self.repository_path = self.root / 'repository'
+        row, self.report_obj = write_release_fixture(self.release_dir, self.repository_path)
+        self.commit = git(self.repository_path, 'rev-parse', 'HEAD').decode().strip()
+        self.prev_report_sha = self.report_obj['previous_diff']['previous']['report_sha256']
+        self.findings_bytes = (self.release_dir / 'findings.json').read_bytes()
+        self.findings_sha = hashlib.sha256(self.findings_bytes).hexdigest()
+        self.report_bytes = (self.release_dir / 'report.json').read_bytes()
+        self.report_sha = hashlib.sha256(self.report_bytes).hexdigest()
+        self.release_bytes = (self.release_dir / 'release.json').read_bytes()
+        self.release_sha = hashlib.sha256(self.release_bytes).hexdigest()
+        from corpus_fixture_history import FixtureHistory
+        with patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(self.repository_path)), \
+                patch('corpus_manifest.validate_authorized'):
+            self.manifest_bytes = create(self.repository, self.commit, 7, 'vn', self.rel,
+                                         self.release_dir, self.release_dir / 'report.json')
+        previous = json.loads((self.release_dir / 'previous-manifest.json').read_bytes())
+        previous['sequence'] = 3
+        self.prev_manifest_bytes = json.dumps(previous, separators=(',', ':'), sort_keys=True).encode()
         (self.release_dir / 'manifest.json').write_bytes(self.manifest_bytes)
-        (self.release_dir / 'report.json').write_bytes(self.report_bytes)
-        (self.release_dir / 'release.json').write_bytes(self.release_bytes)
-        (self.release_dir / 'findings.json').write_bytes(self.findings_bytes)
 
     def _canonical_manifest(self, rel, sequence, previous, report_sha):
-        obj = {
-            'build_artifact_sha256': '1' * 64,
-            'commit': self.commit,
-            'country': 'vn',
-            'database': f'corpus_vn_{rel}',
-            'dump': {'object': f'vn/{rel}/corpus.dump', 'sha256': '2' * 64, 'size': 22},
-            'evidence': {'changes_sha256': '3' * 64, 'findings_sha256': self.findings_sha,
-                         'identity_sha256': '4' * 64},
-            'extensions': {'ltree': '1.3', 'vector': '0.8.1'},
-            'kind': 'trachuan.corpus-release',
-            'previous': previous,
-            'recipes': {
-                'chunk': {'version': 1},
-                'dense': {'query_hash': '5' * 64},
-                'lexical': {'version': 1},
-                'retrieval': {'version': 3},
-            },
-            'rel': rel,
-            'report': {'quality_pass': True, 'sha256': report_sha},
-            'repository': self.repository,
-            'schema_version': 6,
-            'sequence': sequence,
-            'version': 1,
-        }
+        obj = json.loads(self.manifest_bytes)
+        obj.update(rel=rel, sequence=sequence, previous=previous, database=f'corpus_vn_{rel}')
+        obj['dump']['object'] = f'vn/{rel}/corpus.dump'
+        obj['report']['sha256'] = report_sha
         return json.dumps(obj, separators=(',', ':'), sort_keys=True).encode()
 
     def _setup_synthetic_registry(self, *, seed_existing=False, tamper_pushed_layer=False):
@@ -614,7 +751,7 @@ class CorpusPublishRealEntryPointTest(unittest.TestCase):
             return {'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': od, 'size': os_size,
                     'annotations': {'org.opencontainers.image.ref.name': tag}}
 
-        manifests = [seed_tag('vn-production', self.prev_manifest_bytes)]
+        manifests = [seed_tag('vn-production', self.prev_manifest_bytes), seed_tag('vn-' + self.prev_rel, self.prev_manifest_bytes)]
         if seed_existing:
             existing_bytes = self._canonical_manifest(self.rel, 2, self.prev_rel, self.report_sha)
             manifests.append(seed_tag(f'vn-{self.rel}', existing_bytes))
@@ -673,7 +810,9 @@ def put_blob(data):
     (blobs / d).write_bytes(data)
     return 'sha256:' + d, len(data)
 
-if args[:2] == ['repo', 'tags']:
+if args[0] in ('login', 'logout'):
+    pass
+elif args[:2] == ['repo', 'tags']:
     print(json.dumps({{'tags': [m['annotations']['org.opencontainers.image.ref.name'] for m in index['manifests']]}}))
 elif args[0] == 'resolve':
     tag = args[1].rsplit(':', 1)[1]
@@ -731,9 +870,69 @@ else:
         oras.chmod(0o755)
         return bin_dir, layout, log
 
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux sealed handoff required')
+    def test_workflow_runs_verify_prepare_and_publish_commands(self):
+        import shutil
+        import yaml
+        from corpus_upload_test import FAKE
+        from signing_pipeline_property_test import dump_script
+        root = Path(__file__).resolve().parents[2]
+        workflow = yaml.safe_load((root / '.github/workflows/corpus-release.yml').read_text())
+        jobs = workflow['jobs']
+        verify = next(step['run'] for step in jobs['verify-dump']['steps'] if step.get('name') == 'Verify corpus dump row')
+        publish = next(step['run'] for step in jobs['release']['steps'] if step.get('name', '').startswith('Validate, sign'))
+        self.repository = 'dntmakers/trachuan'
+        previous = json.loads(self.prev_manifest_bytes)
+        previous['repository'] = self.repository
+        self.prev_manifest_bytes = json.dumps(previous, separators=(',', ':'), sort_keys=True).encode()
+        bin_dir, layout, log = self._setup_synthetic_registry()
+        aws = bin_dir / 'aws'
+        aws.write_text(FAKE)
+        aws.chmod(0o755)
+        restore = bin_dir / 'pg_restore'
+        row = json.loads(self.release_bytes)
+        restore.write_text('#!/usr/bin/env python3\nimport sys\n'
+                           'sys.stdout.write("pg_restore (PostgreSQL) 18.6\\n" if "--version" in sys.argv else '
+                           + repr(dump_script(row)) + ')\n')
+        restore.chmod(0o755)
+        git_binary = shutil.which('git')
+        git_wrapper = bin_dir / 'git'
+        git_wrapper.write_text('#!/bin/sh\n[ "$1" != -C ] || shift 2\nexec ' + git_binary + ' -C ' +
+                               str(self.repository_path) + ' "$@"\n')
+        git_wrapper.chmod(0o755)
+        runner = self.root / 'runner'
+        runner.mkdir()
+        shutil.copytree(self.release_dir, runner / 'corpus-verify')
+        output = self.root / 'github-output'
+        env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], GITHUB_REF='refs/heads/main',
+                   GITHUB_SHA=self.commit, GITHUB_RUN_NUMBER='7', GITHUB_REPOSITORY=self.repository,
+                   COUNTRY='vn', REL=self.rel, REPORT_SHA256=self.report_sha, RELEASE_SHA256=self.release_sha,
+                   RELEASE_DIR=str(self.release_dir), RUNNER_TEMP=str(runner), GITHUB_OUTPUT=str(output),
+                   CORPUS_PG_RESTORE=str(restore), OCI_S3_ENDPOINT='https://synthetic.example',
+                   GITHUB_TOKEN='synthetic', ACTOR='synthetic', FAKE_BUILD=str(self.release_dir),
+                   FAKE_LOG=str(self.root / 'aws.jsonl'), GIT_DIR=str(self.repository_path / '.git'),
+                   GIT_WORK_TREE=str(self.repository_path))
+        checked = subprocess.run(['bash', '-e', '-c', verify], cwd=root, env=env, capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
+        env.update(VERIFIED_DUMP_SHA256=outputs['dump_sha256'], VERIFIED_ROW_SHA256=outputs['row_sha256'],
+                   VERIFIED_RECIPES_PLAIN=outputs['recipes_plain'])
+        result = subprocess.run(['bash', '-e', '-c', publish], cwd=root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertTrue(any(item['tool'] == 'cosign' and item['cmd'] == 'sign-blob' for item in commands))
+        tags = [entry['annotations']['org.opencontainers.image.ref.name']
+                for entry in json.loads((layout / 'index.json').read_text())['manifests']]
+        self.assertIn('vn-' + self.rel, tags)
+
     def _run_cli(self, bin_dir, report_sha, release_sha):
-        env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                   GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit,
+        from corpus_dump import projection
+        from manifest import canonical
+        manifest = json.loads(self.manifest_bytes)
+        env = dict(os.environ, VERIFIED_DUMP_SHA256=manifest['dump']['sha256'],
+                   VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection(manifest))).hexdigest(),
+                   VERIFIED_RECIPES_PLAIN='1', PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                   GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit, GITHUB_RUN_NUMBER='7',
                    GITHUB_REPOSITORY=self.repository,
                    PYTHONPATH=str(Path(__file__).resolve().parent))
         script = (
@@ -741,7 +940,11 @@ else:
             f'sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n'
             'from unittest.mock import patch\n'
             'import corpus_publish\n'
+            'from corpus_fixture_history import FixtureHistory\n'
+            f'repo = {str(self.repository_path)!r}\n'
             'with patch("repositories.listed", return_value=("dannyota/trachuan",)), '
+            'patch("corpus_manifest.FixtureHistory", side_effect=lambda: FixtureHistory(repo)), '
+            'patch("corpus_previous.check_remote", return_value=None), '
             'patch("corpus_warning.git", return_value=b"[]\\n"):\n'
             '    sys.argv = ["corpus_publish.py", sys.argv[1], sys.argv[2], sys.argv[3]]\n'
             '    corpus_publish.main()\n'

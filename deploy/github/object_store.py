@@ -58,8 +58,10 @@ class ObjectReader:
             raise ValueError(f'GET object identity or full size differs from HEAD: {name}')
 
 
-def require_free_space(objects, directory, label):
-    if sum(size for size, _ in objects.values()) >= shutil.disk_usage(directory).free - 2 * 1024**3:
+def require_free_space(objects, directory, label, snapshot_limits, digest_only=(), generated=0):
+    download = sum(size for size, _ in objects.values())
+    spool = sum(limit for name, limit in snapshot_limits.items() if name not in digest_only)
+    if download + spool + generated >= shutil.disk_usage(directory).free - 2 * 1024**3:
         raise ValueError(f'{label} objects exceed free disk minus 2 GiB')
 
 

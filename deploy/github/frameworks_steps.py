@@ -1,9 +1,9 @@
 import re
 
 if __package__:
-    from .deploy_frameworks_numbers import integer, same_json
+    from .deploy_recipe_numbers import integer, same_json
 else:
-    from frameworks_numbers import integer, same_json
+    from recipe_numbers import integer, same_json
 
 
 HASH = re.compile(r'[0-9a-f]{64}')

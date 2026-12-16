@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from updater import deploy_frameworks_numbers as numbers
+from updater import deploy_recipe_numbers as numbers
 from updater import deploy_frameworks_recipe_shapes as shapes
 from updater import deploy_frameworks_step_recipes as steps
 from updater.deploy_io import canonical, parse_json

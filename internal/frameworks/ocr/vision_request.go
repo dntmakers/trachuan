@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func validateVisionResponseJSON(data []byte) error {
@@ -21,7 +21,7 @@ func validateVisionResponseJSON(data []byte) error {
 
 func validateVisionRequest(data []byte) (string, error) {
 	invalid := func() (string, error) { return "", errors.New("invalid Vision request") }
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	if _, err := exactjson.CanonicalJSON(data); err != nil {
 		return invalid()
 	}
 	root, err := exactCheckObject(data, "requests")

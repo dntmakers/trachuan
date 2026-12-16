@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
@@ -75,7 +76,11 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 		return recipe{}, err
 	}
 	var root map[string]json.RawMessage
-	if _, err = steprecipe.CanonicalJSON(step.raw); err != nil || json.Unmarshal(step.raw, &root) != nil || !steprecipe.MatchesJSON(root["recipe"], expected) {
+	if _, err = exactjson.CanonicalJSON(step.raw); err != nil || json.Unmarshal(step.raw, &root) != nil ||
+		!exactjson.MatchesJSON(root["recipe"], expected) {
+		return recipe{}, fmt.Errorf("build manifest mismatch")
+	}
+	if _, _, err = decodeBuildRecipe(root["recipe"]); err != nil {
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	return expected, nil

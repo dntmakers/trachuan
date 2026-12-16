@@ -4,6 +4,8 @@ package lawreview
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/knowledge"
@@ -30,6 +32,34 @@ func TestReadDocument_WithCatalogOnlySearchPath(t *testing.T) {
 	doc, err := readDocument(ctx, tx, "vn", "vn:vbpl:1")
 	if err != nil || !doc.Present || len(doc.Nodes) != 1 {
 		t.Fatalf("catalog-only search path: %+v %v", doc, err)
+	}
+}
+
+func TestSnapshotReleaseQuery_BoundsRows(t *testing.T) {
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, testpg.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	_, err = conn.Exec(ctx, `CREATE TABLE public.release(country text,rel text,schema_version integer,dense_recipe jsonb,chunk_recipe jsonb,lexical_recipe jsonb,retrieval_recipe jsonb); INSERT INTO public.release SELECT 'vn','20990101',9,'{}','{}','{}','{}' FROM generate_series(1,20)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	if err = conn.QueryRow(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+snapshotReleaseSQL, "vn", "20990101", 9).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var plan []struct {
+		Plan struct {
+			ActualRows float64 `json:"Actual Rows"`
+		} `json:"Plan"`
+	}
+	if err = json.Unmarshal(raw, &plan); err != nil || len(plan) != 1 {
+		t.Fatalf("invalid plan: %v", err)
+	}
+	if plan[0].Plan.ActualRows > 2 {
+		t.Fatalf("query returned %g rows", plan[0].Plan.ActualRows)
 	}
 }
 
@@ -71,5 +101,17 @@ func TestSnapshot_RejectsMultipleReleaseRowsBeforeTargets(t *testing.T) {
 	_, err = snapshot(ctx, conn, r, []knowledge.ControlLawLink{{TargetKey: "vn:vbpl:1"}}, "1; 1259 1 TABLE public release owner\n")
 	if err == nil || err.Error() != "restored release identity mismatch" {
 		t.Fatalf("expected row-count refusal before reading targets: %v", err)
+	}
+	if _, err = conn.Exec(ctx, `DELETE FROM public.release WHERE ctid IN (SELECT ctid FROM public.release LIMIT 1)`); err != nil {
+		t.Fatal(err)
+	}
+	bad := `{"a":1.` + strings.Repeat("0", 400) + `}`
+	if _, err = conn.Exec(ctx, `UPDATE public.release SET dense_recipe=$1::jsonb`, bad); err != nil {
+		t.Fatal(err)
+	}
+	r.Recipes.Dense = []byte(bad)
+	_, err = snapshot(ctx, conn, r, nil, "1; 1259 1 TABLE public release owner\n")
+	if err == nil || err.Error() != "restored release identity mismatch" {
+		t.Fatalf("expected inadmissible recipe refusal: %v", err)
 	}
 }

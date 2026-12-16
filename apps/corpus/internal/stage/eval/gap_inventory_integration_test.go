@@ -38,7 +38,7 @@ func TestGapInventoryPlanProcessAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}}}
-	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy}}
+	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}}
 	env := stage.Env{DB: pool, Artifacts: artifact.Store{Root: realTempDir(t)}}
 	s := New(Config{})
 	buildArt := artifact.Result{SHA256: strings.Repeat("d", 64)}
@@ -53,7 +53,7 @@ func TestGapInventoryPlanProcessAndCommit(t *testing.T) {
 				return evaluation.Report{}, evaluation.Cache{}, insertErr
 			}
 		}
-		return evaluation.Report{Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}, Floors: []evaluation.Floor{{Metric: evaluation.Metric{Mode: "exact", Name: "mrr"}, Status: "fail"}}}, evaluation.Cache{}, nil
+		return evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}, Floors: []evaluation.Floor{{Metric: evaluation.Metric{Mode: "exact", Name: "mrr"}, Status: "fail"}}}, evaluation.Cache{}, nil
 	}
 	items, err := s.Plan(ctx, env, run)
 	if err != nil {
@@ -141,7 +141,7 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}}}
-	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy}}
+	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}}
 	artifacts := artifact.Store{Root: realTempDir(t)}
 	s := New(Config{})
 	build := artifact.Result{SHA256: strings.Repeat("d", 64)}
@@ -151,7 +151,7 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := stage.RecipeHash("eval-gap-input", "1", base, inventoryHash([]byte("[]")))
-	report, err := json.Marshal(evaluation.Report{Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}})
+	report, err := json.Marshal(evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +173,8 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 	}
 	item := stage.Item{Key: "vn/20990101_1", InputHash: hash}
 	env := stage.Env{DB: pool, Artifacts: artifacts}
-	if _, err = s.Resolve(ctx, env, run, item, publish(strings.Repeat("b", 64), false)); err == nil {
-		t.Fatal("missing inventory accepted")
+	if _, err = s.Resolve(ctx, env, run, item, publish(strings.Repeat("b", 64), false)); err == nil || !strings.Contains(err.Error(), "read gap inventory") {
+		t.Fatalf("missing inventory error: %v", err)
 	}
 	art := publish(strings.Repeat("c", 64), true)
 	resolved, err := s.Resolve(ctx, env, run, item, art)

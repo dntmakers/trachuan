@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	"github.com/stretchr/testify/require"
@@ -53,7 +54,7 @@ func TestRecipeVersionsRejectInvalidUnicode(t *testing.T) {
 		}
 		changed := strings.Replace(string(compact), `"revision":"1"`, `"revision":"😀"`, 1)
 		require.NotEqual(t, string(compact), changed)
-		_, err = CanonicalJSON([]byte(changed))
+		_, err = exactjson.CanonicalJSON([]byte(changed))
 		require.NoError(t, err)
 		require.Error(t, ValidateParseRecipeWithTable([]byte(changed), parse.Default()))
 

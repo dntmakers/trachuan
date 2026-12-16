@@ -78,6 +78,16 @@ func TestBuilderRole_RejectsIncorrectAttributes(t *testing.T) {
 	}
 }
 
+func TestFreeze_RejectsInadmissibleRecipeBeforeIO(t *testing.T) {
+	valid := []byte(`{"value":1}`)
+	bad := []byte(`{"value":1.` + strings.Repeat("0", 400) + `}`)
+	r := Release{Country: "vn", Rel: "20990101", ManifestSHA256: strings.Repeat("a", 64), DumpSHA256: strings.Repeat("b", 64), DumpPath: "/not-present", DumpSize: 1, SchemaVersion: 9, DumpObject: "vn/20990101/corpus.dump", Extensions: map[string]string{"vector": "1", "ltree": "1"}, Recipes: Recipes{Dense: bad, Chunk: valid, Lexical: valid, Retrieval: valid}}
+	_, err := Freeze(context.Background(), r, nil, Config{BuilderURL: "postgres://invalid", BuilderRole: "builder", Template: "template", PgRestore: "invalid"})
+	if err == nil || !strings.Contains(err.Error(), "invalid verified release recipes") {
+		t.Fatalf("inexact recipe was not rejected before IO: %v", err)
+	}
+}
+
 func TestFreeze_RejectsSchemaEightBeforeIO(t *testing.T) {
 	r := Release{Country: "vn", Rel: "20990101", ManifestSHA256: strings.Repeat("a", 64), DumpSHA256: strings.Repeat("b", 64), DumpPath: "/not-present", DumpSize: 1, SchemaVersion: 8, DumpObject: "vn/20990101/corpus.dump", Extensions: map[string]string{"vector": "1", "ltree": "1"}}
 	_, err := Freeze(context.Background(), r, nil, Config{BuilderURL: "postgres://invalid", Template: "template", PgRestore: "invalid"})

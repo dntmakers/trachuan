@@ -11,6 +11,14 @@ import (
 	"testing"
 )
 
+func TestUnmarshalStrict_PreservesIgnoredIntegerBehavior(t *testing.T) {
+	data := []byte(`{"ignored":` + strings.Repeat("9", 309) + `}`)
+	var value struct{}
+	if err := UnmarshalStrict(data, &value); err != nil {
+		t.Fatalf("ignored integer refused: %v", err)
+	}
+}
+
 func pythonDecodeRefuses(t *testing.T, inputs [][]byte) []bool {
 	t.Helper()
 	texts := make([][]byte, len(inputs))
@@ -143,6 +151,21 @@ func TestDecodeReport_RefusesDeepNesting(t *testing.T) {
 	deep := strings.Repeat(`{"a":`, 5000) + `1` + strings.Repeat(`}`, 5000)
 	if _, err := DecodeReport([]byte(deep)); err == nil {
 		t.Fatal("accepted deeply nested report")
+	}
+}
+
+func TestReadPreviousRecipe_RejectsWrongCaseKey(t *testing.T) {
+	previous, err := ParseDecisionReport(decisionReport(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := `{"country":"vn","rel":"20990101_1","Retrieval_Recipe":` + string(previous.RetrievalRecipe) + `}`
+	path := filepath.Join(t.TempDir(), "release.json")
+	if err = os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = readPreviousRecipe(&previous, path); err == nil {
+		t.Fatal("accepted wrong-case recipe key")
 	}
 }
 

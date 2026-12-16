@@ -1,16 +1,13 @@
 package releasechange
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
-	"math/big"
-	"reflect"
 	"strconv"
 	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -39,7 +36,7 @@ func ExtractVerifiedManifest(res *releaseverify.Result, country, rel string) (Ve
 		fromMap.DumpSHA256 != fromBytes.DumpSHA256 || fromMap.BuildArtifactSHA256 != fromBytes.BuildArtifactSHA256 ||
 		fromMap.ReportSHA256 != fromBytes.ReportSHA256 || fromMap.HasEvidence != fromBytes.HasEvidence ||
 		fromMap.FindingsSHA256 != fromBytes.FindingsSHA256 || fromMap.IdentitySHA256 != fromBytes.IdentitySHA256 ||
-		fromMap.ChangesSHA256 != fromBytes.ChangesSHA256 || compareJSONValuesEqual(fromMap.RetrievalRecipe, fromBytes.RetrievalRecipe) != nil {
+		fromMap.ChangesSHA256 != fromBytes.ChangesSHA256 || !predecessorRecipesEqual(fromMap.RetrievalRecipe, fromBytes.RetrievalRecipe) {
 		return VerifiedManifest{}, refuse("verified manifest map differs from verified manifest bytes")
 	}
 	return fromMap, nil
@@ -154,8 +151,8 @@ func VerifyPredecessorReport(reportBytes []byte, manifest VerifiedManifest, curr
 	if order, cmpErr := CompareVerifiedReleases(report.Rel, currentRel); cmpErr != nil || order >= 0 {
 		return nil, "", refuse("predecessor release %s is not below %s", report.Rel, currentRel)
 	}
-	if err = compareJSONValuesEqual(report.RetrievalRecipe, manifest.RetrievalRecipe); err != nil {
-		return nil, "", refuse("predecessor report retrieval recipe differs from signed manifest: %v", err)
+	if !predecessorRecipesEqual(report.RetrievalRecipe, manifest.RetrievalRecipe) {
+		return nil, "", refuse("predecessor report retrieval recipe differs from signed manifest")
 	}
 	return &report, digest, nil
 }
@@ -301,77 +298,6 @@ func validateSchema3PredecessorFindings(file FindingsFile, manifest VerifiedMani
 	return nil
 }
 
-func compareJSONValuesEqual(leftRaw, rightRaw []byte) error {
-	left, err := decodeJSONWithNumbers(leftRaw)
-	if err != nil {
-		return err
-	}
-	right, err := decodeJSONWithNumbers(rightRaw)
-	if err != nil {
-		return err
-	}
-	if !jsonStrictEqual(left, right) {
-		return fmt.Errorf("JSON objects differ")
-	}
-	return nil
-}
-
-func decodeJSONWithNumbers(data []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		return nil, err
-	}
-	if dec.More() {
-		return nil, fmt.Errorf("trailing JSON")
-	}
-	return v, nil
-}
-
-func jsonStrictEqual(a, b any) bool {
-	switch x := a.(type) {
-	case map[string]any:
-		y, ok := b.(map[string]any)
-		if !ok || len(x) != len(y) {
-			return false
-		}
-		for k, v := range x {
-			other, present := y[k]
-			if !present || !jsonStrictEqual(v, other) {
-				return false
-			}
-		}
-		return true
-	case []any:
-		y, ok := b.([]any)
-		if !ok || len(x) != len(y) {
-			return false
-		}
-		for i := range x {
-			if !jsonStrictEqual(x[i], y[i]) {
-				return false
-			}
-		}
-		return true
-	case json.Number:
-		y, ok := b.(json.Number)
-		return ok && jsonNumbersEqual(x, y)
-	}
-	return reflect.DeepEqual(a, b)
-}
-
-func jsonNumbersEqual(a, b json.Number) bool {
-	fa, fb := strings.ContainsAny(string(a), ".eE"), strings.ContainsAny(string(b), ".eE")
-	if !fa && !fb {
-		x, okA := new(big.Int).SetString(string(a), 10)
-		y, okB := new(big.Int).SetString(string(b), 10)
-		return okA && okB && x.Cmp(y) == 0
-	}
-	va, errA := strconv.ParseFloat(string(a), 64)
-	vb, errB := strconv.ParseFloat(string(b), 64)
-	if errA != nil || errB != nil || math.IsNaN(va) || math.IsNaN(vb) || math.IsInf(va, 0) || math.IsInf(vb, 0) {
-		return false
-	}
-	return va == vb
+func predecessorRecipesEqual(left, right []byte) bool {
+	return exactjson.EqualJSON(left, right)
 }

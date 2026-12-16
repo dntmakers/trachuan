@@ -82,7 +82,9 @@ func projectionBatchFixture(t *testing.T) (*batchFixture, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.build, err = f.env.Artifacts.Publish(f.ctx, "build", strings.Repeat("9", 64), f.recipes["build"], func(dir string) error { return os.WriteFile(filepath.Join(dir, "build.json"), record, 0600) })
+	f.build, err = f.env.Artifacts.Publish(f.ctx, "build", strings.Repeat("9", 64), f.recipes["build"], func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "build.json"), []byte(buildRecipeFixture(t, string(record))), 0600)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

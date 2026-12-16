@@ -2,7 +2,7 @@ import re
 
 from . import deploy_corpus_recipe_shapes as shapes
 from . import deploy_corpus_verify as verify
-from .deploy_io import canonical
+from .deploy_recipe_numbers import json_key, same_json
 
 VERSION = 2
 RETRIEVAL_LIMIT = 8
@@ -33,7 +33,7 @@ def members(values, entry, limit=None):
     if (not isinstance(values, list) or not values or (limit is not None and len(values) > limit)
             or not all(entry(value) for value in values)):
         raise invalid()
-    found = {canonical(value) for value in values}
+    found = {json_key(value) for value in values}
     if len(found) != len(values):
         raise invalid()
     return found
@@ -86,7 +86,9 @@ def compatible(obj, report):
     if obj['schema_version'] not in report['schema_versions']:
         raise ValueError('unsupported corpus schema version')
     recipes, running = obj['recipes'], report['running_query']
-    return (recipes['dense']['query_hash'] == report['dense_query_hash'] == running['recipe_hash']
-            and canonical(recipes['dense']['query']) == canonical(running['recipe'])
-            and canonical(recipes['lexical']) in lexical
-            and canonical(uncalibrated(recipes['retrieval'])) in retrieval)
+    current = uncalibrated(recipes['retrieval'])
+    return (shapes.embedding_recipe(recipes['dense']['query']) and shapes.lexical_recipe(recipes['lexical'])
+            and recipes['dense']['query_hash'] == report['dense_query_hash'] == running['recipe_hash']
+            and same_json(recipes['dense']['query'], running['recipe'])
+            and json_key(recipes['lexical']) in lexical
+            and json_key(current) in retrieval)

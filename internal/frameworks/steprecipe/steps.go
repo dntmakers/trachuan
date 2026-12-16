@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/knowledge"
@@ -97,7 +98,7 @@ func DecodeStep(name string, raw []byte, table parse.Table) (Step, error) {
 	default:
 		return Step{}, invalid
 	}
-	if !MatchesJSON(raw, expected) {
+	if !exactjson.ValidRecipe(raw) || !exactjson.MatchesJSON(raw, expected) {
 		return Step{}, invalid
 	}
 	return step, nil

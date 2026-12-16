@@ -67,6 +67,14 @@ class FrameworksDumpTest(unittest.TestCase):
             self.module.check_dump(self.dump(data), version, self.retrieval)
         self.assertNotIn(SENTINEL, str(caught.exception))
 
+    def test_dump_recipe_float_spelling_never_produces_a_projection_hash(self):
+        source = release_sql(2)
+        self.assertIn('"dense_weight": 1', source)
+        digest, allowed = self.module.check_row(source.replace('"dense_weight": 1', '"dense_weight": 1.0', 1),
+                                                 2, self.retrieval)
+        self.assertFalse(allowed)
+        self.assertIsNone(digest)
+
     def test_dump_accepts_copy_escaped_parser_revision(self):
         original = valid_steps()['parse']
         updated = json.loads(json.dumps(original))

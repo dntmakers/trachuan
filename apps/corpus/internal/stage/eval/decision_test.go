@@ -94,6 +94,24 @@ func TestInputHash_RunWithoutDecisionStillReadsConfiguredReport(t *testing.T) {
 	}
 }
 
+func TestStagePrevious_UsesVerifiedCapsuleBytes(t *testing.T) {
+	data := []byte(`{"previous":"verified"}`)
+	sum := sha256.Sum256(data)
+	run := decidedRun(stage.PreviousReport{SHA256: hex.EncodeToString(sum[:]), Path: "missing"})
+	run.Snapshot.GapPolicy = &stage.GapPolicy{}
+	got, err := New(Config{}).stagePrevious(stage.Env{}, run, build.Database{PreviousReport: data})
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("verified predecessor unavailable: %v", err)
+	}
+	data[0] = 'x'
+	if string(got) != `{"previous":"verified"}` {
+		t.Fatal("verified predecessor bytes were not copied")
+	}
+	if _, err = New(Config{}).stagePrevious(stage.Env{}, run, build.Database{}); err == nil {
+		t.Fatal("accepted absent verified predecessor")
+	}
+}
+
 func TestProcess_ComparesWithFrozenReportNotConfig(t *testing.T) {
 	sentinel := errors.New("evaluation reached")
 	artifacts := artifact.Store{Root: t.TempDir()}
@@ -109,8 +127,35 @@ func TestProcess_ComparesWithFrozenReportNotConfig(t *testing.T) {
 	if _, err = s.Process(context.Background(), env, run, items[0]); !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v", err)
 	}
-	if want := filepath.Join(artifacts.Abs(decision.Path), stage.PreviousReportFile); opts.PreviousReport != want {
-		t.Fatalf("previous = %q, want %q", opts.PreviousReport, want)
+	if got := string(opts.PreviousReportBytes); got != `{"rel":"20990101_1"}` {
+		t.Fatalf("previous bytes = %q", got)
+	}
+}
+
+func TestProcess_FrozenReportBytesSurviveFileChange(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	decision := frozenReport(t, artifacts, `{"rel":"20990101_1"}`)
+	var opts evaluation.Options
+	sentinel := errors.New("evaluation reached")
+	s := decisionStage(&opts, sentinel)
+	run := decidedRun(decision)
+	env := stage.Env{Artifacts: artifacts}
+	items, err := s.Plan(context.Background(), env, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Process(context.Background(), env, run, items[0]); !errors.Is(err, sentinel) {
+		t.Fatal(err)
+	}
+	path := filepath.Join(artifacts.Abs(decision.Path), stage.PreviousReportFile)
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte(`{"rel":"changed"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if string(opts.PreviousReportBytes) != `{"rel":"20990101_1"}` {
+		t.Fatal("frozen bytes changed")
 	}
 }
 
@@ -165,8 +210,8 @@ func TestProcess_RunWithoutDecisionKeepsConfiguredReport(t *testing.T) {
 	if _, err = s.Process(context.Background(), stage.Env{}, run, items[0]); !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v", err)
 	}
-	if opts.PreviousReport != path {
-		t.Fatalf("previous = %q", opts.PreviousReport)
+	if string(opts.PreviousReportBytes) != "prior" {
+		t.Fatalf("previous bytes = %q", opts.PreviousReportBytes)
 	}
 }
 
@@ -178,6 +223,30 @@ func TestEvaluate_DiagnosticUsesConfiguredReportOnDecidedRun(t *testing.T) {
 	}
 	if opts.PreviousReport != s.cfg.Previous {
 		t.Fatalf("previous = %q", opts.PreviousReport)
+	}
+}
+
+func TestResolve_DevelopmentRecipeFive(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	hash := strings.Repeat("e", 64)
+	recipe, err := retrieval.Recipe5().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
+		data, marshalErr := json.Marshal(evaluation.Report{Version: 4, Scorer: "agent-eval/6", RetrievalRecipe: recipe, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: map[string]any{"reason": "no previous report"}, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
+		if marshalErr != nil {
+			return marshalErr
+		}
+		return os.WriteFile(filepath.Join(dir, "report.json"), data, 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	run := stage.Run{Country: "vn", Rel: "20990102_1", Snapshot: stage.Snapshot{PreviousReport: &decision}}
+	if _, err = New(Config{}).Resolve(context.Background(), stage.Env{Artifacts: artifacts}, run, stage.Item{Key: "vn/20990102_1", InputHash: hash}, art); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -204,7 +273,7 @@ func TestResolve_ItemDoneOnlyWhenReportMatchesDecision(t *testing.T) {
 			artifacts := artifact.Store{Root: t.TempDir()}
 			hash := strings.Repeat("e", 64)
 			art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
-				data, marshalErr := json.Marshal(evaluation.Report{Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: tc.diff, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
+				data, marshalErr := json.Marshal(evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: tc.diff, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
 				if marshalErr != nil {
 					return marshalErr
 				}

@@ -1,8 +1,10 @@
 from datetime import date
+import re
 
 from manifest import canonical, positive, require_match
 from repositories import require_listed
 from signing import strict_json
+from recipe_numbers import admissible_recipe, parse_law_float, preserve_recipes
 from corpus_heading_review import validate_heading_review
 from corpus_projection import VERSION as PROJECTION_VERSION
 
@@ -11,7 +13,17 @@ EVIDENCE_FIELDS = ('findings_sha256', 'identity_sha256', 'changes_sha256')
 
 
 def decode(data, max_depth=None):
-    return strict_json(data, max_depth=max_depth)
+    return preserve_recipes(strict_json(data, max_depth=max_depth, parse_float=parse_law_float))
+
+
+def decode_report(data, max_depth=None):
+    report = decode(data, max_depth=max_depth)
+    if isinstance(report, dict) and any(re.fullmatch(r'[a-z][a-z0-9_]*', key) is None for key in report):
+        raise ValueError('invalid report field name')
+    if (isinstance(report, dict) and type(report.get('version')) is int and report['version'] == 1
+            and 'retrieval_recipe' in report):
+        raise ValueError('version 1 report must omit retrieval_recipe')
+    return report
 
 
 def identity(country, rel):
@@ -100,7 +112,8 @@ def validate_manifest(obj):
     for version in obj['extensions'].values():
         require_match(r'[0-9]+(?:\.[0-9]+)+', version, 'extension version')
     recipes = obj['recipes']
-    if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'} or any(not isinstance(value, dict) or not value for value in recipes.values()):
+    if (not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'}
+            or any(not isinstance(value, dict) or not value or not admissible_recipe(value) for value in recipes.values())):
         raise ValueError('invalid recipes')
     require_match(r'[0-9a-f]{64}', recipes['dense'].get('query_hash'), 'dense query hash')
     return obj

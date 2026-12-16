@@ -1,12 +1,11 @@
 from decimal import Decimal
-import math
 import re
 
 if __package__:
-    from .deploy_frameworks_numbers import floating, integer as go_integer
+    from .deploy_recipe_numbers import floating, integer as go_integer
     from .deploy_frameworks_step_recipes import CHUNK_1, check_step
 else:
-    from frameworks_numbers import floating, integer as go_integer
+    from recipe_numbers import floating, integer as go_integer
     from frameworks_steps import CHUNK_1, check_step
 
 
@@ -24,16 +23,6 @@ def commit40(value):
 
 def integer(value):
     return go_integer(value) and value >= 0
-
-
-def number(value):
-    if type(value) is int:
-        try:
-            converted = float(value)
-        except OverflowError:
-            return False
-        return math.isfinite(converted) and int(converted) == value
-    return type(value) is float and math.isfinite(value)
 
 
 def exact_number(value):

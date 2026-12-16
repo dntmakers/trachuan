@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 const (
@@ -50,7 +50,7 @@ func snapshotFourExtraInputs() []string {
 }
 
 func decodeSnapshotManifest(data []byte) (manifest, error) {
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	if _, err := exactjson.CanonicalJSON(data); err != nil {
 		return manifest{}, hide("invalid snapshot manifest", err)
 	}
 	var root map[string]json.RawMessage

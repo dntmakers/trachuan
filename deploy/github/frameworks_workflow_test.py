@@ -62,13 +62,13 @@ class FrameworksWorkflowTest(unittest.TestCase):
         }
         step_hashes = {
             'Download frameworks objects with size checks': 'ffb684260fdf4f2ca8e6e62dd9040663e407125c8ca3eb3741860a509504e461',
-            'Verify frameworks dump schema': 'f6ca2f33eb3c8289a60167ec1490343a86d281997a417fdd6bedee1edff301f8',
+            'Verify frameworks dump schema': '87c73034abb6e4bf966e5dd6fbb7c1d510e76692b763332bd8f1b53259fa5461',
             'Compare downloaded objects with the verified dump': '5b78e8b7ecc0ef309d00531015547dc42b113cbd7efa621f99bc9d8a5f22e13b',
             'Validate, sign, verify and publish frameworks release': '0485961d7a2ba24b03722e48e89fa26e34c88d83242b5e355df2fbd642252042',
             'Delete downloaded frameworks objects': 'b6b20eb9d02548f88da79e5f22281a04dc8ec674ea640ed4c512fd5345326b39',
         }
         job_fingerprints = {
-            'verify-dump': '42aa8049e3ec0cf6200ca2ebbb31e41a71684fdfa286c5b062ce9044db36650c',
+            'verify-dump': '0a5debcc19f21c2a790f10d2ba8a49b26b6d4008bd2d347bf07d391d4c19b27a',
             'release': '7575b4f4fec853828001060b560dc919c4a0cf0f9e737d2bb80ec2cad3c1e9f6',
         }
         credential = re.compile(r'\b(?:secrets\b|github\s*(?:\.\s*token\b|\[\s*[\'\"]token[\'\"]\s*\])|GITHUB_TOKEN\b)', re.I)
@@ -293,15 +293,14 @@ class FrameworksWorkflowTest(unittest.TestCase):
         self.assertNotIn('install-tools.sh', json.dumps(self.verify_steps))
 
     def test_dump_reader_runs_only_in_the_verify_job(self):
-        ci = yaml.safe_load(CI.read_text())['jobs']
-        client = next(step for job in ci.values() for step in job.get('steps', [])
-                      if step.get('name') == 'Install PostgreSQL client')
         install = self.step('Install PostgreSQL client', self.verify_steps)
-        self.assertEqual(install, client)
-        self.assertIn('install -y postgresql-client-18\n', install['run'])
+        law = yaml.safe_load(LAW.read_text())['jobs']['verify-dump']['steps']
+        law_install = next(step for step in law if step.get('name') == 'Install PostgreSQL client')
+        self.assertEqual(install['run'], law_install['run'])
+        self.assertIn('docker run --rm -i --network none --pull=never', install['run'])
         verify = self.step('Verify frameworks dump schema', self.verify_steps)
         self.assertEqual(verify['id'], 'verify')
-        self.assertEqual(verify['env'], {'CORPUS_PG_RESTORE': '/usr/lib/postgresql/18/bin/pg_restore'})
+        self.assertEqual(verify['env'], {'CORPUS_PG_RESTORE': '${{ runner.temp }}/pg_restore'})
         self.assertEqual(verify['run'], 'python3 deploy/github/frameworks_verified.py verify "$REL" "$REPORT_SHA256" '
                                         '"$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"')
         order = [self.verify_steps.index(step) for step in
@@ -446,7 +445,15 @@ class FrameworksWorkflowTest(unittest.TestCase):
 
             compared = run(compare, verified_env)
             self.assertEqual(compared.returncode, 0, compared.stderr)
-            self.assertEqual(run(sign, verified_env).returncode, 0)
+            signed_result = run(sign, verified_env)
+            if sys.platform != 'linux':
+                self.assertNotEqual(signed_result.returncode, 0)
+                self.assertIn('Linux sealed descriptors are required', signed_result.stderr)
+                self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in registry_calls()))
+                self.assertEqual(run(self.steps[-1]).returncode, 0)
+                self.assertFalse(Path(exported['RELEASE_DIR']).exists())
+                return
+            self.assertEqual(signed_result.returncode, 0, signed_result.stderr)
             data = (registry / f'frameworks-{REL}/manifest.json').read_bytes()
             self.assertEqual((registry / 'frameworks-production/manifest.json').read_bytes(), data)
             from updater import deploy_frameworks_verify

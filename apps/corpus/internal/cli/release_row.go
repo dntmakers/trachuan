@@ -10,8 +10,8 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -93,6 +93,9 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 	if err = db.QueryRow(ctx, `SELECT to_jsonb(r) - 'singleton' FROM release r WHERE singleton`).Scan(&raw); err != nil {
 		return nil, fmt.Errorf("read release metadata failed")
 	}
+	if err = exactjson.CheckRecipeEnvelope(raw, 10000, false, []string{"dense_recipe"}, []string{"chunk_recipe"}, []string{"lexical_recipe"}, []string{"retrieval_recipe"}); err != nil {
+		return nil, fmt.Errorf("decode release metadata: %w", err)
+	}
 	row := map[string]json.RawMessage{}
 	if err = json.Unmarshal(raw, &row); err != nil {
 		return nil, fmt.Errorf("decode release metadata: %w", err)
@@ -139,17 +142,11 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 }
 
 func releaseRecipeHashInputs(row map[string]json.RawMessage) (map[string]string, error) {
-	var dense retrieval.DenseRecipe
-	var lex lexical.Recipe
-	var recipe retrieval.Recipe
-	for _, field := range []struct {
-		key string
-		out any
-	}{{"dense_recipe", &dense}, {"lexical_recipe", &lex}, {"retrieval_recipe", &recipe}} {
-		if err := json.Unmarshal(row[field.key], field.out); err != nil {
-			return nil, fmt.Errorf("decode %s: %w", field.key, err)
-		}
+	decoded, err := retrieval.DecodeLawRecipeSet(row["dense_recipe"], row["chunk_recipe"], row["lexical_recipe"], row["retrieval_recipe"])
+	if err != nil {
+		return nil, err
 	}
+	dense, lex, recipe := decoded.Dense, decoded.Lexical, decoded.Retrieval
 	inputs := map[string]string{"chunk": string(row["chunk_recipe"])}
 	for key, encode := range map[string]func() ([]byte, error){"query": dense.Query.CompactJSON, "document": dense.Document.CompactJSON, "lexical": lex.JSON, "retrieval": recipe.JSON} {
 		data, err := encode()

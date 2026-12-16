@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
@@ -38,7 +39,7 @@ func readCalibration(raw []byte, m buildManifest, caseHash string) (*Calibration
 		if caseHash != "" {
 			return nil, nil, fmt.Errorf("calibration case file mismatch")
 		}
-		if len(raw) != 0 || r.Version != 2 || !steprecipe.MatchesJSON(data, bootstrapRetrievalRecipe()) {
+		if len(raw) != 0 || r.Version != 2 || !exactjson.MatchesJSON(data, bootstrapRetrievalRecipe()) {
 			return nil, nil, mismatch
 		}
 		return nil, nil, nil
@@ -48,10 +49,10 @@ func readCalibration(raw []byte, m buildManifest, caseHash string) (*Calibration
 	}
 	var pair calibrationPair
 	if r.Version == 2 {
-		if json.Unmarshal(raw, &pair.Public) != nil || !steprecipe.MatchesJSON(raw, pair.Public) {
+		if json.Unmarshal(raw, &pair.Public) != nil || !exactjson.MatchesJSON(raw, pair.Public) {
 			return nil, nil, mismatch
 		}
-	} else if json.Unmarshal(raw, &pair) != nil || pair.Version != 2 || !steprecipe.MatchesJSON(raw, pair) {
+	} else if json.Unmarshal(raw, &pair) != nil || pair.Version != 2 || !exactjson.MatchesJSON(raw, pair) {
 		return nil, nil, mismatch
 	}
 	if !isLowerHex64(caseHash) || pair.Public.CaseFileSHA256 != caseHash {

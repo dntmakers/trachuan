@@ -52,12 +52,12 @@ type sqlException struct{ path, statement, reason string }
 
 func TestRecipeReaderCoverage(t *testing.T) {
 	exceptions := []sqlException{
-		{"apps/corpus/internal/cli/eval_recipe.go", `SELECT (retrieval_recipe->>'version')::int FROM release WHERE singleton`, "Law evaluation reads the retrieval version from a country-specific database."},
+		{"apps/corpus/internal/cli/eval_recipe.go", `SELECT retrieval_recipe FROM release WHERE singleton`, "Law evaluation reads the retrieval recipe from a country-specific database."},
 		{"apps/corpus/internal/cli/release_row.go", `SELECT to_jsonb(r) - 'singleton' FROM release r WHERE singleton`, "The law CLI exports a whole release row from a separate database."},
 		{"internal/corpusdb/release_changes_read_versions.go", `SELECT schema_version FROM release WHERE singleton`, "The law release_change_set projection reads only the schema version."},
 		{
 			"internal/lawreview/snapshot.go",
-			`SELECT count(*),count(*) FILTER (WHERE country=$1 AND rel=$2 AND schema_version=$3 AND dense_recipe=$4::jsonb AND chunk_recipe=$5::jsonb AND lexical_recipe=$6::jsonb AND retrieval_recipe=$7::jsonb) FROM public.release`,
+			`SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM (SELECT * FROM public.release LIMIT 2) AS bounded_release`,
 			"Restored law snapshot verifies the country and recipe bindings in the law database.",
 		},
 	}
@@ -260,7 +260,7 @@ func inspectQueries(tree *ast.File, report func(ast.Node, string)) {
 
 func TestReleaseQueryGuard(t *testing.T) {
 	for _, sql := range []string{
-		`SELECT * FROM release`, `SELECT to_jsonb(r) FROM public.release AS r`,
+		`SELECT * FROM release`, `SELECT DENSE_RECIPE FROM release`, `SELECT to_jsonb(r) FROM public.release AS r`,
 		`SELECT r.retrieval_recipe FROM public.release AS r(country, scope)`,
 		`SELECT public.release FROM audit_log AS "public"`,
 		`SELECT taxonomy_version FROM public.release WHERE country=$1`,

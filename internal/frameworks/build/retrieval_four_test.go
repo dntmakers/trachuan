@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/stretchr/testify/require"
@@ -124,7 +125,7 @@ func TestRetrievalFour_BuildManifest(t *testing.T) {
 	require.NotEmpty(t, fixtures.Four.Measured["valid"])
 	m, _, _ := fourArtifact(t)
 	require.Equal(t, m.Recipe.Version, fixtures.Four.Version)
-	require.True(t, steprecipe.MatchesJSON([]byte(fixtures.Four.Draft), m.Recipe.Parameters["retrieval_recipe"]))
+	require.True(t, exactjson.MatchesJSON([]byte(fixtures.Four.Draft), m.Recipe.Parameters["retrieval_recipe"]))
 	a := strings.Repeat("a", 64)
 	for name, recipeJSON := range fixtures.Four.Measured {
 		t.Run(name, func(t *testing.T) {

@@ -12,7 +12,7 @@ from frameworks_test_support import release_recipes, vector_values
 class RecipeShapesTest(unittest.TestCase):
     def setUp(self):
         self.module = importlib.import_module('frameworks_recipe_shapes')
-        self.numbers = importlib.import_module('frameworks_numbers')
+        self.numbers = importlib.import_module('recipe_numbers')
         self.recipes = json.loads(json.dumps(release_recipes()), parse_float=Decimal)
 
     def refused(self, change):
@@ -204,8 +204,8 @@ class HostRecipeShapesParityTest(RecipeShapesTest):
         github = Path(__file__).with_name('frameworks_recipe_shapes.py')
         host = Path(__file__).parents[1] / 'host' / 'updater' / 'deploy_frameworks_recipe_shapes.py'
         self.assertEqual(github.read_bytes(), host.read_bytes())
-        numbers = github.with_name('frameworks_numbers.py')
-        host_numbers = host.with_name('deploy_frameworks_numbers.py')
+        numbers = github.with_name('recipe_numbers.py')
+        host_numbers = host.with_name('deploy_recipe_numbers.py')
         self.assertEqual(numbers.read_bytes(), host_numbers.read_bytes())
 
     def setUp(self):
@@ -213,7 +213,7 @@ class HostRecipeShapesParityTest(RecipeShapesTest):
         if host_root not in sys.path:
             sys.path.insert(0, host_root)
         self.module = importlib.import_module('updater.deploy_frameworks_recipe_shapes')
-        self.numbers = importlib.import_module('updater.deploy_frameworks_numbers')
+        self.numbers = importlib.import_module('updater.deploy_recipe_numbers')
         self.recipes = json.loads(json.dumps(release_recipes()), parse_float=Decimal)
 
 

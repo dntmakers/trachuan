@@ -7,10 +7,10 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// readEvalRecipeVersion reads only release metadata, before preparing an evaluation.
 func readEvalRecipeVersion(ctx context.Context, cc, rel string) (int, error) {
 	name, err := build.DatabaseName(cc, rel)
 	if err != nil {
@@ -33,9 +33,17 @@ func readEvalRecipeVersion(ctx context.Context, cc, rel string) (int, error) {
 		return 0, fmt.Errorf("open release metadata: %w", err)
 	}
 	defer db.Close()
-	var version int
-	if err = db.QueryRow(ctx, `SELECT (retrieval_recipe->>'version')::int FROM release WHERE singleton`).Scan(&version); err != nil {
-		return 0, fmt.Errorf("read release retrieval recipe version failed")
+	var raw []byte
+	if err = db.QueryRow(ctx, `SELECT retrieval_recipe FROM release WHERE singleton`).Scan(&raw); err != nil {
+		return 0, fmt.Errorf("read release retrieval recipe failed")
 	}
-	return version, nil
+	return evalRecipeVersion(raw)
+}
+
+func evalRecipeVersion(raw []byte) (int, error) {
+	recipe, err := retrieval.DecodeRecipe(raw)
+	if err != nil {
+		return 0, fmt.Errorf("decode release retrieval recipe: %w", err)
+	}
+	return recipe.Version, nil
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -15,6 +16,10 @@ func readPreviousReport(path, metadata string) (Report, string, error) {
 	if err != nil {
 		return Report{}, "", fmt.Errorf("read previous report: %w", err)
 	}
+	return readPreviousReportBytes(data, metadata)
+}
+
+func readPreviousReportBytes(data []byte, metadata string) (Report, string, error) {
 	previous, err := parsePreviousReport(data)
 	if err != nil {
 		return Report{}, "", err
@@ -38,14 +43,11 @@ func parsePreviousReport(data []byte) (Report, error) {
 	}
 	var recipe retrieval.Recipe
 	if len(previous.RetrievalRecipe) > 0 {
-		if err = json.Unmarshal(previous.RetrievalRecipe, &recipe); err != nil {
+		if recipe, err = retrieval.DecodeRecipe(previous.RetrievalRecipe); err != nil {
 			return Report{}, fmt.Errorf("decode previous retrieval recipe: %w", err)
 		}
 		if !recipe.Supported() {
 			return Report{}, fmt.Errorf("unsupported previous retrieval recipe")
-		}
-		if err = validatePreviousRecipeFields(previous.RetrievalRecipe, recipe); err != nil {
-			return Report{}, err
 		}
 		if recipe.Hash() != previous.Recipes["retrieval"] {
 			return Report{}, fmt.Errorf("previous retrieval recipe hash differs from report")
@@ -55,25 +57,6 @@ func parsePreviousReport(data []byte) (Report, error) {
 		return Report{}, err
 	}
 	return previous, nil
-}
-
-func validatePreviousRecipeFields(raw json.RawMessage, recipe retrieval.Recipe) error {
-	encoded, err := recipe.JSON()
-	if err != nil {
-		return fmt.Errorf("encode previous retrieval recipe: %w", err)
-	}
-	supplied, err := decodeNumbers(raw)
-	if err != nil {
-		return fmt.Errorf("decode supplied retrieval recipe: %w", err)
-	}
-	known, err := decodeNumbers(encoded)
-	if err != nil {
-		return fmt.Errorf("decode known retrieval recipe: %w", err)
-	}
-	if !jsonEqual(supplied, known, true) {
-		return fmt.Errorf("previous retrieval recipe has unknown or missing fields")
-	}
-	return nil
 }
 
 func ParseDecisionReport(data []byte) (Report, error) {
@@ -124,6 +107,10 @@ func readPreviousRecipe(previous *Report, path string) error {
 	if err = UnmarshalStrict(data, &metadata); err != nil {
 		return fmt.Errorf("decode previous release metadata: %w", err)
 	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || !exactjson.ExactFieldNames(fields, []string{"country", "rel", "retrieval_recipe", "recipes"}) {
+		return fmt.Errorf("decode previous release metadata: invalid field spelling")
+	}
 	if metadata.Country != previous.Country || metadata.Rel != previous.Rel {
 		return fmt.Errorf("previous release metadata identity differs from report")
 	}
@@ -132,7 +119,7 @@ func readPreviousRecipe(previous *Report, path string) error {
 		raw = metadata.Recipes["retrieval"]
 	}
 	var recipe retrieval.Recipe
-	if err = json.Unmarshal(raw, &recipe); err != nil {
+	if recipe, err = retrieval.DecodeRecipe(raw); err != nil {
 		return fmt.Errorf("decode previous retrieval recipe: %w", err)
 	}
 	if !recipe.Supported() {
@@ -143,9 +130,6 @@ func readPreviousRecipe(previous *Report, path string) error {
 	}
 	if recipe.Hash() != previous.Recipes["retrieval"] {
 		return fmt.Errorf("previous retrieval recipe hash differs from report")
-	}
-	if err = validatePreviousRecipeFields(raw, recipe); err != nil {
-		return err
 	}
 	previous.RetrievalRecipe = raw
 	return nil

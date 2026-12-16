@@ -70,6 +70,21 @@ first-signing job:
    `ghcr.io/dntmakers/trachuan-corpus-release`, tagged `<cc>-<rel>` and
    `<cc>-production`.
 
+A first signing also reads the release table from the downloaded dump. It must
+hold exactly one row, with one `singleton` column whose value is `t`. From that
+row the job takes the projection that released updaters compare with the
+manifest after a restore (`country`, `rel`, `schema_version` and the dense,
+chunk, lexical and retrieval recipes), as canonical JSON bytes, and requires the
+manifest to carry exactly that projection. Every recipe number in the row, the
+manifest, `release.json` and the report must be in the
+[first-signing spelling](recipe-numbers.md#spelling-at-first-signing); the job
+writes no prepared manifest without these bindings. Agreement checks between
+artifacts still compare
+[numbers by value](recipe-numbers.md#comparing-two-artifacts). Manifest-only
+re-signing does not read the dump: it copies recipe and projection bytes from
+the verified manifest, so they stay those of the first signing. Manifests first
+signed before this check keep their status.
+
 `release_eligible` in the report stays false; the signed corpus manifest is the
 release authorization. A failed manifest is never retried by the host;
 dispatching `corpus-release.yml` again for the same `rel` signs a new manifest

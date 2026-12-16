@@ -212,7 +212,7 @@ func TestReportDetector_Registered(t *testing.T) {
 
 func (f *fixture) buildWithReports(body string) {
 	f.t.Helper()
-	f.build = f.publish("build", bareSHA256([]byte("reports"+body)), map[string]string{"build.json": "{}", reportsFile: body})
+	f.build = f.publish("build", bareSHA256([]byte("reports"+body)), map[string]string{"build.json": buildRecipeFixture(f.t, "{}"), reportsFile: body})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.sync()
 }

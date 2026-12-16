@@ -15,17 +15,8 @@ an error. It refuses missing, extra, null and swapped fields, unknown versions
 and any value outside the version's contract. Readers keep no parameter checks
 of their own.
 
-Validators decode into typed values, then re-encode them and require the result
-to equal the stored JSON as exact decimals (`MatchesJSON`). A stored value that
-does not survive that round trip as written, such as `0.25000000000000001` for a
-threshold, is refused. Bindings between artifacts compare stored JSON with
-`EqualJSON`, which compares numbers as exact decimals of the canonical JSON,
-never through a float, so `1` equals `1.0` and `-0` equals `0`. Every recipe
-number token on both sides must be admissible, even when the two sides are
-identical: it has at most 400 digits before any exponent, its exponent, if any,
-is at most 400 in magnitude, and it parses as an exact rational; anything else
-makes the comparison fail. The Python release readers apply the same rules, and
-the shared recipe vectors carry the Go verdict for each edge case.
+Validators read and compare numbers by the
+[recipe number rules](recipe-numbers.md).
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. After a restore, released updaters compare a projection of the database
@@ -35,12 +26,11 @@ projection, as canonical JSON bytes, as the verify job read it from the dump
 being signed; `release.json` must carry the same recipe bytes. That projection
 is fixed for a release, so every manifest signed for it carries the same bytes
 and restores under every updater still in the rollback window; no signing
-history is needed. PostgreSQL rewrites some number spellings when it restores
-`jsonb` (for example `1e0` becomes `1` and `-0.0` becomes `0.0`), so signing
-also refuses a dump whose release row has a recipe number that is not in plain
-spelling: an optional minus sign, digits without leading zeros, an optional
-fraction, no exponent, and never a negative zero. That spelling survives a
-restore unchanged, and `pg_dump` never writes anything else.
+history is needed. Signing also refuses a dump whose release row has a recipe
+number outside the
+[first-signing spelling](recipe-numbers.md#spelling-at-first-signing), because
+PostgreSQL rewrites other spellings on restore (`1e0` becomes `1`, `-0.0`
+becomes `0.0`) and the server reports recipes in that spelling.
 
 The Python release readers enforce every value Go pins as a contract constant:
 recipe versions, the chunk limit and prefix format, the embed, dense, lexical,

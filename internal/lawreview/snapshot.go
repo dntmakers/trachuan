@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/knowledge"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
+
+const snapshotReleaseSQL = `SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM (SELECT * FROM public.release LIMIT 2) AS bounded_release`
 
 func snapshot(ctx context.Context, conn *pgx.Conn, release Release, links []knowledge.ControlLawLink, toc string) (map[string]Document, error) {
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -19,12 +22,19 @@ func snapshot(ctx context.Context, conn *pgx.Conn, release Release, links []know
 	if err = checkRestoredCatalog(ctx, tx, release.Extensions, toc); err != nil {
 		return nil, fmt.Errorf("check restored catalog: %w", err)
 	}
-	var total, matched int64
-	err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE country=$1 AND rel=$2 AND schema_version=$3 AND dense_recipe=$4::jsonb AND chunk_recipe=$5::jsonb AND lexical_recipe=$6::jsonb AND retrieval_recipe=$7::jsonb) FROM public.release`, release.Country, release.Rel, release.SchemaVersion, string(release.Recipes.Dense), string(release.Recipes.Chunk), string(release.Recipes.Lexical), string(release.Recipes.Retrieval)).Scan(&total, &matched)
+	var total int64
+	var identity bool
+	var dense, chunk, lexical, recipe []byte
+	err = tx.QueryRow(ctx, snapshotReleaseSQL, release.Country, release.Rel, release.SchemaVersion).Scan(&total, &identity, &dense, &chunk, &lexical, &recipe)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("restored release identity mismatch")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read restored release identity: %w", err)
 	}
-	if total != 1 || matched != 1 {
+	if total != 1 || !identity || !exactjson.EqualJSON(dense, release.Recipes.Dense) ||
+		!exactjson.EqualJSON(chunk, release.Recipes.Chunk) || !exactjson.EqualJSON(lexical, release.Recipes.Lexical) ||
+		!exactjson.EqualJSON(recipe, release.Recipes.Retrieval) {
 		return nil, fmt.Errorf("restored release identity mismatch")
 	}
 	documents := make(map[string]Document)

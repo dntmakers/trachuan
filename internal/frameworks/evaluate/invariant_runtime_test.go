@@ -48,7 +48,7 @@ func workloadInvariant(t *testing.T, req EvaluationRequest, copies invariantCopi
 	defer closeEngine()
 	status, err := base.CorpusStatus(ctx, serve.StatusRequest{}, fullCaller())
 	require.NoError(t, err)
-	return checkInvariant(ctx, req, base, copies, nil, status)
+	return checkInvariant(ctx, req, base, copies, nil, status, 2)
 }
 func TestInvariant_AttributesEachStageMismatch(t *testing.T) {
 	for index, class := range privateClasses() {

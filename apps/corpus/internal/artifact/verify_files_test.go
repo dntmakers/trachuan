@@ -2,10 +2,55 @@ package artifact
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestVerifyFilesCapturedBounded_ChecksManifestBeforeMembers(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, manifestName), []byte("not a manifest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err := VerifyFilesCapturedBounded(dir, "report.json", strings.Repeat("0", 64), 256<<20, "report.json")
+	if !errors.Is(err, ErrManifestHashMismatch) {
+		t.Fatalf("manifest was not authenticated first: %v", err)
+	}
+	forged := strings.Repeat("1", 64) + "  report.json\n"
+	if err = os.WriteFile(filepath.Join(dir, manifestName), []byte(forged), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err = VerifyFilesCapturedBounded(dir, "report.json", strings.Repeat("0", 64), 256<<20, "report.json")
+	if !errors.Is(err, ErrManifestHashMismatch) {
+		t.Fatalf("missing member reached before manifest authentication: %v", err)
+	}
+}
+
+func TestVerifyFilesCapturedBounded(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	art, err := s.PublishContent(context.Background(), "fetch", hash("recipe"), func(dir string) error {
+		if e := os.WriteFile(filepath.Join(dir, "selected"), []byte("content"), 0600); e != nil {
+			return e
+		}
+		return os.WriteFile(filepath.Join(dir, "other"), []byte("old"), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := s.Abs(art.Path)
+	if err = os.WriteFile(filepath.Join(dir, "other"), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sum, members, data, err := VerifyFilesCapturedBounded(dir, "selected", art.SHA256, 7, "selected")
+	if err != nil || sum != art.SHA256 || string(data) != "content" || members["selected"] == "" {
+		t.Fatalf("selected capture failed: %v", err)
+	}
+	if _, _, _, err = VerifyFilesCapturedBounded(dir, "selected", art.SHA256, 6, "selected"); err == nil {
+		t.Fatal("accepted oversized selected member")
+	}
+}
 
 func TestVerifyFiles_SelectedFiles(t *testing.T) {
 	s := Store{Root: t.TempDir()}

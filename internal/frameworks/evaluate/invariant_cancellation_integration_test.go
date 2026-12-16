@@ -58,7 +58,7 @@ func TestInvariant_DetectsCancellingPrivateLeaks(t *testing.T) {
 		copyConn, _ := evaluationFixture(t)
 		return use(ctx, copyConn)
 	}
-	result := checkInvariant(ctx, req, base, invariantCopies{restore: restore, open: opens, mutate: mutateClass}, key, status)
+	result := checkInvariant(ctx, req, base, invariantCopies{restore: restore, open: opens, mutate: mutateClass}, key, status, 2)
 	require.False(t, result.Pass)
 	require.EqualValues(t, 3, clones.Load())
 	for _, caller := range result.Callers {

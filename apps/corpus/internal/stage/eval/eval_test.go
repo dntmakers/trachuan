@@ -17,6 +17,11 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
+func testRecipeDigests() map[string]string {
+	digest := strings.Repeat("a", 64)
+	return map[string]string{"query": digest, "document": digest, "chunk": digest, "lexical": digest, "retrieval": digest}
+}
+
 func TestEvalStage_ReportStatusAndGaps(t *testing.T) {
 	r := evaluation.Report{Status: "complete", Floors: []evaluation.Floor{{Metric: evaluation.Metric{Mode: retrieval.Mode("exact"), Name: "recall"}, Status: "fail"}, {Metric: evaluation.Metric{Mode: retrieval.Mode("ann"), Name: "mrr"}, Status: "unavailable"}, {Status: "pass"}}, Rejections: []evaluation.Rejection{{CaseID: "bad", Passed: false}, {CaseID: "ok", Passed: true}}}
 	gaps := reportGaps(r)
@@ -62,7 +67,7 @@ func TestResolve_RejectsInvalidReport(t *testing.T) {
 			artifacts := artifact.Store{Root: root}
 			hash := strings.Repeat("a", 64)
 			art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
-				data, err := json.Marshal(evaluation.Report{Status: tc.status, Country: tc.country, Rel: tc.rel, ReleaseEligible: tc.eligible, EvaluationDate: retrieval.Date{Year: 2026, Month: 11, Day: 9}})
+				data, err := json.Marshal(evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: tc.status, Country: tc.country, Rel: tc.rel, ReleaseEligible: tc.eligible, EvaluationDate: retrieval.Date{Year: 2026, Month: 11, Day: 9}})
 				if err != nil {
 					return err
 				}

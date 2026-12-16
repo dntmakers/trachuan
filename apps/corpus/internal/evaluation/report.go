@@ -24,6 +24,7 @@ type Options struct {
 	Modes                []retrieval.Mode
 	PreviousRelease      string
 	PreviousReport       string
+	PreviousReportBytes  []byte
 	BuildArtifactSHA256  string
 	DumpSHA256           string
 	DatabaseInstanceKind string

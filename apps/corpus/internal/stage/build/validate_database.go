@@ -7,6 +7,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/exactjson"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -102,14 +103,13 @@ func validateLocked(ctx context.Context, admin *pgx.Conn, cfg Config, name strin
 }
 
 func matchReleaseRecord(ctx context.Context, db detectorDatabaseQueryer, record BuildRecord, initialEvaluation bool) (bool, error) {
-	query := `SELECT country=$1 AND rel=$2 AND schema_version=$3 AND taxonomy_version=$4 AND dense_recipe=$5::jsonb AND chunk_recipe=$6::jsonb AND lexical_recipe=$7::jsonb AND retrieval_recipe=$8::jsonb AND lexical_stats=$9::jsonb AND source_manifest_hash=$10 AND build_input_hash=$11 AND build_recipe_hash=$12 AND built_at=$13`
-	args := []any{record.Country, record.Rel, record.SchemaVersion, record.TaxonomyVersion, record.DenseRecipe, record.ChunkRecipe, record.LexicalRecipe, record.RetrievalRecipe, record.LexicalStats, record.SourceManifestHash, record.BuildInputHash, record.BuildRecipeHash, record.BuiltAt}
-	if initialEvaluation {
-		query += ` AND evaluation_summary=$14::jsonb`
-		args = append(args, initialEvaluationSummary())
+	if err := validateRecipeSet(record.DenseRecipe, record.ChunkRecipe, record.LexicalRecipe, record.RetrievalRecipe); err != nil {
+		return false, fmt.Errorf("invalid expected recipes: %w", err)
 	}
-	query += ` FROM release WHERE singleton`
-	var matches bool
-	err := db.QueryRow(ctx, query, args...).Scan(&matches)
-	return matches, err
+	recipes, matches, err := readReleaseRecipes(ctx, db, record, initialEvaluation)
+	if err != nil || !matches {
+		return false, err
+	}
+	return exactjson.EqualJSON(recipes.dense, record.DenseRecipe) && exactjson.EqualJSON(recipes.chunk, record.ChunkRecipe) &&
+		exactjson.EqualJSON(recipes.lexical, record.LexicalRecipe) && exactjson.EqualJSON(recipes.retrieval, record.RetrievalRecipe), nil
 }

@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +15,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	buildstage "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
@@ -90,9 +89,10 @@ type predecessor struct {
 
 type frozenInputs struct {
 	build        artifact.Result
+	buildRecord  buildstage.BuildRecord
 	registryHash string
 	buildDir     string
-	reportPath   string
+	reportBytes  []byte
 	reportSHA256 string
 	dumpSHA256   string
 	gapSnapshot  string
@@ -139,26 +139,41 @@ func (f frozenInputs) bindings(rel string) Bindings {
 	return Bindings{Rel: rel, DumpSHA256: hashPrefix + f.dumpSHA256, BuildArtifactSHA256: hashPrefix + f.build.SHA256, ReportSHA256: hashPrefix + f.reportSHA256, DetectorRegistrySHA256: hashPrefix + registryHash, PredecessorRel: f.predecessor.rel, PredecessorFindingsSHA256: prefixedOrNone(f.predecessor.findingsSHA256)}
 }
 
-func (s *Stage) committedBuild(ctx context.Context, env stage.Env, q store.Querier, run stage.Run, inv inventory, verifyDump bool) (artifact.Result, error) {
+func (s *Stage) committedBuild(ctx context.Context, env stage.Env, q store.Querier, run stage.Run, inv inventory, verifyDump bool) (artifact.Result, buildstage.BuildRecord, error) {
 	path, sum, ok := inv.doneArtifact("build", itemKey(run))
 	if !ok {
-		return artifact.Result{}, refuse("run has no done build item")
+		return artifact.Result{}, buildstage.BuildRecord{}, refuse("run has no done build item")
+	}
+	if verifyDump && s.lookup == nil {
+		verified, err := buildstage.VerifyForRunWithRecord(ctx, s.cfg.Build, q, env.Artifacts, run)
+		if err != nil {
+			return artifact.Result{}, buildstage.BuildRecord{}, fmt.Errorf("verify build: %w", err)
+		}
+		art, record, valid := verified.Values()
+		if !valid || art.SHA256 != sum || art.Path != path {
+			return artifact.Result{}, buildstage.BuildRecord{}, errors.New("verified build differs from the run's build item")
+		}
+		return art, record, nil
+	}
+	data, err := artifact.ReadVerifiedFile(env.Artifacts.Abs(path), "build.json", sum, 256<<20)
+	if err != nil {
+		return artifact.Result{}, buildstage.BuildRecord{}, refuse("build artifact failed verification")
+	}
+	record, err := buildstage.DecodeBuildRecord(data)
+	if err != nil {
+		return artifact.Result{}, buildstage.BuildRecord{}, refuse("decode build record: %v", err)
 	}
 	if verifyDump {
 		verified, err := s.lookupBuild(ctx, env, q, run)
 		if err != nil {
-			return artifact.Result{}, fmt.Errorf("verify build: %w", err)
+			return artifact.Result{}, buildstage.BuildRecord{}, fmt.Errorf("verify build: %w", err)
 		}
-		if verified.SHA256 != sum {
-			return artifact.Result{}, errors.New("verified build differs from the run's build item")
+		if verified.SHA256 != sum || verified.Path != path {
+			return artifact.Result{}, buildstage.BuildRecord{}, errors.New("verified build differs from the run's build item")
 		}
-		return verified, nil
+		return verified, record, nil
 	}
-	manifest, err := artifact.VerifyFiles(env.Artifacts.Abs(path), "build.json")
-	if err != nil || manifest != sum {
-		return artifact.Result{}, refuse("build artifact failed verification")
-	}
-	return artifact.Result{Path: path, SHA256: sum}, nil
+	return artifact.Result{Path: path, SHA256: sum}, record, nil
 }
 
 func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run, verifyDump bool) (frozenInputs, error) {
@@ -180,7 +195,7 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil {
 		return frozenInputs{}, err
 	}
-	build, err := s.committedBuild(ctx, env, q, run, inv, verifyDump)
+	build, buildRecord, err := s.committedBuild(ctx, env, q, run, inv, verifyDump)
 	if err != nil {
 		return frozenInputs{}, err
 	}
@@ -190,16 +205,11 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 		return frozenInputs{}, refuse("run has no done eval item")
 	}
 	dir := env.Artifacts.Abs(path)
-	manifest, err := artifact.VerifyFiles(dir, "report.json")
-	if err != nil || manifest != sum {
+	data, err := artifact.ReadVerifiedFile(dir, "report.json", sum, 256<<20)
+	if err != nil {
 		return frozenInputs{}, refuse("selected report artifact failed verification")
 	}
-	reportPath := filepath.Join(dir, "report.json")
-	data, err := os.ReadFile(reportPath)
-	if err != nil {
-		return frozenInputs{}, fmt.Errorf("read selected report: %w", err)
-	}
-	report, err := evaluation.DecodeReport(data)
+	report, err := evaluation.DecodeCurrentReport(data)
 	if err != nil {
 		return frozenInputs{}, refuse("selected report: %v", err)
 	}
@@ -221,16 +231,6 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 		return frozenInputs{}, err
 	}
 	buildDir := env.Artifacts.Abs(build.Path)
-	buildData, err := os.ReadFile(filepath.Join(buildDir, "build.json"))
-	if err != nil {
-		return frozenInputs{}, refuse("read build record: %v", err)
-	}
-	var buildRecord struct {
-		SchemaVersion int `json:"schema_version"`
-	}
-	if err = json.Unmarshal(buildData, &buildRecord); err != nil {
-		return frozenInputs{}, refuse("decode build record: %v", err)
-	}
 	if buildRecord.SchemaVersion >= 9 {
 		lock := run.Snapshot.LockedPredecessor
 		if lock == nil || lock.ReportSHA256 != decision.SHA256 {
@@ -251,7 +251,7 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if buildRecord.SchemaVersion >= 9 && previous.identitySHA256 != run.Snapshot.LockedPredecessor.IdentitySHA256 {
 		return frozenInputs{}, refuse("predecessor identity differs from locked decision")
 	}
-	return frozenInputs{build: build, registryHash: evidenceRegistryHash(run.Snapshot), buildDir: buildDir, reportPath: reportPath, reportSHA256: bareSHA256(data), dumpSHA256: report.DumpSHA256, gapSnapshot: gaps, knowledge: knowledge, predecessor: previous}, nil
+	return frozenInputs{build: build, buildRecord: buildRecord, registryHash: evidenceRegistryHash(run.Snapshot), buildDir: buildDir, reportBytes: data, reportSHA256: bareSHA256(data), dumpSHA256: report.DumpSHA256, gapSnapshot: gaps, knowledge: knowledge, predecessor: previous}, nil
 }
 
 func resolvePredecessor(ctx context.Context, env stage.Env, q store.Querier, run stage.Run, decision stage.PreviousReport, compared *evaluation.ComparedRelease) (predecessor, error) {
@@ -293,14 +293,31 @@ func readRunEvidence(ctx context.Context, q store.Querier, artifacts artifact.St
 	return file, findings, dir, err
 }
 
-func readArtifactFindings(dir, manifestSHA256 string) (File, string, error) {
-	verified, err := artifact.Verify(dir)
+func verifiedFindingsBytes(dir, manifestSHA256 string, verify func(string, string) (string, map[string]string, map[string]int64, error)) ([]byte, error) {
+	verified, members, sizes, err := verify(dir, manifestSHA256)
 	if err != nil || verified != manifestSHA256 {
-		return File{}, "", refuse("evidence artifact failed verification")
+		return nil, refuse("evidence artifact failed verification")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, findingsFile))
+	digest, listed := members[findingsFile]
+	size, measured := sizes[findingsFile]
+	if !listed || !measured {
+		return nil, refuse("findings missing from artifact")
+	}
+	data, err := artifact.ReadSizedVerifiedMember(dir, findingsFile, digest, size)
 	if err != nil {
-		return File{}, "", refuse("read findings: %v", err)
+		return nil, refuse("read findings: %v", err)
+	}
+	return data, nil
+}
+
+func readArtifactFindings(dir, manifestSHA256 string) (File, string, error) {
+	return readArtifactFindingsWith(dir, manifestSHA256, artifact.VerifyWithMemberSizes)
+}
+
+func readArtifactFindingsWith(dir, manifestSHA256 string, verify func(string, string) (string, map[string]string, map[string]int64, error)) (File, string, error) {
+	data, err := verifiedFindingsBytes(dir, manifestSHA256, verify)
+	if err != nil {
+		return File{}, "", err
 	}
 	file, err := releasechange.DecodeFindings(data)
 	if err != nil {

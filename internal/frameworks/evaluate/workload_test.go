@@ -23,7 +23,7 @@ func TestEvaluate_ReleaseWorkloadCounts(t *testing.T) {
 	scoreCases(ctx, engine, req)
 	status, err := engine.CorpusStatus(ctx, serve.StatusRequest{}, fullCaller())
 	require.NoError(t, err)
-	result := checkInvariant(ctx, req, engine, copies, nil, status)
+	result := checkInvariant(ctx, req, engine, copies, nil, status, 2)
 	require.True(t, result.Pass, "failures: %+v", result.Callers)
 	t.Logf("embeddings=%d opens=%d searches=%d calibration_searches=%d reads=%d mappings=%d embedding_time=%s open_time=%s total=%s", counts.embeds, counts.opens, counts.searches, counts.calibrations, counts.reads, counts.mappings, counts.embeddingTime, counts.openTime, time.Since(start))
 	require.Equal(t, 60, counts.embeds)

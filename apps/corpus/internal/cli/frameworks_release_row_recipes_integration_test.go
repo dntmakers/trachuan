@@ -22,13 +22,18 @@ import (
 
 const frameworksRecipeHashScript = `import json,sys
 sys.path.insert(0,sys.argv[1])
-from frameworks_recipes import decode_floats,recipe_sha256
+from frameworks_recipes import decode_floats,parse,recipe_sha256
+from recipe_numbers import parse_float
 from frameworks_release import check_recipes
-row=decode_floats(open(sys.argv[2],'rb').read())
-request=decode_floats(sys.stdin.buffer.read())
+row_data=open(sys.argv[2],'rb').read()
+request_data=sys.stdin.buffer.read()
+row=decode_floats(row_data)
+request=decode_floats(request_data)
+exact_row=parse(row_data,parse_float=parse_float)
+exact_request=parse(request_data,parse_float=parse_float)
 hashes={name:recipe_sha256(row[name]) for name in request['columns']}
 try:
-    check_recipes(request['report'],row,request['build'],request['evaluate'])
+    check_recipes(request['report'],row,request['build'],request['evaluate'],exact_row,exact_request['build'],exact_request['evaluate'])
     refused=''
 except ValueError as error:
     refused=str(error)

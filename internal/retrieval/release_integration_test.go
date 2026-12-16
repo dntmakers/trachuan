@@ -4,6 +4,7 @@ package retrieval
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/corpusdb"
@@ -39,6 +40,17 @@ func TestReadRelease_RejectsUnsupportedSchemaAndMalformedMetadata(t *testing.T) 
 				t.Fatal("open accepted invalid metadata")
 			}
 		})
+	}
+}
+
+func TestReadRelease_RejectsInadmissibleChunk(t *testing.T) {
+	db, _, _ := fixture(t)
+	raw := `{"n":` + strings.Repeat("9", 401) + `}`
+	if _, err := db.Exec(context.Background(), `UPDATE release SET chunk_recipe=$1::jsonb`, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadRelease(context.Background(), db); err == nil {
+		t.Fatal("accepted inadmissible chunk")
 	}
 }
 

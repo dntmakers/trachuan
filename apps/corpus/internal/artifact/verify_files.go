@@ -1,6 +1,7 @@
 package artifact
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -12,35 +13,53 @@ import (
 
 // VerifyFiles checks selected regular files against the manifest and returns its hash.
 func VerifyFiles(dir string, names ...string) (string, error) {
+	hash, _, _, err := verifyFilesCaptured(dir, "", "", 0, names...)
+	return hash, err
+}
+
+func VerifyFilesCapturedBounded(dir, capture, manifestHash string, limit int64, names ...string) (string, map[string]string, []byte, error) {
+	if manifestHash == "" || limit < 0 || limit == int64(^uint64(0)>>1) {
+		return "", nil, nil, fmt.Errorf("invalid capture limit")
+	}
+	return verifyFilesCaptured(dir, capture, manifestHash, limit, names...)
+}
+
+func verifyFilesCaptured(dir, capture, manifestHash string, limit int64, names ...string) (string, map[string]string, []byte, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return "", fmt.Errorf("inspect artifact: %w", err)
+		return "", nil, nil, fmt.Errorf("inspect artifact: %w", err)
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("artifact is not a directory: %s", dir)
+		return "", nil, nil, fmt.Errorf("artifact is not a directory: %s", dir)
 	}
 	info, err = os.Lstat(filepath.Join(dir, manifestName))
 	if err != nil {
-		return "", fmt.Errorf("inspect manifest: %w", err)
+		return "", nil, nil, fmt.Errorf("inspect manifest: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("manifest is not a regular file")
+		return "", nil, nil, fmt.Errorf("manifest is not a regular file")
 	}
 	data, err := os.ReadFile(filepath.Join(dir, manifestName))
 	if err != nil {
-		return "", fmt.Errorf("read manifest: %w", err)
+		return "", nil, nil, fmt.Errorf("read manifest: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	if manifestHash != "" && hex.EncodeToString(sum[:]) != manifestHash {
+		return "", nil, nil, ErrManifestHashMismatch
 	}
 	entries, err := parseManifest(data)
 	if err != nil {
-		return "", err
+		return "", nil, nil, err
 	}
+	var captured bytes.Buffer
+	found := false
 	for _, name := range names {
 		if !filepath.IsLocal(name) || name == "." || name == manifestName || strings.ContainsAny(name, "\n\r") {
-			return "", fmt.Errorf("invalid artifact path %q", name)
+			return "", nil, nil, fmt.Errorf("invalid artifact path %q", name)
 		}
 		expected, ok := entries[filepath.ToSlash(name)]
 		if !ok {
-			return "", fmt.Errorf("manifest missing %q", name)
+			return "", nil, nil, fmt.Errorf("manifest missing %q", name)
 		}
 		path := dir
 		parts := strings.Split(filepath.Clean(name), string(filepath.Separator))
@@ -48,35 +67,47 @@ func VerifyFiles(dir string, names ...string) (string, error) {
 			path = filepath.Join(path, part)
 			info, err = os.Lstat(path)
 			if err != nil {
-				return "", fmt.Errorf("inspect %s: %w", name, err)
+				return "", nil, nil, fmt.Errorf("inspect %s: %w", name, err)
 			}
 			if i < len(parts)-1 {
 				if !info.IsDir() {
-					return "", fmt.Errorf("artifact parent is not a directory: %s", name)
+					return "", nil, nil, fmt.Errorf("artifact parent is not a directory: %s", name)
 				}
 			} else if !info.Mode().IsRegular() {
-				return "", fmt.Errorf("artifact is not a regular file: %s", name)
+				return "", nil, nil, fmt.Errorf("artifact is not a regular file: %s", name)
 			}
 		}
 		f, err := os.Open(path)
 		if err != nil {
-			return "", fmt.Errorf("open %s: %w", name, err)
+			return "", nil, nil, fmt.Errorf("open %s: %w", name, err)
 		}
 		h := sha256.New()
-		_, copyErr := io.Copy(h, f)
+		destination := io.Writer(h)
+		var reader io.Reader = f
+		if name == capture {
+			found = true
+			destination = io.MultiWriter(h, &captured)
+			reader = io.LimitReader(f, limit+1)
+		}
+		n, copyErr := io.Copy(destination, reader)
 		closeErr := f.Close()
+		if copyErr == nil && name == capture && n > limit {
+			return "", nil, nil, fmt.Errorf("artifact member exceeds limit: %s", name)
+		}
 		if copyErr != nil {
-			return "", fmt.Errorf("hash %s: %w", name, copyErr)
+			return "", nil, nil, fmt.Errorf("hash %s: %w", name, copyErr)
 		}
 		if closeErr != nil {
-			return "", fmt.Errorf("close %s: %w", name, closeErr)
+			return "", nil, nil, fmt.Errorf("close %s: %w", name, closeErr)
 		}
 		if hex.EncodeToString(h.Sum(nil)) != expected {
-			return "", fmt.Errorf("manifest mismatch for %s", name)
+			return "", nil, nil, fmt.Errorf("manifest mismatch for %s", name)
 		}
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	if capture != "" && !found {
+		return "", nil, nil, fmt.Errorf("missing selected capture %s", capture)
+	}
+	return hex.EncodeToString(sum[:]), entries, captured.Bytes(), nil
 }
 
 func parseManifest(data []byte) (map[string]string, error) {
