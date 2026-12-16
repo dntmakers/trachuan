@@ -338,15 +338,15 @@ func TestVerifyBuildArtifact_DevelopmentBinding(t *testing.T) {
 	}
 }
 
-func TestVerifyForRun_RejectsNullChunkRecipe(t *testing.T) {
+func TestVerifyForRun_AcceptsNullChunkAsAbsent(t *testing.T) {
 	binding := "current-fixture"
 	artifacts, art, run, cfg, rowRecipe := bindingArtifact(t, &binding, false, bindingOptions{nullChunk: true})
 	raw, err := json.Marshal(map[string]any{"items": []any{map[string]any{"stage": "build", "item_key": "vn/20990101", "state": "done", "path": art.Path, "input_hash": art.InputHash, "recipe_hash": rowRecipe, "artifact_sha256": art.SHA256}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = VerifyForRun(context.Background(), cfg, inventoryQueryStub{raw: raw}, artifacts, run); err == nil {
-		t.Fatal("accepted null chunk recipe")
+	if _, err = VerifyForRun(context.Background(), cfg, inventoryQueryStub{raw: raw}, artifacts, run); err != nil {
+		t.Fatalf("refused absent chunk recipe: %v", err)
 	}
 }
 

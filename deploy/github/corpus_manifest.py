@@ -14,7 +14,7 @@ from upload_source import HeldFile
 from corpus_build_schema import validate_gap_contract, verified_knowledge_report, verified_schema
 from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review
-from corpus_comparison import check_mrr_fields, finite_values, validate_comparisons, versions
+from corpus_comparison import check_mrr_fields, finite_report_values, validate_comparisons, versions
 from corpus_evidence import LIMITS as EVIDENCE_LIMITS, RUN_FIELDS, SIDECARS, validate_sidecars
 from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_fixture_history import FixtureHistory
@@ -53,7 +53,7 @@ def validate_report(report, country, rel, previous_report=None, release_row=None
     if not isinstance(report, dict):
         raise ValueError('invalid report')
     versions(report)
-    finite_values(report)
+    finite_report_values(report)
     if report.get('country') != country or report.get('rel') != rel:
         raise ValueError('report identity differs from inputs')
     if report.get('status') != 'complete' or report.get('quality_pass') is not True or report.get('release_eligible') is not False:

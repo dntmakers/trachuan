@@ -60,9 +60,9 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 			evidenceDone = true
 		case "eval":
 			dir := artifacts.Abs(item.Path)
-			manifest, _, data, err := artifact.VerifyFilesCapturedBounded(dir, "report.json", 256<<20, "report.json")
+			manifest, _, data, err := artifact.VerifyFilesCapturedBounded(dir, "report.json", item.ArtifactHash, 256<<20, "report.json")
 			if err != nil {
-				return false, fmt.Errorf("evaluation artifact failed verification: %w", err)
+				return false, fmt.Errorf("evaluation artifact failed verification: recorded %s: %w", item.ArtifactHash, err)
 			}
 			if manifest != item.ArtifactHash {
 				return false, fmt.Errorf("evaluation artifact failed verification: manifest %s, recorded %s", manifest, item.ArtifactHash)
@@ -87,13 +87,13 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 var evidenceNames = []string{"findings.json", "identity.jsonl", "changes.jsonl"}
 
 func evidenceDigests(dir, recorded string) ([]string, error) {
-	return evidenceDigestsWith(dir, recorded, func(dir, name string, limit int64) (string, map[string]string, []byte, error) {
-		return artifact.VerifyFilesCapturedBounded(dir, name, limit, evidenceNames...)
+	return evidenceDigestsWith(dir, recorded, func(dir, name, hash string, limit int64) (string, map[string]string, []byte, error) {
+		return artifact.VerifyFilesCapturedBounded(dir, name, hash, limit, evidenceNames...)
 	})
 }
 
-func evidenceDigestsWith(dir, recorded string, verify func(string, string, int64) (string, map[string]string, []byte, error)) ([]string, error) {
-	manifest, digests, data, err := verify(dir, "findings.json", 16<<20)
+func evidenceDigestsWith(dir, recorded string, verify func(string, string, string, int64) (string, map[string]string, []byte, error)) ([]string, error) {
+	manifest, digests, data, err := verify(dir, "findings.json", recorded, 16<<20)
 	if err != nil {
 		return nil, fmt.Errorf("evidence artifact failed verification: %w", err)
 	}

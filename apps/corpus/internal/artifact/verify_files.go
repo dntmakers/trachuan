@@ -13,18 +13,18 @@ import (
 
 // VerifyFiles checks selected regular files against the manifest and returns its hash.
 func VerifyFiles(dir string, names ...string) (string, error) {
-	hash, _, _, err := verifyFilesCaptured(dir, "", 0, names...)
+	hash, _, _, err := verifyFilesCaptured(dir, "", "", 0, names...)
 	return hash, err
 }
 
-func VerifyFilesCapturedBounded(dir, capture string, limit int64, names ...string) (string, map[string]string, []byte, error) {
-	if limit < 0 || limit == int64(^uint64(0)>>1) {
+func VerifyFilesCapturedBounded(dir, capture, manifestHash string, limit int64, names ...string) (string, map[string]string, []byte, error) {
+	if manifestHash == "" || limit < 0 || limit == int64(^uint64(0)>>1) {
 		return "", nil, nil, fmt.Errorf("invalid capture limit")
 	}
-	return verifyFilesCaptured(dir, capture, limit, names...)
+	return verifyFilesCaptured(dir, capture, manifestHash, limit, names...)
 }
 
-func verifyFilesCaptured(dir, capture string, limit int64, names ...string) (string, map[string]string, []byte, error) {
+func verifyFilesCaptured(dir, capture, manifestHash string, limit int64, names ...string) (string, map[string]string, []byte, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("inspect artifact: %w", err)
@@ -42,6 +42,10 @@ func verifyFilesCaptured(dir, capture string, limit int64, names ...string) (str
 	data, err := os.ReadFile(filepath.Join(dir, manifestName))
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("read manifest: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	if manifestHash != "" && hex.EncodeToString(sum[:]) != manifestHash {
+		return "", nil, nil, ErrManifestHashMismatch
 	}
 	entries, err := parseManifest(data)
 	if err != nil {
@@ -103,7 +107,6 @@ func verifyFilesCaptured(dir, capture string, limit int64, names ...string) (str
 	if capture != "" && !found {
 		return "", nil, nil, fmt.Errorf("missing selected capture %s", capture)
 	}
-	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), entries, captured.Bytes(), nil
 }
 

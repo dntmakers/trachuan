@@ -116,7 +116,7 @@ func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts art
 		return Predecessor{}, refuse("%s/%s has no done evidence item", row.Country, row.Rel)
 	}
 	dir := artifacts.Abs(path)
-	verified, members, sizes, err := artifact.VerifyWithMemberSizes(dir)
+	verified, members, sizes, err := artifact.VerifyWithMemberSizes(dir, expected)
 	if err != nil || verified != expected {
 		return Predecessor{}, refuse("evidence artifact failed verification")
 	}

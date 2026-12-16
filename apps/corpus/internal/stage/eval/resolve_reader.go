@@ -30,7 +30,7 @@ func (s *Stage) ResolveWithInputs(ctx context.Context, env stage.Env, run stage.
 		}
 		data, err = artifact.ReadVerifiedFile(dir, "report.json", art.SHA256, 256<<20)
 	} else {
-		data, inventory, err = ReadVerifiedEvalInputs(ctx, dir, art.SHA256)
+		data, err = ReadVerifiedMemberContext(ctx, dir, art.SHA256, "report.json")
 	}
 	if err != nil {
 		return stage.Resolution{}, nil, nil, fmt.Errorf("read report: %w", err)
@@ -48,7 +48,7 @@ func (s *Stage) ResolveWithInputs(ctx context.Context, env stage.Env, run stage.
 	if run.Snapshot.GapPolicy == nil {
 		return stage.Resolution{Gaps: reportGaps(report)}, data, nil, nil
 	}
-	result, err := s.resolveGapInventory(ctx, env, run, item, art, report, inventory, verifiedBuild...)
+	result, inventory, err := s.resolveGapInventory(ctx, env, run, item, art, report, verifiedBuild...)
 	if err != nil {
 		return stage.Resolution{}, nil, nil, err
 	}

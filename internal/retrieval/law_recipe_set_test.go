@@ -25,6 +25,16 @@ func TestDecodeLawRecipeSet(t *testing.T) {
 	if _, err = DecodeLawRecipeSet(dense, []byte(`{"version":2}`), lex, ranking); err != nil {
 		t.Fatal(err)
 	}
+	fields := [][]byte{dense, []byte(`{"version":2}`), lex, ranking}
+	for i := range fields {
+		for _, raw := range [][]byte{nil, []byte(`null`)} {
+			candidate := append([][]byte(nil), fields...)
+			candidate[i] = raw
+			if _, err = DecodeLawRecipeSet(candidate[0], candidate[1], candidate[2], candidate[3]); err == nil {
+				t.Errorf("accepted absent required recipe %d", i)
+			}
+		}
+	}
 	for _, raw := range [][]byte{[]byte(`null`), []byte(`{"k":1,"K":2}`)} {
 		if _, err = DecodeLawRecipeSet(dense, raw, lex, ranking); err == nil {
 			t.Fatal("accepted invalid chunk recipe")

@@ -15,6 +15,38 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
+func TestResolve_ValidatesPolicyBeforeInventory(t *testing.T) {
+	store := artifact.Store{Root: realTempDir(t)}
+	input := strings.Repeat("a", 64)
+	art, err := store.Publish(context.Background(), "eval", input, strings.Repeat("b", 64), func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(`{"status":"complete","country":"vn","rel":"20990101_1","release_eligible":false}`), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := stage.Run{Country: "vn", Rel: "20990101_1", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}
+	_, err = New(Config{}).Resolve(context.Background(), stage.Env{Artifacts: store}, run, stage.Item{Key: "vn/20990101_1", InputHash: input}, art)
+	if err == nil || !strings.Contains(err.Error(), "invalid evaluation gap policy") {
+		t.Fatalf("policy error masked: %v", err)
+	}
+}
+
+func TestResolve_ValidatesReportBeforeInventory(t *testing.T) {
+	store := artifact.Store{Root: realTempDir(t)}
+	input := strings.Repeat("a", 64)
+	art, err := store.Publish(context.Background(), "eval", input, strings.Repeat("b", 64), func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(`{"status":`), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := stage.Run{Country: "vn", Rel: "20990101_1", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}
+	_, err = New(Config{}).Resolve(context.Background(), stage.Env{Artifacts: store}, run, stage.Item{Key: "vn/20990101_1", InputHash: input}, art)
+	if err == nil || !strings.Contains(err.Error(), "decode report") {
+		t.Fatalf("report error masked: %v", err)
+	}
+}
+
 func TestResolveWithInputs_RejectsInvalidIdentity(t *testing.T) {
 	_, _, _, err := New(Config{}).ResolveWithInputs(context.Background(), stage.Env{}, stage.Run{Country: "vn", Rel: "20990101"}, stage.Item{Key: "other"}, artifact.Result{})
 	if err == nil {

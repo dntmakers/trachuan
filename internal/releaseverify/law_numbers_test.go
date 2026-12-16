@@ -6,6 +6,25 @@ import (
 	"testing"
 )
 
+func TestLawManifest_RejectsNullRecipes(t *testing.T) {
+	for _, name := range []string{"dense", "chunk", "lexical", "retrieval"} {
+		t.Run(name, func(t *testing.T) {
+			var manifest map[string]any
+			if err := json.Unmarshal(testManifest(t), &manifest); err != nil {
+				t.Fatal(err)
+			}
+			manifest["recipes"].(map[string]any)[name] = nil
+			data, err := json.Marshal(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = parseManifest(data, Law, "vn", "20990101_1"); err == nil {
+				t.Fatal("accepted null recipe")
+			}
+		})
+	}
+}
+
 func TestLawManifest_RejectsInadmissibleRecipeNumbers(t *testing.T) {
 	for _, name := range []string{"dense", "chunk", "lexical", "retrieval"} {
 		t.Run(name, func(t *testing.T) {

@@ -72,6 +72,8 @@ func TestMatchReleaseRecord_RecipeNumbers(t *testing.T) {
 	}{
 		{"equivalent", valid, equivalent, true},
 		{"different", valid, different, false},
+		{"null stored", json.RawMessage(`null`), valid, false},
+		{"null expected", valid, json.RawMessage(`null`), false},
 		{"case alias in stored", json.RawMessage(`{"k":1,"K":2}`), valid, false},
 		{"case alias both", json.RawMessage(`{"k":1,"K":2}`), json.RawMessage(`{"k":1,"K":2}`), false},
 		{"inadmissible both", bad, bad, false},

@@ -171,9 +171,9 @@ func ReadVerifiedEvalInputs(ctx context.Context, dir, manifestHash string) ([]by
 	return report, inventory, nil
 }
 
-func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, report evaluation.Report, inventory []byte, verifiedBuild ...build.VerifiedBuild) (stage.Resolution, error) {
+func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, report evaluation.Report, verifiedBuild ...build.VerifiedBuild) (stage.Resolution, []byte, error) {
 	if run.Snapshot.GapPolicy.ValidateOptedIn() != nil {
-		return stage.Resolution{}, fmt.Errorf("invalid evaluation gap policy")
+		return stage.Resolution{}, nil, fmt.Errorf("invalid evaluation gap policy")
 	}
 	var buildArtifact artifact.Result
 	var err error
@@ -182,28 +182,32 @@ func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stag
 		var record build.BuildRecord
 		buildArtifact, record, valid = verifiedBuild[0].Values()
 		if !valid || !verifiedBuild[0].ValidFor(run) || record.Country != run.Country || record.Rel != run.Rel {
-			return stage.Resolution{}, fmt.Errorf("unverified build handoff")
+			return stage.Resolution{}, nil, fmt.Errorf("unverified build handoff")
 		}
 	} else {
 		buildArtifact, err = s.lookupBuild(ctx, env, run)
 		if err != nil {
-			return stage.Resolution{}, err
+			return stage.Resolution{}, nil, err
 		}
 	}
 	if err = s.checkFrozenInput(ctx, env, run, item, buildArtifact); err != nil {
-		return stage.Resolution{}, err
+		return stage.Resolution{}, nil, err
+	}
+	inventory, err := ReadVerifiedMemberContext(ctx, env.Artifacts.Abs(art.Path), art.SHA256, gapInventoryFile)
+	if err != nil {
+		return stage.Resolution{}, nil, fmt.Errorf("read gap inventory: %w", err)
 	}
 	gaps := reportGaps(report)
 	rows, err := store.New(env.DB).ListRunGapsByRun(ctx, run.ID)
 	if err != nil {
-		return stage.Resolution{}, fmt.Errorf("read evaluation gaps: %w", err)
+		return stage.Resolution{}, nil, fmt.Errorf("read evaluation gaps: %w", err)
 	}
 	if err = compareGapInventory(rows, item.Key, inventory, gaps); err != nil {
-		return stage.Resolution{}, err
+		return stage.Resolution{}, nil, err
 	}
 	return stage.Resolution{Gaps: gaps, LockRunExclusive: true, RunRows: func(ctx context.Context, tx pgx.Tx) error {
 		return verifyGapInventory(ctx, tx, run, item.Key, inventory, gaps)
-	}}, nil
+	}}, inventory, nil
 }
 
 func verifyGapInventory(ctx context.Context, tx pgx.Tx, run stage.Run, item string, data []byte, gaps []stage.Gap) error {

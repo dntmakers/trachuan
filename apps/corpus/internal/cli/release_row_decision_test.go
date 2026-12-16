@@ -54,8 +54,8 @@ func TestEvidenceDigests_UsesVerifiedSnapshot(t *testing.T) {
 	store := artifact.Store{Root: t.TempDir()}
 	item := evidenceReleaseItem(t, store, "20990102", evidenceFiles)
 	dir := store.Abs(item.Path)
-	verify := func(dir, name string, limit int64) (string, map[string]string, []byte, error) {
-		hash, members, data, err := artifact.VerifyFilesCapturedBounded(dir, name, limit, evidenceNames...)
+	verify := func(dir, name, expectedHash string, limit int64) (string, map[string]string, []byte, error) {
+		hash, members, data, err := artifact.VerifyFilesCapturedBounded(dir, name, expectedHash, limit, evidenceNames...)
 		if err != nil {
 			return "", nil, nil, err
 		}

@@ -11,6 +11,14 @@ import (
 	"testing"
 )
 
+func TestUnmarshalStrict_PreservesIgnoredIntegerBehavior(t *testing.T) {
+	data := []byte(`{"ignored":` + strings.Repeat("9", 309) + `}`)
+	var value struct{}
+	if err := UnmarshalStrict(data, &value); err != nil {
+		t.Fatalf("ignored integer refused: %v", err)
+	}
+}
+
 func pythonDecodeRefuses(t *testing.T, inputs [][]byte) []bool {
 	t.Helper()
 	texts := make([][]byte, len(inputs))

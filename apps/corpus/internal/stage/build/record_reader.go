@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 
@@ -10,22 +11,23 @@ import (
 
 func DecodeBuildRecord(data []byte) (BuildRecord, error) {
 	var record BuildRecord
-	fields, err := exactjson.Object(data)
-	if err != nil {
+	if _, err := exactjson.Object(data); err != nil {
 		return BuildRecord{}, fmt.Errorf("decode build record: %w", err)
 	}
-	for _, key := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
-		if len(fields[key]) == 0 {
-			return BuildRecord{}, fmt.Errorf("missing build %s", key)
-		}
-	}
-	if err = json.Unmarshal(data, &record); err != nil {
+	if err := json.Unmarshal(data, &record); err != nil {
 		return BuildRecord{}, fmt.Errorf("decode build record: %w", err)
 	}
-	if err = validateRecipeSet(record.DenseRecipe, record.ChunkRecipe, record.LexicalRecipe, record.RetrievalRecipe); err != nil {
+	if _, err := retrieval.DecodePresentLawRecipes(presentRecipe(record.DenseRecipe), presentRecipe(record.ChunkRecipe), presentRecipe(record.LexicalRecipe), presentRecipe(record.RetrievalRecipe)); err != nil {
 		return BuildRecord{}, err
 	}
 	return record, nil
+}
+
+func presentRecipe(raw json.RawMessage) []byte {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil
+	}
+	return raw
 }
 
 func validateRecipeSet(dense, chunk, lexicalRaw, ranking []byte) error {

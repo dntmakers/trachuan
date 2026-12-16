@@ -1,6 +1,7 @@
 package artifact
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,6 +23,25 @@ func TestReadSizedVerifiedStopsAtVerifiedLength(t *testing.T) {
 	}
 }
 
+func TestVerifyWithMemberSizes_ChecksManifestFirst(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, manifestName), []byte("not a manifest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err := VerifyWithMemberSizes(dir, strings.Repeat("0", 64))
+	if !errors.Is(err, ErrManifestHashMismatch) {
+		t.Fatalf("manifest was not authenticated first: %v", err)
+	}
+	forged := strings.Repeat("1", 64) + "  missing\n"
+	if err = os.WriteFile(filepath.Join(dir, manifestName), []byte(forged), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err = VerifyWithMemberSizes(dir, strings.Repeat("0", 64))
+	if !errors.Is(err, ErrManifestHashMismatch) {
+		t.Fatalf("missing member reached before manifest authentication: %v", err)
+	}
+}
+
 func TestVerifiedMemberSizeBoundsReplacement(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "findings.json"), []byte("short"), 0600); err != nil {
@@ -34,8 +54,11 @@ func TestVerifiedMemberSizeBoundsReplacement(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, manifestName), manifestData, 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, members, sizes, err := VerifyWithMemberSizes(dir)
+	_, members, sizes, err := VerifyWithMemberSizes(dir, hash(string(manifestData)))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, manifestName), []byte("replaced manifest"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	data, err := ReadSizedVerifiedMember(dir, "findings.json", members["findings.json"], sizes["findings.json"])

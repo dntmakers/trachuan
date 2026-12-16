@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY = 'dannyota/trachuan'
 CHANNEL = 'ghcr.io/dannyota/trachuan-corpus-release'
 EXEMPT = {'commit', 'sequence', 'heading_review'}
-TRAPPED = ('artifact_snapshot', 'corpus_manifest', 'corpus_previous', 'corpus_storage', 'object_store', 'corpus_fixture_history',
+TRAPPED = ('report_numbers', 'artifact_snapshot', 'corpus_manifest', 'corpus_previous', 'corpus_storage', 'object_store', 'corpus_fixture_history',
            'corpus_warning', 'corpus_comparison', 'corpus_revision', 'corpus_revision_support', 'corpus_period',
            'corpus_floors', 'corpus_old_product', 'corpus_report_contract', 'corpus_cohorts', 'corpus_rules',
            'corpus_build_schema', 'corpus_evidence', 'corpus_gap_policy', 'corpus_gap_observation',

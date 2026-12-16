@@ -293,8 +293,8 @@ func readRunEvidence(ctx context.Context, q store.Querier, artifacts artifact.St
 	return file, findings, dir, err
 }
 
-func verifiedFindingsBytes(dir, manifestSHA256 string, verify func(string) (string, map[string]string, map[string]int64, error)) ([]byte, error) {
-	verified, members, sizes, err := verify(dir)
+func verifiedFindingsBytes(dir, manifestSHA256 string, verify func(string, string) (string, map[string]string, map[string]int64, error)) ([]byte, error) {
+	verified, members, sizes, err := verify(dir, manifestSHA256)
 	if err != nil || verified != manifestSHA256 {
 		return nil, refuse("evidence artifact failed verification")
 	}
@@ -314,7 +314,7 @@ func readArtifactFindings(dir, manifestSHA256 string) (File, string, error) {
 	return readArtifactFindingsWith(dir, manifestSHA256, artifact.VerifyWithMemberSizes)
 }
 
-func readArtifactFindingsWith(dir, manifestSHA256 string, verify func(string) (string, map[string]string, map[string]int64, error)) (File, string, error) {
+func readArtifactFindingsWith(dir, manifestSHA256 string, verify func(string, string) (string, map[string]string, map[string]int64, error)) (File, string, error) {
 	data, err := verifiedFindingsBytes(dir, manifestSHA256, verify)
 	if err != nil {
 		return File{}, "", err

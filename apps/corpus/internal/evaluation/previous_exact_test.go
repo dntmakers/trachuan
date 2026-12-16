@@ -2,33 +2,57 @@ package evaluation
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestDecodeReport_PreservesUnconsumedCalibrationNumbers(t *testing.T) {
-	if _, err := DecodeReport([]byte(`{"calibration":{"primary_threshold":1e400}}`)); err != nil {
-		t.Fatalf("refused admissible unconsumed calibration value: %v", err)
+func TestDecodeReport_RejectsOverflowCalibrationInGoAndPython(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "deploy", "github"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	previous := decisionReport(t, func(report map[string]any) {
-		report["calibration"] = json.RawMessage(`{"primary_threshold":1e400}`)
-	})
-	if _, err := ParseDecisionReport(previous); err != nil {
-		t.Fatalf("previous report refused admissible calibration value: %v", err)
+	script := `import sys
+sys.path.insert(0,sys.argv[1])
+from corpus_manifest import decode, validate_report
+report=decode(sys.stdin.buffer.read())
+try:
+ validate_report(report,'vn','20990101_1')
+except ValueError as exc:
+ if 'non-finite report value' not in str(exc): raise
+else:
+ raise AssertionError('Python accepted overflow')`
+	for _, token := range []string{"1e400", strings.Repeat("9", 309)} {
+		t.Run(fmt.Sprintf("%d-bytes", len(token)), func(t *testing.T) {
+			calibration := `{"primary_threshold":` + token + `}`
+			previous := decisionReport(t, func(report map[string]any) { report["calibration"] = json.RawMessage(calibration) })
+			if _, err := DecodeReport(previous); err == nil {
+				t.Error("current report accepted overflow")
+			}
+			if _, err := ParseDecisionReport(previous); err == nil {
+				t.Error("previous report accepted overflow")
+			}
+			if _, err := DecodeCalibration([]byte(calibration)); err == nil {
+				t.Error("calibration accepted overflow")
+			}
+			cmd := exec.Command("python3", "-I", "-B", "-c", script, root)
+			cmd.Stdin = strings.NewReader(string(previous))
+			if output, runErr := cmd.CombinedOutput(); runErr != nil {
+				t.Fatalf("Python verdict differs: %v: %s", runErr, output)
+			}
+		})
 	}
-	previous = decisionReport(t, func(report map[string]any) {
-		report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,"merge_siblings":true}`)
-	})
-	if _, err := ParseDecisionReport(previous); err == nil {
-		t.Fatal("previous report accepted calibration research override")
+	if _, err := DecodeCalibration([]byte(`{"nested":[1e400]}`)); err == nil {
+		t.Fatal("nested overflow accepted")
 	}
 }
 
 func TestPreviousCalibration_MRRNumbersRetainMainSemantics(t *testing.T) {
 	data := decisionReport(t, func(report map[string]any) {
-		report["calibration"] = json.RawMessage(`{"name":"mrr","gating":true,"previous":0.5,"high_water":0.5,"tolerance":0.005,"within_tolerance":true,"losses":[],"revision":{"cases":1,"value":0.5,"revised":[]},"primary_threshold":1e400}`)
+		report["calibration"] = json.RawMessage(`{"name":"mrr","gating":true,"previous":0.5,"high_water":0.5,"tolerance":0.005,"within_tolerance":true,"losses":[],"revision":{"cases":1,"value":0.5,"revised":[]},"primary_threshold":0.50000000000000001}`)
 	})
 	if _, err := ParseDecisionReport(data); err != nil {
 		t.Fatalf("valid previous calibration rejected: %v", err)
@@ -38,7 +62,7 @@ func TestPreviousCalibration_MRRNumbersRetainMainSemantics(t *testing.T) {
 func TestPreviousCalibration_ResearchOverrides(t *testing.T) {
 	for _, field := range []string{`"merge_siblings":true`, `"historical_policy":"legacy"`} {
 		data := decisionReport(t, func(report map[string]any) {
-			report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,` + field + `}`)
+			report["calibration"] = json.RawMessage(`{"primary_threshold":0.50000000000000001,` + field + `}`)
 		})
 		if _, err := ParseDecisionReport(data); err == nil {
 			t.Errorf("accepted removed override %s", field)
@@ -46,7 +70,7 @@ func TestPreviousCalibration_ResearchOverrides(t *testing.T) {
 	}
 	for _, field := range []string{`"cap_override":4`, `"article_cap_override":3`, `"non_current_tail":1`, `"not_yet_eligible":true`} {
 		data := decisionReport(t, func(report map[string]any) {
-			report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,` + field + `}`)
+			report["calibration"] = json.RawMessage(`{"primary_threshold":0.50000000000000001,` + field + `}`)
 		})
 		report, err := ParseDecisionReport(data)
 		if err != nil || !report.carriesOverride {
@@ -68,6 +92,12 @@ func TestDecodeCalibration_OnlyChecksConsumedThresholdExactly(t *testing.T) {
 		if _, err := DecodeCalibration([]byte(`{"` + name + `":0.50000000000000001}`)); err != nil {
 			t.Errorf("refused unconsumed %s: %v", name, err)
 		}
+	}
+}
+
+func TestDecodeReport_RejectsNullRetrievalRecipe(t *testing.T) {
+	if _, err := DecodeReport([]byte(`{"retrieval_recipe":null}`)); err == nil {
+		t.Fatal("accepted null retrieval recipe")
 	}
 }
 

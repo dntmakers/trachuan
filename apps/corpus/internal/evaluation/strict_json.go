@@ -80,13 +80,13 @@ func rejectDuplicateKeys(data []byte) error { return scanJSONKeys(data, false) }
 
 func rejectDuplicateReportKeys(data []byte) error { return scanJSONKeys(data, true) }
 
-func scanJSONKeys(data []byte, calibrationNumbers bool) error {
+func scanJSONKeys(data []byte, allNumbers bool) error {
 	if !utf8.Valid(data) {
 		return fmt.Errorf("decode report: invalid UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	return scanValue(d, 0, calibrationNumbers, false)
+	return scanValue(d, 0, allNumbers)
 }
 
 func foldKey(key string) string {
@@ -101,7 +101,7 @@ func foldKey(key string) string {
 	return out.String()
 }
 
-func scanValue(d *json.Decoder, depth int, calibrationNumbers, inCalibration bool) error {
+func scanValue(d *json.Decoder, depth int, allNumbers bool) error {
 	if depth > maxReportDepth {
 		return fmt.Errorf("decode report: nesting deeper than %d", maxReportDepth)
 	}
@@ -111,7 +111,7 @@ func scanValue(d *json.Decoder, depth int, calibrationNumbers, inCalibration boo
 	}
 	delim, ok := token.(json.Delim)
 	if !ok {
-		if number, isNumber := token.(json.Number); isNumber && !inCalibration && strings.ContainsAny(string(number), ".eE") {
+		if number, isNumber := token.(json.Number); isNumber && (allNumbers || strings.ContainsAny(string(number), ".eE")) {
 			if f, parseErr := strconv.ParseFloat(string(number), 64); parseErr != nil || math.IsInf(f, 0) {
 				return fmt.Errorf("decode report: non-finite number %s", number)
 			}
@@ -134,13 +134,13 @@ func scanValue(d *json.Decoder, depth int, calibrationNumbers, inCalibration boo
 				return fmt.Errorf("decode report: duplicate JSON field %q (also %q)", key, other)
 			}
 			seen[foldKey(key)] = key
-			if err = scanValue(d, depth+1, calibrationNumbers, inCalibration || calibrationNumbers && depth == 0 && key == "calibration"); err != nil {
+			if err = scanValue(d, depth+1, allNumbers); err != nil {
 				return err
 			}
 		}
 	case '[':
 		for d.More() {
-			if err = scanValue(d, depth+1, calibrationNumbers, inCalibration); err != nil {
+			if err = scanValue(d, depth+1, allNumbers); err != nil {
 				return err
 			}
 		}

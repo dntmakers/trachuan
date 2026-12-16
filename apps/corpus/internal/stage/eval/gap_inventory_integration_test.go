@@ -173,8 +173,8 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 	}
 	item := stage.Item{Key: "vn/20990101_1", InputHash: hash}
 	env := stage.Env{DB: pool, Artifacts: artifacts}
-	if _, err = s.Resolve(ctx, env, run, item, publish(strings.Repeat("b", 64), false)); err == nil {
-		t.Fatal("missing inventory accepted")
+	if _, err = s.Resolve(ctx, env, run, item, publish(strings.Repeat("b", 64), false)); err == nil || !strings.Contains(err.Error(), "read gap inventory") {
+		t.Fatalf("missing inventory error: %v", err)
 	}
 	art := publish(strings.Repeat("c", 64), true)
 	resolved, err := s.Resolve(ctx, env, run, item, art)

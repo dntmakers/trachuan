@@ -87,15 +87,18 @@ func Verify(dir string) (string, error) {
 }
 
 func VerifyWithMembers(dir string) (string, map[string]string, error) {
-	hash, entries, _, err := verifyWithMemberSizes(dir, false)
+	hash, entries, _, err := verifyWithMemberSizes(dir, "", false)
 	return hash, entries, err
 }
 
-func VerifyWithMemberSizes(dir string) (string, map[string]string, map[string]int64, error) {
-	return verifyWithMemberSizes(dir, true)
+func VerifyWithMemberSizes(dir, manifestHash string) (string, map[string]string, map[string]int64, error) {
+	if manifestHash == "" {
+		return "", nil, nil, ErrManifestHashMismatch
+	}
+	return verifyWithMemberSizes(dir, manifestHash, true)
 }
 
-func verifyWithMemberSizes(dir string, trackSizes bool) (string, map[string]string, map[string]int64, error) {
+func verifyWithMemberSizes(dir, manifestHash string, trackSizes bool) (string, map[string]string, map[string]int64, error) {
 	info, err := os.Lstat(filepath.Join(dir, manifestName))
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("inspect manifest: %w", err)
@@ -106,6 +109,17 @@ func verifyWithMemberSizes(dir string, trackSizes bool) (string, map[string]stri
 	data, err := os.ReadFile(filepath.Join(dir, manifestName))
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("read manifest: %w", err)
+	}
+	computedHash := fmt.Sprintf("%x", sha256.Sum256(data))
+	var entries map[string]string
+	if manifestHash != "" {
+		if computedHash != manifestHash {
+			return "", nil, nil, ErrManifestHashMismatch
+		}
+		entries, err = parseManifest(data)
+		if err != nil {
+			return "", nil, nil, err
+		}
 	}
 	var sizes map[string]int64
 	if trackSizes {
@@ -118,9 +132,11 @@ func verifyWithMemberSizes(dir string, trackSizes bool) (string, map[string]stri
 	if !bytes.Equal(data, actual) {
 		return "", nil, nil, fmt.Errorf("manifest does not match artifact files")
 	}
-	entries, err := parseManifest(data)
-	if err != nil {
-		return "", nil, nil, err
+	if entries == nil {
+		entries, err = parseManifest(data)
+		if err != nil {
+			return "", nil, nil, err
+		}
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(data)), entries, sizes, nil
+	return computedHash, entries, sizes, nil
 }

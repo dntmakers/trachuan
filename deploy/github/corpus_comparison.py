@@ -1,4 +1,4 @@
-import math
+from report_numbers import finite_number, finite_report_values
 
 from corpus_cohorts import cohort_counts
 from corpus_report_contract import no_research_override
@@ -31,19 +31,8 @@ def versions(report):
             raise ValueError('retrieval recipe 4 requires vn-restore/1')
 
 
-def finite_values(value):
-    if isinstance(value, float) and not math.isfinite(value):
-        raise ValueError('non-finite report value')
-    if isinstance(value, dict):
-        for child in value.values():
-            finite_values(child)
-    elif isinstance(value, list):
-        for child in value:
-            finite_values(child)
-
-
 def number(value):
-    if type(value) not in (float, int) or not math.isfinite(value):
+    if type(value) not in (float, int) or not finite_number(value):
         raise ValueError('missing or non-finite comparison value')
     return value
 
@@ -242,7 +231,7 @@ def check_previous_records(previous):
 
 def validate_comparisons(report, previous, revised=False):
     versions(previous)
-    finite_values(previous)
+    finite_report_values(previous)
     check_previous_records(previous)
     if report['version'] < previous['version']:
         raise ValueError(f"report version cannot downgrade from {previous['version']} to {report['version']}")

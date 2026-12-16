@@ -77,6 +77,36 @@ class CorpusComparisonTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(candidate, previous)
 
+    def test_refuses_float64_overflow_in_current_and_previous_report_calibration(self):
+        for target in ('current', 'previous'):
+            for value in (10**309 - 1, -(10**309 - 1)):
+                with self.subTest(target=target, negative=value < 0):
+                    previous, candidate = reports()
+                    (candidate if target == 'current' else previous)['calibration'] = {'primary_threshold': value}
+                    with self.assertRaisesRegex(ValueError, 'non-finite report value'):
+                        self.validate(candidate, previous)
+
+    def test_recipe_numbers_keep_exact_rules_and_reject_nonfinite_floats(self):
+        from recipe_numbers import parse_law_float
+        from report_numbers import finite_report_values
+        token = parse_law_float('0.50000000000000001')
+        report = {'retrieval_recipe': {'opaque': 10**399, 'weight': token}}
+        finite_report_values(report)
+        self.assertIs(report['retrieval_recipe']['weight'], token)
+        self.assertEqual(str(token.exact), '0.50000000000000001')
+        with self.assertRaisesRegex(ValueError, 'non-finite report value'):
+            finite_report_values({'retrieval_recipe': {'weight': float('inf')}})
+        with self.assertRaisesRegex(ValueError, 'non-finite report value'):
+            finite_report_values({'calibration': {'retrieval_recipe': {'opaque': 10**309 - 1}}})
+
+    def test_report_number_helpers_refuse_large_integer_without_overflow(self):
+        from corpus_floors import number as floor_number
+        from corpus_watermark import finite as watermark_number
+        for check in (floor_number, watermark_number):
+            with self.subTest(check=check.__module__):
+                self.assertTrue(check(10**308))
+                self.assertFalse(check(10**309 - 1))
+
     def test_refuses_forged_fields_and_nonfinite_values(self):
         for field, value in [('high_water', .99), ('status', 'fail'), ('previous', .99),
                              ('tolerance', .01), ('within_tolerance', False), ('losses', []),

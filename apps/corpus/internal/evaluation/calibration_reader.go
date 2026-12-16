@@ -8,6 +8,9 @@ import (
 )
 
 func DecodeCalibration(data []byte) (map[string]json.RawMessage, error) {
+	if err := rejectDuplicateReportKeys(data); err != nil {
+		return nil, fmt.Errorf("invalid calibration: %w", err)
+	}
 	fields, err := exactjson.Object(data)
 	if err != nil || !exactjson.ValidRecipe(data) || !exactjson.ExactFieldNames(fields, []string{"status", "threshold"}) {
 		return nil, fmt.Errorf("invalid calibration object")
