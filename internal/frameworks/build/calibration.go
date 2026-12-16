@@ -15,6 +15,26 @@ type CalibrationEngine interface {
 	CalibrationRecipeHash() string
 }
 
+type EntitledCalibrationEngine interface {
+	EntitledCalibrationSearch(context.Context, string) (*float64, bool, error)
+	EntitledCalibrationRecipeHash() string
+}
+
+type entitledPath struct{ EntitledCalibrationEngine }
+
+func (e entitledPath) CalibrationRecipeHash() string { return e.EntitledCalibrationRecipeHash() }
+func (e entitledPath) CalibrationSearch(ctx context.Context, q string) (*float64, bool, error) {
+	return e.EntitledCalibrationSearch(ctx, q)
+}
+
+func CalibrateEntitledCases(ctx context.Context, engine CalibrationEngine, cases []GoldenCase, caseHash string) (CalibrationRecord, error) {
+	entitled, ok := engine.(EntitledCalibrationEngine)
+	if !ok {
+		return CalibrationRecord{}, fmt.Errorf("entitled calibration engine unavailable")
+	}
+	return CalibrateCases(ctx, entitledPath{entitled}, cases, caseHash)
+}
+
 type CalibrationOpener func(context.Context, *pgx.Conn) (CalibrationEngine, func(), error)
 
 type CalibrationObservation struct {

@@ -47,26 +47,53 @@ func registryFamilies(reg *registry.Registry) ([][2]string, error) {
 	return families, nil
 }
 
+func buildRecipeFor(version int, reg *registry.Registry) (recipe, error) {
+	switch version {
+	case 2:
+		return buildRecipe(), nil
+	case 4:
+		families, err := registryFamilies(reg)
+		if err != nil {
+			return recipe{}, err
+		}
+		return expectedFourBuild(families), nil
+	default:
+		return recipe{}, fmt.Errorf("build manifest mismatch")
+	}
+}
+
 func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error) {
 	step, err := frozen.artifactState().capture(base, "build")
 	if err != nil {
 		return recipe{}, err
 	}
-	expected := buildRecipe()
-	switch step.manifest.Recipe.Version {
-	case 2:
-	case 4:
-		families, familyErr := registryFamilies(frozen.registry)
-		if familyErr != nil {
-			return recipe{}, familyErr
-		}
-		expected = expectedFourBuild(families)
-	default:
-		return recipe{}, fmt.Errorf("build manifest mismatch")
+	if _, trial := frozen.outputs[runModeFile]; trial != (step.manifest.Recipe.Version == 4) {
+		return recipe{}, fmt.Errorf("build run mode mismatch")
+	}
+	expected, err := buildRecipeFor(step.manifest.Recipe.Version, frozen.registry)
+	if err != nil {
+		return recipe{}, err
 	}
 	var root map[string]json.RawMessage
 	if _, err = steprecipe.CanonicalJSON(step.raw); err != nil || json.Unmarshal(step.raw, &root) != nil || !steprecipe.MatchesJSON(root["recipe"], expected) {
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	return expected, nil
+}
+
+func (o RunOptions) runBuildRecipe(base string, frozen *snapshotParseInputs, exists bool) (recipe, error) {
+	if _, err := frozen.catalogProvenance(base); err != nil {
+		return recipe{}, err
+	}
+	if exists {
+		r, err := storedBuildRecipe(base, frozen)
+		if err != nil {
+			return recipe{}, fmt.Errorf("inputs or recipe changed: %w", err)
+		}
+		return r, nil
+	}
+	if o.TrialRetrieval4 {
+		return buildRecipeFor(4, frozen.registry)
+	}
+	return buildRecipe(), nil
 }

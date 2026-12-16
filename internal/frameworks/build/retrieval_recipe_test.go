@@ -37,7 +37,7 @@ func TestBuildRecipe_RejectsPreviousCalibrationPolicy(t *testing.T) {
 func TestRelease_BootstrapRecipe(t *testing.T) {
 	r := &releaseRecorder{}
 	steps := map[string]stepProvenance{"snapshot": {Recipe: stepRecipe("snapshot")}, "parse": {Recipe: stepRecipe("parse")}}
-	require.NoError(t, initializeRelease(context.Background(), r, "20990101", steps))
+	require.NoError(t, initializeRelease(context.Background(), r, "20990101", databaseInputs{steps: steps, build: buildRecipe()}))
 	encoded, err := json.Marshal(r.args)
 	require.NoError(t, err)
 	var args []json.RawMessage
@@ -66,6 +66,6 @@ func TestRelease_BootstrapRecipe(t *testing.T) {
 func TestReleaseRejectsMixedVersionsBeforeInsert(t *testing.T) {
 	r := &releaseRecorder{}
 	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 5}}}
-	require.Error(t, initializeRelease(context.Background(), r, "20990101", steps))
+	require.Error(t, initializeRelease(context.Background(), r, "20990101", databaseInputs{steps: steps, build: buildRecipe()}))
 	require.Nil(t, r.args)
 }

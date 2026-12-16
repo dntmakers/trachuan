@@ -25,11 +25,11 @@ func writableRecipePair(steps map[string]stepProvenance) error {
 	return nil
 }
 
-func initializeRelease(ctx context.Context, db schema.DB, rel string, steps map[string]stepProvenance) error {
-	if err := writableRecipePair(steps); err != nil {
+func initializeRelease(ctx context.Context, db schema.DB, rel string, d databaseInputs) error {
+	if err := writableRecipePair(d.steps); err != nil {
 		return err
 	}
-	err := releaserow.Initialize(ctx, db, rel, buildSchemaVersion, steps, bootstrapRetrievalRecipe())
+	err := releaserow.Initialize(ctx, db, rel, buildSchemaVersion, d.steps, d.retrievalDraft())
 	if err != nil {
 		return hide("initialize frameworks release", err)
 	}

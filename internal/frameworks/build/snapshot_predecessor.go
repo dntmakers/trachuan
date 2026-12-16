@@ -47,7 +47,18 @@ func snapshotForRun(ctx context.Context, base, dir, sourceDir string, request Da
 			rel = candidate
 		}
 	}
-	return snapshotWithPredecessor(ctx, dir, sourceDir, request.WorkDir, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
+	inputs, err := snapshotWithPredecessor(ctx, dir, sourceDir, request.WorkDir, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
+	if err != nil {
+		return nil, err
+	}
+	if options.TrialRetrieval4 {
+		if err = writeFile(dir, runModeFile, []byte(trialMode), stage); err != nil {
+			return nil, err
+		}
+		hash := digest([]byte(trialMode))
+		inputs[runModeFile] = &hash
+	}
+	return inputs, nil
 }
 
 func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
