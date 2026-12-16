@@ -72,10 +72,13 @@ func TestRunMode_SealedLegacyBuild(t *testing.T) {
 	require.Error(t, testRun(t.Context(), rel, io.Discard))
 	require.NoFileExists(t, marker)
 	require.NoError(t, os.WriteFile(dump, raw, 0600))
+	temp := filepath.Join(base, ".tmp-run-mode")
+	require.NoError(t, os.WriteFile(temp, nil, 0600))
 	var out bytes.Buffer
 	require.NoError(t, testRun(t.Context(), rel, &out))
 	require.Contains(t, out.String(), "build skipped")
 	require.FileExists(t, marker)
+	require.NoFileExists(t, temp)
 	refuseTrial()
 }
 
@@ -116,11 +119,35 @@ func TestRunMode_MissingOrCorruptState(t *testing.T) {
 	marker := filepath.Join(base, ".run-mode")
 	for _, value := range []string{"", "unknown\n", "trial-retrieval-4\nextra"} {
 		require.NoError(t, os.WriteFile(marker, []byte(value), 0600))
-		require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
+		require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), ".run-mode")
 		require.NoDirExists(t, filepath.Join(base, "snapshot"))
 	}
 	require.NoError(t, os.Remove(marker))
 	require.NoError(t, os.Mkdir(filepath.Join(base, ".tmp-snapshot-crash"), 0700))
 	require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
 	require.DirExists(t, filepath.Join(base, ".tmp-snapshot-crash"))
+}
+
+func TestRunMode_InterruptedMarkerPublication(t *testing.T) {
+	for _, trial := range []bool{false, true} {
+		t.Run(map[bool]string{true: "trial", false: "ordinary"}[trial], func(t *testing.T) {
+			work := fixture(t)
+			const rel = "20990101"
+			base := filepath.Join(work, rel)
+			require.NoError(t, os.MkdirAll(base, 0700))
+			temp := filepath.Join(base, ".tmp-run-mode")
+			require.NoError(t, os.WriteFile(temp, nil, 0600))
+			opts := RunOptions{TrialRetrieval4: trial, ParserTable: parse.Default(), OCRCapture: &fakeCapture{failure: context.Canceled}}
+			err := RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts)
+			require.ErrorIs(t, err, context.Canceled)
+			require.NoFileExists(t, temp)
+			marker := filepath.Join(base, ".run-mode")
+			data, err := os.ReadFile(marker)
+			require.NoError(t, err)
+			require.Equal(t, map[bool]string{true: "trial-retrieval-4\n", false: "ordinary\n"}[trial], string(data))
+			info, err := os.Stat(marker)
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+		})
+	}
 }

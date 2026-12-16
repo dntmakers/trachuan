@@ -83,11 +83,6 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if err = options.bindRunMode(base, entries); err != nil {
 		return err
 	}
-	if !options.state.legacy {
-		if err = removeRunTemps(base, entries); err != nil {
-			return err
-		}
-	}
 	id := make([]byte, 16)
 	if _, err = rand.Read(id); err != nil {
 		return hide("create run id", err)
@@ -107,13 +102,10 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 			return fmt.Errorf("%s: %w", step, err)
 		}
 		if step == "build" && options.state.legacy {
-			if err = options.writeRunMode(base); err != nil {
+			if err = options.publishRunMode(base, entries); err != nil {
 				return err
 			}
 			options.state.legacy = false
-			if err = removeRunTemps(base, entries); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
