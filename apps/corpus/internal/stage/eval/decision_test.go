@@ -249,7 +249,7 @@ func TestResolve_ItemDoneOnlyWhenReportMatchesDecision(t *testing.T) {
 			artifacts := artifact.Store{Root: t.TempDir()}
 			hash := strings.Repeat("e", 64)
 			art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
-				data, marshalErr := json.Marshal(evaluation.Report{Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: tc.diff, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
+				data, marshalErr := json.Marshal(evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: tc.diff, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
 				if marshalErr != nil {
 					return marshalErr
 				}

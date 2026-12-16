@@ -10,6 +10,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -91,6 +92,9 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 	var raw []byte
 	if err = db.QueryRow(ctx, `SELECT to_jsonb(r) - 'singleton' FROM release r WHERE singleton`).Scan(&raw); err != nil {
 		return nil, fmt.Errorf("read release metadata failed")
+	}
+	if err = exactjson.CheckRecipeEnvelope(raw, 10000, false, []string{"dense_recipe"}, []string{"chunk_recipe"}, []string{"lexical_recipe"}, []string{"retrieval_recipe"}); err != nil {
+		return nil, fmt.Errorf("decode release metadata: %w", err)
 	}
 	row := map[string]json.RawMessage{}
 	if err = json.Unmarshal(raw, &row); err != nil {

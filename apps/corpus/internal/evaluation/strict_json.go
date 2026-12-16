@@ -20,6 +20,9 @@ func DecodeReport(data []byte) (Report, error) {
 	if err := rejectDuplicateReportKeys(data); err != nil {
 		return Report{}, err
 	}
+	if err := exactjson.CheckRecipeEnvelope(data, maxReportDepth, false, []string{"retrieval_recipe"}); err != nil {
+		return Report{}, fmt.Errorf("decode report: %w", err)
+	}
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(data, &root); err != nil {
 		return Report{}, fmt.Errorf("decode report fields: %w", err)
@@ -76,17 +79,17 @@ func UnmarshalStrict(data []byte, value any) error {
 	return nil
 }
 
-func rejectDuplicateKeys(data []byte) error { return scanJSONKeys(data, false) }
+func rejectDuplicateKeys(data []byte) error { return scanJSONKeys(data, false, maxReportDepth) }
 
-func rejectDuplicateReportKeys(data []byte) error { return scanJSONKeys(data, true) }
+func rejectDuplicateReportKeys(data []byte) error { return scanJSONKeys(data, true, maxReportDepth) }
 
-func scanJSONKeys(data []byte, allNumbers bool) error {
+func scanJSONKeys(data []byte, allNumbers bool, maxDepth int) error {
 	if !utf8.Valid(data) {
 		return fmt.Errorf("decode report: invalid UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	return scanValue(d, 0, allNumbers)
+	return scanValue(d, 0, maxDepth, allNumbers)
 }
 
 func foldKey(key string) string {
@@ -101,9 +104,9 @@ func foldKey(key string) string {
 	return out.String()
 }
 
-func scanValue(d *json.Decoder, depth int, allNumbers bool) error {
-	if depth > maxReportDepth {
-		return fmt.Errorf("decode report: nesting deeper than %d", maxReportDepth)
+func scanValue(d *json.Decoder, depth, maxDepth int, allNumbers bool) error {
+	if depth > maxDepth {
+		return fmt.Errorf("decode report: nesting deeper than %d", maxDepth)
 	}
 	token, err := d.Token()
 	if err != nil {
@@ -134,13 +137,13 @@ func scanValue(d *json.Decoder, depth int, allNumbers bool) error {
 				return fmt.Errorf("decode report: duplicate JSON field %q (also %q)", key, other)
 			}
 			seen[foldKey(key)] = key
-			if err = scanValue(d, depth+1, allNumbers); err != nil {
+			if err = scanValue(d, depth+1, maxDepth, allNumbers); err != nil {
 				return err
 			}
 		}
 	case '[':
 		for d.More() {
-			if err = scanValue(d, depth+1, allNumbers); err != nil {
+			if err = scanValue(d, depth+1, maxDepth, allNumbers); err != nil {
 				return err
 			}
 		}

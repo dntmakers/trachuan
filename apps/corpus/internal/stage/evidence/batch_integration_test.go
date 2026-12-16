@@ -142,7 +142,8 @@ func (f *batchFixture) commitEval(previousSHA256, marker string) string {
 	if previousSHA256 != "" {
 		diff = map[string]any{"previous": map[string]string{"country": "vn", "rel": previousRel, "report_sha256": previousSHA256}}
 	}
-	data, err := json.Marshal(map[string]any{"status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": diff, "marker": marker})
+	digest := strings.Repeat("a", 64)
+	data, err := json.Marshal(map[string]any{"version": 1, "recipes": map[string]string{"query": digest, "document": digest, "chunk": digest, "lexical": digest, "retrieval": digest}, "status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": diff, "marker": marker})
 	if err != nil {
 		f.t.Fatal(err)
 	}

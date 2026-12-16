@@ -35,7 +35,7 @@ func (s *Stage) ResolveWithInputs(ctx context.Context, env stage.Env, run stage.
 	if err != nil {
 		return stage.Resolution{}, nil, nil, fmt.Errorf("read report: %w", err)
 	}
-	report, err := evaluation.DecodeReport(data)
+	report, err := evaluation.DecodeCurrentReport(data)
 	if err != nil {
 		return stage.Resolution{}, nil, nil, err
 	}

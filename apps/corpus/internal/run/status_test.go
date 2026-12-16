@@ -9,7 +9,12 @@ import (
 )
 
 func TestStatus_ShowsQualityFields(t *testing.T) {
-	q, r, err := qualityFields([]byte(`{"status":"complete","quality_pass":false,"release_eligible":false}`))
+	digest := strings.Repeat("a", 64)
+	data, err := json.Marshal(map[string]any{"version": 1, "recipes": map[string]string{"query": digest, "document": digest, "chunk": digest, "lexical": digest, "retrieval": digest}, "status": "complete", "quality_pass": false, "release_eligible": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, r, err := qualityFields(data)
 	if err != nil || q == nil || *q || r == nil || *r {
 		t.Fatalf("quality fields: %v %v %v", q, r, err)
 	}

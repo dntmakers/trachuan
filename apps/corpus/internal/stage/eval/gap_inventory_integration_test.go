@@ -53,7 +53,7 @@ func TestGapInventoryPlanProcessAndCommit(t *testing.T) {
 				return evaluation.Report{}, evaluation.Cache{}, insertErr
 			}
 		}
-		return evaluation.Report{Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}, Floors: []evaluation.Floor{{Metric: evaluation.Metric{Mode: "exact", Name: "mrr"}, Status: "fail"}}}, evaluation.Cache{}, nil
+		return evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}, Floors: []evaluation.Floor{{Metric: evaluation.Metric{Mode: "exact", Name: "mrr"}, Status: "fail"}}}, evaluation.Cache{}, nil
 	}
 	items, err := s.Plan(ctx, env, run)
 	if err != nil {
@@ -151,7 +151,7 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := stage.RecipeHash("eval-gap-input", "1", base, inventoryHash([]byte("[]")))
-	report, err := json.Marshal(evaluation.Report{Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}})
+	report, err := json.Marshal(evaluation.Report{Version: 1, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: run.Rel, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}

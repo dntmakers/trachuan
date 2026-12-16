@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 from corpus_evidence import LIMITS, SIDECARS
-from corpus_manifest import LAW_LIMITS, decode, identity, sha256
+from corpus_manifest import LAW_LIMITS, decode, decode_report, identity, sha256
 from corpus_sealed import MANIFEST_LIMIT
 from manifest import require_match
 from object_store import ObjectReader, require_free_space, require_pinned_cli, s3_endpoint
@@ -51,7 +51,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
         if not isinstance(row, dict) or row.get('country') != country or row.get('rel') != rel:
             raise ValueError('downloaded release identity differs from request')
         fetch('MANIFEST.sha256')
-        report = decode((directory / 'report.json').read_bytes())
+        report = decode_report((directory / 'report.json').read_bytes())
         manifest = (directory / 'MANIFEST.sha256').read_bytes()
         if not isinstance(report, dict) or report.get('build_artifact_sha256') != hashlib.sha256(manifest).hexdigest():
             raise ValueError('build manifest differs from report')

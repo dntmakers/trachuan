@@ -73,7 +73,10 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	}
 	defer workshop.Close()
 	artifacts := artifact.Store{Root: t.TempDir()}
-	reportBody := []byte(`{"status":"complete"}`)
+	reportBody, err := json.Marshal(map[string]any{"version": 1, "status": "complete", "recipes": map[string]string{"query": hash, "document": hash, "chunk": hash, "lexical": hash, "retrieval": hash}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	evalArtifact, err := artifacts.Publish(ctx, "eval", hash, hash, func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "report.json"), reportBody, 0600)
 	})

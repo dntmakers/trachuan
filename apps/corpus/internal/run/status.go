@@ -115,7 +115,7 @@ func Status(ctx context.Context, d Deps, cc, rel string) (Report, error) {
 }
 
 func qualityFields(data []byte) (*bool, *bool, error) {
-	decoded, err := evaluation.DecodeReport(data)
+	decoded, err := evaluation.DecodeCurrentReport(data)
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode evaluation report: %w", err)
 	}

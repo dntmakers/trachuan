@@ -67,7 +67,7 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 			if manifest != item.ArtifactHash {
 				return false, fmt.Errorf("evaluation artifact failed verification: manifest %s, recorded %s", manifest, item.ArtifactHash)
 			}
-			if _, err = evaluation.DecodeReport(data); err != nil {
+			if _, err = evaluation.DecodeCurrentReport(data); err != nil {
 				return false, fmt.Errorf("evaluation report: %w", err)
 			}
 			summary.EvalReportSHA256 = sha256Hex(data)

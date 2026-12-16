@@ -171,11 +171,34 @@ class CorpusManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'report retrieval recipe object differs from release row'):
             self.validate()
 
+    def test_legacy_report_must_omit_retrieval_recipe(self):
+        self.report.update(version=1, scorer='agent-eval/4')
+        valid = self.report.pop('retrieval_recipe')
+        save_fixture(self.path, self.row, self.report)
+        self.validate()
+        without_tail = copy.deepcopy(valid)
+        without_tail.pop('non_current_tail')
+        for value in (None, {}, valid, without_tail):
+            with self.subTest(kind=type(value).__name__, full=value == valid):
+                candidate = self.report | {'retrieval_recipe': value}
+                save_fixture(self.path, self.row, candidate)
+                with self.assertRaisesRegex(ValueError, 'version 1 report must omit retrieval_recipe'):
+                    self.validate()
+
+    def test_report_rejects_oversized_present_retrieval_recipe(self):
+        from recipe_spelling import law as require_recipe_spelling
+        self.validate()
+        self.report['retrieval_recipe']['dense_depth'] = 10**309 - 1
+        save_fixture(self.path, self.row, self.report)
+        require_recipe_spelling((self.path / 'release.json').read_bytes(), (self.path / 'report.json').read_bytes())
+        with self.assertRaisesRegex(ValueError, 'invalid report retrieval recipe'):
+            self.validate()
+
     def test_version_one_recipe_non_current_tail_is_refused(self):
         self.validate()
         self.report.update(version=1, scorer='agent-eval/4')
         save_fixture(self.path, self.row, self.report)
-        with self.assertRaisesRegex(ValueError, 'research override is not releasable'):
+        with self.assertRaisesRegex(ValueError, 'version 1 report must omit retrieval_recipe'):
             self.validate()
 
     def test_nested_retrieval_recipe_non_current_tail_is_refused(self):

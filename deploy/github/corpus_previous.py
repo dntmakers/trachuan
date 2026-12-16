@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from corpus_evidence import require_predecessor
-from corpus_manifest import decode, validate_report
+from corpus_manifest import decode_report, validate_report
 from corpus_rules import has_decision
 from corpus_recipe_shapes import retrieval_recipe
 from recipe_numbers import same_json
@@ -279,7 +279,7 @@ def verified_previous(report, directory, client, repository, release_row=None, s
     digest = hashlib.sha256(data).hexdigest()
     if digest != previous['report_sha256'] or digest != manifest['report']['sha256']:
         raise ValueError('previous report SHA-256 differs from report or signed manifest')
-    prior = bind_previous_recipe(decode(data), manifest)
+    prior = bind_previous_recipe(decode_report(data), manifest)
     validate_report(report, report['country'], report['rel'], previous_report=prior, release_row=release_row)
     if opted_in:
         sidecars['previous_findings'] = load_previous_findings(manifest, report['rel'], directory, client)

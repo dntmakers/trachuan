@@ -2,12 +2,27 @@ package build
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
+
+func TestDecodeBuildRecord_RecipeDepthFromRecipeRoot(t *testing.T) {
+	for _, tc := range []struct {
+		arrays int
+		accept bool
+	}{{63, true}, {64, false}} {
+		recipe := `{"v":` + strings.Repeat("[", tc.arrays) + `0` + strings.Repeat("]", tc.arrays) + `}`
+		raw := []byte(`{"schema_version":8,"chunk_recipe":` + recipe + `}`)
+		_, err := DecodeBuildRecord(raw)
+		if (err == nil) != tc.accept {
+			t.Errorf("arrays=%d error=%v", tc.arrays, err)
+		}
+	}
+}
 
 func TestDecodeBuildRecord_AcceptsOmittedRecipes(t *testing.T) {
 	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()

@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,7 +20,11 @@ func TestResolve_ValidatesPolicyBeforeInventory(t *testing.T) {
 	store := artifact.Store{Root: realTempDir(t)}
 	input := strings.Repeat("a", 64)
 	art, err := store.Publish(context.Background(), "eval", input, strings.Repeat("b", 64), func(dir string) error {
-		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(`{"status":"complete","country":"vn","rel":"20990101_1","release_eligible":false}`), 0600)
+		data, err := json.Marshal(map[string]any{"version": 1, "recipes": testRecipeDigests(), "status": "complete", "country": "vn", "rel": "20990101_1", "release_eligible": false})
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, "report.json"), data, 0600)
 	})
 	if err != nil {
 		t.Fatal(err)

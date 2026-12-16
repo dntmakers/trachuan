@@ -11,7 +11,10 @@ import (
 
 func DecodeBuildRecord(data []byte) (BuildRecord, error) {
 	var record BuildRecord
-	if _, err := exactjson.Object(data); err != nil {
+	if err := exactjson.CheckRecipeEnvelope(data, 10000, true, []string{"dense_recipe"}, []string{"chunk_recipe"}, []string{"lexical_recipe"}, []string{"retrieval_recipe"}); err != nil {
+		return BuildRecord{}, fmt.Errorf("decode build record: %w", err)
+	}
+	if _, err := exactjson.KeyObject(data); err != nil {
 		return BuildRecord{}, fmt.Errorf("decode build record: %w", err)
 	}
 	if err := json.Unmarshal(data, &record); err != nil {

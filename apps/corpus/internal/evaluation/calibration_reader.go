@@ -8,11 +8,14 @@ import (
 )
 
 func DecodeCalibration(data []byte) (map[string]json.RawMessage, error) {
-	if err := rejectDuplicateReportKeys(data); err != nil {
+	if err := scanJSONKeys(data, true, 10000); err != nil {
 		return nil, fmt.Errorf("invalid calibration: %w", err)
 	}
-	fields, err := exactjson.Object(data)
-	if err != nil || !exactjson.ValidRecipe(data) || !exactjson.ExactFieldNames(fields, []string{"status", "threshold"}) {
+	if err := exactjson.CheckRecipeEnvelope(data, 10000, false, []string{"recipe"}, []string{"retrieval_recipe"}); err != nil {
+		return nil, fmt.Errorf("invalid calibration: %w", err)
+	}
+	fields, err := exactjson.KeyObject(data)
+	if err != nil || !exactjson.PrintableKeys(data) || !exactjson.ExactFieldNames(fields, []string{"status", "threshold"}) {
 		return nil, fmt.Errorf("invalid calibration object")
 	}
 	if threshold := fields["threshold"]; len(threshold) != 0 {

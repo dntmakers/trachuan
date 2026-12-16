@@ -10,6 +10,50 @@ import (
 	"testing"
 )
 
+func TestReport_RejectsOversizedPresentRecipeInGoAndPython(t *testing.T) {
+	control := decisionReport(t, nil)
+	if _, err := DecodeReport(control); err != nil {
+		t.Fatalf("Go rejected control: %v", err)
+	}
+	data := decisionReport(t, func(report map[string]any) {
+		recipe := report["retrieval_recipe"].(map[string]any)
+		recipe["dense_depth"] = json.Number(strings.Repeat("9", 309))
+	})
+	if _, err := DecodeReport(data); err == nil {
+		t.Error("Go accepted oversized present recipe")
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "deploy", "github"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `import sys
+sys.path.insert(0,sys.argv[1])
+from corpus_manifest import decode
+from corpus_recipes import supported_retrieval
+report=decode(sys.stdin.buffer.read())
+try:
+ supported_retrieval(report['retrieval_recipe'])
+except ValueError:
+ pass
+else:
+ raise AssertionError('Python accepted oversized present recipe')`
+	controlScript := `import sys
+sys.path.insert(0,sys.argv[1])
+from corpus_manifest import decode
+from corpus_recipes import supported_retrieval
+supported_retrieval(decode(sys.stdin.buffer.read())['retrieval_recipe'])`
+	controlCmd := exec.Command("python3", "-I", "-B", "-c", controlScript, root)
+	controlCmd.Stdin = strings.NewReader(string(control))
+	if output, err := controlCmd.CombinedOutput(); err != nil {
+		t.Fatalf("Python rejected control: %v: %s", err, output)
+	}
+	cmd := exec.Command("python3", "-I", "-B", "-c", script, root)
+	cmd.Stdin = strings.NewReader(string(data))
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("Python verdict differs: %v: %s", err, output)
+	}
+}
+
 func TestDecodeReport_RejectsOverflowCalibrationInGoAndPython(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "deploy", "github"))
 	if err != nil {

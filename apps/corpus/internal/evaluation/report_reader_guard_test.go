@@ -59,6 +59,10 @@ func TestLawReportReaderGuard(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		expected := "DecodeCurrentReport"
+		if name == "decodePreviousReport" {
+			expected = "DecodeReport"
+		}
 		found := false
 		for _, decl := range tree.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -72,15 +76,21 @@ func TestLawReportReaderGuard(t *testing.T) {
 				}
 				switch f := call.Fun.(type) {
 				case *ast.Ident:
-					found = found || f.Name == "DecodeReport"
+					found = found || f.Name == expected
+					if expected == "DecodeCurrentReport" && f.Name == "DecodeReport" {
+						t.Errorf("%s:%s uses bare report decoder", path, name)
+					}
 				case *ast.SelectorExpr:
-					found = found || f.Sel.Name == "DecodeReport"
+					found = found || f.Sel.Name == expected
+					if expected == "DecodeCurrentReport" && f.Sel.Name == "DecodeReport" {
+						t.Errorf("%s:%s uses bare report decoder", path, name)
+					}
 				}
 				return true
 			})
 		}
 		if !found {
-			t.Errorf("%s:%s must call DecodeReport", path, name)
+			t.Errorf("%s:%s must call %s", path, name, expected)
 		}
 	}
 }

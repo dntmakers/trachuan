@@ -58,6 +58,11 @@ func parseManifest(data []byte, kind Kind, country, rel string) (Manifest, error
 	if len(data) == 0 || len(data) > 1024*1024 {
 		return nil, errors.New("invalid manifest size")
 	}
+	if kind == Law {
+		if err := exactjson.CheckRecipeEnvelope(data, 900, false, []string{"recipes", "dense"}, []string{"recipes", "chunk"}, []string{"recipes", "lexical"}, []string{"recipes", "retrieval"}); err != nil {
+			return nil, invalid()
+		}
+	}
 	m, err := decodeManifestJSON(data, true)
 	if err != nil {
 		return nil, err

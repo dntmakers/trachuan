@@ -26,6 +26,81 @@ class VersionThreeTest(unittest.TestCase):
         validate_report(candidate, 'vn', candidate['rel'], previous_report=previous,
                         release_row=recipe_fixture(candidate['retrieval_recipe'])[0], history=history)
 
+    def test_report_recipe_shape_matrix(self):
+        import json
+        from corpus_manifest_schema import decode_report
+        fixture = encode(CURRENT_CASES)
+        history = history_for(self.path / 'matrix', fixture)
+        shapes = ('omitted', 'full', 'without_tail', 'missing_dense', 'minimal', 'empty', 'null', 'unknown',
+                  'without_tail_unknown', 'without_tail_missing_dense', 'without_tail_missing_ann',
+                  'without_tail_recipe1', 'without_tail_recipe2', 'without_tail_recipe3',
+                  'without_tail_recipe4', 'without_tail_recipe5', 'recipe1', 'recipe2', 'recipe3', 'recipe4', 'recipe5')
+        for version in range(1, 6):
+            if version <= 2:
+                _, baseline = reports()
+                if version == 1:
+                    baseline.update(version=1, scorer='agent-eval/4')
+            else:
+                baseline = build_report(version, CANDIDATE_REL, fixture, CURRENT_RANKS)
+            for shape in shapes:
+                with self.subTest(version=version, shape=shape):
+                    report = copy.deepcopy(baseline)
+                    recipe = report['retrieval_recipe']
+                    if shape == 'omitted':
+                        del report['retrieval_recipe']
+                    elif shape == 'without_tail':
+                        del recipe['non_current_tail']
+                    elif shape.startswith('without_tail_'):
+                        del recipe['non_current_tail']
+                        case = shape.removeprefix('without_tail_')
+                        if case == 'unknown':
+                            recipe['extra'] = 1
+                        elif case == 'missing_dense':
+                            del recipe['dense_depth']
+                        elif case == 'missing_ann':
+                            del recipe['ann']['pool_min']
+                        else:
+                            recipe['version'] = int(case[-1])
+                            if recipe['version'] >= 3:
+                                recipe['sibling_merge'] = 'article-clauses/1'
+                            else:
+                                recipe.pop('sibling_merge', None)
+                            recipe['query_gate'] = 'vn-restore/1' if recipe['version'] >= 4 else 'vn-marks/1'
+                            recipe['routing'] = 'vn-number/2' if recipe['version'] >= 5 else 'vn-number/1'
+                    elif shape == 'missing_dense':
+                        del recipe['dense_depth']
+                    elif shape == 'minimal':
+                        report['retrieval_recipe'] = {'version': 2, 'abstention': {'status': 'provisional-old-product'}}
+                    elif shape == 'empty':
+                        report['retrieval_recipe'] = {}
+                    elif shape == 'null':
+                        report['retrieval_recipe'] = None
+                    elif shape == 'unknown':
+                        recipe['extra'] = 1
+                    elif shape.startswith('recipe'):
+                        recipe['version'] = int(shape[-1])
+                        if recipe['version'] >= 3:
+                            recipe['sibling_merge'] = 'article-clauses/1'
+                        else:
+                            recipe.pop('sibling_merge', None)
+                        recipe['query_gate'] = 'vn-restore/1' if recipe['version'] >= 4 else 'vn-marks/1'
+                        recipe['routing'] = 'vn-number/2' if recipe['version'] >= 5 else 'vn-number/1'
+                    selected = report.get('retrieval_recipe')
+                    if version >= 2 and isinstance(selected, dict):
+                        row, report['recipes'] = recipe_fixture(selected)
+                    else:
+                        row = recipe_fixture()[0]
+                    accepted = (shape == 'omitted' if version == 1 else
+                                shape in (('full', 'recipe2', 'recipe3') if version < 5 else ('full', 'recipe4')))
+                    def validate():
+                        decoded = decode_report(json.dumps(report).encode())
+                        validate_report(decoded, 'vn', decoded['rel'], release_row=row, history=history)
+                    if accepted:
+                        validate()
+                    else:
+                        with self.assertRaises(ValueError):
+                            validate()
+
     def test_version_three_needs_scorer_six_and_the_full_recipe(self):
         _, candidate, _, _ = revision_pair()
         versions(candidate)
@@ -106,7 +181,8 @@ class VersionThreeTest(unittest.TestCase):
                     if allowed:
                         self.validate(*pair, before, after)
                     else:
-                        with self.assertRaisesRegex(ValueError, 'historical_policy|research override'):
+                        message = 'invalid report retrieval recipe' if place == 'recipe' else 'historical_policy|research override'
+                        with self.assertRaisesRegex(ValueError, message):
                             self.validate(*pair, before, after)
 
     def test_records_carry_only_their_own_comparison_fields(self):

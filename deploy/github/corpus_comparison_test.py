@@ -86,16 +86,34 @@ class CorpusComparisonTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'non-finite report value'):
                         self.validate(candidate, previous)
 
-    def test_recipe_numbers_keep_exact_rules_and_reject_nonfinite_floats(self):
+    def test_exempt_retrieval_recipe_is_typed_for_every_report_version(self):
         from recipe_numbers import parse_law_float
         from report_numbers import finite_report_values
-        token = parse_law_float('0.50000000000000001')
-        report = {'retrieval_recipe': {'opaque': 10**399, 'weight': token}}
-        finite_report_values(report)
-        self.assertIs(report['retrieval_recipe']['weight'], token)
-        self.assertEqual(str(token.exact), '0.50000000000000001')
-        with self.assertRaisesRegex(ValueError, 'non-finite report value'):
-            finite_report_values({'retrieval_recipe': {'weight': float('inf')}})
+        for version in range(1, 6):
+            with self.subTest(version=version):
+                recipe = recipe_fixture()[0]['retrieval_recipe']
+                token = parse_law_float('0.5')
+                recipe['rrf']['lexical_weight'] = token
+                report = {'version': version, 'retrieval_recipe': recipe}
+                finite_report_values(report)
+                self.assertIs(report['retrieval_recipe']['rrf']['lexical_weight'], token)
+                for change in ('overflow', 'nonfinite', 'inexact', 'missing', 'unknown', 'null'):
+                    bad = copy.deepcopy(report)
+                    if change == 'overflow':
+                        bad['retrieval_recipe']['dense_depth'] = 10**309 - 1
+                    elif change == 'nonfinite':
+                        bad['retrieval_recipe']['rrf']['lexical_weight'] = float('inf')
+                    elif change == 'inexact':
+                        bad['retrieval_recipe']['rrf']['lexical_weight'] = parse_law_float('0.50000000000000001')
+                    elif change == 'missing':
+                        del bad['retrieval_recipe']['dense_depth']
+                    elif change == 'unknown':
+                        bad['retrieval_recipe']['opaque'] = 10**399
+                    else:
+                        bad['retrieval_recipe'] = None
+                    with self.subTest(change=change), self.assertRaises(ValueError):
+                        finite_report_values(bad)
+        finite_report_values({'version': 1})
         with self.assertRaisesRegex(ValueError, 'non-finite report value'):
             finite_report_values({'calibration': {'retrieval_recipe': {'opaque': 10**309 - 1}}})
 

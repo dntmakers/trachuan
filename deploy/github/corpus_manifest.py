@@ -19,7 +19,7 @@ from corpus_evidence import LIMITS as EVIDENCE_LIMITS, RUN_FIELDS, SIDECARS, val
 from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_fixture_history import FixtureHistory
 from corpus_floors import check_floors
-from corpus_manifest_schema import (decode, extensions, identity, read_manifest, validate_heading_evidence,
+from corpus_manifest_schema import (decode, decode_report, extensions, identity, read_manifest, validate_heading_evidence,
                                     validate_manifest)
 from corpus_old_product import check_rejection_records
 from corpus_period import check_partition, check_period, check_record_fields, no_historical_policy
@@ -152,7 +152,7 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     row_bytes = (directory / 'release.json').read_bytes()
     row = decode(row_bytes)
     report_bytes = report_path.read_bytes()
-    report = decode(report_bytes)
+    report = decode_report(report_bytes)
     if not isinstance(row, dict) or row.get('country') != country or row.get('rel') != rel:
         raise ValueError('release row identity differs from inputs')
     validate_authorized(report, country, commit=commit)

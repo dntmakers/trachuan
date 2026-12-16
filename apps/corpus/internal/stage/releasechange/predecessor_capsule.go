@@ -125,11 +125,11 @@ func parseCapsuleManifest(data []byte, country, rel string) (VerifiedManifest, e
 	if len(data) == 0 || len(data) > ManifestSizeLimit || !utf8.Valid(data) {
 		return VerifiedManifest{}, refuse("invalid capsule manifest bytes")
 	}
-	m, err := releaseverify.DecodeManifestJSON(data)
-	if err != nil {
+	if err := exactjson.CheckRecipeEnvelope(data, 64, false, []string{"recipes", "dense"}, []string{"recipes", "chunk"}, []string{"recipes", "lexical"}, []string{"recipes", "retrieval"}); err != nil {
 		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
 	}
-	if err = capsuleManifestDepth(map[string]any(m), 0, false); err != nil {
+	m, err := releaseverify.DecodeManifestJSON(data)
+	if err != nil {
 		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
 	}
 	recipes, ok := m["recipes"].(map[string]any)
@@ -146,30 +146,6 @@ func parseCapsuleManifest(data []byte, country, rel string) (VerifiedManifest, e
 		return VerifiedManifest{}, refuse("invalid capsule manifest identity")
 	}
 	return extractManifestMap(m, country, rel)
-}
-
-func capsuleManifestDepth(value any, depth int, recipes bool) error {
-	if depth > 64 {
-		return fmt.Errorf("JSON nesting limit")
-	}
-	switch item := value.(type) {
-	case map[string]any:
-		for key, child := range item {
-			if recipes && (key == "dense" || key == "chunk" || key == "lexical" || key == "retrieval") {
-				continue
-			}
-			if err := capsuleManifestDepth(child, depth+1, depth == 0 && key == "recipes"); err != nil {
-				return err
-			}
-		}
-	case []any:
-		for _, child := range item {
-			if err := capsuleManifestDepth(child, depth+1, false); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func validateCapsuleBundleJSON(data []byte) error {

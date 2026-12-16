@@ -29,7 +29,7 @@ func decodeLawRecipeSet(dense, chunk, lex, ranking []byte, required bool) (LawRe
 		if len(field.raw) == 0 && !required {
 			continue
 		}
-		if !exactjson.ValidRecipe(field.raw) {
+		if err := exactjson.CheckRecipeEnvelope(field.raw, 0, false, []string{}); err != nil {
 			return LawRecipeSet{}, fmt.Errorf("invalid %s", field.name)
 		}
 	}

@@ -16,6 +16,10 @@ import (
 
 func evalReleaseItem(t *testing.T, artifacts artifact.Store, body string) (releaseItem, string) {
 	t.Helper()
+	if body == `{"status":"complete"}` {
+		digest := strings.Repeat("a", 64)
+		body = fmt.Sprintf(`{"version":1,"status":"complete","recipes":{"query":%q,"document":%q,"chunk":%q,"lexical":%q,"retrieval":%q}}`, digest, digest, digest, digest, digest)
+	}
 	hash := strings.Repeat("a", 64)
 	art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(body), 0600)
@@ -48,6 +52,16 @@ func evidenceReleaseItem(t *testing.T, artifacts artifact.Store, rel string, fil
 		t.Fatal(err)
 	}
 	return releaseItem{Stage: stage.EvidenceStage, State: "done", Key: "vn/" + rel, Path: art.Path, ArtifactHash: art.SHA256}
+}
+
+func TestReleaseDecision_RejectsCurrentReportWithoutRecipes(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	report, _ := evalReleaseItem(t, artifacts, `{"version":5,"status":"complete","country":"vn","rel":"20990102","release_eligible":false}`)
+	evidence := evidenceReleaseItem(t, artifacts, "20990102", evidenceFiles)
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	if _, err := applyReleaseDecision(&releaseRun{}, "vn", "20990102", decisionSnapshot(t, &decision), []releaseItem{report, evidence}, artifacts); err == nil {
+		t.Fatal("accepted report without recipes")
+	}
 }
 
 func TestEvidenceDigests_UsesVerifiedSnapshot(t *testing.T) {

@@ -209,7 +209,7 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil {
 		return frozenInputs{}, refuse("selected report artifact failed verification")
 	}
-	report, err := evaluation.DecodeReport(data)
+	report, err := evaluation.DecodeCurrentReport(data)
 	if err != nil {
 		return frozenInputs{}, refuse("selected report: %v", err)
 	}

@@ -15,6 +15,14 @@ def decode(data, max_depth=None):
     return preserve_recipes(strict_json(data, max_depth=max_depth, parse_float=parse_law_float))
 
 
+def decode_report(data, max_depth=None):
+    report = decode(data, max_depth=max_depth)
+    if (isinstance(report, dict) and type(report.get('version')) is int and report['version'] == 1
+            and 'retrieval_recipe' in report):
+        raise ValueError('version 1 report must omit retrieval_recipe')
+    return report
+
+
 def identity(country, rel):
     require_match(r'[a-z]{2}', country, 'country')
     require_match(r'[0-9]{8}_[0-9]+', rel, 'rel')

@@ -20,6 +20,22 @@ func TestReleaseRecipeHashInputs_RejectsInadmissibleChunk(t *testing.T) {
 	}
 }
 
+func TestReleaseRecipeHashInputs_ChunkDepth(t *testing.T) {
+	lex, _ := lexical.Recipe1().JSON()
+	recipe, _ := retrieval.Recipe2().JSON()
+	dense, _ := json.Marshal(retrieval.DenseRecipe{})
+	for _, tc := range []struct {
+		arrays int
+		accept bool
+	}{{63, true}, {64, false}} {
+		chunk := `{"nested":` + strings.Repeat("[", tc.arrays) + `0` + strings.Repeat("]", tc.arrays) + `}`
+		row := map[string]json.RawMessage{"dense_recipe": dense, "chunk_recipe": []byte(chunk), "lexical_recipe": lex, "retrieval_recipe": recipe}
+		if _, err := releaseRecipeHashInputs(row); (err == nil) != tc.accept {
+			t.Errorf("arrays=%d error=%v", tc.arrays, err)
+		}
+	}
+}
+
 func TestReleaseRecipeHashInputs_RejectsInexactNumbers(t *testing.T) {
 	lex, err := lexical.Recipe1().JSON()
 	if err != nil {

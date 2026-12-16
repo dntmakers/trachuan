@@ -162,7 +162,7 @@ func (s *Stage) prepareSchema3Authorities(ctx context.Context, env stage.Env, ru
 	if err != nil {
 		return schema3Authorities{}, fmt.Errorf("verify committed eval: %w", err)
 	}
-	report, err := evaluation.DecodeReport(reportBytes)
+	report, err := evaluation.DecodeCurrentReport(reportBytes)
 	if err != nil {
 		return schema3Authorities{}, fmt.Errorf("decode selected report: %w", err)
 	}

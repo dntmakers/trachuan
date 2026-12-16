@@ -109,7 +109,7 @@ func newFixture(t *testing.T, decision stage.PreviousReport) *fixture {
 	f := &fixture{t: t, previous: previousRel, env: stage.Env{Artifacts: artifacts}, queries: &fakeQueries{inventories: map[int64]json.RawMessage{}, runs: map[string]store.Run{}}}
 	f.run = stage.Run{ID: 2, Country: "vn", Rel: testRel, Snapshot: stage.Snapshot{PreviousReport: &decision}}
 	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": buildRecipeFixture(t, "{}")})
-	f.report = map[string]any{"status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": map[string]any{"reason": "no previous report"}}
+	f.report = map[string]any{"version": 1, "recipes": map[string]string{"query": strings.Repeat("a", 64), "document": strings.Repeat("a", 64), "chunk": strings.Repeat("a", 64), "lexical": strings.Repeat("a", 64), "retrieval": strings.Repeat("a", 64)}, "status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": map[string]any{"reason": "no previous report"}}
 	f.stage = New(Config{})
 	f.stage.queries = func(stage.Env) store.Querier { return f.queries }
 	f.stage.lookup = func(context.Context, stage.Env, store.Querier, stage.Run) (artifact.Result, error) {

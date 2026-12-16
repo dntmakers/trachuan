@@ -24,5 +24,11 @@ def finite_values(value, recipe=False):
 
 
 def finite_report_values(report):
+    if 'retrieval_recipe' in report:
+        from corpus_recipe_shapes import retrieval_recipe
+        from recipe_numbers import admissible_recipe
+        value = report['retrieval_recipe']
+        if not admissible_recipe(value) or not retrieval_recipe(value):
+            raise ValueError('invalid report retrieval recipe')
     for key, value in report.items():
         finite_values(value, recipe=key == 'retrieval_recipe')

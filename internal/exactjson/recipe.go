@@ -100,6 +100,13 @@ func recipeKeys(value any) bool {
 	return true
 }
 
+func PrintableKeys(raw []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	return decoder.Decode(&value) == nil && recipeKeys(value)
+}
+
 func ValidRecipe(raw []byte) bool {
 	if !EqualJSON(raw, raw) {
 		return false
