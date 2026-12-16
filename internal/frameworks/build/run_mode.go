@@ -21,17 +21,24 @@ func (o RunOptions) runMode() string {
 	return ordinaryMode
 }
 
+func (o RunOptions) syncModeDirectory(base string) error {
+	if o.syncRunDir != nil {
+		return o.syncRunDir(base)
+	}
+	return syncDirectory(base)
+}
+
 func (o RunOptions) writeRunMode(base string) error {
 	if err := writeFile(base, runModeTemp, []byte(o.runMode())); err != nil {
 		return fmt.Errorf("record run mode %s: %w", runModeTemp, err)
 	}
-	if err := syncDirectory(base); err != nil {
+	if err := o.syncModeDirectory(base); err != nil {
 		return err
 	}
 	if err := os.Rename(filepath.Join(base, runModeTemp), filepath.Join(base, runModeFile)); err != nil {
 		return hide("publish .run-mode", err)
 	}
-	return syncDirectory(base)
+	return o.syncModeDirectory(base)
 }
 
 func (o RunOptions) checkRunMode(base string) error {
@@ -56,7 +63,10 @@ func (o RunOptions) bindRunMode(base string, entries []os.DirEntry) error {
 			if err := o.checkRunMode(base); err != nil {
 				return err
 			}
-			return removeRunTemps(base, entries)
+			if err := removeRunTemps(base, entries); err != nil {
+				return err
+			}
+			return o.syncModeDirectory(base)
 		case ".lock", runModeTemp:
 		default:
 			fresh = false

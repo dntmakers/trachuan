@@ -151,3 +151,38 @@ func TestRunMode_InterruptedMarkerPublication(t *testing.T) {
 		})
 	}
 }
+
+func TestRunMode_RetrySyncsVisibleMarkerBeforeSnapshot(t *testing.T) {
+	for _, trial := range []bool{false, true} {
+		t.Run(map[bool]string{true: "trial", false: "ordinary"}[trial], func(t *testing.T) {
+			work := fixture(t)
+			const rel = "20990101"
+			base := filepath.Join(work, rel)
+			capture := &fakeCapture{failure: context.Canceled}
+			opts := RunOptions{TrialRetrieval4: trial, ParserTable: parse.Default(), OCRCapture: capture}
+			opts.syncRunDir = func(dir string) error {
+				resolved, resolveErr := filepath.EvalSymlinks(base)
+				require.NoError(t, resolveErr)
+				require.Equal(t, resolved, dir)
+				_, err := os.Lstat(filepath.Join(dir, ".run-mode"))
+				if os.IsNotExist(err) {
+					return syncDirectory(dir)
+				}
+				require.NoError(t, err)
+				return io.ErrUnexpectedEOF
+			}
+			run := func() error { return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts) }
+			for range 2 {
+				require.ErrorIs(t, run(), io.ErrUnexpectedEOF)
+				require.FileExists(t, filepath.Join(base, ".run-mode"))
+				leftovers, err := filepath.Glob(filepath.Join(base, ".tmp-snapshot-*"))
+				require.NoError(t, err)
+				require.Empty(t, leftovers)
+				require.Zero(t, capture.calls)
+			}
+			opts.syncRunDir = nil
+			require.ErrorIs(t, run(), context.Canceled)
+			require.Equal(t, 1, capture.calls)
+		})
+	}
+}

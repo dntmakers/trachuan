@@ -40,6 +40,7 @@ type RunOptions struct {
 	projectDownstream     downstreamProjector
 	inspectRestored       restoredInspector
 	removeScratch         func(string) error
+	syncRunDir            func(string) error
 }
 
 func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
