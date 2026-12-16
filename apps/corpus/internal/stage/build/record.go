@@ -12,6 +12,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/classify"
+	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/internal/corpuscompat"
@@ -72,6 +73,11 @@ type BuildRecord struct {
 	IndexBytes      int64            `json:"index_bytes"`
 	BuiltAt         time.Time        `json:"built_at"`
 	classification  *classify.ClassificationSet
+	calibration     json.RawMessage
+}
+
+func (record BuildRecord) CalibrationJSON() json.RawMessage {
+	return append(json.RawMessage(nil), record.calibration...)
 }
 
 func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Run, cfg Config) (BuildRecord, string, error) {
@@ -100,7 +106,12 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 		}
 		return nil
 	}
-	buildData, _, err := reader.read("build.json", true)
+	var buildData []byte
+	if reader.verified {
+		buildData, _, err = reader.read("build.json", true)
+	} else {
+		buildData, err = artifact.ReadVerifiedFile(dir, "build.json", hash, 256<<20)
+	}
 	if err != nil {
 		return BuildRecord{}, "", fmt.Errorf("read build.json: %w", err)
 	}
@@ -191,13 +202,19 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 			return record, "", fmt.Errorf("provenance hash mismatch")
 		}
 	}
-	calibration, _, err := reader.read("calibration.json", true)
+	var calibration []byte
+	if reader.verified {
+		calibration, _, err = reader.read("calibration.json", true)
+	} else {
+		calibration, err = artifact.ReadVerifiedFile(dir, "calibration.json", hash, 256<<20)
+	}
 	if err != nil {
 		return record, "", fmt.Errorf("read calibration: %w", err)
 	}
 	if err = verifyCalibration(record.RetrievalRecipe, calibration); err != nil {
 		return record, "", err
 	}
+	record.calibration = calibration
 
 	dump := filepath.Join(dir, "corpus.dump")
 	f, err := os.Open(dump)
@@ -235,7 +252,7 @@ func verifyCalibration(recipeJSON, calibration []byte) error {
 	if err != nil {
 		return fmt.Errorf("decode retrieval abstention: %w", err)
 	}
-	result, err := exactjson.Object(calibration)
+	result, err := evaluation.DecodeCalibration(calibration)
 	if err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
 	}

@@ -40,7 +40,7 @@ func installPipelinePredecessor(t *testing.T, run *stage.Run, artifacts artifact
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := map[string]any{"kind": "trachuan.corpus-release", "version": 1, "country": "vn", "rel": rel, "database": "corpus_vn_" + rel, "previous": date.AddDate(0, 0, -1).Format("20060102"), "dump": map[string]any{"sha256": strings.Repeat("a", 64)}, "report": map[string]any{"sha256": bareSHA256(report), "quality_pass": true}, "build_artifact_sha256": strings.Repeat("b", 64), "recipes": map[string]any{"retrieval": recipeObject}}
+	manifest := map[string]any{"kind": "trachuan.corpus-release", "version": 1, "country": "vn", "rel": rel, "database": "corpus_vn_" + rel, "previous": date.AddDate(0, 0, -1).Format("20060102"), "dump": map[string]any{"sha256": strings.Repeat("a", 64), "object": "vn/" + rel + "/corpus.dump", "size": 1}, "report": map[string]any{"sha256": bareSHA256(report), "quality_pass": true}, "build_artifact_sha256": strings.Repeat("b", 64), "recipes": map[string]any{"retrieval": recipeObject, "dense": map[string]any{"query_hash": strings.Repeat("2", 64)}, "lexical": map[string]any{"version": 1}, "chunk": map[string]any{"version": 1}}, "repository": "dntmakers/trachuan", "commit": strings.Repeat("1", 40), "sequence": 1, "schema_version": 8, "extensions": map[string]any{"vector": "1.0", "ltree": "1.0"}, "heading_evidence": map[string]any{"projection": 1, "scan_sha256": strings.Repeat("a", 64), "exclusions_sha256": strings.Repeat("a", 64)}}
 	manifestBytes, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)

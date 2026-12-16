@@ -109,8 +109,35 @@ func TestProcess_ComparesWithFrozenReportNotConfig(t *testing.T) {
 	if _, err = s.Process(context.Background(), env, run, items[0]); !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v", err)
 	}
-	if want := filepath.Join(artifacts.Abs(decision.Path), stage.PreviousReportFile); opts.PreviousReport != want {
-		t.Fatalf("previous = %q, want %q", opts.PreviousReport, want)
+	if got := string(opts.PreviousReportBytes); got != `{"rel":"20990101_1"}` {
+		t.Fatalf("previous bytes = %q", got)
+	}
+}
+
+func TestProcess_FrozenReportBytesSurviveFileChange(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	decision := frozenReport(t, artifacts, `{"rel":"20990101_1"}`)
+	var opts evaluation.Options
+	sentinel := errors.New("evaluation reached")
+	s := decisionStage(&opts, sentinel)
+	run := decidedRun(decision)
+	env := stage.Env{Artifacts: artifacts}
+	items, err := s.Plan(context.Background(), env, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Process(context.Background(), env, run, items[0]); !errors.Is(err, sentinel) {
+		t.Fatal(err)
+	}
+	path := filepath.Join(artifacts.Abs(decision.Path), stage.PreviousReportFile)
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte(`{"rel":"changed"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if string(opts.PreviousReportBytes) != `{"rel":"20990101_1"}` {
+		t.Fatal("frozen bytes changed")
 	}
 }
 
@@ -165,8 +192,8 @@ func TestProcess_RunWithoutDecisionKeepsConfiguredReport(t *testing.T) {
 	if _, err = s.Process(context.Background(), stage.Env{}, run, items[0]); !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v", err)
 	}
-	if opts.PreviousReport != path {
-		t.Fatalf("previous = %q", opts.PreviousReport)
+	if string(opts.PreviousReportBytes) != "prior" {
+		t.Fatalf("previous bytes = %q", opts.PreviousReportBytes)
 	}
 }
 

@@ -23,14 +23,8 @@ func projectionReadError(err error) error {
 }
 
 func (s *Stage) checkProjection(ctx context.Context, env stage.Env, run stage.Run, inputs frozenInputs, evidenceDir string) error {
-	data, err := os.ReadFile(filepath.Join(inputs.buildDir, "build.json"))
-	if err != nil {
-		return refuse("read build record: %v", err)
-	}
-	record, err := build.DecodeBuildRecord(data)
-	if err != nil {
-		return refuse("decode build record: %v", err)
-	}
+	record := inputs.buildRecord
+	var err error
 	if record.SchemaVersion < 9 {
 		return nil
 	}

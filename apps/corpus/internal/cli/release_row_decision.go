@@ -70,7 +70,7 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 			if manifest != item.ArtifactHash {
 				return false, fmt.Errorf("evaluation artifact failed verification: manifest %s, recorded %s", manifest, item.ArtifactHash)
 			}
-			data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+			data, err := artifact.ReadVerifiedFile(dir, "report.json", item.ArtifactHash, 256<<20)
 			if err != nil {
 				return false, fmt.Errorf("read evaluation report: %w", err)
 			}

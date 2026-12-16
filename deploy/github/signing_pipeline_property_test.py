@@ -83,7 +83,9 @@ class SigningPipelinePropertyTest(unittest.TestCase):
                     self.assertIsNotNone(digest)
                     env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1',
                                VERIFIED_DUMP_SHA256=report['dump_sha256'], VERIFIED_ROW_SHA256=digest,
-                               VERIFIED_RECIPES_PLAIN='1')
+                               VERIFIED_RECIPES_PLAIN='1',
+                               REPORT_SHA256=hashlib.sha256((path / 'report.json').read_bytes()).hexdigest(),
+                               RELEASE_SHA256=hashlib.sha256((path / 'release.json').read_bytes()).hexdigest())
                     argv = ['corpus_manifest.py', 'create', 'vn', row['rel'], str(path), str(path / 'report.json')]
                     with patch.dict(os.environ, env), patch.object(sys, 'argv', argv), \
                             patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \

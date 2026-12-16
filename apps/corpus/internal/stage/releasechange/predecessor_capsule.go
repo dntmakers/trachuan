@@ -12,6 +12,8 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func LoadVerifiedPredecessor(ctx context.Context, artifacts artifact.Store, run stage.Run) (VerifiedPredecessor, error) {
@@ -123,23 +125,51 @@ func parseCapsuleManifest(data []byte, country, rel string) (VerifiedManifest, e
 	if len(data) == 0 || len(data) > ManifestSizeLimit || !utf8.Valid(data) {
 		return VerifiedManifest{}, refuse("invalid capsule manifest bytes")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	val, err := decodeUniqueJSONDepth(dec, 0)
+	m, err := releaseverify.DecodeManifestJSON(data)
 	if err != nil {
 		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
 	}
-	if _, err = dec.Token(); !errors.Is(err, io.EOF) {
-		return VerifiedManifest{}, refuse("trailing capsule manifest JSON")
+	if err = capsuleManifestDepth(map[string]any(m), 0, false); err != nil {
+		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
 	}
-	m, ok := val.(map[string]any)
+	recipes, ok := m["recipes"].(map[string]any)
 	if !ok {
-		return VerifiedManifest{}, refuse("capsule manifest is not a JSON object")
+		return VerifiedManifest{}, refuse("capsule manifest recipes missing")
+	}
+	for _, name := range []string{"dense", "chunk", "lexical", "retrieval"} {
+		raw, encodeErr := json.Marshal(recipes[name])
+		if encodeErr != nil || !exactjson.ValidRecipe(raw) {
+			return VerifiedManifest{}, refuse("invalid capsule %s recipe", name)
+		}
 	}
 	if m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["database"] != "corpus_"+country+"_"+rel {
 		return VerifiedManifest{}, refuse("invalid capsule manifest identity")
 	}
 	return extractManifestMap(m, country, rel)
+}
+
+func capsuleManifestDepth(value any, depth int, recipes bool) error {
+	if depth > 64 {
+		return fmt.Errorf("JSON nesting limit")
+	}
+	switch item := value.(type) {
+	case map[string]any:
+		for key, child := range item {
+			if recipes && (key == "dense" || key == "chunk" || key == "lexical" || key == "retrieval") {
+				continue
+			}
+			if err := capsuleManifestDepth(child, depth+1, depth == 0 && key == "recipes"); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, child := range item {
+			if err := capsuleManifestDepth(child, depth+1, false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func validateCapsuleBundleJSON(data []byte) error {

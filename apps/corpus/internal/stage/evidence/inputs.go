@@ -91,9 +91,10 @@ type predecessor struct {
 
 type frozenInputs struct {
 	build        artifact.Result
+	buildRecord  buildstage.BuildRecord
 	registryHash string
 	buildDir     string
-	reportPath   string
+	reportBytes  []byte
 	reportSHA256 string
 	dumpSHA256   string
 	gapSnapshot  string
@@ -195,8 +196,7 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil || manifest != sum {
 		return frozenInputs{}, refuse("selected report artifact failed verification")
 	}
-	reportPath := filepath.Join(dir, "report.json")
-	data, err := os.ReadFile(reportPath)
+	data, err := artifact.ReadVerifiedFile(dir, "report.json", sum, 256<<20)
 	if err != nil {
 		return frozenInputs{}, fmt.Errorf("read selected report: %w", err)
 	}
@@ -222,9 +222,9 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 		return frozenInputs{}, err
 	}
 	buildDir := env.Artifacts.Abs(build.Path)
-	buildData, err := os.ReadFile(filepath.Join(buildDir, "build.json"))
+	buildData, err := artifact.ReadVerifiedFile(buildDir, "build.json", build.SHA256, 256<<20)
 	if err != nil {
-		return frozenInputs{}, refuse("read build record: %v", err)
+		return frozenInputs{}, refuse("build artifact failed verification")
 	}
 	buildRecord, err := buildstage.DecodeBuildRecord(buildData)
 	if err != nil {
@@ -250,7 +250,7 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if buildRecord.SchemaVersion >= 9 && previous.identitySHA256 != run.Snapshot.LockedPredecessor.IdentitySHA256 {
 		return frozenInputs{}, refuse("predecessor identity differs from locked decision")
 	}
-	return frozenInputs{build: build, registryHash: evidenceRegistryHash(run.Snapshot), buildDir: buildDir, reportPath: reportPath, reportSHA256: bareSHA256(data), dumpSHA256: report.DumpSHA256, gapSnapshot: gaps, knowledge: knowledge, predecessor: previous}, nil
+	return frozenInputs{build: build, buildRecord: buildRecord, registryHash: evidenceRegistryHash(run.Snapshot), buildDir: buildDir, reportBytes: data, reportSHA256: bareSHA256(data), dumpSHA256: report.DumpSHA256, gapSnapshot: gaps, knowledge: knowledge, predecessor: previous}, nil
 }
 
 func resolvePredecessor(ctx context.Context, env stage.Env, q store.Querier, run stage.Run, decision stage.PreviousReport, compared *evaluation.ComparedRelease) (predecessor, error) {

@@ -1,18 +1,14 @@
 import argparse
-import hashlib
 import os
 from pathlib import Path
 
 from artifact_snapshot import SnapshotDirectory
-from corpus_manifest import LAW_LIMITS, create_from_inputs, decode, read_manifest, validated_inputs
-from corpus_dump import require_verified_projection
-from corpus_verified import require_verified
+from corpus_manifest import LAW_LIMITS, read_manifest, signing_inputs
 from corpus_production import signable_release
 from corpus_registry import channel
 from corpus_sealed import MANIFEST_LIMIT, publish_and_promote
 from manifest import require_match
 from repositories import require_listed, write_repository
-from recipe_spelling import law as require_recipe_spelling
 
 
 def publish(report_sha256, release_sha256, directory, ref, commit, repository, sequence=None):
@@ -38,29 +34,13 @@ def publish_captured(report_sha256, release_sha256, directory, ref, commit, repo
     obj = read_manifest(manifest_bytes)
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
-    require_verified(obj)
-    require_verified_projection(obj)
-    report = (snapshot / 'report.json').read_bytes()
-    digest = hashlib.sha256(report).hexdigest()
-    if digest != report_sha256:
-        raise ValueError('report differs from the dispatched SHA-256')
-    if digest != obj['report']['sha256']:
-        raise ValueError('report differs from corpus manifest')
-    release = (snapshot / 'release.json').read_bytes()
-    if hashlib.sha256(release).hexdigest() != release_sha256:
-        raise ValueError('release.json differs from the dispatched SHA-256')
-    require_recipe_spelling(release, report, manifest_bytes)
-    release_obj = decode(release)
-    if not isinstance(release_obj, dict) or not isinstance(release_obj.get('run'), dict):
-        raise ValueError('invalid release row')
-    run = release_obj['run']
-    findings_path = snapshot / 'findings.json'
-    findings = findings_path.read_bytes() if findings_path.exists() else None
-    inputs = validated_inputs(obj['country'], obj['rel'], snapshot, snapshot / 'report.json', signing=True, commit=commit)
-    rebuilt = create_from_inputs(repository, commit, sequence, obj['country'], obj['rel'], inputs)
+    inputs, rebuilt, _ = signing_inputs(repository, commit, sequence, obj['country'], obj['rel'], snapshot,
+                                         snapshot / 'report.json', report_sha256, release_sha256)
     if manifest_bytes != rebuilt:
         raise ValueError('law manifest differs from validated release')
-    current = signable_release(obj, decode(report), run, directory / 'production', repository, findings_bytes=findings)
+    findings_path = snapshot / 'findings.json'
+    findings = findings_path.read_bytes() if findings_path.exists() else None
+    current = signable_release(obj, inputs.report, inputs.row['run'], directory / 'production', repository, findings_bytes=findings)
     return publish_and_promote(manifest_bytes, channel(repository), obj['country'], obj['rel'], repository, ref, commit,
                                obj['sequence'], current['sequence'])
 

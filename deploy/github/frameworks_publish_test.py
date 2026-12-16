@@ -1,6 +1,7 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
 import contextlib
+import copy
 import importlib
 import io
 import json
@@ -67,6 +68,38 @@ class FrameworksPublishTest(unittest.TestCase):
             with self.subTest(left=left, right=right):
                 self.assertEqual(self.module.changed_fields(signed, rebuilt), [])
 
+    def test_release_rejects_replacement_after_prepare(self):
+        original = self.module.prepare_captured
+        replacement = link_previous(copy.deepcopy(self.value), state(PREVIOUS))
+        from frameworks_verified import row_sha256
+        self.assertEqual(digest(replacement['dump']), os.environ['VERIFIED_DUMP_SHA256'])
+        self.assertEqual(row_sha256(replacement['row']), os.environ['VERIFIED_ROW_SHA256'])
+        def replace(*args):
+            output = original(*args)
+            write_objects(self.directory / 'objects', replacement)
+            (output / 'manifest.json').write_bytes(canonical(manifest_object(replacement, sequence=5)))
+            return output
+        with patch.object(self.module, 'prepare_captured', side_effect=replace), \
+                patch.object(self.module, 'tagged_release', return_value=None), \
+                patch.object(self.module, 'require_signed'), \
+                patch.object(self.module, 'production', return_value={'sequence': 6}), \
+                patch.object(self.module, 'require_tag_digest'), \
+                self.assertRaises(ValueError):
+            self.run_release()
+
+    def test_standalone_publish_rejects_replacement_report(self):
+        replacement = copy.deepcopy(self.value)
+        replacement['report']['replacement'] = True
+        write_objects(self.directory / 'objects', replacement)
+        directory = self.directory / 'sign'
+        directory.mkdir()
+        (directory / 'manifest.json').write_bytes(canonical(manifest_object(replacement, sequence=5)))
+        with patch.object(self.module, 'publish_sealed') as sealed, \
+                self.assertRaisesRegex(ValueError, 'dispatched SHA-256'):
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan',
+                                REL, report_hash(self.value))
+        sealed.assert_not_called()
+
     def test_prepare_opens_each_artifact_once(self):
         from collections import Counter
         from frameworks_release import LIMITS
@@ -121,7 +154,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 patch.object(self.module, 'tagged_release', return_value=None), \
                 patch.object(self.module, 'publish_sealed', return_value=published), \
                 patch.object(self.module, 'require_tag_digest'), patch.object(self.module, 'production', return_value={'sequence': 6}):
-            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         self.assertEqual(counts, Counter({path: 1 for path in paths}))
 
     def test_publish_uses_captured_bytes_if_evaluate_is_swapped_after_validation(self):
@@ -140,7 +173,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 patch.object(self.module, 'tagged_release', return_value=None), \
                 patch.object(self.module, 'publish_sealed', return_value=published) as sealed, \
                 patch.object(self.module, 'require_tag_digest'), patch.object(self.module, 'production', return_value={'sequence': 6}):
-            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         sealed.assert_called_once()
 
     def test_publish_refuses_manifest_with_another_workflow_sequence(self):
@@ -153,7 +186,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 patch.object(self.module, 'publish_sealed', return_value=published) as sealed, \
                 patch.object(self.module, 'require_tag_digest'), \
                 patch.object(self.module, 'production', return_value={'sequence': 7}), self.assertRaises(ValueError):
-            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         sealed.assert_not_called()
 
     def test_publish_refuses_prepared_manifest_with_changed_report_hash(self):
@@ -168,7 +201,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 patch.object(self.module, 'publish_sealed', return_value=published) as sealed, \
                 patch.object(self.module, 'require_tag_digest'), \
                 patch.object(self.module, 'production', return_value={'sequence': 6}), self.assertRaises(ValueError):
-            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         sealed.assert_not_called()
 
     def test_publish_seals_captured_bytes_when_manifest_is_swapped(self):
@@ -186,7 +219,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 patch.object(self.module, 'publish_sealed', create=True, return_value=published) as sealed, \
                 patch.object(self.module, 'require_tag_digest', create=True), \
                 patch.object(self.module, 'production', return_value={'sequence': 6}):
-            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(directory, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         self.assertEqual(sealed.call_args.args[0], data)
 
     def test_prepared_signing_refuses_non_go_evaluate_recipe_spelling(self):
@@ -225,7 +258,7 @@ class FrameworksPublishTest(unittest.TestCase):
                             if action == 'prepare':
                                 self.module.prepare(REL, report_hash(value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
                             else:
-                                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(value))
 
     def test_dump_singleton_selection_gates_both_signing_entrypoints(self):
         from frameworks_verified import verify
@@ -264,7 +297,7 @@ class FrameworksPublishTest(unittest.TestCase):
                         if action == 'prepare':
                             self.module.prepare(REL, report_hash(bad), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
                         else:
-                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(bad))
         self.assertEqual(calls(self.log), [])
         self.value = value
         write_objects(objects, value)
@@ -303,7 +336,7 @@ class FrameworksPublishTest(unittest.TestCase):
                         if action == 'prepare':
                             self.module.prepare(REL, report_hash(self.value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
                         else:
-                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         self.assertEqual(calls(self.log), [])
 
     def test_publish_requires_manifest_counts_to_match_verified_row(self):
@@ -315,7 +348,7 @@ class FrameworksPublishTest(unittest.TestCase):
         with patch.object(self.module, 'tagged_release', return_value=None), patch.object(self.module, 'publish_sealed'), \
                 patch.object(self.module, 'production', return_value={'sequence': 9}):
             with self.assertRaisesRegex(ValueError, 'counts.*release row'):
-                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
 
     def test_publish_requires_manifest_to_bind_verified_dump(self):
         sign_dir = self.directory / 'different-dump'
@@ -326,7 +359,7 @@ class FrameworksPublishTest(unittest.TestCase):
         with patch.object(self.module, 'tagged_release', return_value=None), patch.object(self.module, 'publish_sealed'), \
                 patch.object(self.module, 'production', return_value={'sequence': 9}):
             with self.assertRaisesRegex(ValueError, 'verified dump'):
-                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
 
     def test_four_pair_is_refused_before_signing(self):
         self.value = state_four()
@@ -340,7 +373,7 @@ class FrameworksPublishTest(unittest.TestCase):
         sign_dir.mkdir()
         (sign_dir / 'manifest.json').write_bytes(canonical(manifest_object(state_four(), sequence=5)))
         with self.assertRaisesRegex(ValueError, 'not signable'):
-            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
         self.assertEqual(calls(self.log), [])
 
     def test_malformed_versions_are_refused_before_signing(self):
@@ -624,7 +657,7 @@ steps.validate({'database_name': 'frameworks_' + value['manifest']['rel'], 'mani
                            else '^signing again would change signed fields: repository$' if field == 'repository'
                            else '^frameworks manifest differs from validated release$')
                 with patch.dict(os.environ, GITHUB_RUN_NUMBER='9'), self.assertRaisesRegex(ValueError, pattern):
-                    self.module.publish(sign_dir, self.directory / ('prod-' + name), MAIN, 'e' * 40, repo)
+                    self.module.publish(sign_dir, self.directory / ('prod-' + name), MAIN, 'e' * 40, repo, REL, report_hash(self.value))
                 self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
 
         reset_dirs()
@@ -692,7 +725,7 @@ steps.validate({'database_name': 'frameworks_' + value['manifest']['rel'], 'mani
         sign.mkdir()
         (sign / 'manifest.json').write_bytes(canonical(manifest_object(self.value)))
         with self.assertRaisesRegex(ValueError, '^manifest source differs from workflow source$'):
-            self.module.publish(sign, self.directory / 'production', MAIN, 'b' * 40, 'dannyota/trachuan')
+            self.module.publish(sign, self.directory / 'production', MAIN, 'b' * 40, 'dannyota/trachuan', REL, report_hash(self.value))
         self.assertEqual(calls(self.log), [])
 
     def test_consistent_schema_1_is_refused_before_signing(self):
@@ -709,7 +742,7 @@ steps.validate({'database_name': 'frameworks_' + value['manifest']['rel'], 'mani
             sign.mkdir()
             (sign / 'manifest.json').write_bytes(canonical(manifest_object(value, sequence=5)))
             with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
-                self.module.publish(sign, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+                self.module.publish(sign, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan', REL, report_hash(self.value))
             self.assertEqual(calls(self.log), [])
 
     def test_failed_signing_pushes_nothing(self):

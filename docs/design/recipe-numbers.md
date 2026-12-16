@@ -31,14 +31,18 @@ recipes alike. Other JSON fields keep the general parsers' 4,300-digit integer
 bound.
 
 Each record that carries a recipe has one reader, and every caller goes through
-it. Guard tests hold that for law build records and frameworks build steps: an
-artifact's file name and the recipe columns in a `SELECT` may appear in non-test
-Go only in the reader, the writer and exceptions listed by path, function and
-reason. The guards scan `apps/corpus/internal` and `internal/frameworks/build`
-and read literals; a file name or SQL assembled at run time, an alias, a
-reference outside those trees and a new read inside a listed exception are
-accepted limits. A signing command reads each artifact once and runs every
-check, and builds everything it signs, from those bytes.
+it: the law build record, release row, evaluation report, calibration, signed
+manifest and predecessor capsule, and the frameworks build steps. Once a step
+has checked an artifact's hash, later steps in that run use those bytes and do
+not open the path again. Guard tests hold both: an artifact's file name and the
+recipe columns in a `SELECT` may appear in non-test Go only in the reader, the
+writer and exceptions listed by path, function and reason. The guards scan
+`apps/corpus/internal` and `internal/frameworks/build` and read literals; a file
+name or SQL assembled at run time, an alias, a reference outside those trees and
+a new read inside a listed exception are accepted limits. A signing command
+reads each artifact once, runs every check and builds everything it signs from
+those bytes, and publication runs the same checks with the same dispatch pins
+that authorized preparation.
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. Each release path states what its signer compares as bytes.

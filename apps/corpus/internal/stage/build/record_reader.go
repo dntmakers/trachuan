@@ -6,7 +6,6 @@ import (
 
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 )
 
 func DecodeBuildRecord(data []byte) (BuildRecord, error) {
@@ -30,17 +29,6 @@ func DecodeBuildRecord(data []byte) (BuildRecord, error) {
 }
 
 func validateRecipeSet(dense, chunk, lexicalRaw, ranking []byte) error {
-	if _, err := retrieval.DecodeDenseRecipe(dense); err != nil {
-		return fmt.Errorf("invalid build dense recipe: %w", err)
-	}
-	if !exactjson.ValidRecipe(chunk) {
-		return fmt.Errorf("invalid build chunk recipe")
-	}
-	if _, err := lexical.Decode(lexicalRaw); err != nil {
-		return fmt.Errorf("invalid build lexical recipe: %w", err)
-	}
-	if _, err := retrieval.DecodeRecipe(ranking); err != nil {
-		return fmt.Errorf("invalid build retrieval recipe: %w", err)
-	}
-	return nil
+	_, err := retrieval.DecodeLawRecipeSet(dense, chunk, lexicalRaw, ranking)
+	return err
 }

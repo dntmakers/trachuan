@@ -3,7 +3,6 @@ package eval
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,6 +60,10 @@ func dateForRun(run stage.Run) (time.Time, error) {
 	return d, nil
 }
 func (s *Stage) inputHash(art artifact.Result, run stage.Run) (string, error) {
+	return s.inputHashWithPrevious(art, run, nil, false)
+}
+
+func (s *Stage) inputHashWithPrevious(art artifact.Result, run stage.Run, previousBytes []byte, frozen bool) (string, error) {
 	d, err := dateForRun(run)
 	if err != nil {
 		return "", err
@@ -69,9 +72,13 @@ func (s *Stage) inputHash(art artifact.Result, run stage.Run) (string, error) {
 	if decision := run.Snapshot.PreviousReport; decision != nil {
 		previous = decision.SHA256
 	} else if s.cfg.Previous != "" {
-		b, e := os.ReadFile(s.cfg.Previous)
-		if e != nil {
-			return "", fmt.Errorf("read previous report: %w", e)
+		b := previousBytes
+		if !frozen {
+			var e error
+			b, e = os.ReadFile(s.cfg.Previous)
+			if e != nil {
+				return "", fmt.Errorf("read previous report: %w", e)
+			}
 		}
 		previous = fmt.Sprintf("%x", sha256.Sum256(b))
 	}
@@ -104,6 +111,7 @@ func (s *Stage) Evaluate(ctx context.Context, env stage.Env, run stage.Run, opts
 		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("ensure build: %w", err)
 	}
 	opts.PreviousReport = s.cfg.Previous
+	opts.PreviousReportBytes = nil
 	return s.runBuild(ctx, env, run, db, art, opts)
 }
 
@@ -128,13 +136,9 @@ func (s *Stage) evaluateBuild(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil {
 		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("open retrieval: %w", evaluation.OfflineError(err))
 	}
-	calibration, err := os.ReadFile(filepath.Join(env.Artifacts.Abs(art.Path), "calibration.json"))
-	if err != nil {
-		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("read calibration: %w", err)
-	}
-	var cal any
-	if err = json.Unmarshal(calibration, &cal); err != nil {
-		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("decode calibration: %w", err)
+	calibration := db.Record.CalibrationJSON()
+	if len(calibration) == 0 {
+		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("verified calibration missing")
 	}
 	if db.Record.IdentityMapSHA256 != s.cfg.Suite.Hashes.IdentityMap {
 		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("identity map differs from build input")
@@ -199,7 +203,7 @@ func (s *Stage) evaluateBuild(ctx context.Context, env stage.Env, run stage.Run,
 	opts.BuildArtifactSHA256 = art.SHA256
 	opts.DumpSHA256 = db.Record.Dump.SHA256
 	opts.DatabaseInstanceKind = db.Instance
-	opts.Calibration = cal
+	opts.Calibration = calibration
 	opts.Software = map[string]string{"postgresql": db.Record.PostgresVersion, "pgvector": db.Record.PGVectorVersion, "ltree": db.Record.LtreeVersion, "pg_dump": db.Record.PgDumpVersion, "worker": db.Record.WorkerVersion}
 	report, cache, err := evaluation.Run(ctx, engine, suite, opts)
 	if err != nil {
@@ -229,14 +233,14 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, fmt.Errorf("ensure build: %w", err)
 	}
-	if err = s.checkFrozenInput(ctx, env, run, item, art); err != nil {
-		return stage.Output{}, err
-	}
 	previous, err := s.stagePrevious(env, run)
 	if err != nil {
 		return stage.Output{}, err
 	}
-	report, cache, err := s.runBuild(ctx, env, run, db, art, evaluation.Options{PreviousReport: previous})
+	if err = s.checkFrozenInput(ctx, env, run, item, art, previous); err != nil {
+		return stage.Output{}, err
+	}
+	report, cache, err := s.runBuild(ctx, env, run, db, art, evaluation.Options{PreviousReportBytes: previous})
 	if err != nil {
 		return stage.Output{}, err
 	}
@@ -283,7 +287,7 @@ func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item 
 		if err != nil || sum != art.SHA256 {
 			return stage.Resolution{}, fmt.Errorf("invalid evaluation artifact")
 		}
-		data, err = os.ReadFile(filepath.Join(env.Artifacts.Abs(art.Path), "report.json"))
+		data, err = artifact.ReadVerifiedFile(env.Artifacts.Abs(art.Path), "report.json", art.SHA256, 256<<20)
 	} else {
 		data, err = ReadVerifiedMemberContext(ctx, env.Artifacts.Abs(art.Path), art.SHA256, "report.json")
 	}
@@ -306,23 +310,26 @@ func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item 
 	return s.resolveGapInventory(ctx, env, run, item, art, r)
 }
 
-func (s *Stage) stagePrevious(env stage.Env, run stage.Run) (string, error) {
+func (s *Stage) stagePrevious(env stage.Env, run stage.Run) ([]byte, error) {
 	decision := run.Snapshot.PreviousReport
 	if decision == nil {
-		return s.cfg.Previous, nil
+		if s.cfg.Previous == "" {
+			return nil, nil
+		}
+		return os.ReadFile(s.cfg.Previous)
 	}
 	if decision.None() {
-		return "", nil
+		return nil, nil
 	}
 	path := filepath.Join(env.Artifacts.Abs(decision.Path), stage.PreviousReportFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read frozen previous report: %w", err)
+		return nil, fmt.Errorf("read frozen previous report: %w", err)
 	}
 	if fmt.Sprintf("%x", sha256.Sum256(data)) != decision.SHA256 {
-		return "", fmt.Errorf("frozen previous report SHA-256 differs from the run's decision")
+		return nil, fmt.Errorf("frozen previous report SHA-256 differs from the run's decision")
 	}
-	return path, nil
+	return data, nil
 }
 
 func checkDecision(decision *stage.PreviousReport, r evaluation.Report) error {

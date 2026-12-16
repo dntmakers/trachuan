@@ -60,15 +60,11 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	if !slices.Contains(corpusdb.SupportedSchemaVersions(), r.SchemaVersion) {
 		return Release{}, fmt.Errorf("corpus schema version %d, supported versions %v", r.SchemaVersion, corpusdb.SupportedSchemaVersions())
 	}
-	if r.DenseRecipe, err = DecodeDenseRecipe(dense); err != nil || json.Unmarshal(stats, &r.LexicalStats) != nil {
+	decoded, err := DecodeLawRecipeSet(dense, r.ChunkRecipe, lex, retrieval)
+	if err != nil || json.Unmarshal(stats, &r.LexicalStats) != nil {
 		return Release{}, errors.New("invalid release metadata")
 	}
-	if r.RetrievalRecipe, err = DecodeRecipe(retrieval); err != nil {
-		return Release{}, errors.New("invalid release metadata")
-	}
-	if r.LexicalRecipe, err = lexical.Decode(lex); err != nil {
-		return Release{}, errors.New("invalid release metadata")
-	}
+	r.DenseRecipe, r.LexicalRecipe, r.RetrievalRecipe = decoded.Dense, decoded.Lexical, decoded.Retrieval
 	return r, nil
 }
 

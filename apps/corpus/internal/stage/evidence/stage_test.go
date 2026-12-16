@@ -351,7 +351,7 @@ func TestProcess_DetectorFindingsAndCounts(t *testing.T) {
 	if got := file.Detectors["cross"]; got != (DetectorCounts{Complete: true, Severity: detector.Review, Observed: 3, NotObservable: 1}) || len(file.Findings) != 1 {
 		t.Fatalf("file = %+v", file)
 	}
-	if seen.Run.Rel != testRel || seen.BuildDir == "" || filepath.Base(seen.ReportPath) != "report.json" {
+	if seen.Run.Rel != testRel || seen.BuildDir == "" || len(seen.ReportBytes) == 0 {
 		t.Fatalf("inputs = %+v", seen)
 	}
 }

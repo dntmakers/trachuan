@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -26,6 +27,25 @@ func (r recipeRow) Scan(dest ...any) error {
 type recipeQuery struct{ row recipeRow }
 
 func (q recipeQuery) QueryRow(context.Context, string, ...any) pgx.Row { return q.row }
+
+func TestReadReleaseRecipes_QueryErrorIsNotInvalidContents(t *testing.T) {
+	want := errors.New("connection failed")
+	q := detectorQuery(func(context.Context, string, ...any) pgx.Row {
+		return detectorRow(func(...any) error { return want })
+	})
+	_, _, err := readReleaseRecipes(context.Background(), q, BuildRecord{}, false)
+	if !errors.Is(err, want) || incompleteDatabase(err) {
+		t.Fatalf("query error misclassified: %v", err)
+	}
+}
+
+func TestReadReleaseRecipes_ClassifiesInvalidContents(t *testing.T) {
+	q := recipeQuery{recipeRow{[4]json.RawMessage{json.RawMessage(`{}`), json.RawMessage(`{}`), json.RawMessage(`{}`), json.RawMessage(`{}`)}}}
+	_, _, err := readReleaseRecipes(context.Background(), q, BuildRecord{}, false)
+	if !incompleteDatabase(err) {
+		t.Fatalf("invalid stored recipe did not classify as incomplete database: %v", err)
+	}
+}
 
 func TestMatchReleaseRecord_RecipeNumbers(t *testing.T) {
 	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()

@@ -268,26 +268,39 @@ def create_from_inputs(repository, commit, sequence, country, rel, inputs, previ
     return canonical(validate_manifest(obj))
 
 
-def prepare_first(args, repository, commit):
+def signing_inputs(repository, commit, sequence, country, rel, snapshot, report_path, report_sha256, release_sha256):
     from corpus_dump import require_verified_projection
     from corpus_previous import check_remote
+    from corpus_sealed import MANIFEST_LIMIT
     from corpus_verified import require_verified
     from recipe_spelling import law as require_recipe_spelling
+    require_match(r'[0-9a-f]{64}', report_sha256, 'report SHA-256')
+    require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
+    inputs = validated_inputs(country, rel, snapshot, report_path, signing=True, commit=commit)
+    if hashlib.sha256(inputs.data['report.json']).hexdigest() != report_sha256:
+        raise ValueError('report differs from the dispatched SHA-256')
+    if hashlib.sha256(inputs.data['release.json']).hexdigest() != release_sha256:
+        raise ValueError('release.json differs from the dispatched SHA-256')
+    previous_report = check_remote(inputs.report, repository, release_row=inputs.row, sidecars=inputs.sidecars)
+    data = create_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report=previous_report)
+    if len(data) > MANIFEST_LIMIT:
+        raise ValueError('law manifest exceeds size limit')
+    require_recipe_spelling(inputs.data['release.json'], inputs.data['report.json'], data)
+    manifest = read_manifest(data)
+    require_verified(manifest)
+    require_verified_projection(manifest)
+    return inputs, data, manifest
+
+
+def prepare_first(args, repository, commit):
     with ExitStack() as stack:
         snapshot = stack.enter_context(SnapshotDirectory(args.directory, LAW_LIMITS, digest_only=('corpus.dump',)))
         report_path = captured_report(stack, snapshot, args.directory, args.report)
-        inputs = validated_inputs(args.country, args.rel, snapshot, report_path, signing=True, commit=commit)
-        row, report, _, sidecars, _, _ = inputs
-        if sidecars is not None:
-            print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
-            print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
-        previous_report = check_remote(report, repository, release_row=row, sidecars=sidecars)
-        data = create_from_inputs(repository, commit, int(os.environ['GITHUB_RUN_NUMBER']), args.country, args.rel,
-                                  inputs, previous_report=previous_report)
-        require_recipe_spelling(inputs.data['release.json'], inputs.data['report.json'], data)
-        manifest = read_manifest(data)
-        require_verified(manifest)
-        require_verified_projection(manifest)
+        inputs, data, _ = signing_inputs(repository, commit, int(os.environ['GITHUB_RUN_NUMBER']), args.country, args.rel,
+                                         snapshot, report_path, os.environ['REPORT_SHA256'], os.environ['RELEASE_SHA256'])
+        if inputs.sidecars is not None:
+            print('Open findings allowed: review {review}, info {info}'.format(**inputs.sidecars['open']))
+            print('Findings against {rel}: new {new}, gone {gone}'.format(rel=inputs.sidecars['predecessor']['rel'], **inputs.sidecars['changed']))
         (args.directory / 'manifest.json').write_bytes(data)
 
 

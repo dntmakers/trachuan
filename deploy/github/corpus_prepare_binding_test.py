@@ -21,6 +21,8 @@ class PreparedManifestBindingTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name)
         self.row, self.report = write_fixture(self.path)
+        self.report_sha256 = hashlib.sha256((self.path / 'report.json').read_bytes()).hexdigest()
+        self.release_sha256 = hashlib.sha256((self.path / 'release.json').read_bytes()).hexdigest()
         self.data = create_without_warning_check('dannyota/trachuan', 'a' * 40, 1, 'vn', '20990102_1',
                                                  self.path, self.path / 'report.json')
         obj = json.loads(self.data)
@@ -29,7 +31,9 @@ class PreparedManifestBindingTest(unittest.TestCase):
                              VERIFIED_RECIPES_PLAIN='1')
 
     def run_create(self, verified):
-        env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1') | verified
+        env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1',
+                   REPORT_SHA256=hashlib.sha256((self.path / 'report.json').read_bytes()).hexdigest(),
+                   RELEASE_SHA256=hashlib.sha256((self.path / 'release.json').read_bytes()).hexdigest()) | verified
         argv = ['corpus_manifest.py', 'create', 'vn', '20990102_1', str(self.path), str(self.path / 'report.json')]
         with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', argv), \
                 patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \
@@ -40,7 +44,8 @@ class PreparedManifestBindingTest(unittest.TestCase):
             corpus_manifest.main()
 
     def run_real_create(self):
-        env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1') | self.verified
+        env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1',
+                   REPORT_SHA256=self.report_sha256, RELEASE_SHA256=self.release_sha256) | self.verified
         argv = ['corpus_manifest.py', 'create', 'vn', '20990102_1', str(self.path), str(self.path / 'report.json')]
         with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', argv), \
                 patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \

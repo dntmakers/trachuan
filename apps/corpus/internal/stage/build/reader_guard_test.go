@@ -136,6 +136,18 @@ func buildRecordType(expr ast.Expr) bool {
 	return false
 }
 
+func lawSelectsRecipe(text string) bool {
+	wholeRelease := regexp.MustCompile(`(?is)\bselect\s+(?:\*|to_jsonb\s*\(|row_to_json\s*\().*?\bfrom\s+(?:public\.)?release(?:\s|$|[;,)])`)
+	textLower := strings.ToLower(text)
+	return strings.Contains(textLower, "select") && (strings.Contains(textLower, "dense_recipe") || strings.Contains(textLower, "chunk_recipe") || strings.Contains(textLower, "lexical_recipe") || strings.Contains(textLower, "retrieval_recipe") || wholeRelease.MatchString(text))
+}
+
+func TestLawReleaseRecipeSQLCase(t *testing.T) {
+	if !lawSelectsRecipe("SELECT DENSE_RECIPE FROM release") {
+		t.Fatal("uppercase recipe identifier escaped guard")
+	}
+}
+
 func TestLawReleaseRecipeColumnsGuard(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..", "..")
 	exceptions := map[string]struct{ statement, reason string }{
@@ -147,7 +159,6 @@ func TestLawReleaseRecipeColumnsGuard(t *testing.T) {
 		"internal/frameworks/releaserow/read.go":                 {"SELECT singleton,kind,rel,schema_version,versions_sealed,\n snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,\n dense_recipe,lexical_recipe,retrieval_recipe", "Frameworks release row has its own reader"},
 	}
 	seen := map[string]bool{}
-	wholeRelease := regexp.MustCompile(`(?is)\bselect\s+(?:\*|to_jsonb\s*\(|row_to_json\s*\().*?\bfrom\s+(?:public\.)?release(?:\s|$|[;,)])`)
 	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -179,11 +190,7 @@ func TestLawReleaseRecipeColumnsGuard(t *testing.T) {
 			if unquoteErr != nil {
 				return true
 			}
-			upper := strings.ToUpper(text)
-			if !strings.Contains(upper, "SELECT") {
-				return true
-			}
-			if !strings.Contains(text, "dense_recipe") && !strings.Contains(text, "chunk_recipe") && !strings.Contains(text, "lexical_recipe") && !strings.Contains(text, "retrieval_recipe") && !wholeRelease.MatchString(text) {
+			if !lawSelectsRecipe(text) {
 				return true
 			}
 			if allowed, ok := exceptions[rel]; !ok || allowed.statement != text || allowed.reason == "" || seen[rel] {

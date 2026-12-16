@@ -6,7 +6,8 @@ import subprocess
 import tempfile
 
 from corpus_evidence import LIMITS, SIDECARS
-from corpus_manifest import decode, identity, sha256
+from corpus_manifest import LAW_LIMITS, decode, identity, sha256
+from corpus_sealed import MANIFEST_LIMIT
 from manifest import require_match
 from object_store import ObjectReader, require_free_space, require_pinned_cli, s3_endpoint
 
@@ -33,7 +34,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
                         continue
                     raise ValueError('cannot read object: ' + name) from exc
                 raise
-        require_free_space(objects, directory, 'corpus')
+        require_free_space(objects, directory, 'corpus', LAW_LIMITS, digest_only=('corpus.dump',), generated=2 * MANIFEST_LIMIT)
 
         def fetch(name):
             expected, etag = objects[name]

@@ -16,6 +16,10 @@ func readPreviousReport(path, metadata string) (Report, string, error) {
 	if err != nil {
 		return Report{}, "", fmt.Errorf("read previous report: %w", err)
 	}
+	return readPreviousReportBytes(data, metadata)
+}
+
+func readPreviousReportBytes(data []byte, metadata string) (Report, string, error) {
 	previous, err := parsePreviousReport(data)
 	if err != nil {
 		return Report{}, "", err

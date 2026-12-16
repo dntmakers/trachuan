@@ -9,14 +9,55 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 const maxReportDepth = 1000
 
 func DecodeReport(data []byte) (Report, error) {
-	var report Report
-	if err := UnmarshalStrict(data, &report); err != nil {
+	if err := rejectDuplicateReportKeys(data); err != nil {
 		return Report{}, err
+	}
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(data, &root); err != nil {
+		return Report{}, fmt.Errorf("decode report fields: %w", err)
+	}
+	calibrationRaw := root["calibration"]
+	delete(root, "calibration")
+	clean, err := json.Marshal(root)
+	if err != nil {
+		return Report{}, fmt.Errorf("encode report fields: %w", err)
+	}
+	var report Report
+	if err = json.Unmarshal(clean, &report); err != nil {
+		return Report{}, fmt.Errorf("decode report: %w", err)
+	}
+	if calibrationRaw != nil {
+		root["calibration"] = calibrationRaw
+	}
+	var recipe retrieval.Recipe
+	if len(report.RetrievalRecipe) != 0 {
+		var err error
+		if recipe, err = retrieval.DecodeRecipe(report.RetrievalRecipe); err != nil {
+			return Report{}, fmt.Errorf("invalid report retrieval recipe: %w", err)
+		}
+	}
+	if !exactjson.ExactFieldNames(root, []string{"retrieval_recipe", "calibration"}) {
+		return Report{}, fmt.Errorf("invalid report recipe field name")
+	}
+	if raw := root["calibration"]; len(raw) != 0 && string(raw) != "null" {
+		calibration, err := DecodeCalibration(raw)
+		if err != nil {
+			return Report{}, fmt.Errorf("decode report calibration: %w", err)
+		}
+		if threshold := calibration["threshold"]; len(threshold) != 0 && len(report.RetrievalRecipe) != 0 {
+			if recipe.Abstention.Threshold == nil || !exactjson.MatchesJSON(threshold, *recipe.Abstention.Threshold) {
+				return Report{}, fmt.Errorf("report calibration threshold differs from recipe")
+			}
+		}
+		report.Calibration = raw
 	}
 	return report, nil
 }
@@ -31,13 +72,17 @@ func UnmarshalStrict(data []byte, value any) error {
 	return nil
 }
 
-func rejectDuplicateKeys(data []byte) error {
+func rejectDuplicateKeys(data []byte) error { return scanJSONKeys(data, false) }
+
+func rejectDuplicateReportKeys(data []byte) error { return scanJSONKeys(data, true) }
+
+func scanJSONKeys(data []byte, calibrationNumbers bool) error {
 	if !utf8.Valid(data) {
 		return fmt.Errorf("decode report: invalid UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	return scanValue(d, 0)
+	return scanValue(d, 0, calibrationNumbers, false)
 }
 
 func foldKey(key string) string {
@@ -52,7 +97,7 @@ func foldKey(key string) string {
 	return out.String()
 }
 
-func scanValue(d *json.Decoder, depth int) error {
+func scanValue(d *json.Decoder, depth int, calibrationNumbers, inCalibration bool) error {
 	if depth > maxReportDepth {
 		return fmt.Errorf("decode report: nesting deeper than %d", maxReportDepth)
 	}
@@ -62,7 +107,7 @@ func scanValue(d *json.Decoder, depth int) error {
 	}
 	delim, ok := token.(json.Delim)
 	if !ok {
-		if number, isNumber := token.(json.Number); isNumber && strings.ContainsAny(string(number), ".eE") {
+		if number, isNumber := token.(json.Number); isNumber && !inCalibration && strings.ContainsAny(string(number), ".eE") {
 			if f, parseErr := strconv.ParseFloat(string(number), 64); parseErr != nil || math.IsInf(f, 0) {
 				return fmt.Errorf("decode report: non-finite number %s", number)
 			}
@@ -85,13 +130,13 @@ func scanValue(d *json.Decoder, depth int) error {
 				return fmt.Errorf("decode report: duplicate JSON field %q (also %q)", key, other)
 			}
 			seen[foldKey(key)] = key
-			if err = scanValue(d, depth+1); err != nil {
+			if err = scanValue(d, depth+1, calibrationNumbers, inCalibration || calibrationNumbers && depth == 0 && key == "calibration"); err != nil {
 				return err
 			}
 		}
 	case '[':
 		for d.More() {
-			if err = scanValue(d, depth+1); err != nil {
+			if err = scanValue(d, depth+1, calibrationNumbers, inCalibration); err != nil {
 				return err
 			}
 		}

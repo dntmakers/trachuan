@@ -3,6 +3,8 @@ package build
 import (
 	"context"
 	"fmt"
+
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 type releaseRecipes struct{ dense, chunk, lexical, retrieval []byte }
@@ -17,8 +19,8 @@ func readReleaseRecipes(ctx context.Context, db detectorDatabaseQueryer, record 
 	if err != nil {
 		return releaseRecipes{}, false, err
 	}
-	if err = validateRecipeSet(recipes.dense, recipes.chunk, recipes.lexical, recipes.retrieval); err != nil {
-		return releaseRecipes{}, false, fmt.Errorf("invalid release recipes: %w", err)
+	if _, err = retrieval.DecodeLawRecipeSet(recipes.dense, recipes.chunk, recipes.lexical, recipes.retrieval); err != nil {
+		return releaseRecipes{}, false, fmt.Errorf("invalid release recipes: %w: %w", errInvalidDatabase, err)
 	}
 	return recipes, matched, nil
 }

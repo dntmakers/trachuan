@@ -10,9 +10,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
-	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -140,23 +138,11 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 }
 
 func releaseRecipeHashInputs(row map[string]json.RawMessage) (map[string]string, error) {
-	for _, name := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
-		if !exactjson.ValidRecipe(row[name]) {
-			return nil, fmt.Errorf("invalid %s", name)
-		}
-	}
-	dense, err := retrieval.DecodeDenseRecipe(row["dense_recipe"])
+	decoded, err := retrieval.DecodeLawRecipeSet(row["dense_recipe"], row["chunk_recipe"], row["lexical_recipe"], row["retrieval_recipe"])
 	if err != nil {
-		return nil, fmt.Errorf("decode dense_recipe: %w", err)
+		return nil, err
 	}
-	lex, err := lexical.Decode(row["lexical_recipe"])
-	if err != nil {
-		return nil, fmt.Errorf("decode lexical_recipe: %w", err)
-	}
-	recipe, err := retrieval.DecodeRecipe(row["retrieval_recipe"])
-	if err != nil {
-		return nil, fmt.Errorf("decode retrieval_recipe: %w", err)
-	}
+	dense, lex, recipe := decoded.Dense, decoded.Lexical, decoded.Retrieval
 	inputs := map[string]string{"chunk": string(row["chunk_recipe"])}
 	for key, encode := range map[string]func() ([]byte, error){"query": dense.Query.CompactJSON, "document": dense.Document.CompactJSON, "lexical": lex.JSON, "retrieval": recipe.JSON} {
 		data, err := encode()

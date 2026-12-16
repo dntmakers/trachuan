@@ -85,6 +85,16 @@ class FrameworksStorageTest(unittest.TestCase):
                 self.download('limit-' + name, FAKE_HEAD_SIZES=json.dumps({name: limit + 1}))
             self.assertFalse(any('get-object' in call['args'] for call in calls(self.log)))
 
+    def test_preflight_reserves_download_and_snapshot_spool(self):
+        from object_store import require_free_space
+        objects = {'corpus.dump': (100, 'etag'), 'findings.json': (70, 'etag'), 'identity.json': (60, 'etag')}
+        limits = {'corpus.dump': 1000, 'findings.json': 700, 'identity.json': 600, 'optional.json': 500}
+        total = 2 * 1024**3 + 230 + 1800 + 2 * 1024**2
+        with patch('shutil.disk_usage', return_value=SimpleNamespace(free=total)), self.assertRaises(ValueError):
+            require_free_space(objects, self.path, 'corpus', limits, digest_only=('corpus.dump',), generated=2 * 1024**2)
+        with patch('shutil.disk_usage', return_value=SimpleNamespace(free=total + 1)):
+            require_free_space(objects, self.path, 'corpus', limits, digest_only=('corpus.dump',), generated=2 * 1024**2)
+
     def test_refuses_when_free_disk_would_fall_below_the_reserve(self):
         total = sum(map(len, self.objects.values()))
         with patch('shutil.disk_usage', return_value=SimpleNamespace(free=2 * 1024**3 + total)), \

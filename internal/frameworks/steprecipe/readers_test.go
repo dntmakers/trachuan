@@ -260,7 +260,7 @@ func inspectQueries(tree *ast.File, report func(ast.Node, string)) {
 
 func TestReleaseQueryGuard(t *testing.T) {
 	for _, sql := range []string{
-		`SELECT * FROM release`, `SELECT to_jsonb(r) FROM public.release AS r`,
+		`SELECT * FROM release`, `SELECT DENSE_RECIPE FROM release`, `SELECT to_jsonb(r) FROM public.release AS r`,
 		`SELECT r.retrieval_recipe FROM public.release AS r(country, scope)`,
 		`SELECT public.release FROM audit_log AS "public"`,
 		`SELECT taxonomy_version FROM public.release WHERE country=$1`,

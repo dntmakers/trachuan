@@ -154,7 +154,9 @@ class SelectedReportTest(unittest.TestCase):
         from manifest import canonical
         environment = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit, GITHUB_RUN_NUMBER='2',
                            GITHUB_REPOSITORY='dannyota/trachuan', VERIFIED_DUMP_SHA256=digest((self.path / 'corpus.dump').read_bytes()),
-                           VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection)).hexdigest(), VERIFIED_RECIPES_PLAIN='1')
+                           VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection)).hexdigest(), VERIFIED_RECIPES_PLAIN='1',
+                           REPORT_SHA256=digest((self.path / 'report.json').read_bytes()),
+                           RELEASE_SHA256=digest((self.path / 'release.json').read_bytes()))
         argv = ['corpus_manifest.py', command, country, REL, str(self.path), str(self.path / 'report.json')]
         argv += ['--list-files'] if list_files else []
         with patch.dict(os.environ, environment), patch('sys.argv', argv), \

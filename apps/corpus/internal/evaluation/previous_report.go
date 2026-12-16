@@ -6,7 +6,7 @@ import (
 )
 
 func decodePreviousReport(data []byte) (Report, error) {
-	if err := rejectDuplicateKeys(data); err != nil {
+	if err := rejectDuplicateReportKeys(data); err != nil {
 		return Report{}, fmt.Errorf("previous report: %w", err)
 	}
 	var fields map[string]json.RawMessage
@@ -18,15 +18,31 @@ func decodePreviousReport(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("encode previous report: %w", err)
 	}
+	delete(fields, "calibration")
+	legacyData, err := json.Marshal(fields)
+	if err != nil {
+		return Report{}, fmt.Errorf("encode previous report: %w", err)
+	}
 	var legacy any
-	if err = json.Unmarshal(clean, &legacy); err != nil {
+	if err = json.Unmarshal(legacyData, &legacy); err != nil {
 		return Report{}, fmt.Errorf("decode previous report: %w", err)
 	}
 	if err = visitObjects(legacy, rejectRemovedOverrides); err != nil {
 		return Report{}, err
 	}
-	var report Report
-	if err = json.Unmarshal(clean, &report); err != nil {
+	var wire struct {
+		Version int `json:"version"`
+	}
+	if err = json.Unmarshal(clean, &wire); err != nil {
+		return Report{}, fmt.Errorf("decode previous report: %w", err)
+	}
+	if wire.Version >= 2 {
+		if err = validatePreviousMRR(legacy); err != nil {
+			return Report{}, err
+		}
+	}
+	report, err := DecodeReport(clean)
+	if err != nil {
 		return Report{}, fmt.Errorf("decode previous report: %w", err)
 	}
 	if root, ok := legacy.(map[string]any); ok {
@@ -57,11 +73,6 @@ func decodePreviousReport(data []byte) (Report, error) {
 	}
 	if err = validatePreviousFloorFields(clean); err != nil {
 		return Report{}, err
-	}
-	if report.Version >= 2 {
-		if err := validatePreviousMRR(legacy); err != nil {
-			return Report{}, err
-		}
 	}
 	return report, nil
 }

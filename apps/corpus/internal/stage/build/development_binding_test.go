@@ -153,6 +153,25 @@ func historicalInputHash(run stage.Run, inv Inventory, cfg Config) string {
 	return withHeadingExclusions(withDevelopmentHash(base, cfg.Suite.Hashes.Development), hashBytes([]byte("[]")))
 }
 
+func TestVerifyBuildArtifact_PreservesVerifiedCalibration(t *testing.T) {
+	binding := "current-fixture"
+	store, art, run, cfg, _ := bindingArtifact(t, &binding, false)
+	record, _, err := verifyBuildArtifact(store, art, run, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.Abs(art.Path), "calibration.json")
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte(`{"threshold":0.50000000000000001}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(record.CalibrationJSON()); got != `{"threshold":0}` {
+		t.Fatalf("verified calibration changed: %s", got)
+	}
+}
+
 func TestVerifyBuildArtifact_RejectsUnknownSchemaBeforeKnowledge(t *testing.T) {
 	binding := "current-fixture"
 	artifacts, art, run, cfg, _ := bindingArtifact(t, &binding, false, bindingOptions{schemaOverride: 12, invalidKnowledge: true})

@@ -87,13 +87,22 @@ func upstreamInventory(ctx context.Context, env stage.Env, run stage.Run) ([]byt
 	return canonicalGapInventory(rows, run.Country+"/"+run.Rel, nil)
 }
 
-func (s *Stage) checkFrozenInput(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) error {
-	if run.Snapshot.GapPolicy == nil {
-		return s.checkInputHash(art, run, item.InputHash)
+func (s *Stage) checkFrozenInput(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, previous ...[]byte) error {
+	var base string
+	var err error
+	if len(previous) > 0 {
+		base, err = s.inputHashWithPrevious(art, run, previous[0], true)
+	} else {
+		base, err = s.inputHash(art, run)
 	}
-	base, err := s.inputHash(art, run)
 	if err != nil {
 		return err
+	}
+	if run.Snapshot.GapPolicy == nil {
+		if base != item.InputHash {
+			return fmt.Errorf("evaluation input mismatch")
+		}
+		return nil
 	}
 	upstream, err := upstreamInventory(ctx, env, run)
 	if err != nil {

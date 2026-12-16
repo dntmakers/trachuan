@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
+	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/pinned"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
@@ -115,18 +115,26 @@ func Status(ctx context.Context, d Deps, cc, rel string) (Report, error) {
 }
 
 func qualityFields(data []byte) (*bool, *bool, error) {
-	var report struct {
-		Status   string `json:"status"`
-		Quality  *bool  `json:"quality_pass"`
-		Eligible *bool  `json:"release_eligible"`
-	}
-	if err := json.Unmarshal(data, &report); err != nil {
+	decoded, err := evaluation.DecodeReport(data)
+	if err != nil {
 		return nil, nil, fmt.Errorf("decode evaluation report: %w", err)
 	}
-	if report.Status != "complete" || report.Quality == nil || report.Eligible == nil {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, nil, fmt.Errorf("decode evaluation report: %w", err)
+	}
+	quality, eligible := false, false
+	for key, value := range fields {
+		if string(value) == "null" {
+			continue
+		}
+		quality = quality || strings.EqualFold(key, "quality_pass")
+		eligible = eligible || strings.EqualFold(key, "release_eligible")
+	}
+	if decoded.Status != "complete" || !quality || !eligible {
 		return nil, nil, fmt.Errorf("invalid evaluation report")
 	}
-	return report.Quality, report.Eligible, nil
+	return &decoded.QualityPass, &decoded.ReleaseEligible, nil
 }
 
 func artifactQuality(store artifact.Store, path, hash *string) (*bool, *bool, error) {
@@ -138,7 +146,7 @@ func artifactQuality(store artifact.Store, path, hash *string) (*bool, *bool, er
 	if err != nil || sum != *hash {
 		return nil, nil, fmt.Errorf("invalid evaluation artifact")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	data, err := artifact.ReadVerifiedFile(dir, "report.json", *hash, 256<<20)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read evaluation report: %w", err)
 	}

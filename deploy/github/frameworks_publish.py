@@ -56,7 +56,7 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
         return prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths)
 
 
-def prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths):
+def validate_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths):
     require_listed(repository)
     if ref != MAIN:
         raise ValueError('dispatch frameworks release from main')
@@ -69,6 +69,8 @@ def prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repos
     require_verified_projection(facts)
     require_recipe_spelling(paths)
     data = document(repository, commit, sequence, rel, facts)
+    if len(data) > MANIFEST_LIMIT:
+        raise ValueError('frameworks manifest exceeds size limit')
     obj = read_manifest(data)
     require_recipe_row(obj, facts.row)
     if not all(recipe_spelling(value, name) for name, value in parse_tokens(data)['recipes'].items()):
@@ -77,49 +79,42 @@ def prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repos
     require_resign_binding(tagged, obj, 'frameworks-' + rel)
     require_signed(facts.report, facts.downstream_previous, directory / 'previous', repository,
                    check_manifest_sha256=tagged is None)
+    return facts, data, obj
+
+
+def prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths):
+    _, data, _ = validate_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths)
     output = directory / 'sign'
     output.mkdir(mode=0o700)
     (output / 'manifest.json').write_bytes(data)
     return output
 
 
-def publish(directory, current_directory, ref, commit, repository, sequence=None):
+def publish(directory, current_directory, ref, commit, repository, rel, report_sha256, sequence=None):
     require_listed(repository)
-    with SnapshotDirectory(directory.parent / 'objects', LIMITS, digest_only=('frameworks.dump',)) as snapshot:
-        paths = {name: snapshot / name for name in LIMITS}
-        return publish_captured(directory, current_directory, ref, commit, repository, sequence, paths)
-
-
-def publish_captured(directory, current_directory, ref, commit, repository, sequence, paths):
-    require_listed(repository)
-    if ref != MAIN:
-        raise ValueError('dispatch frameworks release from main')
-    path = directory / 'manifest.json'
-    data = read_bounded(path, MANIFEST_LIMIT, 'frameworks manifest')
-    obj = read_manifest(data)
-    require_signable_retrieval(obj['recipes']['retrieval'])
-    if obj['commit'] != commit or obj['repository'] != repository:
-        raise ValueError('manifest source differs from workflow source')
     if sequence is None:
         try:
             sequence = int(os.environ['GITHUB_RUN_NUMBER'])
         except (KeyError, ValueError):
             raise ValueError('missing workflow run number') from None
-    facts = validate_release(obj['rel'], paths)
-    require_signable_retrieval(facts.retrieval_recipe)
-    require_verified(facts)
-    require_verified_projection(facts)
-    if obj['dump']['sha256'] != facts.dump_sha256 or obj['dump']['size'] != facts.dump_size:
+    with SnapshotDirectory(directory.parent / 'objects', LIMITS, digest_only=('frameworks.dump',)) as snapshot:
+        paths = {name: snapshot / name for name in LIMITS}
+        return publish_captured(directory, current_directory, ref, commit, repository, rel, report_sha256, sequence, paths)
+
+
+def publish_captured(directory, current_directory, ref, commit, repository, rel, report_sha256, sequence, paths):
+    data = read_bounded(directory / 'manifest.json', MANIFEST_LIMIT, 'frameworks manifest')
+    candidate = read_manifest(data)
+    require_signable_retrieval(candidate['recipes']['retrieval'])
+    if candidate['commit'] != commit or candidate['repository'] != repository:
+        raise ValueError('manifest source differs from workflow source')
+    facts, rebuilt, obj = validate_captured(rel, report_sha256, directory.parent, ref, commit, sequence, repository, paths)
+    if candidate['dump']['sha256'] != facts.dump_sha256 or candidate['dump']['size'] != facts.dump_size:
         raise ValueError('frameworks manifest differs from verified dump')
-    require_recipe_row(obj, facts.row)
-    if data != document(repository, commit, sequence, obj['rel'], facts):
+    require_recipe_row(candidate, facts.row)
+    if data != rebuilt:
         raise ValueError('frameworks manifest differs from validated release')
-    require_recipe_spelling(paths)
-    if not all(recipe_spelling(value, name) for name, value in parse_tokens(data)['recipes'].items()):
-        raise ValueError('noncanonical frameworks manifest recipe number')
-    tag = 'frameworks-' + obj['rel']
-    tagged = tagged_release(repository, obj['rel'], current_directory / 'release')
-    require_resign_binding(tagged, obj, tag)
+    tag = 'frameworks-' + rel
     published = publish_sealed(data, channel(repository), tag, repository, ref, commit, workflow=WORKFLOW)
     require_tag_digest(channel(repository), tag, published.artifact_digest)
     current = production(repository, current_directory)
@@ -130,8 +125,10 @@ def publish_captured(directory, current_directory, ref, commit, repository, sequ
 
 
 def release(rel, report_sha256, directory, ref, commit, sequence, repository):
-    output = prepare(rel, report_sha256, directory, ref, commit, sequence, repository)
-    publish(output, directory / 'production', ref, commit, repository, sequence)
+    with SnapshotDirectory(directory / 'objects', LIMITS, digest_only=('frameworks.dump',)) as snapshot:
+        paths = {name: snapshot / name for name in LIMITS}
+        output = prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths)
+        publish_captured(output, directory / 'production', ref, commit, repository, rel, report_sha256, sequence, paths)
 
 
 def main():

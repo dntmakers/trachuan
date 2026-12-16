@@ -4,9 +4,6 @@ package evidence
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,22 +36,15 @@ func TestLoadMembers_UsesFrozenInventoryAndBuildHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := realTempDir(t)
-	writeHash := func(hash string) {
-		t.Helper()
-		if writeErr := os.WriteFile(filepath.Join(dir, "build.json"), []byte(buildRecipeFixture(t, fmt.Sprintf(`{"identity_inventory_hash":%q}`, hash))), 0600); writeErr != nil {
-			t.Fatal(writeErr)
-		}
-	}
-	writeHash(inv.IdentityHash())
+	record := build.BuildRecord{IdentityInventoryHash: inv.IdentityHash()}
 	s := New(Config{})
 	env := stage.Env{DB: db}
-	got, err := s.loadMembers(ctx, env, run, dir)
+	got, err := s.loadMembers(ctx, env, run, record)
 	if err != nil || !got.IsActive("vn:vbpl:1") || got.Disposition("vn:vbpl:2") != "withdrawn" {
 		t.Fatalf("members=%+v err=%v", got, err)
 	}
-	writeHash(strings.Repeat("0", 64))
-	if _, err = s.loadMembers(ctx, env, run, dir); err == nil || !strings.Contains(err.Error(), "differs from the build") {
+	record.IdentityInventoryHash = strings.Repeat("0", 64)
+	if _, err = s.loadMembers(ctx, env, run, record); err == nil || !strings.Contains(err.Error(), "differs from the build") {
 		t.Fatalf("mismatched hash: %v", err)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -18,16 +17,17 @@ import (
 )
 
 type schema3Authorities struct {
-	Country, Rel         string
-	SelectedPredecessor  string
-	Profile              releasechange.GapProfileBinding
-	BuildRecord          build.BuildRecord
-	Snapshot             stage.Snapshot
-	Bindings             Bindings
-	KnowledgeReport      []byte
-	Inventory            []byte
-	Build                artifact.Result
-	BuildDir, ReportPath string
+	Country, Rel        string
+	SelectedPredecessor string
+	Profile             releasechange.GapProfileBinding
+	BuildRecord         build.BuildRecord
+	Snapshot            stage.Snapshot
+	Bindings            Bindings
+	KnowledgeReport     []byte
+	Inventory           []byte
+	Build               artifact.Result
+	BuildDir            string
+	ReportBytes         []byte
 }
 
 func bareProofHash(value string) bool {
@@ -175,7 +175,7 @@ func (s *Stage) prepareSchema3Authorities(ctx context.Context, env stage.Env, ru
 	}
 	return schema3Authorities{Country: run.Country, Rel: run.Rel, SelectedPredecessor: selected, Profile: profile, BuildRecord: record, Snapshot: run.Snapshot,
 		Bindings:        Bindings{DumpSHA256: hashPrefix + record.Dump.SHA256, BuildArtifactSHA256: hashPrefix + verifiedBuild.SHA256, ReportSHA256: hashPrefix + bareSHA256(reportBytes)},
-		KnowledgeReport: knowledgeReport, Inventory: inventory, Build: verifiedBuild, BuildDir: buildDir, ReportPath: filepath.Join(evalDir, "report.json")}, nil
+		KnowledgeReport: knowledgeReport, Inventory: inventory, Build: verifiedBuild, BuildDir: buildDir, ReportBytes: reportBytes}, nil
 }
 
 func checkSchema3FindingPredecessor(previous *releasechange.VerifiedPredecessor, selected string) error {
@@ -212,7 +212,7 @@ func (s *Stage) composeSchema3Input(ctx context.Context, env stage.Env, run stag
 		return schema3Input{}, fmt.Errorf("open verified release: %w", err)
 	}
 	defer closePool()
-	inputs := frozenInputs{build: authorities.Build, buildDir: authorities.BuildDir, reportPath: authorities.ReportPath}
+	inputs := frozenInputs{build: authorities.Build, buildRecord: authorities.BuildRecord, buildDir: authorities.BuildDir, reportBytes: authorities.ReportBytes}
 	runs, err := s.runDetectors(ctx, env, run, inputs, pool)
 	if err != nil {
 		return schema3Input{}, err

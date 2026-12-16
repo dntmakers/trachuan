@@ -170,7 +170,7 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
                 patch('frameworks_publish.subprocess.run') as run:
             self.refused(lambda name: module.prepare('20990102_1', 'a' * 64, self.path, 'refs/heads/main', 'a' * 40, 5, name),
                          validate, signed)
-            self.refused(lambda name: module.publish(self.path, self.path, 'refs/heads/main', 'a' * 40, name),
+            self.refused(lambda name: module.publish(self.path, self.path, 'refs/heads/main', 'a' * 40, name, '20990102_1', 'a' * 64),
                          sealed, production, run)
             self.refused(lambda name: module.release('20990102_1', 'a' * 64, self.path, 'refs/heads/main', 'a' * 40, 5, name),
                          validate, sealed, run)
@@ -445,6 +445,7 @@ class CorpusRepositoryTest(DualPolicyTest):
             stack.enter_context(patch('corpus_production.validate_authorized', side_effect=authorized))
             stack.enter_context(patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(repository)))
             stack.enter_context(patch('corpus_warning.git', return_value=fixture))
+            stack.enter_context(patch('corpus_previous.check_remote', return_value=None))
             published = publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
                                         'refs/heads/main', commit, NEW, 7)
         self.assertEqual(published.artifact_digest, state['digest'])
@@ -531,7 +532,8 @@ class FrameworksChannelTest(DualPolicyTest):
         output = self.module.prepare(self.support.REL, self.support.report_hash(self.value), self.directory,
                                      'refs/heads/main', self.support.COMMIT, 5, OLD)
         with self.assertRaisesRegex(ValueError, 'workflow source'):
-            self.module.publish(output, self.directory / 'production', 'refs/heads/main', self.support.COMMIT, NEW)
+            self.module.publish(output, self.directory / 'production', 'refs/heads/main', self.support.COMMIT, NEW,
+                                self.support.REL, self.support.report_hash(self.value), 5)
         self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in self.support.calls(self.log)))
 
 

@@ -102,7 +102,8 @@ class AuthorizationBoundaryTest(unittest.TestCase):
 
     def test_unsigned_manifest_creation_rejects_old_fixture_at_workflow_commit(self):
         args = ['corpus_manifest.py', 'create', 'vn', self.report['rel'], str(self.directory), str(self.report_path)]
-        env = {'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': self.commit, 'GITHUB_RUN_NUMBER': '1'}
+        env = {'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': self.commit, 'GITHUB_RUN_NUMBER': '1',
+               'REPORT_SHA256': self.old_hash, 'RELEASE_SHA256': hashlib.sha256((self.directory / 'release.json').read_bytes()).hexdigest()}
         with patch.dict(os.environ, env), patch('sys.argv', args), patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \
                 patch('corpus_previous.check_remote', return_value=self.previous), \
                 patch('corpus_registry.existing_release', return_value=None), \

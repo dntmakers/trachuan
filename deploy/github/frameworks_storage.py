@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 
 from corpus_manifest import sha256
+from corpus_sealed import MANIFEST_LIMIT
 from frameworks_cli import guarded
 from frameworks_release import BUCKET, LIMITS, object_key, release_id, report_id
 from object_store import ObjectReader, require_free_space, require_pinned_cli, s3_endpoint
@@ -17,7 +18,7 @@ def download(rel, report_sha256, directory):
     with tempfile.TemporaryDirectory() as temporary:
         reader = ObjectReader(BUCKET, endpoint, temporary)
         objects = {name: reader.head(object_key(rel, name), name, limit) for name, limit in LIMITS.items()}
-        require_free_space(objects, directory, 'frameworks')
+        require_free_space(objects, directory, 'frameworks', LIMITS, digest_only=('frameworks.dump',), generated=MANIFEST_LIMIT)
         for name in ('report.json', *(item for item in objects if item != 'report.json')):
             expected, etag = objects[name]
             reader.get(object_key(rel, name), name, directory / name, expected, etag)
