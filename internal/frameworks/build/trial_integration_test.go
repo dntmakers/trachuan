@@ -53,10 +53,20 @@ func openTrialEngine(ctx context.Context, conn *pgx.Conn, key []byte) (evaluate.
 	return e, pool.Close, nil
 }
 
+type filteredFailure struct{ *serve.Engine }
+
+func (e filteredFailure) Search(ctx context.Context, req serve.Request, c serve.Caller) (serve.Response, error) {
+	if len(req.Filters) > 0 && req.Query == "NIST AC-1 body" {
+		return serve.Response{}, serve.ErrUnavailable
+	}
+	return e.Engine.Search(ctx, req, c)
+}
+
 func TestTrialRetrievalFour_RestoredDump(t *testing.T) {
 	calibrate := func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
 		return openTrialEngine(ctx, conn, make([]byte, 32))
 	}
+	open := evaluate.Opener(openTrialEngine)
 	run := func(ctx context.Context, req build.EvaluationRequest, copies []*pgx.Conn) (build.EvaluationResult, error) {
 		var next atomic.Int32
 		restore := func(ctx context.Context, _ build.DatabaseRequest, _ string, _ bool, use func(context.Context, *pgx.Conn) error) error {
@@ -66,8 +76,18 @@ func TestTrialRetrievalFour_RestoredDump(t *testing.T) {
 			}
 			return use(ctx, copies[i])
 		}
-		return evaluate.Restored(ctx, req, restore, openTrialEngine)
+		return evaluate.Restored(ctx, req, restore, open)
 	}
-	t.Run("all free", func(t *testing.T) { build.TrialRetrievalFourForTest(t, true, calibrate, run) })
-	t.Run("mixed", func(t *testing.T) { build.TrialRetrievalFourForTest(t, false, calibrate, run) })
+	t.Run("all free", func(t *testing.T) { build.TrialRetrievalFourForTest(t, true, false, calibrate, run) })
+	t.Run("mixed", func(t *testing.T) { build.TrialRetrievalFourForTest(t, false, false, calibrate, run) })
+	t.Run("all free filtered error", func(t *testing.T) {
+		open = func(ctx context.Context, conn *pgx.Conn, key []byte) (evaluate.Engine, func(), error) {
+			e, closeEngine, err := openTrialEngine(ctx, conn, key)
+			if err != nil {
+				return nil, nil, err
+			}
+			return filteredFailure{e.(*serve.Engine)}, closeEngine, nil
+		}
+		build.TrialRetrievalFourForTest(t, true, true, calibrate, run)
+	})
 }

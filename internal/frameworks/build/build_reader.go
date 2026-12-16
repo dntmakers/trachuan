@@ -67,6 +67,9 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 	if err != nil {
 		return recipe{}, err
 	}
+	if _, trial := frozen.outputs[runModeFile]; trial != (step.manifest.Recipe.Version == 4) {
+		return recipe{}, fmt.Errorf("build run mode mismatch")
+	}
 	expected, err := buildRecipeFor(step.manifest.Recipe.Version, frozen.registry)
 	if err != nil {
 		return recipe{}, err
@@ -76,4 +79,21 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	return expected, nil
+}
+
+func (o RunOptions) runBuildRecipe(base string, frozen *snapshotParseInputs, exists bool) (recipe, error) {
+	if _, err := frozen.catalogProvenance(base); err != nil {
+		return recipe{}, err
+	}
+	if exists {
+		r, err := storedBuildRecipe(base, frozen)
+		if err != nil {
+			return recipe{}, fmt.Errorf("inputs or recipe changed: %w", err)
+		}
+		return r, nil
+	}
+	if o.TrialRetrieval4 {
+		return buildRecipeFor(4, frozen.registry)
+	}
+	return buildRecipe(), nil
 }

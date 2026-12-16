@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -19,6 +18,7 @@ import (
 )
 
 type runState struct {
+	legacy           bool
 	parserTable      parse.Table
 	snapshotManifest []byte
 	steps            map[string]*frozenStep
@@ -79,26 +79,41 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if err != nil {
 		return hide("read release directory", err)
 	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".tmp-") {
-			if err = removeTemp(filepath.Join(base, entry.Name())); err != nil {
-				return err
-			}
+	options.state = &runState{parserTable: options.ParserTable}
+	if err = options.bindRunMode(base, entries); err != nil {
+		return err
+	}
+	if !options.state.legacy {
+		if err = removeRunTemps(base, entries); err != nil {
+			return err
 		}
 	}
 	id := make([]byte, 16)
 	if _, err = rand.Read(id); err != nil {
 		return hide("create run id", err)
 	}
-	options.state = &runState{parserTable: options.ParserTable}
 	options.validateReleaseRecipe = true
 	request := DatabaseRequest{WorkDir: work, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
-		if err := ctx.Err(); err != nil {
+		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", step, err)
 		}
-		if err := runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...); err != nil {
+		if !options.state.legacy {
+			if err = options.checkRunMode(base); err != nil {
+				return fmt.Errorf("%s: %w", step, err)
+			}
+		}
+		if err = runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...); err != nil {
 			return fmt.Errorf("%s: %w", step, err)
+		}
+		if step == "build" && options.state.legacy {
+			if err = options.writeRunMode(base); err != nil {
+				return err
+			}
+			options.state.legacy = false
+			if err = removeRunTemps(base, entries); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -126,6 +141,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	if exists && !info.IsDir() {
 		return fmt.Errorf("invalid step directory")
+	}
+	if options.state.legacy && !exists {
+		return fmt.Errorf("run mode missing, use a new release")
 	}
 	err = nil
 	var inputs map[string]*string
@@ -155,6 +173,10 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		return err
 	}
 	if parseInputs != nil {
+		mode, bound := parseInputs.outputs[runModeFile]
+		if bound != options.TrialRetrieval4 || bound && mode != digest([]byte(trialMode)) {
+			return fmt.Errorf("snapshot run mode mismatch")
+		}
 		parseInputs.state = options.state
 		parseInputs.ocr = options.OCRCapture
 		parseInputs.projectDownstream = options.projectDownstream
@@ -173,25 +195,9 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 	}
 	r := stepRecipe(step)
 	if step == "build" {
-		if _, schemaErr := parseInputs.catalogProvenance(base); schemaErr != nil {
-			return schemaErr
-		}
-		switch {
-		case exists:
-			r, err = storedBuildRecipe(base, parseInputs)
-			if err != nil {
-				return fmt.Errorf("inputs or recipe changed: %w", err)
-			}
-			if options.TrialRetrieval4 && r.Version != 4 {
-				return fmt.Errorf("inputs or recipe changed")
-			}
-		case options.TrialRetrieval4:
-			r, err = buildRecipeFor(4, parseInputs.registry)
-			if err != nil {
-				return err
-			}
-		default:
-			r = buildRecipe()
+		r, err = options.runBuildRecipe(base, parseInputs, exists)
+		if err != nil {
+			return err
 		}
 	}
 	var registryData []byte

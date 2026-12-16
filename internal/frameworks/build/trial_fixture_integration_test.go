@@ -39,7 +39,7 @@ func (d trialEvaluator) Evaluate(ctx context.Context, req EvaluationRequest) (Ev
 	return d.evaluate(ctx, req, copies)
 }
 
-func TrialRetrievalFourForTest(t *testing.T, allFree bool, opener CalibrationOpener, evaluate func(context.Context, EvaluationRequest, []*pgx.Conn) (EvaluationResult, error)) {
+func TrialRetrievalFourForTest(t *testing.T, allFree, filteredError bool, opener CalibrationOpener, evaluate func(context.Context, EvaluationRequest, []*pgx.Conn) (EvaluationResult, error)) {
 	t.Helper()
 	deploy, err := filepath.Abs(filepath.Join("..", "..", "..", "deploy", "github"))
 	require.NoError(t, err)
@@ -67,8 +67,13 @@ func TrialRetrievalFourForTest(t *testing.T, allFree bool, opener CalibrationOpe
 	goldenInput(t, "floors.yaml", floors)
 	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte(floors), 0600))
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	var active *pgx.Conn
 	run := func(rel string) error {
-		db := trialEvaluator{dumpingDatabase{frameworkDB(t)}, t, copies, evaluate}
+		conn := frameworkDB(t)
+		_, extensionErr := conn.Exec(t.Context(), `CREATE EXTENSION IF NOT EXISTS ltree`)
+		require.NoError(t, extensionErr)
+		db := trialEvaluator{dumpingDatabase{conn}, t, copies, evaluate}
+		active = db.conn
 		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, db, opts, opener)
 	}
 	if !allFree {
@@ -92,7 +97,11 @@ func TrialRetrievalFourForTest(t *testing.T, allFree bool, opener CalibrationOpe
 	base := filepath.Join(env.work, rel)
 	built := readRows[buildManifest](t, filepath.Join(base, "build/build.json"))[0]
 	require.Equal(t, 4, built.Recipe.Version)
-	require.Equal(t, "ok", signerDumpCheck(t, deploy, filepath.Join(base, "build/frameworks.dump"), buildSchemaVersion, built.RetrievalRecipe))
+	if allFree {
+		require.Equal(t, "ok", signerDumpCheck(t, deploy, filepath.Join(base, "build/frameworks.dump"), buildSchemaVersion, built.RetrievalRecipe))
+	} else {
+		checkTrialBundle(t, deploy, base, active)
+	}
 	calibration := readRows[calibrationPair](t, filepath.Join(base, "build/calibration.json"))[0]
 	require.Equal(t, 2, calibration.Version)
 	require.NotEqual(t, calibration.Public.EngineRecipeSHA256, calibration.Entitled.EngineRecipeSHA256)
@@ -104,7 +113,14 @@ func TrialRetrievalFourForTest(t *testing.T, allFree bool, opener CalibrationOpe
 	report := readRows[EvaluationReport](t, filepath.Join(base, "evaluate/report.json"))[0]
 	require.Equal(t, &calibration.Public.Threshold, report.Threshold)
 	require.True(t, report.Restored && report.RestoredEdges.Pass && report.Downstream.Pass)
-	require.True(t, report.Invariant.Pass, "%+v", report.Invariant.Callers)
+	require.Equal(t, !filteredError, report.Invariant.Pass, "%+v", report.Invariant.Callers)
+	if filteredError {
+		require.Len(t, report.Invariant.Callers, 1)
+		caller := report.Invariant.Callers[0]
+		require.False(t, caller.Pass)
+		require.Equal(t, InvariantClass{Status: "not_applicable", Pass: true}, caller.Classes["body_index"])
+		require.Equal(t, []InvariantFailure{{Operation: "free_hit_retention", Class: "body_index", CaseID: "semantic", Mode: "filtered"}}, caller.Failures)
+	}
 	for _, caller := range report.Invariant.Callers {
 		require.Equal(t, "pass", caller.Calibration)
 	}
@@ -121,8 +137,15 @@ func TrialRetrievalFourForTest(t *testing.T, allFree bool, opener CalibrationOpe
 	require.Equal(t, !allFree, evidence.Pass, "%+v", evidence)
 	require.Equal(t, !allFree, report.PreviousDiff.Pass, "%+v", report.PreviousDiff)
 	require.Equal(t, !allFree, report.QualityPass)
-	require.NoError(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts))
+	resume := func(id string) error { return RunWithOptions(t.Context(), id, io.Discard, fakeEmbedder{}, nil, opts) }
+	require.NoError(t, resume(rel))
 	if !allFree {
-		require.ErrorContains(t, run("20990101"), "inputs or recipe changed")
+		require.ErrorContains(t, resume("20990101"), "run mode")
 	}
+	opts.TrialRetrieval4 = false
+	require.ErrorContains(t, resume(rel), "run mode")
+	require.NoError(t, os.Remove(filepath.Join(base, ".run-mode")))
+	require.ErrorContains(t, resume(rel), "run mode")
+	opts.TrialRetrieval4 = true
+	require.ErrorContains(t, resume(rel), "run mode")
 }

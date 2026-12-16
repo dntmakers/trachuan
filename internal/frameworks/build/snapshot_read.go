@@ -254,6 +254,9 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 	}
 	version := frozen.manifest.Recipe.Version
 	names := fixedSnapshotInputs(version)
+	if _, bound := frozen.outputs[runModeFile]; bound {
+		names = append(names, runModeFile)
+	}
 	if version == 4 && frozen.manifest.Inputs[previousGoldenInput] != nil {
 		_, prev, reportErr := readPreviousReportFrozen(frozen, "")
 		if reportErr != nil {

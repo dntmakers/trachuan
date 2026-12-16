@@ -228,6 +228,16 @@ the frozen projection without restoring or fetching again. To select a different
 binding, start a new frameworks `rel` or rebuild from `snapshot` under the
 existing step removal rule.
 
+A run is ordinary or a local retrieval 4 trial. Under the lock, before
+`snapshot`, the run records its mode in the `<rel>` directory, and every later
+step, retry and resume must name the same mode; a mismatch in either direction
+is refused at every step, so trial inputs never become a signable build. A trial
+snapshot also binds the mode record as a hashed input, so a changed record
+cannot convert frozen trial inputs; ordinary snapshot bytes are unchanged. State
+without a mode record from an older binary is accepted only for an ordinary
+resume of a sealed, verified retrieval 2 build; any other unmarked state is
+refused and needs a new `<rel>`.
+
 A run reads each manifest (the snapshot's and each step's) once and keeps it for
 the whole run. Every file a step consumes is checked against that manifest and
 handed over as the checked bytes. A tool that must open a path itself

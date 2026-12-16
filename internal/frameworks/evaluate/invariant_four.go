@@ -82,8 +82,10 @@ func checkRetention(ctx context.Context, engine Engine, req EvaluationRequest, r
 			r.Pass = false
 			result.Pass = false
 			class := r.Classes["body_index"]
-			class.Pass = false
-			r.Classes["body_index"] = class
+			if class.Status != "not_applicable" {
+				class.Pass = false
+				r.Classes["body_index"] = class
+			}
 		}
 	}
 }
