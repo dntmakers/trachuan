@@ -1,4 +1,5 @@
 from datetime import date
+import re
 
 from manifest import canonical, positive, require_match
 from repositories import require_listed
@@ -17,6 +18,8 @@ def decode(data, max_depth=None):
 
 def decode_report(data, max_depth=None):
     report = decode(data, max_depth=max_depth)
+    if isinstance(report, dict) and any(re.fullmatch(r'[a-z][a-z0-9_]*', key) is None for key in report):
+        raise ValueError('invalid report field name')
     if (isinstance(report, dict) and type(report.get('version')) is int and report['version'] == 1
             and 'retrieval_recipe' in report):
         raise ValueError('version 1 report must omit retrieval_recipe')

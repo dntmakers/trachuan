@@ -101,6 +101,78 @@ class VersionThreeTest(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             validate()
 
+    def test_report_versions_branch_matrix(self):
+        scorers = {1: ('agent-eval/1', 'agent-eval/2', 'agent-eval/3', 'agent-eval/4'),
+                   2: ('agent-eval/5',), 3: ('agent-eval/6',), 4: ('agent-eval/6',), 5: ('agent-eval/6',)}
+        cases = []
+        def report(version, recipe_version=None, scorer=None):
+            recipe = copy.deepcopy(recipe_fixture()[0]['retrieval_recipe'])
+            recipe['version'] = recipe_version if recipe_version is not None else (4 if version == 5 else 3)
+            if recipe['version'] == 4:
+                recipe['query_gate'] = 'vn-restore/1'
+            return {'version': version, 'scorer': scorer if scorer is not None else scorers.get(version, ('invalid',))[0],
+                    'retrieval_recipe': recipe}
+        for version in (0, 6):
+            cases.append((f'outside-{version}', report(version), False))
+        for name, value in (('float', 2.0), ('bool', True), ('string', '2'), ('null', None)):
+            invalid = report(2)
+            invalid['version'] = value
+            cases.append((f'version-{name}', invalid, False))
+        missing = report(2)
+        del missing['version']
+        cases.append(('version-missing', missing, False))
+        for version, allowed in scorers.items():
+            for scorer in allowed:
+                cases.append((f'v{version}-scorer-{scorer}', report(version, scorer=scorer), True))
+            cases.append((f'v{version}-wrong-scorer', report(version, scorer='unsupported'), False))
+            missing = report(version)
+            del missing['scorer']
+            cases.append((f'v{version}-scorer-missing', missing, False))
+            null = report(version)
+            null['scorer'] = None
+            cases.append((f'v{version}-scorer-null', null, False))
+        for version in range(2, 6):
+            base = report(version)
+            cases.extend(((f'v{version}-recipe-missing', {key: value for key, value in base.items() if key != 'retrieval_recipe'}, False),
+                          (f'v{version}-recipe-not-object', base | {'retrieval_recipe': []}, False)))
+            recipe = copy.deepcopy(base['retrieval_recipe'])
+            recipe.pop('abstention')
+            cases.append((f'v{version}-abstention-missing', base | {'retrieval_recipe': recipe}, False))
+            recipe = copy.deepcopy(base['retrieval_recipe'])
+            recipe['abstention'] = []
+            cases.append((f'v{version}-abstention-not-object', base | {'retrieval_recipe': recipe}, False))
+            for status in ('unsupported', 'provisional-old-product', 'old-product+development'):
+                recipe = copy.deepcopy(base['retrieval_recipe'])
+                recipe['abstention']['status'] = status
+                cases.append((f'v{version}-status-{status}', base | {'retrieval_recipe': recipe}, status != 'unsupported'))
+            recipe = copy.deepcopy(base['retrieval_recipe'])
+            del recipe['abstention']['status']
+            cases.append((f'v{version}-status-missing', base | {'retrieval_recipe': recipe}, False))
+            recipe = copy.deepcopy(base['retrieval_recipe'])
+            recipe['abstention']['status'] = None
+            cases.append((f'v{version}-status-null', base | {'retrieval_recipe': recipe}, False))
+            for name, value in (('float', 2.0), ('bool', True), ('string', '2'), ('null', None)):
+                recipe = copy.deepcopy(base['retrieval_recipe'])
+                recipe['version'] = value
+                cases.append((f'v{version}-recipe-version-{name}', base | {'retrieval_recipe': recipe}, False))
+            recipe = copy.deepcopy(base['retrieval_recipe'])
+            del recipe['version']
+            cases.append((f'v{version}-recipe-version-missing', base | {'retrieval_recipe': recipe}, False))
+            for recipe_version in (1, 2, 3, 4, 5):
+                accepted = recipe_version in ((2, 3) if version < 5 else (4,))
+                cases.append((f'v{version}-recipe-version-{recipe_version}', report(version, recipe_version), accepted))
+        good = report(5, 4)
+        bad = copy.deepcopy(good)
+        bad['retrieval_recipe']['query_gate'] = 'vn-marks/1'
+        cases.extend((('v5-recipe4-gate-invalid', bad, False), ('v5-recipe4-gate-valid', good, True)))
+        for name, value, accepted in cases:
+            with self.subTest(name=name):
+                if accepted:
+                    versions(value)
+                else:
+                    with self.assertRaises(ValueError):
+                        versions(value)
+
     def test_version_three_needs_scorer_six_and_the_full_recipe(self):
         _, candidate, _, _ = revision_pair()
         versions(candidate)

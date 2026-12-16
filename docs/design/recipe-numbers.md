@@ -16,12 +16,14 @@ integer type, so `1024.0` and `1e3` are refused.
 
 A law build record may omit a recipe or carry it as `null`; a recipe that is
 present is validated. The release row and the signed manifest require every
-recipe. A current evaluation report carries all five recipe digests; from report
-version 2 it also carries the retrieval recipe, in a recipe version that report
-version allows, and a version 1 report carries none. Go and Python hold the same
-table of report versions and recipe shapes, and one paired test runs both. In a
-report or a calibration artifact, only the numbers a reader uses are matched
-exactly; every other number must still be a finite float64, in Go and in Python.
+recipe. A current evaluation report has lowercase ASCII top-level keys and
+carries all five recipe digests; from report version 2 it also carries the
+retrieval recipe, and a version 1 report carries none. The release export and
+the signer add the signing policy: the scorer, abstention status and recipe
+version each report version allows. Go and Python hold the same tables, and
+paired tests run both. In a report or a calibration artifact, only the numbers a
+reader uses are matched exactly; every other number must still be a finite
+float64, in Go and in Python.
 
 ## Comparing two artifacts
 

@@ -171,6 +171,53 @@ class CorpusManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'report retrieval recipe object differs from release row'):
             self.validate()
 
+    def test_go_report_fields_follow_the_top_level_name_grammar(self):
+        import re
+        source = (Path(__file__).resolve().parents[2] / 'apps/corpus/internal/evaluation/report.go').read_text()
+        tags = []
+        for name in ('Report', 'ValidityOverrides'):
+            block = source.split('type ' + name + ' struct {', 1)[1].split('\n}', 1)[0]
+            tags.extend(tag for tag in re.findall(r'`json:"([^",]+)', block) if tag != '-')
+        self.assertTrue(tags)
+        self.assertTrue(all(re.fullmatch(r'[a-z][a-z0-9_]*', tag) for tag in tags))
+
+    def test_report_field_name_grammar_is_top_level_only(self):
+        from corpus_manifest_schema import decode_report
+        for key in ('unknown-name', 'unknown space', '1unknown', '_unknown', 'é', 'Vendor'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'invalid report field name'):
+                decode_report(json.dumps({'version': 2, key: 1}).encode())
+        result = decode_report(json.dumps({'version': 2, 'extension_1': {'Nested-Name': 1}}).encode())
+        self.assertEqual(result['extension_1']['Nested-Name'], 1)
+
+    def test_report_field_case_aliases_are_rejected_before_validation(self):
+        from recipe_spelling import law as require_recipe_spelling
+        for case in ('v1-retrieval', 'v2-retrieval-pair', 'v2-retrieval-only', 'version-only', 'version-pair',
+                     'unicode-version', 'country-only', 'country-pair'):
+            with self.subTest(case=case):
+                report = copy.deepcopy(self.report)
+                if case == 'v1-retrieval':
+                    report.update(version=1, scorer='agent-eval/4')
+                    report.pop('retrieval_recipe')
+                    report['Retrieval_recipe'] = {}
+                elif case.startswith('v2-retrieval'):
+                    if case.endswith('only'):
+                        report.pop('retrieval_recipe')
+                    report['Retrieval_recipe'] = {}
+                elif case == 'version-only':
+                    report['Version'] = report.pop('version')
+                elif case == 'version-pair':
+                    report['Version'] = report['version']
+                elif case == 'unicode-version':
+                    report['verſion'] = report['version']
+                elif case == 'country-only':
+                    report['Country'] = report.pop('country')
+                else:
+                    report['Country'] = report['country']
+                save_fixture(self.path, self.row, report)
+                require_recipe_spelling((self.path / 'release.json').read_bytes(), (self.path / 'report.json').read_bytes())
+                with self.assertRaisesRegex(ValueError, 'invalid report field name'):
+                    self.validate()
+
     def test_legacy_report_must_omit_retrieval_recipe(self):
         self.report.update(version=1, scorer='agent-eval/4')
         valid = self.report.pop('retrieval_recipe')

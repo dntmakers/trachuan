@@ -226,6 +226,30 @@ func TestEvaluate_DiagnosticUsesConfiguredReportOnDecidedRun(t *testing.T) {
 	}
 }
 
+func TestResolve_DevelopmentRecipeFive(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	hash := strings.Repeat("e", 64)
+	recipe, err := retrieval.Recipe5().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
+		data, marshalErr := json.Marshal(evaluation.Report{Version: 4, Scorer: "agent-eval/6", RetrievalRecipe: recipe, Recipes: testRecipeDigests(), Status: "complete", Country: "vn", Rel: "20990102_1", PreviousDiff: map[string]any{"reason": "no previous report"}, EvaluationDate: retrieval.Date{Year: 2099, Month: 1, Day: 2}})
+		if marshalErr != nil {
+			return marshalErr
+		}
+		return os.WriteFile(filepath.Join(dir, "report.json"), data, 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	run := stage.Run{Country: "vn", Rel: "20990102_1", Snapshot: stage.Snapshot{PreviousReport: &decision}}
+	if _, err = New(Config{}).Resolve(context.Background(), stage.Env{Artifacts: artifacts}, run, stage.Item{Key: "vn/20990102_1", InputHash: hash}, art); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResolve_ItemDoneOnlyWhenReportMatchesDecision(t *testing.T) {
 	frozen := strings.Repeat("a", 64)
 	previous := func(sum string) any {

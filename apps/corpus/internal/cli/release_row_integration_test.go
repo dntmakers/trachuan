@@ -73,7 +73,7 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	}
 	defer workshop.Close()
 	artifacts := artifact.Store{Root: t.TempDir()}
-	reportBody, err := json.Marshal(map[string]any{"version": 1, "status": "complete", "recipes": map[string]string{"query": hash, "document": hash, "chunk": hash, "lexical": hash, "retrieval": hash}})
+	reportBody, err := json.Marshal(map[string]any{"version": 1, "scorer": "agent-eval/4", "status": "complete", "recipes": map[string]string{"query": hash, "document": hash, "chunk": hash, "lexical": hash, "retrieval": hash}})
 	if err != nil {
 		t.Fatal(err)
 	}

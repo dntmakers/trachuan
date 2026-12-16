@@ -12,13 +12,14 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func evalReleaseItem(t *testing.T, artifacts artifact.Store, body string) (releaseItem, string) {
 	t.Helper()
 	if body == `{"status":"complete"}` {
 		digest := strings.Repeat("a", 64)
-		body = fmt.Sprintf(`{"version":1,"status":"complete","recipes":{"query":%q,"document":%q,"chunk":%q,"lexical":%q,"retrieval":%q}}`, digest, digest, digest, digest, digest)
+		body = fmt.Sprintf(`{"version":1,"scorer":"agent-eval/4","status":"complete","recipes":{"query":%q,"document":%q,"chunk":%q,"lexical":%q,"retrieval":%q}}`, digest, digest, digest, digest, digest)
 	}
 	hash := strings.Repeat("a", 64)
 	art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
@@ -61,6 +62,25 @@ func TestReleaseDecision_RejectsCurrentReportWithoutRecipes(t *testing.T) {
 	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
 	if _, err := applyReleaseDecision(&releaseRun{}, "vn", "20990102", decisionSnapshot(t, &decision), []releaseItem{report, evidence}, artifacts); err == nil {
 		t.Fatal("accepted report without recipes")
+	}
+}
+
+func TestReleaseDecision_RefusesDevelopmentRecipeFive(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	digest := strings.Repeat("a", 64)
+	recipe, err := retrieval.Recipe5().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"version": 4, "scorer": "agent-eval/6", "retrieval_recipe": json.RawMessage(recipe), "recipes": map[string]string{"query": digest, "document": digest, "chunk": digest, "lexical": digest, "retrieval": digest}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, _ := evalReleaseItem(t, artifacts, string(body))
+	evidence := evidenceReleaseItem(t, artifacts, "20990102", evidenceFiles)
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	if _, err = applyReleaseDecision(&releaseRun{}, "vn", "20990102", decisionSnapshot(t, &decision), []releaseItem{report, evidence}, artifacts); err == nil || !strings.Contains(err.Error(), "report version and retrieval recipe version differ") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
