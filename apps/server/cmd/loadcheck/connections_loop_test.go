@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -50,11 +51,7 @@ func TestStopConnectionsSampler_ReportsProcessStatus(t *testing.T) {
 				t.Run(shell, func(t *testing.T) {
 					dir := t.TempDir()
 					loopScript := filepath.Join(dir, "connections-stop.sh")
-					fifo := filepath.Join(dir, "ready")
-					if fifoErr := syscall.Mkfifo(fifo, 0600); fifoErr != nil {
-						t.Fatal(fifoErr)
-					}
-					content := "#!/usr/bin/env bash\nset -euo pipefail\n" + function + "\n( " + test.worker + " ) > \"$READY_FIFO\" &\nconnections_pid=$!\nif ! read -r ready < \"$READY_FIFO\" || [[ $ready != ready ]]; then\n  kill -TERM \"$connections_pid\" 2>/dev/null || true\n  wait \"$connections_pid\" || true\n  printf 'worker failed to start\\n' >&2\n  exit 1\nfi\npid=$connections_pid\n" + test.check + "\n[[ -z $connections_pid ]]\nif kill -0 \"$pid\" 2>/dev/null; then exit 1; fi\n"
+					content := "#!/usr/bin/env bash\nset -euo pipefail\n" + function + "\n( " + test.worker + " ) >&4 3<&- 4>&- &\nconnections_pid=$!\nexec 4>&-\nif ! read -r ready <&3 || [[ $ready != ready ]]; then\n  kill -TERM \"$connections_pid\" 2>/dev/null || true\n  wait \"$connections_pid\" || true\n  printf 'worker failed to start\\n' >&2\n  exit 1\nfi\nexec 3<&-\npid=$connections_pid\n" + test.check + "\n[[ -z $connections_pid ]]\nif kill -0 \"$pid\" 2>/dev/null; then exit 1; fi\n"
 					if writeErr := os.WriteFile(loopScript, []byte(content), 0700); writeErr != nil {
 						t.Fatal(writeErr)
 					}
@@ -62,19 +59,33 @@ func TestStopConnectionsSampler_ReportsProcessStatus(t *testing.T) {
 					command := exec.CommandContext(guard, shell, loopScript)
 					command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 					command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
-					command.Env = append(os.Environ(), "WORKER_PATH="+workerPath, "READY_FIFO="+fifo)
+					command.Env = append(os.Environ(), "WORKER_PATH="+workerPath)
+					reader, writer, pipeErr := os.Pipe()
+					if pipeErr != nil {
+						t.Fatal(pipeErr)
+					}
+					command.ExtraFiles = []*os.File{reader, writer}
+					var output bytes.Buffer
+					command.Stdout = &output
+					command.Stderr = &output
 					t.Cleanup(func() {
 						if command.Process != nil {
 							_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
 						}
 					})
-					output, runErr := command.CombinedOutput()
+					startErr := command.Start()
+					_ = reader.Close()
+					_ = writer.Close()
+					if startErr != nil {
+						t.Fatal(startErr)
+					}
+					runErr := command.Wait()
 					if test.startupFailure {
-						if runErr == nil || !strings.Contains(string(output), "worker failed to start") {
-							t.Fatalf("startup failure: error=%v output=%q", runErr, output)
+						if runErr == nil || !strings.Contains(output.String(), "worker failed to start") {
+							t.Fatalf("startup failure: error=%v output=%q", runErr, output.String())
 						}
 					} else if runErr != nil {
-						t.Fatalf("worker: %v output=%q", runErr, output)
+						t.Fatalf("worker: %v output=%q", runErr, output.String())
 					}
 				})
 			}
