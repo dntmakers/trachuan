@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 
 class SnapshotFile:
-    def __init__(self, path, limit, digest_only=False):
+    def __init__(self, path, limit, spool_directory, digest_only=False):
         self.path, self.name, self.limit, self.digest_only = Path(path), Path(path).name, limit, digest_only
+        self.spool_directory = Path(spool_directory)
         self.loaded = False
         self.present = False
         self.storage = None
@@ -33,7 +34,7 @@ class SnapshotFile:
             before = os.fstat(fd)
             if not stat.S_ISREG(before.st_mode) or before.st_size > self.limit:
                 raise ValueError('invalid artifact size or type')
-            self.storage = None if self.digest_only else tempfile.TemporaryFile(mode='w+b')
+            self.storage = None if self.digest_only else tempfile.TemporaryFile(mode='w+b', dir=self.spool_directory)
             digest = hashlib.sha256()
             size = 0
             while True:
@@ -98,7 +99,7 @@ class SnapshotDirectory:
         if name not in self.limits:
             raise ValueError('unknown artifact: ' + name)
         if name not in self.files:
-            self.files[name] = SnapshotFile(self.directory / name, self.limits[name], name in self.digest_only)
+            self.files[name] = SnapshotFile(self.directory / name, self.limits[name], self.directory, name in self.digest_only)
         return self.files[name]
 
     def __enter__(self):

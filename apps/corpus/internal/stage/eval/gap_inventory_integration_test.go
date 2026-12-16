@@ -38,7 +38,7 @@ func TestGapInventoryPlanProcessAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}}}
-	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy}}
+	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}}
 	env := stage.Env{DB: pool, Artifacts: artifact.Store{Root: realTempDir(t)}}
 	s := New(Config{})
 	buildArt := artifact.Result{SHA256: strings.Repeat("d", 64)}
@@ -141,7 +141,7 @@ func TestGapInventoryResolveAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := &stage.GapPolicy{RegistrySHA256: detector.MigrationRegistryHash(), Migrations: []stage.GapMigration{{Name: "knowledge-stale/1", Kind: "knowledge_stale", Mode: "observe"}}}
-	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy}}
+	run := stage.Run{ID: id, Country: "vn", Rel: "20990101_1", Generation: 1, Snapshot: stage.Snapshot{GapPolicy: policy, PreviousReport: &stage.PreviousReport{SHA256: stage.NoPreviousReport}}}
 	artifacts := artifact.Store{Root: realTempDir(t)}
 	s := New(Config{})
 	build := artifact.Result{SHA256: strings.Repeat("d", 64)}

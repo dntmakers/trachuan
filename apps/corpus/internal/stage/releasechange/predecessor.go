@@ -116,11 +116,16 @@ func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts art
 		return Predecessor{}, refuse("%s/%s has no done evidence item", row.Country, row.Rel)
 	}
 	dir := artifacts.Abs(path)
-	verified, err := artifact.Verify(dir)
+	verified, members, sizes, err := artifact.VerifyWithMemberSizes(dir)
 	if err != nil || verified != expected {
 		return Predecessor{}, refuse("evidence artifact failed verification")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "findings.json"))
+	digest, listed := members["findings.json"]
+	size, measured := sizes["findings.json"]
+	if !listed || !measured {
+		return Predecessor{}, refuse("predecessor findings missing")
+	}
+	data, err := artifact.ReadSizedVerifiedMember(dir, "findings.json", digest, size)
 	if err != nil {
 		return Predecessor{}, refuse("read findings: %v", err)
 	}
@@ -135,7 +140,7 @@ func ResolvePredecessor(ctx context.Context, q predecessorQueries, artifacts art
 	out.FindingsSHA256 = hex.EncodeToString(sum[:])
 	out.Findings = &findings
 	var header IdentityHeader
-	listed, digest, err := artifact.StreamVerifiedMember(dir, identityFile, expected, func(r io.Reader) error {
+	listed, digest, err = artifact.StreamVerifiedMember(dir, identityFile, expected, func(r io.Reader) error {
 		scanner := bufio.NewScanner(r)
 		scanner.Buffer(make([]byte, 0, 1<<12), lineLimit+1)
 		if !scanner.Scan() {

@@ -78,7 +78,7 @@ func previousShapeTampers() []shapeTamper {
 		{"not yet eligible in a metric", "carries a research override", func(r map[string]any) {
 			cohortObject(r, "old_product")["metrics"].([]any)[0].(map[string]any)["not_yet_eligible"] = true
 		}},
-		{"recipe float literal", "invalid retrieval recipe", func(r map[string]any) {
+		{"recipe float literal", "cannot unmarshal number 50.0", func(r map[string]any) {
 			recipe := r["retrieval_recipe"].(map[string]any)
 			recipe["dense_depth"] = json.Number(string(recipe["dense_depth"].(json.Number)) + ".0")
 		}},

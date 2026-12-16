@@ -50,7 +50,7 @@ func TestLawReportReaderGuard(t *testing.T) {
 	for path, name := range map[string]string{
 		"apps/corpus/internal/evaluation/previous_report.go":         "decodePreviousReport",
 		"apps/corpus/internal/run/status.go":                         "qualityFields",
-		"apps/corpus/internal/stage/eval/eval.go":                    "Resolve",
+		"apps/corpus/internal/stage/eval/resolve_reader.go":          "ResolveWithInputs",
 		"apps/corpus/internal/stage/evidence/inputs.go":              "resolveInputs",
 		"apps/corpus/internal/stage/evidence/schema3_authorities.go": "prepareSchema3Authorities",
 		"apps/corpus/internal/cli/release_row_decision.go":           "applyReleaseDecision",

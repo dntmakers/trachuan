@@ -15,6 +15,13 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
 
+func TestResolveWithInputs_RejectsInvalidIdentity(t *testing.T) {
+	_, _, _, err := New(Config{}).ResolveWithInputs(context.Background(), stage.Env{}, stage.Run{Country: "vn", Rel: "20990101"}, stage.Item{Key: "other"}, artifact.Result{})
+	if err == nil {
+		t.Fatal("accepted invalid identity")
+	}
+}
+
 func TestResolve_OptInRejectsCanceledAndSymlinkReport(t *testing.T) {
 	store := artifact.Store{Root: realTempDir(t)}
 	input := strings.Repeat("a", 64)

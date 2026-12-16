@@ -17,7 +17,7 @@ func TestPredecessorFileNameGuard(t *testing.T) {
 		"run/previous_report_verified.go:prepareSignedPredecessor:PredecessorManifestFile":                 "reads signed manifest before verification",
 		"run/previous_report_verified.go:freezeSignedPredecessor:PreviousReportFile":                       "writes verified report bytes",
 		"run/previous_report_verified.go:freezeSignedPredecessor:PredecessorManifestFile":                  "writes verified manifest bytes",
-		"stage/eval/eval.go:stagePrevious:PreviousReportFile":                                              "reads and hashes frozen report bytes",
+		"stage/eval/previous_reader.go:stagePrevious:PreviousReportFile":                                   "reads and hashes frozen report bytes",
 		"stage/releasechange/predecessor.go:FrozenReportRelease:PreviousReportFile":                        "reads and hashes frozen report bytes",
 		"stage/releasechange/predecessor_capsule.go:LoadVerifiedPredecessor:PreviousReportFile":            "verifies and retains capsule report bytes",
 		"stage/releasechange/predecessor_capsule.go:LoadVerifiedPredecessor:PredecessorManifestFile":       "verifies and retains capsule manifest bytes",

@@ -1,10 +1,60 @@
 package artifact
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) { n, err := r.r.Read(p); r.n += n; return n, err }
+
+func TestReadSizedVerifiedStopsAtVerifiedLength(t *testing.T) {
+	r := &countingReader{r: strings.NewReader(strings.Repeat("x", 100))}
+	if _, err := readSizedVerified(r, "", 5); err == nil || r.n != 6 {
+		t.Fatalf("read %d bytes, error %v", r.n, err)
+	}
+}
+
+func TestVerifiedMemberSizeBoundsReplacement(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "findings.json"), []byte("short"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifestData, err := manifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, manifestName), manifestData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, members, sizes, err := VerifyWithMemberSizes(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := ReadSizedVerifiedMember(dir, "findings.json", members["findings.json"], sizes["findings.json"])
+	if err != nil || string(data) != "short" {
+		t.Fatalf("verified member: %v", err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "findings.json"), []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ReadSizedVerifiedMember(dir, "findings.json", members["findings.json"], sizes["findings.json"]); err == nil {
+		t.Fatal("accepted same-size replacement")
+	}
+	if err = os.WriteFile(filepath.Join(dir, "findings.json"), []byte("much longer than before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ReadSizedVerifiedMember(dir, "findings.json", members["findings.json"], sizes["findings.json"]); err == nil {
+		t.Fatal("accepted larger replacement")
+	}
+}
 
 func TestVerifyWithMembers(t *testing.T) {
 	dir := t.TempDir()

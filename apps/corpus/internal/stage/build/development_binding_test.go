@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -169,6 +170,27 @@ func TestVerifyBuildArtifact_PreservesVerifiedCalibration(t *testing.T) {
 	}
 	if got := string(record.CalibrationJSON()); got != `{"threshold":0}` {
 		t.Fatalf("verified calibration changed: %s", got)
+	}
+}
+
+func TestVerifiedBuildBindsRunSnapshot(t *testing.T) {
+	run := stage.Run{ID: 1, Country: "vn", Rel: "20990101", Generation: 2}
+	raw, err := json.Marshal(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified := VerifiedBuild{valid: true, runHash: sha256.Sum256(raw)}
+	if !verified.ValidFor(run) {
+		t.Fatal("verified run rejected")
+	}
+	run.Generation++
+	if verified.ValidFor(run) || (VerifiedBuild{}).ValidFor(run) {
+		t.Fatal("accepted different or unverified run")
+	}
+	run.Generation--
+	run.Snapshot.WorkerVersion = "changed"
+	if verified.ValidFor(run) {
+		t.Fatal("accepted changed snapshot")
 	}
 }
 

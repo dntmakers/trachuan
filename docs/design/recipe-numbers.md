@@ -32,11 +32,20 @@ bound.
 
 Each record that carries a recipe has one reader, and every caller goes through
 it: the law build record, release row, evaluation report, calibration, signed
-manifest and predecessor capsule, and the frameworks build steps. Once a step
-has checked an artifact's hash, later steps in that run use those bytes and do
-not open the path again. Guard tests hold both: an artifact's file name and the
-recipe columns in a `SELECT` may appear in non-test Go only in the reader, the
-writer and exceptions listed by path, function and reason. The guards scan
+manifest and predecessor capsule, and the frameworks build steps. Once a run has
+verified an artifact's manifest, every later read in that run of one of these
+records, or of evidence findings, either reuses the verified bytes or is bounded
+in size and checked against the digest held from that verification before
+anything decoded from it is used. A manifest opened again counts as such a
+member: its bytes are checked against the artifact hash held in memory before a
+digest is taken from it. Runs that did not opt in to the bounded artifact reader
+keep the size limits they had: their manifest and previous-report reads are
+checked against the held or pinned hash but have no size bound, and their
+predecessor findings read stops one byte past the length the verification
+counted. The identity and changes sidecars are outside this rule. Guard tests
+hold the reader and the handoff: an artifact's file name and the recipe columns
+in a `SELECT` may appear in non-test Go only in the reader, the writer and
+exceptions listed by path, function and reason. The guards scan
 `apps/corpus/internal` and `internal/frameworks/build` and read literals; a file
 name or SQL assembled at run time, an alias, a reference outside those trees and
 a new read inside a listed exception are accepted limits. A signing command

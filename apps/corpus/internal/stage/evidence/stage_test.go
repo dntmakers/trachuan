@@ -56,6 +56,23 @@ type fixture struct {
 	members   members
 }
 
+func TestResolveInputsUsesVerifiedBuildRecord(t *testing.T) {
+	f := newFixture(t, noneDecision())
+	f.stage.lookup = func(_ context.Context, env stage.Env, _ store.Querier, _ stage.Run) (artifact.Result, error) {
+		path := filepath.Join(env.Artifacts.Abs(f.build.Path), "build.json")
+		if err := os.Chmod(path, 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		if err := os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		return f.build, nil
+	}
+	if _, err := f.stage.resolveInputs(context.Background(), f.env, f.run, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResolveRefusesGapPolicy(t *testing.T) {
 	f := newFixture(t, stage.PreviousReport{})
 	f.run.Snapshot.GapPolicy = &stage.GapPolicy{}

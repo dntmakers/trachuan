@@ -18,9 +18,8 @@ func TestLawBuildFileAccessGuard(t *testing.T) {
 		"stage/build/process.go:Process":                                  "writes the build record",
 		"stage/build/record.go:verifyBuildArtifactContext":                "reads verified metadata and calls DecodeBuildRecord",
 		"stage/build/detector_database.go:VerifyDetectorDatabase":         "reads verified artifact and calls DecodeBuildRecord",
-		"stage/evidence/inputs.go:committedBuild":                         "checks artifact member presence",
-		"stage/evidence/inputs.go:resolveInputs":                          "reads local record and calls DecodeBuildRecord",
-		"stage/evidence/schema3_authorities.go:prepareSchema3Authorities": "checks bounded verified member twice and calls DecodeBuildRecord",
+		"stage/evidence/inputs.go:committedBuild":                         "reads or receives the verified build record",
+		"stage/evidence/schema3_authorities.go:prepareSchema3Authorities": "test hook reads a bounded verified build record",
 	}
 	guardLawArtifactFile(t, "build.json", allowed)
 }
@@ -63,7 +62,7 @@ func TestLawReportFileAccessGuard(t *testing.T) {
 		"stage/embed/artifact.go:readReport":                           "other stage report",
 		"stage/embed/embed.go:Process":                                 "other stage report",
 		"stage/eval/eval.go:Process":                                   "checks written report size",
-		"stage/eval/eval.go:Resolve":                                   "reads and decodes verified evaluation report",
+		"stage/eval/resolve_reader.go:ResolveWithInputs":               "reads and decodes verified evaluation report",
 		"stage/eval/gap_inventory.go:ReadVerifiedEvalInputs":           "returns verified report bytes",
 		"stage/eval/gap_inventory.go:ReadVerifiedMemberContext":        "allows verified report member",
 		"stage/evidence/inputs.go:resolveInputs":                       "reads verified report for evidence input",

@@ -41,6 +41,10 @@ func DecodeReport(data []byte) (Report, error) {
 	if len(report.RetrievalRecipe) != 0 {
 		var err error
 		if recipe, err = retrieval.DecodeRecipe(report.RetrievalRecipe); err != nil {
+			var typed retrieval.Recipe
+			if decodeErr := json.Unmarshal(report.RetrievalRecipe, &typed); decodeErr != nil {
+				return Report{}, fmt.Errorf("invalid report retrieval recipe: %w: %v", err, decodeErr)
+			}
 			return Report{}, fmt.Errorf("invalid report retrieval recipe: %w", err)
 		}
 	}

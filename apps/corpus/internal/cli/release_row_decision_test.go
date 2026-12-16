@@ -50,6 +50,34 @@ func evidenceReleaseItem(t *testing.T, artifacts artifact.Store, rel string, fil
 	return releaseItem{Stage: stage.EvidenceStage, State: "done", Key: "vn/" + rel, Path: art.Path, ArtifactHash: art.SHA256}
 }
 
+func TestEvidenceDigests_UsesVerifiedSnapshot(t *testing.T) {
+	store := artifact.Store{Root: t.TempDir()}
+	item := evidenceReleaseItem(t, store, "20990102", evidenceFiles)
+	dir := store.Abs(item.Path)
+	verify := func(dir, name string, limit int64) (string, map[string]string, []byte, error) {
+		hash, members, data, err := artifact.VerifyFilesCapturedBounded(dir, name, limit, evidenceNames...)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		replacement := `{"schema":2}`
+		replacementManifest := fmt.Sprintf("%s  findings.json\n%s  identity.jsonl\n%s  changes.jsonl\n", sha256Hex([]byte(replacement)), sha256Hex([]byte(evidenceFiles["identity.jsonl"])), sha256Hex([]byte(evidenceFiles["changes.jsonl"])))
+		for file, contents := range map[string]string{"MANIFEST.sha256": replacementManifest, "findings.json": replacement} {
+			path := filepath.Join(dir, file)
+			if err = os.Chmod(path, 0600); err != nil {
+				return "", nil, nil, err
+			}
+			if err = os.WriteFile(path, []byte(contents), 0600); err != nil {
+				return "", nil, nil, err
+			}
+		}
+		return hash, members, data, nil
+	}
+	digests, err := evidenceDigestsWith(dir, item.ArtifactHash, verify)
+	if err != nil || digests[0] != sha256Hex([]byte(evidenceFiles["findings.json"])) {
+		t.Fatalf("verified snapshot not used: %v", err)
+	}
+}
+
 func TestReleaseDecision_RefusesDuplicateSchemaEvidence(t *testing.T) {
 	artifacts := artifact.Store{Root: t.TempDir()}
 	files := map[string]string{"findings.json": `{"schema":3,"schema":2}`, "identity.jsonl": "{}", "changes.jsonl": "{}"}

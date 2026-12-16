@@ -1,6 +1,7 @@
 package evaluation
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
@@ -18,6 +19,7 @@ func decodePreviousReport(data []byte) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("encode previous report: %w", err)
 	}
+	calibration := fields["calibration"]
 	delete(fields, "calibration")
 	legacyData, err := json.Marshal(fields)
 	if err != nil {
@@ -26,6 +28,15 @@ func decodePreviousReport(data []byte) (Report, error) {
 	var legacy any
 	if err = json.Unmarshal(legacyData, &legacy); err != nil {
 		return Report{}, fmt.Errorf("decode previous report: %w", err)
+	}
+	if root, ok := legacy.(map[string]any); ok && len(calibration) > 0 {
+		decoder := json.NewDecoder(bytes.NewReader(calibration))
+		decoder.UseNumber()
+		var value any
+		if err = decoder.Decode(&value); err != nil {
+			return Report{}, fmt.Errorf("decode previous report calibration: %w", err)
+		}
+		root["calibration"] = value
 	}
 	if err = visitObjects(legacy, rejectRemovedOverrides); err != nil {
 		return Report{}, err

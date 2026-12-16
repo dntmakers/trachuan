@@ -13,10 +13,45 @@ func TestDecodeReport_PreservesUnconsumedCalibrationNumbers(t *testing.T) {
 		t.Fatalf("refused admissible unconsumed calibration value: %v", err)
 	}
 	previous := decisionReport(t, func(report map[string]any) {
-		report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,"merge_siblings":true}`)
+		report["calibration"] = json.RawMessage(`{"primary_threshold":1e400}`)
 	})
 	if _, err := ParseDecisionReport(previous); err != nil {
 		t.Fatalf("previous report refused admissible calibration value: %v", err)
+	}
+	previous = decisionReport(t, func(report map[string]any) {
+		report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,"merge_siblings":true}`)
+	})
+	if _, err := ParseDecisionReport(previous); err == nil {
+		t.Fatal("previous report accepted calibration research override")
+	}
+}
+
+func TestPreviousCalibration_MRRNumbersRetainMainSemantics(t *testing.T) {
+	data := decisionReport(t, func(report map[string]any) {
+		report["calibration"] = json.RawMessage(`{"name":"mrr","gating":true,"previous":0.5,"high_water":0.5,"tolerance":0.005,"within_tolerance":true,"losses":[],"revision":{"cases":1,"value":0.5,"revised":[]},"primary_threshold":1e400}`)
+	})
+	if _, err := ParseDecisionReport(data); err != nil {
+		t.Fatalf("valid previous calibration rejected: %v", err)
+	}
+}
+
+func TestPreviousCalibration_ResearchOverrides(t *testing.T) {
+	for _, field := range []string{`"merge_siblings":true`, `"historical_policy":"legacy"`} {
+		data := decisionReport(t, func(report map[string]any) {
+			report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,` + field + `}`)
+		})
+		if _, err := ParseDecisionReport(data); err == nil {
+			t.Errorf("accepted removed override %s", field)
+		}
+	}
+	for _, field := range []string{`"cap_override":4`, `"article_cap_override":3`, `"non_current_tail":1`, `"not_yet_eligible":true`} {
+		data := decisionReport(t, func(report map[string]any) {
+			report["calibration"] = json.RawMessage(`{"primary_threshold":1e400,` + field + `}`)
+		})
+		report, err := ParseDecisionReport(data)
+		if err != nil || !report.carriesOverride {
+			t.Errorf("override %s not retained: %v", field, err)
+		}
 	}
 }
 
@@ -47,6 +82,18 @@ func TestDecodeReport_RejectsInexactCalibrationThreshold(t *testing.T) {
 	data := []byte(`{"calibration":{"threshold":0.50000000000000001}}`)
 	if _, err := DecodeReport(data); err == nil {
 		t.Fatal("report accepted inexact calibration threshold")
+	}
+}
+
+func TestDecodeReport_IntegerFieldErrorKeepsToken(t *testing.T) {
+	base := string(decisionReport(t, nil))
+	bad := strings.Replace(base, `"dense_depth":50`, `"dense_depth":50.0`, 1)
+	if bad == base {
+		t.Fatal("missing integer field")
+	}
+	_, err := DecodeReport([]byte(bad))
+	if err == nil || !strings.Contains(err.Error(), "cannot unmarshal number 50.0") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 

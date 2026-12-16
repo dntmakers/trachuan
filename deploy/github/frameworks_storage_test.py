@@ -68,6 +68,18 @@ class FrameworksStorageTest(unittest.TestCase):
         self.assertIn('aws-cli/2.40.0', output.getvalue())
         self.assertNotIn(SENTINEL, output.getvalue())
 
+    def test_download_preflight_and_snapshot_use_the_same_directory(self):
+        from artifact_snapshot import SnapshotDirectory
+        directory = self.path / 'objects'
+        original = tempfile.TemporaryFile
+        with patch('object_store.shutil.disk_usage', return_value=SimpleNamespace(free=16 * 1024**3)) as usage, \
+                patch('artifact_snapshot.tempfile.TemporaryFile', wraps=original) as spool:
+            self.download()
+            with SnapshotDirectory(directory, {'report.json': 16 * 1024**2}) as snapshot:
+                self.assertTrue((snapshot / 'report.json').read_bytes())
+            self.assertEqual(usage.call_args.args[0], directory)
+            self.assertEqual(spool.call_args.kwargs.get('dir'), usage.call_args.args[0])
+
     def test_forged_report_stops_before_the_dump_is_fetched(self):
         with self.assertRaisesRegex(ValueError, '^report differs from the dispatched SHA-256$'):
             self.download('forged', report_sha256='0' * 64)

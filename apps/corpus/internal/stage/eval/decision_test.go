@@ -94,6 +94,24 @@ func TestInputHash_RunWithoutDecisionStillReadsConfiguredReport(t *testing.T) {
 	}
 }
 
+func TestStagePrevious_UsesVerifiedCapsuleBytes(t *testing.T) {
+	data := []byte(`{"previous":"verified"}`)
+	sum := sha256.Sum256(data)
+	run := decidedRun(stage.PreviousReport{SHA256: hex.EncodeToString(sum[:]), Path: "missing"})
+	run.Snapshot.GapPolicy = &stage.GapPolicy{}
+	got, err := New(Config{}).stagePrevious(stage.Env{}, run, build.Database{PreviousReport: data})
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("verified predecessor unavailable: %v", err)
+	}
+	data[0] = 'x'
+	if string(got) != `{"previous":"verified"}` {
+		t.Fatal("verified predecessor bytes were not copied")
+	}
+	if _, err = New(Config{}).stagePrevious(stage.Env{}, run, build.Database{}); err == nil {
+		t.Fatal("accepted absent verified predecessor")
+	}
+}
+
 func TestProcess_ComparesWithFrozenReportNotConfig(t *testing.T) {
 	sentinel := errors.New("evaluation reached")
 	artifacts := artifact.Store{Root: t.TempDir()}

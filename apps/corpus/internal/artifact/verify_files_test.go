@@ -7,6 +7,30 @@ import (
 	"testing"
 )
 
+func TestVerifyFilesCapturedBounded(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	art, err := s.PublishContent(context.Background(), "fetch", hash("recipe"), func(dir string) error {
+		if e := os.WriteFile(filepath.Join(dir, "selected"), []byte("content"), 0600); e != nil {
+			return e
+		}
+		return os.WriteFile(filepath.Join(dir, "other"), []byte("old"), 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := s.Abs(art.Path)
+	if err = os.WriteFile(filepath.Join(dir, "other"), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sum, members, data, err := VerifyFilesCapturedBounded(dir, "selected", 7, "selected")
+	if err != nil || sum != art.SHA256 || string(data) != "content" || members["selected"] == "" {
+		t.Fatalf("selected capture failed: %v", err)
+	}
+	if _, _, _, err = VerifyFilesCapturedBounded(dir, "selected", 6, "selected"); err == nil {
+		t.Fatal("accepted oversized selected member")
+	}
+}
+
 func TestVerifyFiles_SelectedFiles(t *testing.T) {
 	s := Store{Root: t.TempDir()}
 	art, err := s.PublishContent(context.Background(), "fetch", hash("recipe"), func(dir string) error {

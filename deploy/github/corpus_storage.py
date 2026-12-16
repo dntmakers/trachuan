@@ -18,7 +18,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
     require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
     endpoint = s3_endpoint()
     require_pinned_cli()
-    directory.mkdir(parents=True, exist_ok=False)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as temporary:
         reader = ObjectReader('trachuan-releases', endpoint, temporary)
         limits = {'corpus.dump': 16 * 1024**3, 'MANIFEST.sha256': 1024**2,

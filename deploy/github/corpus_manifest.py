@@ -137,7 +137,7 @@ LAW_LIMITS = {'release.json': 16 * 1024**2, 'report.json': 16 * 1024**2, 'corpus
 def captured_report(stack, snapshot, directory, report_path):
     if os.path.abspath(report_path) == os.path.abspath(Path(directory) / 'report.json'):
         return snapshot / 'report.json'
-    report = SnapshotFile(report_path, LAW_LIMITS['report.json'])
+    report = SnapshotFile(report_path, LAW_LIMITS['report.json'], snapshot.directory)
     stack.callback(report.close)
     return report
 

@@ -74,6 +74,7 @@ type BuildRecord struct {
 	BuiltAt         time.Time        `json:"built_at"`
 	classification  *classify.ClassificationSet
 	calibration     json.RawMessage
+	previousReport  []byte
 }
 
 func (record BuildRecord) CalibrationJSON() json.RawMessage {
@@ -85,10 +86,13 @@ func verifyBuildArtifact(store artifact.Store, art artifact.Result, run stage.Ru
 }
 
 func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art artifact.Result, run stage.Run, cfg Config) (BuildRecord, string, error) {
+	var previousReport []byte
 	if run.Snapshot.GapPolicy != nil {
-		if _, err := releasechange.LoadVerifiedPredecessor(ctx, store, run); err != nil {
+		previous, err := releasechange.LoadVerifiedPredecessor(ctx, store, run)
+		if err != nil {
 			return BuildRecord{}, "", fmt.Errorf("verify predecessor: %w", err)
 		}
+		previousReport = previous.ReportBytes
 	}
 	path, hash := art.Path, art.SHA256
 	dir, err := artifactDirContext(ctx, store, InventoryItem{ItemKey: run.Country + "/" + run.Rel, Path: &path, ArtifactSHA256: &hash}, run.Snapshot.GapPolicy != nil)
@@ -240,6 +244,7 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 	if size != record.Dump.Bytes || fmt.Sprintf("%x", h.Sum(nil)) != record.Dump.SHA256 {
 		return record, "", fmt.Errorf("dump hash or size mismatch")
 	}
+	record.previousReport = append([]byte(nil), previousReport...)
 	return record, dump, nil
 }
 

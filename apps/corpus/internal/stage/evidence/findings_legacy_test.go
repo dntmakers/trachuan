@@ -6,8 +6,33 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 )
+
+func TestReadArtifactFindings_RefusesReplacementAfterVerification(t *testing.T) {
+	f := newFixture(t, noneDecision())
+	data := `{"schema":2}`
+	art := f.publish(stage.EvidenceStage, bareSHA256([]byte(data)), map[string]string{findingsFile: data})
+	dir := f.env.Artifacts.Abs(art.Path)
+	verify := func(dir string) (string, map[string]string, map[string]int64, error) {
+		hash, members, sizes, err := artifact.VerifyWithMemberSizes(dir)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		path := filepath.Join(dir, findingsFile)
+		if err = os.Chmod(path, 0600); err != nil {
+			return "", nil, nil, err
+		}
+		if err = os.WriteFile(path, []byte(`{"schema":3}`), 0600); err != nil {
+			return "", nil, nil, err
+		}
+		return hash, members, sizes, nil
+	}
+	if _, _, err := readArtifactFindingsWith(dir, art.SHA256, verify); err == nil {
+		t.Fatal("accepted findings replaced after verification")
+	}
+}
 
 func TestLoadFindings_ArchivedSchemaOne(t *testing.T) {
 	f := newFixture(t, noneDecision())

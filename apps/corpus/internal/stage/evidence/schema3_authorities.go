@@ -1,7 +1,6 @@
 package evidence
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -94,24 +93,33 @@ func (s *Stage) prepareSchema3Authorities(ctx context.Context, env stage.Env, ru
 		return schema3Authorities{}, err
 	}
 	buildDir := env.Artifacts.Abs(*buildItem.Path)
-	listed, _, initialBuild, err := artifact.ReadVerifiedMemberBounded(ctx, buildDir, "build.json", *buildItem.ArtifactSHA256, 1<<20, 16<<20)
-	if err != nil || !listed {
-		return schema3Authorities{}, fmt.Errorf("bounded build record verification failed")
+	var verifiedBuild artifact.Result
+	var record build.BuildRecord
+	var verifiedToken build.VerifiedBuild
+	if s.lookup != nil {
+		var listed bool
+		var raw []byte
+		listed, _, raw, err = artifact.ReadVerifiedMemberBounded(ctx, buildDir, "build.json", *buildItem.ArtifactSHA256, 1<<20, 16<<20)
+		if err == nil && !listed {
+			err = fmt.Errorf("missing build record")
+		}
+		if err == nil {
+			record, err = build.DecodeBuildRecord(raw)
+		}
+		if err == nil {
+			verifiedBuild, err = s.lookupBuild(ctx, env, q, run)
+		}
+	} else {
+		verifiedToken, err = build.VerifyForRunWithRecord(ctx, s.cfg.Build, q, env.Artifacts, run)
+		if err == nil {
+			verifiedBuild, record, _ = verifiedToken.Values()
+		}
 	}
-	verifiedBuild, err := s.lookupBuild(ctx, env, q, run)
 	if err != nil {
 		return schema3Authorities{}, fmt.Errorf("verify committed build: %w", err)
 	}
 	if verifiedBuild.Path != *buildItem.Path || verifiedBuild.SHA256 != *buildItem.ArtifactSHA256 || verifiedBuild.InputHash != *buildItem.InputHash {
 		return schema3Authorities{}, fmt.Errorf("verified build differs from committed item")
-	}
-	listed, _, buildBytes, err := artifact.ReadVerifiedMemberBounded(ctx, buildDir, "build.json", verifiedBuild.SHA256, 1<<20, 16<<20)
-	if err != nil || !listed || !bytes.Equal(initialBuild, buildBytes) {
-		return schema3Authorities{}, fmt.Errorf("build record changed during verification")
-	}
-	record, err := build.DecodeBuildRecord(buildBytes)
-	if err != nil {
-		return schema3Authorities{}, fmt.Errorf("decode verified build: %w", err)
 	}
 	if record.Version != 1 || record.Country != run.Country || record.Rel != run.Rel || record.GapContract == nil ||
 		record.BuildInputHash != *buildItem.InputHash || record.BuildRecipeHash != *buildItem.RecipeHash || !bareProofHash(record.Dump.SHA256) {
@@ -144,19 +152,15 @@ func (s *Stage) prepareSchema3Authorities(ctx context.Context, env stage.Env, ru
 	}
 	evalResult := artifact.Result{Path: *evalItem.Path, SHA256: *evalItem.ArtifactSHA256, InputHash: *evalItem.InputHash}
 	evalStageItem := stage.Item{Key: key, InputHash: *evalItem.InputHash}
+	var reportBytes, frozenInventory []byte
 	if s.evalCheck != nil {
-		err = s.evalCheck(ctx, env, run, evalStageItem, evalResult)
+		reportBytes, frozenInventory, err = s.evalCheck(ctx, env, run, evalStageItem, evalResult)
 	} else {
 		evaluator := eval.New(eval.Config{Build: s.cfg.Build, Suite: s.cfg.Build.Suite, Embedder: s.cfg.Build.Embedder})
-		_, err = evaluator.Resolve(ctx, env, run, evalStageItem, evalResult)
+		_, reportBytes, frozenInventory, err = evaluator.ResolveWithInputs(ctx, env, run, evalStageItem, evalResult, verifiedToken)
 	}
 	if err != nil {
 		return schema3Authorities{}, fmt.Errorf("verify committed eval: %w", err)
-	}
-	evalDir := env.Artifacts.Abs(*evalItem.Path)
-	reportBytes, frozenInventory, err := eval.ReadVerifiedEvalInputs(ctx, evalDir, *evalItem.ArtifactSHA256)
-	if err != nil {
-		return schema3Authorities{}, fmt.Errorf("verify selected evaluation inputs: %w", err)
 	}
 	report, err := evaluation.DecodeReport(reportBytes)
 	if err != nil {

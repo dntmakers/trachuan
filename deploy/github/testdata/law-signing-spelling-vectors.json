@@ -1,5 +1,23 @@
 [
   {
+    "name": "integer/0.0",
+    "token": "0.0",
+    "kind": "integer",
+    "signable": false
+  },
+  {
+    "name": "float/0.0",
+    "token": "0.0",
+    "kind": "float",
+    "signable": false
+  },
+  {
+    "name": "opaque/0.0",
+    "token": "0.0",
+    "kind": "opaque",
+    "signable": false
+  },
+  {
     "name": "integer/1",
     "token": "1",
     "kind": "integer",

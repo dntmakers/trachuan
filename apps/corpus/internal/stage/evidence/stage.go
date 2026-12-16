@@ -36,7 +36,7 @@ type Stage struct {
 	summary            func(*pgxpool.Pool) summarySource
 	members            func(context.Context, stage.Env, stage.Run) (members, error)
 	detectorReader     func() ([]detectorInput, error)
-	evalCheck          func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) error
+	evalCheck          func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) ([]byte, []byte, error)
 	schema3AfterMember func(string) error
 }
 

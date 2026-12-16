@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -170,19 +171,26 @@ func ReadVerifiedEvalInputs(ctx context.Context, dir, manifestHash string) ([]by
 	return report, inventory, nil
 }
 
-func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, report evaluation.Report) (stage.Resolution, error) {
+func (s *Stage) resolveGapInventory(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result, report evaluation.Report, inventory []byte, verifiedBuild ...build.VerifiedBuild) (stage.Resolution, error) {
 	if run.Snapshot.GapPolicy.ValidateOptedIn() != nil {
 		return stage.Resolution{}, fmt.Errorf("invalid evaluation gap policy")
 	}
-	buildArtifact, err := s.lookupBuild(ctx, env, run)
-	if err != nil {
-		return stage.Resolution{}, err
+	var buildArtifact artifact.Result
+	var err error
+	if len(verifiedBuild) != 0 {
+		var valid bool
+		var record build.BuildRecord
+		buildArtifact, record, valid = verifiedBuild[0].Values()
+		if !valid || !verifiedBuild[0].ValidFor(run) || record.Country != run.Country || record.Rel != run.Rel {
+			return stage.Resolution{}, fmt.Errorf("unverified build handoff")
+		}
+	} else {
+		buildArtifact, err = s.lookupBuild(ctx, env, run)
+		if err != nil {
+			return stage.Resolution{}, err
+		}
 	}
 	if err = s.checkFrozenInput(ctx, env, run, item, buildArtifact); err != nil {
-		return stage.Resolution{}, err
-	}
-	inventory, err := ReadVerifiedMemberContext(ctx, env.Artifacts.Abs(art.Path), art.SHA256, gapInventoryFile)
-	if err != nil {
 		return stage.Resolution{}, err
 	}
 	gaps := reportGaps(report)

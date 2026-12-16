@@ -233,7 +233,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, fmt.Errorf("ensure build: %w", err)
 	}
-	previous, err := s.stagePrevious(env, run)
+	previous, err := s.stagePrevious(env, run, db)
 	if err != nil {
 		return stage.Output{}, err
 	}
@@ -273,63 +273,6 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 
 func (*Stage) Rows(context.Context, stage.Env, artifact.Result) (func(context.Context, pgx.Tx, int64) error, error) {
 	return nil, nil
-}
-
-func (s *Stage) Resolve(ctx context.Context, env stage.Env, run stage.Run, item stage.Item, art artifact.Result) (stage.Resolution, error) {
-	if item.Key != run.Country+"/"+run.Rel || item.InputHash != art.InputHash {
-		return stage.Resolution{}, fmt.Errorf("evaluation item identity mismatch")
-	}
-	var data []byte
-	var err error
-	if run.Snapshot.GapPolicy == nil {
-		var sum string
-		sum, err = artifact.Verify(env.Artifacts.Abs(art.Path))
-		if err != nil || sum != art.SHA256 {
-			return stage.Resolution{}, fmt.Errorf("invalid evaluation artifact")
-		}
-		data, err = artifact.ReadVerifiedFile(env.Artifacts.Abs(art.Path), "report.json", art.SHA256, 256<<20)
-	} else {
-		data, err = ReadVerifiedMemberContext(ctx, env.Artifacts.Abs(art.Path), art.SHA256, "report.json")
-	}
-	if err != nil {
-		return stage.Resolution{}, fmt.Errorf("read report: %w", err)
-	}
-	r, err := evaluation.DecodeReport(data)
-	if err != nil {
-		return stage.Resolution{}, err
-	}
-	if r.Status != "complete" || r.Country != run.Country || r.Rel != run.Rel || r.ReleaseEligible {
-		return stage.Resolution{}, fmt.Errorf("invalid evaluation report")
-	}
-	if err = checkDecision(run.Snapshot.PreviousReport, r); err != nil {
-		return stage.Resolution{}, err
-	}
-	if run.Snapshot.GapPolicy == nil {
-		return stage.Resolution{Gaps: reportGaps(r)}, nil
-	}
-	return s.resolveGapInventory(ctx, env, run, item, art, r)
-}
-
-func (s *Stage) stagePrevious(env stage.Env, run stage.Run) ([]byte, error) {
-	decision := run.Snapshot.PreviousReport
-	if decision == nil {
-		if s.cfg.Previous == "" {
-			return nil, nil
-		}
-		return os.ReadFile(s.cfg.Previous)
-	}
-	if decision.None() {
-		return nil, nil
-	}
-	path := filepath.Join(env.Artifacts.Abs(decision.Path), stage.PreviousReportFile)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read frozen previous report: %w", err)
-	}
-	if fmt.Sprintf("%x", sha256.Sum256(data)) != decision.SHA256 {
-		return nil, fmt.Errorf("frozen previous report SHA-256 differs from the run's decision")
-	}
-	return data, nil
 }
 
 func checkDecision(decision *stage.PreviousReport, r evaluation.Report) error {
