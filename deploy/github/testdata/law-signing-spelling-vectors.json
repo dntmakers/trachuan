@@ -162,6 +162,78 @@
     "signable": false
   },
   {
+    "name": "integer/0.0001",
+    "token": "0.0001",
+    "kind": "integer",
+    "signable": false
+  },
+  {
+    "name": "float/0.0001",
+    "token": "0.0001",
+    "kind": "float",
+    "signable": true
+  },
+  {
+    "name": "opaque/0.0001",
+    "token": "0.0001",
+    "kind": "opaque",
+    "signable": true
+  },
+  {
+    "name": "integer/-0.0001",
+    "token": "-0.0001",
+    "kind": "integer",
+    "signable": false
+  },
+  {
+    "name": "float/-0.0001",
+    "token": "-0.0001",
+    "kind": "float",
+    "signable": true
+  },
+  {
+    "name": "opaque/-0.0001",
+    "token": "-0.0001",
+    "kind": "opaque",
+    "signable": true
+  },
+  {
+    "name": "integer/0.00009999999999999999",
+    "token": "0.00009999999999999999",
+    "kind": "integer",
+    "signable": false
+  },
+  {
+    "name": "float/0.00009999999999999999",
+    "token": "0.00009999999999999999",
+    "kind": "float",
+    "signable": false
+  },
+  {
+    "name": "opaque/0.00009999999999999999",
+    "token": "0.00009999999999999999",
+    "kind": "opaque",
+    "signable": false
+  },
+  {
+    "name": "integer/0.00001",
+    "token": "0.00001",
+    "kind": "integer",
+    "signable": false
+  },
+  {
+    "name": "float/0.00001",
+    "token": "0.00001",
+    "kind": "float",
+    "signable": false
+  },
+  {
+    "name": "opaque/0.00001",
+    "token": "0.00001",
+    "kind": "opaque",
+    "signable": false
+  },
+  {
     "name": "integer/0.000001",
     "token": "0.000001",
     "kind": "integer",
@@ -171,13 +243,13 @@
     "name": "float/0.000001",
     "token": "0.000001",
     "kind": "float",
-    "signable": true
+    "signable": false
   },
   {
     "name": "opaque/0.000001",
     "token": "0.000001",
     "kind": "opaque",
-    "signable": true
+    "signable": false
   },
   {
     "name": "integer/0.0000001",

@@ -4,7 +4,7 @@ import re
 
 from frameworks_dump import copy_text, program, run
 from recipe_spelling import recipe_json
-from recipe_numbers import parse_float, same_json
+from recipe_numbers import admissible_recipe, parse_float, same_json
 from frameworks_recipes import parse
 from manifest import canonical, require_match
 
@@ -39,6 +39,8 @@ def check_row(script, expected):
         raw_recipes[name] = raw
         plain = recipe_json(raw, name) and plain
         exact[name] = parse(raw.encode(), parse_float=parse_float)
+        if not admissible_recipe(exact[name]):
+            raise ValueError('invalid law dump recipe')
     obj = dict(country=field('country'), rel=field('rel'), schema_version=int(version), recipes=exact)
     if expected is not None and not same_json(obj, projection(expected)):
         raise ValueError('law dump release row differs from export')

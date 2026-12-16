@@ -24,9 +24,10 @@ before any exponent, its exponent, if any, is at most 400 in magnitude, and it
 parses as an exact rational; anything else makes the comparison fail. The check
 walks both sides whole, including keys and array items only one side has, and a
 value of an unknown type is an error, not a difference. A recipe also nests at
-most 64 levels below its top-level value, and no object in it repeats a key; the
-readers refuse either at entry, for typed and opaque recipes alike. Other JSON
-fields keep the general parsers' 4,300-digit integer bound.
+most 64 levels below its top-level value, and no object in it repeats a key, in
+the same or another letter case; the readers refuse either at entry, for typed
+and opaque recipes alike. Other JSON fields keep the general parsers'
+4,300-digit integer bound.
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. Each release path states what its signer compares as bytes.
@@ -34,18 +35,18 @@ signed. Each release path states what its signer compares as bytes.
 ## Spelling at first signing
 
 Released updaters compare recipes as bytes, both with the restored release row
-and with what the running server reports, and the server writes numbers with
-Go's JSON encoder. A first signing therefore accepts a recipe number only when
-it is spelled as that encoder writes the value of its field: a whole number as
-digits without leading zeros, with a minus sign if negative; any other number as
-the shortest decimal that reads back as the same float64, without an exponent or
-trailing fraction zeros. Negative zero is refused, and so is a value the encoder
-writes with an exponent: a nonzero number below 1e-6 in magnitude, or a number
-of 1e21 and above in a float field. A whole number in an integer field or an
-opaque recipe stays digits at any admissible size. PostgreSQL keeps this
-spelling when it restores `jsonb`, and `pg_dump` writes nothing else for such a
-value. The rule covers all four law recipes and every frameworks recipe, typed
-or opaque.
+and with what the running server reports. The server writes numbers with Go's
+JSON encoder, and the signer writes the manifest with Python's canonical JSON. A
+first signing therefore accepts a recipe number only when both writers spell it
+the same way, as given: a whole number as digits without leading zeros, with a
+minus sign if negative; any other number as the shortest decimal that reads back
+as the same float64, without an exponent or trailing fraction zeros. Negative
+zero is refused, and so is a value either writer spells with an exponent: a
+nonzero number below 1e-4 in magnitude, or a number of 1e21 and above in a float
+field. A whole number in an integer field or an opaque recipe stays digits at
+any admissible size. PostgreSQL keeps this spelling when it restores `jsonb`,
+and `pg_dump` writes nothing else for such a value. The rule covers all four law
+recipes and every frameworks recipe, typed or opaque.
 
 ## Shared vectors
 

@@ -1,6 +1,6 @@
 import json_parse
 
-from recipe_numbers import signing_number
+from recipe_numbers import fold_key, signing_number
 from signing import unique_object
 
 
@@ -32,6 +32,9 @@ def recipe(value, kind):
             if not signing_number(item.value, number_kind):
                 return False
         elif isinstance(item, dict):
+            keys = [fold_key(key) for key in item]
+            if len(set(keys)) != len(keys):
+                return False
             for key, child in item.items():
                 nested = None if current == 'chunk' else {'lexical_recipe': 'lexical', 'retrieval_recipe': 'retrieval',
                           'chunk_recipe': 'chunk', 'dense_recipe': 'dense'}.get(key)

@@ -98,7 +98,7 @@ func DecodeStep(name string, raw []byte, table parse.Table) (Step, error) {
 	default:
 		return Step{}, invalid
 	}
-	if !exactjson.MatchesJSON(raw, expected) {
+	if !exactjson.ValidRecipe(raw) || !exactjson.MatchesJSON(raw, expected) {
 		return Step{}, invalid
 	}
 	return step, nil

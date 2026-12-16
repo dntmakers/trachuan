@@ -165,15 +165,15 @@ class UnlistedRepositoryWriteTest(DualPolicyTest):
 
     def test_frameworks_publish_is_refused_before_any_write(self):
         module = importlib.import_module('frameworks_publish')
-        with patch('frameworks_publish.sign') as sign, patch('frameworks_publish.validate_release') as validate, \
+        with patch('frameworks_publish.publish_sealed') as sealed, patch('frameworks_publish.validate_release') as validate, \
                 patch('frameworks_publish.require_signed') as signed, patch('frameworks_publish.production') as production, \
-                patch('frameworks_publish.subprocess.run') as run, patch('publish.subprocess.run') as push:
+                patch('frameworks_publish.subprocess.run') as run:
             self.refused(lambda name: module.prepare('20990102_1', 'a' * 64, self.path, 'refs/heads/main', 'a' * 40, 5, name),
                          validate, signed)
             self.refused(lambda name: module.publish(self.path, self.path, 'refs/heads/main', 'a' * 40, name),
-                         sign, production, run, push)
+                         sealed, production, run)
             self.refused(lambda name: module.release('20990102_1', 'a' * 64, self.path, 'refs/heads/main', 'a' * 40, 5, name),
-                         validate, sign, run, push)
+                         validate, sealed, run)
 
     def test_settings_are_refused_before_any_request(self):
         settings = importlib.import_module('settings')
@@ -496,6 +496,11 @@ class FrameworksChannelTest(DualPolicyTest):
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.path / 'registry')))
         patcher.start()
         self.addCleanup(patcher.stop)
+        sealed = patch.object(self.module, 'publish_sealed',
+                              side_effect=lambda *args, **kwargs: support.fake_sealed(
+                                  self.path, self.path / 'registry', *args, **kwargs))
+        sealed.start()
+        self.addCleanup(sealed.stop)
 
     def release(self, repository):
         with redirect_stdout(io.StringIO()):
@@ -510,7 +515,9 @@ class FrameworksChannelTest(DualPolicyTest):
         push = next(args for args in log if args[0] == 'push')
         self.assertEqual(push[1], channel + ':frameworks-' + rel)
         self.assertIn('org.opencontainers.image.source=https://github.com/' + NEW, push)
-        self.assertEqual(log[-1], ['tag', channel + ':frameworks-' + rel, 'frameworks-production'])
+        self.assertEqual(log[-1][0], 'tag')
+        self.assertTrue(log[-1][1].startswith(channel + '@sha256:'))
+        self.assertEqual(log[-1][2], 'frameworks-production')
         verify = next(args for args in log if args[0] == 'verify-blob')
         self.assertEqual(verify[verify.index('--certificate-github-workflow-repository') + 1], NEW)
         registry = importlib.import_module('frameworks_registry')

@@ -6,12 +6,14 @@ import unittest
 from updater import deploy_corpus_recipe_shapes as shapes
 from updater.deploy_corpus_verify import decode_strict
 from updater.deploy_recipe_numbers import admissible_recipe
+from updater.recipe_vector_test_support import validate_cases
 
 
 class LawNumberVectorsTest(unittest.TestCase):
     def test_go_law_recipe_verdicts(self):
         path = Path(__file__).resolve().parents[2] / 'github/testdata/law-recipe-vectors.json'
         cases = json.loads(path.read_bytes())
+        validate_cases(cases)
         expected = Counter(case['kind'] for case in cases)
         self.assertEqual(set(expected), {'dense', 'lexical', 'retrieval', 'chunk'})
         seen = Counter()

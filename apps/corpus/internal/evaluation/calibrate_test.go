@@ -198,6 +198,24 @@ func TestCalibration_ValidateArtifact(t *testing.T) {
 	if err = validator.ValidateCalibration(result, inexact, draft, inexactFinal); err == nil {
 		t.Error("accepted inexact calibration threshold")
 	}
+	aliased := []byte(strings.Replace(string(artifact), `"threshold":0.5`, `"Threshold":0.50000000000000001,"threshold":0.5`, 1))
+	if string(aliased) == string(artifact) {
+		t.Fatal("missing calibration threshold")
+	}
+	aliasedFinal := final
+	aliasedFinal.Abstention.CalibrationSHA256 = fmt.Sprintf("%x", sha256.Sum256(aliased))
+	if err = validator.ValidateCalibration(result, aliased, draft, aliasedFinal); err == nil {
+		t.Error("accepted case-aliased threshold")
+	}
+	wrongCase := []byte(strings.Replace(string(artifact), `"status":`, `"Status":`, 1))
+	if string(wrongCase) == string(artifact) {
+		t.Fatal("missing calibration status")
+	}
+	wrongCaseFinal := final
+	wrongCaseFinal.Abstention.CalibrationSHA256 = fmt.Sprintf("%x", sha256.Sum256(wrongCase))
+	if err = validator.ValidateCalibration(result, wrongCase, draft, wrongCaseFinal); err == nil {
+		t.Error("accepted wrong-case calibration status")
+	}
 	for _, tc := range []struct {
 		name   string
 		mutate func(*Calibration, *[]byte, *retrieval.Recipe, *retrieval.Recipe)

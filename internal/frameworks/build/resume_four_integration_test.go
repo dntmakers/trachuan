@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -204,6 +205,17 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	}
 	require.NoError(t, run(fourDatabase{db}))
 	require.NoError(t, run(db))
+	manifestPath := filepath.Join(dir, "manifest.json")
+	manifestBytes, err := os.ReadFile(manifestPath)
+	require.NoError(t, err)
+	altered := strings.Replace(string(manifestBytes), `"dimensions":1024`, `"dimensions":1024.0`, 1)
+	require.NotEqual(t, string(manifestBytes), altered)
+	require.NoError(t, os.WriteFile(manifestPath, []byte(altered), 0600))
+	frozen, err := readSnapshotParseInputs(base, parse.Default())
+	require.NoError(t, err)
+	_, resumeErr := storedBuildRecipe(base, frozen)
+	require.NoError(t, os.WriteFile(manifestPath, manifestBytes, 0600))
+	require.ErrorContains(t, resumeErr, "build manifest mismatch")
 	built = readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
 	pair := readRows[calibrationPair](t, filepath.Join(dir, "calibration.json"))[0]
 	measured := built.RetrievalRecipe

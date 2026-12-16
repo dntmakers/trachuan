@@ -26,7 +26,11 @@ func signableGoToken(token, kind string) bool {
 	if !json.Valid(raw) || !exactjson.EqualJSON(raw, raw) || strings.ContainsAny(token, "eE") {
 		return false
 	}
-	if n, ok := new(big.Rat).SetString(token); !ok || (strings.HasPrefix(token, "-") && n.Sign() == 0) {
+	n, ok := new(big.Rat).SetString(token)
+	if !ok || (strings.HasPrefix(token, "-") && n.Sign() == 0) {
+		return false
+	}
+	if n.Sign() != 0 && new(big.Rat).Abs(n).Cmp(big.NewRat(1, 10000)) < 0 {
 		return false
 	}
 	var value any
@@ -64,8 +68,21 @@ func signableGoToken(token, kind string) bool {
 	return err == nil && bytes.Equal(encoded, raw)
 }
 
+func TestSignableGoToken_ManifestBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		token string
+		want  bool
+	}{{"0.0001", true}, {"-0.0001", true}, {"0.00009999999999999999", false}, {"0.00001", false}, {"0.000001", false}} {
+		for _, kind := range []string{"float", "opaque"} {
+			if got := signableGoToken(tc.token, kind); got != tc.want {
+				t.Errorf("%s %s: %t, want %t", kind, tc.token, got, tc.want)
+			}
+		}
+	}
+}
+
 func TestLawSigningSpellingVectors(t *testing.T) {
-	tokens := []string{"1", "1.0", "1.50", "0.1", "0.10", "0.10000000000000001", "1e0", "-0", "-0.0", "0.000001", "0.0000001", "1e-7", "100000000000000000000", "1e21", "1000000000000000000000", "9007199254740993", "0.30000000000000004", "1.2", "0.75", "01", "+1", strings.Repeat("9", 401)}
+	tokens := []string{"1", "1.0", "1.50", "0.1", "0.10", "0.10000000000000001", "1e0", "-0", "-0.0", "0.0001", "-0.0001", "0.00009999999999999999", "0.00001", "0.000001", "0.0000001", "1e-7", "100000000000000000000", "1e21", "1000000000000000000000", "9007199254740993", "0.30000000000000004", "1.2", "0.75", "01", "+1", strings.Repeat("9", 401)}
 	fixtures := []any{lexical.Recipe1(), lexical.Recipe2(), Recipe2(), Recipe3(), Recipe4(), Recipe5()}
 	seen := map[string]bool{}
 	for _, value := range tokens {

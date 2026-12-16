@@ -48,7 +48,7 @@ def signing_number(token, kind):
         number = float(value)
     except (OverflowError, ValueError):
         return False
-    if not math.isfinite(number) or (number != 0 and abs(number) < 1e-6) or abs(number) >= 1e21:
+    if not math.isfinite(number) or (number != 0 and abs(number) < 1e-4) or abs(number) >= 1e21:
         return False
     rendered = format(Decimal(repr(number)), 'f')
     if '.' in rendered:
@@ -170,6 +170,11 @@ def admissible_tree(value):
     return valid
 
 
+def fold_key(value):
+    return ''.join(chr(ord(char) + 32) if 'A' <= char <= 'Z' else 'k' if char == '\u212a'
+                   else 's' if char == '\u017f' else char for char in value)
+
+
 def admissible_recipe(value):
     pending = [(value, 0)]
     valid = admissible_tree(value)
@@ -178,6 +183,9 @@ def admissible_recipe(value):
         if depth > 64:
             valid = False
         if type(item) is dict:
+            folded = [fold_key(key) for key in item]
+            if len(set(folded)) != len(folded):
+                valid = False
             pending.extend((child, depth + 1) for child in item.values())
         elif type(item) is list:
             pending.extend((child, depth + 1) for child in item)

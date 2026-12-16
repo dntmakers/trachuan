@@ -445,7 +445,15 @@ class FrameworksWorkflowTest(unittest.TestCase):
 
             compared = run(compare, verified_env)
             self.assertEqual(compared.returncode, 0, compared.stderr)
-            self.assertEqual(run(sign, verified_env).returncode, 0)
+            signed_result = run(sign, verified_env)
+            if sys.platform != 'linux':
+                self.assertNotEqual(signed_result.returncode, 0)
+                self.assertIn('Linux sealed descriptors are required', signed_result.stderr)
+                self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in registry_calls()))
+                self.assertEqual(run(self.steps[-1]).returncode, 0)
+                self.assertFalse(Path(exported['RELEASE_DIR']).exists())
+                return
+            self.assertEqual(signed_result.returncode, 0, signed_result.stderr)
             data = (registry / f'frameworks-{REL}/manifest.json').read_bytes()
             self.assertEqual((registry / 'frameworks-production/manifest.json').read_bytes(), data)
             from updater import deploy_frameworks_verify

@@ -26,7 +26,7 @@ func NewSnapshotRecipe() SnapshotRecipe {
 
 func ValidateSnapshotRecipe(raw []byte) error {
 	invalid := func() error { return fmt.Errorf("invalid snapshot recipe") }
-	if _, err := exactjson.CanonicalJSON(raw); err != nil {
+	if !exactjson.ValidRecipe(raw) {
 		return invalid()
 	}
 	var root map[string]json.RawMessage

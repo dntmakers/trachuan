@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from corpus_registry import channel
+from corpus_sealed import MANIFEST_LIMIT, publish_sealed, read_bounded, require_tag_digest
 from frameworks_cli import guarded
 from frameworks_manifest import document, read_manifest
 from recipe_numbers import parse_float
@@ -13,10 +14,8 @@ from frameworks_registry import PRODUCTION, WORKFLOW, production, tagged_release
 from frameworks_release import LIMITS, report_id, require_signable_retrieval, same_json, validate_release
 from frameworks_verified import require_verified, require_verified_projection
 from manifest import canonical
-from publish import push
 from repositories import require_listed, write_repository
 from recipe_spelling import frameworks as require_recipe_spelling, parse as parse_tokens, recipe as recipe_spelling
-from signing import sign
 
 MAIN = 'refs/heads/main'
 RESIGN_MAY_CHANGE = {'commit', 'sequence'}
@@ -82,7 +81,7 @@ def publish(directory, current_directory, ref, commit, repository):
     if ref != MAIN:
         raise ValueError('dispatch frameworks release from main')
     path = directory / 'manifest.json'
-    data = path.read_bytes()
+    data = read_bounded(path, MANIFEST_LIMIT, 'frameworks manifest')
     obj = read_manifest(data)
     require_signable_retrieval(obj['recipes']['retrieval'])
     if obj['commit'] != commit or obj['repository'] != repository:
@@ -100,11 +99,11 @@ def publish(directory, current_directory, ref, commit, repository):
     tag = 'frameworks-' + obj['rel']
     tagged = tagged_release(repository, obj['rel'], current_directory / 'release')
     require_resign_binding(tagged, obj, tag)
-    sign(path, directory / 'manifest.sigstore.json', repository, WORKFLOW, ref, commit, stdout=subprocess.DEVNULL)
-    push(directory, channel(repository), tag, 'application/vnd.trachuan.corpus-release.v1', repository)
+    published = publish_sealed(data, channel(repository), tag, repository, ref, commit, workflow=WORKFLOW)
+    require_tag_digest(channel(repository), tag, published.artifact_digest)
     current = production(repository, current_directory)
     if current is None or obj['sequence'] > current['sequence']:
-        subprocess.run(['oras', 'tag', channel(repository) + ':' + tag, PRODUCTION], check=True)
+        subprocess.run(['oras', 'tag', channel(repository) + '@' + published.artifact_digest, PRODUCTION], check=True)
     else:
         print(f"Production sequence {current['sequence']} is not below release sequence {obj['sequence']}; leaving production unchanged")
 

@@ -68,8 +68,8 @@ func (suite Suite) ValidateCalibration(result Calibration, artifact []byte, draf
 	if err := json.Unmarshal(artifact, &decoded); err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
 	}
-	var fields map[string]json.RawMessage
-	if _, err := exactjson.CanonicalJSON(artifact); err != nil || json.Unmarshal(artifact, &fields) != nil || !exactjson.MatchesJSON(fields["threshold"], result.Threshold) {
+	fields, err := exactjson.Object(artifact)
+	if err != nil || !exactjson.MatchesJSON(artifact, decoded) || !exactjson.MatchesJSON(fields["threshold"], result.Threshold) {
 		return fmt.Errorf("calibration threshold does not match result")
 	}
 	if !reflect.DeepEqual(decoded, result) {

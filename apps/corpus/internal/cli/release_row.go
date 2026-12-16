@@ -141,7 +141,7 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 
 func releaseRecipeHashInputs(row map[string]json.RawMessage) (map[string]string, error) {
 	for _, name := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
-		if !exactjson.EqualJSON(row[name], row[name]) {
+		if !exactjson.ValidRecipe(row[name]) {
 			return nil, fmt.Errorf("invalid %s", name)
 		}
 	}

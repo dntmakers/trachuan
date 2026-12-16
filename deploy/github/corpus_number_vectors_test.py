@@ -9,11 +9,13 @@ from corpus_manifest_schema import decode
 from corpus_recipe_shapes import EMBEDDING
 from corpus_test_support import recipe_fixture
 from recipe_numbers import admissible_recipe
+from recipe_vector_test_support import validate_cases
 
 
 class LawNumberVectorsTest(unittest.TestCase):
     def test_go_law_recipe_verdicts(self):
         cases = json.loads((Path(__file__).parent / 'testdata/law-recipe-vectors.json').read_bytes())
+        validate_cases(cases)
         expected = Counter(case['kind'] for case in cases)
         self.assertEqual(set(expected), {'dense', 'lexical', 'retrieval', 'chunk'})
         seen = Counter()

@@ -240,7 +240,7 @@ func validateLaw(m map[string]any, country, rel string, p policy) error {
 			return invalid()
 		}
 		raw, err := json.Marshal(obj)
-		if err != nil || !exactjson.EqualJSON(raw, raw) {
+		if err != nil || !exactjson.ValidRecipe(raw) {
 			return invalid()
 		}
 	}

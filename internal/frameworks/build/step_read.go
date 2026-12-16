@@ -63,6 +63,10 @@ func decodeStepManifest(raw []byte, m *manifest, name string, table parse.Table)
 			}
 			return fmt.Errorf("inputs or recipe changed: %w", err)
 		}
+	case "evaluate":
+		if !validEvaluateStepRecipe(fields["recipe"]) || !exactjson.MatchesJSON(fields["recipe"], m.Recipe) {
+			return fmt.Errorf("invalid step recipe")
+		}
 	default:
 		if !exactjson.MatchesJSON(fields["recipe"], m.Recipe) {
 			return fmt.Errorf("invalid step recipe")

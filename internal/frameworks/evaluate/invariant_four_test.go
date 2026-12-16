@@ -29,19 +29,19 @@ func TestInvariant_RequiresBothCompleteRecords(t *testing.T) {
 	req.Calibration = &record
 	for _, version := range []any{4, json.Number("4")} {
 		req.RetrievalRecipe["version"] = version
-		require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all"))
+		require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all", 4))
 	}
 	entitled := record
 	entitled.EngineRecipeSHA256 = "entitled"
 	req.EntitledCalibration = &entitled
 	calls = 0
-	require.True(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all"))
+	require.True(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all", 4))
 	require.Equal(t, 2, calls)
 	entitled.LookupCount++
-	require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "body_index"))
+	require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "body_index", 4))
 	entitled.LookupCount--
 	record.EngineRecipeSHA256 = "different"
-	require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all"))
+	require.False(t, recalibrate(t.Context(), e, req, &InvariantCaller{}, "all", 4))
 }
 
 type mixedLoss struct{ invariantFixture }

@@ -2,7 +2,6 @@ package evaluate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"reflect"
 
@@ -12,12 +11,7 @@ import (
 
 type entitledEngine = build.EntitledCalibrationEngine
 
-func fourRequest(req EvaluationRequest) bool {
-	version := req.RetrievalRecipe["version"]
-	return req.EntitledCalibration != nil || version == json.Number("4") || version == 4 || version == float64(4)
-}
-
-func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest) error {
+func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest, version int) error {
 	public, err := build.CalibrateCases(ctx, engine, req.Cases, req.CaseFileSHA256)
 	if err != nil {
 		return err
@@ -26,7 +20,7 @@ func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest)
 	if req.Calibration == nil || public.Threshold != req.Calibration.Threshold {
 		return mismatch
 	}
-	if !fourRequest(req) {
+	if version != 4 {
 		return nil
 	}
 	if req.EntitledCalibration == nil || !reflect.DeepEqual(public, *req.Calibration) {

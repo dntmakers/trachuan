@@ -71,6 +71,12 @@ class DumpProjectionTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 require_verified(manifest, {'VERIFIED_DUMP_SHA256': value})
 
+    def test_case_colliding_chunk_keys_are_refused_at_dump_entry(self):
+        values = self.values.copy()
+        values[self.columns.index('chunk_recipe')] = '{"k":1,"K":2}'
+        with self.assertRaises(ValueError):
+            check_row(self.script(rows=[values]), None)
+
     def test_non_go_spelling_never_produces_a_projection_hash(self):
         for column, raw in (('retrieval_recipe', self.values[-1].replace('"dense_weight": 1', '"dense_weight": 1.0')),
                             ('chunk_recipe', '{"version":1,"amount":0.10000000000000001}')):

@@ -18,6 +18,7 @@ import (
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 )
 
 type ProjectionDigest struct {
@@ -98,6 +99,15 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 		}
 		if name == "build.json" {
 			buildData = data
+			fields, objectErr := exactjson.Object(data)
+			if objectErr != nil {
+				return fmt.Errorf("decode build.json: %w", objectErr)
+			}
+			for _, key := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
+				if len(fields[key]) == 0 {
+					return fmt.Errorf("missing build %s", key)
+				}
+			}
 		}
 		if e = json.Unmarshal(data, out); e != nil {
 			return fmt.Errorf("decode %s: %w", name, e)
@@ -106,6 +116,9 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 	}
 	var record BuildRecord
 	if err = read("build.json", &record); err != nil {
+		return record, "", err
+	}
+	if err = validateBuildRecipes(record); err != nil {
 		return record, "", err
 	}
 	if err = validateKnowledgeProfileWire(buildData, record.GapContract, run.Snapshot.GapPolicy != nil); err != nil {
@@ -226,42 +239,55 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 	return record, dump, nil
 }
 
+func validateBuildRecipes(record BuildRecord) error {
+	if _, err := retrieval.DecodeDenseRecipe(record.DenseRecipe); err != nil {
+		return fmt.Errorf("invalid build dense recipe: %w", err)
+	}
+	if !exactjson.ValidRecipe(record.ChunkRecipe) {
+		return fmt.Errorf("invalid build chunk recipe")
+	}
+	if _, err := lexical.Decode(record.LexicalRecipe); err != nil {
+		return fmt.Errorf("invalid build lexical recipe: %w", err)
+	}
+	if _, err := retrieval.DecodeRecipe(record.RetrievalRecipe); err != nil {
+		return fmt.Errorf("invalid build retrieval recipe: %w", err)
+	}
+	return nil
+}
+
 func verifyCalibration(recipeJSON, calibration []byte) error {
-	var recipe struct {
-		Abstention struct {
-			Threshold         json.RawMessage `json:"threshold"`
-			Status            string          `json:"status"`
-			CalibrationSHA256 string          `json:"calibration_sha256"`
-		} `json:"abstention"`
-	}
-	var result struct {
-		Status    string          `json:"status"`
-		Threshold json.RawMessage `json:"threshold"`
-	}
-	canonicalRecipe, err := exactjson.CanonicalJSON(recipeJSON)
+	recipeFields, err := exactjson.Object(recipeJSON)
 	if err != nil {
 		return fmt.Errorf("decode retrieval recipe: %w", err)
 	}
-	canonicalCalibration, err := exactjson.CanonicalJSON(calibration)
+	abstention, err := exactjson.Object(recipeFields["abstention"])
+	if err != nil {
+		return fmt.Errorf("decode retrieval abstention: %w", err)
+	}
+	result, err := exactjson.Object(calibration)
 	if err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
 	}
-	if err = json.Unmarshal(canonicalRecipe, &recipe); err != nil {
-		return fmt.Errorf("decode retrieval recipe: %w", err)
+	var status, resultStatus, hash string
+	if json.Unmarshal(abstention["status"], &status) != nil && len(abstention["status"]) != 0 {
+		return fmt.Errorf("decode retrieval status")
 	}
-	if err = json.Unmarshal(canonicalCalibration, &result); err != nil {
-		return fmt.Errorf("decode calibration: %w", err)
+	if json.Unmarshal(result["status"], &resultStatus) != nil && len(result["status"]) != 0 {
+		return fmt.Errorf("decode calibration status")
+	}
+	if json.Unmarshal(abstention["calibration_sha256"], &hash) != nil {
+		return fmt.Errorf("decode calibration hash")
 	}
 	var recipeThreshold, resultThreshold float64
-	if recipe.Abstention.CalibrationSHA256 != fmt.Sprintf("%x", sha256.Sum256(calibration)) ||
-		json.Unmarshal(recipe.Abstention.Threshold, &recipeThreshold) != nil ||
-		json.Unmarshal(result.Threshold, &resultThreshold) != nil ||
-		!exactjson.MatchesJSON(recipe.Abstention.Threshold, recipeThreshold) ||
-		!exactjson.MatchesJSON(result.Threshold, resultThreshold) ||
-		!exactjson.EqualJSON(recipe.Abstention.Threshold, result.Threshold) {
+	if hash != fmt.Sprintf("%x", sha256.Sum256(calibration)) ||
+		json.Unmarshal(abstention["threshold"], &recipeThreshold) != nil ||
+		json.Unmarshal(result["threshold"], &resultThreshold) != nil ||
+		!exactjson.MatchesJSON(abstention["threshold"], recipeThreshold) ||
+		!exactjson.MatchesJSON(result["threshold"], resultThreshold) ||
+		!exactjson.EqualJSON(abstention["threshold"], result["threshold"]) {
 		return fmt.Errorf("calibration hash or threshold mismatch")
 	}
-	if recipe.Abstention.Status == retrieval.StatusOldProductDevelopment && result.Status != recipe.Abstention.Status {
+	if status == retrieval.StatusOldProductDevelopment && resultStatus != status {
 		return fmt.Errorf("calibration status does not match the retrieval recipe")
 	}
 	return nil

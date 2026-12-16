@@ -13,7 +13,7 @@ import (
 func DecodeRecipe(raw []byte) (Recipe, error) {
 	invalid := errors.New("invalid retrieval recipe")
 	var r Recipe
-	if !utf8.Valid(raw) || json.Unmarshal(raw, &r) != nil {
+	if !utf8.Valid(raw) || !exactjson.ValidRecipe(raw) || json.Unmarshal(raw, &r) != nil {
 		return Recipe{}, invalid
 	}
 	encoded, err := r.JSON()

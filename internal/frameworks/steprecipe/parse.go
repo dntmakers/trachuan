@@ -114,6 +114,9 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 }
 func ValidateParseParameters(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
+	if !exactjson.ValidRecipe(raw) {
+		return invalid()
+	}
 	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()
@@ -187,6 +190,9 @@ func ValidateParseParameters(raw []byte, table parse.Table) error {
 
 func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
+	if !exactjson.ValidRecipe(raw) {
+		return invalid()
+	}
 	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()

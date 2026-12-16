@@ -181,6 +181,168 @@
     "shape_valid": false
   },
   {
+    "name": "chunk-alias-ascii-top",
+    "kind": "chunk",
+    "recipe": "{\"a\":1,\"A\":2,\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "chunk-alias-ascii-nested",
+    "kind": "chunk",
+    "recipe": "{\"alias\":{\"a\":1,\"A\":2},\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "chunk-alias-kelvin-top",
+    "kind": "chunk",
+    "recipe": "{\"k\":1,\"K\":2,\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "chunk-alias-kelvin-nested",
+    "kind": "chunk",
+    "recipe": "{\"alias\":{\"k\":1,\"K\":2},\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "chunk-alias-long-s-top",
+    "kind": "chunk",
+    "recipe": "{\"s\":1,\"ſ\":2,\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "chunk-alias-long-s-nested",
+    "kind": "chunk",
+    "recipe": "{\"alias\":{\"s\":1,\"ſ\":2},\"version\":1}",
+    "valid": false
+  },
+  {
+    "name": "dense-alias-ascii-top",
+    "kind": "dense",
+    "recipe": "{\"a\":1,\"A\":2,\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "dense-alias-ascii-nested",
+    "kind": "dense",
+    "recipe": "{\"alias\":{\"a\":1,\"A\":2},\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "dense-alias-kelvin-top",
+    "kind": "dense",
+    "recipe": "{\"k\":1,\"K\":2,\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "dense-alias-kelvin-nested",
+    "kind": "dense",
+    "recipe": "{\"alias\":{\"k\":1,\"K\":2},\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "dense-alias-long-s-top",
+    "kind": "dense",
+    "recipe": "{\"s\":1,\"ſ\":2,\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "dense-alias-long-s-nested",
+    "kind": "dense",
+    "recipe": "{\"alias\":{\"s\":1,\"ſ\":2},\"version\":1,\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"dimensions\":1024,\"document\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"query\":{\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"revision\":\"18b44161e041\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-ascii-top",
+    "kind": "lexical",
+    "recipe": "{\"a\":1,\"A\":2,\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-ascii-nested",
+    "kind": "lexical",
+    "recipe": "{\"alias\":{\"a\":1,\"A\":2},\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-kelvin-top",
+    "kind": "lexical",
+    "recipe": "{\"k\":1,\"K\":2,\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-kelvin-nested",
+    "kind": "lexical",
+    "recipe": "{\"alias\":{\"k\":1,\"K\":2},\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-long-s-top",
+    "kind": "lexical",
+    "recipe": "{\"s\":1,\"ſ\":2,\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "lexical-alias-long-s-nested",
+    "kind": "lexical",
+    "recipe": "{\"alias\":{\"s\":1,\"ſ\":2},\"version\":1,\"algorithm\":\"bm25-vn-fold/1\",\"input\":\"content-space-prefix\",\"normalization\":\"lower-nfd-mn-dd/1\",\"tokenizer\":\"unicode-letter-digit/1\",\"hash\":\"fnv1a32\",\"dimensions\":1048576,\"k1\":1.2,\"b\":0.75,\"query\":\"hashed-presence\",\"collision\":\"sum-document\"}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-ascii-top",
+    "kind": "retrieval",
+    "recipe": "{\"a\":1,\"A\":2,\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-ascii-nested",
+    "kind": "retrieval",
+    "recipe": "{\"alias\":{\"a\":1,\"A\":2},\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-kelvin-top",
+    "kind": "retrieval",
+    "recipe": "{\"k\":1,\"K\":2,\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-kelvin-nested",
+    "kind": "retrieval",
+    "recipe": "{\"alias\":{\"k\":1,\"K\":2},\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-long-s-top",
+    "kind": "retrieval",
+    "recipe": "{\"s\":1,\"ſ\":2,\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
+    "name": "retrieval-alias-long-s-nested",
+    "kind": "retrieval",
+    "recipe": "{\"alias\":{\"s\":1,\"ſ\":2},\"version\":3,\"dense_depth\":50,\"lexical_depth\":50,\"ann\":{\"pool_min\":400,\"pool_multiplier\":24,\"ef_max\":1000,\"iterative_scan\":\"strict_order\",\"plan_cache_mode\":\"force_custom_plan\",\"max_scan_tuples\":20000,\"scan_mem_multiplier\":1,\"fallback\":\"exact\"},\"rrf\":{\"k\":60,\"dense_weight\":1,\"lexical_weight\":0.5,\"routed_lexical_weight\":1},\"ties\":\"score-id\",\"routing\":\"vn-number/1\",\"group\":\"nearest-khoan\",\"reducer\":\"max\",\"hydrate_multiplier\":8,\"document_cap\":5,\"non_current_tail\":2,\"backfill\":\"demoted-order\",\"family_collapse\":\"off-unverified-alignment\",\"sibling_merge\":\"article-clauses/1\",\"context_scope\":\"number-routed/1\",\"validity\":\"document-dates/3\",\"default_in_force_only\":true,\"query_gate\":\"vn-marks/1\",\"evidence\":\"source-spans/1\",\"evidence_rune_cap\":14000,\"relation_cap\":20,\"relation_evidence_rune_cap\":1000,\"abstention\":{\"statistic\":\"first-group-best-member-cosine\",\"status\":\"provisional-old-product\"}}",
+    "valid": false,
+    "shape_valid": false
+  },
+  {
     "name": "dense-matrix-valid",
     "kind": "dense",
     "recipe": "{\"dimensions\":1024,\"document\":{\"backend\":\"torch-mps\",\"dimensions\":1024,\"input\":\"raw\",\"language\":\"python 3.14.10\",\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"normalization\":\"l2-float32\",\"pooling\":\"cls\",\"precision\":\"fp16\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"revision\":\"18b44161e041\",\"runtime\":\"document\",\"runtime_library\":\"torch 2.15.0\",\"special_tokens\":true,\"token_cap\":2048,\"tokenizer_library\":\"transformers 5.22.2\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"truncation\":false,\"weights_sha256\":\"e883eceded394613be5d7f86e4a735fb2d46f8eaa6b8bc350730f96f22ff12ec\"},\"document_hash\":\"13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec\",\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"query\":{\"backend\":\"onnxruntime-cpu\",\"dimensions\":1024,\"input\":\"raw\",\"language\":\"go 1.27.3\",\"model\":\"AITeamVN/Vietnamese_Embedding_v2\",\"normalization\":\"l2-float32\",\"pooling\":\"cls\",\"precision\":\"int8\",\"resolved_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"revision\":\"18b44161e041\",\"runtime\":\"query\",\"runtime_library\":\"onnxruntime 1.31.1\",\"special_tokens\":true,\"token_cap\":256,\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"tokenizer_revision\":\"18b44161e041bf1d3a333ab5144b5b7b93f914d2\",\"tokenizer_sha256\":\"c558bdf1dbb6376d11c7a7cee129cc12792a204e8ce62d0f6dc43dd41f53c386\",\"truncation\":false,\"weights_sha256\":\"dfd5136959a5ce87cd2874782dd4bca05e1cb3287efc2037d5460ac16ec4cfd8\"},\"query_hash\":\"63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c\",\"version\":1}",

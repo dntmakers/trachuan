@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+func TestCalibration_RejectsCaseAliasedThreshold(t *testing.T) {
+	calibration := []byte(`{"Threshold":0.75000000000000001,"threshold":0.75}`)
+	recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.75,"calibration_sha256":"%x"}}`, sha256.Sum256(calibration)))
+	if err := verifyCalibration(recipe, calibration); err == nil {
+		t.Fatal("accepted case-aliased threshold")
+	}
+}
+
 func TestCalibration_RejectsDuplicateThreshold(t *testing.T) {
 	calibration := []byte(`{"threshold":0.50000000000000001,"threshold":0.5}`)
 	recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.5,"calibration_sha256":"%x"}}`, sha256.Sum256(calibration)))

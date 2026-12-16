@@ -53,7 +53,7 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 		return Release{}, fmt.Errorf("read release failed: %w", err)
 	}
 	for _, raw := range [][]byte{dense, r.ChunkRecipe, lex, retrieval} {
-		if !exactjson.EqualJSON(raw, raw) {
+		if !exactjson.ValidRecipe(raw) {
 			return Release{}, errors.New("invalid release metadata")
 		}
 	}
@@ -74,7 +74,7 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 
 func DecodeDenseRecipe(raw []byte) (DenseRecipe, error) {
 	var recipe DenseRecipe
-	if json.Unmarshal(raw, &recipe) != nil || !exactjson.MatchesJSON(raw, recipe) {
+	if !exactjson.ValidRecipe(raw) || json.Unmarshal(raw, &recipe) != nil || !exactjson.MatchesJSON(raw, recipe) {
 		return DenseRecipe{}, errors.New("invalid dense recipe")
 	}
 	return recipe, nil

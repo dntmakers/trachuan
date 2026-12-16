@@ -84,7 +84,7 @@ func calibrationHash(r Retrieval, dense retrieval.DenseRecipe, lex lexical.Recip
 
 func DecodeRetrieval(raw []byte) (Retrieval, error) {
 	var r Retrieval
-	if json.Unmarshal(raw, &r) != nil || !ValidRetrieval(r) || !exactjson.MatchesJSON(raw, r) {
+	if !exactjson.ValidRecipe(raw) || json.Unmarshal(raw, &r) != nil || !ValidRetrieval(r) || !exactjson.MatchesJSON(raw, r) {
 		return Retrieval{}, fmt.Errorf("invalid retrieval recipe")
 	}
 	return r, nil

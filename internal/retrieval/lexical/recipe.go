@@ -73,7 +73,7 @@ func Decode(raw []byte) (Recipe, error) {
 		seen[key] = true
 	}
 	var r Recipe
-	if len(seen) != len(want) || json.Unmarshal(raw, &r) != nil || !exactjson.MatchesJSON(raw, r) {
+	if len(seen) != len(want) || !exactjson.ValidRecipe(raw) || json.Unmarshal(raw, &r) != nil || !exactjson.MatchesJSON(raw, r) {
 		return Recipe{}, invalid
 	}
 	return r, nil

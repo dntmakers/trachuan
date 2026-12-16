@@ -44,14 +44,14 @@ func TestInvariant_ParallelMatchesSequential(t *testing.T) {
 	defer closeBase()
 	status, err := base.CorpusStatus(ctx, serve.StatusRequest{}, fullCaller())
 	require.NoError(t, err)
-	got := checkInvariant(ctx, req, base, copies, nil, status)
+	got := checkInvariant(ctx, req, base, copies, nil, status, 2)
 	want := InvariantResult{Pass: true, MixedCoverage: "evaluated", Callers: []InvariantCaller{}}
 	for i, name := range []string{"free-only", "fw-alpha", "fw-gamma"} {
 		caller := freeCaller()
 		if name != "free-only" {
 			caller = serve.Caller{Readable: func(code, access string) bool { return access == "free" || code == name }}
 		}
-		result := runCallerInvariant(ctx, req, base, copies, nil, caller, name, i)
+		result := runCallerInvariant(ctx, req, base, copies, nil, caller, name, i, 2)
 		want.Callers = append(want.Callers, result)
 		want.Pass = want.Pass && result.Pass
 	}
@@ -74,7 +74,7 @@ func TestInvariant_CancellationWaitsForCallers(t *testing.T) {
 	status := serve.StatusResponse{Versions: map[string]serve.VersionStatus{"fw:z:1": {Access: "licensed"}, "fw:a:1": {Access: "licensed"}}}
 	done := make(chan InvariantResult, 1)
 	go func() {
-		done <- checkInvariant(ctx, EvaluationRequest{}, invariantParallelEngine{}, copies, nil, status)
+		done <- checkInvariant(ctx, EvaluationRequest{}, invariantParallelEngine{}, copies, nil, status, 2)
 	}()
 	for range 2 {
 		select {
@@ -121,7 +121,7 @@ func TestInvariant_CallersOverlapAndKeepOrder(t *testing.T) {
 	status := serve.StatusResponse{Versions: map[string]serve.VersionStatus{"fw:z:1": {Access: "licensed"}, "fw:a:1": {Access: "licensed"}}}
 	done := make(chan InvariantResult, 1)
 	go func() {
-		done <- checkInvariant(ctx, EvaluationRequest{}, invariantParallelEngine{}, copies, nil, status)
+		done <- checkInvariant(ctx, EvaluationRequest{}, invariantParallelEngine{}, copies, nil, status, 2)
 	}()
 	for range 2 {
 		select {

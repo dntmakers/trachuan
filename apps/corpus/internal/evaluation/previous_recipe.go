@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -101,6 +102,10 @@ func readPreviousRecipe(previous *Report, path string) error {
 	}
 	if err = UnmarshalStrict(data, &metadata); err != nil {
 		return fmt.Errorf("decode previous release metadata: %w", err)
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || !exactjson.ExactFieldNames(fields, []string{"country", "rel", "retrieval_recipe", "recipes"}) {
+		return fmt.Errorf("decode previous release metadata: invalid field spelling")
 	}
 	if metadata.Country != previous.Country || metadata.Rel != previous.Rel {
 		return fmt.Errorf("previous release metadata identity differs from report")

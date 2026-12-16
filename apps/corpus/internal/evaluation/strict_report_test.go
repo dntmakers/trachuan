@@ -146,6 +146,21 @@ func TestDecodeReport_RefusesDeepNesting(t *testing.T) {
 	}
 }
 
+func TestReadPreviousRecipe_RejectsWrongCaseKey(t *testing.T) {
+	previous, err := ParseDecisionReport(decisionReport(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := `{"country":"vn","rel":"20990101_1","Retrieval_Recipe":` + string(previous.RetrievalRecipe) + `}`
+	path := filepath.Join(t.TempDir(), "release.json")
+	if err = os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = readPreviousRecipe(&previous, path); err == nil {
+		t.Fatal("accepted wrong-case recipe key")
+	}
+}
+
 func TestReadPreviousRecipe_RefusesDuplicateKeys(t *testing.T) {
 	previous, err := ParseDecisionReport(decisionReport(t, nil))
 	if err != nil {

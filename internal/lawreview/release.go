@@ -52,7 +52,7 @@ func Freeze(ctx context.Context, release Release, links []knowledge.ControlLawLi
 	}
 	for _, raw := range []json.RawMessage{release.Recipes.Dense, release.Recipes.Chunk, release.Recipes.Lexical, release.Recipes.Retrieval} {
 		var object map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &object); err != nil || len(object) == 0 || !exactjson.EqualJSON(raw, raw) {
+		if err := json.Unmarshal(raw, &object); err != nil || len(object) == 0 || !exactjson.ValidRecipe(raw) {
 			return nil, fmt.Errorf("invalid verified release recipes")
 		}
 	}
