@@ -32,7 +32,7 @@ func TestRestored_RetrievalFourBothPathsAndMixedCallers(t *testing.T) {
 	require.NoError(t, err)
 	public, err := build.CalibrateCases(ctx, engine, req.Cases, req.CaseFileSHA256)
 	require.NoError(t, err)
-	entitled, err := build.CalibrateCases(ctx, entitledPath{engine.(entitledEngine)}, req.Cases, req.CaseFileSHA256)
+	entitled, err := build.CalibrateEntitledCases(ctx, engine, req.Cases, req.CaseFileSHA256)
 	require.NoError(t, err)
 	closeEngine()
 	require.NotEqual(t, public.EngineRecipeSHA256, entitled.EngineRecipeSHA256)

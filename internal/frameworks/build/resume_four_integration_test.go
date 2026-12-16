@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval/lexical"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,7 +68,7 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte(floors), 0600))
 	db := sourceTestDatabase{conn: frameworkDB(t)}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	const rel = "20990101"
+	rel := "20990101"
 	run := func(d Database) error {
 		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
 	}
@@ -181,7 +182,6 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	built := readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
 	require.Equal(t, 2, built.Recipe.Version)
 	prior := readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]
-	originalID := prior.Scores[0].CaseID
 	prior.Scores[0].CaseID = "changed"
 	changed := built
 	changed.CalibrationSHA256 = digest(replace(dir, "calibration.json", prior))
@@ -189,34 +189,25 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	replace(dir, "build.json", changed)
 	resealStepManifest(t, dir)
 	require.ErrorContains(t, run(db), "calibration case mapping mismatch")
-	prior = readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]
-	prior.Scores[0].CaseID = originalID
-	replace(dir, "calibration.json", prior)
+	rel = "20990102"
+	base = filepath.Join(work, rel)
+	dir, eval = filepath.Join(base, "build"), filepath.Join(base, "evaluate")
+	opts.TrialRetrieval4 = true
+	db = sourceTestDatabase{conn: frameworkDB(t)}
 	families := [][2]string{{"fw-alpha", "fw-alpha"}, {"fw-beta", "fw-beta"}}
-	built.Recipe = expectedFourBuild(families)
-	raw, err := json.Marshal(built.Recipe.Parameters["retrieval_recipe"])
+	raw, err := json.Marshal(expectedFourBuild(families).Parameters["retrieval_recipe"])
 	require.NoError(t, err)
 	r, err := steprecipe.DecodeRetrieval(raw)
 	require.NoError(t, err)
-	record := readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]
-	pair := calibrationPair{Version: 2, Public: record, Entitled: record}
-	pair.Public.EngineRecipeSHA256 = steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1())
-	pair.Entitled.EngineRecipeSHA256 = steprecipe.EntitledCalibrationHash(r, denseRecipe(), lexical.Recipe1())
-	built.CalibrationSHA256 = digest(replace(dir, "calibration.json", pair))
-	measured := measuredRetrievalRecipe(record.Threshold, built.CalibrationSHA256)
-	measured["version"] = 4
-	measured["families"] = families
-	measured["abstention"].(map[string]any)["entitled_threshold"] = record.Threshold
-	built.RetrievalRecipe = measured
-	replace(dir, "build.json", built)
-	_, err = db.conn.Exec(t.Context(), `UPDATE release SET retrieval_recipe=$1`, measured)
-	require.NoError(t, err)
-	step := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
-	step.Recipe = built.Recipe
-	replace(dir, "manifest.json", step)
-	resealStepManifest(t, dir)
+	opener = func(context.Context, *pgx.Conn) (CalibrationEngine, func(), error) {
+		return trialEngine{fourEngine: fourEngine{steprecipe.CalibrationHash(r, denseRecipe(), lexical.Recipe1()), .2}, entitled: fourEngine{steprecipe.EntitledCalibrationHash(r, denseRecipe(), lexical.Recipe1()), .4}}, nil, nil
+	}
 	require.NoError(t, run(fourDatabase{db}))
 	require.NoError(t, run(db))
+	built = readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
+	pair := readRows[calibrationPair](t, filepath.Join(dir, "calibration.json"))[0]
+	measured := built.RetrievalRecipe
+	step := readRows[manifest](t, filepath.Join(dir, "manifest.json"))[0]
 	checkTampering(4)
 	report := readRows[EvaluationReport](t, filepath.Join(eval, "report.json"))[0]
 	require.False(t, report.QualityPass)
@@ -230,6 +221,7 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	resealStepManifest(t, eval)
 	require.ErrorContains(t, run(db), "evaluation report mismatch")
 	pair.Public.Scores[0].CaseID = "other-id"
+	pair.Entitled.Scores[0].CaseID = "other-id"
 	built.CalibrationSHA256 = digest(replace(dir, "calibration.json", pair))
 	measured["abstention"].(map[string]any)["calibration_sha256"] = built.CalibrationSHA256
 	replace(dir, "build.json", built)

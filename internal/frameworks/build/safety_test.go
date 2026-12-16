@@ -9,6 +9,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -131,6 +132,9 @@ func TestRun_RefusesNestedSyncDirectories(t *testing.T) {
 				work := fixture(t)
 				root := filepath.Join(work, directory)
 				require.NoError(t, os.MkdirAll(root, 0700))
+				if strings.HasPrefix(directory, "20990101/") {
+					require.NoError(t, RunOptions{}.writeRunMode(filepath.Join(work, "20990101")))
+				}
 				if kind == "marker" {
 					require.NoError(t, os.WriteFile(filepath.Join(root, ".dropbox"), nil, 0600))
 				} else {

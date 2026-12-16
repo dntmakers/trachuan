@@ -10,16 +10,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/serve"
 )
 
-type entitledEngine interface {
-	EntitledCalibrationSearch(context.Context, string) (*float64, bool, error)
-	EntitledCalibrationRecipeHash() string
-}
-type entitledPath struct{ entitledEngine }
-
-func (e entitledPath) CalibrationRecipeHash() string { return e.EntitledCalibrationRecipeHash() }
-func (e entitledPath) CalibrationSearch(ctx context.Context, q string) (*float64, bool, error) {
-	return e.EntitledCalibrationSearch(ctx, q)
-}
+type entitledEngine = build.EntitledCalibrationEngine
 
 func fourRequest(req EvaluationRequest) bool {
 	version := req.RetrievalRecipe["version"]
@@ -38,11 +29,10 @@ func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest)
 	if !fourRequest(req) {
 		return nil
 	}
-	e, ok := engine.(entitledEngine)
-	if !ok || req.EntitledCalibration == nil || !reflect.DeepEqual(public, *req.Calibration) {
+	if req.EntitledCalibration == nil || !reflect.DeepEqual(public, *req.Calibration) {
 		return mismatch
 	}
-	entitled, err := build.CalibrateCases(ctx, entitledPath{e}, req.Cases, req.CaseFileSHA256)
+	entitled, err := build.CalibrateEntitledCases(ctx, engine, req.Cases, req.CaseFileSHA256)
 	if err != nil {
 		return err
 	}
@@ -92,8 +82,10 @@ func checkRetention(ctx context.Context, engine Engine, req EvaluationRequest, r
 			r.Pass = false
 			result.Pass = false
 			class := r.Classes["body_index"]
-			class.Pass = false
-			r.Classes["body_index"] = class
+			if class.Status != "not_applicable" {
+				class.Pass = false
+				r.Classes["body_index"] = class
+			}
 		}
 	}
 }

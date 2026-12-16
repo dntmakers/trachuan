@@ -214,6 +214,7 @@ func TestRun_LockAndCleanup(t *testing.T) {
 	work := fixture(t)
 	base := filepath.Join(work, "20990101")
 	require.NoError(t, os.MkdirAll(filepath.Join(base, ".tmp-parse-leftover"), 0700))
+	require.NoError(t, RunOptions{}.writeRunMode(base))
 	f, err := os.OpenFile(filepath.Join(base, ".lock"), os.O_CREATE|os.O_RDWR, 0600)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, f.Close()) })
