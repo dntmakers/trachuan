@@ -70,15 +70,22 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if database == nil {
 		return fmt.Errorf("database builder unavailable")
 	}
-	data, err := readDatabaseInputsContext(ctx, base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
 	if err != nil {
 		return err
 	}
 	if err = writableRecipePair(data.steps); err != nil {
 		return err
 	}
-	if !sameRecipe(buildRecipe(), expected) {
+	current, err := buildRecipeFor(expected.Version, frozen.registry)
+	if err != nil {
+		return err
+	}
+	if !sameRecipe(current, expected) {
 		return fmt.Errorf("inputs or recipe changed")
+	}
+	if expected.Version == 4 && data.caseHash == "" {
+		return fmt.Errorf("retrieval 4 requires reviewed cases")
 	}
 	previousIdentity, previousBinding, err := readFrozenPredecessor(frozen)
 	if err != nil {
@@ -91,7 +98,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err = writeRows(dir, "cases.jsonl", data.cases, stage); err != nil {
 		return err
 	}
-	calibrationHash, retrievalRecipe := "", bootstrapRetrievalRecipe()
+	calibrationHash, retrievalRecipe := "", data.retrievalDraft()
 	var projected *downstream.Identity
 	err = database.Build(ctx, request, func(ctx context.Context, conn *pgx.Conn) error {
 		if loadErr := loadDatabase(ctx, conn, base, request.Rel, data, embedder); loadErr != nil {

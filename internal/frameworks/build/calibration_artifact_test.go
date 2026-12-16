@@ -23,7 +23,12 @@ func TestCalibration_PublishesMeasuredRecipeAndHashedRecord(t *testing.T) {
 	}}
 	r, err := CalibrateCases(context.Background(), e, calibrationCases(), strings.Repeat("b", 64))
 	require.NoError(t, err)
-	hash, recipe, err := persistCalibration(context.Background(), db, dir, r)
+	rawDraft, err := json.Marshal(bootstrapRetrievalRecipe())
+	require.NoError(t, err)
+	draft, err := steprecipe.DecodeRetrieval(rawDraft)
+	require.NoError(t, err)
+	r.EngineRecipeSHA256 = steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())
+	hash, recipe, err := persistCalibration(context.Background(), db, dir, databaseInputs{build: buildRecipe(), caseHash: r.CaseFileSHA256}, calibrationPair{Public: r})
 	require.NoError(t, err)
 	raw, err := os.ReadFile(filepath.Join(dir, "calibration.json"))
 	require.NoError(t, err)
@@ -64,7 +69,7 @@ func TestCalibration_RejectsDifferentEngineHash(t *testing.T) {
 	}
 	check(record, false)
 	opener := func(context.Context, *pgx.Conn) (CalibrationEngine, func(), error) { return e, nil, nil }
-	_, _, err = calibrateBuild(context.Background(), nil, t.TempDir(), databaseInputs{caseHash: caseHash, cases: calibrationCases()}, opener, nil)
+	_, _, err = calibrateBuild(context.Background(), nil, t.TempDir(), databaseInputs{build: buildRecipe(), caseHash: caseHash, cases: calibrationCases()}, opener, nil)
 	require.ErrorContains(t, err, "calibration engine recipe mismatch")
 	record.EngineRecipeSHA256 = validEngine
 	check(record, true)

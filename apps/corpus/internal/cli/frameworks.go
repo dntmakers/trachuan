@@ -74,7 +74,7 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
 	isBuild := len(args) > 0 && args[0] == "build"
 	if isBuild {
-		_, _, err := parseFrameworkBuildFlags(args[1:])
+		_, _, _, err := parseFrameworkBuildFlags(args[1:])
 		if err != nil {
 			_, _ = fmt.Fprintln(errout, frameworksUsage)
 			return 2
@@ -197,14 +197,20 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	})
 }
 
-const frameworksUsage = "usage: corpus frameworks build <rel> [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | draft-links [--law-release '<cc>/<rel>=<dir>'] <drafts.yaml> | export <rel> --signed-release <dir> --out <dir> | release-row <rel> | import-titles --input <file> | check-titles"
+const frameworksUsage = "usage: corpus frameworks build <rel> [--trial-retrieval-4] [--law-release '<cc>/<rel>=<dir>'] | check-links [--law-release '<cc>/<rel>=<dir>'] | draft-links [--law-release '<cc>/<rel>=<dir>'] <drafts.yaml> | export <rel> --signed-release <dir> --out <dir> | release-row <rel> | import-titles --input <file> | check-titles"
 
 func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string, []string, error) {
+	return parseFrameworkFlags(args, allowPositional, nil)
+}
+
+func parseFrameworkFlags(args []string, allowPositional bool, trial *bool) (string, []string, error) {
 	var positional string
 	var raw []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
+		case arg == "--trial-retrieval-4" && trial != nil && !*trial:
+			*trial = true
 		case arg == "--law-release":
 			if i+1 >= len(args) {
 				return "", nil, fmt.Errorf("missing value for --law-release")
@@ -228,15 +234,16 @@ func parseFrameworkLawReleaseFlags(args []string, allowPositional bool) (string,
 	return positional, raw, nil
 }
 
-func parseFrameworkBuildFlags(args []string) (string, []string, error) {
-	rel, raw, err := parseFrameworkLawReleaseFlags(args, true)
+func parseFrameworkBuildFlags(args []string) (string, []string, bool, error) {
+	var trial bool
+	rel, raw, err := parseFrameworkFlags(args, true, &trial)
 	if err != nil {
-		return "", nil, err
+		return "", nil, false, err
 	}
 	if !releaseverify.ValidFrameworksRelease(rel) {
-		return "", nil, fmt.Errorf("invalid frameworks release")
+		return "", nil, false, fmt.Errorf("invalid frameworks release")
 	}
-	return rel, raw, nil
+	return rel, raw, trial, nil
 }
 
 func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, []lawinput.Selection, bool, error) {
@@ -249,18 +256,6 @@ func parseFrameworkLawReleaseArgs(args []string, allowPositional bool) (string, 
 		return "", nil, false, err
 	}
 	return positional, selections, false, nil
-}
-
-func parseFrameworkBuildArgs(args []string) (string, []lawinput.Selection, bool, error) {
-	rel, raw, err := parseFrameworkBuildFlags(args)
-	if err != nil {
-		return "", nil, true, err
-	}
-	selections, err := lawinput.ParseSelections(raw)
-	if err != nil {
-		return "", nil, false, err
-	}
-	return rel, selections, false, nil
 }
 
 func parseFrameworkCheckLinksArgs(args []string) ([]lawinput.Selection, bool, error) {
@@ -315,16 +310,18 @@ func runFrameworksCheckLinksWith(ctx context.Context, args []string, out, errout
 }
 
 func runFrameworksBuildWith(ctx context.Context, args []string, _ io.Writer, errout io.Writer, options build.RunOptions, runBuild func(context.Context, string, build.RunOptions) error) int {
-	rel, selections, usageErr, err := parseFrameworkBuildArgs(args)
-	if usageErr {
+	rel, raw, trial, err := parseFrameworkBuildFlags(args)
+	if err != nil {
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
 		return 2
 	}
+	selections, err := lawinput.ParseSelections(raw)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 2
 	}
 	options.LawReleases = selections
+	options.TrialRetrieval4 = trial
 	if err := runBuild(ctx, rel, options); err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

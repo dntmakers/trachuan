@@ -35,7 +35,7 @@ func validateStoredEvaluation(ctx context.Context, base, rel string, frozen *sna
 	if err != nil {
 		return err
 	}
-	data, err := readDatabaseInputsContext(ctx, base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
 	if err != nil {
 		return err
 	}

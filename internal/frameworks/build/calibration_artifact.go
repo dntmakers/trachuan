@@ -6,24 +6,34 @@ import (
 	"fmt"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
-	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 )
 
-func persistCalibration(ctx context.Context, db schema.DB, dir string, record CalibrationRecord, stages ...*stagedOutputs) (string, map[string]any, error) {
+func persistCalibration(ctx context.Context, db schema.DB, dir string, d databaseInputs, pair calibrationPair, stages ...*stagedOutputs) (string, map[string]any, error) {
+	var record any = pair.Public
+	if d.build.Version == 4 {
+		record = pair
+	}
 	raw, err := json.Marshal(record)
 	if err != nil {
 		return "", nil, hide("encode artifact", err)
 	}
 	raw = append(raw, '\n')
+	hash := digest(raw)
+	r := measuredRetrievalRecipe(pair.Public.Threshold, hash)
+	if d.build.Version == 4 {
+		draft := d.retrievalDraft()
+		r["version"], r["families"] = draft["version"], draft["families"]
+		r["abstention"].(map[string]any)["entitled_threshold"] = pair.Entitled.Threshold
+	}
+	m := buildManifest{Recipe: d.build, RetrievalRecipe: r, CalibrationSHA256: hash}
+	if err = validateCalibration(raw, m, d.caseHash); err != nil {
+		return "", nil, fmt.Errorf("calibration engine recipe mismatch: %w", err)
+	}
 	if err = writeFile(dir, "calibration.json", raw, stages...); err != nil {
 		return "", nil, err
 	}
-	hash := digest(raw)
-	r := measuredRetrievalRecipe(record.Threshold, hash)
 	if err = releaserow.SetRetrieval(ctx, db, r); err != nil {
 		return "", nil, hide("store measured retrieval recipe", err)
 	}
@@ -32,7 +42,7 @@ func persistCalibration(ctx context.Context, db schema.DB, dir string, record Ca
 
 func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseInputs, opener CalibrationOpener, stage *stagedOutputs) (string, map[string]any, error) {
 	if d.caseHash == "" {
-		return "", bootstrapRetrievalRecipe(), nil
+		return "", d.retrievalDraft(), nil
 	}
 	if opener == nil {
 		return "", nil, fmt.Errorf("calibration engine opener unavailable")
@@ -44,29 +54,21 @@ func calibrateBuild(ctx context.Context, conn *pgx.Conn, dir string, d databaseI
 	if closeEngine != nil {
 		defer closeEngine()
 	}
-	r, err := CalibrateCases(ctx, engine, d.cases, d.caseHash)
+	pair := calibrationPair{Version: 2}
+	pair.Public, err = CalibrateCases(ctx, engine, d.cases, d.caseHash)
 	if err != nil {
 		return "", nil, err
 	}
-	if !matchesCalibrationEngine(r) {
-		return "", nil, fmt.Errorf("calibration engine recipe mismatch")
+	if d.build.Version == 4 {
+		pair.Entitled, err = CalibrateEntitledCases(ctx, engine, d.cases, d.caseHash)
+		if err != nil {
+			return "", nil, err
+		}
 	}
-	return persistCalibration(ctx, conn, dir, r, stage)
+	return persistCalibration(ctx, conn, dir, d, pair, stage)
 }
 
 func validateCalibration(raw []byte, m buildManifest, caseHash string) error {
 	_, _, err := readCalibration(raw, m, caseHash)
 	return err
-}
-
-func matchesCalibrationEngine(record CalibrationRecord) bool {
-	raw, err := json.Marshal(bootstrapRetrievalRecipe())
-	if err != nil {
-		return false
-	}
-	draft, err := steprecipe.DecodeRetrieval(raw)
-	if err != nil {
-		return false
-	}
-	return record.QueryEmbedderRecipeSHA256 == embedding.QueryRecipe1().Hash() && record.EngineRecipeSHA256 == steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())
 }

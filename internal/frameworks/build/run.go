@@ -25,6 +25,7 @@ type runState struct {
 }
 
 type RunOptions struct {
+	TrialRetrieval4       bool
 	state                 *runState
 	PDFRuntime            PDFRuntime
 	OCRCapture            OCRCapture
@@ -175,12 +176,22 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 		if _, schemaErr := parseInputs.catalogProvenance(base); schemaErr != nil {
 			return schemaErr
 		}
-		r = buildRecipe()
-		if exists {
+		switch {
+		case exists:
 			r, err = storedBuildRecipe(base, parseInputs)
 			if err != nil {
 				return fmt.Errorf("inputs or recipe changed: %w", err)
 			}
+			if options.TrialRetrieval4 && r.Version != 4 {
+				return fmt.Errorf("inputs or recipe changed")
+			}
+		case options.TrialRetrieval4:
+			r, err = buildRecipeFor(4, parseInputs.registry)
+			if err != nil {
+				return err
+			}
+		default:
+			r = buildRecipe()
 		}
 	}
 	var registryData []byte

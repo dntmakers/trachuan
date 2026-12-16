@@ -69,7 +69,7 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 		return validateErr
 	}
 	built, raw := vb.manifest, vb.raw
-	data, err := readDatabaseInputsContext(ctx, base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
 	if err != nil {
 		return err
 	}
