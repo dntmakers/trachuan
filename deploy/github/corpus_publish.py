@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 
 from corpus_manifest import decode, read_manifest
+from corpus_dump import require_verified_projection
+from corpus_verified import require_verified
 from corpus_production import signable_release
 from corpus_registry import channel
 from corpus_sealed import (
@@ -31,6 +33,8 @@ def publish(report_sha256, release_sha256, directory, ref, commit, repository):
     obj = read_manifest(manifest_bytes)
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
+    require_verified(obj)
+    require_verified_projection(obj)
     report = read_bounded(directory / 'report.json', REPORT_LIMIT, 'report')
     digest = hashlib.sha256(report).hexdigest()
     if digest != report_sha256:

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type Recipe struct {
@@ -71,7 +73,7 @@ func Decode(raw []byte) (Recipe, error) {
 		seen[key] = true
 	}
 	var r Recipe
-	if len(seen) != len(want) || json.Unmarshal(raw, &r) != nil {
+	if len(seen) != len(want) || json.Unmarshal(raw, &r) != nil || !exactjson.MatchesJSON(raw, r) {
 		return Recipe{}, invalid
 	}
 	return r, nil

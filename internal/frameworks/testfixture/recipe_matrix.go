@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -169,7 +170,7 @@ func RecipeMatrix(t *testing.T) []MatrixCase {
 		copyRaw := encodeRecipe(t, draft)
 		spec := recipeSpec{path: "abstention." + field, bad: json.Number("0.75")}
 		bad := mutateRecipe(t, copyRaw, spec, "changed")
-		cases = append(cases, MatrixCase{"draft/" + field, "draft", 4, string(bad), steprecipe.MatchesJSON(bad, draft)})
+		cases = append(cases, MatrixCase{"draft/" + field, "draft", 4, string(bad), exactjson.MatchesJSON(bad, draft)})
 	}
 	for _, spec := range []recipeSpec{
 		{path: "source.release", bad: "vn/20990102"},
@@ -177,7 +178,7 @@ func RecipeMatrix(t *testing.T) []MatrixCase {
 		{path: "source.calibration_sha256", bad: strings.Repeat("b", 64)},
 	} {
 		bad := mutateRecipe(t, encodeRecipe(t, draft), spec, "changed")
-		cases = append(cases, MatrixCase{"draft/" + spec.path, "draft", 4, string(bad), steprecipe.MatchesJSON(bad, draft)})
+		cases = append(cases, MatrixCase{"draft/" + spec.path, "draft", 4, string(bad), exactjson.MatchesJSON(bad, draft)})
 	}
 	return cases
 }
@@ -198,9 +199,9 @@ func NumberVerdict(t *testing.T, tc NumberCase) bool {
 		return json.Unmarshal([]byte(tc.Left), &value) == nil
 	case "float":
 		var value float64
-		return json.Unmarshal([]byte(tc.Left), &value) == nil && steprecipe.MatchesJSON([]byte(tc.Left), value)
+		return json.Unmarshal([]byte(tc.Left), &value) == nil && exactjson.MatchesJSON([]byte(tc.Left), value)
 	case "equal":
-		return steprecipe.EqualJSON([]byte(tc.Left), []byte(tc.Right))
+		return exactjson.EqualJSON([]byte(tc.Left), []byte(tc.Right))
 	case "dense":
 		_, err := steprecipe.DecodeDense([]byte(tc.Left))
 		return err == nil
@@ -210,7 +211,7 @@ func NumberVerdict(t *testing.T, tc NumberCase) bool {
 	case "index_pair":
 		_, leftErr := steprecipe.DecodeDense([]byte(tc.Left))
 		_, rightErr := steprecipe.DecodeDense([]byte(tc.Right))
-		return leftErr == nil && rightErr == nil && steprecipe.EqualJSON([]byte(tc.Left), []byte(tc.Right))
+		return leftErr == nil && rightErr == nil && exactjson.EqualJSON([]byte(tc.Left), []byte(tc.Right))
 	default:
 		t.Fatalf("unknown number case kind %s", tc.Kind)
 		return false

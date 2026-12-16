@@ -64,7 +64,7 @@ func TestReleaseRecipes_PassSigningShapes(t *testing.T) {
 	require.NoError(t, err)
 	script := `import sys
 sys.path.insert(0,sys.argv[1])
-from frameworks_numbers import parse_float
+from recipe_numbers import parse_float
 from frameworks_recipes import parse
 from frameworks_recipe_shapes import check_recipe_shapes
 check_recipe_shapes(parse(sys.stdin.buffer.read(), parse_float=parse_float))

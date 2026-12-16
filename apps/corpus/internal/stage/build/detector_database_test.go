@@ -29,7 +29,7 @@ func TestVerifyDetectorDatabaseRejectsUntrustedRelease(t *testing.T) {
 	input, recipe := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	run := stage.Run{ID: 1, Country: "vn", Rel: "20990101"}
 	name, _ := DatabaseName(run.Country, run.Rel)
-	record := BuildRecord{Version: 1, Country: run.Country, Rel: run.Rel, DatabaseName: name, BuildInputHash: input, BuildRecipeHash: recipe, Counts: map[string]int64{"document": 2}}
+	record := BuildRecord{Version: 1, Country: run.Country, Rel: run.Rel, DatabaseName: name, BuildInputHash: input, BuildRecipeHash: recipe, Counts: map[string]int64{"document": 2}, DenseRecipe: json.RawMessage(`{}`), ChunkRecipe: json.RawMessage(`{}`), LexicalRecipe: json.RawMessage(`{}`), RetrievalRecipe: json.RawMessage(`{}`)}
 	data, _ := json.Marshal(record)
 	store := artifact.Store{Root: t.TempDir()}
 	art, err := store.Publish(ctx, "build", input, recipe, func(dir string) error { return os.WriteFile(filepath.Join(dir, "build.json"), data, 0600) })
@@ -68,6 +68,9 @@ func TestVerifyDetectorDatabaseRejectsUntrustedRelease(t *testing.T) {
 						*dest[0].(**string) = &marker
 					case strings.Contains(sql, "FROM release"):
 						*dest[0].(*bool) = scenario != "release mismatch"
+						for _, value := range dest[1:] {
+							*value.(*[]byte) = []byte(`{}`)
+						}
 					case strings.Contains(sql, "count(*)"):
 						value := int64(2)
 						if scenario == "fewer" {

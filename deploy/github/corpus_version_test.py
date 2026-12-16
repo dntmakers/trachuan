@@ -146,7 +146,8 @@ class VersionThreeTest(unittest.TestCase):
     def test_unrevised_watermark_does_not_cross_a_recipe_change(self):
         previous, candidate, fixture = self.same_fixture_pair()
         set_records(previous, 'development', 'mrr', high_water=CANDIDATE_MRR + .002)
-        candidate['retrieval_recipe']['dense_depth'] = 60
+        candidate['retrieval_recipe']['version'] = 2
+        candidate['retrieval_recipe'].pop('sibling_merge')
         candidate['recipes']['retrieval'] = recipe_fixture(candidate['retrieval_recipe'])[1]['retrieval']
         for cohort in ('old_product', 'development'):
             set_records(candidate, cohort, 'mrr', tolerance=0)

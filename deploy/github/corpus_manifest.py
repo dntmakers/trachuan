@@ -53,14 +53,14 @@ def validate_report(report, country, rel, previous_report=None, release_row=None
         raise ValueError('report identity differs from inputs')
     if report.get('status') != 'complete' or report.get('quality_pass') is not True or report.get('release_eligible') is not False:
         raise ValueError('report must have completed quality checks and release_eligible false')
+    if report['version'] >= 3:
+        no_historical_policy(report)
     if release_row is not None:
         validate_recipes(release_row, report)
     scanned = report
     if report['version'] >= 2 and release_row is not None:
         scanned = {key: value for key, value in report.items() if key != 'retrieval_recipe'}
     no_research_override(scanned)
-    if report['version'] >= 3:
-        no_historical_policy(report)
     diff = report.get('previous_diff')
     if not isinstance(diff, dict) or 'reason' in diff or not isinstance(diff.get('previous'), dict):
         raise ValueError('report must compare a previous release')

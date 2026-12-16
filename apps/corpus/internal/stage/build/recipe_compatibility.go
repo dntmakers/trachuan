@@ -39,8 +39,8 @@ func (s *Stage) matchRecordRecipe(snapshot stage.Snapshot, raw json.RawMessage, 
 	if rules != compat.KnowledgeRules {
 		return "", fmt.Errorf("knowledge rules do not match schema %d", schemaVersion)
 	}
-	var recipe retrieval.Recipe
-	if err = json.Unmarshal(raw, &recipe); err != nil {
+	recipe, err := retrieval.DecodeRecipe(raw)
+	if err != nil {
 		return "", fmt.Errorf("decode retrieval recipe: %w", err)
 	}
 	if !recipe.Supported() || (recipe.Version != 2 && recipe.Version != 3 && recipe.Version != 4) {

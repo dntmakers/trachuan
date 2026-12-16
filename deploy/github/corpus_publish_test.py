@@ -1,5 +1,6 @@
 from repositories_test_support import enable_dual_policy as setUpModule
 
+import copy
 import hashlib
 import importlib
 import json
@@ -45,6 +46,15 @@ class CorpusPublishTest(unittest.TestCase):
             authorization.start()
             self.addCleanup(authorization.stop)
         self.current = json.loads((self.path / 'previous-manifest.json').read_bytes()) | {'sequence': 3}
+        from corpus_dump import projection
+        from manifest import canonical
+        row_projection = dict(country=self.row['country'], rel=self.row['rel'], schema_version=self.row['schema_version'],
+                              recipes={name: self.row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')})
+        verified = patch.dict(os.environ, VERIFIED_DUMP_SHA256=hashlib.sha256((self.path / 'corpus.dump').read_bytes()).hexdigest(),
+                              VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection(row_projection))).hexdigest(),
+                              VERIFIED_RECIPES_PLAIN='1')
+        verified.start()
+        self.addCleanup(verified.stop)
 
     def report_sha256(self):
         return hashlib.sha256((self.path / 'report.json').read_bytes()).hexdigest()
@@ -147,6 +157,31 @@ class CorpusPublishTest(unittest.TestCase):
         sealed.assert_not_called()
         advance.assert_not_called()
         run.assert_not_called()
+
+    def test_each_dump_projection_field_is_bound_before_signing(self):
+        from manifest import canonical
+        self.manifest(7)
+        path = self.path / 'manifest.json'
+        original = json.loads(path.read_bytes())
+        changes = [('country', 'us'), ('rel', '20990103_1'), ('schema_version', 7),
+                   ('dense', {'query_hash': 'f' * 64}), ('chunk', {'version': 99}),
+                   ('lexical', {'version': 99}), ('retrieval', {'version': 99})]
+        for field, value in changes:
+            changed = copy.deepcopy(original)
+            if field in changed['recipes']:
+                changed['recipes'][field] = value
+            else:
+                changed[field] = value
+                if field == 'rel':
+                    changed['database'] = 'corpus_vn_' + value
+                    changed['dump']['object'] = 'vn/' + value + '/corpus.dump'
+            path.write_bytes(canonical(changed))
+            with self.subTest(field=field):
+                self.assert_refused_before_signing()
+        changed = copy.deepcopy(original)
+        changed['recipes']['retrieval']['rrf']['dense_weight'] = 1.0
+        path.write_bytes(canonical(changed))
+        self.assert_refused_before_signing()
 
     def test_refused_comparison_leaves_no_signature_or_tag(self):
         self.manifest(7)
@@ -732,7 +767,12 @@ else:
         return bin_dir, layout, log
 
     def _run_cli(self, bin_dir, report_sha, release_sha):
-        env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        from corpus_dump import projection
+        from manifest import canonical
+        manifest = json.loads(self.manifest_bytes)
+        env = dict(os.environ, VERIFIED_DUMP_SHA256=manifest['dump']['sha256'],
+                   VERIFIED_ROW_SHA256=hashlib.sha256(canonical(projection(manifest))).hexdigest(),
+                   VERIFIED_RECIPES_PLAIN='1', PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                    GITHUB_REF='refs/heads/main', GITHUB_SHA=self.commit,
                    GITHUB_REPOSITORY=self.repository,
                    PYTHONPATH=str(Path(__file__).resolve().parent))

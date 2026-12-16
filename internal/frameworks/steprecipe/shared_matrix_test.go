@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
 )
@@ -119,13 +120,13 @@ func TestSharedRecipeMatrix(t *testing.T) {
 	if err := json.Unmarshal([]byte(reference.Draft), &referenceDraft); err != nil {
 		t.Fatal(err)
 	}
-	if !steprecipe.MatchesJSON(referenceDraft["abstention"], draft.(map[string]any)["abstention"]) {
+	if !exactjson.MatchesJSON(referenceDraft["abstention"], draft.(map[string]any)["abstention"]) {
 		t.Fatal("generated draft differs from Go build fixture")
 	}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			if tc.Kind == "draft" {
-				if steprecipe.MatchesJSON([]byte(tc.Recipe), draft) != tc.Valid {
+				if exactjson.MatchesJSON([]byte(tc.Recipe), draft) != tc.Valid {
 					t.Fatal("draft differs from Go build contract")
 				}
 				return

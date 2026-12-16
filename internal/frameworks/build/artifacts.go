@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
@@ -260,7 +261,7 @@ func validate(dir string, expected recipe, inputs map[string]*string) error {
 	return nil
 }
 
-func equalJSON(a, b []byte) bool { return steprecipe.EqualJSON(a, b) }
+func equalJSON(a, b []byte) bool { return exactjson.EqualJSON(a, b) }
 
 func syncDirectory(path string) error {
 	path, err := checkedDir(path)

@@ -7,6 +7,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/exactjson"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -102,14 +103,15 @@ func validateLocked(ctx context.Context, admin *pgx.Conn, cfg Config, name strin
 }
 
 func matchReleaseRecord(ctx context.Context, db detectorDatabaseQueryer, record BuildRecord, initialEvaluation bool) (bool, error) {
-	query := `SELECT country=$1 AND rel=$2 AND schema_version=$3 AND taxonomy_version=$4 AND dense_recipe=$5::jsonb AND chunk_recipe=$6::jsonb AND lexical_recipe=$7::jsonb AND retrieval_recipe=$8::jsonb AND lexical_stats=$9::jsonb AND source_manifest_hash=$10 AND build_input_hash=$11 AND build_recipe_hash=$12 AND built_at=$13`
-	args := []any{record.Country, record.Rel, record.SchemaVersion, record.TaxonomyVersion, record.DenseRecipe, record.ChunkRecipe, record.LexicalRecipe, record.RetrievalRecipe, record.LexicalStats, record.SourceManifestHash, record.BuildInputHash, record.BuildRecipeHash, record.BuiltAt}
-	if initialEvaluation {
-		query += ` AND evaluation_summary=$14::jsonb`
-		args = append(args, initialEvaluationSummary())
-	}
-	query += ` FROM release WHERE singleton`
+	const query = `SELECT country=$1 AND rel=$2 AND schema_version=$3 AND taxonomy_version=$4 AND lexical_stats=$5::jsonb AND source_manifest_hash=$6 AND build_input_hash=$7 AND build_recipe_hash=$8 AND built_at=$9 AND (NOT $10::boolean OR evaluation_summary=$11::jsonb), dense_recipe::text, chunk_recipe::text, lexical_recipe::text, retrieval_recipe::text FROM release WHERE singleton`
 	var matches bool
-	err := db.QueryRow(ctx, query, args...).Scan(&matches)
-	return matches, err
+	var dense, chunk, lexical, retrieval []byte
+	err := db.QueryRow(ctx, query, record.Country, record.Rel, record.SchemaVersion, record.TaxonomyVersion,
+		record.LexicalStats, record.SourceManifestHash, record.BuildInputHash, record.BuildRecipeHash,
+		record.BuiltAt, initialEvaluation, initialEvaluationSummary()).Scan(&matches, &dense, &chunk, &lexical, &retrieval)
+	if err != nil || !matches {
+		return false, err
+	}
+	return exactjson.EqualJSON(dense, record.DenseRecipe) && exactjson.EqualJSON(chunk, record.ChunkRecipe) &&
+		exactjson.EqualJSON(lexical, record.LexicalRecipe) && exactjson.EqualJSON(retrieval, record.RetrievalRecipe), nil
 }

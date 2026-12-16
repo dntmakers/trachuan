@@ -1,4 +1,5 @@
-from .deploy_frameworks_recipe_shapes import boolean, number
+from .deploy_frameworks_recipe_shapes import boolean
+from .deploy_recipe_numbers import floating as number, integer
 
 
 def string(value):
@@ -7,10 +8,6 @@ def string(value):
 
 def filled(value):
     return isinstance(value, str) and value != ''
-
-
-def integer(value):
-    return type(value) is int and -2 ** 63 <= value < 2 ** 63
 
 
 LEXICAL = ({'version': integer, 'algorithm': string, 'input': string, 'normalization': string, 'tokenizer': string,
@@ -30,6 +27,10 @@ EMBEDDING = ({'model': string, 'revision': string, 'resolved_revision': string, 
               'normalization': string, 'input': string, 'runtime': string, 'backend': string, 'precision': string,
               'token_cap': integer, 'special_tokens': boolean, 'truncation': boolean, 'language': string,
               'tokenizer_library': string, 'runtime_library': string}, {})
+
+
+DENSE = ({'version': integer, 'model': string, 'dimensions': integer, 'document': EMBEDDING,
+          'document_hash': string, 'query': EMBEDDING, 'query_hash': string}, {})
 
 
 def closed(value, shape):
@@ -53,3 +54,14 @@ def retrieval_recipe(value):
 
 def embedding_recipe(value):
     return closed(value, EMBEDDING)
+
+
+def dense_recipe(value):
+    return closed(value, DENSE)
+
+
+def release_recipes(value):
+    if not isinstance(value, dict):
+        return False
+    return (dense_recipe(value.get('dense')) and lexical_recipe(value.get('lexical'))
+            and retrieval_recipe(value.get('retrieval')))

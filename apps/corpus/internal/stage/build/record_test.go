@@ -14,6 +14,16 @@ func TestCalibration_RejectsThresholdMismatch(t *testing.T) {
 	}
 }
 
+func TestCalibration_RejectsRoundedThresholds(t *testing.T) {
+	for _, values := range [][2]string{{"0.75", "0.75000000000000001"}, {"0.75000000000000001", "0.75"}} {
+		calibration := []byte(fmt.Sprintf(`{"threshold":%s}`, values[1]))
+		recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":%s,"calibration_sha256":"%x"}}`, values[0], sha256.Sum256(calibration)))
+		if err := verifyCalibration(recipe, calibration); err == nil {
+			t.Errorf("accepted thresholds %v", values)
+		}
+	}
+}
+
 func TestCalibration_CalibratedStatusMustMatchTheArtifact(t *testing.T) {
 	for _, tc := range []struct {
 		name, recipeStatus, artifactStatus string

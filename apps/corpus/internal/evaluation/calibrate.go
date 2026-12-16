@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/abstention"
 )
@@ -66,6 +67,10 @@ func (suite Suite) ValidateCalibration(result Calibration, artifact []byte, draf
 	var decoded Calibration
 	if err := json.Unmarshal(artifact, &decoded); err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
+	}
+	var fields map[string]json.RawMessage
+	if _, err := exactjson.CanonicalJSON(artifact); err != nil || json.Unmarshal(artifact, &fields) != nil || !exactjson.MatchesJSON(fields["threshold"], result.Threshold) {
+		return fmt.Errorf("calibration threshold does not match result")
 	}
 	if !reflect.DeepEqual(decoded, result) {
 		return fmt.Errorf("calibration artifact does not match result")

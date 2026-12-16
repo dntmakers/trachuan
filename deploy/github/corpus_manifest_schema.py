@@ -3,6 +3,7 @@ from datetime import date
 from manifest import canonical, positive, require_match
 from repositories import require_listed
 from signing import strict_json
+from recipe_numbers import parse_law_float, preserve_recipes
 from corpus_heading_review import validate_heading_review
 from corpus_projection import VERSION as PROJECTION_VERSION
 
@@ -11,7 +12,7 @@ EVIDENCE_FIELDS = ('findings_sha256', 'identity_sha256', 'changes_sha256')
 
 
 def decode(data, max_depth=None):
-    return strict_json(data, max_depth=max_depth)
+    return preserve_recipes(strict_json(data, max_depth=max_depth, parse_float=parse_law_float))
 
 
 def identity(country, rel):

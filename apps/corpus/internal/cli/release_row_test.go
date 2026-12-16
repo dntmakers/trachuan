@@ -12,6 +12,7 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 )
 
 func TestReleaseRowCLI_ValidatesBeforeLoadingAndDoesNotOverwrite(t *testing.T) {
@@ -52,9 +53,13 @@ func TestReleaseRow_RecipeHashInputsPreserveHashBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := map[string]json.RawMessage{
-		"dense_recipe":   json.RawMessage(`{"document":{},"query":{}}`),
-		"chunk_recipe":   json.RawMessage(`{"version": 1, "size": 10}`),
-		"lexical_recipe": json.RawMessage(`{}`), "retrieval_recipe": raw,
+		"dense_recipe":     json.RawMessage(`{"document":{},"query":{}}`),
+		"chunk_recipe":     json.RawMessage(`{"version": 1, "size": 10}`),
+		"retrieval_recipe": raw,
+	}
+	row["lexical_recipe"], err = lexical.Recipe1().JSON()
+	if err != nil {
+		t.Fatal(err)
 	}
 	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
 	doc.Input, query.Input = "<document>&", "<query>&"

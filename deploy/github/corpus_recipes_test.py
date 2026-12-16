@@ -62,6 +62,14 @@ class LexicalRecipeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^unsupported lexical recipe$'):
             validate_recipes(row, report_for(row, hashes))
 
+    def test_high_precision_lexical_hash_input_is_refused(self):
+        row, hashes = row_with_lexical(LEXICAL_RECIPES[0])
+        raw = row['recipe_hash_inputs']['lexical'].replace('1.2', '1.20000000000000001')
+        row['recipe_hash_inputs']['lexical'] = raw
+        hashes['lexical'] = hashlib.sha256(raw.encode()).hexdigest()
+        with self.assertRaises(ValueError):
+            validate_recipes(row, report_for(row, hashes))
+
     def test_lexical_hash_input_must_still_match_the_row(self):
         row, hashes = recipe_fixture(lexical=LEXICAL_RECIPES[1])
         row['recipe_hash_inputs']['lexical'] = json.dumps(LEXICAL_RECIPES[0], separators=(',', ':'))

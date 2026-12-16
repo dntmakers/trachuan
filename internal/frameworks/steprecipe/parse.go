@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/pdftext"
 )
@@ -113,7 +114,7 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 }
 func ValidateParseParameters(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
-	canonical, err := CanonicalJSON(raw)
+	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()
 	}
@@ -186,7 +187,7 @@ func ValidateParseParameters(raw []byte, table parse.Table) error {
 
 func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
-	canonical, err := CanonicalJSON(raw)
+	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()
 	}
@@ -226,7 +227,7 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if err != nil {
 		return invalid()
 	}
-	encoded, err = CanonicalJSON(encoded)
+	encoded, err = exactjson.CanonicalJSON(encoded)
 	if err != nil || !bytes.Equal(canonical, encoded) {
 		return invalid()
 	}

@@ -138,24 +138,14 @@ func recipeWithFloatLiteral(t *testing.T) (retrieval.Recipe, json.RawMessage) {
 	return recipe, json.RawMessage(strings.Replace(string(known), `"threshold":0,`, `"threshold":0.0,`, 1))
 }
 
-func TestPreviousRecipe_FloatTypedFieldMustKeepItsLiteralKind(t *testing.T) {
+func TestPreviousRecipe_EqualFloatSpellingsAreAccepted(t *testing.T) {
 	recipe, written := recipeWithFloatLiteral(t)
 	report := decisionReport(t, func(r map[string]any) {
 		r["retrieval_recipe"] = written
 		r["recipes"] = map[string]string{"retrieval": recipe.Hash()}
 	})
-	if _, err := ParseDecisionReport(report); err == nil || !strings.Contains(err.Error(), "unknown or missing fields") {
-		t.Fatalf("report recipe: error = %v", err)
-	}
-	if err := validatePreviousRecipeFields(written, recipe); err == nil || !strings.Contains(err.Error(), "unknown or missing fields") {
-		t.Fatalf("validatePreviousRecipeFields: error = %v", err)
-	}
-	asInt, err := recipe.JSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = validatePreviousRecipeFields(asInt, recipe); err != nil {
-		t.Fatalf("control refused: %v", err)
+	if _, err := ParseDecisionReport(report); err != nil {
+		t.Fatalf("report recipe refused: %v", err)
 	}
 }
 

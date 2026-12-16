@@ -4,6 +4,7 @@ package lawreview
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/knowledge"
@@ -71,5 +72,17 @@ func TestSnapshot_RejectsMultipleReleaseRowsBeforeTargets(t *testing.T) {
 	_, err = snapshot(ctx, conn, r, []knowledge.ControlLawLink{{TargetKey: "vn:vbpl:1"}}, "1; 1259 1 TABLE public release owner\n")
 	if err == nil || err.Error() != "restored release identity mismatch" {
 		t.Fatalf("expected row-count refusal before reading targets: %v", err)
+	}
+	if _, err = conn.Exec(ctx, `DELETE FROM public.release WHERE ctid IN (SELECT ctid FROM public.release LIMIT 1)`); err != nil {
+		t.Fatal(err)
+	}
+	bad := `{"a":1.` + strings.Repeat("0", 400) + `}`
+	if _, err = conn.Exec(ctx, `UPDATE public.release SET dense_recipe=$1::jsonb`, bad); err != nil {
+		t.Fatal(err)
+	}
+	r.Recipes.Dense = []byte(bad)
+	_, err = snapshot(ctx, conn, r, nil, "1; 1259 1 TABLE public release owner\n")
+	if err == nil || err.Error() != "restored release identity mismatch" {
+		t.Fatalf("expected inadmissible recipe refusal: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -54,13 +55,8 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	if !slices.Contains(corpusdb.SupportedSchemaVersions(), r.SchemaVersion) {
 		return Release{}, fmt.Errorf("corpus schema version %d, supported versions %v", r.SchemaVersion, corpusdb.SupportedSchemaVersions())
 	}
-	for _, v := range []struct {
-		raw []byte
-		out any
-	}{{dense, &r.DenseRecipe}, {stats, &r.LexicalStats}} {
-		if json.Unmarshal(v.raw, v.out) != nil {
-			return Release{}, errors.New("invalid release metadata")
-		}
+	if r.DenseRecipe, err = DecodeDenseRecipe(dense); err != nil || json.Unmarshal(stats, &r.LexicalStats) != nil {
+		return Release{}, errors.New("invalid release metadata")
 	}
 	if r.RetrievalRecipe, err = DecodeRecipe(retrieval); err != nil {
 		return Release{}, errors.New("invalid release metadata")
@@ -69,6 +65,14 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 		return Release{}, errors.New("invalid release metadata")
 	}
 	return r, nil
+}
+
+func DecodeDenseRecipe(raw []byte) (DenseRecipe, error) {
+	var recipe DenseRecipe
+	if json.Unmarshal(raw, &recipe) != nil || !exactjson.MatchesJSON(raw, recipe) {
+		return DenseRecipe{}, errors.New("invalid dense recipe")
+	}
+	return recipe, nil
 }
 
 func validateDenseRecipe(d DenseRecipe, running embedding.Recipe, typmod int) error {

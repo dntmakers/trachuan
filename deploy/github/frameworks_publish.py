@@ -6,7 +6,7 @@ import subprocess
 from corpus_registry import channel
 from frameworks_cli import guarded
 from frameworks_manifest import document, read_manifest
-from frameworks_numbers import parse_float
+from recipe_numbers import parse_float
 from frameworks_previous import require_signed
 from frameworks_recipes import parse
 from frameworks_registry import PRODUCTION, WORKFLOW, production, tagged_release

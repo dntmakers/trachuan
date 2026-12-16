@@ -189,6 +189,15 @@ func TestCalibration_ValidateArtifact(t *testing.T) {
 	if err = validator.ValidateCalibration(result, artifact, draft, final); err != nil {
 		t.Fatal(err)
 	}
+	inexact := []byte(strings.Replace(string(artifact), `"threshold":0.5`, `"threshold":0.50000000000000001`, 1))
+	if string(inexact) == string(artifact) {
+		t.Fatal("missing calibration threshold")
+	}
+	inexactFinal := final
+	inexactFinal.Abstention.CalibrationSHA256 = fmt.Sprintf("%x", sha256.Sum256(inexact))
+	if err = validator.ValidateCalibration(result, inexact, draft, inexactFinal); err == nil {
+		t.Error("accepted inexact calibration threshold")
+	}
 	for _, tc := range []struct {
 		name   string
 		mutate func(*Calibration, *[]byte, *retrieval.Recipe, *retrieval.Recipe)

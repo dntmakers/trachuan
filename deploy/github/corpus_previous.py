@@ -10,7 +10,8 @@ import tempfile
 from corpus_evidence import require_predecessor
 from corpus_manifest import decode, validate_report
 from corpus_rules import has_decision
-from manifest import canonical
+from corpus_recipe_shapes import retrieval_recipe
+from recipe_numbers import same_json
 from object_store import fetch_checked
 from corpus_gap_policy import check_gap_policy, check_schema3_findings, findings_hash
 from gap_profile import DETECTORS, DETECTOR_HASHES, RECIPE_HASHES
@@ -245,11 +246,12 @@ def load_previous_findings(manifest, current_rel, directory, client):
 
 def bind_previous_recipe(prior, manifest):
     recipe = manifest['recipes']['retrieval']
-    if not isinstance(recipe, dict):
-        raise ValueError('previous signed retrieval recipe missing')
+    if not retrieval_recipe(recipe):
+        raise ValueError('previous signed retrieval recipe missing or invalid')
     if prior.get('version') in (2, 3, 4, 5) and not isinstance(prior.get('retrieval_recipe'), dict):
         raise ValueError(f"previous version {prior['version']} retrieval recipe missing")
-    if 'retrieval_recipe' in prior and canonical(prior['retrieval_recipe']) != canonical(recipe):
+    if 'retrieval_recipe' in prior and (not retrieval_recipe(prior['retrieval_recipe']) or
+                                        not same_json(prior['retrieval_recipe'], recipe)):
         raise ValueError('previous report retrieval recipe differs from signed manifest')
     return prior | {'retrieval_recipe': recipe}
 

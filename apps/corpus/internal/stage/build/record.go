@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/internal/corpuscompat"
 	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -228,14 +229,14 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 func verifyCalibration(recipeJSON, calibration []byte) error {
 	var recipe struct {
 		Abstention struct {
-			Threshold         *float64 `json:"threshold"`
-			Status            string   `json:"status"`
-			CalibrationSHA256 string   `json:"calibration_sha256"`
+			Threshold         json.RawMessage `json:"threshold"`
+			Status            string          `json:"status"`
+			CalibrationSHA256 string          `json:"calibration_sha256"`
 		} `json:"abstention"`
 	}
 	var result struct {
-		Status    string   `json:"status"`
-		Threshold *float64 `json:"threshold"`
+		Status    string          `json:"status"`
+		Threshold json.RawMessage `json:"threshold"`
 	}
 	if err := json.Unmarshal(recipeJSON, &recipe); err != nil {
 		return fmt.Errorf("decode retrieval recipe: %w", err)
@@ -243,7 +244,13 @@ func verifyCalibration(recipeJSON, calibration []byte) error {
 	if err := json.Unmarshal(calibration, &result); err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
 	}
-	if recipe.Abstention.CalibrationSHA256 != fmt.Sprintf("%x", sha256.Sum256(calibration)) || recipe.Abstention.Threshold == nil || result.Threshold == nil || *recipe.Abstention.Threshold != *result.Threshold {
+	var recipeThreshold, resultThreshold float64
+	if recipe.Abstention.CalibrationSHA256 != fmt.Sprintf("%x", sha256.Sum256(calibration)) ||
+		json.Unmarshal(recipe.Abstention.Threshold, &recipeThreshold) != nil ||
+		json.Unmarshal(result.Threshold, &resultThreshold) != nil ||
+		!exactjson.MatchesJSON(recipe.Abstention.Threshold, recipeThreshold) ||
+		!exactjson.MatchesJSON(result.Threshold, resultThreshold) ||
+		!exactjson.EqualJSON(recipe.Abstention.Threshold, result.Threshold) {
 		return fmt.Errorf("calibration hash or threshold mismatch")
 	}
 	if recipe.Abstention.Status == retrieval.StatusOldProductDevelopment && result.Status != recipe.Abstention.Status {

@@ -5,10 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-
 	"slices"
 	"strings"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -84,7 +84,7 @@ func calibrationHash(r Retrieval, dense retrieval.DenseRecipe, lex lexical.Recip
 
 func DecodeRetrieval(raw []byte) (Retrieval, error) {
 	var r Retrieval
-	if json.Unmarshal(raw, &r) != nil || !ValidRetrieval(r) || !MatchesJSON(raw, r) {
+	if json.Unmarshal(raw, &r) != nil || !ValidRetrieval(r) || !exactjson.MatchesJSON(raw, r) {
 		return Retrieval{}, fmt.Errorf("invalid retrieval recipe")
 	}
 	return r, nil

@@ -4,9 +4,11 @@ import hashlib
 from pathlib import Path
 import re
 
+from . import deploy_corpus_recipe_shapes as shapes
 from .deploy_corpus_heading import validate_headings
 from .deploy_corpus_sql import RELEASE
 from .deploy_io import canonical, parse_json, read_json_bytes
+from .deploy_recipe_numbers import parse_law_float, preserve_recipes, same_json
 from .deploy_verify import accepted, flags, match, positive
 
 PROJECTION_VERSION = 2
@@ -142,15 +144,20 @@ def compatible(obj, report):
             or not isinstance(report.get('lexical_recipe'), dict)
             or not isinstance(report.get('retrieval_recipes'), list)):
         raise ValueError('invalid corpus release-check output')
-    retrieval = [canonical(uncalibrated(recipe)) for recipe in report['retrieval_recipes']]
+    retrieval = [uncalibrated(recipe) for recipe in report['retrieval_recipes']]
     if obj['schema_version'] not in report['schema_versions']:
         raise ValueError('unsupported corpus schema version')
     recipes = obj['recipes']
     query = recipes['dense']['query_hash']
-    return (query == report['dense_query_hash'] == report['running_query']['recipe_hash']
-            and canonical(recipes['dense']['query']) == canonical(report['running_query'].get('recipe'))
-            and canonical(recipes['lexical']) == canonical(report['lexical_recipe'])
-            and canonical(uncalibrated(recipes['retrieval'])) in retrieval)
+    return (shapes.embedding_recipe(recipes['dense']['query'])
+            and shapes.embedding_recipe(report['running_query'].get('recipe'))
+            and shapes.lexical_recipe(recipes['lexical']) and shapes.lexical_recipe(report['lexical_recipe'])
+            and shapes.retrieval_recipe(recipes['retrieval'])
+            and all(shapes.retrieval_recipe(recipe) for recipe in report['retrieval_recipes'])
+            and query == report['dense_query_hash'] == report['running_query']['recipe_hash']
+            and same_json(recipes['dense']['query'], report['running_query'].get('recipe'))
+            and same_json(recipes['lexical'], report['lexical_recipe'])
+            and any(same_json(uncalibrated(recipes['retrieval']), item) for item in retrieval))
 
 
 def decode_strict(data, what, max_depth=None):
@@ -164,7 +171,8 @@ def decode_strict(data, what, max_depth=None):
     def invalid_constant(value):
         raise ValueError('invalid JSON constant')
     try:
-        obj = parse_json(data, object_pairs_hook=unique, parse_constant=invalid_constant)
+        obj = preserve_recipes(parse_json(data, object_pairs_hook=unique, parse_constant=invalid_constant,
+                                          parse_float=parse_law_float))
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid ' + what + ' JSON') from error
     if max_depth is not None:

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type SnapshotRecipe struct {
@@ -24,7 +26,7 @@ func NewSnapshotRecipe() SnapshotRecipe {
 
 func ValidateSnapshotRecipe(raw []byte) error {
 	invalid := func() error { return fmt.Errorf("invalid snapshot recipe") }
-	if _, err := CanonicalJSON(raw); err != nil {
+	if _, err := exactjson.CanonicalJSON(raw); err != nil {
 		return invalid()
 	}
 	var root map[string]json.RawMessage
@@ -54,9 +56,9 @@ func ValidateSnapshotRecipe(raw []byte) error {
 	if json.Unmarshal(params["gap_kinds"], &gaps) != nil || !reflect.DeepEqual(gaps, GapKinds()) {
 		return invalid()
 	}
-	actual, err := CanonicalJSON(params["gap_kinds"])
+	actual, err := exactjson.CanonicalJSON(params["gap_kinds"])
 	encoded, marshalErr := json.Marshal(gaps)
-	expected, canonicalErr := CanonicalJSON(encoded)
+	expected, canonicalErr := exactjson.CanonicalJSON(encoded)
 	if err != nil || marshalErr != nil || canonicalErr != nil || !bytes.Equal(actual, expected) {
 		return invalid()
 	}

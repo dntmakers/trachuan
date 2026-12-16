@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"unicode/utf8"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func DecodeRecipe(raw []byte) (Recipe, error) {
@@ -23,7 +25,7 @@ func DecodeRecipe(raw []byte) (Recipe, error) {
 		return Recipe{}, invalid
 	}
 	known, err := decodeJSONNode(encoded)
-	if err != nil || !sameJSONNode(supplied, known) {
+	if err != nil || !sameJSONNode(supplied, known) || !exactjson.MatchesJSON(raw, r) {
 		return Recipe{}, invalid
 	}
 	return r, nil

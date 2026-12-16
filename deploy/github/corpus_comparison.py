@@ -2,8 +2,9 @@ import math
 
 from corpus_cohorts import cohort_counts
 from corpus_report_contract import no_research_override
+from corpus_recipe_shapes import retrieval_recipe
 from corpus_watermark import carried_high_water
-from manifest import canonical
+from recipe_numbers import same_json
 
 
 TOLERANCE = .005
@@ -111,11 +112,11 @@ def same_recipes(a, b):
     if ('retrieval_recipe' not in b and b.get('version') == 1 and isinstance(retrieval_hash, str) and
             retrieval_hash and retrieval_hash == b.get('recipes', {}).get('retrieval')):
         previous = current
-    if not all(isinstance(recipe, dict) and isinstance(recipe.get('abstention'), dict) for recipe in (current, previous)):
+    if not all(retrieval_recipe(recipe) for recipe in (current, previous)):
         return False
     def comparable(recipe):
         return recipe | {'abstention': {key: value for key, value in recipe['abstention'].items() if key != 'calibration_sha256'}}
-    return canonical(comparable(current)) == canonical(comparable(previous))
+    return same_json(comparable(current), comparable(previous))
 
 
 def compatible(a, b):

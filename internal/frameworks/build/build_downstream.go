@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5"
 )
@@ -171,7 +171,7 @@ func writeBuildDownstream(dir string, stage *stagedOutputs, previous *downstream
 }
 
 func decodeBuildManifest(data []byte) (buildManifest, error) {
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	if _, err := exactjson.CanonicalJSON(data); err != nil {
 		return buildManifest{}, hide("decode build manifest", err)
 	}
 	var root map[string]json.RawMessage

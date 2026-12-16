@@ -301,12 +301,14 @@ class CorpusComparisonTest(unittest.TestCase):
         previous, candidate = reports()
         self.assertTrue(same_recipes(candidate, previous))
         for name, change in (('version', lambda r: r.update(version=float(r['version']))),
-                             ('default', lambda r: r.update(default_in_force_only=1)),
-                             ('rrf weight', lambda r: r['rrf'].update(dense_weight=float(r['rrf']['dense_weight'])))):
+                             ('default', lambda r: r.update(default_in_force_only=1))):
             changed = copy.deepcopy(candidate)
             change(changed['retrieval_recipe'])
             with self.subTest(change=name):
                 self.assertFalse(same_recipes(changed, previous))
+        changed = copy.deepcopy(candidate)
+        changed['retrieval_recipe']['rrf']['dense_weight'] = 1.0
+        self.assertTrue(same_recipes(changed, previous))
 
 
 if __name__ == '__main__':

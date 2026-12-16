@@ -64,8 +64,13 @@ def retrieval_recipe():
 
 
 def recipe_fixture(retrieval=None, chunk=None, lexical=None):
-    recipes = dict(document={'model': 'synthetic', 'version': 1, 'dimensions': 128},
-                   query={'model': 'synthetic', 'version': 1, 'dimensions': 128},
+    embedding = dict(model='synthetic', revision='synthetic', resolved_revision='synthetic',
+                     tokenizer_revision='synthetic', tokenizer_sha256='synthetic', weights_sha256='synthetic',
+                     dimensions=128, pooling='synthetic', normalization='synthetic', input='synthetic',
+                     runtime='synthetic', backend='synthetic', precision='synthetic', token_cap=128,
+                     special_tokens=True, truncation=True, language='synthetic', tokenizer_library='synthetic',
+                     runtime_library='synthetic')
+    recipes = dict(document=copy.deepcopy(embedding), query=copy.deepcopy(embedding),
                    chunk={'version': 1} if chunk is None else copy.deepcopy(chunk),
                    lexical=copy.deepcopy(LEXICAL_RECIPES[0] if lexical is None else lexical),
                    retrieval=retrieval_recipe() if retrieval is None else copy.deepcopy(retrieval))

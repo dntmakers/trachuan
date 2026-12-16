@@ -15,17 +15,8 @@ an error. It refuses missing, extra, null and swapped fields, unknown versions
 and any value outside the version's contract. Readers keep no parameter checks
 of their own.
 
-Validators decode into typed values, then re-encode them and require the result
-to equal the stored JSON as exact decimals (`MatchesJSON`). A stored value that
-does not survive that round trip as written, such as `0.25000000000000001` for a
-threshold, is refused. Bindings between artifacts compare stored JSON with
-`EqualJSON`, which compares numbers as exact decimals of the canonical JSON,
-never through a float, so `1` equals `1.0` and `-0` equals `0`. Every recipe
-number token on both sides must be admissible, even when the two sides are
-identical: it has at most 400 digits before any exponent, its exponent, if any,
-is at most 400 in magnitude, and it parses as an exact rational; anything else
-makes the comparison fail. The Python release readers apply the same rules, and
-the shared recipe vectors carry the Go verdict for each edge case.
+Validators read and compare numbers by the
+[recipe number rules](recipe-numbers.md).
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. After a restore, released updaters compare a projection of the database

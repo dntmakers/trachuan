@@ -3,6 +3,7 @@ package build
 import (
 	"encoding/json"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 )
@@ -52,11 +53,11 @@ func validBuildVersions(root map[string]json.RawMessage) bool {
 	if version == 4 {
 		expected = expectedFourBuild(r.Families)
 	}
-	if !steprecipe.MatchesJSON(root["recipe"], expected) {
+	if !exactjson.MatchesJSON(root["recipe"], expected) {
 		return false
 	}
 	if r.Status == "placeholder" {
-		return version == 2 && steprecipe.MatchesJSON(root["retrieval_recipe"], bootstrapRetrievalRecipe())
+		return version == 2 && exactjson.MatchesJSON(root["retrieval_recipe"], bootstrapRetrievalRecipe())
 	}
 	var hash string
 	return json.Unmarshal(root["calibration_sha256"], &hash) == nil && hash == r.Abstention.CalibrationSHA256

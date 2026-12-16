@@ -4,7 +4,7 @@ from . import deploy_corpus_sql as law
 from . import deploy_frameworks_check as check
 from . import deploy_frameworks_sql as sql
 from .deploy_corpus_verify import decode_strict
-from .deploy_frameworks_numbers import integer, same_json
+from .deploy_recipe_numbers import integer, same_json
 from .deploy_frameworks_recipe_shapes import check_recipe_shapes
 from .deploy_frameworks_schema import objects, toc
 from .deploy_frameworks_step_recipes import check_steps

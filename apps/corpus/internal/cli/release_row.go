@@ -139,16 +139,17 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 }
 
 func releaseRecipeHashInputs(row map[string]json.RawMessage) (map[string]string, error) {
-	var dense retrieval.DenseRecipe
-	var lex lexical.Recipe
-	var recipe retrieval.Recipe
-	for _, field := range []struct {
-		key string
-		out any
-	}{{"dense_recipe", &dense}, {"lexical_recipe", &lex}, {"retrieval_recipe", &recipe}} {
-		if err := json.Unmarshal(row[field.key], field.out); err != nil {
-			return nil, fmt.Errorf("decode %s: %w", field.key, err)
-		}
+	dense, err := retrieval.DecodeDenseRecipe(row["dense_recipe"])
+	if err != nil {
+		return nil, fmt.Errorf("decode dense_recipe: %w", err)
+	}
+	lex, err := lexical.Decode(row["lexical_recipe"])
+	if err != nil {
+		return nil, fmt.Errorf("decode lexical_recipe: %w", err)
+	}
+	recipe, err := retrieval.DecodeRecipe(row["retrieval_recipe"])
+	if err != nil {
+		return nil, fmt.Errorf("decode retrieval_recipe: %w", err)
 	}
 	inputs := map[string]string{"chunk": string(row["chunk_recipe"])}
 	for key, encode := range map[string]func() ([]byte, error){"query": dense.Query.CompactJSON, "document": dense.Document.CompactJSON, "lexical": lex.JSON, "retrieval": recipe.JSON} {

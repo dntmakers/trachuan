@@ -434,6 +434,11 @@ class CorpusRepositoryTest(DualPolicyTest):
             self.assertEqual(commands[-1], ['oras', 'tag', expected_channel + '@' + digest, 'vn-production'])
 
         with ExitStack() as stack:
+            from corpus_dump import projection
+            checked = json.loads(manifest_bytes)
+            stack.enter_context(patch.dict(os.environ, VERIFIED_DUMP_SHA256=checked['dump']['sha256'],
+                                           VERIFIED_ROW_SHA256=hashlib.sha256(manifest.canonical(projection(checked))).hexdigest(),
+                                           VERIFIED_RECIPES_PLAIN='1'))
             sealed_stack(stack)
             production = stack.enter_context(patch('corpus_production.production', return_value=current))
             existing = stack.enter_context(patch('corpus_production.existing_release', return_value=None))

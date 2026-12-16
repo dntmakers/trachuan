@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/serve"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -96,12 +96,12 @@ func verifyRestored(ctx context.Context, conn *pgx.Conn, req EvaluationRequest) 
 	for i, step := range row.Steps {
 		name := step.Name
 		expected := req.StepRecipes[name]
-		if !steprecipe.EqualJSON(row.Recipes[i], expected) || build.RecipeSHA256(expected) != req.RecipeHashes[name] || row.InputHashes[i] != req.InputHashes[name] {
+		if !exactjson.EqualJSON(row.Recipes[i], expected) || build.RecipeSHA256(expected) != req.RecipeHashes[name] || row.InputHashes[i] != req.InputHashes[name] {
 			return fmt.Errorf("restored provenance mismatch")
 		}
 	}
 	r := row.Index.Retrieval
-	if !steprecipe.MatchesJSON(row.Retrieval, req.RetrievalRecipe) {
+	if !exactjson.MatchesJSON(row.Retrieval, req.RetrievalRecipe) {
 		return fmt.Errorf("restored retrieval recipe mismatch")
 	}
 	if r.Status == "measured" {

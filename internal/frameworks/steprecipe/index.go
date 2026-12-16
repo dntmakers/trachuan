@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
@@ -17,7 +18,7 @@ func Dense() retrieval.DenseRecipe {
 func DecodeDense(raw []byte) (retrieval.DenseRecipe, error) {
 	expected := Dense()
 	var typed retrieval.DenseRecipe
-	if !MatchesJSON(raw, expected) || json.Unmarshal(raw, &typed) != nil {
+	if !exactjson.MatchesJSON(raw, expected) || json.Unmarshal(raw, &typed) != nil {
 		return retrieval.DenseRecipe{}, fmt.Errorf("invalid dense recipe")
 	}
 	return expected, nil
@@ -26,7 +27,7 @@ func DecodeDense(raw []byte) (retrieval.DenseRecipe, error) {
 func DecodeLexical(raw []byte) (lexical.Recipe, error) {
 	expected := lexical.Recipe1()
 	var typed lexical.Recipe
-	if !MatchesJSON(raw, expected) || json.Unmarshal(raw, &typed) != nil {
+	if !exactjson.MatchesJSON(raw, expected) || json.Unmarshal(raw, &typed) != nil {
 		return lexical.Recipe{}, fmt.Errorf("invalid lexical recipe")
 	}
 	return expected, nil

@@ -1,7 +1,6 @@
 package evaluation
 
 import (
-	"bytes"
 	"encoding/json"
 	"math"
 	"math/big"
@@ -9,16 +8,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-func decodeNumbers(data []byte) (any, error) {
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber()
-	var value any
-	if err := d.Decode(&value); err != nil {
-		return nil, err
-	}
-	return value, nil
-}
 
 func isFloatLiteral(number json.Number) bool {
 	return strings.ContainsAny(string(number), ".eE")

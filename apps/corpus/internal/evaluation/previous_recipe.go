@@ -38,14 +38,11 @@ func parsePreviousReport(data []byte) (Report, error) {
 	}
 	var recipe retrieval.Recipe
 	if len(previous.RetrievalRecipe) > 0 {
-		if err = json.Unmarshal(previous.RetrievalRecipe, &recipe); err != nil {
+		if recipe, err = retrieval.DecodeRecipe(previous.RetrievalRecipe); err != nil {
 			return Report{}, fmt.Errorf("decode previous retrieval recipe: %w", err)
 		}
 		if !recipe.Supported() {
 			return Report{}, fmt.Errorf("unsupported previous retrieval recipe")
-		}
-		if err = validatePreviousRecipeFields(previous.RetrievalRecipe, recipe); err != nil {
-			return Report{}, err
 		}
 		if recipe.Hash() != previous.Recipes["retrieval"] {
 			return Report{}, fmt.Errorf("previous retrieval recipe hash differs from report")
@@ -55,25 +52,6 @@ func parsePreviousReport(data []byte) (Report, error) {
 		return Report{}, err
 	}
 	return previous, nil
-}
-
-func validatePreviousRecipeFields(raw json.RawMessage, recipe retrieval.Recipe) error {
-	encoded, err := recipe.JSON()
-	if err != nil {
-		return fmt.Errorf("encode previous retrieval recipe: %w", err)
-	}
-	supplied, err := decodeNumbers(raw)
-	if err != nil {
-		return fmt.Errorf("decode supplied retrieval recipe: %w", err)
-	}
-	known, err := decodeNumbers(encoded)
-	if err != nil {
-		return fmt.Errorf("decode known retrieval recipe: %w", err)
-	}
-	if !jsonEqual(supplied, known, true) {
-		return fmt.Errorf("previous retrieval recipe has unknown or missing fields")
-	}
-	return nil
 }
 
 func ParseDecisionReport(data []byte) (Report, error) {
@@ -132,7 +110,7 @@ func readPreviousRecipe(previous *Report, path string) error {
 		raw = metadata.Recipes["retrieval"]
 	}
 	var recipe retrieval.Recipe
-	if err = json.Unmarshal(raw, &recipe); err != nil {
+	if recipe, err = retrieval.DecodeRecipe(raw); err != nil {
 		return fmt.Errorf("decode previous retrieval recipe: %w", err)
 	}
 	if !recipe.Supported() {
@@ -143,9 +121,6 @@ func readPreviousRecipe(previous *Report, path string) error {
 	}
 	if recipe.Hash() != previous.Recipes["retrieval"] {
 		return fmt.Errorf("previous retrieval recipe hash differs from report")
-	}
-	if err = validatePreviousRecipeFields(raw, recipe); err != nil {
-		return err
 	}
 	previous.RetrievalRecipe = raw
 	return nil

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
@@ -37,7 +38,7 @@ func (s *runState) capture(base, step string) (*frozenStep, error) {
 }
 
 func decodeStepManifest(raw []byte, m *manifest, name string, table parse.Table) error {
-	canonical, err := steprecipe.CanonicalJSON(raw)
+	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return fmt.Errorf("invalid step manifest")
 	}
@@ -63,7 +64,7 @@ func decodeStepManifest(raw []byte, m *manifest, name string, table parse.Table)
 			return fmt.Errorf("inputs or recipe changed: %w", err)
 		}
 	default:
-		if !steprecipe.MatchesJSON(fields["recipe"], m.Recipe) {
+		if !exactjson.MatchesJSON(fields["recipe"], m.Recipe) {
 			return fmt.Errorf("invalid step recipe")
 		}
 	}

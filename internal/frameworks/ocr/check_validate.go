@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -83,7 +83,7 @@ func checkerTextFromProvider(tree *providerValue) ([]byte, error) {
 	if !validJSONUnicode(raw) {
 		return nil, errors.New("invalid checker result")
 	}
-	if _, err := steprecipe.CanonicalJSON(raw); err != nil {
+	if _, err := exactjson.CanonicalJSON(raw); err != nil {
 		return nil, errors.New("invalid checker result")
 	}
 	return raw, nil
@@ -110,7 +110,7 @@ func validateCheckPayload(raw []byte, pages []Page) (validatedCheck, error) {
 	if len(pages) == 0 || !validJSONUnicode(raw) {
 		return invalid()
 	}
-	if _, err := steprecipe.CanonicalJSON(raw); err != nil {
+	if _, err := exactjson.CanonicalJSON(raw); err != nil {
 		return invalid()
 	}
 	fields, err := exactCheckObject(raw, "wrong_document", "coverage", "findings")

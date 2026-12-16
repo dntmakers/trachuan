@@ -5,7 +5,7 @@ from typing import NamedTuple
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
-from frameworks_numbers import parse_float, same_json
+from recipe_numbers import parse_float, same_json
 from frameworks_recipe_shapes import check_index, check_retrieval
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from frameworks_steps import check_steps
