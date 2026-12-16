@@ -8,13 +8,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import (COMMIT, PREVIOUS, REL, SENTINEL, bind, calls, canonical, digest, install_fakes,
-                                     link_previous, manifest_object, object_bytes, publish_tag, rebind_build,
-                                     report_hash, state, write_objects)
+from frameworks_test_support import (COMMIT, PREVIOUS, REL, SENTINEL, bind, calls, canonical, digest, fake_dump, install_fakes,
+                                     link_previous, manifest_object, object_bytes, publish_tag, rebind_build, release_sql,
+                                     report_hash, state, state_four, use_fake_pg_restore, write_objects)
 
 MAIN = 'refs/heads/main'
 REPOSITORY = 'ghcr.io/dannyota/trachuan-corpus-release'
@@ -34,8 +35,10 @@ class FrameworksPublishTest(unittest.TestCase):
         self.directory.mkdir()
         self.value = state()
         write_objects(self.directory / 'objects', self.value)
+        from frameworks_verified import row_sha256
         patcher = patch.dict(os.environ, dict(PATH=str(self.path / 'bin') + os.pathsep + os.environ['PATH'],
                                               VERIFIED_DUMP_SHA256=digest(self.value['dump']), VERIFIED_SCHEMA_VERSION='2',
+                                              VERIFIED_ROW_SHA256=row_sha256(self.value['row']), VERIFIED_RECIPES_PLAIN='1',
                                               FAKE_LOG=str(self.log), FAKE_REGISTRY=str(self.registry)))
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -51,6 +54,170 @@ class FrameworksPublishTest(unittest.TestCase):
 
     def pushed(self, tag):
         return json.loads((self.registry / tag / 'manifest.json').read_bytes())
+
+    def test_resign_recipe_numbers_use_exact_rational_equality(self):
+        for left, right in ((1, 1.0), (0, -0.0), (-0.0, 0.0)):
+            signed = {'recipes': {'retrieval': {'threshold': left}}}
+            rebuilt = {'recipes': {'retrieval': {'threshold': right}}}
+            with self.subTest(left=left, right=right):
+                self.assertEqual(self.module.changed_fields(signed, rebuilt), [])
+
+    def test_signing_requires_recipe_bytes_from_release_row(self):
+        for index, (left, right) in enumerate(((0, 0.0), (1, 1.0), (-0.0, 0))):
+            value = state()
+            value['row']['retrieval_recipe']['abstention']['threshold'] = left
+            value['build']['retrieval_recipe']['abstention']['threshold'] = left
+            value['report']['threshold'] = left
+            bind(value)
+            from frameworks_verified import row_sha256
+            os.environ['VERIFIED_ROW_SHA256'] = row_sha256(value['row'])
+            write_objects(self.directory / 'objects', value)
+            candidate = manifest_object(value, sequence=5)
+            publish_tag(self.registry, 'frameworks-' + REL, manifest_object(value, sequence=4))
+            candidate['recipes']['retrieval']['abstention']['threshold'] = right
+            data = canonical(candidate)
+            sign_dir = self.directory / ('candidate-' + str(index))
+            sign_dir.mkdir()
+            (sign_dir / 'manifest.json').write_bytes(data)
+            with patch.object(self.module, 'require_signed'), patch.object(self.module, 'document', return_value=data), \
+                    patch.object(self.module, 'sign'), patch.object(self.module, 'push'), \
+                    patch.object(self.module, 'production', return_value={'sequence': 6}):
+                for action in ('prepare', 'publish'):
+                    with self.subTest(left=left, right=right, action=action):
+                        shutil.rmtree(self.directory / 'sign', ignore_errors=True)
+                        with self.assertRaisesRegex(ValueError, 'recipe.*release row'):
+                            if action == 'prepare':
+                                self.module.prepare(REL, report_hash(value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
+                            else:
+                                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+
+    def test_dump_singleton_selection_gates_both_signing_entrypoints(self):
+        from frameworks_verified import verify
+        use_fake_pg_restore(self, self.path / 'bin')
+        value = state()
+        objects = self.directory / 'objects'
+        write_objects(objects, value)
+        receipt = dict(line.split('=', 1) for line in verify(REL, report_hash(value), objects).splitlines())
+        os.environ.update(VERIFIED_DUMP_SHA256=receipt['dump_sha256'], VERIFIED_SCHEMA_VERSION=receipt['schema_version'],
+                          VERIFIED_ROW_SHA256=receipt['row_sha256'], VERIFIED_RECIPES_PLAIN=receipt['recipes_plain'])
+        original = release_sql(2)
+        header, row, suffix = original.split('\n', 2)
+        self.assertTrue(header.startswith('COPY public.release (singleton, '))
+        self.assertTrue(row.startswith('t\t'))
+        cases = {
+            'false': header + '\n' + 'f' + row[1:] + '\n' + suffix,
+            'null': header + '\n' + r'\N' + row[1:] + '\n' + suffix,
+            'missing': header.replace('singleton, ', '', 1) + '\n' + row[2:] + '\n' + suffix,
+            'duplicate': header.replace('singleton, ', 'singleton, singleton, ', 1) + '\n' + 't\t' + row + '\n' + suffix,
+            'true-false': header + '\n' + row + '\n' + 'f' + row[1:] + '\n' + suffix,
+            'true-true': header + '\n' + row + '\n' + row + '\n' + suffix,
+        }
+        for name, data in cases.items():
+            with self.subTest(case=name):
+                bad = state()
+                bad['dump'] = fake_dump(2, data=data)
+                bind(bad)
+                write_objects(objects, bad)
+                with self.assertRaisesRegex(ValueError, 'release row'):
+                    verify(REL, report_hash(bad), objects)
+                sign_dir = self.directory / ('singleton-' + name)
+                sign_dir.mkdir()
+                (sign_dir / 'manifest.json').write_bytes(canonical(manifest_object(bad, sequence=5)))
+                for action in ('prepare', 'publish'):
+                    with self.subTest(action=action), self.assertRaisesRegex(ValueError, 'verified dump'):
+                        if action == 'prepare':
+                            self.module.prepare(REL, report_hash(bad), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
+                        else:
+                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+        self.assertEqual(calls(self.log), [])
+        self.value = value
+        write_objects(objects, value)
+        self.run_release()
+        obj = self.pushed('frameworks-' + REL)
+        row = value['row']
+        restored = dict(kind='frameworks', rel=REL, schema_version=row['schema_version'],
+                        recipes={name: row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')},
+                        counts=dict(versions=row['version_count'], controls=row['control_count']))
+        result = self.released_updater(obj, restored)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_every_released_updater_row_field_is_bound_before_signing(self):
+        changes = {
+            'kind': lambda obj: obj.update(corpus_kind='law'),
+            'manifest.kind': lambda obj: obj.update(kind='other'),
+            'rel': lambda obj: obj.update(rel='20990103'),
+            'schema_version': lambda obj: obj.update(schema_version=1),
+            'counts.versions': lambda obj: obj['counts'].update(versions=obj['counts']['versions'] + 1),
+            'counts.controls': lambda obj: obj['counts'].update(controls=obj['counts']['controls'] + 1),
+            'recipes.dense': lambda obj: obj['recipes']['dense'].update(model='other'),
+            'recipes.chunk': lambda obj: obj['recipes']['chunk']['parameters'].update(limit=513),
+            'recipes.lexical': lambda obj: obj['recipes']['lexical'].update(k1=1.3),
+            'recipes.retrieval': lambda obj: obj['recipes']['retrieval']['abstention'].update(threshold=0.75),
+        }
+        for name, change in changes.items():
+            candidate = manifest_object(self.value, sequence=5)
+            change(candidate)
+            data = canonical(candidate)
+            sign_dir = self.directory / ('field-' + name)
+            sign_dir.mkdir()
+            (sign_dir / 'manifest.json').write_bytes(data)
+            with patch.object(self.module, 'document', return_value=data):
+                for action in ('prepare', 'publish'):
+                    with self.subTest(field=name, action=action), self.assertRaises(ValueError):
+                        if action == 'prepare':
+                            self.module.prepare(REL, report_hash(self.value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
+                        else:
+                            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+        self.assertEqual(calls(self.log), [])
+
+    def test_publish_requires_manifest_counts_to_match_verified_row(self):
+        sign_dir = self.directory / 'different-counts'
+        sign_dir.mkdir()
+        obj = manifest_object(self.value)
+        obj['counts']['controls'] += 1
+        (sign_dir / 'manifest.json').write_bytes(canonical(obj))
+        with patch.object(self.module, 'tagged_release', return_value=None), patch.object(self.module, 'sign'), \
+                patch.object(self.module, 'push'), patch.object(self.module, 'production', return_value={'sequence': 9}):
+            with self.assertRaisesRegex(ValueError, 'counts.*release row'):
+                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+
+    def test_publish_requires_manifest_to_bind_verified_dump(self):
+        sign_dir = self.directory / 'different-dump'
+        sign_dir.mkdir()
+        obj = manifest_object(self.value)
+        obj['dump']['sha256'] = '0' * 64
+        (sign_dir / 'manifest.json').write_bytes(canonical(obj))
+        with patch.object(self.module, 'tagged_release', return_value=None), patch.object(self.module, 'sign'), \
+                patch.object(self.module, 'push'), patch.object(self.module, 'production', return_value={'sequence': 9}):
+            with self.assertRaisesRegex(ValueError, 'verified dump'):
+                self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+
+    def test_four_pair_is_refused_before_signing(self):
+        self.value = state_four()
+        write_objects(self.directory / 'objects', self.value)
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.run_release()
+        self.assertEqual(calls(self.log), [])
+
+    def test_four_manifest_is_refused_by_direct_publisher(self):
+        sign_dir = self.directory / 'direct-sign'
+        sign_dir.mkdir()
+        (sign_dir / 'manifest.json').write_bytes(canonical(manifest_object(state_four(), sequence=5)))
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.module.publish(sign_dir, self.directory / 'production', MAIN, COMMIT, 'dannyota/trachuan')
+        self.assertEqual(calls(self.log), [])
+
+    def test_malformed_versions_are_refused_before_signing(self):
+        for version in ([2], 2.0, '2', True):
+            value = state()
+            value['build']['recipe']['parameters']['retrieval_recipe']['version'] = version
+            value['build']['retrieval_recipe']['version'] = version
+            value['row']['retrieval_recipe']['version'] = version
+            bind(value)
+            write_objects(self.directory / 'objects', value)
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                self.module.prepare(REL, report_hash(value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
+            self.assertEqual(calls(self.log), [])
 
     def test_signs_pushes_both_tags_and_keeps_signing_directory_clean(self):
         self.run_release()
@@ -68,6 +235,69 @@ class FrameworksPublishTest(unittest.TestCase):
         self.assertEqual(Path(push['cwd']).resolve(), (self.directory / 'sign').resolve())
         self.assertIn('application/vnd.trachuan.corpus-release.v1', push['args'])
         self.assertEqual(log[-1]['args'], ['tag', f'{REPOSITORY}:frameworks-{REL}', 'frameworks-production'])
+
+    def test_dump_byte_mismatch_is_refused_before_signing_and_by_released_updater(self):
+        from frameworks_verified import signable, verify
+        use_fake_pg_restore(self, self.path / 'bin')
+        value = state()
+        value['row']['retrieval_recipe']['abstention']['threshold'] = 0.0
+        value['build']['retrieval_recipe']['abstention']['threshold'] = 0.0
+        value['report']['threshold'] = 0.0
+        dumped = json.loads(json.dumps(value['row']['retrieval_recipe']))
+        dumped['abstention']['threshold'] = 0
+        value['dump'] = fake_dump(2, data=release_sql(2, ['t\tframeworks\t2\t' + json.dumps(dumped)]))
+        bind(value)
+        objects = self.directory / 'objects'
+        write_objects(objects, value)
+        output = verify(REL, report_hash(value), objects)
+        verified = dict(line.split('=', 1) for line in output.splitlines())
+        env = dict(VERIFIED_DUMP_SHA256=verified['dump_sha256'], VERIFIED_SCHEMA_VERSION=verified['schema_version'],
+                   VERIFIED_ROW_SHA256=verified['row_sha256'], VERIFIED_RECIPES_PLAIN=verified['recipes_plain'])
+        with self.assertRaisesRegex(ValueError, 'release row differs'):
+            signable(REL, report_hash(value), objects, env)
+        obj = manifest_object(value, sequence=5)
+        row = value['row']
+        restored = dict(kind='frameworks', rel=REL, schema_version=row['schema_version'],
+                        recipes={name: row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')},
+                        counts=dict(versions=row['version_count'], controls=row['control_count']))
+        restored['recipes']['retrieval'] = dumped
+        result = self.released_updater(obj, restored)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('restored release row differs from manifest', result.stderr)
+
+    def test_signed_recipe_bytes_pass_latest_released_updater(self):
+        from frameworks_verified import verify
+        use_fake_pg_restore(self, self.path / 'bin')
+        output = verify(REL, report_hash(self.value), self.directory / 'objects')
+        verified = dict(line.split('=', 1) for line in output.splitlines())
+        os.environ['VERIFIED_ROW_SHA256'] = verified['row_sha256']
+        os.environ['VERIFIED_RECIPES_PLAIN'] = verified['recipes_plain']
+        self.assertEqual(verified['recipes_plain'], '1')
+        self.run_release()
+        obj = self.pushed('frameworks-' + REL)
+        row = self.value['row']
+        restored = dict(kind='frameworks', rel=REL, schema_version=row['schema_version'],
+                        recipes={name: row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')},
+                        counts=dict(versions=row['version_count'], controls=row['control_count']))
+        result = self.released_updater(obj, restored)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def released_updater(self, obj, restored):
+        host = Path(__file__).resolve().parents[1] / 'host'
+        pins = subprocess.run([sys.executable, '-I', str(host / 'updater/released_pins.py')],
+                              capture_output=True, text=True, check=True).stdout.splitlines()
+        released = host.parent / 'testdata/updaters/released' / pins[-1]
+        script = '''import json, sys
+sys.path.insert(0, sys.argv[1])
+from updater.deploy_frameworks_steps import Steps
+value = json.load(sys.stdin)
+steps = Steps(None)
+steps.settings = lambda row: None
+steps.session = lambda *args: json.dumps(value['restored'])
+steps.validate({'database_name': 'frameworks_' + value['manifest']['rel'], 'manifest': value['manifest']})
+'''
+        return subprocess.run([sys.executable, '-I', '-c', script, str(released)],
+                              input=json.dumps(dict(manifest=obj, restored=restored)), capture_output=True, text=True)
 
     def test_production_moves_only_above_the_verified_sequence(self):
         for current, moved in ((4, True), (5, False), (6, False)):
@@ -172,7 +402,9 @@ class FrameworksPublishTest(unittest.TestCase):
         reset_dirs()
         rollback_dir = self.path / 'rollback-earlier'
         write_objects(rollback_dir / 'objects', earlier)
-        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(earlier['dump']), VERIFIED_SCHEMA_VERSION='2'):
+        from frameworks_verified import row_sha256
+        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(earlier['dump']), VERIFIED_SCHEMA_VERSION='2',
+                        VERIFIED_ROW_SHA256=row_sha256(earlier['row'])):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.module.release(PREVIOUS, report_hash(earlier), rollback_dir, MAIN, 'c' * 40, 7, 'dannyota/trachuan')
         rolled = self.pushed('frameworks-' + PREVIOUS)
@@ -236,7 +468,7 @@ class FrameworksPublishTest(unittest.TestCase):
             ('report', 'report', 'dannyota/trachuan', lambda m: m['report'].update(sha256='0' * 64)),
             ('build_artifact_sha256', 'build_artifact_sha256', 'dannyota/trachuan', lambda m: m.update(build_artifact_sha256='0' * 64)),
             ('extensions', 'extensions', 'dannyota/trachuan', lambda m: m['extensions'].update(ltree='1.4')),
-            ('recipes', 'recipes', 'dannyota/trachuan', lambda m: m['recipes']['dense'].update(dimensions=512)),
+            ('recipes', 'recipes', 'dannyota/trachuan', lambda m: m['recipes']['retrieval']['abstention'].update(threshold=0.75)),
             ('counts', 'counts', 'dannyota/trachuan', lambda m: m['counts'].update(controls=99)),
             ('downstream_identity', 'downstream', 'dannyota/trachuan', lambda m: m['downstream'].update(identity_sha256='0' * 64)),
             ('downstream_changes', 'downstream', 'dannyota/trachuan', lambda m: m['downstream'].update(changes_sha256='0' * 64)),
@@ -249,7 +481,11 @@ class FrameworksPublishTest(unittest.TestCase):
                 candidate = manifest_object(self.value, sequence=9, commit='e' * 40)
                 mutate(candidate)
                 (sign_dir / 'manifest.json').write_bytes(canonical(candidate))
-                with self.assertRaisesRegex(ValueError, '^signing again would change signed fields: ' + field + '$'):
+                pattern = ('^frameworks recipe differs from release row$' if field == 'recipes'
+                           else '^frameworks manifest differs from verified dump$' if field == 'dump'
+                           else '^frameworks manifest counts differ from release row$' if field == 'counts'
+                           else '^signing again would change signed fields: ' + field + '$')
+                with self.assertRaisesRegex(ValueError, pattern):
                     self.module.publish(sign_dir, self.directory / ('prod-' + name), MAIN, 'e' * 40, repo)
                 self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))
 
@@ -257,7 +493,7 @@ class FrameworksPublishTest(unittest.TestCase):
         changed_value = link_previous(state(), earlier, earlier_manifest)
         changed_value['row']['control_count'] = 999
         write_objects(self.directory / 'objects', changed_value)
-        with self.assertRaisesRegex(ValueError, '^signing again would change signed fields: counts$'):
+        with self.assertRaisesRegex(ValueError, '^frameworks release row differs from verified dump$'):
             self.module.prepare(REL, report_hash(changed_value), self.directory, MAIN, 'e' * 40, 9, 'dannyota/trachuan')
         self.assertFalse((self.directory / 'sign').exists())
         self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in calls(self.log)))

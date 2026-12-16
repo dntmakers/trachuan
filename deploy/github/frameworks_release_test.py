@@ -1,11 +1,12 @@
+from decimal import Decimal
 import importlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, bind, changes_bytes, digest, link_previous,
-                                     object_bytes, rebind_build, state, write_objects)
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, VECTORS, bind, changes_bytes, digest, encoded, link_previous,
+                                     object_bytes, rebind_build, state, state_four, write_objects)
 
 
 class FrameworksReleaseChecksTest(unittest.TestCase):
@@ -19,6 +20,17 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def check(self, value=None, rel=REL):
         return self.module.validate_release(rel, write_objects(self.path / 'objects', value or self.value))
 
+    def test_release_refuses_rebound_invalid_step_recipe(self):
+        value = state()
+        cases = json.loads(VECTORS.read_text())['step_cases']
+        for name, version in (('snapshot', 2), ('parse', 5), ('relate', 4), ('chunk', 1), ('embed', 1)):
+            raw = next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid')
+            value['row'][name + '_recipe'] = json.loads(raw)
+        self.check(bind(value))
+        value['row']['snapshot_recipe']['parameters']['public_floors'] = 'changed'
+        with self.assertRaises(ValueError):
+            self.check(bind(value))
+
     def test_valid_release_returns_bound_facts(self):
         facts = self.check()
         self.assertEqual(facts.dump_sha256, digest(self.value['dump']))
@@ -31,6 +43,117 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                                                 changes_sha256=self.value['build']['downstream']['changes_sha256']))
         self.assertEqual(facts.files, {name: (digest(data), len(data)) for name, data in object_bytes(self.value).items()})
 
+    def test_four_pair_can_be_verified_but_is_not_signable(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        value = state()
+        draft = json.loads(vectors['draft_json'])
+        measured = json.loads(vectors['measured_json']['valid'])
+        value['build']['recipe']['version'] = 4
+        value['build']['recipe']['parameters']['retrieval_recipe'] = draft
+        value['build']['retrieval_recipe'] = measured
+        value['row']['retrieval_recipe'] = measured
+        value['build']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+        value['report']['threshold'] = measured['abstention']['threshold']
+        self.check(bind(value))
+        with self.assertRaisesRegex(ValueError, 'not signable'):
+            self.module.require_signable_retrieval(measured)
+
+    def test_four_retrieval_shared_vectors(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        self.module.check_retrieval(json.loads(vectors['draft_json'], parse_float=Decimal), 4, False)
+        for name, raw in vectors['measured_json'].items():
+            with self.subTest(name=name):
+                recipe = json.loads(raw, parse_float=Decimal)
+                if name == 'valid':
+                    self.module.check_retrieval(recipe, 4, True)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.module.check_retrieval(recipe, 4, True)
+
+    def test_four_calibration_hash_and_public_threshold_are_bound(self):
+        for side, field, mismatch in [('build', 'calibration_sha256', 'b' * 64),
+                                      ('report', 'calibration_sha256', 'b' * 64), ('report', 'threshold', 0.75)]:
+            value = state_four()
+            value[side][field] = mismatch
+            with self.subTest(side=side, field=field), self.assertRaisesRegex(ValueError, 'calibration'):
+                self.check(bind(value))
+
+    def test_build_index_rejects_fractional_integer_spelling_equal_to_row(self):
+        from frameworks_recipes import decode_floats, recipe_sha256
+        case = next(case for case in json.loads(VECTORS.read_text())['number_cases'] if case['kind'] == 'index_pair')
+        self.assertFalse(case['valid'])
+        value = state()
+        paths = write_objects(self.path / 'objects', value)
+        raw = paths['build.json'].read_bytes()
+        original = encoded(value['build']['recipe']['parameters']['dense_recipe'])
+        self.assertEqual(raw.count(original), 1)
+        raw = raw.replace(original, case['right'].encode(), 1)
+        paths['build.json'].write_bytes(raw)
+        report = json.loads(paths['report.json'].read_bytes())
+        report['build_manifest_sha256'] = digest(raw)
+        report['recipe_hashes']['build'] = recipe_sha256(decode_floats(raw)['recipe'])
+        paths['report.json'].write_bytes(encoded(report))
+        with self.assertRaisesRegex(ValueError, 'invalid frameworks recipe value: dense.dimensions'):
+            self.module.validate_release(REL, paths)
+
+    def test_go_matrix_matched_invalid_index_pairs_are_refused(self):
+        from frameworks_recipes import decode_floats, recipe_sha256
+        cases = json.loads(VECTORS.read_text())['recipe_matrix']
+        for case in (case for case in cases if case['kind'].endswith('_pair')):
+            with self.subTest(name=case['name']):
+                value = state_four() if case['kind'] == 'retrieval_pair' and case['version'] == 4 else state()
+                name = case['kind'].removesuffix('_pair') + '_recipe'
+                paths = write_objects(self.path / 'objects', value)
+                old = encoded(value['row'][name])
+                for side in ('release.json', 'build.json'):
+                    data = paths[side].read_bytes()
+                    self.assertEqual(data.count(old), 1)
+                    paths[side].write_bytes(data.replace(old, case['recipe'].encode()))
+                report = json.loads(paths['report.json'].read_bytes())
+                build_data = paths['build.json'].read_bytes()
+                report['build_manifest_sha256'] = digest(build_data)
+                report['recipe_hashes']['build'] = recipe_sha256(decode_floats(build_data)['recipe'])
+                paths['report.json'].write_bytes(encoded(report))
+                with self.assertRaisesRegex(ValueError, 'invalid frameworks recipe value|index recipe differs'):
+                    self.module.validate_release(REL, paths)
+
+    def test_four_rejects_changed_source_in_all_bound_recipes(self):
+        value = state_four()
+        value['build']['recipe']['parameters']['retrieval_recipe']['source']['release'] = 'vn/20990102'
+        value['build']['retrieval_recipe']['source']['release'] = 'vn/20990102'
+        value['row']['retrieval_recipe']['source']['release'] = 'vn/20990102'
+        with self.assertRaises(ValueError):
+            self.check(bind(value))
+
+    def test_four_draft_thresholds_are_bootstrap_values(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        for field in ('threshold', 'entitled_threshold'):
+            draft = json.loads(vectors['draft_json'], parse_float=Decimal)
+            draft['abstention'][field] = Decimal('0.75')
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.module.check_retrieval(draft, 4, False)
+
+    def test_four_draft_families_are_bound_to_measured(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        draft = json.loads(vectors['draft_json'], parse_float=Decimal)
+        measured = json.loads(vectors['measured_json']['valid'], parse_float=Decimal)
+        draft['families'] = [['fw-other', 'fw-other']]
+        with self.assertRaisesRegex(ValueError, 'families differ'):
+            self.module.check_readable_pair({'version': 4}, draft, measured, measured)
+
+    def test_four_refuses_threshold_that_rounds_in_go(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']
+        measured = json.loads(vectors['measured_json']['valid'], parse_float=Decimal)
+        measured['abstention']['entitled_threshold'] = Decimal('0.75000000000000001')
+        with self.assertRaises(ValueError):
+            self.module.check_retrieval(measured, 4, True)
+
+    def test_signable_retrieval_version_requires_integer(self):
+        for version in (2.0, True, '2'):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'not signable'):
+                self.module.require_signable_retrieval({'version': version})
+
     def test_only_production_recipe_pair_is_signable(self):
         self.check()
         for build, retrieval in [(3, 3), (2, 3), (3, 2), (1, 1), (4, 4), (2.0, 2), (2, 2.0)]:
@@ -40,8 +163,10 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                 value['build']['recipe']['parameters']['retrieval_recipe']['version'] = retrieval
                 value['build']['retrieval_recipe']['version'] = retrieval
                 value['row']['retrieval_recipe']['version'] = retrieval
-                with self.assertRaisesRegex(ValueError, 'signable'):
-                    self.check(bind(value))
+                with self.assertRaises(ValueError):
+                    self.module.check_readable_pair(value['build']['recipe'],
+                                                   value['build']['recipe']['parameters']['retrieval_recipe'],
+                                                   value['build']['retrieval_recipe'], value['row']['retrieval_recipe'])
 
     def test_requires_every_recipe_version(self):
         for index in range(4):
@@ -96,7 +221,7 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def test_draft_and_measured_bind_the_same_source(self):
         value = state()
         value['build']['recipe']['parameters']['retrieval_recipe']['source']['release'] = 'vn/20990101'
-        with self.assertRaisesRegex(ValueError, 'source differs'):
+        with self.assertRaisesRegex(ValueError, 'retrieval.source.release'):
             self.check(bind(value))
 
     def test_calibration_metadata_matches_the_measured_recipe(self):
@@ -151,9 +276,9 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
             with self.subTest(step=step):
                 self.refuse(lambda v: v['report']['recipe_hashes'].update({step: '0' * 64}), '^' + step + ' recipe differs from report$')
             with self.subTest(step=step, side='row'):
-                self.refuse(lambda v: v['row'][step + '_recipe']['parameters'].update(changed=True), '^' + step + ' recipe differs from report$')
+                self.refuse(lambda v: v['row'][step + '_recipe']['parameters'].update(changed=True), '^invalid frameworks ' + step + ' recipe$')
             with self.subTest(step=step, side='missing'):
-                self.refuse(lambda v: v['row'].pop(step + '_recipe'), '^invalid recipe$')
+                self.refuse(lambda v: v['row'].pop(step + '_recipe'), '^invalid frameworks ' + step + ' recipe$')
 
     def test_build_and_evaluate_recipes_bind_their_own_files(self):
         self.refuse(lambda v: v['evaluate']['recipe'].update(version=2), '^evaluate recipe differs from report$')
@@ -175,7 +300,7 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                     else:
                         target[field] = True if field == 'schema_version' else {'private': 'secret'}
                     bind(value)
-                    with self.assertRaisesRegex(ValueError, '^' + field + '$'):
+                    with self.assertRaises(ValueError):
                         self.check(value)
 
     def test_schema_versions_are_closed_and_bound_to_their_ddl_digest(self):
@@ -222,7 +347,8 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
         value['row']['dense_recipe']['dimensions'] = 9007199254740992
         value['build']['recipe']['parameters']['dense_recipe']['dimensions'] = 9007199254740993
         bind(value)
-        with self.assertRaisesRegex(ValueError, '^dense_recipe$'):
+        self.assertFalse(self.module.same_json(9007199254740992, 9007199254740993))
+        with self.assertRaises(ValueError):
             self.check(value)
 
     def test_previous_must_be_null_or_a_closed_reference(self):
@@ -245,6 +371,14 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
             self.check(rel='20990103')
         with self.assertRaisesRegex(ValueError, '^invalid frameworks release$'):
             self.check(rel='../x')
+
+    def test_unbound_json_numbers_keep_general_parser_rules(self):
+        for name in ('report.json', 'build.json', 'evaluate.json', 'release.json'):
+            paths = write_objects(self.path / 'objects', state())
+            raw = paths[name].read_bytes()
+            paths[name].write_bytes(raw[:-1] + b', "number_probe": 0e401}')
+            with self.subTest(name=name):
+                self.module.read_json(paths, name)
 
     def test_object_set_size_and_json_are_enforced(self):
         paths = write_objects(self.path / 'objects', self.value)

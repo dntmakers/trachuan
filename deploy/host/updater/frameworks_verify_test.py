@@ -159,6 +159,20 @@ class FrameworksVerificationTest(unittest.TestCase):
         self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[1])))
         self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[3])))
 
+    def test_manifest_reads_all_retrieval_four_vectors(self):
+        path = Path(__file__).resolve().parents[2] / 'github/testdata/frameworks-recipe-vectors.json'
+        vectors = json.loads(path.read_text())['retrieval_four']['measured_json']
+        for name, raw in vectors.items():
+            recipes = json.loads(json.dumps(self.m['recipes']))
+            recipes['retrieval'] = json.loads(raw)
+            data = canonical(dict(self.m, recipes=recipes))
+            with self.subTest(name=name):
+                if name == 'valid':
+                    self.assertEqual(v.manifest(data, self.rules)['recipes']['retrieval'], recipes['retrieval'])
+                else:
+                    with self.assertRaises(ValueError):
+                        v.manifest(data, self.rules)
+
     def test_manifest_refuses_unknown_recipe_fields(self):
         recipes = json.loads(json.dumps(self.m['recipes']))
         recipes['dense']['query']['private'] = 'LICENSED-SENTINEL'

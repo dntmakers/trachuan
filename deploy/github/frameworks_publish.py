@@ -6,10 +6,12 @@ import subprocess
 from corpus_registry import channel
 from frameworks_cli import guarded
 from frameworks_manifest import document, read_manifest
+from frameworks_numbers import parse_float
 from frameworks_previous import require_signed
+from frameworks_recipes import parse
 from frameworks_registry import PRODUCTION, WORKFLOW, production, tagged_release
-from frameworks_release import LIMITS, report_id, validate_release
-from frameworks_verified import require_verified
+from frameworks_release import LIMITS, report_id, require_signable_retrieval, same_json, validate_release
+from frameworks_verified import require_verified, require_verified_projection
 from manifest import canonical
 from publish import push
 from repositories import require_listed, write_repository
@@ -20,9 +22,21 @@ RESIGN_MAY_CHANGE = {'commit', 'sequence'}
 
 
 def changed_fields(signed, rebuilt):
+    def differs(left, right):
+        left_bytes, right_bytes = canonical(left), canonical(right)
+        return not same_json(parse(left_bytes, parse_float=parse_float), parse(right_bytes, parse_float=parse_float))
+
     return sorted(field for field in signed.keys() | rebuilt.keys() if field not in RESIGN_MAY_CHANGE
-                  and (field not in signed or field not in rebuilt
-                       or canonical(rebuilt[field]) != canonical(signed[field])))
+                  and (field not in signed or field not in rebuilt or differs(rebuilt[field], signed[field])))
+
+
+def require_recipe_row(obj, row):
+    counts = {'versions': row['version_count'], 'controls': row['control_count']}
+    if canonical(obj['counts']) != canonical(counts):
+        raise ValueError('frameworks manifest counts differ from release row')
+    for name in ('dense', 'chunk', 'lexical', 'retrieval'):
+        if canonical(obj['recipes'][name]) != canonical(row[name + '_recipe']):
+            raise ValueError('frameworks recipe differs from release row')
 
 
 def require_resign_binding(tagged, obj, tag):
@@ -41,11 +55,14 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
         raise ValueError('dispatch frameworks release from main')
     report_id(report_sha256)
     facts = validate_release(rel, {name: directory / 'objects' / name for name in LIMITS})
+    require_signable_retrieval(facts.retrieval_recipe)
     if facts.report_sha256 != report_sha256:
         raise ValueError('report differs from the dispatched SHA-256')
     require_verified(facts)
+    require_verified_projection(facts)
     data = document(repository, commit, sequence, rel, facts)
     obj = read_manifest(data)
+    require_recipe_row(obj, facts.row)
     tagged = tagged_release(repository, rel, directory / 'existing')
     require_resign_binding(tagged, obj, 'frameworks-' + rel)
     require_signed(facts.report, facts.downstream_previous, directory / 'previous', repository,
@@ -62,8 +79,16 @@ def publish(directory, current_directory, ref, commit, repository):
         raise ValueError('dispatch frameworks release from main')
     path = directory / 'manifest.json'
     obj = read_manifest(path.read_bytes())
+    require_signable_retrieval(obj['recipes']['retrieval'])
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
+    facts = validate_release(obj['rel'], {name: directory.parent / 'objects' / name for name in LIMITS})
+    require_signable_retrieval(facts.retrieval_recipe)
+    require_verified(facts)
+    require_verified_projection(facts)
+    if obj['dump']['sha256'] != facts.dump_sha256 or obj['dump']['size'] != facts.dump_size:
+        raise ValueError('frameworks manifest differs from verified dump')
+    require_recipe_row(obj, facts.row)
     tag = 'frameworks-' + obj['rel']
     tagged = tagged_release(repository, obj['rel'], current_directory / 'release')
     require_resign_binding(tagged, obj, tag)

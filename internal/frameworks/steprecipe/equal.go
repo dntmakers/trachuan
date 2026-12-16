@@ -5,7 +5,34 @@ import (
 	"encoding/json"
 	"io"
 	"math/big"
+	"strings"
 )
+
+func admissibleNumber(value string) (*big.Rat, bool) {
+	mantissa, _, _ := strings.Cut(value, "e")
+	mantissa, _, _ = strings.Cut(mantissa, "E")
+	digits := 0
+	for _, char := range mantissa {
+		if char >= '0' && char <= '9' {
+			digits++
+			if digits > 400 {
+				return nil, false
+			}
+		}
+	}
+	if i := strings.IndexAny(value, "eE"); i >= 0 {
+		exponent := value[i+1:]
+		exponent = strings.TrimPrefix(strings.TrimPrefix(exponent, "+"), "-")
+		n := 0
+		for _, digit := range exponent {
+			n = n*10 + int(digit-'0')
+			if n > 400 {
+				return nil, false
+			}
+		}
+	}
+	return new(big.Rat).SetString(value)
+}
 
 func MatchesJSON(raw []byte, expected any) bool {
 	encoded, err := json.Marshal(expected)
@@ -21,9 +48,6 @@ func EqualJSON(a, b []byte) bool {
 	if err != nil {
 		return false
 	}
-	if bytes.Equal(left, right) {
-		return true
-	}
 	x, y := json.NewDecoder(bytes.NewReader(left)), json.NewDecoder(bytes.NewReader(right))
 	x.UseNumber()
 	y.UseNumber()
@@ -33,17 +57,20 @@ func EqualJSON(a, b []byte) bool {
 		if lerr != nil || rerr != nil {
 			return lerr == io.EOF && rerr == io.EOF
 		}
-		if l == r {
-			continue
-		}
 		ln, lok := l.(json.Number)
 		rn, rok := r.(json.Number)
-		if !lok || !rok {
-			return false
+		if lok || rok {
+			if !lok || !rok {
+				return false
+			}
+			lv, lok := admissibleNumber(string(ln))
+			rv, rok := admissibleNumber(string(rn))
+			if !lok || !rok || lv.Cmp(rv) != 0 {
+				return false
+			}
+			continue
 		}
-		lv, lok := new(big.Rat).SetString(string(ln))
-		rv, rok := new(big.Rat).SetString(string(rn))
-		if !lok || !rok || lv.Cmp(rv) != 0 {
+		if l != r {
 			return false
 		}
 	}
