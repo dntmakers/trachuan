@@ -238,10 +238,18 @@ func verifyCalibration(recipeJSON, calibration []byte) error {
 		Status    string          `json:"status"`
 		Threshold json.RawMessage `json:"threshold"`
 	}
-	if err := json.Unmarshal(recipeJSON, &recipe); err != nil {
+	canonicalRecipe, err := exactjson.CanonicalJSON(recipeJSON)
+	if err != nil {
 		return fmt.Errorf("decode retrieval recipe: %w", err)
 	}
-	if err := json.Unmarshal(calibration, &result); err != nil {
+	canonicalCalibration, err := exactjson.CanonicalJSON(calibration)
+	if err != nil {
+		return fmt.Errorf("decode calibration: %w", err)
+	}
+	if err = json.Unmarshal(canonicalRecipe, &recipe); err != nil {
+		return fmt.Errorf("decode retrieval recipe: %w", err)
+	}
+	if err = json.Unmarshal(canonicalCalibration, &result); err != nil {
 		return fmt.Errorf("decode calibration: %w", err)
 	}
 	var recipeThreshold, resultThreshold float64

@@ -56,18 +56,9 @@ jobs:
           echo "$RUNNER_TEMP/aws-bin" >> "$GITHUB_PATH"
       - name: Install PostgreSQL client
         run: |
-          sudo install -d /usr/share/postgresql-common/pgdg
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
-          test "$(gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc | awk -F: '$1 == "fpr" { print $10 }')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
-          apt_sources=$(mktemp -d /tmp/trachuan-ci-apt.XXXXXXXXXX)
-          trap 'rm -rf "$apt_sources"' EXIT
-          chmod 755 "$apt_sources"
-          test -f /etc/apt/sources.list.d/ubuntu.sources
-          ln -s /etc/apt/sources.list.d/ubuntu.sources "$apt_sources/ubuntu.sources"
-          printf '%s\n' 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' > "$apt_sources/pgdg.list"
-          chmod 644 "$apt_sources/pgdg.list"
-          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" -o APT::Update::Error-Mode=any update
-          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" install -y postgresql-client-18
+          docker pull docker.io/pgvector/pgvector@sha256:74688072cb3566bff8c052b382af31f397de6ae8547cfca754becab91db3c907
+          printf '%s\n' '#!/bin/sh' 'exec docker run --rm -i --network none --pull=never docker.io/pgvector/pgvector@sha256:74688072cb3566bff8c052b382af31f397de6ae8547cfca754becab91db3c907 pg_restore "$@"' > "$RUNNER_TEMP/pg_restore"
+          chmod 700 "$RUNNER_TEMP/pg_restore"
       - name: Download frameworks objects with size checks
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.FRAMEWORKS_READ_KEY_ID }}
@@ -78,7 +69,7 @@ jobs:
       - name: Verify frameworks dump schema
         id: verify
         env:
-          CORPUS_PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+          CORPUS_PG_RESTORE: ${{ runner.temp }}/pg_restore
         run: python3 deploy/github/frameworks_verified.py verify "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"
       - name: Delete downloaded frameworks objects
         if: always()

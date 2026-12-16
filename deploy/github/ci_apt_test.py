@@ -120,8 +120,7 @@ print(tempfile.mkdtemp(prefix='trachuan-ci-apt.', dir=os.environ['APT_TEST_ROOT'
         cases = [('static', static, 'shellcheck', False),
                  ('deploy', self.step('deploy', 'Install PostgreSQL server programs'), 'postgresql-18', True),
                  ('images', self.step('host-suite', 'Install PostgreSQL server programs', 'images'), 'postgresql-18', True),
-                 ('integration', self.step('integration', 'Install PostgreSQL client'), 'postgresql-client-18', True),
-                 ('release', self.step('verify-dump', 'Install PostgreSQL client', 'frameworks-release'), 'postgresql-client-18', True)]
+                 ('integration', self.step('integration', 'Install PostgreSQL client'), 'postgresql-client-18', True)]
         for name, script, package, postgres in cases:
             with self.subTest(job=name):
                 self.log.unlink(missing_ok=True)
@@ -146,21 +145,18 @@ print(tempfile.mkdtemp(prefix='trachuan-ci-apt.', dir=os.environ['APT_TEST_ROOT'
                  for name, job in jobs.items() for step in job.get('steps', []) if 'apt-get' in step.get('run', '')]
         self.assertEqual(found, [('ci', 'static', ''), ('ci', 'deploy', 'Install PostgreSQL server programs'),
                                  ('ci', 'integration', 'Install PostgreSQL client'),
-                                 ('images', 'host-suite', 'Install PostgreSQL server programs'),
-                                 ('frameworks-release', 'verify-dump', 'Install PostgreSQL client')])
+                                 ('images', 'host-suite', 'Install PostgreSQL server programs')])
 
     def test_corresponding_installers_match(self):
         self.assertEqual(self.step('deploy', 'Install PostgreSQL server programs'),
                          self.step('host-suite', 'Install PostgreSQL server programs', 'images'))
-        self.assertEqual(self.step('integration', 'Install PostgreSQL client'),
-                         self.step('verify-dump', 'Install PostgreSQL client', 'frameworks-release'))
+        self.assertNotIn('apt-get', self.step('verify-dump', 'Install PostgreSQL client', 'frameworks-release'))
 
     def test_missing_ubuntu_sources_stops_all_installers(self):
         static = next(step['run'] for step in self.jobs['static']['steps'] if 'apt-get' in step.get('run', ''))
         scripts = [static, self.step('deploy', 'Install PostgreSQL server programs'),
                    self.step('host-suite', 'Install PostgreSQL server programs', 'images'),
-                   self.step('integration', 'Install PostgreSQL client'),
-                   self.step('verify-dump', 'Install PostgreSQL client', 'frameworks-release')]
+                   self.step('integration', 'Install PostgreSQL client')]
         for script in scripts:
             with self.subTest(script=script[:60]):
                 self.log.unlink(missing_ok=True)
@@ -179,8 +175,7 @@ print(tempfile.mkdtemp(prefix='trachuan-ci-apt.', dir=os.environ['APT_TEST_ROOT'
     def test_bad_key_and_failed_update_stop_before_install(self):
         for workflow, job, name in [('ci', 'deploy', 'Install PostgreSQL server programs'),
                                     ('images', 'host-suite', 'Install PostgreSQL server programs'),
-                                    ('ci', 'integration', 'Install PostgreSQL client'),
-                                    ('frameworks-release', 'verify-dump', 'Install PostgreSQL client')]:
+                                    ('ci', 'integration', 'Install PostgreSQL client')]:
             script = self.step(job, name, workflow)
             with self.subTest(job=job, failure='key'):
                 self.log.unlink(missing_ok=True)

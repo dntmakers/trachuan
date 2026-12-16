@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 import math
+import re
 
 
 class Number(Decimal):
@@ -29,6 +30,30 @@ class LawNumber(float):
 
 def parse_law_float(token):
     return LawNumber(token)
+
+
+def signing_number(token, kind):
+    if kind not in ('integer', 'float', 'opaque') or not isinstance(token, str):
+        return False
+    if re.fullmatch(r'-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?', token) is None:
+        return False
+    value = Number(token)
+    if not value.admissible or value.is_zero() and token.startswith('-'):
+        return False
+    if '.' not in token and kind in ('integer', 'opaque'):
+        return kind == 'opaque' or integer(int(token))
+    if kind == 'integer':
+        return False
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return False
+    if not math.isfinite(number) or (number != 0 and abs(number) < 1e-6) or abs(number) >= 1e21:
+        return False
+    rendered = format(Decimal(repr(number)), 'f')
+    if '.' in rendered:
+        rendered = rendered.rstrip('0').rstrip('.')
+    return token == rendered
 
 
 def preserve_recipes(value, inside=False):
@@ -142,6 +167,20 @@ def admissible_tree(value):
         elif type(item) in (int, float) or isinstance(item, (LawNumber, Decimal)):
             if not admissible(item):
                 valid = False
+    return valid
+
+
+def admissible_recipe(value):
+    pending = [(value, 0)]
+    valid = admissible_tree(value)
+    while pending:
+        item, depth = pending.pop()
+        if depth > 64:
+            valid = False
+        if type(item) is dict:
+            pending.extend((child, depth + 1) for child in item.values())
+        elif type(item) is list:
+            pending.extend((child, depth + 1) for child in item)
     return valid
 
 

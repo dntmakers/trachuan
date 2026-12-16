@@ -26,12 +26,11 @@ projection, as canonical JSON bytes, as the verify job read it from the dump
 being signed; `release.json` must carry the same recipe bytes. That projection
 is fixed for a release, so every manifest signed for it carries the same bytes
 and restores under every updater still in the rollback window; no signing
-history is needed. PostgreSQL rewrites some number spellings when it restores
-`jsonb` (for example `1e0` becomes `1` and `-0.0` becomes `0.0`), so signing
-also refuses a dump whose release row has a recipe number that is not in plain
-spelling: an optional minus sign, digits without leading zeros, an optional
-fraction, no exponent, and never a negative zero. That spelling survives a
-restore unchanged, and `pg_dump` never writes anything else.
+history is needed. Signing also refuses a dump whose release row has a recipe
+number outside the
+[first-signing spelling](recipe-numbers.md#spelling-at-first-signing), because
+PostgreSQL rewrites other spellings on restore (`1e0` becomes `1`, `-0.0`
+becomes `0.0`) and the server reports recipes in that spelling.
 
 The Python release readers enforce every value Go pins as a contract constant:
 recipe versions, the chunk limit and prefix format, the embed, dense, lexical,

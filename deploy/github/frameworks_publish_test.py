@@ -62,6 +62,15 @@ class FrameworksPublishTest(unittest.TestCase):
             with self.subTest(left=left, right=right):
                 self.assertEqual(self.module.changed_fields(signed, rebuilt), [])
 
+    def test_prepared_signing_refuses_non_go_evaluate_recipe_spelling(self):
+        path = self.directory / 'objects' / 'evaluate.json'
+        raw = path.read_bytes()
+        self.assertIn(b'"limit": 8', raw)
+        path.write_bytes(raw.replace(b'"limit": 8', b'"limit": 8.0', 1))
+        with self.assertRaises(ValueError):
+            self.module.prepare(REL, report_hash(self.value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
+        self.assertFalse((self.directory / 'sign' / 'manifest.json').exists())
+
     def test_signing_requires_recipe_bytes_from_release_row(self):
         for index, (left, right) in enumerate(((0, 0.0), (1, 1.0), (-0.0, 0))):
             value = state()
@@ -85,7 +94,7 @@ class FrameworksPublishTest(unittest.TestCase):
                 for action in ('prepare', 'publish'):
                     with self.subTest(left=left, right=right, action=action):
                         shutil.rmtree(self.directory / 'sign', ignore_errors=True)
-                        with self.assertRaisesRegex(ValueError, 'recipe.*release row'):
+                        with self.assertRaisesRegex(ValueError, 'recipe.*release row|noncanonical frameworks recipe'):
                             if action == 'prepare':
                                 self.module.prepare(REL, report_hash(value), self.directory, MAIN, COMMIT, 5, 'dannyota/trachuan')
                             else:

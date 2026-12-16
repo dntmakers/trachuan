@@ -9,6 +9,7 @@ import subprocess
 import time
 
 from recipe_numbers import integer, parse_float
+from recipe_spelling import recipe_json
 from frameworks_recipe_shapes import check_recipe_shapes
 from frameworks_recipes import parse
 from frameworks_release import check_retrieval, same_json
@@ -122,17 +123,6 @@ def schema_facts(script):
     return sorted(found)
 
 
-def plain_numbers(raw):
-    plain = True
-    def number(token):
-        nonlocal plain
-        if 'e' in token.lower() or re.fullmatch(r'-0(?:\.0+)?', token):
-            plain = False
-        return 0
-    parse(raw.encode(), parse_int=number, parse_float=number)
-    return plain
-
-
 def copy_text(raw):
     if raw == r'\N':
         raise ValueError('null frameworks dump value')
@@ -187,7 +177,7 @@ def check_row(script, version, retrieval, expected_row=None):
         raw = values[columns.index(column)]
         try:
             decoded = copy_text(raw)
-            plain = plain_numbers(decoded) and plain
+            plain = recipe_json(decoded, name) and plain
             steps[name] = parse(decoded.encode(), parse_float=parse_float)
         except (ValueError, InvalidOperation):
             raise ValueError('invalid frameworks dump step recipe') from None
@@ -201,7 +191,7 @@ def check_row(script, version, retrieval, expected_row=None):
         if not same_json(steps, expected):
             raise ValueError('frameworks dump step recipe differs from release row')
     message = 'frameworks dump retrieval recipe differs from release row'
-    recipes, exact_recipes = {}, {}
+    recipes, exact_recipes, raw_recipes = {}, {}, {}
     for name in ('dense', 'chunk', 'lexical', 'retrieval'):
         column = name + '_recipe'
         if columns.count(column) != 1:
@@ -209,8 +199,8 @@ def check_row(script, version, retrieval, expected_row=None):
         raw = values[columns.index(column)]
         try:
             decoded = copy_text(raw)
-            plain = plain_numbers(decoded) and plain
-            recipes[name] = parse(decoded.encode())
+            plain = recipe_json(decoded, name) and plain
+            raw_recipes[name] = decoded
             exact_recipes[name] = parse(decoded.encode(), parse_float=parse_float)
         except (ValueError, InvalidOperation):
             raise ValueError(message if name == 'retrieval' else 'invalid frameworks dump recipe') from None
@@ -221,13 +211,16 @@ def check_row(script, version, retrieval, expected_row=None):
         raise ValueError(message) from None
     if not same_json(exact_recipes['retrieval'], retrieval):
         raise ValueError(message)
-    projection = release_projection(kind, rel, version, counts[0], counts[1], recipes)
     if expected_row is not None:
         actual = release_projection(kind, rel, version, counts[0], counts[1], exact_recipes)
         expected = parse(canonical(row_projection(expected_row)), parse_float=parse_float)
         if not same_json(actual, expected):
             raise ValueError('frameworks dump release row differs from export')
-    return projection_sha256(projection), plain
+    if not plain:
+        return None, False
+    recipes = {name: parse(raw.encode()) for name, raw in raw_recipes.items()}
+    projection = release_projection(kind, rel, version, counts[0], counts[1], recipes)
+    return projection_sha256(projection), True
 
 
 def check_dump(path, version, retrieval, expected_row=None):

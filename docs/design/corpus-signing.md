@@ -75,10 +75,10 @@ hold exactly one row, with one `singleton` column whose value is `t`. From that
 row the job takes the projection that released updaters compare with the
 manifest after a restore (`country`, `rel`, `schema_version` and the dense,
 chunk, lexical and retrieval recipes), as canonical JSON bytes, and requires the
-manifest to carry exactly that projection. Every recipe number in the row must
-be in plain spelling, as in
-[frameworks signing](frameworks-release-row.md#one-validator-per-recipe),
-because PostgreSQL rewrites other spellings on restore. Agreement checks between
+manifest to carry exactly that projection. Every recipe number in the row, the
+manifest, `release.json` and the report must be in the
+[first-signing spelling](recipe-numbers.md#spelling-at-first-signing); the job
+writes no prepared manifest without these bindings. Agreement checks between
 artifacts still compare
 [numbers by value](recipe-numbers.md#comparing-two-artifacts). Manifest-only
 re-signing does not read the dump: it copies recipe and projection bytes from

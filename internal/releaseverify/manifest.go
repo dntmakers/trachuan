@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"danny.vn/trachuan/internal/corpuscompat"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type Kind string
@@ -236,6 +237,10 @@ func validateLaw(m map[string]any, country, rel string, p policy) error {
 	for _, v := range recipes {
 		obj, ok := v.(map[string]any)
 		if !ok || len(obj) == 0 {
+			return invalid()
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil || !exactjson.EqualJSON(raw, raw) {
 			return invalid()
 		}
 	}

@@ -8,7 +8,7 @@ from . import deploy_corpus_recipe_shapes as shapes
 from .deploy_corpus_heading import validate_headings
 from .deploy_corpus_sql import RELEASE
 from .deploy_io import canonical, parse_json, read_json_bytes
-from .deploy_recipe_numbers import parse_law_float, preserve_recipes, same_json
+from .deploy_recipe_numbers import admissible_recipe, parse_law_float, preserve_recipes, same_json
 from .deploy_verify import accepted, flags, match, positive
 
 PROJECTION_VERSION = 2
@@ -83,7 +83,7 @@ def manifest(data, rules):
     recipes = obj['recipes']
     if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'}:
         raise ValueError('invalid corpus recipes')
-    if any(not isinstance(recipe, dict) or not recipe for recipe in recipes.values()):
+    if any(not isinstance(recipe, dict) or not recipe or not admissible_recipe(recipe) for recipe in recipes.values()):
         raise ValueError('invalid corpus recipe')
     match('[0-9a-f]{64}', recipes['dense'].get('query_hash'), 'dense query hash')
     if canonical(obj) != data:

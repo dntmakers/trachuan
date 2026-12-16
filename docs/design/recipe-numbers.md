@@ -23,11 +23,29 @@ be admissible, even when the two sides are identical: it has at most 400 digits
 before any exponent, its exponent, if any, is at most 400 in magnitude, and it
 parses as an exact rational; anything else makes the comparison fail. The check
 walks both sides whole, including keys and array items only one side has, and a
-value of an unknown type is an error, not a difference. Other JSON fields keep
-the general parsers' 4,300-digit integer bound.
+value of an unknown type is an error, not a difference. A recipe also nests at
+most 64 levels below its top-level value, and no object in it repeats a key; the
+readers refuse either at entry, for typed and opaque recipes alike. Other JSON
+fields keep the general parsers' 4,300-digit integer bound.
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. Each release path states what its signer compares as bytes.
+
+## Spelling at first signing
+
+Released updaters compare recipes as bytes, both with the restored release row
+and with what the running server reports, and the server writes numbers with
+Go's JSON encoder. A first signing therefore accepts a recipe number only when
+it is spelled as that encoder writes the value of its field: a whole number as
+digits without leading zeros, with a minus sign if negative; any other number as
+the shortest decimal that reads back as the same float64, without an exponent or
+trailing fraction zeros. Negative zero is refused, and so is a value the encoder
+writes with an exponent: a nonzero number below 1e-6 in magnitude, or a number
+of 1e21 and above in a float field. A whole number in an integer field or an
+opaque recipe stays digits at any admissible size. PostgreSQL keeps this
+spelling when it restores `jsonb`, and `pg_dump` writes nothing else for such a
+value. The rule covers all four law recipes and every frameworks recipe, typed
+or opaque.
 
 ## Shared vectors
 
@@ -35,9 +53,11 @@ Go generates the edge cases with its own verdict into
 [`frameworks-recipe-vectors.json`](../../deploy/github/testdata/frameworks-recipe-vectors.json)
 and
 [`law-recipe-vectors.json`](../../deploy/github/testdata/law-recipe-vectors.json);
-Go and both Python trees run every case and must agree. A law lexical or
-retrieval case carries two verdicts: `shape_valid` is what the Go decoder
-accepts and `valid` adds the values the current code supports. The signing
-readers follow `valid`. The host readers follow `shape_valid` and take the
-supported values from the running server's probe, so a released updater never
-refuses a recipe a newer server supports.
+Go and both Python trees run every case and must agree. The first-signing
+spelling cases are in
+[`law-signing-spelling-vectors.json`](../../deploy/github/testdata/law-signing-spelling-vectors.json).
+A law lexical or retrieval case carries two verdicts: `shape_valid` is what the
+Go decoder accepts and `valid` adds the values the current code supports. The
+signing readers follow `valid`. The host readers follow `shape_valid` and take
+the supported values from the running server's probe, so a released updater
+never refuses a recipe a newer server supports.

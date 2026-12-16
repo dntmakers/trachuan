@@ -3,11 +3,22 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 )
+
+func TestReleaseRecipeHashInputs_RejectsInadmissibleChunk(t *testing.T) {
+	lex, _ := lexical.Recipe1().JSON()
+	recipe, _ := retrieval.Recipe2().JSON()
+	dense, _ := json.Marshal(retrieval.DenseRecipe{})
+	row := map[string]json.RawMessage{"dense_recipe": dense, "chunk_recipe": []byte(`{"n":` + strings.Repeat("9", 401) + `}`), "lexical_recipe": lex, "retrieval_recipe": recipe}
+	if _, err := releaseRecipeHashInputs(row); err == nil {
+		t.Fatal("accepted inadmissible chunk")
+	}
+}
 
 func TestReleaseRecipeHashInputs_RejectsInexactNumbers(t *testing.T) {
 	lex, err := lexical.Recipe1().JSON()

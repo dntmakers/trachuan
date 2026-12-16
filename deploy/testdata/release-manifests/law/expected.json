@@ -24,10 +24,10 @@
     "sha256": ""
   },
   "depth-900.json": {
-    "accept": true,
+    "accept": false,
     "country": "vn",
     "rel": "20990102_1",
-    "sha256": "b7f53adcdaeed35182c6873dd5c76de20de0cf2b60e2be55995aef95d3b89baf"
+    "sha256": ""
   },
   "depth-901.json": {
     "accept": false,
@@ -84,10 +84,10 @@
     "sha256": ""
   },
   "integer-4300.json": {
-    "accept": true,
+    "accept": false,
     "country": "vn",
     "rel": "20990102_1",
-    "sha256": "4d3b1d487669e6a4f830a1eeff7e25815fd785549f71f5908b6eb6a34629e365"
+    "sha256": ""
   },
   "integer-4301.json": {
     "accept": false,
@@ -162,6 +162,30 @@
     "sha256": ""
   },
   "previous-zero-suffix.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "recipe-depth-64.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "70e492126058d85ca31f1365582f9fc28557840f27250fc565cc526a2d599a77"
+  },
+  "recipe-depth-65.json": {
+    "accept": false,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": ""
+  },
+  "recipe-integer-400.json": {
+    "accept": true,
+    "country": "vn",
+    "rel": "20990102_1",
+    "sha256": "043246ff95b23d30fcf9f6d5164a6b66ad0cd14c9dd81e7a6f26cbab8ba983e7"
+  },
+  "recipe-integer-401.json": {
     "accept": false,
     "country": "vn",
     "rel": "20990102_1",

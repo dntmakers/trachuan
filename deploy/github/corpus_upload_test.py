@@ -744,6 +744,12 @@ class CorpusUploadTest(unittest.TestCase):
                     self.assertFalse(any('put-object' in call['args'] or call['name'] == 'gh' for call in self.calls()))
 
     def test_signing_cli_checks_previous_before_creating_manifest(self):
+        from manifest import canonical
+        row = json.loads((self.build / 'release.json').read_bytes())
+        projection = dict(country=row['country'], rel=row['rel'], schema_version=row['schema_version'],
+                          recipes={name: row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')})
+        self.env.update(VERIFIED_DUMP_SHA256=support.digest((self.build / 'corpus.dump').read_bytes()),
+                        VERIFIED_ROW_SHA256=support.digest(canonical(projection)), VERIFIED_RECIPES_PLAIN='1')
         self.env.update(GITHUB_REF='refs/heads/main', GITHUB_SHA=support.git(self.script.parents[1], 'rev-parse', 'HEAD').decode().strip(), GITHUB_RUN_NUMBER='10', GITHUB_REPOSITORY='dannyota/trachuan')
         command = ['python3', str(self.repo_tool('corpus_manifest.py')), 'create', 'vn', '20990102_1',
                    str(self.build), str(self.build / 'report.json')]

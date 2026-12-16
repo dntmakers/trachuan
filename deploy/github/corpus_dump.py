@@ -2,7 +2,8 @@ import hashlib
 import os
 import re
 
-from frameworks_dump import copy_text, plain_numbers, program, run
+from frameworks_dump import copy_text, program, run
+from recipe_spelling import recipe_json
 from recipe_numbers import parse_float, same_json
 from frameworks_recipes import parse
 from manifest import canonical, require_match
@@ -32,18 +33,19 @@ def check_row(script, expected):
     version = field('schema_version')
     if re.fullmatch(r'[0-9]{1,9}', version) is None:
         raise ValueError('invalid law dump release row')
-    recipes, exact, plain = {}, {}, True
+    exact, raw_recipes, plain = {}, {}, True
     for name in NAMES:
         raw = field(name + '_recipe')
-        plain = plain_numbers(raw) and plain
-        recipes[name] = parse(raw.encode())
+        raw_recipes[name] = raw
+        plain = recipe_json(raw, name) and plain
         exact[name] = parse(raw.encode(), parse_float=parse_float)
-    obj = dict(country=field('country'), rel=field('rel'), schema_version=int(version), recipes=recipes)
-    if expected is not None:
-        actual = dict(obj, recipes=exact)
-        if not same_json(actual, projection(expected)):
-            raise ValueError('law dump release row differs from export')
-    return hashlib.sha256(canonical(obj)).hexdigest(), plain
+    obj = dict(country=field('country'), rel=field('rel'), schema_version=int(version), recipes=exact)
+    if expected is not None and not same_json(obj, projection(expected)):
+        raise ValueError('law dump release row differs from export')
+    if not plain:
+        return None, False
+    obj['recipes'] = {name: parse(raw.encode()) for name, raw in raw_recipes.items()}
+    return hashlib.sha256(canonical(obj)).hexdigest(), True
 
 
 def require_verified_projection(manifest, environ=None):

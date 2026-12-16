@@ -52,7 +52,7 @@ class HostSuitePostgresTest(unittest.TestCase):
                 fetches += 1
                 with self.subTest(workflow=path.name, line=number + 1):
                     self.assertEqual(lines[number + 1].strip(), CHECK)
-        self.assertEqual(fetches, 5)
+        self.assertEqual(fetches, 3)
 
     def test_the_release_workflow_runs_the_suite_in_a_job_that_can_only_read(self):
         images = jobs('images.yml')

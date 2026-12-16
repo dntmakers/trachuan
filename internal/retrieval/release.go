@@ -52,6 +52,11 @@ func ReadRelease(ctx context.Context, db *pgxpool.Pool) (Release, error) {
 	if err != nil {
 		return Release{}, fmt.Errorf("read release failed: %w", err)
 	}
+	for _, raw := range [][]byte{dense, r.ChunkRecipe, lex, retrieval} {
+		if !exactjson.EqualJSON(raw, raw) {
+			return Release{}, errors.New("invalid release metadata")
+		}
+	}
 	if !slices.Contains(corpusdb.SupportedSchemaVersions(), r.SchemaVersion) {
 		return Release{}, fmt.Errorf("corpus schema version %d, supported versions %v", r.SchemaVersion, corpusdb.SupportedSchemaVersions())
 	}

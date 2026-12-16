@@ -19,6 +19,7 @@ from corpus_sealed import (
 )
 from manifest import require_match
 from repositories import require_listed, write_repository
+from recipe_spelling import law as require_recipe_spelling
 
 
 def publish(report_sha256, release_sha256, directory, ref, commit, repository):
@@ -44,6 +45,7 @@ def publish(report_sha256, release_sha256, directory, ref, commit, repository):
     release = read_bounded(directory / 'release.json', RELEASE_LIMIT, 'release')
     if hashlib.sha256(release).hexdigest() != release_sha256:
         raise ValueError('release.json differs from the dispatched SHA-256')
+    require_recipe_spelling(release, report, manifest_bytes)
     release_obj = decode(release)
     if not isinstance(release_obj, dict) or not isinstance(release_obj.get('run'), dict):
         raise ValueError('invalid release row')

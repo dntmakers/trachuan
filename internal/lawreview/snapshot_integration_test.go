@@ -4,6 +4,7 @@ package lawreview
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -31,6 +32,34 @@ func TestReadDocument_WithCatalogOnlySearchPath(t *testing.T) {
 	doc, err := readDocument(ctx, tx, "vn", "vn:vbpl:1")
 	if err != nil || !doc.Present || len(doc.Nodes) != 1 {
 		t.Fatalf("catalog-only search path: %+v %v", doc, err)
+	}
+}
+
+func TestSnapshotReleaseQuery_BoundsRows(t *testing.T) {
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, testpg.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	_, err = conn.Exec(ctx, `CREATE TABLE public.release(country text,rel text,schema_version integer,dense_recipe jsonb,chunk_recipe jsonb,lexical_recipe jsonb,retrieval_recipe jsonb); INSERT INTO public.release SELECT 'vn','20990101',9,'{}','{}','{}','{}' FROM generate_series(1,20)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	if err = conn.QueryRow(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+snapshotReleaseSQL, "vn", "20990101", 9).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var plan []struct {
+		Plan struct {
+			ActualRows float64 `json:"Actual Rows"`
+		} `json:"Plan"`
+	}
+	if err = json.Unmarshal(raw, &plan); err != nil || len(plan) != 1 {
+		t.Fatalf("invalid plan: %v", err)
+	}
+	if plan[0].Plan.ActualRows > 2 {
+		t.Fatalf("query returned %g rows", plan[0].Plan.ActualRows)
 	}
 }
 

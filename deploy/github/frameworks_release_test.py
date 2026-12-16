@@ -280,6 +280,46 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
             with self.subTest(step=step, side='missing'):
                 self.refuse(lambda v: v['row'].pop(step + '_recipe'), '^invalid frameworks ' + step + ' recipe$')
 
+    def test_evaluate_recipe_hash_refuses_extra_decimal_digits(self):
+        paths = write_objects(self.path / 'objects', self.value)
+        path = paths['evaluate.json']
+        original = path.read_bytes()
+        self.assertIn(b'"limit": 8', original)
+        path.write_bytes(original.replace(b'"limit": 8', b'"limit": 8.00000000000000001', 1))
+        with self.assertRaises(ValueError):
+            self.module.validate_release(REL, paths)
+
+    def test_evaluate_recipe_version_requires_integer_spelling(self):
+        paths = write_objects(self.path / 'objects', self.value)
+        path = paths['evaluate.json']
+        original = path.read_bytes()
+        self.assertIn(b'"version": 1', original)
+        path.write_bytes(original.replace(b'"version": 1', b'"version": 1.0', 1))
+        with self.assertRaises(ValueError):
+            self.module.validate_release(REL, paths)
+
+    def test_evaluate_recipe_version_must_fit_go_int(self):
+        paths = write_objects(self.path / 'objects', self.value)
+        path = paths['evaluate.json']
+        raw = path.read_bytes().replace(b'"version": 1', b'"version": 100000000000000000000', 1)
+        path.write_bytes(raw)
+        report = json.loads(paths['report.json'].read_bytes())
+        from frameworks_recipes import decode_floats, recipe_sha256
+        report['recipe_hashes']['evaluate'] = recipe_sha256(decode_floats(raw)['recipe'])
+        paths['report.json'].write_bytes(encoded(report))
+        with self.assertRaises(ValueError):
+            self.module.validate_release(REL, paths)
+
+    def test_evaluate_recipe_depth_is_bounded_before_hashing(self):
+        value = state()
+        nested = 0
+        for _ in range(65):
+            nested = [nested]
+        value['evaluate']['recipe']['parameters']['extra'] = nested
+        bind(value)
+        with self.assertRaises(ValueError):
+            self.check(value)
+
     def test_build_and_evaluate_recipes_bind_their_own_files(self):
         self.refuse(lambda v: v['evaluate']['recipe'].update(version=2), '^evaluate recipe differs from report$')
         value = state()

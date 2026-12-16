@@ -1,5 +1,5 @@
 from .deploy_frameworks_recipe_shapes import boolean
-from .deploy_recipe_numbers import floating as number, integer
+from .deploy_recipe_numbers import admissible_recipe, floating as number, integer
 
 
 def string(value):
@@ -64,4 +64,4 @@ def release_recipes(value):
     if not isinstance(value, dict):
         return False
     return (dense_recipe(value.get('dense')) and lexical_recipe(value.get('lexical'))
-            and retrieval_recipe(value.get('retrieval')))
+            and retrieval_recipe(value.get('retrieval')) and 'chunk' in value and admissible_recipe(value['chunk']))

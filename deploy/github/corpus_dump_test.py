@@ -71,6 +71,16 @@ class DumpProjectionTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 require_verified(manifest, {'VERIFIED_DUMP_SHA256': value})
 
+    def test_non_go_spelling_never_produces_a_projection_hash(self):
+        for column, raw in (('retrieval_recipe', self.values[-1].replace('"dense_weight": 1', '"dense_weight": 1.0')),
+                            ('chunk_recipe', '{"version":1,"amount":0.10000000000000001}')):
+            values = self.values.copy()
+            values[self.columns.index(column)] = raw
+            with self.subTest(column=column):
+                digest, valid = check_row(self.script(rows=[values]), None)
+                self.assertFalse(valid)
+                self.assertIsNone(digest)
+
     def test_non_plain_numbers_cannot_be_signed(self):
         for number in ('1e0', '-0.0'):
             values = self.values.copy()

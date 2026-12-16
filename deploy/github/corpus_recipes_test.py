@@ -70,6 +70,13 @@ class LexicalRecipeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_recipes(row, report_for(row, hashes))
 
+    def test_report_recipe_refuses_float_spelling_for_integer_field(self):
+        row, hashes = recipe_fixture()
+        report = report_for(row, hashes)
+        report['retrieval_recipe'] = dict(row['retrieval_recipe'], dense_depth=50.0)
+        with self.assertRaises(ValueError):
+            validate_recipes(row, report)
+
     def test_lexical_hash_input_must_still_match_the_row(self):
         row, hashes = recipe_fixture(lexical=LEXICAL_RECIPES[1])
         row['recipe_hash_inputs']['lexical'] = json.dumps(LEXICAL_RECIPES[0], separators=(',', ':'))

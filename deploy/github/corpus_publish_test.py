@@ -549,6 +549,7 @@ class CorpusPublishRealEntryPointTest(unittest.TestCase):
             'fixture_hashes': {'Warnings': hashlib.sha256(b'[]\n').hexdigest()},
             'warning_cases': [],
             'not_run': {'warning_cases': 'not_run'},
+            'recipes': {name: 'a' * 64 for name in ('query', 'document', 'chunk', 'lexical', 'retrieval')},
             'previous_diff': {'previous': {'country': 'vn', 'rel': self.prev_rel,
                                            'report_sha256': self.prev_report_sha}},
         }
@@ -563,6 +564,9 @@ class CorpusPublishRealEntryPointTest(unittest.TestCase):
                 'findings_sha256': self.findings_sha,
             },
         }
+        self.release_obj.update(dense_recipe={'query_hash': '5' * 64}, chunk_recipe={'version': 1},
+                                lexical_recipe={'version': 1}, retrieval_recipe={'version': 3},
+                                recipe_hash_inputs={name: '{}' for name in ('query', 'document', 'chunk', 'lexical', 'retrieval')})
         self.release_bytes = json.dumps(self.release_obj, separators=(',', ':'), sort_keys=True).encode()
         self.release_sha = hashlib.sha256(self.release_bytes).hexdigest()
         self.manifest_bytes = self._canonical_manifest(self.rel, 7, self.prev_rel, self.report_sha)

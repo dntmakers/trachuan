@@ -68,6 +68,7 @@ func TestLawRecipeVectors(t *testing.T) {
 		}
 		vectors = append(vectors, lawNumberVector{tc.name, tc.kind, raw, valid, &shapeValid})
 	}
+	vectors = append(vectors, lawBoundaryVectors(t)...)
 	vectors = append(vectors, denseLawVectors(t)...)
 	vectors = append(vectors, lexicalLawVectors(t)...)
 	vectors = append(vectors, retrievalLawVectors(t)...)

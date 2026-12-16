@@ -34,7 +34,10 @@ func lexicalLawVectors(t *testing.T) []lawNumberVector {
 
 func retrievalLawVectors(t *testing.T) []lawNumberVector {
 	t.Helper()
-	raw, err := Recipe3().JSON()
+	recipe := Recipe3()
+	recipe.Abstention.Threshold = new(0.75)
+	recipe.Abstention.CalibrationSHA256 = strings.Repeat("a", 64)
+	raw, err := recipe.JSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +62,10 @@ func lawShapeVectors(t *testing.T, kind string, raw []byte) []lawNumberVector {
 		var shapeValid *bool
 		switch kind {
 		case "dense":
-			_, decodeErr := DecodeDenseRecipe(data)
-			valid = decodeErr == nil
+			recipe, decodeErr := DecodeDenseRecipe(data)
+			shapeValid = new(decodeErr == nil)
+			running := embedding.QueryRecipe1()
+			valid = *shapeValid && ValidateDenseRecipe(recipe, running, running.Dimensions) == nil
 		case "lexical":
 			recipe, decodeErr := lexical.Decode(data)
 			shapeValid = new(decodeErr == nil)

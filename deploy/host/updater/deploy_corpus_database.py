@@ -2,15 +2,14 @@ import json
 import re
 
 from . import deploy_corpus_probe as probe
-from . import deploy_corpus_recipe_shapes as shapes
+from . import deploy_corpus_release_row as release_row
 from . import deploy_corpus_sql as sql
 from . import deploy_release_catalog as catalog
 from . import deploy_release_target as target
 from . import deploy_smoke_container
 from .deploy_corpus_kind import LAW
 from .deploy_corpus_lock import AdvisoryLock
-from .deploy_corpus_verify import decode_report, decode_strict, projection, toc
-from .deploy_recipe_numbers import same_json
+from .deploy_corpus_verify import decode_report, projection, toc
 from .deploy_host import lock_arguments, restore_arguments, restore_client
 from .deploy_io import canonical, CommandError, decode, interrupted, JSON_LIMIT
 from .deploy_release_tables import Tables
@@ -358,13 +357,7 @@ class Database:
         self.on_target(row, sql.grants(name), sql.SCHEMA_PATH)
 
     def validate(self, row):
-        raw = self.on_target(row, sql.RELEASE_ROW)
-        expected = {key: row['manifest'][key] for key in ('country', 'rel', 'schema_version', 'recipes')}
-        actual = decode_strict(raw, 'release row') if raw else None
-        if (not isinstance(actual, dict) or type(actual.get('schema_version')) is not int
-                or not shapes.release_recipes(actual.get('recipes')) or not shapes.release_recipes(expected.get('recipes'))
-                or not same_json(actual, expected)):
-            raise ValueError('restored release row differs from manifest')
+        return release_row.validate(self.on_target, row)
 
     def server(self, image, *args, secret=False, **options):
         command = ['--network=host', '--read-only', '--cap-drop=ALL',

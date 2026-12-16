@@ -232,6 +232,8 @@ def require_first_signing(existing, country, rel):
 def create(repository, commit, sequence, country, rel, directory, report_path, previous_report=None,
            heading_reviews_path=None):
     obj = manifest_fields(repository, commit, sequence, country, rel, directory, report_path, previous_report)
+    from recipe_spelling import law as require_recipe_spelling
+    require_recipe_spelling((directory / 'release.json').read_bytes(), report_path.read_bytes())
     review = heading_review(rel, heading_reviews_path)
     if review is not None:
         obj['heading_review'] = review
@@ -270,9 +272,16 @@ def main():
             print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
             print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
         previous_report = check_remote(report, repository, release_row=row, sidecars=sidecars)
-        (args.directory / 'manifest.json').write_bytes(create(
-            repository, commit, int(os.environ['GITHUB_RUN_NUMBER']),
-            args.country, args.rel, args.directory, args.report, previous_report=previous_report))
+        from corpus_dump import require_verified_projection
+        from corpus_verified import require_verified
+        from recipe_spelling import law as require_recipe_spelling
+        data = create(repository, commit, int(os.environ['GITHUB_RUN_NUMBER']), args.country, args.rel,
+                      args.directory, args.report, previous_report=previous_report)
+        require_recipe_spelling((args.directory / 'release.json').read_bytes(), args.report.read_bytes(), data)
+        manifest = read_manifest(data)
+        require_verified(manifest)
+        require_verified_projection(manifest)
+        (args.directory / 'manifest.json').write_bytes(data)
 
 
 if __name__ == '__main__':

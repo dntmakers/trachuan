@@ -10,6 +10,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,6 +140,11 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 }
 
 func releaseRecipeHashInputs(row map[string]json.RawMessage) (map[string]string, error) {
+	for _, name := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
+		if !exactjson.EqualJSON(row[name], row[name]) {
+			return nil, fmt.Errorf("invalid %s", name)
+		}
+	}
 	dense, err := retrieval.DecodeDenseRecipe(row["dense_recipe"])
 	if err != nil {
 		return nil, fmt.Errorf("decode dense_recipe: %w", err)

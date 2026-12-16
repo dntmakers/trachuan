@@ -79,6 +79,18 @@ func TestDescribeSupportedQuery_RefusesInvalidInput(t *testing.T) {
 	}
 }
 
+func TestDescribeSupportedQuery_RejectsUnpairedSurrogate(t *testing.T) {
+	valid := string(sharedFixture(t, "query-description.json"))
+	recipe := embedding.QueryRecipe1()
+	oldHash := recipe.Hash()
+	recipe.Pooling = "�"
+	bad := strings.Replace(valid, `"pooling":"cls"`, `"pooling":"\ud800"`, 1)
+	bad = strings.Replace(bad, oldHash, recipe.Hash(), 1)
+	if _, err := DescribeSupportedQuery(t.Context(), strings.NewReader(bad), fixtureAuthSchemaVersion); err == nil {
+		t.Fatal("accepted unpaired surrogate")
+	}
+}
+
 func TestDescribeSupportedQuery_StopsWhenTheCommandContextEnds(t *testing.T) {
 	reader, writer := io.Pipe()
 	t.Cleanup(func() { _ = writer.Close() })

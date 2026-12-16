@@ -9,6 +9,7 @@ from frameworks_release import HASH, LIMITS, report_id, require_signable_retriev
 from frameworks_release_projection import projection_sha256, row_projection
 from manifest import require_match
 from upload_source import held_file
+from recipe_spelling import frameworks as require_recipe_spelling
 
 
 def objects(directory):
@@ -57,9 +58,9 @@ def row_sha256(row):
 def require_verified_projection(facts, environ=None):
     environ = os.environ if environ is None else environ
     value = environ.get('VERIFIED_ROW_SHA256')
-    require_match(HASH, value, 'verified row SHA-256')
     if environ.get('VERIFIED_RECIPES_PLAIN') != '1':
         raise ValueError('frameworks dump recipe numbers are not plain')
+    require_match(HASH, value, 'verified row SHA-256')
     if value != row_sha256(facts.row):
         raise ValueError('frameworks release row differs from verified dump')
 
@@ -75,6 +76,7 @@ def signable(rel, report_sha256, directory, environ=None):
     require_verified(facts, environ)
     require_signable_retrieval(facts.retrieval_recipe)
     require_verified_projection(facts, environ)
+    require_recipe_spelling(objects(directory))
 
 
 def main():

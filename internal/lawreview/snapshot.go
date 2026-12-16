@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const snapshotReleaseSQL = `SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM (SELECT * FROM public.release LIMIT 2) AS bounded_release`
+
 func snapshot(ctx context.Context, conn *pgx.Conn, release Release, links []knowledge.ControlLawLink, toc string) (map[string]Document, error) {
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -23,7 +25,7 @@ func snapshot(ctx context.Context, conn *pgx.Conn, release Release, links []know
 	var total int64
 	var identity bool
 	var dense, chunk, lexical, recipe []byte
-	err = tx.QueryRow(ctx, `SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM public.release`, release.Country, release.Rel, release.SchemaVersion).Scan(&total, &identity, &dense, &chunk, &lexical, &recipe)
+	err = tx.QueryRow(ctx, snapshotReleaseSQL, release.Country, release.Rel, release.SchemaVersion).Scan(&total, &identity, &dense, &chunk, &lexical, &recipe)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("restored release identity mismatch")
 	}

@@ -3,7 +3,7 @@ import hashlib
 from manifest import positive
 from signing import strict_json
 from corpus_recipe_shapes import dense_recipe, lexical_recipe, retrieval_recipe
-from recipe_numbers import parse_law_float, same_json
+from recipe_numbers import admissible_recipe, parse_law_float, same_json
 
 LEXICAL_RECIPE_1 = {'version': 1, 'algorithm': 'bm25-vn-fold/1', 'input': 'content-space-prefix',
                     'normalization': 'lower-nfd-mn-dd/1', 'tokenizer': 'unicode-letter-digit/1', 'hash': 'fnv1a32',
@@ -64,9 +64,12 @@ def validate_recipes(row, report):
     objects = dict(query=dense.get('query'), document=dense.get('document'),
                    chunk=row.get('chunk_recipe'), lexical=row.get('lexical_recipe'),
                    retrieval=row.get('retrieval_recipe'))
+    if any(not admissible_recipe(value) for value in objects.values()):
+        raise ValueError('invalid recipe numbers or nesting')
     supported_lexical(objects['lexical'])
     supported_retrieval(objects['retrieval'])
-    if report['version'] >= 2 and not same_json(report.get('retrieval_recipe'), objects['retrieval']):
+    if report['version'] >= 2 and (not retrieval_recipe(report.get('retrieval_recipe')) or
+                                   not same_json(report['retrieval_recipe'], objects['retrieval'])):
         raise ValueError('report retrieval recipe object differs from release row')
     inputs, hashes = row.get('recipe_hash_inputs'), report.get('recipes')
     if not isinstance(inputs, dict) or set(inputs) != set(objects) or not isinstance(hashes, dict) or set(hashes) != set(objects):

@@ -5,7 +5,7 @@ from typing import NamedTuple
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
-from recipe_numbers import parse_float, same_json
+from recipe_numbers import admissible_recipe, integer, parse_float, same_json
 from frameworks_recipe_shapes import check_index, check_retrieval
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
 from frameworks_steps import check_steps
@@ -120,14 +120,23 @@ def check_predecessor_bindings(rel, report_previous, downstream_previous, change
         raise ValueError('changes.jsonl previous identity hash differs from build.json')
 
 
-def check_recipes(report, row_numbers, build_numbers, evaluate_numbers):
+def check_recipes(report, row_numbers, build_numbers, evaluate_numbers, exact_row, exact_build, exact_evaluate):
     hashes = report.get('recipe_hashes')
     if not isinstance(hashes, dict):
         raise ValueError('missing recipe hashes')
     sources = {name: row_numbers.get(name + '_recipe') for name in ROW_STEPS}
     sources['build'] = build_numbers.get('recipe')
     sources['evaluate'] = evaluate_numbers.get('recipe')
+    exact_sources = {name: exact_row.get(name + '_recipe') for name in ROW_STEPS}
+    exact_sources.update(build=exact_build.get('recipe'), evaluate=exact_evaluate.get('recipe'))
     for name, recipe in sources.items():
+        exact = exact_sources[name]
+        if name in ('build', 'evaluate') and (not isinstance(exact, dict) or
+                set(exact) != {'name', 'version', 'parameters'} or exact['name'] != name or
+                not integer(exact['version']) or not isinstance(exact['parameters'], dict)):
+            raise ValueError('invalid frameworks ' + name + ' recipe')
+        if not admissible_recipe(exact) or not same_json(exact, recipe):
+            raise ValueError(name + ' recipe numbers do not survive float64')
         require_match(HASH, hashes.get(name), name + ' recipe hash')
         if recipe_sha256(recipe) != hashes[name]:
             raise ValueError(name + ' recipe differs from report')
@@ -206,7 +215,8 @@ def validate_release(rel, paths):
         raise ValueError('schema_version')
     if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
         raise ValueError('schema_sha256')
-    check_recipes(report, row_numbers, build_numbers, evaluate_numbers)
+    check_recipes(report, row_numbers, build_numbers, evaluate_numbers, comparison_row, comparison_build,
+                  parse(evaluate_bytes, parse_float=parse_float))
     downstream, downstream_previous = check_downstream(build.get('downstream'))
     if 'previous' not in report:
         raise ValueError('report previous reference missing')

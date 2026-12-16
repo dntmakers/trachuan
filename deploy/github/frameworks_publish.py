@@ -15,6 +15,7 @@ from frameworks_verified import require_verified, require_verified_projection
 from manifest import canonical
 from publish import push
 from repositories import require_listed, write_repository
+from recipe_spelling import frameworks as require_recipe_spelling, parse as parse_tokens, recipe as recipe_spelling
 from signing import sign
 
 MAIN = 'refs/heads/main'
@@ -60,9 +61,12 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
         raise ValueError('report differs from the dispatched SHA-256')
     require_verified(facts)
     require_verified_projection(facts)
+    require_recipe_spelling({name: directory / 'objects' / name for name in LIMITS})
     data = document(repository, commit, sequence, rel, facts)
     obj = read_manifest(data)
     require_recipe_row(obj, facts.row)
+    if not all(recipe_spelling(value, name) for name, value in parse_tokens(data)['recipes'].items()):
+        raise ValueError('noncanonical frameworks manifest recipe number')
     tagged = tagged_release(repository, rel, directory / 'existing')
     require_resign_binding(tagged, obj, 'frameworks-' + rel)
     require_signed(facts.report, facts.downstream_previous, directory / 'previous', repository,
@@ -78,7 +82,8 @@ def publish(directory, current_directory, ref, commit, repository):
     if ref != MAIN:
         raise ValueError('dispatch frameworks release from main')
     path = directory / 'manifest.json'
-    obj = read_manifest(path.read_bytes())
+    data = path.read_bytes()
+    obj = read_manifest(data)
     require_signable_retrieval(obj['recipes']['retrieval'])
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
@@ -89,6 +94,9 @@ def publish(directory, current_directory, ref, commit, repository):
     if obj['dump']['sha256'] != facts.dump_sha256 or obj['dump']['size'] != facts.dump_size:
         raise ValueError('frameworks manifest differs from verified dump')
     require_recipe_row(obj, facts.row)
+    require_recipe_spelling({name: directory.parent / 'objects' / name for name in LIMITS})
+    if not all(recipe_spelling(value, name) for name, value in parse_tokens(data)['recipes'].items()):
+        raise ValueError('noncanonical frameworks manifest recipe number')
     tag = 'frameworks-' + obj['rel']
     tagged = tagged_release(repository, obj['rel'], current_directory / 'release')
     require_resign_binding(tagged, obj, tag)

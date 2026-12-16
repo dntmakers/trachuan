@@ -57,7 +57,7 @@ func TestRecipeReaderCoverage(t *testing.T) {
 		{"internal/corpusdb/release_changes_read_versions.go", `SELECT schema_version FROM release WHERE singleton`, "The law release_change_set projection reads only the schema version."},
 		{
 			"internal/lawreview/snapshot.go",
-			`SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM public.release`,
+			`SELECT count(*) OVER (),country=$1 AND rel=$2 AND schema_version=$3,dense_recipe::text,chunk_recipe::text,lexical_recipe::text,retrieval_recipe::text FROM (SELECT * FROM public.release LIMIT 2) AS bounded_release`,
 			"Restored law snapshot verifies the country and recipe bindings in the law database.",
 		},
 	}

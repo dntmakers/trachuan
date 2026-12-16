@@ -3,7 +3,7 @@ from datetime import date
 from manifest import canonical, positive, require_match
 from repositories import require_listed
 from signing import strict_json
-from recipe_numbers import parse_law_float, preserve_recipes
+from recipe_numbers import admissible_recipe, parse_law_float, preserve_recipes
 from corpus_heading_review import validate_heading_review
 from corpus_projection import VERSION as PROJECTION_VERSION
 
@@ -101,7 +101,8 @@ def validate_manifest(obj):
     for version in obj['extensions'].values():
         require_match(r'[0-9]+(?:\.[0-9]+)+', version, 'extension version')
     recipes = obj['recipes']
-    if not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'} or any(not isinstance(value, dict) or not value for value in recipes.values()):
+    if (not isinstance(recipes, dict) or set(recipes) != {'dense', 'chunk', 'lexical', 'retrieval'}
+            or any(not isinstance(value, dict) or not value or not admissible_recipe(value) for value in recipes.values())):
         raise ValueError('invalid recipes')
     require_match(r'[0-9a-f]{64}', recipes['dense'].get('query_hash'), 'dense query hash')
     return obj
