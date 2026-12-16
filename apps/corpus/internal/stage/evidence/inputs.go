@@ -17,6 +17,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	buildstage "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
 )
@@ -225,10 +226,8 @@ func (s *Stage) resolveInputs(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil {
 		return frozenInputs{}, refuse("read build record: %v", err)
 	}
-	var buildRecord struct {
-		SchemaVersion int `json:"schema_version"`
-	}
-	if err = json.Unmarshal(buildData, &buildRecord); err != nil {
+	buildRecord, err := buildstage.DecodeBuildRecord(buildData)
+	if err != nil {
 		return frozenInputs{}, refuse("decode build record: %v", err)
 	}
 	if buildRecord.SchemaVersion >= 9 {

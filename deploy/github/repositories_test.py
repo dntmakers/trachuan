@@ -443,9 +443,10 @@ class CorpusRepositoryTest(DualPolicyTest):
             production = stack.enter_context(patch('corpus_production.production', return_value=current))
             existing = stack.enter_context(patch('corpus_production.existing_release', return_value=None))
             stack.enter_context(patch('corpus_production.validate_authorized', side_effect=authorized))
+            stack.enter_context(patch('corpus_manifest.FixtureHistory', side_effect=lambda: FixtureHistory(repository)))
             stack.enter_context(patch('corpus_warning.git', return_value=fixture))
             published = publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
-                                        'refs/heads/main', commit, NEW)
+                                        'refs/heads/main', commit, NEW, 7)
         self.assertEqual(published.artifact_digest, state['digest'])
         self.assertEqual(state['manifest'], manifest_bytes)
         self.assertEqual((production.call_args.args[0], existing.call_args.args[0]), (NEW, NEW))
@@ -470,7 +471,7 @@ class CorpusRepositoryTest(DualPolicyTest):
                 patch('corpus_publish.signable_release', return_value={'sequence': 1}) as signable, \
                 patch('publish.subprocess.run') as run, self.assertRaisesRegex(ValueError, 'workflow source'):
             publish.publish(sha256(self.path / 'report.json'), sha256(self.path / 'release.json'), self.path,
-                            'refs/heads/main', 'a' * 40, NEW)
+                            'refs/heads/main', 'a' * 40, NEW, 7)
         for mock in (sealed, signable, run):
             mock.assert_not_called()
 

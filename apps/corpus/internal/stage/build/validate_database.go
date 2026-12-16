@@ -103,15 +103,13 @@ func validateLocked(ctx context.Context, admin *pgx.Conn, cfg Config, name strin
 }
 
 func matchReleaseRecord(ctx context.Context, db detectorDatabaseQueryer, record BuildRecord, initialEvaluation bool) (bool, error) {
-	const query = `SELECT country=$1 AND rel=$2 AND schema_version=$3 AND taxonomy_version=$4 AND lexical_stats=$5::jsonb AND source_manifest_hash=$6 AND build_input_hash=$7 AND build_recipe_hash=$8 AND built_at=$9 AND (NOT $10::boolean OR evaluation_summary=$11::jsonb), dense_recipe::text, chunk_recipe::text, lexical_recipe::text, retrieval_recipe::text FROM release WHERE singleton`
-	var matches bool
-	var dense, chunk, lexical, retrieval []byte
-	err := db.QueryRow(ctx, query, record.Country, record.Rel, record.SchemaVersion, record.TaxonomyVersion,
-		record.LexicalStats, record.SourceManifestHash, record.BuildInputHash, record.BuildRecipeHash,
-		record.BuiltAt, initialEvaluation, initialEvaluationSummary()).Scan(&matches, &dense, &chunk, &lexical, &retrieval)
+	if err := validateRecipeSet(record.DenseRecipe, record.ChunkRecipe, record.LexicalRecipe, record.RetrievalRecipe); err != nil {
+		return false, fmt.Errorf("invalid expected recipes: %w", err)
+	}
+	recipes, matches, err := readReleaseRecipes(ctx, db, record, initialEvaluation)
 	if err != nil || !matches {
 		return false, err
 	}
-	return exactjson.EqualJSON(dense, record.DenseRecipe) && exactjson.EqualJSON(chunk, record.ChunkRecipe) &&
-		exactjson.EqualJSON(lexical, record.LexicalRecipe) && exactjson.EqualJSON(retrieval, record.RetrievalRecipe), nil
+	return exactjson.EqualJSON(recipes.dense, record.DenseRecipe) && exactjson.EqualJSON(recipes.chunk, record.ChunkRecipe) &&
+		exactjson.EqualJSON(recipes.lexical, record.LexicalRecipe) && exactjson.EqualJSON(recipes.retrieval, record.RetrievalRecipe), nil
 }

@@ -75,13 +75,12 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 	if err != nil {
 		return recipe{}, err
 	}
-	var root, fields, parameters map[string]json.RawMessage
+	var root map[string]json.RawMessage
 	if _, err = exactjson.CanonicalJSON(step.raw); err != nil || json.Unmarshal(step.raw, &root) != nil ||
-		json.Unmarshal(root["recipe"], &fields) != nil || json.Unmarshal(fields["parameters"], &parameters) != nil ||
 		!exactjson.MatchesJSON(root["recipe"], expected) {
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
-	if _, err = steprecipe.DecodeIndex(parameters["dense_recipe"], parameters["lexical_recipe"], parameters["retrieval_recipe"]); err != nil {
+	if _, _, err = decodeBuildRecipe(root["recipe"]); err != nil {
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	return expected, nil

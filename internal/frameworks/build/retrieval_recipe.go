@@ -33,11 +33,7 @@ func measuredRetrievalRecipe(threshold float64, calibrationHash string) map[stri
 }
 
 func validBuildVersions(root map[string]json.RawMessage) bool {
-	var build, parameters map[string]json.RawMessage
-	if json.Unmarshal(root["recipe"], &build) != nil || json.Unmarshal(build["parameters"], &parameters) != nil {
-		return false
-	}
-	index, err := steprecipe.DecodeIndex(parameters["dense_recipe"], parameters["lexical_recipe"], parameters["retrieval_recipe"])
+	build, index, err := decodeBuildRecipe(root["recipe"])
 	if err != nil {
 		return false
 	}
@@ -45,8 +41,8 @@ func validBuildVersions(root map[string]json.RawMessage) bool {
 	if err != nil {
 		return false
 	}
-	var version int
-	if json.Unmarshal(build["version"], &version) != nil || version != index.Retrieval.Version || version != r.Version {
+	version := build.Version
+	if version != index.Retrieval.Version || version != r.Version {
 		return false
 	}
 	expected := buildRecipe()

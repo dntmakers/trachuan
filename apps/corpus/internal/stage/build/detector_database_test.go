@@ -11,6 +11,9 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -29,7 +32,21 @@ func TestVerifyDetectorDatabaseRejectsUntrustedRelease(t *testing.T) {
 	input, recipe := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	run := stage.Run{ID: 1, Country: "vn", Rel: "20990101"}
 	name, _ := DatabaseName(run.Country, run.Rel)
-	record := BuildRecord{Version: 1, Country: run.Country, Rel: run.Rel, DatabaseName: name, BuildInputHash: input, BuildRecipeHash: recipe, Counts: map[string]int64{"document": 2}, DenseRecipe: json.RawMessage(`{}`), ChunkRecipe: json.RawMessage(`{}`), LexicalRecipe: json.RawMessage(`{}`), RetrievalRecipe: json.RawMessage(`{}`)}
+	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
+	dense, err := json.Marshal(retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lex, err := lexical.Recipe1().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranking, err := retrieval.Recipe3().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := json.RawMessage(`{"version":2}`)
+	record := BuildRecord{Version: 1, Country: run.Country, Rel: run.Rel, DatabaseName: name, BuildInputHash: input, BuildRecipeHash: recipe, Counts: map[string]int64{"document": 2}, DenseRecipe: dense, ChunkRecipe: chunk, LexicalRecipe: lex, RetrievalRecipe: ranking}
 	data, _ := json.Marshal(record)
 	store := artifact.Store{Root: t.TempDir()}
 	art, err := store.Publish(ctx, "build", input, recipe, func(dir string) error { return os.WriteFile(filepath.Join(dir, "build.json"), data, 0600) })
@@ -68,8 +85,8 @@ func TestVerifyDetectorDatabaseRejectsUntrustedRelease(t *testing.T) {
 						*dest[0].(**string) = &marker
 					case strings.Contains(sql, "FROM release"):
 						*dest[0].(*bool) = scenario != "release mismatch"
-						for _, value := range dest[1:] {
-							*value.(*[]byte) = []byte(`{}`)
+						for i, value := range [][]byte{dense, chunk, lex, ranking} {
+							*dest[i+1].(*[]byte) = value
 						}
 					case strings.Contains(sql, "count(*)"):
 						value := int64(2)

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -110,8 +109,8 @@ func (s *Stage) prepareSchema3Authorities(ctx context.Context, env stage.Env, ru
 	if err != nil || !listed || !bytes.Equal(initialBuild, buildBytes) {
 		return schema3Authorities{}, fmt.Errorf("build record changed during verification")
 	}
-	var record build.BuildRecord
-	if err = json.Unmarshal(buildBytes, &record); err != nil {
+	record, err := build.DecodeBuildRecord(buildBytes)
+	if err != nil {
 		return schema3Authorities{}, fmt.Errorf("decode verified build: %w", err)
 	}
 	if record.Version != 1 || record.Country != run.Country || record.Rel != run.Rel || record.GapContract == nil ||

@@ -104,7 +104,7 @@ func newBatchFixture(t *testing.T, decision stage.PreviousReport) *batchFixture 
 	if err = db.QueryRow(ctx, `INSERT INTO run(country,rel,state,generation,snapshot,next_stage) VALUES ('vn',$1,'running',1,$2,'evidence') RETURNING id`, testRel, raw).Scan(&f.run.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.build = f.commit(f.run.ID, f.run.Generation, "build", batchKey, strings.Repeat("1", 64), f.recipes["build"], map[string]string{"build.json": "{}"})
+	f.build = f.commit(f.run.ID, f.run.Generation, "build", batchKey, strings.Repeat("1", 64), f.recipes["build"], map[string]string{"build.json": buildRecipeFixture(t, "{}")})
 	return f
 }
 
@@ -348,7 +348,7 @@ func TestEvidenceBatch_RewindThenNewEvalWritesNewEvidence(t *testing.T) {
 	if err = f.db.QueryRow(f.ctx, `SELECT count(*) FROM run_item WHERE run_id=$1 AND stage IN ('build','eval','evidence')`, f.run.ID).Scan(&later); err != nil || later != 0 {
 		t.Fatalf("later items=%d err=%v", later, err)
 	}
-	f.build = f.commit(f.run.ID, f.run.Generation, "build", batchKey, strings.Repeat("1", 64), f.recipes["build"], map[string]string{"build.json": "{}"})
+	f.build = f.commit(f.run.ID, f.run.Generation, "build", batchKey, strings.Repeat("1", 64), f.recipes["build"], map[string]string{"build.json": buildRecipeFixture(t, "{}")})
 	second := f.commitEval("", "second")
 	f.plan()
 	result, err = f.batch(f.ctx, f.stage, 1)

@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -24,6 +28,19 @@ type recipeQuery struct{ row recipeRow }
 func (q recipeQuery) QueryRow(context.Context, string, ...any) pgx.Row { return q.row }
 
 func TestMatchReleaseRecord_RecipeNumbers(t *testing.T) {
+	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
+	dense, err := json.Marshal(retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lex, err := lexical.Recipe1().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranking, err := retrieval.Recipe3().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
 	bad := json.RawMessage(`{"value":1.` + strings.Repeat("0", 400) + `}`)
 	valid := json.RawMessage(`{"value":1}`)
 	equivalent := json.RawMessage(`{"value":1.0}`)
@@ -35,15 +52,17 @@ func TestMatchReleaseRecord_RecipeNumbers(t *testing.T) {
 	}{
 		{"equivalent", valid, equivalent, true},
 		{"different", valid, different, false},
+		{"case alias in stored", json.RawMessage(`{"k":1,"K":2}`), valid, false},
+		{"case alias both", json.RawMessage(`{"k":1,"K":2}`), json.RawMessage(`{"k":1,"K":2}`), false},
 		{"inadmissible both", bad, bad, false},
 		{"inadmissible stored", bad, valid, false},
 		{"inadmissible expected", valid, bad, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			record := BuildRecord{DenseRecipe: tc.expected, ChunkRecipe: valid, LexicalRecipe: valid, RetrievalRecipe: valid}
-			q := recipeQuery{recipeRow{[4]json.RawMessage{tc.stored, valid, valid, valid}}}
+			record := BuildRecord{DenseRecipe: dense, ChunkRecipe: tc.expected, LexicalRecipe: lex, RetrievalRecipe: ranking}
+			q := recipeQuery{recipeRow{[4]json.RawMessage{dense, tc.stored, lex, ranking}}}
 			matched, err := matchReleaseRecord(context.Background(), q, record, true)
-			if err != nil || matched != tc.want {
+			if matched != tc.want || (tc.want && err != nil) {
 				t.Fatalf("matched=%t err=%v want=%t", matched, err, tc.want)
 			}
 		})

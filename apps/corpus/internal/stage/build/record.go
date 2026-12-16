@@ -18,7 +18,6 @@ import (
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/retrieval"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 )
 
 type ProjectionDigest struct {
@@ -91,35 +90,23 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 		return BuildRecord{}, "", err
 	}
 	reader := buildMetadataReader{ctx: ctx, dir: dir, manifest: hash, verified: run.Snapshot.GapPolicy != nil}
-	var buildData []byte
 	read := func(name string, out any) error {
 		data, _, e := reader.read(name, true)
 		if e != nil {
 			return fmt.Errorf("read %s: %w", name, e)
-		}
-		if name == "build.json" {
-			buildData = data
-			fields, objectErr := exactjson.Object(data)
-			if objectErr != nil {
-				return fmt.Errorf("decode build.json: %w", objectErr)
-			}
-			for _, key := range []string{"dense_recipe", "chunk_recipe", "lexical_recipe", "retrieval_recipe"} {
-				if len(fields[key]) == 0 {
-					return fmt.Errorf("missing build %s", key)
-				}
-			}
 		}
 		if e = json.Unmarshal(data, out); e != nil {
 			return fmt.Errorf("decode %s: %w", name, e)
 		}
 		return nil
 	}
-	var record BuildRecord
-	if err = read("build.json", &record); err != nil {
-		return record, "", err
+	buildData, _, err := reader.read("build.json", true)
+	if err != nil {
+		return BuildRecord{}, "", fmt.Errorf("read build.json: %w", err)
 	}
-	if err = validateBuildRecipes(record); err != nil {
-		return record, "", err
+	record, err := DecodeBuildRecord(buildData)
+	if err != nil {
+		return BuildRecord{}, "", err
 	}
 	if err = validateKnowledgeProfileWire(buildData, record.GapContract, run.Snapshot.GapPolicy != nil); err != nil {
 		return record, "", err
@@ -237,22 +224,6 @@ func verifyBuildArtifactContext(ctx context.Context, store artifact.Store, art a
 		return record, "", fmt.Errorf("dump hash or size mismatch")
 	}
 	return record, dump, nil
-}
-
-func validateBuildRecipes(record BuildRecord) error {
-	if _, err := retrieval.DecodeDenseRecipe(record.DenseRecipe); err != nil {
-		return fmt.Errorf("invalid build dense recipe: %w", err)
-	}
-	if !exactjson.ValidRecipe(record.ChunkRecipe) {
-		return fmt.Errorf("invalid build chunk recipe")
-	}
-	if _, err := lexical.Decode(record.LexicalRecipe); err != nil {
-		return fmt.Errorf("invalid build lexical recipe: %w", err)
-	}
-	if _, err := retrieval.DecodeRecipe(record.RetrievalRecipe); err != nil {
-		return fmt.Errorf("invalid build retrieval recipe: %w", err)
-	}
-	return nil
 }
 
 func verifyCalibration(recipeJSON, calibration []byte) error {

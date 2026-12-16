@@ -5,7 +5,7 @@ from pathlib import Path
 from corpus_dump import check_dump
 from corpus_manifest_schema import decode
 from manifest import require_match
-from upload_source import held_file
+from upload_source import held_file, verify_digest
 
 
 def require_verified(manifest, environ=None):
@@ -26,7 +26,7 @@ def verify(directory):
         if digest != report['dump_sha256']:
             raise ValueError('law dump differs from report')
         row_hash, plain = check_dump(dump, expected)
-        dump.stat()
+        verify_digest(dump, digest)
     return digest, row_hash, plain
 
 

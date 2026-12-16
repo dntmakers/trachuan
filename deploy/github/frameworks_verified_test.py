@@ -22,6 +22,34 @@ class FrameworksVerifiedTest(unittest.TestCase):
         write_objects(directory, value)
         return directory
 
+    def test_signable_uses_captured_evaluate_if_file_changes_after_validation(self):
+        value = state()
+        directory = self.objects(value)
+        env = dict(VERIFIED_DUMP_SHA256=digest(value['dump']), VERIFIED_SCHEMA_VERSION='2',
+                   VERIFIED_ROW_SHA256=self.module.row_sha256(value['row']), VERIFIED_RECIPES_PLAIN='1')
+        original = self.module.validate_release
+        path = directory / 'evaluate.json'
+        def swap(*args):
+            result = original(*args)
+            path.write_bytes(path.read_bytes().replace(b'"limit": 8', b'"limit": 8.0', 1))
+            return result
+        with patch.object(self.module, 'validate_release', side_effect=swap):
+            self.module.signable(REL, report_hash(value), directory, env)
+
+    def test_dump_changed_between_hash_and_restore_is_refused(self):
+        from types import SimpleNamespace
+        from upload_source import HeldFile
+        value = state()
+        directory = self.objects(value)
+        source = directory / 'frameworks.dump'
+        def replace_during_restore(dump, version, retrieval, expected):
+            original = source.read_bytes()
+            source.write_bytes(b'x' * len(original))
+            return 'a' * 64, True
+        with patch.object(HeldFile, 'stat', lambda item: SimpleNamespace(st_size=item.identity[0])), \
+                patch('frameworks_verified.check_dump', side_effect=replace_during_restore), self.assertRaises(ValueError):
+            self.module.verify(REL, report_hash(value), directory)
+
     def test_verify_outputs_the_dump_digest_and_schema_version(self):
         value = state(schema_version=2)
         output = self.module.verify(REL, report_hash(value), self.objects(value))

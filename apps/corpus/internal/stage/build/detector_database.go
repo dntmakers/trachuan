@@ -2,7 +2,6 @@ package build
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
@@ -36,8 +35,8 @@ func VerifyDetectorDatabase(ctx context.Context, workshop, release detectorDatab
 	if err != nil {
 		return artifact.Result{}, fmt.Errorf("read committed build record: %w", err)
 	}
-	var record BuildRecord
-	if err = json.Unmarshal(data, &record); err != nil {
+	record, err := DecodeBuildRecord(data)
+	if err != nil {
 		return artifact.Result{}, fmt.Errorf("decode committed build record: %w", err)
 	}
 	if record.Version != 1 || record.Country != run.Country || record.Rel != run.Rel || record.DatabaseName != name || record.BuildInputHash != input || record.BuildRecipeHash != recipe {

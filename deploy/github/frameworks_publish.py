@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from artifact_snapshot import SnapshotDirectory
 from corpus_registry import channel
 from corpus_sealed import MANIFEST_LIMIT, publish_sealed, read_bounded, require_tag_digest
 from frameworks_cli import guarded
@@ -50,17 +51,23 @@ def require_resign_binding(tagged, obj, tag):
 
 
 def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
+    with SnapshotDirectory(directory / 'objects', LIMITS, digest_only=('frameworks.dump',)) as snapshot:
+        paths = {name: snapshot / name for name in LIMITS}
+        return prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths)
+
+
+def prepare_captured(rel, report_sha256, directory, ref, commit, sequence, repository, paths):
     require_listed(repository)
     if ref != MAIN:
         raise ValueError('dispatch frameworks release from main')
     report_id(report_sha256)
-    facts = validate_release(rel, {name: directory / 'objects' / name for name in LIMITS})
+    facts = validate_release(rel, paths)
     require_signable_retrieval(facts.retrieval_recipe)
     if facts.report_sha256 != report_sha256:
         raise ValueError('report differs from the dispatched SHA-256')
     require_verified(facts)
     require_verified_projection(facts)
-    require_recipe_spelling({name: directory / 'objects' / name for name in LIMITS})
+    require_recipe_spelling(paths)
     data = document(repository, commit, sequence, rel, facts)
     obj = read_manifest(data)
     require_recipe_row(obj, facts.row)
@@ -76,7 +83,14 @@ def prepare(rel, report_sha256, directory, ref, commit, sequence, repository):
     return output
 
 
-def publish(directory, current_directory, ref, commit, repository):
+def publish(directory, current_directory, ref, commit, repository, sequence=None):
+    require_listed(repository)
+    with SnapshotDirectory(directory.parent / 'objects', LIMITS, digest_only=('frameworks.dump',)) as snapshot:
+        paths = {name: snapshot / name for name in LIMITS}
+        return publish_captured(directory, current_directory, ref, commit, repository, sequence, paths)
+
+
+def publish_captured(directory, current_directory, ref, commit, repository, sequence, paths):
     require_listed(repository)
     if ref != MAIN:
         raise ValueError('dispatch frameworks release from main')
@@ -86,14 +100,21 @@ def publish(directory, current_directory, ref, commit, repository):
     require_signable_retrieval(obj['recipes']['retrieval'])
     if obj['commit'] != commit or obj['repository'] != repository:
         raise ValueError('manifest source differs from workflow source')
-    facts = validate_release(obj['rel'], {name: directory.parent / 'objects' / name for name in LIMITS})
+    if sequence is None:
+        try:
+            sequence = int(os.environ['GITHUB_RUN_NUMBER'])
+        except (KeyError, ValueError):
+            raise ValueError('missing workflow run number') from None
+    facts = validate_release(obj['rel'], paths)
     require_signable_retrieval(facts.retrieval_recipe)
     require_verified(facts)
     require_verified_projection(facts)
     if obj['dump']['sha256'] != facts.dump_sha256 or obj['dump']['size'] != facts.dump_size:
         raise ValueError('frameworks manifest differs from verified dump')
     require_recipe_row(obj, facts.row)
-    require_recipe_spelling({name: directory.parent / 'objects' / name for name in LIMITS})
+    if data != document(repository, commit, sequence, obj['rel'], facts):
+        raise ValueError('frameworks manifest differs from validated release')
+    require_recipe_spelling(paths)
     if not all(recipe_spelling(value, name) for name, value in parse_tokens(data)['recipes'].items()):
         raise ValueError('noncanonical frameworks manifest recipe number')
     tag = 'frameworks-' + obj['rel']
@@ -110,7 +131,7 @@ def publish(directory, current_directory, ref, commit, repository):
 
 def release(rel, report_sha256, directory, ref, commit, sequence, repository):
     output = prepare(rel, report_sha256, directory, ref, commit, sequence, repository)
-    publish(output, directory / 'production', ref, commit, repository)
+    publish(output, directory / 'production', ref, commit, repository, sequence)
 
 
 def main():

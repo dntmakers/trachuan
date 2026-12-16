@@ -84,6 +84,14 @@ class HeldFile:
         return whole.hexdigest(), tuple(parts)
 
 
+def verify_digest(source, expected):
+    with source.open('rb', buffering=0) as stream:
+        actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+    source.stat()
+    if actual != expected:
+        raise changed(source.name)
+
+
 def checked_parts(stream, key, digest, parts):
     whole = hashlib.sha256()
     for number, (expected, size) in enumerate(parts, 1):

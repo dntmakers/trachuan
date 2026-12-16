@@ -23,11 +23,22 @@ be admissible, even when the two sides are identical: it has at most 400 digits
 before any exponent, its exponent, if any, is at most 400 in magnitude, and it
 parses as an exact rational; anything else makes the comparison fail. The check
 walks both sides whole, including keys and array items only one side has, and a
-value of an unknown type is an error, not a difference. A recipe also nests at
-most 64 levels below its top-level value, and no object in it repeats a key, in
-the same or another letter case; the readers refuse either at entry, for typed
-and opaque recipes alike. Other JSON fields keep the general parsers'
-4,300-digit integer bound.
+value of an unknown type is an error, not a difference. A recipe is also a JSON
+object that nests at most 64 levels below its top-level value, whose keys are
+printable ASCII, and in which no object repeats a key in the same or another
+letter case; the readers refuse anything else at entry, for typed and opaque
+recipes alike. Other JSON fields keep the general parsers' 4,300-digit integer
+bound.
+
+Each record that carries a recipe has one reader, and every caller goes through
+it. Guard tests hold that for law build records and frameworks build steps: an
+artifact's file name and the recipe columns in a `SELECT` may appear in non-test
+Go only in the reader, the writer and exceptions listed by path, function and
+reason. The guards scan `apps/corpus/internal` and `internal/frameworks/build`
+and read literals; a file name or SQL assembled at run time, an alias, a
+reference outside those trees and a new read inside a listed exception are
+accepted limits. A signing command reads each artifact once and runs every
+check, and builds everything it signs, from those bytes.
 
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. Each release path states what its signer compares as bytes.

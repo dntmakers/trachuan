@@ -42,9 +42,17 @@ func lawBoundaryVectors(t *testing.T) []lawNumberVector {
 		{"retrieval-duplicate-nested", "retrieval", strings.Replace(string(retrieval), `"ann":{`, `"ann":{"pool_min":1,`, 1)},
 	}
 	for _, recipe := range []struct{ kind, raw string }{{"chunk", `{"version":1}`}, {"dense", string(dense)}, {"lexical", string(lex)}, {"retrieval", string(retrieval)}} {
+		for _, key := range []struct{ name, raw string }{{"unicode-upper", `"É"`}, {"unicode-lower", `"é"`}, {"kelvin-single", `"K"`}, {"long-s-single", `"ſ"`}, {"control", `"\u0001"`}} {
+			cases = append(cases, struct{ name, kind, raw string }{recipe.kind + "-key-" + key.name, recipe.kind, strings.Replace(recipe.raw, "{", "{"+key.raw+":1,", 1)})
+		}
 		for _, alias := range []struct{ name, keys string }{{"ascii", `"a":1,"A":2`}, {"kelvin", `"k":1,"K":2`}, {"long-s", `"s":1,"ſ":2`}} {
 			cases = append(cases, struct{ name, kind, raw string }{recipe.kind + "-alias-" + alias.name + "-top", recipe.kind, strings.Replace(recipe.raw, "{", "{"+alias.keys+",", 1)})
 			cases = append(cases, struct{ name, kind, raw string }{recipe.kind + "-alias-" + alias.name + "-nested", recipe.kind, strings.Replace(recipe.raw, "{", `{"alias":{`+alias.keys+`},`, 1)})
+		}
+	}
+	for _, kind := range []string{"chunk", "dense", "lexical", "retrieval"} {
+		for _, tc := range []struct{ name, raw string }{{"null", `null`}, {"array", `[]`}, {"string", `"recipe"`}, {"number", `42`}} {
+			cases = append(cases, struct{ name, kind, raw string }{kind + "-non-object-" + tc.name, kind, tc.raw})
 		}
 	}
 	vectors := make([]lawNumberVector, 0, len(cases))

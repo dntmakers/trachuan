@@ -17,6 +17,8 @@ def parse(data):
 
 
 def recipe(value, kind):
+    if not isinstance(value, dict):
+        return False
     pending = [(value, kind, (), 0)]
     while pending:
         item, current, path, depth = pending.pop()
@@ -32,6 +34,8 @@ def recipe(value, kind):
             if not signing_number(item.value, number_kind):
                 return False
         elif isinstance(item, dict):
+            if any(any(not 0x20 <= ord(char) <= 0x7e for char in key) for key in item):
+                return False
             keys = [fold_key(key) for key in item]
             if len(set(keys)) != len(keys):
                 return False

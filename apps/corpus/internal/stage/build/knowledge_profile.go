@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -65,14 +64,6 @@ func withGapRecipe(recipe string, snapshot stage.Snapshot) string {
 		return recipe
 	}
 	return stage.RecipeHash("build-gap-observation", "1", recipe, "knowledge-stale-observation/1")
-}
-
-func verifyKnowledgeProfileWire(dir string, profile *releasechange.GapProfileBinding, opted bool) error {
-	data, err := readKnowledgeBounded(filepath.Join(dir, "build.json"), 16<<20)
-	if err != nil {
-		return fmt.Errorf("read build record: %w", err)
-	}
-	return validateKnowledgeProfileWire(data, profile, opted)
 }
 
 func validateKnowledgeProfileWire(data []byte, profile *releasechange.GapProfileBinding, opted bool) error {

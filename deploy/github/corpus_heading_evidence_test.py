@@ -105,15 +105,18 @@ class HeadingEvidenceTest(unittest.TestCase):
         with patch('corpus_manifest.validate_authorized'), self.assertRaises(ValueError):
             validate_inputs('vn', self.row['rel'], self.path, self.path / 'report.json')
 
-    def test_schema_nine_rejects_sidecar_changed_after_hash_check(self):
+    def test_schema_nine_uses_captured_sidecar_when_source_changes_after_hash_check(self):
         from corpus_projection import project
         self.schema_nine()
         path = self.path / 'changes.jsonl'
+        original = path.read_bytes()
         def changed(source, country):
-            path.write_bytes(path.read_bytes().replace(b'"schema":1', b'"schema" : 1', 1))
+            path.write_bytes(original.replace(b'"schema":1', b'"schema" : 1', 1))
             return project(source, country)
-        with patch('corpus_evidence.project', side_effect=changed), self.assertRaises(ValueError):
-            self.create()
+        with patch('corpus_evidence.project', side_effect=changed):
+            obj = self.create()
+        self.assertNotEqual(path.read_bytes(), original)
+        self.assertEqual(obj['evidence']['changes_sha256'], digest(original))
 
     def test_schema_nine_without_sidecars_is_refused(self):
         from corpus_test_support import save_older_shape

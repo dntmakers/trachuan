@@ -68,10 +68,48 @@ func Object(raw []byte) (map[string]json.RawMessage, error) {
 	return fields, nil
 }
 
+func recipeKeys(value any) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		seen := make(map[string]bool, len(v))
+		for key, child := range v {
+			folded := make([]byte, len(key))
+			for i := range key {
+				c := key[i]
+				if c < 0x20 || c > 0x7e {
+					return false
+				}
+				if c >= 'A' && c <= 'Z' {
+					c += 'a' - 'A'
+				}
+				folded[i] = c
+			}
+			name := string(folded)
+			if seen[name] || !recipeKeys(child) {
+				return false
+			}
+			seen[name] = true
+		}
+	case []any:
+		for _, child := range v {
+			if !recipeKeys(child) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func ValidRecipe(raw []byte) bool {
 	if !EqualJSON(raw, raw) {
 		return false
 	}
-	_, err := strictJSON(raw)
-	return err == nil
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return false
+	}
+	_, ok := value.(map[string]any)
+	return ok && recipeKeys(value)
 }

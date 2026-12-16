@@ -91,7 +91,7 @@ func TestCheckProjection_RejectsStoredCorruption(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(filepath.Join(dir, "build.json"), raw, 0600); err != nil {
+			if err = os.WriteFile(filepath.Join(dir, "build.json"), []byte(buildRecipeFixture(t, string(raw))), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if sidecar == nil {

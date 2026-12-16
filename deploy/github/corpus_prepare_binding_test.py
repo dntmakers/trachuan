@@ -35,9 +35,49 @@ class PreparedManifestBindingTest(unittest.TestCase):
                 patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \
                 patch('corpus_registry.existing_release', return_value=None), \
                 patch('corpus_previous.check_remote', return_value=None), \
-                patch('corpus_manifest.validated_inputs', return_value=(self.row, self.report, None, None, None, None)), \
-                patch('corpus_manifest.create', return_value=self.data):
+                patch('corpus_manifest.validate_authorized'), \
+                patch('corpus_manifest.create_from_inputs', return_value=self.data):
             corpus_manifest.main()
+
+    def run_real_create(self):
+        env = dict(GITHUB_REF='refs/heads/main', GITHUB_SHA='a' * 40, GITHUB_RUN_NUMBER='1') | self.verified
+        argv = ['corpus_manifest.py', 'create', 'vn', '20990102_1', str(self.path), str(self.path / 'report.json')]
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, 'argv', argv), \
+                patch('corpus_manifest.workflow', return_value='dannyota/trachuan'), \
+                patch('corpus_manifest.validate_authorized'), \
+                patch('corpus_registry.existing_release', return_value=None), \
+                patch('corpus_previous.check_remote', return_value=None):
+            corpus_manifest.main()
+
+    def test_create_opens_each_artifact_once(self):
+        from collections import Counter
+        names = ('release.json', 'report.json', 'corpus.dump', 'MANIFEST.sha256', 'build.json',
+                 'findings.json', 'identity.jsonl', 'changes.jsonl')
+        paths = {str(self.path / name) for name in names}
+        counts = Counter()
+        original_path_open, original_os_open = Path.open, os.open
+        def path_open(path, *args, **kwargs):
+            if str(path) in paths and (not args or 'r' in args[0]):
+                counts[str(path)] += 1
+            return original_path_open(path, *args, **kwargs)
+        def os_open(path, flags, *args, **kwargs):
+            if os.fspath(path) in paths and flags & os.O_ACCMODE == os.O_RDONLY:
+                counts[os.fspath(path)] += 1
+            return original_os_open(path, flags, *args, **kwargs)
+        with patch('pathlib.Path.open', path_open), patch('os.open', os_open):
+            self.run_real_create()
+        self.assertEqual(counts, Counter({path: 1 for path in paths}))
+
+    def test_create_uses_captured_row_if_source_is_swapped_after_validation(self):
+        original = corpus_manifest.validated_inputs
+        path = self.path / 'release.json'
+        def swap(*args, **kwargs):
+            result = original(*args, **kwargs)
+            path.write_bytes(path.read_bytes().replace(b'"dense_weight": 1', b'"dense_weight": 1.0', 1))
+            return result
+        with patch('corpus_manifest.validated_inputs', side_effect=swap):
+            self.run_real_create()
+        self.assertTrue((self.path / 'manifest.json').exists())
 
     def test_non_go_recipe_spellings_in_row_report_and_manifest_are_refused(self):
         target = self.path / 'manifest.json'

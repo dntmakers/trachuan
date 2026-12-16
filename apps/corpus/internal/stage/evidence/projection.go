@@ -2,7 +2,6 @@ package evidence
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -28,8 +27,8 @@ func (s *Stage) checkProjection(ctx context.Context, env stage.Env, run stage.Ru
 	if err != nil {
 		return refuse("read build record: %v", err)
 	}
-	var record build.BuildRecord
-	if err = json.Unmarshal(data, &record); err != nil {
+	record, err := build.DecodeBuildRecord(data)
+	if err != nil {
 		return refuse("decode build record: %v", err)
 	}
 	if record.SchemaVersion < 9 {

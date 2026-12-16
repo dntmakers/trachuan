@@ -2,7 +2,6 @@ package evidence
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,10 +22,8 @@ func (s *Stage) loadMembers(ctx context.Context, env stage.Env, run stage.Run, b
 	if err != nil {
 		return members{}, fmt.Errorf("read build record: %w", err)
 	}
-	var record struct {
-		IdentityInventoryHash string `json:"identity_inventory_hash"`
-	}
-	if err = json.Unmarshal(data, &record); err != nil {
+	record, err := build.DecodeBuildRecord(data)
+	if err != nil {
 		return members{}, refuse("decode build record: %v", err)
 	}
 	inv, err := build.LoadInventory(ctx, s.querier(env), run, "relate")

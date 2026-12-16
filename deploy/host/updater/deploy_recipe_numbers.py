@@ -171,18 +171,19 @@ def admissible_tree(value):
 
 
 def fold_key(value):
-    return ''.join(chr(ord(char) + 32) if 'A' <= char <= 'Z' else 'k' if char == '\u212a'
-                   else 's' if char == '\u017f' else char for char in value)
+    return ''.join(chr(ord(char) + 32) if 'A' <= char <= 'Z' else char for char in value)
 
 
 def admissible_recipe(value):
     pending = [(value, 0)]
-    valid = admissible_tree(value)
+    valid = admissible_tree(value) and type(value) is dict
     while pending:
         item, depth = pending.pop()
         if depth > 64:
             valid = False
         if type(item) is dict:
+            if any(any(not 0x20 <= ord(char) <= 0x7e for char in key) for key in item):
+                valid = False
             folded = [fold_key(key) for key in item]
             if len(set(folded)) != len(folded):
                 valid = False

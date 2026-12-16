@@ -1,4 +1,10 @@
+from repositories_test_support import enable_dual_policy as setUpModule
+
 import copy
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 import json
 import unittest
 
@@ -21,6 +27,22 @@ class DumpProjectionTest(unittest.TestCase):
         columns = self.columns if columns is None else columns
         rows = [self.values] if rows is None else rows
         return 'COPY public.release (' + ', '.join(columns) + ') FROM stdin;\n' + '\n'.join('\t'.join(row) for row in rows) + '\n\\.\n'
+
+    def test_dump_changed_between_hash_and_restore_is_refused(self):
+        from corpus_test_support import write_fixture
+        from corpus_verified import verify
+        from upload_source import HeldFile
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            write_fixture(path)
+            source = path / 'corpus.dump'
+            def replace_during_restore(dump, expected):
+                original = source.read_bytes()
+                source.write_bytes(b'x' * len(original))
+                return 'a' * 64, True
+            with patch.object(HeldFile, 'stat', lambda item: SimpleNamespace(st_size=item.identity[0])), \
+                    patch('corpus_verified.check_dump', side_effect=replace_during_restore), self.assertRaises(ValueError):
+                verify(path)
 
     def test_singleton_must_be_unique_and_true(self):
         for value in ('f', r'\N'):

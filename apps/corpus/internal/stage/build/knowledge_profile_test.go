@@ -14,6 +14,14 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 )
 
+func verifyKnowledgeProfileWire(dir string, profile *releasechange.GapProfileBinding, opted bool) error {
+	data, err := readKnowledgeBounded(filepath.Join(dir, "build.json"), 16<<20)
+	if err != nil {
+		return err
+	}
+	return validateKnowledgeProfileWire(data, profile, opted)
+}
+
 func TestVerifyBuildArtifact_RefusesMissingPredecessorBeforeArtifact(t *testing.T) {
 	run := stage.Run{Country: "vn", Rel: "20990101_1", Snapshot: stage.Snapshot{GapPolicy: &stage.GapPolicy{}}}
 	_, _, err := verifyBuildArtifact(artifact.Store{}, artifact.Result{}, run, Config{})

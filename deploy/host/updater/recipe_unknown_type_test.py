@@ -16,9 +16,9 @@ class UnknownRecipeNumberTest(unittest.TestCase):
             with self.subTest(left=type(left).__name__, right=type(right).__name__), self.assertRaisesRegex(TypeError, 'ForeignFloat'):
                 same_json(left, right)
 
-    def test_unrelated_unicode_case_pairs_are_not_folded(self):
+    def test_non_ascii_recipe_keys_are_refused(self):
         from updater.deploy_recipe_numbers import admissible_recipe
-        self.assertTrue(admissible_recipe({'ä': 1, 'Ä': 2}))
+        self.assertFalse(admissible_recipe({'ä': 1}))
 
     def test_inadmissible_values_under_unmatched_entries_fail(self):
         bad = parse_law_float('1e401')

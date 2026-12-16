@@ -30,6 +30,7 @@ type bindingOptions struct {
 	durations         map[string]int64
 	taxonomy          *TaxonomyStats
 	badRecipeField    string
+	nullChunk         bool
 }
 
 func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...bindingOptions) (artifact.Store, artifact.Result, stage.Run, Config, string) {
@@ -89,6 +90,9 @@ func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...b
 	record["dense_recipe"] = retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()}
 	record["lexical_recipe"] = lexical.Recipe1()
 	record["chunk_recipe"] = json.RawMessage(`{"version":2}`)
+	if opts.nullChunk {
+		record["chunk_recipe"] = json.RawMessage(`null`)
+	}
 	if opts.badRecipeField != "" {
 		record[opts.badRecipeField] = json.RawMessage(`{"large":` + strings.Repeat("9", 401) + `}`)
 	}
@@ -290,6 +294,18 @@ func TestVerifyBuildArtifact_DevelopmentBinding(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestVerifyForRun_RejectsNullChunkRecipe(t *testing.T) {
+	binding := "current-fixture"
+	artifacts, art, run, cfg, rowRecipe := bindingArtifact(t, &binding, false, bindingOptions{nullChunk: true})
+	raw, err := json.Marshal(map[string]any{"items": []any{map[string]any{"stage": "build", "item_key": "vn/20990101", "state": "done", "path": art.Path, "input_hash": art.InputHash, "recipe_hash": rowRecipe, "artifact_sha256": art.SHA256}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = VerifyForRun(context.Background(), cfg, inventoryQueryStub{raw: raw}, artifacts, run); err == nil {
+		t.Fatal("accepted null chunk recipe")
 	}
 }
 

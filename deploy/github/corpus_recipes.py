@@ -64,9 +64,9 @@ def validate_recipes(row, report):
     objects = dict(query=dense.get('query'), document=dense.get('document'),
                    chunk=row.get('chunk_recipe'), lexical=row.get('lexical_recipe'),
                    retrieval=row.get('retrieval_recipe'))
+    supported_lexical(objects['lexical'])
     if any(not admissible_recipe(value) for value in objects.values()):
         raise ValueError('invalid recipe numbers or nesting')
-    supported_lexical(objects['lexical'])
     supported_retrieval(objects['retrieval'])
     if report['version'] >= 2 and (not retrieval_recipe(report.get('retrieval_recipe')) or
                                    not same_json(report['retrieval_recipe'], objects['retrieval'])):

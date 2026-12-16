@@ -91,7 +91,7 @@ func newFixture(t *testing.T, decision stage.PreviousReport) *fixture {
 	artifacts := artifact.Store{Root: realTempDir(t)}
 	f := &fixture{t: t, previous: previousRel, env: stage.Env{Artifacts: artifacts}, queries: &fakeQueries{inventories: map[int64]json.RawMessage{}, runs: map[string]store.Run{}}}
 	f.run = stage.Run{ID: 2, Country: "vn", Rel: testRel, Snapshot: stage.Snapshot{PreviousReport: &decision}}
-	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": "{}"})
+	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": buildRecipeFixture(t, "{}")})
 	f.report = map[string]any{"status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": map[string]any{"reason": "no previous report"}}
 	f.stage = New(Config{})
 	f.stage.queries = func(stage.Env) store.Querier { return f.queries }
@@ -573,7 +573,7 @@ func TestProcess_ReportMustMatchRunAndDecision(t *testing.T) {
 
 func TestPlan_RejectsSchema9WithoutLock(t *testing.T) {
 	f := newFixture(t, noneDecision())
-	f.build = f.publish("build", strings.Repeat("2", 64), map[string]string{"build.json": `{"schema_version":9}`})
+	f.build = f.publish("build", strings.Repeat("2", 64), map[string]string{"build.json": buildRecipeFixture(t, `{"schema_version":9}`)})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.sync()
 	_, _, err := f.process()

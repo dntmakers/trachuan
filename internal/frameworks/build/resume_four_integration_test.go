@@ -208,14 +208,20 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	manifestPath := filepath.Join(dir, "manifest.json")
 	manifestBytes, err := os.ReadFile(manifestPath)
 	require.NoError(t, err)
-	altered := strings.Replace(string(manifestBytes), `"dimensions":1024`, `"dimensions":1024.0`, 1)
-	require.NotEqual(t, string(manifestBytes), altered)
-	require.NoError(t, os.WriteFile(manifestPath, []byte(altered), 0600))
-	frozen, err := readSnapshotParseInputs(base, parse.Default())
-	require.NoError(t, err)
-	_, resumeErr := storedBuildRecipe(base, frozen)
-	require.NoError(t, os.WriteFile(manifestPath, manifestBytes, 0600))
-	require.ErrorContains(t, resumeErr, "build manifest mismatch")
+	for _, tc := range []struct{ old, replacement string }{
+		{`"dimensions":1024`, `"dimensions":1024.0`},
+		{`"schema_version":2`, `"schema_version":2.0`},
+		{`"loader_version":2`, `"loader_version":2e0`},
+	} {
+		altered := strings.Replace(string(manifestBytes), tc.old, tc.replacement, 1)
+		require.NotEqual(t, string(manifestBytes), altered)
+		require.NoError(t, os.WriteFile(manifestPath, []byte(altered), 0600))
+		frozen, readErr := readSnapshotParseInputs(base, parse.Default())
+		require.NoError(t, readErr)
+		_, resumeErr := storedBuildRecipe(base, frozen)
+		require.NoError(t, os.WriteFile(manifestPath, manifestBytes, 0600))
+		require.ErrorContains(t, resumeErr, "build manifest mismatch", tc.old)
+	}
 	built = readRows[buildManifest](t, filepath.Join(dir, "build.json"))[0]
 	pair := readRows[calibrationPair](t, filepath.Join(dir, "calibration.json"))[0]
 	measured := built.RetrievalRecipe

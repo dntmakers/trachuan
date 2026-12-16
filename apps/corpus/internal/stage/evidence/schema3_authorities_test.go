@@ -50,7 +50,7 @@ func schema3AuthorityFixture(t *testing.T) (*fixture, schema3Input) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.build = f.publish("build", strings.Repeat("3", 64), map[string]string{"build.json": string(buildData)})
+	f.build = f.publish("build", strings.Repeat("3", 64), map[string]string{"build.json": buildRecipeFixture(t, string(buildData))})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.report["dump_sha256"] = strings.Repeat("d", 64)
 	report, err := json.Marshal(f.report)
@@ -231,7 +231,7 @@ func configureAuthorityKnowledge(t *testing.T, f *fixture, profile releasechange
 	if err != nil {
 		t.Fatal(err)
 	}
-	members := map[string]string{"build.json": string(buildData), "knowledge.yaml": string(knowledgeBytes)}
+	members := map[string]string{"build.json": buildRecipeFixture(t, string(buildData)), "knowledge.yaml": string(knowledgeBytes)}
 	if !omitReport {
 		members["knowledge-report.json"] = string(report)
 	}
