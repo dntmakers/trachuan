@@ -135,9 +135,9 @@ order when summing MRR and carrying the watermark.
   previous ones; `previous_value` holds the comparable previous value on every
   gated record, while a non-gating record such as abstention keeps the previous
   value over all its cases. `within_tolerance`, `losses` and tolerance condition
-  4 use the comparable cases. When the recipes differ, `high_water` is the
-  recomputed previous value alone, since a watermark never crosses a recipe
-  change.
+  4 use the comparable cases. When the recipes differ under the
+  [MRR equality rule](evaluation-mrr-tolerance.md#when-the-tolerance-applies),
+  `high_water` is the recomputed previous value alone.
 - The uploader and the signing validator take each fixture from the main
   branch's first-parent history: the version of `development.json` whose SHA-256
   equals that report's development fixture hash, refusing when there is none.

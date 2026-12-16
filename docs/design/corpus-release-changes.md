@@ -16,6 +16,10 @@ must remain readable and stays a corpus rollback for seven days.
 
 ## Recipe changes
 
+The [proposed runtime exception](embedding-runtime-upgrades.md) allows an
+ordinary image deploy for approved, proven language patches only. The paired
+path below applies to incompatible changes.
+
 An image and the releases whose recipes it needs activate as one serving bundle.
 Caddy stays stopped between switching runtime and committing the pointers. The
 updater's root-owned journal drives both normal failure and interruption
@@ -63,9 +67,9 @@ commit, with exactly this object shape. `deploy/github/manifest.py.release`
 includes it in the image manifest; absence means null. The release job verifies
 the referenced signatures and hashes with installed repository policy before
 signing, but needs no bucket credential. Corpus signing still enforces all
-quality gates and publishes its production tag; a recipe mismatch waits until
-the image pair arrives. A re-sign changes the reference and requires a new image
-release tag. A failed pair likewise needs new image and affected corpus
+quality gates and publishes its production tag. An incompatible recipe waits
+until the image pair arrives. A re-sign changes the reference and requires a new
+image release tag. A failed pair likewise needs new image and affected corpus
 sequences; no failed authorization is reused.
 
 `deploy/github/manifest.py.validate_release` and
@@ -123,7 +127,7 @@ changes. Keep the deploy and backup locks throughout the pair. Then:
 6. Require every baseline image, model and baseline/target corpus artifact to be
    retained locally, and protect both bundles and both kinds' databases from
    prune. Recheck the expected active hashes and pointers after taking the
-   activation advisory lock. A different recipe with no pair is refused before
+   activation advisory lock. Refuse an incompatible recipe without a pair before
    stopping services.
 
 Compatibility or resource waits leave traffic on the old bundle. Input
