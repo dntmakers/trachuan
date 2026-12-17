@@ -15,14 +15,7 @@ import (
 )
 
 func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
-	verifiedPool, derivedKey, err := formerDeriveBinding(captured.Case, captured.Key.Caller, captured.Request, captured.Trace, pool)
-	if err != nil {
-		return FormerPoolIdentity{}, FormerRequestKey{}, err
-	}
-	if !formerEqualRequestKey(derivedKey, captured.Key) {
-		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
-	}
-	return verifiedPool, derivedKey, nil
+	return formerDeriveBinding(captured.Case, captured.Caller, captured.Request, captured.Trace, pool)
 }
 
 func formerDeriveBinding(verifiedCase FormerCase, caller string, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
@@ -101,19 +94,6 @@ func formerDeriveBinding(verifiedCase FormerCase, caller string, request serve.R
 		QuerySHA256: trace.Request.QuerySHA256,
 	}
 	return verifiedPool, derivedKey, nil
-}
-
-func formerEqualRequestKey(a, b FormerRequestKey) bool {
-	return a.Release == b.Release &&
-		a.Recipe == b.Recipe &&
-		a.CaseID == b.CaseID &&
-		a.Caller == b.Caller &&
-		a.Mode == b.Mode &&
-		a.Page == b.Page &&
-		a.Path == b.Path &&
-		a.QuerySHA256 == b.QuerySHA256 &&
-		b.Filters != nil &&
-		maps.EqualFunc(a.Filters, b.Filters, slices.Equal)
 }
 
 func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []string) (FormerPoolIdentity, error) {

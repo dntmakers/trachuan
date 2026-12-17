@@ -329,13 +329,17 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 	} {
 		t.Run(replay.name, func(t *testing.T) {
 			capFree, poolFree := baseCase(false)
-			require.Equal(t, FormerCallerFreeOnly, capFree.Key.Caller)
-			require.Equal(t, FormerModeOpen, capFree.Key.Mode)
-			_, err := replay.fn(capFree, poolFree)
+			freeKey, err := capFree.Key(poolFree)
+			require.NoError(t, err)
+			require.Equal(t, FormerCallerFreeOnly, freeKey.Caller)
+			require.Equal(t, FormerModeOpen, freeKey.Mode)
+			_, err = replay.fn(capFree, poolFree)
 			require.NoError(t, err)
 
 			capFull, poolFull := baseCase(true)
-			require.Equal(t, FormerCallerFull, capFull.Key.Caller)
+			fullKey, err := capFull.Key(poolFull)
+			require.NoError(t, err)
+			require.Equal(t, FormerCallerFull, fullKey.Caller)
 			_, err = replay.fn(capFull, poolFull)
 			require.NoError(t, err)
 
@@ -360,30 +364,48 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				req := serve.Request{Query: "quartz"}
 				freeCap := mustCaptureFormer(t, "case-free", FormerCallerFreeOnly, req, trace, allFreePool)
 				fullCap := mustCaptureFormer(t, "case-free", FormerCallerFull, req, trace, allFreePool)
-				require.Equal(t, FormerCallerFreeOnly, freeCap.Key.Caller)
-				require.Equal(t, FormerCallerFull, fullCap.Key.Caller)
-				require.NotEqual(t, freeCap.Key.RequestKeyString(), fullCap.Key.RequestKeyString())
-				require.NotEqual(t, freeCap.Key.TraceKeyString(), fullCap.Key.TraceKeyString())
+				kFree, err := freeCap.Key(allFreePool)
+				require.NoError(t, err)
+				kFull, err := fullCap.Key(allFreePool)
+				require.NoError(t, err)
+				require.Equal(t, FormerCallerFreeOnly, kFree.Caller)
+				require.Equal(t, FormerCallerFull, kFull.Caller)
+				require.NotEqual(t, kFree.RequestKeyString(), kFull.RequestKeyString())
+				require.NotEqual(t, kFree.TraceKeyString(), kFull.TraceKeyString())
 				freeRow, err := replay.fn(freeCap, allFreePool)
 				require.NoError(t, err)
 				fullRow, err := replay.fn(fullCap, allFreePool)
 				require.NoError(t, err)
+				require.Equal(t, kFree.RequestKeyString(), freeRow.RequestKey)
+				require.Equal(t, kFull.RequestKeyString(), fullRow.RequestKey)
 				require.NotEqual(t, freeRow.RequestKey, fullRow.RequestKey)
 				require.NotEqual(t, freeRow.SourceTraceKeys, fullRow.SourceTraceKeys)
+				switched := freeCap
+				switched.Caller = FormerCallerFull
+				kSwitched, err := switched.Key(allFreePool)
+				require.NoError(t, err)
+				require.Equal(t, kFull.RequestKeyString(), kSwitched.RequestKeyString())
+				require.NotEqual(t, kFree.RequestKeyString(), kSwitched.RequestKeyString())
+				switchedRow, err := replay.fn(switched, allFreePool)
+				require.NoError(t, err)
+				require.Equal(t, fullRow.RequestKey, switchedRow.RequestKey)
+				require.NotEqual(t, freeRow.RequestKey, switchedRow.RequestKey)
 				bad := freeCap
-				bad.Key.Caller = "entitled"
+				bad.Caller = "entitled"
+				_, err = bad.Key(allFreePool)
+				require.ErrorIs(t, err, ErrFormerReplayTrace)
 				_, err = replay.fn(bad, allFreePool)
 				require.ErrorIs(t, err, ErrFormerReplayTrace)
 			})
-			t.Run("full-access trace under free-only key", func(t *testing.T) {
+			t.Run("full-access trace under free-only caller", func(t *testing.T) {
 				c, p := baseCase(true)
-				c.Key.Caller = FormerCallerFreeOnly
+				c.Caller = FormerCallerFreeOnly
 				_, err := replay.fn(c, p)
 				require.ErrorIs(t, err, ErrFormerReplayTrace)
 			})
-			t.Run("free-only trace under full-access key", func(t *testing.T) {
+			t.Run("free-only trace under full-access caller", func(t *testing.T) {
 				c, p := baseCase(false)
-				c.Key.Caller = FormerCallerFull
+				c.Caller = FormerCallerFull
 				_, err := replay.fn(c, p)
 				require.ErrorIs(t, err, ErrFormerReplayTrace)
 			})
@@ -394,20 +416,14 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				{"missing trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace = nil }},
 				{"trace error", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Err = serve.ErrUnavailable }},
 				{"release mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Response.Release = "20990102" }},
-				{"release mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Release = "20990102" }},
 				{"release mismatch request", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Request.Release = "20990102" }},
-				{"empty case id", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Case.ID = ""; c.Key.CaseID = "" }},
-				{"case id mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.CaseID = "case-other" }},
+				{"empty case id", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Case.ID = "" }},
 				{"case query mismatch request", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Case.Query = "explain fw-alpha A-3?" }},
-				{"mode mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Mode = FormerModeFiltered }},
-				{"page mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Page = 1 }},
-				{"negative trace position", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Position = -1; c.Key.Page = -1 }},
+				{"negative trace position", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Position = -1 }},
+				{"position past order", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Position = len(c.Trace.Order) + 1 }},
 				{"recipe mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Recipe.Version = 4 }},
-				{"recipe mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Recipe = 4 }},
 				{"path mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.Path = "licensed" }},
-				{"path mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Path = "licensed" }},
 				{"query digest mismatch", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Request.Query = "explain fw-alpha A-3?" }},
-				{"key query digest mismatch", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.QuerySHA256 = FormerQuerySHA256("other") }},
 				{"trace query digest empty", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.QuerySHA256 = "" }},
 				{"trace query digest uppercase", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					c.Trace.Request.QuerySHA256 = strings.ToUpper(c.Trace.Request.QuerySHA256)
@@ -422,7 +438,7 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				}},
 				{"pool release mismatch", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Release = "20990102" }},
 				{"pool empty release", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Release = "" }},
-				{"unknown caller", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Caller = "other" }},
+				{"unknown caller", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Caller = "other" }},
 				{"pool bad access", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Versions[0].Access = "other" }},
 				{"pool missing version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Versions = p.Versions[:2] }},
 				{"pool extra version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) {
@@ -449,16 +465,12 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				{"filters mismatch request", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					c.Request.Filters = map[string][]string{"frameworks": {"fw-alpha"}}
 				}},
-				{"filters mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
-					c.Key.Filters = map[string][]string{"frameworks": {"fw-alpha"}}
-				}},
 				{"filters mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					c.Trace.Request.Filters = map[string][]string{"frameworks": {"fw-alpha"}}
 				}},
 				{"unknown filter framework", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					f := map[string][]string{"frameworks": {"fw-absent"}}
-					c.Key.Filters, c.Request.Filters, c.Trace.Request.Filters = f, f, f
-					c.Key.Mode = FormerModeFiltered
+					c.Request.Filters, c.Trace.Request.Filters = f, f
 				}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -475,8 +487,8 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				_, err := replay.fn(valid, p)
 				require.NoError(t, err)
 				mismatched := FormerCapturedRequest{
-					Key:     valid.Key,
 					Case:    FormerCase{ID: "case-lookup", Query: "fw-alpha A-3"},
+					Caller:  FormerCallerFreeOnly,
 					Request: serve.Request{Query: "fw-alpha A-3"},
 					Trace:   trace,
 				}

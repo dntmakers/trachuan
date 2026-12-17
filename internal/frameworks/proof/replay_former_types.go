@@ -100,10 +100,15 @@ func (k FormerRequestKey) TraceKeyString() string {
 }
 
 type FormerCapturedRequest struct {
-	Key     FormerRequestKey
 	Case    FormerCase
+	Caller  string
 	Request serve.Request
 	Trace   *serve.SearchTrace
+}
+
+func (c FormerCapturedRequest) Key(pool FormerPoolIdentity) (FormerRequestKey, error) {
+	_, key, err := formerDeriveBinding(c.Case, c.Caller, c.Request, c.Trace, pool)
+	return key, err
 }
 
 func FormerQuerySHA256(query string) string {
@@ -112,15 +117,14 @@ func FormerQuerySHA256(query string) string {
 }
 
 func CaptureFormerRequest(verifiedCase FormerCase, caller string, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerCapturedRequest, error) {
-	_, key, err := formerDeriveBinding(verifiedCase, caller, request, trace, pool)
-	if err != nil {
+	if _, _, err := formerDeriveBinding(verifiedCase, caller, request, trace, pool); err != nil {
 		return FormerCapturedRequest{}, err
 	}
 	req := request
 	req.Filters = formerCloneFilters(request.Filters)
 	return FormerCapturedRequest{
-		Key:     key,
 		Case:    verifiedCase,
+		Caller:  caller,
 		Request: req,
 		Trace:   trace,
 	}, nil
