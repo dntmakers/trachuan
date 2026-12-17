@@ -151,7 +151,7 @@ func captureSnapshot(ctx context.Context, request OCRCaptureRequest, capture OCR
 			selection = true
 		}
 		if !filepath.IsLocal(file.Path) || !strings.HasPrefix(file.Path, "ocr/") || filepath.ToSlash(filepath.Clean(file.Path)) != file.Path {
-			return fmt.Errorf("invalid OCR capture path")
+			return unsafePathError{fmt.Errorf("invalid OCR capture path")}
 		}
 		hash, size, hashErr := hashStagedOutput(filepath.Join(dir, file.Path))
 		if hashErr != nil {

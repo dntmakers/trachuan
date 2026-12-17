@@ -27,7 +27,7 @@ func checkSnapshotTree(dir string) error {
 			return err
 		}
 		if !entry.Type().IsRegular() {
-			return fmt.Errorf("snapshot contains non-regular file")
+			return unsafePathError{fmt.Errorf("snapshot contains non-regular file")}
 		}
 		return nil
 	})
@@ -121,7 +121,7 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 		return nil, hide("inspect artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	if !exists {
 		return nil, fmt.Errorf("snapshot input changed")
@@ -147,7 +147,7 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 		return nil, hide("stat artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	sum := sha256.New()
 	if _, err = io.Copy(sum, file); err != nil {

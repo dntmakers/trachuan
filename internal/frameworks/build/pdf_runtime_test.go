@@ -108,6 +108,8 @@ func TestPDFRuntime_GuardsResume(t *testing.T) {
 	stage := newStagedOutputs(tmp)
 	require.NoError(t, writeFile(tmp, "artifact", []byte("invented"), stage))
 	require.NoError(t, seal(tmp, filepath.Join(base, "parse"), old, inputs, stage))
+	_, err = checkSignableMode(base, table)
+	require.NoError(t, err)
 	var out bytes.Buffer
 	req := DatabaseRequest{RunID: "invented"}
 	err = runStep(context.Background(), base, "parse", req, "", &out, nil, nil, RunOptions{OCRCapture: &fakeCapture{}, ParserTable: table})

@@ -325,7 +325,7 @@ func (s *runState) artifactSize(base, step, name string) (int64, error) {
 		return 0, hide("inspect artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return 0, fmt.Errorf("artifact is not a regular file")
+		return 0, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	return info.Size(), nil
 }

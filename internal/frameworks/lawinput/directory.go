@@ -13,10 +13,19 @@ import (
 )
 
 var errInvalidTempDir = errors.New("invalid restore temporary directory")
+var ErrUnsafePath = errors.New("unsafe law input path")
+
+type unsafePathError struct{ cause error }
+
+func (e *unsafePathError) Error() string        { return e.cause.Error() }
+func (e *unsafePathError) Unwrap() error        { return e.cause }
+func (e *unsafePathError) Is(target error) bool { return target == ErrUnsafePath }
+
+func unsafePath(err error) error { return &unsafePathError{cause: err} }
 
 func openInputDirectory(path string) (*os.File, error) {
 	if !validInputDirPath(path) {
-		return nil, errors.New("law input directory must be a clean absolute path")
+		return nil, unsafePath(errors.New("law input directory must be a clean absolute path"))
 	}
 	var ancestorSticky bool
 	fd, err := releaseverify.WalkDirectory(path, func(stage string, fd int, openErr error) error {
@@ -27,16 +36,20 @@ func openInputDirectory(path string) (*os.File, error) {
 			var checkErr error
 			ancestorSticky, checkErr = releaseverify.CheckDirectoryAncestor(fd)
 			if checkErr != nil {
-				return fmt.Errorf("unsafe law input ancestor: %w", checkErr)
+				return unsafePath(fmt.Errorf("unsafe law input ancestor: %w", checkErr))
 			}
 		case "child":
 			if openErr != nil {
-				return fmt.Errorf("open law input directory: %w", openErr)
+				wrapped := fmt.Errorf("open law input directory: %w", openErr)
+				if errors.Is(openErr, unix.ELOOP) || errors.Is(openErr, unix.ENOTDIR) {
+					return unsafePath(wrapped)
+				}
+				return wrapped
 			}
 			if ancestorSticky {
 				var st unix.Stat_t
 				if statErr := unix.Fstat(fd, &st); statErr != nil || st.Uid != uint32(os.Getuid()) {
-					return errors.New("unsafe sticky directory child in law input path")
+					return unsafePath(errors.New("unsafe sticky directory child in law input path"))
 				}
 			}
 		}
@@ -48,18 +61,18 @@ func openInputDirectory(path string) (*os.File, error) {
 	sticky, checkErr := releaseverify.CheckDirectoryAncestor(fd)
 	if checkErr != nil {
 		_ = unix.Close(fd)
-		return nil, fmt.Errorf("unsafe law input directory: %w", checkErr)
+		return nil, unsafePath(fmt.Errorf("unsafe law input directory: %w", checkErr))
 	}
 	if sticky {
 		_ = unix.Close(fd)
-		return nil, errors.New("law input directory must not be sticky or world-writable")
+		return nil, unsafePath(errors.New("law input directory must not be sticky or world-writable"))
 	}
 	return os.NewFile(uintptr(fd), "law input directory"), nil
 }
 
 func checkNoSymlinkDirectory(path string) error {
 	if !validInputDirPath(path) {
-		return fmt.Errorf("%w: must be a clean absolute path", errInvalidTempDir)
+		return unsafePath(fmt.Errorf("%w: must be a clean absolute path", errInvalidTempDir))
 	}
 	fd, err := releaseverify.WalkDirectory(path, func(stage string, _ int, openErr error) error {
 		if openErr == nil {
@@ -68,7 +81,11 @@ func checkNoSymlinkDirectory(path string) error {
 		if stage == "root" {
 			return fmt.Errorf("%w: open root: %w", errInvalidTempDir, openErr)
 		}
-		return fmt.Errorf("%w: %w", errInvalidTempDir, openErr)
+		wrapped := fmt.Errorf("%w: %w", errInvalidTempDir, openErr)
+		if errors.Is(openErr, unix.ELOOP) || errors.Is(openErr, unix.ENOTDIR) {
+			return unsafePath(wrapped)
+		}
+		return wrapped
 	})
 	if err != nil {
 		return err
@@ -111,12 +128,16 @@ func checkInputEntries(dirFD int) error {
 func openRegularAt(dirFD int, name string) (*os.File, unix.Stat_t, error) {
 	fd, err := unix.Openat(dirFD, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, unix.Stat_t{}, fmt.Errorf("open %s: %w", name, err)
+		wrapped := fmt.Errorf("open %s: %w", name, err)
+		if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) {
+			return nil, unix.Stat_t{}, unsafePath(wrapped)
+		}
+		return nil, unix.Stat_t{}, wrapped
 	}
 	var st unix.Stat_t
 	if err = unix.Fstat(fd, &st); err != nil || uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Getuid()) {
 		_ = unix.Close(fd)
-		return nil, unix.Stat_t{}, fmt.Errorf("%s must be a regular file owned by current user", name)
+		return nil, unix.Stat_t{}, unsafePath(fmt.Errorf("%s must be a regular file owned by current user", name))
 	}
 	if err = unix.SetNonblock(fd, false); err != nil {
 		_ = unix.Close(fd)

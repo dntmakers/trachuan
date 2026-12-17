@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sys/unix"
 )
 
 func validFrameworksRelease(rel string) bool {
@@ -21,12 +22,12 @@ func validFrameworksRelease(rel string) bool {
 }
 
 func runFrameworksReleaseRow(ctx context.Context, rel string, stderr io.Writer) int {
-	return runFrameworksReleaseRowWith(ctx, rel, stderr, func(ctx context.Context, rel string) ([]byte, error) {
-		return readFrameworksReleaseRow(ctx, os.Getenv("CORPUS_BUILDER_DATABASE_URL"), rel)
+	return runFrameworksReleaseRowWith(ctx, rel, stderr, func(ctx context.Context, rel, snapshotHash string) ([]byte, error) {
+		return readFrameworksReleaseRow(ctx, os.Getenv("CORPUS_BUILDER_DATABASE_URL"), rel, snapshotHash)
 	})
 }
 
-func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writer, load func(context.Context, string) ([]byte, error)) int {
+func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writer, load func(context.Context, string, string) ([]byte, error)) int {
 	fail := func(code int, err error) int { _, _ = fmt.Fprintln(stderr, err); return code }
 	if !validFrameworksRelease(rel) {
 		return fail(2, errors.New("invalid frameworks release"))
@@ -39,6 +40,9 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 	if err != nil {
 		return fail(1, err)
 	}
+	if err = build.CheckReleaseEntry(work, rel); err != nil {
+		return fail(1, errors.New("invalid frameworks release directory"))
+	}
 	directories := []string{rel, filepath.Join(rel, "release")}
 	for _, dir := range directories {
 		if _, err = build.CheckedDirectory(filepath.Join(work, dir)); err != nil {
@@ -50,18 +54,29 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 		return fail(1, errors.New("open frameworks work directory failed"))
 	}
 	defer func() { _ = root.Close() }()
-	for _, dir := range directories {
-		if err = root.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-			return fail(1, errors.New("create frameworks release directory failed"))
-		}
-		info, statErr := root.Lstat(dir)
-		if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-			return fail(1, errors.New("frameworks release directory must be private"))
-		}
+	base, lock, err := build.OpenRelease(work, rel, false)
+	if err != nil {
+		return fail(1, errors.New("open frameworks release lock failed"))
 	}
-	data, err := load(ctx, rel)
+	defer func() { _ = lock.Close() }()
+	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fail(1, errors.New("frameworks release locked"))
+	}
+	snapshotHash, err := build.CheckSignableMode(base)
+	if err != nil {
+		return fail(1, errors.New("frameworks release mode is not signable"))
+	}
+	data, err := load(ctx, rel, snapshotHash)
 	if err != nil {
 		return fail(1, err)
+	}
+	outputDir := filepath.Join(rel, "release")
+	if err = root.Mkdir(outputDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return fail(1, errors.New("create frameworks release directory failed"))
+	}
+	info, statErr := root.Lstat(outputDir)
+	if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return fail(1, errors.New("frameworks release directory must be private"))
 	}
 	path := filepath.Join(rel, "release", "release.json")
 	file, err := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -94,7 +109,10 @@ func frameworksReleaseRowConfig(builderURL, rel string) (*pgxpool.Config, error)
 	return cfg, nil
 }
 
-func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string) ([]byte, error) {
+func readFrameworksReleaseRow(ctx context.Context, builderURL, rel, snapshotHash string) ([]byte, error) {
+	if snapshotHash == "" {
+		return nil, errors.New("invalid snapshot binding")
+	}
 	cfg, err := frameworksReleaseRowConfig(builderURL, rel)
 	if err != nil {
 		return nil, err
@@ -114,6 +132,10 @@ func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string) ([]by
 	var row map[string]json.RawMessage
 	if json.Unmarshal(release.JSON, &row) != nil {
 		return nil, errors.New("decode frameworks release metadata failed")
+	}
+	var inputHash string
+	if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash || release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() {
+		return nil, errors.New("frameworks release snapshot binding mismatch")
 	}
 	rows, err := db.Query(ctx, `SELECT extname,extversion FROM pg_extension WHERE extname<>'plpgsql' ORDER BY extname`)
 	if err != nil {
