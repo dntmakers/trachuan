@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +49,7 @@ func releaseTreeHash(t *testing.T, base string) [32]byte {
 	return sum
 }
 
-func TestSignableVerifier_RefusalDoesNotModifyRelease(t *testing.T) {
+func TestSignableVerifier_DoesNotModifyRelease(t *testing.T) {
 	for _, tc := range []string{"unsealed snapshot", "legacy unsealed step", "legacy changed dump"} {
 		t.Run(tc, func(t *testing.T) {
 			work := fixture(t)
@@ -68,8 +67,12 @@ func TestSignableVerifier_RefusalDoesNotModifyRelease(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(base, "build", "frameworks.dump"), []byte("changed"), 0600))
 			}
 			before := releaseTreeHash(t, base)
-			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-			require.Error(t, CheckSignableMode(t.Context(), base, opts, fakeEmbedder{}))
+			_, err := CheckSignableMode(base)
+			if tc == "unsealed snapshot" {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
 			require.Equal(t, before, releaseTreeHash(t, base))
 		})
 	}

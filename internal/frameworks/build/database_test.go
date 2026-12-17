@@ -52,9 +52,11 @@ func (d *observingDatabase) Build(ctx context.Context, req DatabaseRequest, load
 
 func TestBuild_OwnershipUsesRequestedReleaseAndRealWorkRoot(t *testing.T) {
 	work := fixture(t)
-	target := filepath.Join(work, "nested/20990102")
-	require.NoError(t, os.MkdirAll(target, 0700))
-	require.NoError(t, os.Symlink(target, filepath.Join(work, "20990101")))
+	target := filepath.Join(work, "20990101")
+	require.NoError(t, os.Mkdir(work, 0700))
+	link := filepath.Join(filepath.Dir(work), "work-link")
+	require.NoError(t, os.Symlink(work, link))
+	t.Setenv("FRAMEWORKS_WORK_DIR", link)
 	database := &observingDatabase{}
 	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, database))
 	realWork, err := filepath.EvalSymlinks(work)

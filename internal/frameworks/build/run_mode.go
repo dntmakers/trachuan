@@ -12,15 +12,14 @@ const (
 	runModeTemp  = ".tmp-run-mode"
 	ordinaryMode = "ordinary\n"
 	trialMode    = "trial-retrieval-4\n"
-	proofMode    = "proof-retrieval-2\n"
 )
 
 func (o RunOptions) runMode() string {
 	if o.TrialRetrieval4 {
 		return trialMode
 	}
-	if o.proofSnapshot {
-		return proofMode
+	if o.modeOverride != "" {
+		return o.modeOverride
 	}
 	return ordinaryMode
 }
@@ -50,7 +49,7 @@ func (o RunOptions) checkRunMode(base string) error {
 	if err != nil {
 		return fmt.Errorf("read run mode %s: %w", runModeFile, err)
 	}
-	if string(data) != ordinaryMode && string(data) != trialMode && string(data) != proofMode {
+	if string(data) != ordinaryMode && string(data) != trialMode && (o.modeOverride == "" || string(data) != o.modeOverride) {
 		return fmt.Errorf("invalid run mode in %s", runModeFile)
 	}
 	if string(data) != o.runMode() {

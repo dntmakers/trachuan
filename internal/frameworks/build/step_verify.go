@@ -47,14 +47,3 @@ func verifyPreparedStep(ctx context.Context, base, step string, request Database
 	}
 	return nil
 }
-
-func verifyStep(ctx context.Context, base, step string, request DatabaseRequest, out io.Writer, embedder Embedder, options RunOptions) error {
-	plan, err := prepareStep(ctx, base, step, embedder, options)
-	if err != nil {
-		return err
-	}
-	if !plan.exists {
-		return fmt.Errorf("step is not sealed")
-	}
-	return verifyPreparedStep(ctx, base, step, request, out, embedder, plan)
-}

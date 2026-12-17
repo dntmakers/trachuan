@@ -1,3 +1,5 @@
+//go:build frameworksproof
+
 package cli
 
 import (
@@ -7,8 +9,20 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"github.com/stretchr/testify/require"
 )
+
+func TestReleaseRow_RejectsMissingLock(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	work := t.TempDir()
+	writeFrameworkSnapshotFixture(t, work, "20990101", "ordinary")
+	require.NoError(t, os.Remove(filepath.Join(work, "20990101", ".lock")))
+	var stderr bytes.Buffer
+	code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, func(context.Context, string, string) ([]byte, error) { return []byte(`{}`), nil })
+	require.NotZero(t, code)
+	require.NoFileExists(t, filepath.Join(work, "20990101", ".lock"))
+}
 
 func TestProof_RefusedExportDoesNotCreateOutput(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -17,7 +31,7 @@ func TestProof_RefusedExportDoesNotCreateOutput(t *testing.T) {
 	base := filepath.Join(work, "20990101")
 	require.NoError(t, os.Remove(filepath.Join(base, "snapshot", "manifest.json")))
 	var stderr bytes.Buffer
-	code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, func(context.Context, string) ([]byte, error) { return []byte(`{}`), nil })
+	code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, func(context.Context, string, string) ([]byte, error) { return []byte(`{}`), nil })
 	require.NotZero(t, code)
 	require.NoDirExists(t, filepath.Join(base, "release"))
 }
@@ -39,7 +53,13 @@ func TestProof_BaselineNeverSignable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			work := t.TempDir()
-			writeFrameworkSnapshotFixture(t, work, "20990101", tc.mode)
+			if tc.mode == "ordinary" {
+				writeFrameworkSnapshotFixture(t, work, "20990101", "ordinary")
+			} else {
+				options := prepareFrameworkSnapshotFixture(t, work)
+				options.TrialRetrieval4 = tc.mode == "trial"
+				require.NoError(t, build.ProofSnapshot(t.Context(), "20990101", options))
+			}
 			base := filepath.Join(work, "20990101")
 			marker := filepath.Join(base, ".run-mode")
 			switch tc.mutation {
@@ -53,7 +73,7 @@ func TestProof_BaselineNeverSignable(t *testing.T) {
 			}
 			var stderr bytes.Buffer
 			called := false
-			code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, func(context.Context, string) ([]byte, error) { called = true; return []byte(`{}`), nil })
+			code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, func(context.Context, string, string) ([]byte, error) { called = true; return []byte(`{}`), nil })
 			if tc.signable {
 				require.Zero(t, code, stderr.String())
 				require.True(t, called)

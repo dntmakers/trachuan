@@ -22,12 +22,12 @@ func validFrameworksRelease(rel string) bool {
 }
 
 func runFrameworksReleaseRow(ctx context.Context, rel string, stderr io.Writer) int {
-	return runFrameworksReleaseRowWith(ctx, rel, stderr, func(ctx context.Context, rel string) ([]byte, error) {
-		return readFrameworksReleaseRow(ctx, os.Getenv("CORPUS_BUILDER_DATABASE_URL"), rel)
+	return runFrameworksReleaseRowWith(ctx, rel, stderr, func(ctx context.Context, rel, snapshotHash string) ([]byte, error) {
+		return readFrameworksReleaseRow(ctx, os.Getenv("CORPUS_BUILDER_DATABASE_URL"), rel, snapshotHash)
 	})
 }
 
-func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writer, load func(context.Context, string) ([]byte, error)) int {
+func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writer, load func(context.Context, string, string) ([]byte, error)) int {
 	fail := func(code int, err error) int { _, _ = fmt.Fprintln(stderr, err); return code }
 	if !validFrameworksRelease(rel) {
 		return fail(2, errors.New("invalid frameworks release"))
@@ -51,23 +51,19 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 		return fail(1, errors.New("open frameworks work directory failed"))
 	}
 	defer func() { _ = root.Close() }()
-	info, statErr := root.Lstat(rel)
-	if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-		return fail(1, errors.New("frameworks release directory must be private"))
-	}
-	fd, err := unix.Open(filepath.Join(work, rel, ".lock"), unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW, 0600)
+	base, lock, err := build.OpenRelease(work, rel, false)
 	if err != nil {
 		return fail(1, errors.New("open frameworks release lock failed"))
 	}
-	defer func() { _ = unix.Close(fd) }()
-	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	defer func() { _ = lock.Close() }()
+	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return fail(1, errors.New("frameworks release locked"))
 	}
-	options := newFrameworkBuildOptions(build.NewLazyPDFRuntime(ctx), parse.Default())
-	if err = build.CheckSignableMode(ctx, filepath.Join(work, rel), options, newFrameworkEmbedder()); err != nil {
+	snapshotHash, err := build.CheckSignableMode(base)
+	if err != nil {
 		return fail(1, errors.New("frameworks release mode is not signable"))
 	}
-	data, err := load(ctx, rel)
+	data, err := load(ctx, rel, snapshotHash)
 	if err != nil {
 		return fail(1, err)
 	}
@@ -75,7 +71,7 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 	if err = root.Mkdir(outputDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return fail(1, errors.New("create frameworks release directory failed"))
 	}
-	info, statErr = root.Lstat(outputDir)
+	info, statErr := root.Lstat(outputDir)
 	if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
 		return fail(1, errors.New("frameworks release directory must be private"))
 	}
@@ -110,7 +106,7 @@ func frameworksReleaseRowConfig(builderURL, rel string) (*pgxpool.Config, error)
 	return cfg, nil
 }
 
-func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string) ([]byte, error) {
+func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string, snapshotHash ...string) ([]byte, error) {
 	cfg, err := frameworksReleaseRowConfig(builderURL, rel)
 	if err != nil {
 		return nil, err
@@ -130,6 +126,15 @@ func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string) ([]by
 	var row map[string]json.RawMessage
 	if json.Unmarshal(release.JSON, &row) != nil {
 		return nil, errors.New("decode frameworks release metadata failed")
+	}
+	if len(snapshotHash) > 1 {
+		return nil, errors.New("invalid snapshot binding")
+	}
+	if len(snapshotHash) == 1 {
+		var inputHash string
+		if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash[0] || release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() {
+			return nil, errors.New("frameworks release snapshot binding mismatch")
+		}
 	}
 	rows, err := db.Query(ctx, `SELECT extname,extversion FROM pg_extension WHERE extname<>'plpgsql' ORDER BY extname`)
 	if err != nil {

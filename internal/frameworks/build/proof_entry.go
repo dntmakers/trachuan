@@ -1,13 +1,14 @@
+//go:build frameworksproof
+
 package build
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"danny.vn/trachuan/internal/frameworks/lawinput"
-	"golang.org/x/sys/unix"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 type proofError struct {
@@ -23,7 +24,7 @@ func ProofFailureCode(err error) string {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return "cancelled"
 	}
-	if errors.Is(err, errUnsafePath) || errors.Is(err, lawinput.ErrUnsafePath) {
+	if errors.Is(err, errUnsafePath) || errors.Is(err, lawinput.ErrUnsafePath) || errors.Is(err, releaseverify.ErrUnsafePath) {
 		return "unsafe_path"
 	}
 	var failure *proofError
@@ -33,21 +34,9 @@ func ProofFailureCode(err error) string {
 	return "internal"
 }
 
-func (o RunOptions) lockFailure(err error) error {
-	if o.proofSnapshot && errors.Is(err, unix.EWOULDBLOCK) {
-		return proofFailure("locked", err)
-	}
-	return hide("release locked", err)
-}
-
-func (o RunOptions) stepFailure(step string, err error) error {
-	if o.proofSnapshot {
-		return proofFailure("snapshot", err)
-	}
-	return fmt.Errorf("%s: %w", step, err)
-}
-
 func ProofSnapshot(ctx context.Context, rel string, options RunOptions) error {
-	options.proofSnapshot = true
+	options.snapshotOnly = true
+	options.modeOverride = "proof-retrieval-2\n"
+	options.classifyFailure = proofFailure
 	return RunWithOptions(ctx, rel, io.Discard, nil, nil, options)
 }

@@ -204,11 +204,13 @@ step and temporary directories), each checked when first used; all reads and
 writes then go through the checked real path, never the original value.
 
 One command runs per `<rel>`: it holds an exclusive lock file
-`FRAMEWORKS_WORK_DIR/<rel>/.lock` for the whole run. Under the lock it first
-removes leftover `.tmp-*` directories in that `<rel>` directory. A step writes
-into `FRAMEWORKS_WORK_DIR/<rel>/.tmp-<step>-<run id>` on the same filesystem,
-syncs its files and the directory, then renames it to `<step>`. A step directory
-is therefore whole or absent, and never modified afterwards.
+`FRAMEWORKS_WORK_DIR/<rel>/.lock` for the whole run. `<rel>` is a real directory
+owned by the user with mode 0700, never a link, and `.lock` a regular 0600 file
+opened without following links. Under the lock it first removes leftover
+`.tmp-*` directories in that `<rel>` directory. A step writes into
+`FRAMEWORKS_WORK_DIR/<rel>/.tmp-<step>-<run id>` on the same filesystem, syncs
+its files and the directory, then renames it to `<step>`. A step directory is
+therefore whole or absent, and never modified afterwards.
 
 A rerun validates and skips each existing step directory. It checks its
 manifest, output hashes and recorded inputs against the sealed recipes. Older
@@ -239,7 +241,11 @@ mode record is published like a step directory. Before `snapshot` is sealed the
 retry removes, so no trial state reaches an ordinary run. State without a mode
 record from an older binary is accepted only for an ordinary resume of a sealed,
 verified retrieval 2 build; any other unmarked state is refused and needs a new
-`<rel>`.
+`<rel>`. Release-row export takes the existing lock without creating it and
+checks only sealed state, never a live tool or signature: an absent or ordinary
+mode record, snapshot files matching the snapshot manifest with no mode binding,
+the row's `parse_input_hash` recomputed from that manifest, and the ordinary
+retrieval recipe version. It changes nothing under the work root.
 
 A run reads each manifest (the snapshot's and each step's) once and keeps it for
 the whole run. Every file a step consumes is checked against that manifest and

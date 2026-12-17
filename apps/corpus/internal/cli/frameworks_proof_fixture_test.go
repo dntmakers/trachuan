@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func writeFrameworkSnapshotFixture(t *testing.T, work, rel, mode string) {
+func prepareFrameworkSnapshotFixture(t *testing.T, work string) build.RunOptions {
 	t.Helper()
 	t.Setenv("TMPDIR", os.Getenv("TMPDIR"))
 	root := t.TempDir()
@@ -27,12 +27,13 @@ func writeFrameworkSnapshotFixture(t *testing.T, work, rel, mode string) {
 	//nolint:misspell // Registry fields follow the design.
 	registry := fmt.Sprintf("frameworks:\n  - code: fw-alpha\n    version: v1\n    name: Invented\n    publisher: Invented\n    language: en\n    access: free\n    licence_kind: cc0\n    licence_url: https://example.invalid/license\n    ordinal: 1\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 1\n    files:\n      - path: catalog.json\n        sha256: %x\n        size: %d\n        role: catalog\n        format: oscal-json\n", sha256.Sum256(data), len(data))
 	require.NoError(t, os.WriteFile("sources/frameworks.yaml", []byte(registry), 0600))
-	options := newFrameworkBuildOptions(build.NewLazyPDFRuntime(t.Context()), parse.Default())
-	if mode == "ordinary" {
-		_ = build.RunWithOptions(t.Context(), rel, io.Discard, nil, nil, options)
-	} else {
-		options.TrialRetrieval4 = mode == "trial"
-		require.NoError(t, build.ProofSnapshot(t.Context(), rel, options))
-	}
+	return newFrameworkBuildOptions(build.NewLazyPDFRuntime(t.Context()), parse.Default())
+}
+
+func writeFrameworkSnapshotFixture(t *testing.T, work, rel, mode string) {
+	t.Helper()
+	require.Equal(t, "ordinary", mode)
+	options := prepareFrameworkSnapshotFixture(t, work)
+	_ = build.RunWithOptions(t.Context(), rel, io.Discard, nil, nil, options)
 	require.FileExists(t, filepath.Join(work, rel, "snapshot", "manifest.json"))
 }

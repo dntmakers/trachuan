@@ -23,7 +23,9 @@ type runState struct {
 
 type RunOptions struct {
 	TrialRetrieval4       bool
-	proofSnapshot         bool
+	snapshotOnly          bool
+	modeOverride          string
+	classifyFailure       func(string, error) error
 	state                 *runState
 	PDFRuntime            PDFRuntime
 	OCRCapture            OCRCapture
@@ -63,15 +65,12 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if !contained(base, work) {
 		return unsafePathError{fmt.Errorf("release directory outside work directory")}
 	}
-	if err = makeDirectory(base); err != nil {
+	base, lock, err := OpenRelease(work, rel, true)
+	if err != nil {
 		return err
 	}
-	fd, err := unix.Open(filepath.Join(base, ".lock"), unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW, 0600)
-	if err != nil {
-		return hide("open release lock", err)
-	}
-	defer func() { _ = unix.Close(fd) }()
-	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	defer func() { _ = lock.Close() }()
+	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return options.lockFailure(err)
 	}
 	entries, err := os.ReadDir(base)
@@ -79,7 +78,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 		return hide("read release directory", err)
 	}
 	options.state = &runState{parserTable: options.ParserTable}
-	if options.proofSnapshot && len(entries) != 1 {
+	if options.snapshotOnly && len(entries) != 1 {
 		return fmt.Errorf("snapshot requires a fresh release")
 	}
 	if err = options.bindRunMode(base, entries); err != nil {
@@ -103,7 +102,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 		if err = runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...); err != nil {
 			return options.stepFailure(step, err)
 		}
-		if step == "snapshot" && options.proofSnapshot {
+		if step == "snapshot" && options.snapshotOnly {
 			return nil
 		}
 		if step == "build" && options.state.legacy {

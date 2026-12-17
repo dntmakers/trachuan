@@ -161,14 +161,6 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 	return &value, nil
 }
 
-func snapshotAbsent(base string) (bool, error) {
-	_, err := os.Lstat(filepath.Join(base, "snapshot"))
-	if errors.Is(err, os.ErrNotExist) {
-		return true, nil
-	}
-	return false, err
-}
-
 func readSnapshotParseInputs(base string, table parse.Table) (*snapshotParseInputs, error) {
 	dir := filepath.Join(base, "snapshot")
 	data, err := readFile(filepath.Join(dir, "manifest.json"))

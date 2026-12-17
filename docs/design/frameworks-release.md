@@ -47,10 +47,10 @@ lock, settings, size receipts, held-file checks and no-overwrite rule:
 | `changes.jsonl`   | `evaluate/changes.jsonl`                                                 |
 | `release.json`    | `release/release.json`, written by `corpus frameworks release-row <rel>` |
 
+After the [export check](frameworks-build.md#runs-resume-and-failure),
 `corpus frameworks release-row <rel>` reads `frameworks_<rel>` read-only and
-writes `FRAMEWORKS_WORK_DIR/<rel>/release/release.json`: the `release` row
-(columns except `singleton`) and the database's extension names and versions as
-`extensions`. It reads no workshop state.
+writes `release/release.json`: the `release` row (columns except `singleton`)
+and the database's extension names and versions as `extensions`.
 
 Every temporary file the uploader makes (multipart parts, the fetched previous
 report, verification output) goes under `FRAMEWORKS_WORK_DIR/<rel>/.upload/`,

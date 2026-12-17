@@ -1,3 +1,5 @@
+//go:build frameworksproof
+
 package build
 
 import (
@@ -15,6 +17,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func signableModeError(base string) error {
+	_, err := CheckSignableMode(base)
+	return err
+}
+
 func TestSignableVerifier_NoRunStep(t *testing.T) {
 	data, err := os.ReadFile("release_mode.go")
 	require.NoError(t, err)
@@ -22,7 +29,7 @@ func TestSignableVerifier_NoRunStep(t *testing.T) {
 }
 
 func TestProofSnapshot_LockCodeOnlyForContention(t *testing.T) {
-	opts := RunOptions{proofSnapshot: true}
+	opts := RunOptions{snapshotOnly: true, classifyFailure: proofFailure}
 	require.Equal(t, "locked", ProofFailureCode(opts.lockFailure(unix.EWOULDBLOCK)))
 	require.Equal(t, "internal", ProofFailureCode(opts.lockFailure(unix.EIO)))
 	require.Equal(t, "unsafe_path", ProofFailureCode(proofFailure("snapshot", lawinput.ErrUnsafePath)))
@@ -79,7 +86,7 @@ func TestProofSnapshot_SignabilityRequiresSnapshot(t *testing.T) {
 	base := filepath.Join(work, "20990101")
 	require.NoError(t, os.MkdirAll(base, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(base, ".run-mode"), []byte("ordinary\n"), 0600))
-	require.Error(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.Error(t, signableModeError(base))
 }
 
 func TestProofSnapshot_OrdinaryAndLegacy(t *testing.T) {
@@ -87,11 +94,35 @@ func TestProofSnapshot_OrdinaryAndLegacy(t *testing.T) {
 	const rel = "20990101"
 	require.NoError(t, testRun(t.Context(), rel, io.Discard))
 	base := filepath.Join(work, rel)
-	require.NoError(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.NoError(t, signableModeError(base))
 	require.NoError(t, os.Remove(filepath.Join(base, ".run-mode")))
-	require.NoError(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.NoError(t, signableModeError(base))
 	require.NoError(t, os.WriteFile(filepath.Join(base, "build", "frameworks.dump"), []byte("changed"), 0600))
-	require.Error(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.NoError(t, signableModeError(base))
+}
+
+func TestProofSnapshot_ParseInputHashBindsMode(t *testing.T) {
+	work := fixture(t)
+	options := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	_ = RunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, nil, options)
+	require.NoError(t, ProofSnapshot(t.Context(), "20990102", options))
+	var hashes []string
+	var manifests []manifest
+	for _, rel := range []string{"20990101", "20990102"} {
+		raw, err := os.ReadFile(filepath.Join(work, rel, "snapshot", "manifest.json"))
+		require.NoError(t, err)
+		manifestHash := digest(raw)
+		inputs, err := stepInputs(filepath.Join(work, rel), "parse", &manifestHash)
+		require.NoError(t, err)
+		m, err := decodeSnapshotManifest(raw)
+		require.NoError(t, err)
+		delete(m.Inputs, runModeFile)
+		delete(m.Outputs, runModeFile)
+		manifests = append(manifests, m)
+		hashes = append(hashes, stepInputHash(inputs))
+	}
+	require.Equal(t, manifests[0], manifests[1])
+	require.NotEqual(t, hashes[0], hashes[1])
 }
 
 func TestProofSnapshot_BaselineFence(t *testing.T) {
@@ -110,9 +141,9 @@ func TestProofSnapshot_BaselineFence(t *testing.T) {
 		opts.TrialRetrieval4 = trial
 		require.Error(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts))
 	}
-	require.Error(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.Error(t, signableModeError(base))
 	require.NoError(t, os.Remove(filepath.Join(base, ".run-mode")))
-	require.Error(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.Error(t, signableModeError(base))
 	require.NoError(t, os.WriteFile(filepath.Join(base, ".run-mode"), []byte("ordinary\n"), 0600))
-	require.Error(t, CheckSignableMode(t.Context(), base, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}, fakeEmbedder{}))
+	require.Error(t, signableModeError(base))
 }

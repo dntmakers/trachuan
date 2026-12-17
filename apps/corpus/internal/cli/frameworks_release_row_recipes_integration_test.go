@@ -179,6 +179,7 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_BUILDER_DATABASE_URL", builder)
 	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
+	bindFrameworkSnapshot(t, conn, work, rel)
 	var out, stderr bytes.Buffer
 	if code := Run(ctx, []string{"frameworks", "release-row", rel}, &out, &stderr); code != 0 {
 		t.Fatalf("release-row failed: %s", stderr.String())
@@ -237,6 +238,7 @@ func TestFrameworksReleaseRow_RecipeReader(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_BUILDER_DATABASE_URL", builder)
 	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
+	bindFrameworkSnapshot(t, conn, work, rel)
 	_, err := conn.Exec(ctx, `UPDATE release SET dense_recipe='{}',lexical_recipe='{}',retrieval_recipe='{}'`)
 	require.NoError(t, err)
 	var out, stderr bytes.Buffer

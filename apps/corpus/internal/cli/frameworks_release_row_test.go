@@ -17,7 +17,7 @@ func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T)
 	t.Setenv("CORPUS_DATABASE_URL", "invalid workshop must stay unread")
 	writeFrameworkSnapshotFixture(t, work, "20990101_1", "ordinary")
 	var stderr bytes.Buffer
-	load := func(_ context.Context, rel string) ([]byte, error) {
+	load := func(_ context.Context, rel string, _ string) ([]byte, error) {
 		if rel != "20990101_1" {
 			t.Fatal("wrong release requested")
 		}
@@ -49,7 +49,7 @@ func TestFrameworksReleaseRow_RejectsTraversalAndSymlinkOutput(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
-	load := func(context.Context, string) ([]byte, error) { return []byte(`{}`), nil }
+	load := func(context.Context, string, string) ([]byte, error) { return []byte(`{}`), nil }
 	for _, rel := range []string{"../20990101", "20990101/../../escape", "", "20990101_bad"} {
 		var stderr bytes.Buffer
 		if code := runFrameworksReleaseRowWith(t.Context(), rel, &stderr, load); code == 0 {
@@ -90,7 +90,7 @@ func TestFrameworksReleaseRow_RefusesSyncedWorkBeforeLoadingOrWriting(t *testing
 			}
 			t.Setenv("FRAMEWORKS_WORK_DIR", work)
 			loaded := false
-			load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+			load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
 			var stderr bytes.Buffer
 			code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, load)
 			if code != 1 || !strings.Contains(stderr.String(), "sync folder refused") {
@@ -148,7 +148,7 @@ func TestFrameworksReleaseRow_RefusesSyncedDescendantsBeforeLoadingOrWriting(t *
 			}
 			t.Setenv("FRAMEWORKS_WORK_DIR", work)
 			loaded := false
-			load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+			load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
 			var stderr bytes.Buffer
 			if code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, load); code != 1 || !strings.Contains(stderr.String(), "sync folder refused") {
 				t.Fatal("accepted synced descendant")
@@ -173,7 +173,7 @@ func TestFrameworksReleaseRow_RejectsUnsupportedSuffixBeforeLoading(t *testing.T
 	for _, rel := range []string{"20990101_", "20990101_100", "20990101_1234"} {
 		var stderr bytes.Buffer
 		loaded := false
-		load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+		load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
 		code := runFrameworksReleaseRowWith(t.Context(), rel, &stderr, load)
 		if code != 2 || loaded {
 			t.Fatalf("accepted unsupported suffix %s", rel)
