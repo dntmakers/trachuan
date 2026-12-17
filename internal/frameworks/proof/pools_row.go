@@ -57,7 +57,7 @@ func DecodePoolRow(r io.Reader) (PoolRow, error) {
 	if err = decoder.Decode(&row); err != nil {
 		return row, fmt.Errorf("decode pool row: %w", err)
 	}
-	if row.Version != 1 || row.Release == "" || len(row.Bindings) == 0 || row.Membership == nil || row.RuntimeDeltas == nil || row.Snapshot.Versions == nil || row.Snapshot.Controls == nil || row.Snapshot.Chunks == nil {
+	if row.Version != 1 || row.Release == "" || len(row.Bindings) == 0 || row.Membership == nil || row.RuntimeDeltas == nil || row.Snapshot.Versions == nil || row.Snapshot.Frameworks == nil || row.Snapshot.Membership == nil || row.Snapshot.LawBasis == nil || row.Snapshot.Mappings == nil || row.Snapshot.Unresolved == nil || row.Snapshot.Controls == nil || row.Snapshot.Chunks == nil {
 		return PoolRow{}, fmt.Errorf("incomplete pool row")
 	}
 	if !validPoolRow(row) {
@@ -91,13 +91,32 @@ func validPoolRow(row PoolRow) bool {
 			return false
 		}
 	}
-	for _, r := range row.Snapshot.Controls {
-		if r.Key == "" || !validHash(r.Hash) || r.VectorHash != "" {
+	for _, group := range [][]PoolRecord{row.Snapshot.Frameworks, row.Snapshot.LawBasis, row.Snapshot.Membership, row.Snapshot.Unresolved, row.Snapshot.Controls} {
+		for _, r := range group {
+			if r.Key == "" || !validHash(r.Hash) || r.VectorHash != "" {
+				return false
+			}
+		}
+	}
+	for _, r := range append(append([]PoolRecord{}, row.Snapshot.Frameworks...), row.Snapshot.LawBasis...) {
+		if r.Version != (VersionKey{}) {
 			return false
 		}
 	}
+	for _, m := range row.Snapshot.Mappings {
+		if m.Owner.Code == "" || m.Owner.Version == "" || (m.Target.Code == "") != (m.Target.Version == "") || m.Key == "" || m.RelaxedKey == "" || !validHash(m.Hash) || m.EvidenceHash != "" && !validHash(m.EvidenceHash) {
+			return false
+		}
+	}
+	controls := make(map[VersionKey]map[string]bool)
+	for _, r := range row.Snapshot.Controls {
+		if controls[r.Version] == nil {
+			controls[r.Version] = map[string]bool{}
+		}
+		controls[r.Version][r.Key] = true
+	}
 	for _, r := range row.Snapshot.Chunks {
-		if r.Key == "" || !validHash(r.Hash) || !validHash(r.VectorHash) {
+		if r.Key.Handle == "" || (r.Key.Index != "body" && r.Key.Index != "public") || r.Key.Ordinal < 0 || (r.Key.Index == "public" && r.Key.Ordinal != 0) || !controls[r.Version][r.Key.Handle] || !validHash(r.Hash) || !validHash(r.VectorHash) {
 			return false
 		}
 	}
@@ -108,10 +127,18 @@ func validPoolRow(row PoolRow) bool {
 	}
 	ordered := row.Snapshot
 	ordered.Versions = append([]PoolVersion{}, ordered.Versions...)
+	ordered.Frameworks = append([]PoolRecord{}, ordered.Frameworks...)
+	ordered.LawBasis = append([]PoolRecord{}, ordered.LawBasis...)
+	ordered.Mappings = append([]PoolMapping{}, ordered.Mappings...)
+	ordered.Unresolved = append([]PoolRecord{}, ordered.Unresolved...)
+	ordered.Membership = append([]PoolRecord{}, ordered.Membership...)
 	ordered.Controls = append([]PoolRecord{}, ordered.Controls...)
-	ordered.Chunks = append([]PoolRecord{}, ordered.Chunks...)
+	ordered.Chunks = append([]PoolChunkRecord{}, ordered.Chunks...)
 	sortPoolSnapshot(&ordered)
-	if !reflect.DeepEqual(ordered.Versions, row.Snapshot.Versions) || !reflect.DeepEqual(ordered.Controls, row.Snapshot.Controls) || !reflect.DeepEqual(ordered.Chunks, row.Snapshot.Chunks) {
+	if !reflect.DeepEqual(ordered.Frameworks, row.Snapshot.Frameworks) || !reflect.DeepEqual(ordered.LawBasis, row.Snapshot.LawBasis) || !reflect.DeepEqual(ordered.Mappings, row.Snapshot.Mappings) || !reflect.DeepEqual(ordered.Unresolved, row.Snapshot.Unresolved) {
+		return false
+	}
+	if !reflect.DeepEqual(ordered.Versions, row.Snapshot.Versions) || !reflect.DeepEqual(ordered.Membership, row.Snapshot.Membership) || !reflect.DeepEqual(ordered.Controls, row.Snapshot.Controls) || !reflect.DeepEqual(ordered.Chunks, row.Snapshot.Chunks) {
 		return false
 	}
 	return sort.SliceIsSorted(row.Membership, func(i, j int) bool {
@@ -122,6 +149,88 @@ func validPoolRow(row PoolRow) bool {
 		return a.Version < b.Version
 	})
 }
+func samePoolMappings(old, next []PoolMapping, entrants map[VersionKey]bool) bool {
+	type mappingKey struct {
+		owner VersionKey
+		key   string
+	}
+	collect := func(records []PoolMapping) (map[mappingKey]string, map[mappingKey]int, bool) {
+		exact := map[mappingKey]string{}
+		relaxed := map[mappingKey]int{}
+		seen := map[mappingKey]bool{}
+		for _, r := range records {
+			canonical, relaxedKey, ok := poolMappingKeys(r)
+			if !ok {
+				return nil, nil, false
+			}
+			key := mappingKey{r.Owner, canonical}
+			if seen[key] {
+				return nil, nil, false
+			}
+			seen[key] = true
+			if entrants[r.Owner] {
+				continue
+			}
+			if entrants[r.Target] {
+				relaxed[mappingKey{r.Owner, relaxedKey}]++
+			} else {
+				exact[key] = r.Hash + ":" + r.EvidenceHash
+			}
+		}
+		return exact, relaxed, true
+	}
+	a, ar, ok := collect(old)
+	if !ok {
+		return false
+	}
+	b, br, ok := collect(next)
+	if !ok {
+		return false
+	}
+	return reflect.DeepEqual(a, b) && reflect.DeepEqual(ar, br)
+}
+
+func poolRecordIdentity(key string, code PoolCode) (string, bool) {
+	if code != PoolMembership {
+		return key, true
+	}
+	var parts []json.RawMessage
+	if err := json.Unmarshal([]byte(key), &parts); err != nil || len(parts) == 0 {
+		return "", false
+	}
+	canonical, err := exactjson.CanonicalJSON([]byte(key))
+	return string(canonical), err == nil
+}
+
+func poolMappingKeys(m PoolMapping) (string, string, bool) {
+	var parts []json.RawMessage
+	if err := json.Unmarshal([]byte(m.Key), &parts); err != nil || len(parts) != 10 {
+		return "", "", false
+	}
+	var code, version string
+	if json.Unmarshal(parts[2], &code) != nil || json.Unmarshal(parts[3], &version) != nil || (VersionKey{Code: code, Version: version}) != m.Target {
+		return "", "", false
+	}
+	relaxed := append(append([]json.RawMessage{}, parts[:4]...), parts[5:]...)
+	encoded, err := json.Marshal(relaxed)
+	if err != nil {
+		return "", "", false
+	}
+	canonical, err := exactjson.CanonicalJSON([]byte(m.Key))
+	if err != nil {
+		return "", "", false
+	}
+	expected, err := exactjson.CanonicalJSON(encoded)
+	if err != nil {
+		return "", "", false
+	}
+	supplied, err := exactjson.CanonicalJSON([]byte(m.RelaxedKey))
+	if err != nil || !bytes.Equal(expected, supplied) {
+		return "", "", false
+	}
+	return string(canonical), string(expected), true
+}
+
 func poolExactShape(v any, t reflect.Type) bool {
 	switch t.Kind() {
 	case reflect.Struct:

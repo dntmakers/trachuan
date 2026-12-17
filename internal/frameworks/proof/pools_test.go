@@ -10,7 +10,7 @@ import (
 
 func TestComparePools(t *testing.T) {
 	key := VersionKey{Code: "a", Version: "1"}
-	old := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: "one"}}, Controls: []PoolRecord{{Version: key, Key: "c", Hash: "one"}}, Chunks: []PoolRecord{{Version: key, Key: "c/body/0", Hash: "one", VectorHash: "v"}}}
+	old := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: "one"}}, Controls: []PoolRecord{{Version: key, Key: "c", Hash: "one"}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "c", Index: "body"}, Hash: "one", VectorHash: "v"}}}
 	cases := []struct {
 		name     string
 		change   func(*PoolSnapshot)
@@ -32,12 +32,100 @@ func TestComparePools(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := PoolSnapshot{Versions: append([]PoolVersion{}, old.Versions...), Controls: append([]PoolRecord{}, old.Controls...), Chunks: append([]PoolRecord{}, old.Chunks...)}
+			s := PoolSnapshot{Versions: append([]PoolVersion{}, old.Versions...), Controls: append([]PoolRecord{}, old.Controls...), Chunks: append([]PoolChunkRecord{}, old.Chunks...)}
 			tc.change(&s)
 			if got := ComparePools(old, s, tc.entrants); got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestComparePools_DuplicateMembershipKeySpellings(t *testing.T) {
+	key := VersionKey{Code: "alpha", Version: "1"}
+	snapshot := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: "v"}}, Membership: []PoolRecord{
+		{Version: key, Key: `["source_file","a","hash"]`, Hash: "a"},
+		{Version: key, Key: `[ "source_file", "a", "hash" ]`, Hash: "a"},
+	}}
+	if got := ComparePools(snapshot, snapshot, nil); got != PoolMembership {
+		t.Fatalf("duplicate membership got %q", got)
+	}
+}
+
+func TestComparePools_DuplicateMappingKeySpellings(t *testing.T) {
+	owner := VersionKey{Code: "alpha", Version: "1"}
+	old := PoolSnapshot{Versions: []PoolVersion{{Key: owner, Hash: "v"}}, Mappings: []PoolMapping{
+		{Owner: owner, Target: owner, Key: `["within_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["within_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: "a"},
+		{Owner: owner, Target: owner, Key: `[ "within_version", "A", "alpha", "1", "B", null, null, null, "related", "invented" ]`, RelaxedKey: `["within_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: "a"},
+	}}
+	if got := ComparePools(old, old, nil); got != PoolControl {
+		t.Fatalf("duplicate mapping got %q", got)
+	}
+}
+
+func TestComparePools_EntrantMappings(t *testing.T) {
+	owner := VersionKey{Code: "alpha", Version: "1"}
+	entrant := VersionKey{Code: "beta", Version: "1"}
+	relaxed := `["cross_version","A","beta","1",null,null,null,"related","invented"]`
+	old := PoolSnapshot{Versions: []PoolVersion{{Key: owner, Hash: "v"}}, Mappings: []PoolMapping{{Owner: owner, Target: entrant, Key: `["cross_version","A","beta","1","old",null,null,null,"related","invented"]`, Hash: "old", RelaxedKey: relaxed, EvidenceHash: "old-evidence"}}}
+	next := PoolSnapshot{Versions: []PoolVersion{{Key: owner, Hash: "v"}, {Key: entrant, Hash: "new"}}, Mappings: []PoolMapping{{Owner: owner, Target: entrant, Key: `["cross_version","A","beta","1","new",null,null,null,"related","invented"]`, Hash: "new", RelaxedKey: relaxed, EvidenceHash: "new-evidence"}}}
+	if got := ComparePools(old, next, []VersionKey{entrant}); got != "" {
+		t.Fatalf("entrant canonicalization: %q", got)
+	}
+	next.Mappings[0].RelaxedKey = "changed"
+	if got := ComparePools(old, next, []VersionKey{entrant}); got != PoolControl {
+		t.Fatalf("changed mapping: %q", got)
+	}
+	next.Mappings[0].RelaxedKey = relaxed
+	next.Mappings = append(next.Mappings, next.Mappings[0])
+	if got := ComparePools(old, next, []VersionKey{entrant}); got != PoolControl {
+		t.Fatalf("duplicate mapping: %q", got)
+	}
+	next.Mappings[1].Key = `["cross_version","A","beta","1","other",null,null,null,"related","invented"]`
+	if got := ComparePools(old, next, []VersionKey{entrant}); got != PoolControl {
+		t.Fatalf("split mapping: %q", got)
+	}
+	next.Mappings = next.Mappings[:1]
+	next.InvalidGaps = true
+	if got := ComparePools(old, next, []VersionKey{entrant}); got != PoolMembership {
+		t.Fatalf("invalid gap: %q", got)
+	}
+}
+
+func TestComparePools_DuplicateStableKeys(t *testing.T) {
+	key := VersionKey{Code: "alpha", Version: "1"}
+	version := PoolVersion{Key: key, Hash: "v"}
+	record := PoolRecord{Version: key, Key: "x", Hash: "h"}
+	chunk := PoolChunkRecord{Version: key, Key: PoolChunkKey{Handle: "x", Index: "body"}, Hash: "h", VectorHash: "v"}
+	cases := []struct {
+		snapshot PoolSnapshot
+		want     PoolCode
+	}{
+		{PoolSnapshot{Versions: []PoolVersion{version, version}}, PoolMembership},
+		{PoolSnapshot{Versions: []PoolVersion{version}, Membership: []PoolRecord{record, record}}, PoolMembership},
+		{PoolSnapshot{Versions: []PoolVersion{version}, Controls: []PoolRecord{record, record}}, PoolControl},
+		{PoolSnapshot{Versions: []PoolVersion{version}, Chunks: []PoolChunkRecord{chunk, chunk}}, PoolChunk},
+	}
+	for _, tc := range cases {
+		if got := ComparePools(tc.snapshot, tc.snapshot, nil); got != tc.want {
+			t.Fatalf("got %q want %q", got, tc.want)
+		}
+	}
+}
+
+func TestComparePools_ChunkPrecedesVector(t *testing.T) {
+	key := VersionKey{Code: "alpha", Version: "1"}
+	old := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: "version"}}, Chunks: []PoolChunkRecord{
+		{Version: key, Key: PoolChunkKey{Handle: "a", Index: "body"}, Hash: "posting", VectorHash: "vector"},
+		{Version: key, Key: PoolChunkKey{Handle: "b", Index: "body"}, Hash: "posting", VectorHash: "vector"},
+	}}
+	next := PoolSnapshot{Versions: old.Versions, Chunks: append([]PoolChunkRecord{}, old.Chunks...)}
+	next.Chunks[0].Hash = "changed"
+	next.Chunks[1].VectorHash = "changed"
+	for i := 0; i < 1000; i++ {
+		if got := ComparePools(old, next, nil); got != PoolChunk {
+			t.Fatalf("iteration %d: got %q, want %q", i, got, PoolChunk)
+		}
 	}
 }
 
@@ -63,10 +151,41 @@ func TestComparePools_RelativeVersionOrder(t *testing.T) {
 	}
 }
 
+func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	key := VersionKey{Code: "alpha", Version: "1"}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{{Version: key, Key: "A", Hash: hash}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "A", Index: "body"}, Hash: hash, VectorHash: hash}}}}
+	raw, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodePoolRow(strings.NewReader(string(raw))); err != nil {
+		t.Fatal(err)
+	}
+	for _, chunkKey := range []PoolChunkKey{{Handle: "missing", Index: "body"}, {Handle: "A", Index: "other"}, {Handle: "A", Index: "public", Ordinal: 1}, {Handle: "A", Index: "body", Ordinal: -1}} {
+		row.Snapshot.Chunks[0].Key = chunkKey
+		encoded, marshalErr := json.Marshal(row)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if _, decodeErr := DecodePoolRow(strings.NewReader(string(encoded))); decodeErr == nil {
+			t.Fatalf("accepted %+v", chunkKey)
+		}
+	}
+	duplicate := strings.Replace(string(raw), `"chunks":[`, `"chunks":[{"version":{"code":"alpha","version":"1"},"key":{"ordinal":0,"index":"body","handle":"A"},"hash":"`+hash+`","vector_hash":"`+hash+`"},`, 1)
+	if _, err := DecodePoolRow(strings.NewReader(duplicate)); err == nil {
+		t.Fatal("accepted duplicate chunk key")
+	}
+	bad := strings.Replace(string(raw), `"key":{"handle":"A","index":"body","ordinal":0}`, `"key":"[\"A\", \"body\", 0]"`, 1)
+	if _, err := DecodePoolRow(strings.NewReader(bad)); err == nil {
+		t.Fatal("accepted string chunk key")
+	}
+}
+
 func TestDecodePoolRow_Closed(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Controls: []PoolRecord{}, Chunks: []PoolRecord{}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)
