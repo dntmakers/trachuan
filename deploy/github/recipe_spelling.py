@@ -93,8 +93,10 @@ def law(row_data, report_data, manifest_data=None):
 
 
 def frameworks(paths):
+    from frameworks_release import check_build_record
     row, build, evaluate, report = (parse(paths[name].read_bytes()) for name in
                                      ('release.json', 'build.json', 'evaluate.json', 'report.json'))
+    check_build_record(build)
     expected_hashes = {'snapshot', 'parse', 'relate', 'chunk', 'embed', 'build', 'evaluate'}
     row_names = ('snapshot', 'parse', 'relate', 'chunk', 'embed', 'dense', 'lexical', 'retrieval')
     if (not isinstance(row, dict) or not isinstance(report, dict) or

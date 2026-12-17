@@ -20,6 +20,36 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def check(self, value=None, rel=REL):
         return self.module.validate_release(rel, write_objects(self.path / 'objects', value or self.value))
 
+    def test_build_record_root_must_be_object(self):
+        for value in ('proof_mode', ['proof_mode']):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'object'):
+                self.module.check_build_record(value)
+
+    def test_spelling_reader_refuses_top_level_proof_mode(self):
+        from recipe_spelling import frameworks
+        for marker in ('proof-retrieval-2', 'other', None):
+            with self.subTest(marker=marker):
+                value = state()
+                value['build']['proof_mode'] = marker
+                with self.assertRaisesRegex(ValueError, 'proof mode'):
+                    frameworks(write_objects(self.path / 'objects', bind(value)))
+        value = state()
+        value['build']['extra'] = {'proof_mode': 'invented'}
+        frameworks(write_objects(self.path / 'objects', bind(value)))
+        frameworks(write_objects(self.path / 'objects', state()))
+
+    def test_proof_mode_is_refused_only_at_top_level(self):
+        for marker in ('proof-retrieval-2', 'other', None):
+            with self.subTest(marker=marker):
+                value = state()
+                value['build']['proof_mode'] = marker
+                with self.assertRaisesRegex(ValueError, 'proof mode'):
+                    self.check(bind(value))
+        value = state()
+        value['build']['extra'] = {'proof_mode': 'invented'}
+        self.check(bind(value))
+        self.check(state())
+
     def test_release_refuses_rebound_invalid_step_recipe(self):
         value = state()
         cases = json.loads(VECTORS.read_text())['step_cases']

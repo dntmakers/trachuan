@@ -164,12 +164,20 @@ def check_readable_pair(recipe, draft, measured, row):
         raise ValueError('frameworks retrieval families differ from draft')
 
 
+def check_build_record(value):
+    if not isinstance(value, dict):
+        raise ValueError('frameworks build record must be an object')
+    if 'proof_mode' in value:
+        raise ValueError('frameworks proof mode is not signable')
+
+
 def validate_release(rel, paths):
     release_id(rel)
     if set(paths) != set(LIMITS):
         raise ValueError('invalid frameworks object set')
     report_bytes, report, _ = read_json(paths, 'report.json')
     build_bytes, build, build_numbers = read_json(paths, 'build.json')
+    check_build_record(build)
     evaluate_bytes, _, evaluate_numbers = read_json(paths, 'evaluate.json')
     row_bytes, row, row_numbers = read_json(paths, 'release.json')
     if report.get('quality_pass') is not True:
