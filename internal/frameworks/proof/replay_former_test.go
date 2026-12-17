@@ -18,7 +18,7 @@ func formerPinPool() FormerPoolIdentity {
 	return FormerPoolIdentity{
 		Versions: []FormerVersionIdentity{
 			{
-				Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 1,
+				Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1,
 				Aliases: []string{"Alpha", "Édition", "Overlap Two", "Same"},
 				Controls: []FormerControlIdentity{
 					{Handle: "fw:fw-alpha:2#A-1", Norm: "A-1"},
@@ -27,7 +27,7 @@ func formerPinPool() FormerPoolIdentity {
 				},
 			},
 			{
-				Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1,
+				Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1,
 				Aliases: []string{"Alpha", "Édition", "Overlap Two", "Same"},
 				Controls: []FormerControlIdentity{
 					{Handle: "fw:fw-alpha:1#A-1", Norm: "A-1"},
@@ -36,7 +36,7 @@ func formerPinPool() FormerPoolIdentity {
 				},
 			},
 			{
-				Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Released: strPtr("2099-01-01"), Ordinal: 1,
+				Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1,
 				Aliases:      []string{"Alpha Extended", "Two Beta", "Same", "fw-alpha"},
 				CISBenchmark: true,
 				Controls: []FormerControlIdentity{
@@ -93,9 +93,9 @@ func formerRecipe2Trace(query string, filters map[string][]string, order []serve
 	}
 }
 
-func mustCaptureFormer(t *testing.T, release, requestKey, traceKey string, req serve.Request, trace *serve.SearchTrace) FormerCapturedRequest {
+func mustCaptureFormer(t *testing.T, caseID string, req serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) FormerCapturedRequest {
 	t.Helper()
-	captured, err := CaptureFormerRequest(release, requestKey, traceKey, req, trace)
+	captured, err := CaptureFormerRequest(FormerCase{ID: caseID, Query: req.Query}, req, trace, pool)
 	require.NoError(t, err)
 	return captured
 }
@@ -152,7 +152,7 @@ func TestFormerRouting_PinRulesAndFallback(t *testing.T) {
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			trace := formerRecipe2Trace(tc.query, tc.filters, baseOrder, .5)
-			captured := mustCaptureFormer(t, "20990101", "req-1", "trace-1", serve.Request{Query: tc.query, Filters: tc.filters}, trace)
+			captured := mustCaptureFormer(t, "case-1", serve.Request{Query: tc.query, Filters: tc.filters}, trace, pool)
 			row, err := ReplayFormerRouting(captured, pool)
 			require.NoError(t, err)
 			require.False(t, row.NotApplicable)
@@ -188,15 +188,15 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{Handle: "fw:fw-alpha:1#A-3", Score: fPtr(.025), Cosine: fPtr(.4), ChunkOrdinal: iPtr(0), FillSource: "global"},
 	}
 	v1 := FormerVersionIdentity{
-		Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1,
+		Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1,
 		Controls: []FormerControlIdentity{{Handle: "fw:fw-alpha:1#A-1", Norm: "A-1"}, {Handle: "fw:fw-alpha:1#A-3", Norm: "A-3"}},
 	}
 	v2 := FormerVersionIdentity{
-		Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 1,
+		Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1,
 		Controls: []FormerControlIdentity{{Handle: "fw:fw-alpha:2#A-1", Norm: "A-1"}},
 	}
 	beta := FormerVersionIdentity{
-		Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Released: strPtr("2099-01-01"), Ordinal: 1,
+		Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1,
 		Controls: []FormerControlIdentity{{Handle: "fw:fw-beta:1#B-1", Norm: "B-1"}},
 	}
 	for _, tc := range []struct {
@@ -209,8 +209,8 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"same date ordinal 1 before ordinal 2",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-02"), Ordinal: 1, Controls: v1.Controls},
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 2, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 2, Controls: v2.Controls},
 				beta,
 			},
 			"fw:fw-alpha:2#A-1",
@@ -218,8 +218,8 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"same date ordinal 2 before ordinal 1",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 2, Controls: v2.Controls},
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-02"), Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 2, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1, Controls: v1.Controls},
 				beta,
 			},
 			"fw:fw-alpha:2#A-1",
@@ -227,8 +227,8 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"undated before dated keeps dated first",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: nil, Ordinal: 9, Controls: v2.Controls},
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: nil, Ordinal: 9, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1, Controls: v1.Controls},
 				beta,
 			},
 			"fw:fw-alpha:1#A-1",
@@ -236,8 +236,8 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"dated before undated keeps dated first",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1, Controls: v1.Controls},
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: nil, Ordinal: 9, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: nil, Ordinal: 9, Controls: v2.Controls},
 				beta,
 			},
 			"fw:fw-alpha:1#A-1",
@@ -245,8 +245,8 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"two undated ordinal 1 before ordinal 2",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: nil, Ordinal: 1, Controls: v1.Controls},
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: nil, Ordinal: 2, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: nil, Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: nil, Ordinal: 2, Controls: v2.Controls},
 				beta,
 			},
 			"fw:fw-alpha:2#A-1",
@@ -254,17 +254,18 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		{
 			"two undated ordinal 2 before ordinal 1",
 			[]FormerVersionIdentity{
-				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: nil, Ordinal: 2, Controls: v2.Controls},
-				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: nil, Ordinal: 1, Controls: v1.Controls},
+				{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: nil, Ordinal: 2, Controls: v2.Controls},
+				{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: nil, Ordinal: 1, Controls: v1.Controls},
 				beta,
 			},
 			"fw:fw-alpha:2#A-1",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			pool := FormerPoolIdentity{Versions: tc.versions}
 			trace := formerRecipe2Trace("explain fw-alpha A-1?", nil, order, .5)
-			captured := mustCaptureFormer(t, "20990101", "req-ord", "trace-ord", serve.Request{Query: "explain fw-alpha A-1?"}, trace)
-			row, err := ReplayFormerRouting(captured, FormerPoolIdentity{Versions: tc.versions})
+			captured := mustCaptureFormer(t, "case-ord", serve.Request{Query: "explain fw-alpha A-1?"}, trace, pool)
+			row, err := ReplayFormerRouting(captured, pool)
 			require.NoError(t, err)
 			require.Equal(t, "pins", *row.Route)
 			require.Equal(t, tc.want, row.Order[0])
@@ -279,15 +280,22 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 	baseOrder := []serve.TracedRank{
 		{Handle: "fw:fw-alpha:2#A-1", Score: fPtr(.025), Cosine: fPtr(.8), ChunkOrdinal: iPtr(0), FillSource: "global"},
 	}
-	baseCase := func() (FormerCapturedRequest, FormerPoolIdentity) {
+	baseCase := func(fullCaller bool) (FormerCapturedRequest, FormerPoolIdentity) {
 		trace := formerRecipe2Trace("explain fw-alpha A-1?", nil, baseOrder, .5)
+		if fullCaller {
+			trace.Request.ReleaseBodyVersions = []string{"fw:fw-beta:1", "fw:fw-alpha:2", "fw:fw-alpha:1"}
+			trace.Request.ReleaseReducedVersions = []string{}
+			trace.Request.ScanBodyVersions = slices.Clone(trace.Request.ReleaseBodyVersions)
+			trace.Request.ScanReducedVersions = []string{}
+		}
 		trace.Global = editionTracedControls(false, []editionItem{
 			{"fw:fw-alpha:2#A-1", false, 0, 1, .8, 5, 0, 0},
 			{"fw:fw-alpha:1#A-1", false, 1, 1, .7, 4, 0, 0},
 			{"fw:fw-beta:1#1.1", true, 2, 1, .6, 3, 0, 0},
 		})
-		captured := mustCaptureFormer(t, "20990101", "req-bind", "trace-bind", serve.Request{Query: "explain fw-alpha A-1?"}, trace)
-		return captured, FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
+		p := FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
+		captured := mustCaptureFormer(t, "case-bind", serve.Request{Query: "explain fw-alpha A-1?"}, trace, p)
+		return captured, p
 	}
 	wholeLookupTrace := func(query string) *serve.SearchTrace {
 		return &serve.SearchTrace{
@@ -302,7 +310,7 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 			Order:    []serve.TracedRank{{Handle: "fw:fw-alpha:2#A-1", Lookup: true, FillSource: "lookup"}},
 		}
 	}
-	_, captureErr := CaptureFormerRequest("20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-3"}, wholeLookupTrace("fw-alpha A-1"))
+	_, captureErr := CaptureFormerRequest(FormerCase{ID: "case-lookup", Query: "fw-alpha A-3"}, serve.Request{Query: "fw-alpha A-3"}, wholeLookupTrace("fw-alpha A-1"), pool)
 	require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
 	for _, replay := range []struct {
 		name string
@@ -312,9 +320,29 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 		{"fusion", ReplayFormerFusion},
 	} {
 		t.Run(replay.name, func(t *testing.T) {
-			capBase, poolBase := baseCase()
-			_, err := replay.fn(capBase, poolBase)
+			capFree, poolFree := baseCase(false)
+			require.Equal(t, FormerCallerFreeOnly, capFree.Key.Caller)
+			require.Equal(t, FormerModeOpen, capFree.Key.Mode)
+			_, err := replay.fn(capFree, poolFree)
 			require.NoError(t, err)
+
+			capFull, poolFull := baseCase(true)
+			require.Equal(t, FormerCallerFull, capFull.Key.Caller)
+			_, err = replay.fn(capFull, poolFull)
+			require.NoError(t, err)
+
+			t.Run("full-access trace under free-only key", func(t *testing.T) {
+				c, p := baseCase(true)
+				c.Key.Caller = FormerCallerFreeOnly
+				_, err := replay.fn(c, p)
+				require.ErrorIs(t, err, ErrFormerReplayTrace)
+			})
+			t.Run("free-only trace under full-access key", func(t *testing.T) {
+				c, p := baseCase(false)
+				c.Key.Caller = FormerCallerFull
+				_, err := replay.fn(c, p)
+				require.ErrorIs(t, err, ErrFormerReplayTrace)
+			})
 			for _, tc := range []struct {
 				name   string
 				mutate func(*FormerCapturedRequest, *FormerPoolIdentity)
@@ -324,21 +352,35 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				{"release mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Response.Release = "20990102" }},
 				{"release mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Release = "20990102" }},
 				{"release mismatch request", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Request.Release = "20990102" }},
-				{"empty request key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.RequestKey = "" }},
-				{"empty trace key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.SourceTraceKey = "" }},
+				{"empty case id", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Case.ID = ""; c.Key.CaseID = "" }},
+				{"case id mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.CaseID = "case-other" }},
+				{"case query mismatch request", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Case.Query = "explain fw-alpha A-3?" }},
+				{"mode mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Mode = FormerModeFiltered }},
+				{"page mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Page = 1 }},
+				{"negative trace position", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Position = -1; c.Key.Page = -1 }},
 				{"recipe mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Recipe.Version = 4 }},
 				{"recipe mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Recipe = 4 }},
 				{"path mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.Path = "licensed" }},
 				{"path mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Path = "licensed" }},
 				{"query digest mismatch", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Request.Query = "explain fw-alpha A-3?" }},
+				{"key query digest mismatch", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.QuerySHA256 = FormerQuerySHA256("other") }},
 				{"trace query digest empty", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.QuerySHA256 = "" }},
 				{"trace query digest uppercase", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					c.Trace.Request.QuerySHA256 = strings.ToUpper(c.Trace.Request.QuerySHA256)
 				}},
+				{"partial licensed entitlement", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
+					c.Trace.Request.ReleaseBodyVersions = []string{"fw:fw-beta:1", "fw:fw-alpha:2"}
+					c.Trace.Request.ReleaseReducedVersions = []string{"fw:fw-alpha:1"}
+				}},
+				{"free version reduced", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
+					c.Trace.Request.ReleaseBodyVersions = []string{"fw:fw-alpha:2"}
+					c.Trace.Request.ReleaseReducedVersions = []string{"fw:fw-beta:1", "fw:fw-alpha:1"}
+				}},
+				{"pool bad access", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Versions[0].Access = "other" }},
 				{"pool missing version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Versions = p.Versions[:2] }},
 				{"pool extra version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) {
 					p.Versions = append(slices.Clone(p.Versions), FormerVersionIdentity{
-						Code: "fw-gamma", Version: "1", Handle: "fw:fw-gamma:1", Released: strPtr("2099-01-01"), Ordinal: 1,
+						Code: "fw-gamma", Version: "1", Handle: "fw:fw-gamma:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1,
 						Controls: []FormerControlIdentity{{Handle: "fw:fw-gamma:1#G-1", Norm: "G-1"}},
 					})
 				}},
@@ -369,10 +411,11 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				{"unknown filter framework", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
 					f := map[string][]string{"frameworks": {"fw-absent"}}
 					c.Key.Filters, c.Request.Filters, c.Trace.Request.Filters = f, f, f
+					c.Key.Mode = FormerModeFiltered
 				}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					c, p := baseCase()
+					c, p := baseCase(false)
 					tc.mutate(&c, &p)
 					_, err := replay.fn(c, p)
 					require.ErrorIs(t, err, ErrFormerReplayTrace)
@@ -381,11 +424,12 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 			t.Run("whole lookup A-1 trace with A-3 request", func(t *testing.T) {
 				trace := wholeLookupTrace("fw-alpha A-1")
 				p := FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
-				valid := mustCaptureFormer(t, "20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-1"}, trace)
+				valid := mustCaptureFormer(t, "case-lookup", serve.Request{Query: "fw-alpha A-1"}, trace, p)
 				_, err := replay.fn(valid, p)
 				require.NoError(t, err)
 				mismatched := FormerCapturedRequest{
 					Key:     valid.Key,
+					Case:    FormerCase{ID: "case-lookup", Query: "fw-alpha A-3"},
 					Request: serve.Request{Query: "fw-alpha A-3"},
 					Trace:   trace,
 				}
@@ -412,7 +456,7 @@ func TestFormerRouting_LookupFirst(t *testing.T) {
 			{Handle: "fw:fw-alpha:1#A-1", Lookup: true, FillSource: "lookup"},
 		},
 	}
-	captured := mustCaptureFormer(t, "20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-1"}, lookupTrace)
+	captured := mustCaptureFormer(t, "case-lookup", serve.Request{Query: "fw-alpha A-1"}, lookupTrace, pool)
 	for _, fn := range []func(FormerCapturedRequest, FormerPoolIdentity) (FormerDiagnosticRow, error){ReplayFormerRouting, ReplayFormerFusion} {
 		row, err := fn(captured, pool)
 		require.NoError(t, err)
@@ -511,14 +555,19 @@ func fusionPool(versions ...FormerVersionIdentity) FormerPoolIdentity {
 
 func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T) {
 	defaultPool := fusionPool(
-		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1},
+	)
+	allLicensedPool := fusionPool(
+		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1},
 	)
 	amberPool := fusionPool(
-		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-amber", Version: "1", Handle: "fw:fw-amber:1", Released: strPtr("2099-01-01"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-amber", Version: "1", Handle: "fw:fw-amber:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1},
 	)
 	baseItems := []editionItem{
 		{"fw:fw-alpha:2#C-1", false, 0, 0, 1.0, 6, 0, 0},
@@ -531,9 +580,9 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 	run := func(pool FormerPoolIdentity, filters map[string][]string, global, restricted []serve.TracedControl, dDepth, lDepth int, threshold float64) FormerDiagnosticRow {
 		t.Helper()
 		trace := formerRecipe2Trace("quartz", filters, []serve.TracedRank{}, threshold)
-		var body, reduced []string
+		body, reduced := []string{}, []string{}
 		for _, v := range pool.Versions {
-			if v.Code == "fw-beta" {
+			if v.Access == "free" {
 				body = append(body, v.Handle)
 			} else {
 				reduced = append(reduced, v.Handle)
@@ -543,7 +592,7 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 		trace.Recipe.DenseDepth, trace.Recipe.LexicalDepth = dDepth, lDepth
 		trace.Global = global
 		trace.Restricted = restricted
-		captured := mustCaptureFormer(t, "20990101", "req-f", "trace-f", serve.Request{Query: "quartz", Filters: filters}, trace)
+		captured := mustCaptureFormer(t, "case-f", serve.Request{Query: "quartz", Filters: filters}, trace, pool)
 		row, err := ReplayFormerFusion(captured, pool)
 		require.NoError(t, err)
 		return row
@@ -557,7 +606,7 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 	require.Equal(t, "answer", *withFree.Decision)
 	require.Equal(t, 1.0, *withFree.Leader.Cosine)
 
-	allLicensed := run(defaultPool, nil, editionTracedControls(true, baseItems), nil, 50, 50, .5)
+	allLicensed := run(allLicensedPool, nil, editionTracedControls(true, baseItems), nil, 50, 50, .5)
 	require.Equal(t, []string{
 		"fw:fw-alpha:2#C-1", "fw:fw-alpha:1#C-2", "fw:fw-beta:1#C-3",
 		"fw:fw-alpha:1#C-4", "fw:fw-alpha:2#C-5", "fw:fw-beta:1#C-6",
@@ -618,9 +667,9 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 
 func TestFormerFusion_RejectsMissingOrIncompleteRestrictedPass(t *testing.T) {
 	pool := fusionPool(
-		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Released: strPtr("2099-01-02"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Released: strPtr("2099-01-01"), Ordinal: 1},
-		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "2", Handle: "fw:fw-alpha:2", Access: "licensed", Released: strPtr("2099-01-02"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-alpha", Version: "1", Handle: "fw:fw-alpha:1", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 1},
+		FormerVersionIdentity{Code: "fw-beta", Version: "1", Handle: "fw:fw-beta:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1},
 	)
 	filters := map[string][]string{"versions": {"fw:fw-alpha:1"}}
 	items := []editionItem{
@@ -642,7 +691,7 @@ func TestFormerFusion_RejectsMissingOrIncompleteRestrictedPass(t *testing.T) {
 			trace := formerRecipe2Trace("quartz", filters, []serve.TracedRank{}, .5)
 			trace.Global = global
 			trace.Restricted = tc.restricted
-			captured := mustCaptureFormer(t, "20990101", "req-r", "trace-r", serve.Request{Query: "quartz", Filters: filters}, trace)
+			captured := mustCaptureFormer(t, "case-r", serve.Request{Query: "quartz", Filters: filters}, trace, pool)
 			_, err := ReplayFormerFusion(captured, pool)
 			require.ErrorIs(t, err, ErrFormerReplayTrace)
 		})

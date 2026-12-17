@@ -14,11 +14,11 @@ import (
 )
 
 func ReplayFormerRouting(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerDiagnosticRow, error) {
-	verifiedPool, err := formerVerifyInput(captured, pool)
+	verifiedPool, key, err := formerVerifyInput(captured, pool)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
-	key, trace := captured.Key, captured.Trace
+	trace := captured.Trace
 	if trace.Request.WholeLookup {
 		return formerLookupRow(key, FormerVariantRoutingOnly, trace)
 	}
@@ -38,9 +38,9 @@ func ReplayFormerRouting(captured FormerCapturedRequest, pool FormerPoolIdentity
 		row := FormerDiagnosticRow{
 			SourceReleases:  []string{key.Release},
 			Recipe:          2,
-			RequestKey:      key.RequestKey,
+			RequestKey:      key.RequestKeyString(),
 			Variant:         FormerVariantRoutingOnly,
-			SourceTraceKeys: []string{key.SourceTraceKey},
+			SourceTraceKeys: []string{key.TraceKeyString()},
 			Order:           order,
 			Leader:          &FormerDiagnosticLeader{Handle: pinHandle},
 			Route:           &route,
@@ -67,9 +67,9 @@ func ReplayFormerRouting(captured FormerCapturedRequest, pool FormerPoolIdentity
 	row := FormerDiagnosticRow{
 		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      key.RequestKey,
+		RequestKey:      key.RequestKeyString(),
 		Variant:         FormerVariantRoutingOnly,
-		SourceTraceKeys: []string{key.SourceTraceKey},
+		SourceTraceKeys: []string{key.TraceKeyString()},
 		Order:           order,
 		Leader:          leader,
 		Route:           &route,

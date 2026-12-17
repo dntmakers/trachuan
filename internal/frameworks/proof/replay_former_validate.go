@@ -14,35 +14,49 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerPoolIdentity, error) {
-	key := captured.Key
-	trace := captured.Trace
-	if !releaseverify.ValidFrameworksRelease(key.Release) || key.RequestKey == "" || key.SourceTraceKey == "" || trace == nil || trace.Err != nil {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
+	verifiedPool, derivedKey, err := formerDeriveBinding(captured.Case, captured.Request, captured.Trace, pool)
+	if err != nil {
+		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
-	if trace.Response.Release != key.Release || (captured.Request.Release != "" && captured.Request.Release != key.Release) {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+	if !formerEqualRequestKey(derivedKey, captured.Key) {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
-	if !utf8.ValidString(captured.Request.Query) || strings.TrimSpace(captured.Request.Query) == "" || strings.ContainsRune(captured.Request.Query, 0) {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+	return verifiedPool, derivedKey, nil
+}
+
+func formerDeriveBinding(verifiedCase FormerCase, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
+	if trace == nil || trace.Err != nil || verifiedCase.ID == "" {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
-	if trace.Request.QuerySHA256 != FormerQuerySHA256(captured.Request.Query) {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+	if !releaseverify.ValidFrameworksRelease(trace.Response.Release) || (request.Release != "" && request.Release != trace.Response.Release) {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
+	}
+	if !utf8.ValidString(verifiedCase.Query) || strings.TrimSpace(verifiedCase.Query) == "" || strings.ContainsRune(verifiedCase.Query, 0) {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
+	}
+	if request.Query != verifiedCase.Query || trace.Request.QuerySHA256 != FormerQuerySHA256(verifiedCase.Query) {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
 	r := trace.Recipe
-	if key.Recipe != 2 || r.Version != 2 || r.DenseDepth <= 0 || r.LexicalDepth <= 0 || r.K <= 0 ||
+	if r.Version != 2 || r.DenseDepth <= 0 || r.LexicalDepth <= 0 || r.K <= 0 ||
 		!formerFinite(r.DenseWeight) || r.DenseWeight <= 0 || !formerFinite(r.LexicalWeight) || r.LexicalWeight <= 0 {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
-	if key.Path != "retrieval_2" || trace.Request.Path != key.Path || trace.Order == nil {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
+	if trace.Request.Path != "retrieval_2" || trace.Order == nil || trace.Position < 0 || trace.Position > len(trace.Order) {
+		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
 	verifiedPool, err := formerVerifyPool(pool, trace.Request.ReleaseBodyVersions, trace.Request.ReleaseReducedVersions)
 	if err != nil {
-		return FormerPoolIdentity{}, err
+		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
-	if err = formerVerifyFilters(key.Filters, captured.Request.Filters, trace.Request.Filters, verifiedPool); err != nil {
-		return FormerPoolIdentity{}, err
+	caller, err := formerDeriveCaller(verifiedPool, trace.Request.ReleaseBodyVersions, trace.Request.ReleaseReducedVersions)
+	if err != nil {
+		return FormerPoolIdentity{}, FormerRequestKey{}, err
+	}
+	normFilters, err := formerVerifyFilters(request.Filters, trace.Request.Filters, verifiedPool)
+	if err != nil {
+		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
 	poolVersions := make(map[string]bool, len(verifiedPool.Versions))
 	for _, v := range verifiedPool.Versions {
@@ -51,32 +65,60 @@ func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) 
 	seenOrder := make(map[string]bool, len(trace.Order))
 	if trace.Request.WholeLookup {
 		if trace.Request.Route != "lookup" || len(trace.Order) == 0 {
-			return FormerPoolIdentity{}, ErrFormerReplayTrace
+			return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 		}
 		for _, entry := range trace.Order {
 			vh, ok := formerControlVersion(entry.Handle)
 			if !entry.Lookup || !ok || !poolVersions[vh] || seenOrder[entry.Handle] {
-				return FormerPoolIdentity{}, ErrFormerReplayTrace
+				return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 			}
 			seenOrder[entry.Handle] = true
 		}
-		return verifiedPool, nil
-	}
-	if trace.Request.Route != "ranked" || trace.Threshold == nil || !formerFinite(*trace.Threshold) || trace.Global == nil {
-		return FormerPoolIdentity{}, ErrFormerReplayTrace
-	}
-	for _, entry := range trace.Order {
-		vh, ok := formerControlVersion(entry.Handle)
-		if !ok || !poolVersions[vh] || seenOrder[entry.Handle] {
-			return FormerPoolIdentity{}, ErrFormerReplayTrace
+	} else {
+		if trace.Request.Route != "ranked" || trace.Threshold == nil || !formerFinite(*trace.Threshold) || trace.Global == nil {
+			return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 		}
-		seenOrder[entry.Handle] = true
+		for _, entry := range trace.Order {
+			vh, ok := formerControlVersion(entry.Handle)
+			if !ok || !poolVersions[vh] || seenOrder[entry.Handle] {
+				return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
+			}
+			seenOrder[entry.Handle] = true
+		}
 	}
-	return verifiedPool, nil
+	mode := FormerModeOpen
+	if len(normFilters) > 0 {
+		mode = FormerModeFiltered
+	}
+	derivedKey := FormerRequestKey{
+		Release:     trace.Response.Release,
+		Recipe:      r.Version,
+		CaseID:      verifiedCase.ID,
+		Caller:      caller,
+		Mode:        mode,
+		Page:        trace.Position,
+		Path:        trace.Request.Path,
+		Filters:     normFilters,
+		QuerySHA256: trace.Request.QuerySHA256,
+	}
+	return verifiedPool, derivedKey, nil
+}
+
+func formerEqualRequestKey(a, b FormerRequestKey) bool {
+	return a.Release == b.Release &&
+		a.Recipe == b.Recipe &&
+		a.CaseID == b.CaseID &&
+		a.Caller == b.Caller &&
+		a.Mode == b.Mode &&
+		a.Page == b.Page &&
+		a.Path == b.Path &&
+		a.QuerySHA256 == b.QuerySHA256 &&
+		b.Filters != nil &&
+		maps.EqualFunc(a.Filters, b.Filters, slices.Equal)
 }
 
 func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []string) (FormerPoolIdentity, error) {
-	if len(pool.Versions) == 0 {
+	if len(pool.Versions) == 0 || releaseBody == nil || releaseReduced == nil {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
 	type orderKey struct {
@@ -90,6 +132,9 @@ func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []str
 	sorted := make([]FormerVersionIdentity, len(pool.Versions))
 	for i, v := range pool.Versions {
 		if !formerValidVersionHandle(v.Handle) || v.Handle != "fw:"+v.Code+":"+v.Version || versionSet[v.Handle] || v.Ordinal <= 0 {
+			return FormerPoolIdentity{}, ErrFormerReplayTrace
+		}
+		if v.Access != "free" && v.Access != "licensed" {
 			return FormerPoolIdentity{}, ErrFormerReplayTrace
 		}
 		key := orderKey{code: v.Code, ordinal: v.Ordinal}
@@ -149,9 +194,31 @@ func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []str
 	return FormerPoolIdentity{Versions: sorted}, nil
 }
 
-func formerVerifyFilters(keyFilters, reqFilters, traceFilters map[string][]string, pool FormerPoolIdentity) error {
-	if keyFilters == nil || traceFilters == nil {
-		return ErrFormerReplayTrace
+func formerDeriveCaller(pool FormerPoolIdentity, releaseBody, releaseReduced []string) (string, error) {
+	body := make(map[string]bool, len(releaseBody))
+	for _, vh := range releaseBody {
+		body[vh] = true
+	}
+	isFreeOnly := true
+	for _, v := range pool.Versions {
+		wantBody := v.Access == "free"
+		if body[v.Handle] != wantBody {
+			isFreeOnly = false
+			break
+		}
+	}
+	if isFreeOnly {
+		return FormerCallerFreeOnly, nil
+	}
+	if len(releaseReduced) == 0 && len(body) == len(pool.Versions) {
+		return FormerCallerFull, nil
+	}
+	return "", ErrFormerReplayTrace
+}
+
+func formerVerifyFilters(reqFilters, traceFilters map[string][]string, pool FormerPoolIdentity) (map[string][]string, error) {
+	if traceFilters == nil {
+		return nil, ErrFormerReplayTrace
 	}
 	codes := make(map[string]bool, len(pool.Versions))
 	handles := make(map[string]bool, len(pool.Versions))
@@ -161,11 +228,11 @@ func formerVerifyFilters(keyFilters, reqFilters, traceFilters map[string][]strin
 	norm := make(map[string][]string)
 	for key, values := range reqFilters {
 		if key != "frameworks" && key != "versions" {
-			return ErrFormerReplayTrace
+			return nil, ErrFormerReplayTrace
 		}
 		for _, val := range values {
 			if (key == "frameworks" && !codes[val]) || (key == "versions" && !handles[val]) {
-				return ErrFormerReplayTrace
+				return nil, ErrFormerReplayTrace
 			}
 		}
 		if len(values) > 0 {
@@ -174,10 +241,10 @@ func formerVerifyFilters(keyFilters, reqFilters, traceFilters map[string][]strin
 			norm[key] = slices.Compact(cp)
 		}
 	}
-	if !maps.EqualFunc(norm, traceFilters, slices.Equal) || !maps.EqualFunc(norm, keyFilters, slices.Equal) {
-		return ErrFormerReplayTrace
+	if !maps.EqualFunc(norm, traceFilters, slices.Equal) {
+		return nil, ErrFormerReplayTrace
 	}
-	return nil
+	return norm, nil
 }
 
 func formerLookupRow(key FormerRequestKey, variant string, trace *serve.SearchTrace) (FormerDiagnosticRow, error) {
@@ -189,9 +256,9 @@ func formerLookupRow(key FormerRequestKey, variant string, trace *serve.SearchTr
 	row := FormerDiagnosticRow{
 		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      key.RequestKey,
+		RequestKey:      key.RequestKeyString(),
 		Variant:         variant,
-		SourceTraceKeys: []string{key.SourceTraceKey},
+		SourceTraceKeys: []string{key.TraceKeyString()},
 		Order:           order,
 		Leader:          &FormerDiagnosticLeader{Handle: order[0]},
 		Route:           &route,

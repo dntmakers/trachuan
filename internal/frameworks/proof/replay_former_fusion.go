@@ -12,11 +12,11 @@ import (
 )
 
 func ReplayFormerFusion(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerDiagnosticRow, error) {
-	verifiedPool, err := formerVerifyInput(captured, pool)
+	verifiedPool, key, err := formerVerifyInput(captured, pool)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
-	key, trace := captured.Key, captured.Trace
+	trace := captured.Trace
 	if trace.Request.WholeLookup {
 		return formerLookupRow(key, FormerVariantFusionOnly, trace)
 	}
@@ -41,9 +41,9 @@ func ReplayFormerFusion(captured FormerCapturedRequest, pool FormerPoolIdentity)
 	row := FormerDiagnosticRow{
 		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      key.RequestKey,
+		RequestKey:      key.RequestKeyString(),
 		Variant:         FormerVariantFusionOnly,
-		SourceTraceKeys: []string{key.SourceTraceKey},
+		SourceTraceKeys: []string{key.TraceKeyString()},
 		Order:           order,
 		Leader:          leader,
 		Route:           &route,
@@ -85,10 +85,10 @@ type formerEditionScores struct {
 }
 
 func formerRankEditions(r serve.TraceRecipe, filters map[string][]string, pool FormerPoolIdentity, global, restrictedPass []serve.TracedControl) ([]formerEditionScore, error) {
-	poolVersions := make(map[string]bool, len(pool.Versions))
+	poolAccess := make(map[string]string, len(pool.Versions))
 	allowedVersions := make(map[string]bool, len(pool.Versions))
 	for _, v := range pool.Versions {
-		poolVersions[v.Handle] = true
+		poolAccess[v.Handle] = v.Access
 		if formerVersionAllowed(v, filters) {
 			allowedVersions[v.Handle] = true
 		}
@@ -102,7 +102,8 @@ func formerRankEditions(r serve.TraceRecipe, filters map[string][]string, pool F
 	lexOrder := make([]int, 0, len(global))
 	for _, c := range global {
 		vh, ok := formerControlVersion(c.Handle)
-		if !ok || !poolVersions[vh] || seenGlobal[c.Handle] || c.TieKey.Order == nil {
+		access, inPool := poolAccess[vh]
+		if !ok || !inPool || c.Free != (access == "free") || seenGlobal[c.Handle] || c.TieKey.Order == nil {
 			return nil, ErrFormerReplayTrace
 		}
 		seenGlobal[c.Handle] = true

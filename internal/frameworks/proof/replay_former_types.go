@@ -21,6 +21,10 @@ import (
 const (
 	FormerVariantRoutingOnly       = "routing_only"
 	FormerVariantFusionOnly        = "fusion_only"
+	FormerCallerFreeOnly           = "free-only"
+	FormerCallerFull               = "full"
+	FormerModeOpen                 = "open"
+	FormerModeFiltered             = "filtered"
 	FormerReasonLookup             = "lookup"
 	FormerReasonRouteChanged       = "route_changed"
 	FormerReasonProjectionChanged  = "projection_changed"
@@ -42,6 +46,7 @@ type FormerVersionIdentity struct {
 	Code         string
 	Version      string
 	Handle       string
+	Access       string
 	Released     *string
 	Ordinal      int
 	Aliases      []string
@@ -53,17 +58,49 @@ type FormerPoolIdentity struct {
 	Versions []FormerVersionIdentity
 }
 
+type FormerCase struct {
+	ID    string
+	Query string
+}
+
 type FormerRequestKey struct {
-	Release        string
-	Recipe         int
-	RequestKey     string
-	SourceTraceKey string
-	Path           string
-	Filters        map[string][]string
+	Release     string              `json:"release"`
+	Recipe      int                 `json:"recipe"`
+	CaseID      string              `json:"case_id"`
+	Caller      string              `json:"caller"`
+	Mode        string              `json:"mode"`
+	Page        int                 `json:"page"`
+	Path        string              `json:"path"`
+	Filters     map[string][]string `json:"filters"`
+	QuerySHA256 string              `json:"query_sha256"`
+}
+
+func (k FormerRequestKey) RequestKeyString() string {
+	raw, err := json.Marshal(struct {
+		CaseID      string              `json:"case_id"`
+		Caller      string              `json:"caller"`
+		Mode        string              `json:"mode"`
+		Page        int                 `json:"page"`
+		Filters     map[string][]string `json:"filters"`
+		QuerySHA256 string              `json:"query_sha256"`
+	}{k.CaseID, k.Caller, k.Mode, k.Page, k.Filters, k.QuerySHA256})
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+func (k FormerRequestKey) TraceKeyString() string {
+	raw, err := json.Marshal(k)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 type FormerCapturedRequest struct {
 	Key     FormerRequestKey
+	Case    FormerCase
 	Request serve.Request
 	Trace   *serve.SearchTrace
 }
@@ -73,21 +110,16 @@ func FormerQuerySHA256(query string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func CaptureFormerRequest(release, requestKey, sourceTraceKey string, request serve.Request, trace *serve.SearchTrace) (FormerCapturedRequest, error) {
-	if trace == nil || trace.Request.QuerySHA256 != FormerQuerySHA256(request.Query) {
-		return FormerCapturedRequest{}, ErrFormerReplayTrace
+func CaptureFormerRequest(verifiedCase FormerCase, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerCapturedRequest, error) {
+	_, key, err := formerDeriveBinding(verifiedCase, request, trace, pool)
+	if err != nil {
+		return FormerCapturedRequest{}, err
 	}
 	req := request
 	req.Filters = formerCloneFilters(request.Filters)
 	return FormerCapturedRequest{
-		Key: FormerRequestKey{
-			Release:        release,
-			Recipe:         trace.Recipe.Version,
-			RequestKey:     requestKey,
-			SourceTraceKey: sourceTraceKey,
-			Path:           trace.Request.Path,
-			Filters:        formerCloneFilters(trace.Request.Filters),
-		},
+		Key:     key,
+		Case:    verifiedCase,
 		Request: req,
 		Trace:   trace,
 	}, nil
