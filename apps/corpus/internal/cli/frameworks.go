@@ -73,8 +73,8 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 
 func IsFrameworksProof(args []string) bool {
 	for _, arg := range args {
-		if arg == "proof" {
-			return true
+		if !strings.HasPrefix(arg, "-") {
+			return arg == "proof"
 		}
 	}
 	return false

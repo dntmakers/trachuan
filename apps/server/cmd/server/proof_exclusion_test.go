@@ -61,7 +61,7 @@ func imageBuildEnvironment(t *testing.T) []string {
 	}
 	serverBuild := regexp.MustCompile(`(?m)^RUN [^\n]*go build[^\n]*\./apps/server/cmd/server`).FindString(text)
 	unquoted := strings.ReplaceAll(serverBuild, "-ldflags='-s -w'", "")
-	if serverBuild == "" || strings.Contains(serverBuild, "$") || strings.ContainsAny(unquoted, "'\"\\`") {
+	if serverBuild == "" || strings.Contains(serverBuild, "-tags") || strings.Contains(serverBuild, "$") || strings.ContainsAny(unquoted, "'\"\\`") {
 		t.Fatal("unrecognized server build flags")
 	}
 	arch := regexp.MustCompile(`RUN test "\$TARGETARCH" = ([a-z0-9]+)`).FindStringSubmatch(text)
@@ -90,7 +90,9 @@ func TestServer_RejectsIndirectBuildTags(t *testing.T) {
 		{"goflags", strings.Replace(string(original), "ARG TARGETARCH", "ARG TARGETARCH\nENV GOFLAGS=-tags=other", 1), "unrecognized server image or proof tag"},
 		{"dynamic environment", strings.Replace(string(original), "ARG TARGETARCH", "ARG TARGETARCH\nARG NAME\nENV ${NAME}=-tags=other", 1), "unrecognized server build environment"},
 		{"custom shell", strings.Replace(string(original), "ARG TARGETARCH", "ARG TARGETARCH\nSHELL [\"/bin/sh\", \"-c\"]", 1), "unrecognized server build environment"},
-		{"ordinary tag", strings.Replace(string(original), "go build -trimpath", "go build -tags=other -trimpath", 1), ""},
+		{"ordinary tag", strings.Replace(string(original), "go build -trimpath", "go build -tags=other -trimpath", 1), "unrecognized server build flags"},
+		{"separate tag", strings.Replace(string(original), "go build -trimpath", "go build -tags other -trimpath", 1), "unrecognized server build flags"},
+		{"double dash tag", strings.Replace(string(original), "go build -trimpath", "go build --tags=other -trimpath", 1), "unrecognized server build flags"},
 		{"proof tag", strings.Replace(string(original), "go build -trimpath", "go build -tags=frameworksproof -trimpath", 1), "unrecognized server image or proof tag"},
 		{"quoted proof tag", strings.Replace(string(original), "go build -trimpath", "go build -tags=frame'worksproof' -trimpath", 1), "unrecognized server build flags"},
 		{"dynamic flag", strings.Replace(string(original), "go build -trimpath", "go build $EXTRA -trimpath", 1), "unrecognized server build flags"},

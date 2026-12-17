@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func TestProof_RejectsMalformedDispatch(t *testing.T) {
 			if data, err := exec.Command("go", args...).CombinedOutput(); err != nil {
 				t.Fatalf("build: %v: %s", err, data)
 			}
-			for _, call := range [][]string{{"proof"}, {"proof", "unknown"}, {"proof", "freeze"}, {"proof", "run", "extra", "argument"}, {"--help", "proof"}, {"--", "proof"}, {"", "proof"}, {"proof", "--help"}, {"proof", "--"}, {"proof", ""}} {
+			for _, call := range [][]string{{"proof"}, {"proof", "unknown"}, {"proof", "freeze"}, {"proof", "run", "extra", "argument"}, {"--help", "proof"}, {"--", "proof"}, {"--input", "proof"}, {"proof", "--help"}, {"proof", "--"}, {"proof", ""}} {
 				assertProofExit(t, binary, call, 2)
 			}
 			want := 2
@@ -73,14 +74,26 @@ func TestProof_RejectsMalformedDispatch(t *testing.T) {
 					t.Fatalf("diagnostics: %q, %v", data, err)
 				}
 			}
-			ordinary := exec.Command(binary, "frameworks", "--help", "extra")
-			ordinary.Env = append(os.Environ(), "FRAMEWORKS_WORK_DIR=", "FRAMEWORKS_SOURCE_DIR=/invalid")
-			var ordinaryOut, ordinaryErr bytes.Buffer
-			ordinary.Stdout, ordinary.Stderr = &ordinaryOut, &ordinaryErr
-			err := ordinary.Run()
-			exit, ok := err.(*exec.ExitError)
-			if !ok || exit.ExitCode() != 1 || ordinaryOut.Len() != 0 || ordinaryErr.String() != "frameworks command failed\n" {
-				t.Errorf("ordinary call: error %v, stdout %q, stderr %q", err, ordinaryOut.String(), ordinaryErr.String())
+			for _, tc := range []struct {
+				args    []string
+				status  int
+				message string
+			}{
+				{[]string{"--help", "extra"}, 1, "frameworks command failed"},
+				{[]string{"import-titles", "--input", "proof"}, 1, "frameworks titles command failed"},
+				{[]string{"invented", "proof"}, 1, "frameworks command failed"},
+				{[]string{"", "proof"}, 1, "frameworks command failed"},
+				{[]string{"build", "proof"}, 2, "usage: corpus frameworks build"},
+			} {
+				ordinary := exec.Command(binary, append([]string{"frameworks"}, tc.args...)...)
+				ordinary.Env = append(os.Environ(), "FRAMEWORKS_WORK_DIR=", "FRAMEWORKS_SOURCE_DIR=/invalid")
+				var ordinaryOut, ordinaryErr bytes.Buffer
+				ordinary.Stdout, ordinary.Stderr = &ordinaryOut, &ordinaryErr
+				err := ordinary.Run()
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != tc.status || ordinaryOut.Len() != 0 || !strings.Contains(ordinaryErr.String(), tc.message) {
+					t.Errorf("ordinary call %q: error %v, stdout %q, stderr %q", tc.args, err, ordinaryOut.String(), ordinaryErr.String())
+				}
 			}
 		})
 	}
