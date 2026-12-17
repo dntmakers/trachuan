@@ -276,6 +276,8 @@ jobs:
           key: temporal-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.temporal.outputs.version }}
       - if: matrix.shard == 'integration'
         run: make test-integration
+      - if: matrix.shard == 'integration'
+        run: make test-frameworks-proof-integration
       - if: matrix.shard == 'proof'
         run: make test-proof
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

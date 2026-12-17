@@ -11,14 +11,14 @@ import (
 
 func main() {
 	out, errout := output.ProcessStreams()
-	private := len(os.Args) > 2 && os.Args[1] == "frameworks" && (os.Args[2] == "build" || os.Args[2] == "ocr")
+	private := len(os.Args) > 2 && os.Args[1] == "frameworks" && (os.Args[2] == "build" || os.Args[2] == "ocr" || cli.IsFrameworksProof(os.Args[2:]))
 	var restore func()
 	if private {
 		originalOut := out
 		var err error
 		out, errout, restore, err = output.ProtectProcess()
 		if err != nil {
-			if os.Args[2] == "build" {
+			if os.Args[2] == "build" && !cli.IsFrameworksProof(os.Args[2:]) {
 				_, _ = io.WriteString(originalOut, "frameworks build started\n")
 			}
 			os.Exit(1)
